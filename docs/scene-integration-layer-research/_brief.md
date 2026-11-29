@@ -21,12 +21,39 @@ Two questions, now that script-driven planning runs on GraphScene (#424, #495):
 - **No hosted products** (`docs/paid-team-layer-research.md` → `## Decision (maintainer, 2026-11-24)`). Anything paid runs on the customer's machines and Actions.
 - **Studio stays fully open source** for SignPath signing, and reaches team features only through CLI verbs.
 - **Anthropic's terms bound any paid feature that touches how Claude is called** (the same document, `### F2. Anthropic's terms bound every paid idea`).
-- **The maintainer's wider goal**: the suite is also a public showcase of the maintainer's work (they are job-searching; revenue is secondary to that). Say what each option does to what stays visible and usable for free.
+- **Public visibility**: say what each option does to what stays visible and usable for free. ~~The job search ranked above revenue.~~ **Reversed in round 3 (R3.6).**
 - **Code already released or public under Apache-2.0 stays free** in those versions. 0.7.x on npm ships branch statistics, run analytics and retrieval; `devscene-flow-host` and `graphscene` are public on `dev` but in no npm release yet.
+
+## Round 3 rulings (maintainer, 2026-11-29, after the round 2 synthesis)
+
+Rounds 1–2 judged the suite as it is today. Round 3 corrects that scope. Where a ruling below conflicts with the settled framing above, the ruling wins.
+
+- **R3.1: judge the full suite as if it were built.** The suite is:
+  - GraphScene;
+  - RagScene;
+  - TraceScene;
+  - a run-analytics package;
+  - the team features `docs/paid-team-layer-research.md` → `### The free / paid line` lists: roles, permissions, approvals, budgets, audit, and analytics across branches, repositories and team members;
+  - DevScene Studio, complete and running.
+
+  Treat every part as existing and working. `devscene-flow-host`, or a successor package, is to be judged as **the bridge**: the custom linkage of all those packages into DevScene. It is not only GraphScene's host as it stands today. For every package, also ask what else could go into it that would help it earn.
+- **R3.2: DevScene and the flow host may be agent builders.** Judge whether they already are one, or could become one, and what that changes commercially.
+- **R3.3: the earlier decisions are open to reconsideration.** They are not binding constraints, and the maintainer may have been wrong in them. This covers:
+  - `docs/paid-team-layer-research.md`, including **no hosting**;
+  - `docs/second-runtime-port-decision.md`;
+  - `harness-runs/task_prompts/feat_devscene_flow_host_walker_task_prompt.md`.
+
+  Hosting may turn out to be the one thing that attracts payment. Weigh it on the evidence; the old reasons against it (one person, cost, legal exposure, breaches, Anthropic's terms) become risks to weigh, not vetoes.
+- **R3.4: relicensing is possible.** If a different licence is needed, the maintainer could rewrite or remove the repository's history, or delete the repository and start again. Say what that does and does not achieve legally and practically. Released packages and existing clones or forks are part of that question.
+- **R3.5: new scenarios to research.**
+  - An **acquisition** of DevScene or the whole suite: when and how this usually happens for software products and developer tools, and what the suite would have to be for a buyer to want it.
+  - **Everything open source and free, with the maintainer earning from setting it up for companies.**
+  - **Market demand**: whether companies are looking for such a product, and whether people are building custom solutions instead, given that DevScene adapts to the adopter's project.
+- **R3.6: revenue now comes first; the job search is secondary.** The workload and time invested matter, so the research should also show where to stop if no revenue comes. Do not frame options by a job-search or showcase goal.
 
 ## The forks
 
-Round 1 runs forks 01–04 in parallel. Round 2 runs fork 05 with the reviewed round 1 files as input.
+Round 1 runs forks 01–04 in parallel. Round 2 runs fork 05 with the reviewed round 1 files as input. Round 3 runs forks 06–11 in parallel, under the round 3 rulings. The synthesis is then rewritten over all eleven.
 
 | File | Round | Fork | Main sources |
 |---|---|---|---|
@@ -35,6 +62,12 @@ Round 1 runs forks 01–04 in parallel. Round 2 runs fork 05 with the reviewed r
 | `03-open-core-precedents.md` | 1 | How comparable projects draw the free / paid line, where the paid part is an integration or bridge rather than governance (LangChain/LangGraph Platform/LangSmith, Langfuse `ee/`, Prefect, Temporal, Dagster, Sidekiq, others found), restricted to setups that run without hosting. Also the evidence on the alternatives: forks and renames of relicensed or open-core projects (what happened to the original's revenue), and what GitHub Sponsors and donations realistically yield for a solo maintainer of developer tools, and what stars and forks do for visibility. | The web |
 | `04-licensing-delivery-constraints.md` | 1 | Licence mechanics and enforcement: Apache-2.0's irrevocable grant, source-available licences (BSL, FSL, Elastic, PolyForm, commercial-with-source), what each actually stops when anyone can fork and rename, and what really enforces in practice (trademark, support, updates, key checks). Private delivery to paying teams with source open to them (option B, the Sidekiq pattern): licence, trust, evaluation, maintainer effort. The constraints the closed-bridge idea runs into (#497 lead "The constraints the closed-bridge idea runs into"), each answered. A customer-run Postgres for GraphScene and RagScene: hosting risk and the packages' own security and maintenance load. | The web plus this repository |
 | `05-free-paid-lines.md` | 2 | Every option side by side: #497's options 1–3, the five "more options" in #497, and the three outcomes in the framing above (no monetisation, licence-required payment, all free with sponsorship). For each: what a team would pay for, what a solo developer gets free, cost to build and maintain, what forking does to it, what it does to the showcase. How the chosen line would apply to features not yet built. | Forks 01–04 and their reviews, `docs/paid-team-layer-research.md`, this repository; the web only to fill a gap they leave |
+| `06-suite-as-built.md` | 3 | R3.1, R3.2: the full suite as if built, with the bridge linking every package into DevScene. For each package: what it is, its free capability against comparable products, and what more could go in that would earn. For the bridge: the cross-package experience only the bridge gives, and whether it is worth paying for. The team features, one by one. DevScene and the flow host as an agent builder. The free / paid line re-derived under this assumption. | The web plus this repository, the Studio repository (`firu-daniel/devscenestudio`, `gh`), `docs/rag-extraction-research/` |
+| `07-hosting-reconsidered.md` | 3 | R3.3 on hosting: every hosted offering the suite could have, for example hosted runs, team sync or a control plane for Studio, hosted TraceScene, run analytics, RagScene, or the bridge as a service. For each: what customers of comparable dev tools pay for hosting, what it costs and risks a solo EU maintainer to run (infrastructure, GDPR, security, liability, support), and Anthropic's terms for a hosted product that calls Claude or launches Claude Code. Whether hosting is the one thing that earns. | The web plus this repository |
+| `08-services-setup.md` | 3 | R3.5: everything open and free, with the maintainer earning by setting it up, integrating it and adapting it for companies. Precedents of solo or tiny-team maintainers selling setup, integration and retainers on their own open-source tool; how they find clients; rates and packaging, all sourced; what the suite needs in order to sell this way; how it combines with other routes. | The web |
+| `09-acquisition.md` | 3 | R3.5: acquisitions and acqui-hires of open-source developer tools and AI-agent tooling, especially recent and solo or small-team cases. When they happen, what buyers look for (users, stars, revenue, team, clean IP and licence, contributor agreements, strategic fit), typical shapes and sizes where sourced, and what the suite would have to be or show for a buyer to want it. How each licence or hosting route helps or hurts that. | The web |
+| `10-market-demand.md` | 3 | R3.5: is there demand? Companies seeking an autonomous delivery harness or agentic SDLC tooling (job posts, RFPs, vendor case studies, surveys, forum threads). Who builds custom in-house solutions instead, and why. Who competes, open source or commercial, and what they charge. How DevScene's adapt-to-the-project approach compares. Evidence only. | The web |
+| `11-relicensing-and-past-decisions.md` | 3 | R3.3, R3.4: what relicensing achieves. That covers rewriting or deleting history, or a new repository: the existing clones and forks, the npm releases, contributor rights and Apache's irrevocable grant. Which licences would suit each route that forks 06–10 find worth having. The three earlier documents, re-examined claim by claim as possibly wrong: what holds, what does not, and what was a preference rather than a finding. | The web plus this repository |
 
 ## Rules for every fork file
 

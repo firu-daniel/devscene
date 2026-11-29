@@ -16,7 +16,7 @@
 
 **Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented** (a fork cites a source; its label carries over), **Inference** (this synthesis's own unless attributed), **Unverified** (as a fork marked it). Fork 04's **Lawyer** points need a lawyer before any licence text, contract or price; this is not legal advice.
 
-**Settled framing** (`_brief.md` → `## Framing given by the maintainer, to be taken as settled`): any outcome is acceptable, none of the paid ones included; no hosted products; Studio stays fully open source; Anthropic's terms bound paid features touching how Claude is called; the suite is also a public showcase of the maintainer's work, who is job-searching, and revenue is secondary to that; released or public Apache-2.0 code stays free.
+**Settled framing** (`_brief.md` → `## Framing given by the maintainer, to be taken as settled`): any outcome is acceptable, none of the paid ones included; no hosted products; Studio stays fully open source; Anthropic's terms bound paid features touching how Claude is called; say what each option does to what stays visible and usable for free; released or public Apache-2.0 code stays free.
 
 `05 → §3` means fork 05, section 3. **PTL** is `docs/paid-team-layer-research.md`.
 
@@ -122,7 +122,7 @@ A split leaves to sell only new code reading open wires across repositories (alr
 - **The fork objection:** anyone may lawfully take the last Apache commit, rename it and give it away for ever. A forker of a new version breaches the licence, but the levers are weak: a DMCA notice per fork, undone by counter-notice unless suit follows in 10–14 days; a trademark if registered; a suit with thin damages. Internal use is invisible (`04 → §2.2`).
 - So it works only on companies that pay once asked. Two of three large relicensings went back to an OSI option (dates Documented, the reading Inference, `03 → §2.1`).
 
-**All free, Sponsors and donations (11): open.** A cumulative mean of about $1,430 per Sponsors recipient since 2019, skewed (Inference on Documented figures); PySimpleGUI about $150 a month at peak; Babel about half the $333,000 a year it needed (`03 → §3.1`). Large "sponsorship" incomes were a product or retainers sold through the channel, by people with an audience first (Inference, `03 → §3.2`). Stars help a project get chosen; employers rated fork counts unreliable and read code (Documented, small samples, `03 → §3.3`). Renamed forks compete (Inference). Today: 2 stars, 2 forks, a `FUNDING.yml` (`05 → How this was researched`). It serves the showcase joint best with outcome 9 (Inference, `05 → §3.11`), and since revenue is secondary to the job search, how much pocket money weighs against an unmeasured paid gain is the maintainer's call (OQ8).
+**All free, Sponsors and donations (11): open.** A cumulative mean of about $1,430 per Sponsors recipient since 2019, skewed (Inference on Documented figures); PySimpleGUI about $150 a month at peak; Babel about half the $333,000 a year it needed (`03 → §3.1`). Large "sponsorship" incomes were a product or retainers sold through the channel, by people with an audience first (Inference, `03 → §3.2`). Stars help a project get chosen; employers rated fork counts unreliable and read code (Documented, small samples, `03 → §3.3`). Renamed forks compete (Inference). Today: 2 stars, 2 forks, a `FUNDING.yml` (`05 → How this was researched`). It serves the showcase joint best with outcome 9 (Inference, `05 → §3.11`); how much pocket money weighs against an unmeasured paid gain is the maintainer's call (OQ8).
 
 ### 4.5 Features not yet built
 
@@ -202,7 +202,7 @@ Source (fork, open-question number), then who settles it.
 
 6. Would teams pay for governance, connectors, scale or support, and which systems do they use? 03 OQ1, OQ3; 05 OQ1–2. §8 step 5.
 7. The .NET relicensings' revenue; Prefect's self-hosted tier. 03 OQ2, OQ5. Watch, or ask.
-8. How much showcase loss is worth an unmeasured gain, with revenue secondary to the job search? 05 OQ6. Maintainer.
+8. How much loss of public visibility is worth an unmeasured gain? 05 OQ6. Maintainer.
 9. Register "DevScene" and "GraphScene"; US copyright within three months of a paid release. 03 OQ4; 04 OQ6–7; 05 OQ5. Maintainer.
 
 **Legal and terms**

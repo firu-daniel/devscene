@@ -76,7 +76,7 @@ No vendor was found closing the links inside its own open stack; Grafana ships l
 
 ### 4. Private delivery, source to payers (option B)
 
-- **Grounds.** New code only (fact 3). Costs: two release trains, access administration, trials, never public PyPI, a self-built offline key (F04 §2.2, §3.2). "Pay to see" stops casual free-riding better than A; a licensee can still leak (F04 §3.3). Private code leaves public view, and employers read code (Documented, F03 §3.3, small 2013 sample), a direct cost to the job-search goal (Inference).
+- **Grounds.** New code only (fact 3). Costs: two release trains, access administration, trials, never public PyPI, a self-built offline key (F04 §2.2, §3.2). "Pay to see" stops casual free-riding better than A; a licensee can still leak (F04 §3.3). Private code leaves public view, and employers read code (Documented, F03 §3.3, small 2013 sample), a direct cost to public visibility (Inference).
 - **Grade.** Open as a fallback for option 1 or 3: PTL's "Move to B only if real leakage appears" still holds (F04 §3.3).
 
 ### 5. Solo on the orchestrated path, teams on the script drivers
@@ -133,7 +133,7 @@ The reading that fits the repository: **free** = the orchestrator session callin
 
 - **Yield.** A cumulative mean of about $1,430 per Sponsors recipient since 2019, skewed, so the median is lower (Inference on Documented figures, F03 §3.1); organisations gave nearly 40% in 2022. PySimpleGUI about $150 a month at peak; Babel about half the $333,000 a year it needed. The large "sponsorship" incomes were a product or retainers sold through the channel (F03 §3.2).
 - **Stars and forks.** Three of four of 791 developers consider stars (Documented, F03 §3.3); employers rated fork counts unreliable and read the code (Documented, small 2013 sample). Named forks link back; renamed forks compete (Inference, unmeasured). Today: 2 stars, 2 forks, and a `FUNDING.yml`.
-- **Grade.** Open. On the evidence it funds pocket money, not a salary, unless it carries a product or a contract. It serves the job-search goal joint best with outcome 9 (Inference).
+- **Grade.** Open. On the evidence it funds pocket money, not a salary, unless it carries a product or a contract. It keeps the most visible and usable for free, joint with outcome 9 (Inference).
 
 ---
 

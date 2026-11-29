@@ -9,7 +9,7 @@ You review ONE research file in `docs/scene-integration-layer-research/`, writte
 3. **Statement kinds.** Is each claim honestly labelled Documented / Inference / Unverified? Flag inferences dressed as facts.
 4. **No invented case for monetisation.** Flag any commercial claim (revenue, conversion, willingness to pay, sponsorship income, piracy loss) with no source; any option argued up or down beyond its evidence; and any place where "no workable monetisation" or "all free, sponsor-funded" is dismissed without the same scrutiny the paid options get.
 5. **Completeness.** What material option, precedent, risk or code path is missing that would change the fork verdict? Search for it yourself before flagging it, and name what you found.
-6. **Fit to the framing.** Flag drift from the settled framing in `_brief.md` (no hosting, Studio open, Anthropic's terms, released code stays free, the showcase goal).
+6. **Fit to the framing.** Flag drift from the settled framing in `_brief.md` and, for round 3 forks, from the round 3 rulings, which win where they conflict (hosting and relicensing are weighed, not vetoed; the suite is judged as if built; revenue comes first).
 7. **Verdict.** Does the evidence support the fork verdict?
 8. **Brief compliance.** Fixed opening, `## Open questions`, `## Fork verdict`, length roughly 2 000 – 4 000 words.
 
