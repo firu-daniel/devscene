@@ -1,240 +1,296 @@
 # Scene integration layer research — synthesis
 
-**Who reads this:** the maintainer deciding what GraphScene must gain before extraction and adopter integration (#425), and where, or whether, a free / paid line sits across the Scene suite (#497). **It owns:** the merged answer of five forks over two rounds; where forks disagree or a revision moved a verdict, and how that is resolved; the cross-fork risks; ordered next steps; one de-duplicated list of open questions. **It does not own:** the evidence. Findings are cited to the fork section holding them; nothing was re-researched, and every number is a fork's.
+**Who reads this:** the maintainer deciding whether, how and for how long to try to earn from the Scene suite, and what GraphScene and the flow host need before #425's extraction (#497). **It owns:** the merged answer of twelve forks over three rounds; where forks disagree or a revision moved a verdict, and how that is resolved; the cross-fork risks; an ordered first plan with its effort budget, stop rules and decision points; one de-duplicated list of open questions. **It does not own:** the evidence. Every finding and number is cited to the fork section that holds it, and its sources are cited there. Nothing was re-researched.
 
 ## How this was researched
 
-**Date and route.** Both rounds ran on **2026-11-29**, on branch `chore_scene_integration_layer_research`, cut from `dev` at `39db386a`. A shared brief ([`_brief.md`](_brief.md)) and a review brief ([`_review_brief.md`](_review_brief.md)) set the work. Round 1 ran forks 01–04 in parallel; round 2 ran fork 05 over the reviewed round 1 files. Every fork's first review was **FAIL**. Each fork was revised and answers its review in its `## Review response`; none had a second review.
+**Date and route.** All three rounds ran on **2026-11-29**, on branch `chore_scene_integration_layer_research`, cut from `dev` at `39db386a`. A shared brief ([`_brief.md`](_brief.md)) and a review brief ([`_review_brief.md`](_review_brief.md)) set the work. Round 1 ran forks 01–04, round 2 fork 05 and a first synthesis; after the round 3 rulings, forks 06–11 ran in parallel and fork 12 over all eleven. Every first review was **FAIL**; each fork answers its review in its `## Review response`; none had a second review.
 
-| Fork | Round | Review verdict | Final state |
+| Fork | Round | Review (MF / SF / NtH) | Final state |
 |---|---|---|---|
-| [`01-graphscene-comparison.md`](01-graphscene-comparison.md) | 1 | **FAIL** (1 MF, 10 SF, 4 NtH) | All applied but LlamaIndex nesting (Unverified) |
-| [`02-flow-host-module-map.md`](02-flow-host-module-map.md) | 1 | **FAIL** (3 MF, 7 SF, 6 NtH) | Applied, some in part (0.7.1 walker claim partly; length) |
-| [`03-open-core-precedents.md`](03-open-core-precedents.md) | 1 | **FAIL** (3 MF, 9 SF, 4 NtH) | Applied, some in part (length); one NtH not applied; Prefect Unverified |
-| [`04-licensing-delivery-constraints.md`](04-licensing-delivery-constraints.md) | 1 | **FAIL** (3 MF, 7 SF, 4 NtH) | All applied but the EUIPO fee (Unverified) |
-| [`05-free-paid-lines.md`](05-free-paid-lines.md) | 2 | **FAIL** (4 MF, 8 SF, 5 NtH) | All applied; still about 4,500 words |
+| [`01-graphscene-comparison.md`](01-graphscene-comparison.md) | 1 | [FAIL](reviews/01-graphscene-comparison.md) (1 / 10 / 4) | All applied but LlamaIndex nesting (Unverified) |
+| [`02-flow-host-module-map.md`](02-flow-host-module-map.md) | 1 | [FAIL](reviews/02-flow-host-module-map.md) (3 / 7 / 6) | Applied, some in part |
+| [`03-open-core-precedents.md`](03-open-core-precedents.md) | 1 | [FAIL](reviews/03-open-core-precedents.md) (3 / 9 / 4) | Applied, some in part; one NtH not |
+| [`04-licensing-delivery-constraints.md`](04-licensing-delivery-constraints.md) | 1 | [FAIL](reviews/04-licensing-delivery-constraints.md) (3 / 7 / 4) | All applied but the EUIPO fee (Unverified) |
+| [`05-free-paid-lines.md`](05-free-paid-lines.md) | 2 | [FAIL](reviews/05-free-paid-lines.md) (4 / 8 / 5) | All applied; partly superseded (§6) |
+| [`06-suite-as-built.md`](06-suite-as-built.md) | 3 | [FAIL](reviews/06-suite-as-built.md) (3 / 9 / 4) | All applied |
+| [`07-hosting-reconsidered.md`](07-hosting-reconsidered.md) | 3 | [FAIL](reviews/07-hosting-reconsidered.md) (3 / 11 / 5) | Applied; SF1 in part, SF8 not as worded |
+| [`08-services-setup.md`](08-services-setup.md) | 3 | [FAIL](reviews/08-services-setup.md) (4 / 7 / 3) | All applied; verdict changed |
+| [`09-acquisition.md`](09-acquisition.md) | 3 | [FAIL](reviews/09-acquisition.md) (3 / 6 / 3) | All applied |
+| [`10-market-demand.md`](10-market-demand.md) | 3 | [FAIL](reviews/10-market-demand.md) (3 / 11 / 6) | All applied, plus R3.7 |
+| [`11-relicensing-and-past-decisions.md`](11-relicensing-and-past-decisions.md) | 3 | [FAIL](reviews/11-relicensing-and-past-decisions.md) (2 / 14 / 5) | Applied; length in part |
+| [`12-revenue-odds.md`](12-revenue-odds.md) | 3, last | [FAIL](reviews/12-revenue-odds.md) (3 / 12 / 7) | All applied |
+| Round 2 synthesis (this file's predecessor) | 2 | [FAIL](reviews/README.md) (3 / 7 / 6) | Its Must Fix points carry into this rewrite |
+| This synthesis, first draft | 3 | [FAIL](reviews/README-round-3.md) (3 / 9 / 5) | See `## Review response` |
 
-**Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented** (a fork cites a source; its label carries over), **Inference** (this synthesis's own unless attributed), **Unverified** (as a fork marked it). Fork 04's **Lawyer** points need a lawyer before any licence text, contract or price; this is not legal advice.
+**Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented** (a fork cites a source; its label carries over), **Inference** (this synthesis's own unless attributed), **Unverified** (as a fork marked it). **Lawyer** points need a lawyer before any licence, contract, sale or price. This is not legal advice. `12 → §3` means fork 12, section 3. **PTL** is `docs/paid-team-layer-research.md`; **Port** is `docs/second-runtime-port-decision.md`; **Walker** is `harness-runs/task_prompts/feat_devscene_flow_host_walker_task_prompt.md`.
 
-**Settled framing** (`_brief.md` → `## Framing given by the maintainer, to be taken as settled`): any outcome is acceptable, none of the paid ones included; no hosted products; Studio stays fully open source; Anthropic's terms bound paid features touching how Claude is called; say what each option does to what stays visible and usable for free; released or public Apache-2.0 code stays free.
+---
 
-`05 → §3` means fork 05, section 3. **PTL** is `docs/paid-team-layer-research.md`.
+## Maintainer rulings (2026-11-29)
+
+In full in `_brief.md` → `## Round 3 rulings`; they win over the earlier framing. **R3.1** the suite judged as built, the flow host as the bridge; **R3.2** DevScene as agent builder; **R3.3** PTL, Port and Walker reopened, hosting a risk, not a veto; **R3.4** relicensing possible; **R3.5** acquisition, paid setup, market demand; **R3.6** revenue first, with stop points; **R3.7** today's numbers reflect no promotion; **R3.8** judgemental odds per route. Still standing: any outcome is acceptable; Studio stays open source; Anthropic's terms bound paid features; released Apache-2.0 code stays free.
 
 ---
 
 ## 1. The answer in brief
 
-- **GraphScene is a sound control-flow walker for agent pipelines, not a general flow-graph library.** It has no data state, dynamic fan-out, composition, history or Windows support (`01` verdict).
-- **Its standalone audience is probably small to none** (Inference, `01 → §7`); Microsoft Agent Framework's YAML workflows are the closest competitor.
-- **Five gaps should close before extraction** (`01 → §5`). **The flow host is almost all DevScene's own:** about 300 lines (5%) move to GraphScene (Inference, `02 → §2`).
-- **The closed integration layer, with the flow host as the bridge, is ruled out as framed.** The host holds no integration code and is the free product's run engine (`02 → §3`, `§4`; `05 → §3.2`).
-- **Nothing else is decided** (`05` verdict). Services and the 2026-11-24 governance layer are open without demand evidence; private delivery is a later fallback; paid future drivers, gated wiring and licence-required payment are open but weak. All-free with sponsorship serves the showcase joint best with no monetisation (Inference); on aggregate evidence, sponsorship alone yields pocket money. Whether monetisation works needs a real offer to real teams. The evidence contradicts neither PTL's order nor outcome 9 or 11 (Inference).
+### 1.1 Fork 12's odds
 
----
+**Every cell is Inference**: fork 12's judgement, cut for survivorship, of P(threshold within the horizon | the route attempted from December 2026) at **S0** (25 route hours a month) or **S1** (60, adding 35 of promotion). Thresholds are fork 12's assumptions, not the maintainer's targets: **(a)** one paid invoice, **(b)** costs covered, **(c)** about €1,500 and **(d)** about €4,000 a month (`12 → ### The frame every estimate uses`). (b) sits between (a) and (c) in every row (`12 → §2`).
 
-## 2. Question 1: GraphScene as a generic library
-
-GraphScene is 4,881 source and 9,142 test lines, 0.1.0, unpublished, with one caller and one graph. A walk's state is "a position, never a history" (Documented, `01 → §1`).
-
-**Where it stands** (`01 → §3`, `§4`):
-- **Ahead:** a schema-validated graph file with five static checks; review rounds as a primitive; the `undelivered` class, its breaker and per-set STOP / PAUSE / cap (Inference from pages read); a CLI step mode.
-- **Behind:** no data state, fixed fan-out, no subgraphs; one `fcntl`-locked JSON file, latest state only; no event stream beyond hooks; no renderer; nodes are an `Executor`, not functions.
-- **Shared, so not an edge:** a graph as a file (Microsoft Agent Framework); per-node retry (LangGraph); provider neutrality and CLI-session nodes (Inference).
-
-**The gaps, sorted** (weight is what a non-DevScene adopter would miss; Inference, no survey; `01 → §5`):
-
-| Sort | Gap |
-|---|---|
-| **Adopt**, before extraction | SQLite store with history (LangGraph, Burr, CrewAI ship one; fixes Windows); event callback over every passage (tracing, live output); Windows lock; Mermaid diagram (#425 "Rendering", Studio); function-node convenience executor (first-hour friction) |
-| **Build later** | Replay / fork; subgraphs; dynamic fan-out; Postgres store, when #425's flows demand them |
-| **Out of scope** | Typed data state with reducers (a different library); debugger UI (Studio's or TraceScene's); token streaming (inside the executor) |
-
-**Audience.** No evidence of demand was found (`01 → §7`). As engineering it reads well, at about 1.9 test lines per source line (Inference, `01 → §7`). The flow host is its only public adopter (Inference, `02` verdict).
-
-**Answer.** Enough for DevScene, not for a general library, even after the adopt rows land, which pay off for DevScene either way (Inference, `01 → §7`). Confidence: high on capabilities, low on audience.
-
----
-
-## 3. What stays in `devscene-flow-host`, and what moves (#425)
-
-The rule: "anything useful without DevScene goes in GraphScene"; other integrations get their own `devscene`-prefixed package (Documented, `02 → §1`).
-
-| Moves to GraphScene | Fixed in GraphScene instead | Stays in the flow host |
-|---|---|---|
-| `host/session_process.py` (generic; POSIX only) | An executor record on `Launch` / `NodeResult`, removing `node_sessions.py`'s pairing | All of `records/` and `commands/`; round and reviewer-file rules; resume; planning entry, hooks, run exits |
-| `FileRunSignals`, `FileDispatchCounter`, with file names as parameters | A public round-of-node lookup | `ClaudeExecutor`, `session_stream.py` (DevScene's by decision) |
-| `refusals.py`'s lock, a near copy of `FileStateStore.lock` | | `node_sessions.py`'s log layout; `run_control.py`'s names and limits |
-| `session_env`; the sink protocol shapes (Inference); the small prompt-variant checks | | `revision_findings.py` (refuted as a candidate) |
-
-Source: `02 → §2`. #497's candidate list holds except the usage pairing and `revision_findings.py`.
-
-**Must #425 wait for the free / paid decision?** Extraction and adopter integration need not: the moving code is already Apache-2.0 (`04 → §1`), and every rule in `05 → §4` keeps GraphScene's adopt rows free (Inference). Only option 5 reaches a later milestone: it would make the future unit-loop, review, QA and Run-gates drivers paid (`05 → §4`). #425's decided headless default stands unless option 5 is kept; rule on it before #425 plans its next driver (Inference).
-
----
-
-## 4. Question 2: where the free / paid line sits
-
-### 4.1 Four facts every option meets
-
-1. **Nothing in the flow host is an integration.** Every link between the packages is an open wire outside it: one MCP tool, one JSONL manifest, files under `<stateDir>` (Documented, `02 → §4`).
-2. **The flow host is the free run engine.** Every semi-autonomous and autonomous planning run uses it, with no bash fallback on `dev` (Documented, `02 → §3`).
-3. **Public code stays free under any name but "DevScene".** The Apache-2.0 grant is irrevocable and covers `dev`, not only 0.7.x; it grants no trademark (Documented, `04 → §1`).
-4. **Enforcement against a renamed free copy is weak for a solo maintainer.** The buyer's compliance, the trademark and the next version enforce (Inference, `04 → §2.2`). The one documented redistributor case, Neo4j, ran from 2018 to at least 2024 and recovered $597,000 plus interest (Documented, `03 → §2.3`).
-
-### 4.2 Every option, on the same criteria
-
-Grades are fork 05's: "ruled out" breaks a constraint or cannot deliver; "weak" where costs are high and no evidence supports it.
-
-| # | Option | A team pays for | Build / maintain | Fork / rename; constraints | Showcase | Grade |
+| Route | S0 24 m (a) | S0 24 m (c) | S1 12 m (a) | S1 24 m (a) | S1 24 m (c) | S1 24 m (d) |
 |---|---|---|---|---|---|---|
-| C | Services (PTL option C) | the maintainer's time | time per customer; no paid code | a fork may sell services, not under the name; CRA Unverified | maximal | **Open**, demand unmeasured |
-| 1 | Governance-only team layer, EE folder (PTL) | policy, approvals, combined analytics, budgets, audit | seams, `team` verbs, key, EE text with a lawyer | `ee/` patchable against the licence; rival rewrite lawful | public, source-available folder | **Open** |
-| 2 | Integration layer closed, flow host as bridge | links that do not exist | revert or duplicate the engine | released host cannot be closed; one-way rule breaks | removes GraphScene's only user | **Ruled out as framed** |
-| 3 | Basic integration free, deeper paid | cross-repo analytics, TraceScene over runs, tuned RagScene | new code reading open formats | anyone can write the same | as 1 | **Cross-repo part collapses into 1**; single-repo part thin (§5); connectors open |
-| 4 | Private delivery, source to payers (option B) | a new private package | two release trains, access admin, trials | a licensee can leak; the contract binds | private code invisible | **Open, later fallback** |
-| 5 | Solo on orchestrated path, teams on script drivers | future drivers | free path kept; drivers paid | planning driver Apache; a fork can write drivers | GraphScene stays in the free path | **Open, weak** |
-| 6 | Sub-package wiring team-only | wiring in future versions | cut retrieval's TS backend out of `cli/`; key check | 0.7.x keeps its wiring free | reads as features taken back | **Open, weak** |
-| 7 | Other parts as packages | nothing | per-package release and licence metadata | already Apache | widens it | **Open, as free packages** |
-| 8 | Customer-run Postgres, paid | a store DevScene does not need | locks, migrations, PG 15–19 CI | a fork may write its own adapter | neutral to positive | **Ruled out as paid** |
-| 9 | No workable monetisation | — | none beyond the suite | none | maximal | **Cannot decide** |
-| 10 | All open, licence requires team payment | permission for future versions | relicensing, key, lawyer | Apache versions forkable; new ones only by breach | visible, not OSI | **Open, weak** |
-| 11 | All free, Sponsors and donations | nothing | none beyond the suite | renamed forks compete; above-cost donations Unverified under CRA | maximal | **Open**; pocket money on the evidence |
+| R1 Services: setup and pilots | 10–22 | 2–7 | 25–45 | 40–60 | 14–26 | 5–12 |
+| R2 Retainers | 4–10 | 1–5 | 10–20 | 18–35 | 8–18 | 3–8 |
+| R3 Training | 3–7 | ≤2 | 12–25 | 20–40 | 5–12 | 1–5 |
+| R4 Governance team tier, self-run | 1–5 | ≤1 | 3–8 | 6–15 | 2–5 | ≤2 |
+| R5 Paid connectors alone | ≤2 | ≤1 | 1–4 | 3–9 | ≤2 | ≤1 |
+| R7 Licence-required payment | 1–4 | ≤1 | 1–5 | 3–8 | ≤2 | ≤1 |
+| R8 Private delivery (if pursued anyway) | 1–2 | ≤1 | 1–3 | 2–7 | ≤2 | ≤1 |
+| R9 Hosted run-analytics dashboard | 1–5 | ≤1 | 3–8 | 7–15 | 1–3 | ≤1 |
+| R10 Other hosted (if pursued anyway) | 1–3 | ≤1 | 1–4 | 3–10 | 1–3 | ≤1 |
+| R11 Sponsorship | 10–25 | ≤1 | 30–50 | 45–65 | 1–3 | ≤1 |
+| R6 GraphScene scale (if pursued anyway) | ≤1 | ≤1 | ≤1 | 1–3 | ≤1 | ≤1 |
+| R12 Acquisition (by-product)\* | ≤1 | — | ≤1 | 1–3 | — | — |
+| R13 No monetisation | unsolicited sponsors only: R11 under S0 | | | | | |
 
-Source: `05 → §2`, cells shortened. A solo developer's free share shrinks most under option 2 (planning runs fail), option 6 (future wiring withheld) and outcome 10 under PolyForm Noncommercial (`05 → §2`). Services combine with every row but 9; sponsorship with all.
+\* R12's threshold is "any sale", not (a).
 
-### 4.3 The closed-bridge idea
+| Combination, S1 (route-hour split) | 12 m (a) | 24 m (a) | 24 m (c) | 24 m (d) |
+|---|---|---|---|---|
+| C1 Services + sponsorship (22 h, 3 h) | 35–55 | 50–70 | 14–27 | 5–12 |
+| C2 Services, then team tier on request (25 h) | 25–45 | 40–60 | 15–28 | 6–13 |
+| C3 Services + training (13 h, 12 h) | 30–50 | 45–65 | 16–30 | 6–14 |
+| C4 Dashboard + team tier (25 h) | 3–9 | 8–18 | 2–6 | ≤2 |
+| C5 Services + training + sponsorship, tier on request (12 h, 10 h, 3 h) | 40–60 | 55–75 | 17–32 | 6–14 |
 
-Fork 04 answers each constraint in #497 (`04 → §4`). Free flows depend on the host, so it cannot be closed; a paid part needs a complete free host plus a separate package of new code, and fork 02 shows the free host is the whole current package (`02 → §3`). The one-way rule is kept by entry points and an import-linter contract, but each seam is public Apache, so anyone may write a free rival bridge (Inference, `04 → §4.2`). Only new code can be closed (`04 → §4.3`). Studio holds if it only calls CLI verbs; ask SignPath (`04 → §4.4`). Hosting is clear on customer machines, with Polar's online key and a maintainer-run index as edges (`04 → §4.5`). A package launching `claude` must run it unmodified, and team runs on Pro or Max logins strain "ordinary, individual usage" (Documented clauses, Inference application, `04 → §4.6`).
+Source: `12 → §2`, `§4`. The odds of earning nothing within 24 months are about 25–45% under C5 and S1, and about 60–80% under S0 with R1 and R11 (`12 → §4`). Every S1 cell is low confidence (`12 → §5.2`).
 
-A split leaves to sell only new code reading open wires across repositories (already PTL's team layer), new event wiring, or RagScene configuration, all of which a fork can write too (Inference, `02 → §4`; `05 → §3.3`). Grafana sells self-run plugins reaching third-party systems and ships links to its own open backends free; no vendor was found closing links inside its own stack (Documented, `03 → §1.2`). **Answer:** ruled out as framed. Paid connectors to third-party systems a team already pays for survive as open and unevidenced (`03 → §5.1`).
+### 1.2 What the evidence indicates, and what it does not settle
 
-### 4.4 The open routes, each with For and Against
+**Strongly indicated**, with the forks' confidence:
+- The flow host cannot be the closed part; a closed bridge survives only as new code delivering the team layer (high on the repository facts, `02` verdict; Inference, `06 → §6.2`).
+- Relicensing reaches future versions only (high, `11` verdict).
+- Hosting that holds code or credentials is "not plausibly 'the one thing that earns'" for one person (moderate, `07 → §7`).
+- Acquisition is a by-product, not a plan (moderate to high, `09` verdict).
 
-**Services (C): open, demand unmeasured.** For: no paid code to enforce; requests show which team features matter (PTL); Valsorda's six yearly retainers "in the five-figures range" are the contract-based income on record (Documented, `03 → §3.2`). Against: the large earners had an audience first (Inference, `03 → §3.2`), and this repository has 2 stars; no demand was measured; paid support may be commercial supply under the CRA (Unverified, Lawyer, `04 → §5.1`). It is the cheapest probe of demand, not evidence of it (`05 → §3`).
+**Not settled:** whether any team pays DevScene for anything, the gap every route names (`12 → How this was researched`); what promotion yields (R3.7; `12 → §5.3`); and no monetisation, whose "cannot decide" stands because the odds are low, not zero (`12 → R13`).
 
-**Governance-only team layer (1): open.** For: self-run precedents mostly sell governance (SCIM, audit, retention, SSO) (Documented, `03 → §1.2`); it meets every constraint (`04 → §4.2`). Against: none of it exists (PTL → `### F5`); a renamed fork may lawfully rewrite it against the Apache seams and committed `run_analytics/` files, so it is protected only by being first and better, the same objection outcome 10 meets (Inference, `05 → §3.1`); the EE folder is source-available; no fork supplies demand, and PTL's free-core warning stands; team-scale runs on members' Pro or Max logins strain "ordinary, individual usage" (`04 → §4.6`).
-
-**No workable monetisation (9): cannot decide.** For: no paying share was measured (`03 → §4.3`); the one licence-required case with a known outcome, PySimpleGUI, failed: "large companies with hundreds of users and only a handful of paid licenses" (Documented, `03 → §4.2`); Sidekiq's optional $50 licence, a permission-only offer, sold 33 in nine months (Documented, `03 → §4.1`). Against: Sidekiq Pro at $500 sold about 140 copies, about $70,000, in 2012–13, with "several thousand customers" now (Documented, `03 → §4.1`); three .NET relicensings are installed in volume with revenue unpublished (`03 → §2.2`). Licence revenue for a solo self-run tool is proven once, for scale features, and unproven for permission, governance or an AI-agent harness with no audience (`05 → §3.9`).
-
-**All open, teams bound to pay by licence (10): open, weak.** How it could work (`05 → §3.10`, on `04 → §2`):
-- Future releases move to an EE or commercial licence, BSL 1.1 with an individual grant, PolyForm Noncommercial, or PolyForm Small Business above its threshold; FSL, Internal Use, SSPL and Sustainable Use cannot charge internal team use (Inference on Documented licence texts, `04 → §2.1`). None is OSI, so the label is "source-available". AGPL with a commercial exception is OSI-approved but charges nothing for internal use (Inference, `05 → §3.10`).
-- The maintainer holds 300 of 300 commits and may relicense future versions (Documented, `04 → §1`).
-- **The fork objection:** anyone may lawfully take the last Apache commit, rename it and give it away for ever. A forker of a new version breaches the licence, but the levers are weak: a DMCA notice per fork, undone by counter-notice unless suit follows in 10–14 days; a trademark if registered; a suit with thin damages. Internal use is invisible (`04 → §2.2`).
-- So it works only on companies that pay once asked. Two of three large relicensings went back to an OSI option (dates Documented, the reading Inference, `03 → §2.1`).
-
-**All free, Sponsors and donations (11): open.** A cumulative mean of about $1,430 per Sponsors recipient since 2019, skewed (Inference on Documented figures); PySimpleGUI about $150 a month at peak; Babel about half the $333,000 a year it needed (`03 → §3.1`). Large "sponsorship" incomes were a product or retainers sold through the channel, by people with an audience first (Inference, `03 → §3.2`). Stars help a project get chosen; employers rated fork counts unreliable and read code (Documented, small samples, `03 → §3.3`). Renamed forks compete (Inference). Today: 2 stars, 2 forks, a `FUNDING.yml` (`05 → How this was researched`). It serves the showcase joint best with outcome 9 (Inference, `05 → §3.11`); how much pocket money weighs against an unmeasured paid gain is the maintainer's call (OQ8).
-
-### 4.5 Features not yet built
-
-PTL's rule, "paid is what only a group needs", leaves #425's drivers, #494's run summary, GraphScene's adopt rows and a local TraceScene free, and charges cross-repository analytics, approvals, org policy and per-member budgets (`05 → §4`). A rule putting the flow host or its drivers on the paid side moves the run engine there one flow at a time; "integrations are paid" reaches only future versions of released wiring (Inference, `05 → §4`).
-
-**Answer.** Two options are ruled out: the closed integration layer and a paid Postgres store. The evidence neither favours a paid line over services plus sponsorship nor rules one out. Nothing contradicts PTL's order (services first, sponsorship alongside, team code EE-licensed, integrations and drivers free) (`05` verdict), and nothing contradicts outcome 9 or 11 either (Inference). With revenue secondary to the showcase, the weighting is the maintainer's. Confidence: high on the exclusions, low on anything that turns on demand.
+**Fork 12's reading (Inference):** selling the maintainer's time is the only route with about even odds of a customer and a minority chance of part-time income within two years, and only with sustained promotion. (`12 → §5.1`). The first decision is whether to spend about 35 hours a month on reach (`12` verdict).
 
 ---
 
-## 5. Disagreements and moved verdicts
+## 2. GraphScene and the flow-host split (#425)
 
-| Point | What moved or conflicted | Resolution |
+**GraphScene.** 4,881 source and 9,142 test lines, one caller (`01 → §1`). Ahead on checked graph files and review rounds; behind on data state, fan-out, subgraphs and history (`01 → §4`). Microsoft Agent Framework is the closest competitor; the standalone audience is "probably small to none" (`01 → §7`, verdict). Gaps (`01 → §5`, weights Inference): **adopt** a SQLite store with history, an event callback, a Windows lock, a Mermaid renderer, a function-node executor; **build later** replay, subgraphs, dynamic fan-out, Postgres; **out of scope** typed data state, a debugger UI, token streaming. The first four adopt rows serve DevScene, TraceScene and Studio; the function-node executor removes "the largest first-hour friction for a non-agent adopter" (`01 → §5`), so it is growth work (§9).
+
+**The split** (`02 → §2`, `Counts`). Of 42 modules, 1 is generic, 6 split out a small generic mechanism, 35 are DevScene's own: about 300 lines (5%) move (Inference). Moving: `host/session_process.py`, `run_control.py`'s file signals and counter, `refusals.py`'s lock, the side-store pattern; an executor record on `Launch` / `NodeResult` replaces `node_sessions.py`'s pairing. Everything else stays. Paid script drivers fold into R7 (`12 → §1`), so #425's headless default stands unless the maintainer rules otherwise (Inference).
+
+---
+
+## 3. The suite as built, and the bridge
+
+**What changes from round 2.** Round 2 ruled the closed bridge out because the flow host held no integration (`05 → §3.2`). Under R3.1 the bridge holds the links, so that ground falls; the others stand (free engine, Apache code, weak enforcement). The verdict moves to **"possible only as a split"**: a free run host plus a separate bridge package of new code (Inference, `06 → §1`).
+
+**What only the bridge gives** (`06 → §3.1`): for one person, traces, retrieval over past runs, cost by phase, one pane in Studio (B1–B4); for a group, the same across repositories and members, and policy gates written to audit (B5, B6). No self-run product checked charges for single-person links, though hosted vendors do, and no vendor closes links between its own open packages (`06 → §3.2`; `03 → §1.2`). Group features are gated almost everywhere. So the bridge is **the team layer's delivery vehicle, not a separate paid line** (Inference, `06 → §6.2`).
+
+**Paid candidates, ranked by gating evidence** (`06 → §6.3`; ranking Inference):
+
+| # | Candidate | Charged for by | Weakness |
+|---|---|---|---|
+| 1 | Audit | Linear, Langfuse, Claude, Cursor, n8n top tiers; GitLab Premium | GitHub's basic audit log is free; records are files a fork can read |
+| 2 | Approvals before a run | GitHub Enterprise, GitLab Premium | GitHub Enterprise has environment approvals |
+| 3 | Budgets per member, repository | Claude, Cursor Enterprise, OpenHands Teams | Anthropic's spend limits cover part |
+| 4 | Jira, Linear, Slack integrations | OpenHands Teams | Not built; adopters' systems unknown |
+| 5 | Cross-repository, cross-member analytics | GitLab, Linear, Cursor mid tiers | Anthropic bundles member analytics |
+| 6 | Permission-carrying RagScene connectors | Onyx Business, $20 a user | Onyx's MIT edition has the connectors |
+
+The gating "shows what customers accept paying for, not that a solo maintainer's module would sell" (`06 → §4`).
+
+**Agent builder (R3.2).** DevScene is partly one (Inference, `06 → §5.1`). A builder adds no new self-run line but might raise the governance price: n8n's self-hosted Business is €667 a month against OpenHands Teams' $500, one data point each (`06 → §5.3`).
+
+---
+
+## 4. The routes, at equal scrutiny
+
+### 4.1 Market demand, and R3.7
+
+Claude Code passed a $2.5 billion run-rate, more than half enterprise, and the largest users built their own harnesses; DevScene answers only one of their reasons, process fit, in part (`10 → §2`, `§3`). Platform and funded vendors serve the rest; the free niche is crowded; Vibe Kanban, used daily by thousands, shut because "we couldn't find a business model" (`10 → §5`). No solo maker was found selling a harness licence or team key; Builder Methods sells a $299-a-seat training membership beside a free method (`10 → §5.4`). **Fork 10:** "demand exists but is served by funded competitors, platform vendors and in-house teams" (`10` verdict).
+
+**R3.7.** Today's 2 stars and 596 npm downloads in 16 days set the starting audience, not a ceiling; reach is untested (`12 → How this was researched`; `10 → §9`). Fork 12 prices promotion as S1 with its own stop (§9).
+
+### 4.2 Services, retainers and training (R1–R3)
+
+**For.** No paid code, nothing to enforce, the suite stays open, trying is cheap; authorship is the moat (`08` verdict; Inference, `08 → §4.4`). Priced precedents: Valsorda's six five-figure yearly retainers (`08 → §1.1`); Speedshop at $3,000 a month, 41 businesses since 2024; a Claude Code course from £4,800 for 21 hours (`08 → §3.1`). R1 has the best (c) of any single route (`12 → §5.1`).
+
+**Against.** Valsorda is the one solo maintainer documented earning from services on his own tool, selling maintenance, not setup; no services failure was documented, so the record is survivors only (`08 → §1.1`, `§1.3`). Every earner had an audience first; none started from 2 stars (`08 → §2`). No outside adopter, no measured time saved, and generic Claude Code rollout is already sold (`08 → §4`). Hours cap it: 1,000 billed hours at €103 gross about €103,000 a year (`08 → §5.1`). Paid setup may bring CRA duties (Unverified, Lawyer, `08 → §4.3`).
+
+**Build cost.** No code: an offer page, outreach, an entity, contracts, a CRA opinion, none priced (`08 → §5.3`).
+
+### 4.3 Governance team tier, self-run, EE licence (R4)
+
+**For.** Audit, approvals, budgets and fine permissions are the most consistently gated features (`06 → §4`). It meets every constraint, the one-way dependency kept by entry points and an import-linter contract (`04 → §4.2`). OpenHands Teams sells self-hosted governance at $500 a month for 10 users (`10 → §7`). Of the forms that fit a module in this repository, only an EE or commercial licence charges internal team use (`11 → §3`).
+
+**Against.** A renamed fork may rewrite it against the Apache seams, so it is protected only by being first and better (Inference, `05 → §3.1`). OpenHands' price rests on 94,533 stars and about $24M raised (`10 → §7`); Claude Team already gives spend controls and member analytics (`06 → §4`). PTL's risk of a free core doing all a team needs "weighs more under R3.6" (`11 → §4.1`). Team runs on Pro or Max logins strain "ordinary, individual usage" (`04 → §4.6`). (c) needs about 3 teams at $500 a month, from an assumed 60–300 multi-member adopters; there are none outside (Assumption, `12 → R4`).
+
+**Build cost.** Seams, `team` verbs, a key, an EE text with a lawyer (`05 → §2`).
+
+### 4.4 Hosting (R9, R10)
+
+**For.** Two small cases lived on hosting open source: Healthchecks.io, one person, $14,043 MRR; Plausible, four people, $1M ARR (self-reported, `07 → §3.3`). A Messages API product may bundle tokens (`07 → §5`). Hosted agents have willing payers (`07 → §7`).
+
+**Against.** Anything running Claude Code, every DevScene flow included, may charge only for its own layer (Inference, `07 → §5`). A processor carries GDPR's burden of proof and may be liable for the entire damage (`07 → §4.2`). A stolen control-plane credential starts runs across all customers, and one person offers best-effort support (`07 → §4.3`). Client-side encryption strips what traces and stores would be paid for (`07 → §4.5`).
+
+**The one surviving shape** (`07 → §8`, Inference): a push-only run-analytics dashboard, holding no credential, code or prompt, the hosted form of the paid cross-repository analytics. Build 10–15 days plus 3–5 for legal and billing, then 2–4 hours a week; "about $100 a month flat", "for comparison only"; stop after six months live with no payer, or about 30 working days. (c) needs about 15 paying teams (`12 → R9`). **Other hosted shapes (R10)** are not costed and not attempted; their gap, operator risk, is one no test with companies closes (`07 → §7`; `12 → R10`).
+
+### 4.5 Licence-required payment and private delivery (R7, R8)
+
+**How it could work at all** (`04 → §2.1`, `§2.2`). Future versions move to BSL 1.1 with an individual grant, PolyForm Noncommercial, PolyForm Small Business above its threshold, an EE or a commercial licence. FSL, PolyForm Internal Use, SSPL and Sustainable Use cannot charge internal team use; ELv2 and FCL charge only key-gated features (Inference on licence texts). No one else's consent is needed (`11 → §1`). But anyone may take the last Apache commit, rename it and give it away for ever. A forker of a new version breaches the licence, yet the levers are weak: a DMCA notice per fork, an unregistered trademark, thin damages; internal use is invisible. Neo4j's case ran from 2018 to at least 2024 and recovered $597,000 plus interest (`03 → §2.3`). So it works only on companies that pay once asked (Inference, `05 → §3.10`).
+
+**For.** Three .NET relicensings are installed in volume, revenue unpublished (`03 → §2.2`). CockroachDB enforces a free tier with required telemetry (`11 → §2.4`).
+
+**Against.** PySimpleGUI got "only a handful of paid licenses" from large companies (`03 → §4.2`); no solo team-key seller was found (`10` verdict). Protection over agent-written code is unsettled (`11 → §2.2`). It costs adoption while adoption is the bottleneck (`12 → R7`). Build cost: relicensing, a key, a lawyer (`05 → §2`).
+
+**Private delivery (R8)**, R4 as a private package, stops casual free-riding better, but buyers cannot audit before paying, and it adds two release trains (`04 → §3.2`, `§3.3`). It waits for measured leakage; there is none (`12 → R8`).
+
+### 4.6 Sponsorship and donations (R11)
+
+**For.** Near-zero cost, and any sponsor counts for (a) (`12 → R11`). Organisations gave nearly 40% of Sponsors money in 2022; stars help a project get chosen (`03 → §3.1`, `§3.3`). Forks that keep the name show "forked from" upstream, the mechanism behind "visible forks are promotion", though no study measures its effect; renamed forks compete for attention (Inference) (`03 → §3.3`).
+
+**Against.** About $1,430 per Sponsors recipient cumulatively since 2019, skewed (Inference on Documented figures); PySimpleGUI about $150 a month at peak (`03 → §3.1`). core-js's requests were ignored at 250 million downloads a month (`08 → §1.3`). Large "sponsorship" incomes were products or retainers sold through the button (Inference, `03 → §3.2`). (c) needs about 300 steady €5 sponsors (Assumption, `12 → R11`). Above-cost donations may be commercial under the CRA (Unverified, `05 → §2`). Build cost: none.
+
+### 4.7 Acquisition (R12)
+
+**For.** Fit exists on paper: Conductor, orchestrating Claude Code and Codex sessions, bought by Meta (Unverified); DX, developer-productivity measurement, about $1B, whose shape run analytics plus the team layer shares (`09 → §1.2`, `§1.3`, `§3.1`). Staying acquirable costs nothing (`09 → §5`).
+
+**Against.** Every precedent had millions of users, a credentialed team, customers or a dependent buyer; DevScene has none (`09 → §3`). Zero profit sells for zero at marketplaces' median 3.9× (`09 → §1.4`). Acqui-hires usually close the product, and the likeliest buyer can build instead (`09 → §1.2`, `§3`). The IP is uncertain (§5). Fork 09: a by-product, dropped as a reason to continue when the other routes stop (`09 → §5`).
+
+### 4.8 No monetisation (R13)
+
+**For.** It frees 25 hours a month under S0, 60 under S1 (`12 → ### One effort budget`), with no legal, entity or support load; every stop rule lands here (`12 → R13`). Paying shares are thin: "a small fraction of 1%" (Inference from an Unverified figure, `03 → §4.3`).
+
+**Against.** Sidekiq Pro sold about 140 copies at $500, about $70,000, in its first year (`03 → §4.1`). Fork 12 puts several thresholds clearly above zero (`12 → §2`). "Cannot decide" stands until a real offer is made (`05 → §3.9`).
+
+**Under every route** today's Apache code stays free under any name but "DevScene" (`04 → §1`).
+
+---
+
+## 5. Relicensing, and the clean-IP question
+
+- **Cannot** take back any copy received: the forks, npm 0.7.x, npmmirror and unknown clones stay Apache. Rewriting history, going private, deleting or re-seeding achieve nothing legally, and no precedent did it (`11 → §2.3`, `§2.4`).
+- **Can** relicense every future version now, with no rewrite, because no outside code is merged (`11 → §1`, `§2.1`).
+- **Window:** a change for the Python packages' future versions is cheapest before the npm release that first ships them; later it is still possible, at more cost (`11 → §2.3`).
+- **AI authorship.** Much of the code is agent-written under the maintainer's identity (Inference). In the US, *Thaler v. Perlmutter* stands after certiorari was denied on 2026-03-02; AI-assisted work is undecided; Anthropic's terms settle who holds rights, not whether they exist (`11 → §2.2`). This weakens restrictive licences, not Apache: it weighs most on "the relicensing and EE routes" (`09 → §4`), and by extension on R8 (Inference), least on an acqui-hire.
+
+---
+
+## 6. Where forks disagree, and moved verdicts
+
+| Point | Conflict | Resolution |
 |---|---|---|
-| GraphScene's edge | 01's draft: no library ships a declarative graph; Microsoft Agent Framework does | The edge is a *checked* file with review rounds (`01 → Review response`) |
-| Paid-integration precedent | 03's draft: none; review found Grafana, Kong | Exists, but sells third-party links: against closing own-stack links (`03 → §1.2`) |
-| Licence-required payment | 03's draft: "one solo precedent, failed" | "One known failure, three unknowns" (`03 → §2.2`) |
-| Solo licence revenue | 05's draft: "unproven". Review: contradicts Sidekiq | "Proven once, for scale features" (`05 → §3.9`) |
-| Options 5 and 6 | 05's draft ruled both out (four ruled out) | Both Open, weak, on one stated standard; two ruled out (`05 → Review response`) |
-| Services | 05's draft endorsed "services first" unassessed; 03 leans to it | Open, demand unmeasured: a probe, not evidence (`05 → §3`). 03's lean stays its own, at low to moderate confidence |
-| Free host plus paid bridge | 04 offers the split as the workable bridge; 02 says the host has nothing to link | Not a conflict: 04 awaited 02's map (`04` OQ9). The split is option 3: its cross-repository part collapses into option 1; its single-repository event wiring and run summary (`02 → §4` (b)) would be a thin, distinct paid line charging what one person needs (Inference, `05 → §4`) |
-| PTL's licence lead | PTL: a key licence "modelled on the Sustainable Use License or FSL" | Neither charges internal team use; an EE or commercial form does (`04 → §2.1`) |
+| Closed bridge | 05: ruled out. 06: possible as a split | **06 wins under R3.1**; what survives is the team layer, delivered by a bridge package (`06 → §1`, `§6.2`) |
+| The dashboard | 06: nothing paid until a team asks. 07: a six-month hosted test | **Same paid line** (`07 → §6`); the conflict is sequence. Fork 12: a mock with a prepay link, built only on three commitments (`12 → R9`) |
+| Commit count | 09: 308. 11: 300 | **Both right:** 300 at `39db386a`, 308 at the branch tip (`11 → §1`) |
+| Fork 05 | No-hosting and showcase criteria | **Superseded in part** by R3.3 and R3.6; options 5 and 6 fold into R7 (`12 → §1`) |
+| PTL F2 | 07: "too broad". 11: "holds, sharpened" | **Both:** Messages API products may bundle tokens; Claude Code products may not (`07 → §5`) |
+| Agent builder | 09 quotes 06: "not an agent builder". 06's final: "a partial yes" | **06's final text wins**; the quote predates its revision. 09's verdict rests on users, so it stands |
+| Stop rules | 08: months 3, 9, 12–15. 10: stop paid-line work with no committed pilot in about three months. 12: months 3, 6, 12 for S1 | **12 governs S1.** Fork 10's stop 2 is an outcome stop, applied as R4's test; its stop 3 becomes S1's adopter check (`12 → R4`, `### One effort budget`). S0's schedule is derived from 08 (§9) |
+| Growth work | 06: keep building the adopt rows; drop the growth list at a demand probe or a fixed date after the first release carrying the flow host. 10: stop growth features if no outside repository adopts | **Split by who is served:** rows DevScene uses continue as upkeep; work only outside adopters need waits under both stops (`06 → §6.4`; `10 → §9`; `01 → §5`) |
 
 ---
 
-## 6. What this changes in earlier documents
+## 7. What changes in earlier documents
 
-**`docs/paid-team-layer-research.md`** (`05 → §5`):
-- **Holds:** no hosting; "free is everything one person needs"; **One-way dependency.**, now with a mechanism (`04 → §4.2`); the offline key, which Polar's online keys cannot supply (`04 → §3.2`); F2, sharpened by "ordinary, individual usage" and the Commercial Terms question (`04 → §4.6`).
-- **Does not hold:** the FSL and Sustainable Use leads in `### Enforcement without hosting` item 1 and `### What a team pays for` (`04 → §2.1`).
-- **Gains a reason:** **Rejected: PolyForm.** (`04 → §2.1`). **Update:** 281 commits are now 300 of 300.
-- **Add:** the closed bridge, ruled out; third-party connectors (`03 → §5.1`); CRA and PLD reach (Unverified, `04 → §5.1`); no paid package on public PyPI (`04 → §2.2`).
-
-**`docs/second-runtime-port-decision.md`** (`01 → §6`; `05 → §5`): `## 1.` holds. `## 3.`, a checkpointer as second source of truth, holds for DevScene, not for adopters, hence SQLite first. `## 4.` holds as the reason agents are CLI sessions, not as a reason for GraphScene over LangGraph (Inference). `## 5.` is partly superseded by #424 / #495 and #425's headless default. **Missing:** why GraphScene rather than LangGraph; record it before extraction (Inference, `01 → §6`).
+The upkeep track's worklist; the full status list is `11 → §5`.
+- **PTL.** Open again, as preferences: no hosted products (reopened only for the push-only dashboard, `07 → §8`), governance as the only paid line, services first, the delivery order, the suite wholly open, the showcase rationales. F2 holds for anything running Claude Code and is too broad for Messages API products (`07 → §5`). Narrowed: keys free at first; F5's sole copyright (protectability open) and "a CLA first"; PolyForm Small Business. Falls: FSL and Sustainable Use as enforcement leads.
+- **Port.** `## 2.` Narrowed (Microsoft Agent Framework is the closest competitor); `## 3.` holds for DevScene, not adopters; `## 4.` Narrowed for a paid team tier, which would route through API keys anyway; `## 5.` Superseded by #495 and #425's default, not shown wrong. Add why GraphScene, not LangGraph (`11 → §4.2`; `01 → §6`).
+- **Walker.** All three decided points hold; the host is the free engine, so it cannot be the closed part (`11 → §4.3`).
 
 ---
 
-## 7. Risks
+## 8. Risks
 
-Beyond the per-option risks in §4:
-- **Demand is unmeasured** for every paid route and services; PTL's free-core warning and #497's thin-free-tier risk both stand untested (`03` OQ1).
-- **Legal (Lawyer):** CRA and PLD status of every route that charges, services and above-cost sponsorship included; Anthropic's Commercial Terms; governing law (`04 → §3.1`, `§4.6`, `§5.1`).
-- **No registered trademark**, the only lever that also binds Apache forks (`04 → §2.2`).
-- **Packaging:** no `pyproject.toml` has a `license` field and no package carries its own `LICENSE` (Documented, `04 → §1`).
-- **Platform:** the generic modules are POSIX only while Windows is asked for (`02` OQ2).
+- **Demand is unmeasured** for every paid route, and reach is the common factor, so routes fail together (`12 → §5.3`).
+- **Platform risk:** approvals, audit or wider analytics in Claude Team would cut R4 and R9 (`10 → §7`; `12` OQ5).
+- **Effort with no return:** the free packages are most of the work and earn nothing either way (`06 → §6.4`).
+- **No registered trademark,** the only lever that also binds Apache forks (`04 → §2.2`).
+- **Bias in the odds:** a judged survivorship cut, publication bias, and a two-year horizon that disfavours slow routes such as Sidekiq's (`12 → §5.3`).
 
 ---
 
-## 8. What to do first
+## 9. What to do first
 
-Steps 1–4 hold under every option; step 5 informs step 6, on which 7–8 depend (Inference).
+Revenue first (R3.6). Steps 1–3 start in month 0; step 4 is tied to the release; steps 5–6 follow test results. The upkeep track runs in parallel, outside the route hours.
 
 | # | Step | Source | Exit criterion |
 |---|---|---|---|
-| 1 | **Answer #425:** move §3's generic code into GraphScene; add the executor record | `02 → §2` | A spike moves `session_process.py` and the file mechanisms; the flow host's suite passes (`02` OQ5) |
-| 2 | **GraphScene's adopt rows** | `01 → §5` | Landed before extraction, POSIX question settled first |
-| 3 | **Licence metadata** for `graphscene/`, `devscene-flow-host/`, `docs-retrieval-service/` | `04 → §1` | Present before any package is published |
-| 4 | **Correct PTL and the port decision** (§6); write "why GraphScene, not LangGraph" | `05 → §5`; `01 → §6` | Both edited; the record exists |
-| 5 | **Optional demand probe:** a real offer to teams, services the cheapest. It bears on outcome 9 against every paid row; skipping it is also a choice | `03` OQ1; `05` OQ1 | Responses recorded, or the probe declined |
-| 6 | **Maintainer decision:** choose among no monetisation (9), licence-required payment (10), all free with sponsorship (11), services (C), the governance layer (1), or a combination; and rule on option 5 against #425's headless default, which need not wait for step 5 but precedes #425's next driver | §4; `05 → §4` | A recorded ruling |
-| 7 | **The trademark question**, which bears on every outcome, 11 included as name protection | `04` OQ6; `05` OQ5 | Register or not, decided |
-| 8 | **If step 6 charges any money** (services and above-cost sponsorship included): the Lawyer questions; SignPath for a paid module | `04` OQ1–5 | Answered before any licence, contract or price |
+| 1 | **Maintainer decision:** income targets replacing €1,500 and €4,000, monthly hours, S0 or S1 | `12` OQ2, verdict | A recorded budget |
+| 2 | **Promotion (S1 only, 35 h a month):** an article every two weeks, a monthly public run report, a Show HN at a release, outreach to about 10 Claude Code teams a month | `12 → ### One effort budget` | The month 3 and month 6 checks below |
+| 3 | **Cheapest tests, from month 0**, in the 25 route hours: an offer page for setup and one free pilot for a case study, sent to a fixed list of Claude Code teams; a Claude Partner Network application; one priced half-day workshop; a retainer offered after each pilot; in every conversation, a letter of intent for audit and approvals, a commercial licence, the team's tracker; sponsor tiers, kept below cost until a lawyer reads the CRA | `08 → §5.3`; `12 → §3` | Conversations, proposals, bookings and answers recorded |
+| 4 | **Licence decision for `graphscene/` and `devscene-flow-host/`**, before the npm release that first ships them, on a date the maintainer sets: either hold that release until the month 3 check, or record "Apache for now", since future versions can still change later at more cost. Add licence metadata; a CLA or DCO before the first merged outside contribution | `11 → §1`, `§2.1`, `§2.3`; `12 → R7` | A recorded licence per package |
+| 5 | **Dashboard mock**, if step 3 finds multi-repository teams: from the 96 run records, with a prepay link | `12 → R9` | Three commitments within two months, or dropped |
+| 6 | **Build paid code only on commitment:** the team tier after one, the dashboard after three, a relicense after a written yes; then the Lawyer and SignPath questions | `12 → R4`, `R7`, `R9`; `12 → §4` (C2) | A named paying team behind each build |
+| — | **Upkeep, in parallel:** #425's split; the adopt rows DevScene uses (SQLite store, event callback, Windows lock, Mermaid); correcting PTL and Port (§7); documenting the human contribution to agent-written code. These pay off "either way" | `01` verdict; `06 → §6.4`; `09 → §5` | The flow host's suite passes after the move |
 
----
+**The effort budget** (arithmetic on fork 12's and fork 08's figures; Inference):
 
-## 9. Open questions
+- **S0:** 25 route hours a month; to the month 15 stop, 25 × 15 = 375 h.
+- **S1:** 25 route plus 35 promotion = 60 h a month; to the month 12 stop, 60 × 12 = 720 h.
+- **S1 dropped to S0 at month 6:** 60 × 6 + 25 × 9 = 585 h to month 15.
 
-Source (fork, open-question number), then who settles it.
+Fork 08's own selling cap is about 200 hours over nine months (`08 → §5.3`). The mock and builds come out of the route hours: the dashboard takes about four to six months of them (`12 → R9`), the tier only after a client commits (`12 → §4`). Paid delivery sits outside. So does the upkeep track, which no fork sizes beyond about 300 moved lines (`02` Counts); the step 1 hours must cover both.
 
-**GraphScene**
-1. Microsoft Agent Framework's static checks and parallel `Foreach`; LangGraph Studio without a key; LlamaIndex nesting. 01 OQ1–3. Hands-on.
-2. Does any team outside DevScene run CLI-session agents under a checked graph? 01 OQ4. A quickstart at extraction.
-3. Executor record on `Launch` / `NodeResult`; a public side store; `NodeSessions` fan-out; a POSIX-only runner. 02 OQ1–4. Maintainer, in #425.
-4. How large is the generic part really? 02 OQ5. §8 step 1.
-5. A Postgres `StateStore` across dropped connections and PgBouncer. 04 OQ8. Hands-on, later.
+**Stop rules** (proposals, Inference; the clock counts from the start of route work and does not restart on a drop to S0):
 
-**Free / paid line**
-
-6. Would teams pay for governance, connectors, scale or support, and which systems do they use? 03 OQ1, OQ3; 05 OQ1–2. §8 step 5.
-7. The .NET relicensings' revenue; Prefect's self-hosted tier. 03 OQ2, OQ5. Watch, or ask.
-8. How much loss of public visibility is worth an unmeasured gain? 05 OQ6. Maintainer.
-9. Register "DevScene" and "GraphScene"; US copyright within three months of a paid release. 03 OQ4; 04 OQ6–7; 05 OQ5. Maintainer.
-
-**Legal and terms**
-
-10. EE or commercial licence text; key-check removal as circumvention. 04 OQ1–2. Lawyer.
-11. CRA and PLD status of services, above-cost sponsorship and a paid module. 04 OQ3; 05 OQ3. Lawyer.
-12. Anthropic's Commercial Terms for a sold package launching `claude`; team runs on Pro or Max logins. 04 OQ4; PTL `## Open questions` item 1. Lawyer or Anthropic.
-13. Studio's SignPath eligibility beside a source-available module or core. 04 OQ5; 05 OQ4. SignPath.
-
----
-
-## Fork files and reviews
-
-| Fork | File | Review |
+| Check | S1 (`12 → ### One effort budget`) | S0 (derived from `08 → §5.3`, as `12` defines S0) |
 |---|---|---|
-| Brief | [`_brief.md`](_brief.md) | [`_review_brief.md`](_review_brief.md) |
-| 01 — GraphScene comparison | [`01-graphscene-comparison.md`](01-graphscene-comparison.md) | [`reviews/01-graphscene-comparison.md`](reviews/01-graphscene-comparison.md) — FAIL |
-| 02 — the flow host's module map | [`02-flow-host-module-map.md`](02-flow-host-module-map.md) | [`reviews/02-flow-host-module-map.md`](reviews/02-flow-host-module-map.md) — FAIL |
-| 03 — open-core precedents | [`03-open-core-precedents.md`](03-open-core-precedents.md) | [`reviews/03-open-core-precedents.md`](reviews/03-open-core-precedents.md) — FAIL |
-| 04 — licensing and delivery | [`04-licensing-delivery-constraints.md`](04-licensing-delivery-constraints.md) | [`reviews/04-licensing-delivery-constraints.md`](reviews/04-licensing-delivery-constraints.md) — FAIL |
-| 05 — free / paid lines | [`05-free-paid-lines.md`](05-free-paid-lines.md) | [`reviews/05-free-paid-lines.md`](reviews/05-free-paid-lines.md) — FAIL |
+| Month 3 | About 20 qualified conversations; fewer, change the channel once | About ten; fewer, move to S1 or stop (S0 has no channel to change). The count depends on the maintainer's network (`12` OQ3) |
+| Month 6 | No signed proposal: stop or re-scope the paid route. One outside adopter or the month 3 count, or drop to S0 | — |
+| Month 9 | — | No signed proposal: stop or re-scope |
+| Month 12 (S1) / 12–15 (S0) | No second paying client or repeat retainer: stop | The same |
+
+**For both:** fork 12's per-test stops for the workshop, retainer, team tier, connectors and dashboard (`12 → §3`; `07 → §8`), and, at any point, client work taking more from the suite than it returns (`08 → §5.3`). **Growth work** for outside adopters (the function-node executor, publishing the extraction, GraphScene scale, RagScene beyond today's retrieval, connectors, TraceScene beyond a local view, Studio beyond v1, a builder host) waits until a team asks. It is dropped at fork 06's milestone, a demand probe or a fixed date after the first release carrying the flow host, or if no outside repository adopts, keeping DevScene as the maintainer's own tool (`06 → §6.4`; `10 → §9`).
+
+**Decision points:** step 1; step 4's release date; months 3, 6, 9 and 12–15; each build in step 6. Every stop ends at R13 with the suite free, which the framing accepts.
+
+---
+
+## 10. Open questions
+
+1. **Demand:** will any team pay for setup, a retainer, a workshop, the team tier or the dashboard; do "too small to build, too particular for a vendor" companies exist; do the vendors' pieces satisfy them? 03 OQ1; 06 OQ1; 07 OQ6; 08 OQ1; 10 OQ1–3.
+2. **Reach:** what promotion yields; a reference pilot; a before/after measure buyers accept; adopters' trackers; DevScene inside `claude-code-action` or gh-aw. 03 OQ3; 08 OQ5–6; 10 OQ4; 12 OQ1.
+3. **The maintainer:** income targets, hours and network; trademarks; the GitHub Archive Program; one bridge package or two; a usage threshold for acquisition's stop. 04 OQ6–7; 06 OQ4–5; 09 OQ7; 11 OQ5; 12 OQ2–3.
+4. **Licences (Lawyer):** EE or commercial text; key removal as circumvention; relabelled history; protectability of agent-written code; AI warranties; a CLA or DCO; `psycopg`'s LGPL. 04 OQ1–2; 09 OQ5–6; 11 OQ1–2, OQ6.
+5. **CRA and PLD (Lawyer)** for paid setup, above-cost sponsorship, a paid module, a hosted dashboard. 04 OQ3; 07 OQ1, OQ4; 08 OQ2.
+6. **Anthropic:** Commercial Terms around `claude`; team runs on Pro or Max; stored OAuth tokens; "Non-commercial use only"; the Partner Network for a sole trader. 04 OQ4; 07 OQ2–3; 08 OQ3–4.
+7. **SignPath** beside a source-available module, or for selling signed binaries or support; direct costs in Romania. 04 OQ5; 06 OQ2; 07 OQ5; 08 OQ7; 11 OQ7; 12 OQ4.
+8. **GraphScene and the flow host:** hands-on checks of the comparable libraries; outside users of a checked graph; the executor record, side store, fan-out, POSIX-only runner, generic part's size, a Postgres store; posting run records without free text. 01 OQ1–4; 02 OQ1–5; 04 OQ8; 07 OQ7.
+
+The forks' remaining market checks stay in 06 OQ3, 07 OQ8, 09 OQ1–3 and OQ8, 10 OQ5 and 12 OQ5.
+
+---
 
 ## Review response
 
-Review: `reviews/README.md`. Each claim was checked against the forks first.
+Review: `reviews/README-round-3.md` (FAIL: 3 MF, 9 SF, 5 NtH). Each finding was checked against the forks before it was applied.
 
-- **MF1, costs:** applied; §4.2 has build / maintain and fork / constraints columns from `05 → §2`.
-- **MF2, C and 1:** applied; §4.4 gives both For / Against from `05 → §3`.
-- **MF3, next steps:** applied; §8 step 5 is an optional probe, step 6 the decision (incl. option 5), step 8 conditional.
-- **SF1–3:** applied (full showcase framing; 9 / 11 uncontradicted, labelled Inference; sponsorship qualifiers).
-- **SF4:** applied; #425's default stands unless option 5 is kept, labelled Inference.
-- **SF5:** applied in §4.2 row 3 and §5.
-- **SF6, SF7:** applied (method table; labels carried over).
-- **NtH1–5:** applied (prompt-variant checks, Neo4j, $50 licence, AGPL, "neutral to positive"). **NtH6:** no change; §1 serves as the verdict.
-- **Length:** cuts to §2, §6, §7 and §9 keep it near 4,300 words.
+| Finding | Result |
+|---|---|
+| MF1 §9 order | **Applied.** Budget decision first; a promotion step and the tests from month 0; the licence tied to the release the maintainer schedules (`11 → §1`), with "hold the release" or "Apache for now" (`11 → §2.1`, `§2.3`); #425 and the document fixes as parallel upkeep, citing `01` verdict and `06 → §6.4` |
+| MF2 effort budget | **Applied.** Budget lines with the arithmetic (375 h, 720 h, 585 h for a drop at month 6); fork 08's 200 h cap; mock and builds placed inside the route hours (`12 → R9`, `§4`); upkeep outside, unsized |
+| MF3 S0 stops | **Applied.** Derived S0 schedule (months 3, 9, 12–15), the per-test stops for both, the clock rule; the broken sentence removed |
+| SF1 odds columns | **Applied.** S0 24 m (c) column added (checked against `12 → §2`); the (b) line added |
+| SF2 "None of it exists" | **Applied.** Dropped from Against; the cost stays in Build cost |
+| SF3 "Settles" | **Applied.** Headed "Strongly indicated", each with the fork's confidence; 07's own wording used |
+| SF4 Port `## 4.` | **Applied.** Narrowed, with fork 11's reason |
+| SF5 licence sort | **Applied.** §4.3 follows `11 → §3`; §4.5 gives fork 04's full can / cannot lists, ELv2 and FCL key-gated only |
+| SF6 stop-rule row | **Applied.** Fork 10's stops restated as fork 12 maps them; fork 06's milestone added to the growth stop; a growth-work row added |
+| SF7 split step 1 | **Applied.** DevScene-serving adopt rows in upkeep; the function-node executor and publishing the extraction under the growth stop (`01 → §5`) |
+| SF8 sponsorship, R13 | **Applied.** "Forked from" mechanism, unmeasured (`03 → §3.3`); R13 frees 25 or 60 hours |
+| SF9 length | **Applied in part.** All listed cuts made, but the rulings section is kept as one paragraph rather than a bare pointer, because the brief for this synthesis requires a `## Maintainer rulings` section summarising R3.1–R3.8. The body is about 5,300 words by `wc -w`, about 4,900 without table pipes; the added budget and stop tables, which MF2 and MF3 ask for, take back part of the saving |
+| NtH1 R12 footnote | **Applied** |
+| NtH2 PTL's free-core risk | **Applied** in §4.3 |
+| NtH3 R8 extension | **Applied.** Fork 09's "relicensing and EE routes" quoted; R8 labelled Inference |
+| NtH4 R10 cost | **Applied.** "Not costed; not attempted" |
+| NtH5 free pilot | **Applied** in step 3 |
