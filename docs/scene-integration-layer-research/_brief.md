@@ -51,9 +51,12 @@ Rounds 1–2 judged the suite as it is today. Round 3 corrects that scope. Where
   - **Market demand**: whether companies are looking for such a product, and whether people are building custom solutions instead, given that DevScene adapts to the adopter's project.
 - **R3.6: revenue now comes first; the job search is secondary.** The workload and time invested matter, so the research should also show where to stop if no revenue comes. Do not frame options by a job-search or showcase goal.
 
+- **R3.7: DevScene has barely been promoted** (maintainer, 2026-11-29). The only promotion so far is two dev.to articles, which drew few readers, and posting there is paused. Read today's 2 stars, 2 forks and low downloads as **the absence of promotion, not as tested and rejected demand**. A route whose success hinges on an audience should be judged on what promotion would take, not ruled out on today's numbers.
+- **R3.8: rough odds of earning, per route.** A last fork gives a rough, explicitly judgemental probability, in percentages, that each route earns revenue. Public data is thin, and the maintainer agrees the real test is trying a route on a few companies. So the numbers are judgements, stated with their reasoning and range, and not presented as measurements.
+
 ## The forks
 
-Round 1 runs forks 01–04 in parallel. Round 2 runs fork 05 with the reviewed round 1 files as input. Round 3 runs forks 06–11 in parallel, under the round 3 rulings. The synthesis is then rewritten over all eleven.
+Round 1 runs forks 01–04 in parallel. Round 2 runs fork 05 with the reviewed round 1 files as input. Round 3 runs forks 06–11 in parallel, under the round 3 rulings, then fork 12 over all of them. The synthesis is then rewritten over all twelve.
 
 | File | Round | Fork | Main sources |
 |---|---|---|---|
@@ -68,6 +71,7 @@ Round 1 runs forks 01–04 in parallel. Round 2 runs fork 05 with the reviewed r
 | `09-acquisition.md` | 3 | R3.5: acquisitions and acqui-hires of open-source developer tools and AI-agent tooling, especially recent and solo or small-team cases. When they happen, what buyers look for (users, stars, revenue, team, clean IP and licence, contributor agreements, strategic fit), typical shapes and sizes where sourced, and what the suite would have to be or show for a buyer to want it. How each licence or hosting route helps or hurts that. | The web |
 | `10-market-demand.md` | 3 | R3.5: is there demand? Companies seeking an autonomous delivery harness or agentic SDLC tooling (job posts, RFPs, vendor case studies, surveys, forum threads). Who builds custom in-house solutions instead, and why. Who competes, open source or commercial, and what they charge. How DevScene's adapt-to-the-project approach compares. Evidence only. | The web |
 | `11-relicensing-and-past-decisions.md` | 3 | R3.3, R3.4: what relicensing achieves. That covers rewriting or deleting history, or a new repository: the existing clones and forks, the npm releases, contributor rights and Apache's irrevocable grant. Which licences would suit each route that forks 06–10 find worth having. The three earlier documents, re-examined claim by claim as possibly wrong: what holds, what does not, and what was a preference rather than a finding. | The web plus this repository |
+| `12-revenue-odds.md` | 3 (last) | R3.8: every route from forks 05–11, alone and in the combinations worth having, gets a rough probability of earning revenue at stated thresholds within a stated time and effort budget. Thresholds, for example: any paying customer; covers costs; a part-time income; a full income. For each estimate: a range, the reasoning, the evidence it leans on (cited to the forks), what would move it, and the cheapest test with companies that would firm it up. R3.7 applies: today's numbers reflect no promotion. All estimates are labelled Inference. | Forks 01–11 and their reviews |
 
 ## Rules for every fork file
 
