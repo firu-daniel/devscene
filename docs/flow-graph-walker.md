@@ -239,7 +239,7 @@ The walker has two drivers: the orchestrating session, which reads the core, and
 - **Commits and ledger flips.** Every round commit and ledger flip runs through `PlanningHooks`.
 - **The limits.** They are `host/run_control.py` → `planning_limits`: `ExecutionLimits(max_concurrent_dispatches=MAX_CONCURRENT_DISPATCHES, max_attempts=MAX_ATTEMPTS, backoff_seconds=backoff_seconds(), dispatch_cap=…)`. The values are 5, 3 and 60.0; the backoff takes a lower `PD_BACKOFF_SECS`, a test-only override capped at 60 that a real run never sets, and the cap is the core's `MAX_TOTAL_DISPATCHES` line, read by `records/core_limits.py` → `read_max_total_dispatches`.
 - **After the walk stops.** What the driver does then — the hand-off narration, the pause files, the parks and the partial commit before an escalation park — is `host/run_exits.py` → `act_on_exit`'s.
-- **Its answer to the watcher.** `0` with a `consumed:` line, `3` with `stopped: <kind>`, `2` on a fault (`commands/planning_driver.py` → the module docstring).
+- **Its answer to the watcher.** `0` with a `consumed:` line, `3` with `stopped: <kind>` and, when a writer was delivered answered pairs, a second `consumed:` line, `2` on a fault (`commands/planning_driver.py` → the module docstring).
 
 **Reason.** The execution rules the bash driver kept beside the walker — the per-set STOP, PAUSE and cap checks, the infrastructure retry, the undelivered breaker — are now GraphScene's run mode (`.claude/context/graphscene.md` → *"The execution rules … are the engine's"*). The host supplies only the harness's records, executor and hooks, and wherever a rule is left to the host, a host module reads as the retired bash function it names in its docstring.
 
