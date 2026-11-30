@@ -22,7 +22,9 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
 - a `Halt` exit carries the round of the walk's pending dispatch, the first dispatch's for a set,
   and the pending nodes: a dispatch's node, a set's nodes, a wait's pending gates;
 - every `run` outcome carries the dispatch cap, and the round number of the last dispatch that
-  carried one, as `dispatched_round`.
+  carried one, as `dispatched_round`;
+- `consumed` is the entry's pairs only when the dispatch `CorePromptBuilder` appended them to
+  returned a `Completed` result, else `()`.
 Every value read from `devscene.config.json` and `.mcp.json` comes through `records`.
 
 Deliberately not covered:
@@ -30,6 +32,7 @@ Deliberately not covered:
   `host/run_exits.py`.
 - Exit statuses and the observation flush: the command over this module,
   `commands/planning_driver.py`.
+- Printing `consumed` and archiving the pairs: `commands/planning_driver.py` and the watcher.
 """
 
 import asyncio
@@ -40,6 +43,7 @@ from typing import Final, Literal, TypeAlias
 
 from graphscene import (
     AfterRound,
+    Completed,
     Dispatch,
     DispatchNode,
     DispatchSet,
@@ -129,14 +133,20 @@ class PlanningOutcome:
 
 
 class _RoundRecorder:
-    def __init__(self, inner: Executor) -> None:
+    def __init__(self, inner: Executor, builder: CorePromptBuilder) -> None:
         self._inner = inner
+        self._builder = builder
         self.last_round: int | None = None
+        self.delivered = False
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         if dispatch.round_number is not None:
             self.last_round = dispatch.round_number
-        return await self._inner.run(dispatch)
+        result = await self._inner.run(dispatch)
+        # After `run`: `ClaudeExecutor` calls the builder inside it.
+        if isinstance(result, Completed) and dispatch == self._builder.consumed_dispatch:
+            self.delivered = True
+        return result
 
 
 class _DrivenHooks:
@@ -219,7 +229,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     executor = _RoundRecorder(
         PlanningExecutor(
             claude, graph=graph, repo_root=worktree, state_dir=state_dir, branch=branch
-        )
+        ),
+        builder,
     )
     wrapper = commit_wrapper_path(request.main_repo)
     hooks = _DrivenHooks(
@@ -274,7 +285,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     return PlanningOutcome(
         "run",
         exit=exit_,
-        consumed=builder.consumed,
+        consumed=builder.consumed if executor.delivered else (),
         last_round=hooks.last_round,
         pending_round=pending_round,
         sessions=sessions,

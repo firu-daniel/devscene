@@ -4,8 +4,8 @@ message, reports `done` when `P1`–`P3` are resolved, and otherwise drives the 
 to its `RunExit`: a fresh walk reaches the convergence `End` with the commit wrapper called in
 Override 6's order, a planted PAUSE halts with the pending dispatch's round and node and the
 planning core's cap of 40, the last dispatched round is reported, an answered pair is
-spent on the writer and reported in `consumed`, no node session inherits `VIRTUAL_ENV` or
-`PYTHONPATH`, and no more than 5 node sessions run at once.
+spent on the writer and reported in `consumed` only once the writer's result is taken, no node
+session inherits `VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node sessions run at once.
 
 The graph is `cli/templates/scripts/flows/task_plan_writing.graph.json` and the plugin directory
 is this checkout's `plugin/`, both read-only. Every node session is `fake_planning_agent.py`, every
@@ -242,6 +242,27 @@ def test_an_answered_pair_is_consumed_and_reported(tmp_path: Path) -> None:
     assert writer["agent"] == "task-plan-writer"
     assert "Use the shared cache." in str(writer["prompt"])
     assert "Which cache?" in str(writer["prompt"])
+
+
+def test_a_pair_appended_to_a_writer_whose_result_is_never_taken_is_not_consumed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root)
+    pairs = root / "state" / "clarifications" / _BRANCH
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(
+        "Raised by: task-plan-writer\nWhich cache?\n", encoding="utf-8"
+    )
+    (pairs / "answer_1.md").write_text("Use the shared cache.\n", encoding="utf-8")
+    returns: dict[str, object] = {"task-plan-writer": [{"return": {"outcome": "returned"}}] * 3}
+    outcome = _run(_request(tmp_path, root, returns))
+    assert outcome.consumed == ()
+    calls = _agent_calls(tmp_path)
+    assert [call["agent"] for call in calls] == ["task-plan-writer"] * 3
+    assert all("Use the shared cache." in str(call["prompt"]) for call in calls)
 
 
 def test_no_node_session_inherits_the_flow_hosts_python_environment(tmp_path: Path) -> None:
