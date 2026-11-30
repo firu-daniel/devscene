@@ -1,6 +1,6 @@
 {
   "name": "devscene",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "The outer loop of DevScene, an autonomous SDLC harness: init, doctor, config and daemon management for the harness Claude Code plugin, plus opt-in local docs retrieval.",
   "license": "Apache-2.0",
   "author": "firu-daniel",
@@ -11,7 +11,7 @@
   "files": ["dist", "scripts", "templates", "README.md", "LICENSE", "NOTICE"],
   "engines": { "node": ">=20.11.0" },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node dist/flowHost/stage.js",
     "pretest": "npm run build",
     "test": "node --test --test-timeout=1800000",
     "prepublishOnly": "npm run build"
