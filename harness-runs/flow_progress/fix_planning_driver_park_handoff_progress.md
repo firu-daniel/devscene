@@ -9,7 +9,7 @@ Source: harness-runs/task_prompts/fix_planning_driver_park_handoff_task_prompt.m
 ## Planning
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/fix_planning_driver_park_handoff_task_prompt.md sha256=655336fcbc229b5028926cc65f66fe759f61cce07e1bef1d1d453e34fc05d0b6
-- [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
+- [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
