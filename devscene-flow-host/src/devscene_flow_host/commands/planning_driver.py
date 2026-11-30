@@ -8,7 +8,8 @@ flag keeping its last value; the command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
   newline.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
-  one of `STOP_WORDS`' values.
+  one of `STOP_WORDS`' values, then, when the drive delivered answered pairs to a writer
+  (`PlanningOutcome.consumed`), `consumed:`, ` <i>` per index and a newline.
 - `2`: a fault — a `UsageError`; a `RecordError`, `GraphError`, `CommitPointError` or `OSError`; a
   `ValueError` or `LookupError`; any other exception, as `internal error: <type>: <message>`.
   Stderr carries one `planning-driver: <cause>` line, a newline in the cause flattened, stdout
@@ -176,7 +177,10 @@ def failure(error: BaseException) -> str:
 def answer(kind: StopKind, consumed: Sequence[int]) -> tuple[int, str]:
     if kind == "handed_off":
         return HANDED_OFF_STATUS, CONSUMED_LINE + "".join(f" {i}" for i in consumed) + "\n"
-    return STOPPED_STATUS, STOPPED_LINE.format(kind=STOP_WORDS[kind]) + "\n"
+    text = STOPPED_LINE.format(kind=STOP_WORDS[kind]) + "\n"
+    if consumed:
+        text += CONSUMED_LINE + "".join(f" {i}" for i in consumed) + "\n"
+    return STOPPED_STATUS, text
 
 
 def _narrator(log: Path) -> Callable[[str], None]:

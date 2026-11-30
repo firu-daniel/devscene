@@ -250,12 +250,12 @@ Every named flag but `--plugin-dir-added` is required with a non-empty value, an
 | Exit | Stdout | Meaning |
 |---|---|---|
 | `0` | Exactly one line: `consumed:`, then ` <i>` for each answered-pair index appended to a writer's prompt, in `CorePromptBuilder.consumed` order | Handed off: the walk reached its hand-off, or `P1`–`P3` were already resolved. |
-| `3` | Exactly one line, `stopped: <kind>`, `<kind>` one of `park`, `pause` (a PAUSE file), `undelivered` (the self-pause after three undelivered sets), `stop` (a STOP file), `cap`, `kill-switch` | A clean stop, its files written. |
+| `3` | `stopped: <kind>`, `<kind>` one of `park`, `pause` (a PAUSE file), `undelivered` (the self-pause after three undelivered sets), `stop` (a STOP file), `cap`, `kill-switch`, then, only when the drive delivered answered pairs to a writer, a second line `consumed:` with ` <i>` per index: the pairs appended to a writer dispatch whose result the walk took | A clean stop, its files written. |
 | `2` | Nothing | A fault, with one `planning-driver: <cause>` line on stderr, a newline in the cause flattened; once `--log` is known the cause is narrated there too. |
 
 Only `KeyboardInterrupt` and `SystemExit` escape `main`.
 
-The watcher launches it: `cli/templates/scripts/autonomous-watcher.sh` → `planning_driver_run` calls `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_flow_host_exec` with the console script `devscene-planning-driver`, from the main checkout's `<scriptsDir>/python/`, under the same `uv run` line as `flow-walker.sh`'s hand-off above. `planning_driver_run` maps exit `3` to a stop it classifies from the park, pause or ledger on disk, and exit `0` with a well-formed `consumed:` line to the hand-off; anything else is a failed drive.
+The watcher launches it: `cli/templates/scripts/autonomous-watcher.sh` → `planning_driver_run` calls `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_flow_host_exec` with the console script `devscene-planning-driver`, from the main checkout's `<scriptsDir>/python/`, under the same `uv run` line as `flow-walker.sh`'s hand-off above. `planning_driver_run` maps exit `3` to a stop it classifies from the park, pause or ledger on disk after archiving the pairs a second `consumed:` line names, and exit `0` with a well-formed `consumed:` line to the hand-off; anything else is a failed drive.
 
 ## Differences from flow-walker.sh
 

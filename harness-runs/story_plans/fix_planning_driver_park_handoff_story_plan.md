@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_planning_driver_park_han
 1. [x] **Task 1** — Archive the answered pairs a stopped planning driver reports, in the watcher _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — Make each writer's question item open with a one-line decision _(layer: plugin)_ _(points: 10)_
 3. [x] **Task 3** — Count an answered pair as consumed only once its writer's result is taken _(layer: devscene-flow-host)_ _(points: 15)_
-4. [ ] **Task 4** — Print the delivered pairs on a stop as a second stdout line _(layer: devscene-flow-host)_ _(points: 10)_
+4. [x] **Task 4** — Print the delivered pairs on a stop as a second stdout line _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — Park each question once, heading then detail, and hold the stop lines end to end _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Document the driver's stop line and the watcher's archive at a stop _(layer: general)_ _(points: 8)_
 
