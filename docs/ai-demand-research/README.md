@@ -225,6 +225,18 @@ Proposals (Inference), only as far as the forks support them.
 
 Source: `08 → ### The odds`. SIL's month 3 check (about 20 qualified conversations under S1) and month 6 check (a signed proposal) apply unchanged (SIL → §9). Every stop ends at "nothing here is worth selling", which the framing accepts.
 
+### 8.4 The maintainer's decision after this research (2026-11-30)
+
+**A decision, recorded here; not a research finding.** Every Scene suite component stays open source and free, the team features and `devscene-flow-host` included. Monetising the suite is not the focus. The only payments are donations through DevScene Studio and GitHub's Sponsor button.
+
+What this closes (Inference, from the route names):
+- **Here:** P1, coding-agent tooling sold as a product.
+- **In SIL:** every route that sells a suite product: R4 team tier, R5 paid connectors, R7 licence-required payment, R8 private delivery, R9 hosted dashboard, R10 other hosted, and the combinations built on them (C2, C4, and the "tier on request" part of C5).
+
+What stays: R11 sponsorship, now with Studio donations as a second channel. That channel is new; neither research sized it, so SIL's R11 cells (45–65% for a first sponsor, 1–3% for about €1,500 a month at 24 months under S1) are its only anchor (SIL → §1.1).
+
+The decision covers the suite, not the maintainer's time. Selling integration work, training or a fractional role (P3, P4, P11) sells no suite product, so it is untouched; whether to pursue it stays open.
+
 ---
 
 ## 9. Where forks disagree, and moved verdicts
@@ -274,7 +286,7 @@ De-duplicated. Items 1–9 need real buyers or a fact about the maintainer; item
 
 ## 12. Verdict
 
-The demand is real and measured in payments, and the labs, incumbents and funded AI-natives collect most of it: coding agents and assistants take about three-quarters of US enterprise application spend, one assistant took about 70% of 2025 consumer spend, and every other pool is $1–4B and held (`01`, `02`, `03`, `07` verdicts). Demand-first and supply-first agree on that. Demand then points to people; supply to self-serve niche tools sold with distribution in place. About one in six verified AI listings earns $1,000 or more a month (`04` verdict), and several visible wins ended as exits. No fork finds a small seller earning from what the maintainer has built. Five coding-agent orchestrators closed or retreated in a year (a pattern in timing, not a shown cause), and Anthropic ships parts of that category. The one pocket where scenewise fits directly has the weakest demand evidence. For one EU developer, selling integration work ranks first, at SIL-12's R1 odds: 40–60% for a first paying customer and 14–26% for about €1,500 a month within 24 months, at 60 hours a month with promotion. Training follows at R3's odds (`08` verdict). This partly restates SIL by construction; fork 07 is the one independent leg. Every probability is low-confidence Inference. The research ran without web search after round 1 and with one review per file. "The demand is served by others, and only selling time fits a small team, on modest odds" is a fair reading. The framing accepts it.
+The demand is real and measured in payments, and the labs, incumbents and funded AI-natives collect most of it: coding agents and assistants take about three-quarters of US enterprise application spend, one assistant took about 70% of 2025 consumer spend, and every other pool is $1–4B and held (`01`, `02`, `03`, `07` verdicts). Demand-first and supply-first agree on that. Demand then points to people; supply to self-serve niche tools sold with distribution in place. About one in six verified AI listings earns $1,000 or more a month (`04` verdict), and several visible wins ended as exits. No fork finds a small seller earning from what the maintainer has built. Five coding-agent orchestrators closed or retreated in a year (a pattern in timing, not a shown cause), and Anthropic ships parts of that category. The one pocket where scenewise fits directly has the weakest demand evidence. For one EU developer, selling integration work ranks first, at SIL-12's R1 odds: 40–60% for a first paying customer and 14–26% for about €1,500 a month within 24 months, at 60 hours a month with promotion. Training follows at R3's odds (`08` verdict). This partly restates SIL by construction; fork 07 is the one independent leg. Every probability is low-confidence Inference. The research ran without web search after round 1 and with one review per file. On 2026-11-30 the maintainer kept the whole suite free and open source, with donations and sponsorship as its only payments (§8.4). That removes P1 and SIL's product routes; selling time still ranks first, and the non-suite products (P18, P7) are unaffected. "The demand is served by others, and only selling time fits a small team, on modest odds" is a fair reading. The framing accepts it.
 
 ## Review response
 
