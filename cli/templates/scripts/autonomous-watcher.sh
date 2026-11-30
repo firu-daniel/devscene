@@ -3904,6 +3904,24 @@ indices_without() {
   printf '%s\n' "$out"
 }
 
+# archive_driver_consumed <clar> <indices>
+#
+# Archive each answered pair the planning driver reported delivering, and drop
+# those indices from the record's consumed set so classify_run_exit never
+# archives them a second time. The caller screens <indices> to digits and
+# spaces first: each index becomes a path under <clar>. Reads $branch by
+# dynamic scope.
+archive_driver_consumed() {
+  local clar="$1" indices="$2" i
+  [ -n "$indices" ] || return 0
+  for i in $indices; do
+    archive_answered_pair "$clar" "$i"
+  done
+  registry_set "$branch" \
+    resumed_for_index "$(indices_without "$(registry_get "$branch" resumed_for_index)" "$indices")" \
+    launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$indices")"
+}
+
 # planning_driver_run <setup_rc>
 #
 # Steps 2 and 3 of the pilot's sequence, after the setup session: run
@@ -3922,7 +3940,7 @@ indices_without() {
 # classify_run_exit prefixes to its local `paused` notification so that the one
 # notification names the error.
 planning_driver_run() {
-  local setup_rc="$1" state_abs="$worktree/$state_rel" clar q n pd_rc pd_out consumed="" i
+  local setup_rc="$1" state_abs="$worktree/$state_rel" clar q n pd_rc pd_out consumed=""
   local ledger="$state_abs/flow_progress/${branch}_progress.md"
   local driver_args
   PLANNING_DRIVER_PAUSE_DETAIL=""
@@ -3993,12 +4011,7 @@ planning_driver_run() {
             *)
               consumed="$(indices_without "${consumed_line#consumed:}" "")"
               if [ -n "$consumed" ]; then
-                for i in $consumed; do
-                  archive_answered_pair "$clar" "$i"
-                done
-                registry_set "$branch" \
-                  resumed_for_index "$(indices_without "$(registry_get "$branch" resumed_for_index)" "$consumed")" \
-                  launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$consumed")"
+                archive_driver_consumed "$clar" "$consumed"
                 log "planning driver stopped '$branch' after delivering answered pair(s) to a writer; archived: $consumed"
               fi
               return 0
@@ -4015,14 +4028,7 @@ planning_driver_run() {
     return 2
   fi
 
-  if [ -n "$consumed" ]; then
-    for i in $consumed; do
-      archive_answered_pair "$clar" "$i"
-    done
-    registry_set "$branch" \
-      resumed_for_index "$(indices_without "$(registry_get "$branch" resumed_for_index)" "$consumed")" \
-      launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$consumed")"
-  fi
+  archive_driver_consumed "$clar" "$consumed"
   log "planning driver handed off '$branch' (archived the answered pair(s) it consumed: ${consumed:-none}); launching the engine session"
   engine_pipeline "$handoff_prompt"
 }

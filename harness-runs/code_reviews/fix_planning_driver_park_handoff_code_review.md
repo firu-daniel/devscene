@@ -25,7 +25,7 @@ Two findings remain, neither of them Must Fix.
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Define the exit-`0` row's `consumed:` indices as the pairs delivered to a writer, in the README and in `docs/watcher.md` _(layer: devscene-flow-host, general)_
-2. [ ] **Finding 1** — Share one archive-and-drop helper between `planning_driver_run`'s stop and hand-off arms _(layer: cli)_
+2. [x] **Finding 1** — Share one archive-and-drop helper between `planning_driver_run`'s stop and hand-off arms _(layer: cli)_
 
 ---
 
