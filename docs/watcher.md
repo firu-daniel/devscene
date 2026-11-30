@@ -307,7 +307,7 @@ An environment that cannot run the driver gives the reason `the flow host cannot
 
 | `devscene-planning-driver` exits | Its stdout | Meaning | What `classify_run_exit` is handed |
 |---|---|---|---|
-| `0` | `consumed:`, then ` <i>` per answered pair it appended to a writer's prompt | planning handed off | the engine session's own exit, after the hand-off |
+| `0` | `consumed:`, then ` <i>` per delivered pair index — each answered pair appended to a writer dispatch whose result the walk took | planning handed off | the engine session's own exit, after the hand-off |
 | `3` | `stopped: <kind>`, `<kind>` one of `park`, `pause`, `undelivered`, `stop`, `cap` and `kill-switch`, then, only when the drive delivered answered pairs to a writer, a second line `consumed:` with ` <i>` per delivered pair index | a clean stop whose files are written — a park (an escalation, an agent's questions or a refused step), a pause, the undelivered self-pause, a STOP halt, the dispatch-cap halt or the global kill switch | the watcher archives the pairs that line names, then `0`, so the run is classified from its park, pause or ledger, as after an engine session; `stopped: undelivered` also prefixes the `paused` notification with its cause |
 | `2` | nothing | a fault, with one `planning-driver: <cause>` line in the run log | `2`, so the run is `failed` |
 

@@ -249,7 +249,7 @@ Every named flag but `--plugin-dir-added` is required with a non-empty value, an
 
 | Exit | Stdout | Meaning |
 |---|---|---|
-| `0` | Exactly one line: `consumed:`, then ` <i>` for each answered-pair index appended to a writer's prompt, in `CorePromptBuilder.consumed` order | Handed off: the walk reached its hand-off, or `P1`–`P3` were already resolved. |
+| `0` | Exactly one line: `consumed:`, then ` <i>` for each answered-pair index appended to a writer dispatch whose result the walk took, in `CorePromptBuilder.consumed` order | Handed off: the walk reached its hand-off, or `P1`–`P3` were already resolved. |
 | `3` | `stopped: <kind>`, `<kind>` one of `park`, `pause` (a PAUSE file), `undelivered` (the self-pause after three undelivered sets), `stop` (a STOP file), `cap`, `kill-switch`, then, only when the drive delivered answered pairs to a writer, a second line `consumed:` with ` <i>` per index: the pairs appended to a writer dispatch whose result the walk took | A clean stop, its files written. |
 | `2` | Nothing | A fault, with one `planning-driver: <cause>` line on stderr, a newline in the cause flattened; once `--log` is known the cause is narrated there too. |
 
