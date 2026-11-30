@@ -36,7 +36,7 @@ The first real local run of script-driven planning on the Python driver (`devsce
 
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_planning_driver_park_handoff/task_<K>_plan.md`. Entries are ordered bottom-up in the configured layer order, with the catch-all layer last.
 
-1. [ ] **Task 1** — Archive the answered pairs a stopped planning driver reports, in the watcher _(layer: cli)_ _(points: 20)_
+1. [x] **Task 1** — Archive the answered pairs a stopped planning driver reports, in the watcher _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Make each writer's question item open with a one-line decision _(layer: plugin)_ _(points: 10)_
 3. [ ] **Task 3** — Count an answered pair as consumed only once its writer's result is taken _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Print the delivered pairs on a stop as a second stdout line _(layer: devscene-flow-host)_ _(points: 10)_

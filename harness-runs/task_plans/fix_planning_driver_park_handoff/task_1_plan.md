@@ -42,3 +42,8 @@
 - Case (a)'s second pass is the end-to-end proof for the story index's finding 3: the hand-off's engine session launches with no top-level copy of the pair a paused drive consumed.
 - Case (c) is the proof for the second `Top risks:` entry: a non-digit index never reaches `archive_answered_pair`.
 - Read the diff: `classify_run_exit` and `archive_answered_pair` are unchanged, and the hand-off arm's log line, `planning driver handed off '<branch>' (archived the answered pair(s) it consumed: …); launching the engine session`, is byte-identical.
+
+**Deviations from plan:**
+
+- Case (d) asserts the new log line appears **at least once**, not once: the job treats the stub's `PAUSE_ACK` as an overload self-pause and auto-resumes it twice (`REMOTE_AUTO_RESUME_MAX=2`), and the stub stops the same way each time, so the line is logged once per drive. Pair 2 is archived on the first drive; the later ones find it gone, which `archive_answered_pair` tolerates.
+- Case (b) shows "parked on question 2" as the record's `parked` status plus `question_2.md` alone, unanswered, at the channel's top level: the record carries no field naming the parked question.
