@@ -511,12 +511,9 @@ def test_an_ask_parks_one_q_section_per_returned_question(tmp_path: Path) -> Non
         "\n"
         "## Q1 — Which storage key does the feature use?\n"
         "\n"
-        "Which storage key does the feature use?\n"
         "The feature persists one value across launches.\n"
         "\n"
         "## Q2 — Should the value be cleared on sign-out?\n"
-        "\n"
-        "Should the value be cleared on sign-out?\n"
         "\n"
     )
     assert run.narrated == ["PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
@@ -529,6 +526,29 @@ def test_an_ask_parks_one_q_section_per_returned_question(tmp_path: Path) -> Non
         )
     ]
     assert run.calls() == []
+
+
+def test_an_ask_item_whose_detail_follows_a_blank_line_parks_the_detail_alone(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path)
+    run.session(
+        "plan_writer",
+        Completed("questions"),
+        {"outcome": "questions", "questions": ["Decision line\n\nDetail line"]},
+    )
+    interrupt = Interrupt("<ask>", "plan_writer", "task-plan-writer", "plan_writer", "returned", ())
+    assert run.act(interrupt) == "park"
+    assert run.question(1) == (
+        "# Questions from task-plan-writer\n"
+        "\n"
+        "Raised by: task-plan-writer (script-driven planning)\n"
+        "\n"
+        "## Q1 — Decision line\n"
+        "\n"
+        "Detail line\n"
+        "\n"
+    )
 
 
 def test_an_ask_with_no_return_document_parks_the_not_captured_body(tmp_path: Path) -> None:
