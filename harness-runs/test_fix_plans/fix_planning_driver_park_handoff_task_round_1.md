@@ -15,7 +15,7 @@
 
 Each entry resolves to a self-contained `finding_<K>.md` under `harness-runs/test_fix_plans/fix_planning_driver_park_handoff_task_round_1/` through its `**Finding K**` reference. The entries are ordered lowest blast-radius first.
 
-1. [ ] **Finding 1** — Rewrite the absolute working-copy paths in the four research briefs under `docs/` so that gate 6a prints nothing. _(layer: general)_
+1. [x] **Finding 1** — Rewrite the absolute working-copy paths in the four research briefs under `docs/` so that gate 6a prints nothing. _(layer: general)_
 
 ---
 

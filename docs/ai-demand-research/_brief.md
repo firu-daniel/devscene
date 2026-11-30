@@ -2,7 +2,7 @@
 
 Research only. **Nothing outside `docs/ai-demand-research/` changes**, and no agent commits. Each research agent writes exactly one file in `docs/ai-demand-research/`, named by its fork below. A synthesis, `docs/ai-demand-research/README.md`, is written after the forks are reviewed and revised.
 
-The working copy is `/Users/daniel/Work/devscene-chore_ai_demand_research`, on branch `chore_ai_demand_research`, cut from `dev`. Read and write only there. The layout follows `docs/scene-integration-layer-research/` (read its `_brief.md` and `README.md` → `## How this was researched` for the shape, not for content).
+The working copy is the sibling checkout `../devscene-chore_ai_demand_research` (beside the main checkout), on branch `chore_ai_demand_research`, cut from `dev`. Read and write only there. The layout follows `docs/scene-integration-layer-research/` (read its `_brief.md` and `README.md` → `## How this was researched` for the shape, not for content).
 
 ## The question
 
