@@ -12,6 +12,10 @@ in that file's history:
   add their observation.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
   round, else the last committed round, else narrate that none is known; then write the pause.
+- An ask park renders each `questions` item's first line as its `## Q<k>` heading and only the
+  lines after it, leading blank lines dropped, as the section's body; an item of one line is a
+  heading with no body. This is the one departure from `pd_ask_park`, which wrote the whole item,
+  first line included, under the heading; the task prompt's finding 1 names it.
 - An `Interrupt`, a `Stop` and a `Refused` each write one clarification park; a `Stop` holding
   gates makes the partial commit first, for the last dispatched round, else the last committed one;
   each held node's section lists its attempts when all of them ended for an infrastructure reason,
@@ -150,7 +154,8 @@ UNDELIVERED_NEXT_STEP: Final = (
     "re-dispatch {nodes}; three consecutive dispatches undelivered: {detail}"
 )
 
-QUESTION_SECTION: Final = "## Q{k} — {first}\n\n{item}\n\n"
+QUESTION_HEADING: Final = "## Q{k} — {first}\n\n"
+QUESTION_BODY: Final = "{rest}\n\n"
 QUESTIONS_NOT_CAPTURED: Final = (
     "The writer `{agent}` returned questions, but its return text was not captured in this "
     "session.\n"
@@ -435,8 +440,14 @@ class _Actor:
             questions = None if document is None else document.get(QUESTIONS_FIELD)
             if isinstance(questions, list):
                 for k, raw in enumerate(questions, start=1):
-                    item = _text(raw)
-                    body += QUESTION_SECTION.format(k=k, first=item.split("\n")[0], item=item)
+                    first, _, rest = _text(raw).partition("\n")
+                    lines = rest.split("\n")
+                    while lines and not lines[0].strip():
+                        lines.pop(0)
+                    detail = "\n".join(lines).rstrip("\n")
+                    body += QUESTION_HEADING.format(k=k, first=first)
+                    if detail:
+                        body += QUESTION_BODY.format(rest=detail)
         if not body:
             body = QUESTIONS_NOT_CAPTURED.format(agent=agent)
         await self._park(agent, QUESTIONS_TITLE.format(agent=agent), body)

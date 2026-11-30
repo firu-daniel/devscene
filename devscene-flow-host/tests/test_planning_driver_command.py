@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `devscene-planning-driver` answers the watcher by the
 story index's command-line contract — `0` with exactly `consumed:` and its indices, `3` with
-exactly `stopped: <kind>`, `2` with one `planning-driver: <cause>` stderr line and empty stdout —
-refuses each malformed command line with a cause naming the flag, is declared as the console
-script `[project.scripts]` names, and keeps the name `harness-run-lib.sh` launches.
+exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the drive
+delivered answered pairs to a writer, `2` with one `planning-driver: <cause>` stderr line and
+empty stdout — refuses each malformed command line with a cause naming the flag, is declared as
+the console script `[project.scripts]` names, and keeps the name `harness-run-lib.sh` launches.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger and commit wrapper
 planted under `tmp_path`, with `--flows` naming the checkout's own `cli/templates/scripts/flows`
@@ -182,7 +183,11 @@ def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path
         ("undelivered", (), (3, "stopped: undelivered\n")),
         ("stop", (), (3, "stopped: stop\n")),
         ("cap", (), (3, "stopped: cap\n")),
-        ("kill_switch", (1,), (3, "stopped: kill-switch\n")),
+        ("kill_switch", (1,), (3, "stopped: kill-switch\nconsumed: 1\n")),
+        ("pause", (2,), (3, "stopped: pause\nconsumed: 2\n")),
+        ("park", (1, 3), (3, "stopped: park\nconsumed: 1 3\n")),
+        ("undelivered", (4,), (3, "stopped: undelivered\nconsumed: 4\n")),
+        ("handed_off", (1, 3), (0, "consumed: 1 3\n")),
     ],
 )
 def test_each_stop_kind_answers_its_status_and_line(

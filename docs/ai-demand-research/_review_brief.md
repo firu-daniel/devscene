@@ -1,6 +1,6 @@
 # AI demand research — review brief
 
-You review ONE research file in `docs/ai-demand-research/`, written under [`_brief.md`](_brief.md) (read the brief first). Read-only on everything except your own output file, `docs/ai-demand-research/reviews/<same file name>`. Do not commit. The working copy is `/Users/daniel/Work/devscene-chore_ai_demand_research`.
+You review ONE research file in `docs/ai-demand-research/`, written under [`_brief.md`](_brief.md) (read the brief first). Read-only on everything except your own output file, `docs/ai-demand-research/reviews/<same file name>`. Do not commit. The working copy is the sibling checkout `../devscene-chore_ai_demand_research` (beside the main checkout).
 
 ## Check, in this order
 

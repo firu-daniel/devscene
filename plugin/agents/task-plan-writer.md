@@ -160,7 +160,7 @@ End your reply with your return object: one fenced code block whose info string 
   - **`stale-rule`** — one per document: the conventions document, the falsified rule, and the supervised follow-up that restates it (`/devscene:analyze <target>` or a hand edit).
   - **`undescribed-layer`** — one per directory, created or found, that only the catch-all row (`path` `"."`) of `<layer_path_map>` covers: the directory, the code it holds, and the remedy — `/devscene:analyze` in that repository answering `skip` for every already-filled document, never the `--yes` spelling, then `npx devscene config set layers`.
 - `manual_setup` (array of strings) — `returned`, when a task needs a human-performed infrastructure step: one step per entry, naming its dependent task — the list the story index's `## Context` carries.
-- `questions` (array of strings) — `questions`: at least 1 item, each a self-contained question; an untrusted-input report is an item (`${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## Where a report goes`).
+- `questions` (array of strings) — `questions`: at least 1 item, each a self-contained question, its first line one short statement of the decision needed, which becomes the question's heading, and the lines after it the detail: why it cannot be assumed, and the options; an untrusted-input report is an item (`${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## Where a report goes`).
 - `blocker` — `blocker`: one line naming the path and the refusal.
 
 Omit an optional field that would be empty. Do not paste the plan content back to the orchestrator — it will not read it.

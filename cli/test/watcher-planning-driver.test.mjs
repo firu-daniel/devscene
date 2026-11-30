@@ -8,8 +8,9 @@
  * it on and the launch ready, a task launch is a setup session carrying the
  * `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH` clause, then one `uv run … devscene-planning-driver`
  * call, then — only on the driver's hand-off — one engine session without the clause, in local and
- * job mode alike; and the hand-off archives exactly the answered pairs the driver's `consumed:` line
- * names.**
+ * job mode alike; the hand-off archives exactly the answered pairs the driver's `consumed:` line
+ * names; and a clean stop archives exactly the pairs its optional second `consumed:` line names, and
+ * nothing when that line is absent or unreadable.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -468,6 +469,86 @@ test('the driver stops undelivered: the run pauses and its one paused notificati
   assert.ok(paused[0].detail.startsWith(UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
 });
 
+const WRITER_QUESTION =
+  '# Questions from task-plan-writer\n\nRaised by: task-plan-writer (script-driven planning)\n\n## Q1 — Which storage key?\n\nWhich storage key?\n';
+const PHASE_G_QUESTION = '# Questions from Phase G\n\nRaised by: Phase G — Run gates (test-fix-plan-writer)\n\n## Questions\n1. Which gate?\n';
+const PAUSED_CONSUMED = `planning driver stopped '${BRANCH}' after delivering answered pair(s) to a writer; archived: 2`;
+const UNREADABLE_CONSUMED = `planning driver stopped '${BRANCH}' with an unreadable consumed line; archived no answered pair`;
+/** A pause whose drive delivered pair 2 to a writer. */
+const PAUSE_CONSUMED_2 = { status: 3, stdout: 'stopped: pause\nconsumed: 2', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } };
+
+/** A writer's answered pair 2 and a Phase G answered pair 3 at the channel's top level. */
+async function writeWriterAndPhaseGPairs(f) {
+  await f.writeQuestion(2, WRITER_QUESTION);
+  await f.writeAnswer(2, 'Use `fixture.storage`.\n');
+  await f.writeQuestion(3, PHASE_G_QUESTION);
+  await f.writeAnswer(3, 'The typecheck gate.\n');
+}
+
+/** `field`'s indices in the record, as an array of words. */
+function recordIndices(f, field) {
+  return String(f.record()[field] ?? '').split(' ').filter(Boolean);
+}
+
+test('a pause that delivered pair 2: it is archived and dropped, and the hand-off on resume never sees it at the top level', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await writeWriterAndPhaseGPairs(f);
+  await f.seedRecord({ status: 'parked' });
+  await f.setDriver(PAUSE_CONSUMED_2);
+
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(await f.archived(), ['answer_2.md', 'question_2.md'], show(f));
+  assert.deepEqual(await f.topLevel(), ['answer_3.md', 'question_3.md'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(recordIndices(f, 'launch_answered_set').includes('2'), false, JSON.stringify(f.record()));
+  assert.equal(recordIndices(f, 'resumed_for_index').includes('2'), false, JSON.stringify(f.record()));
+  assert.equal(watcherLines(f, PAUSED_CONSUMED).length, 1, show(f));
+
+  await f.armPauseResume();
+  await f.setDriver(HANDOFF);
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.slice(-3).map((c) => c.kind), ['setup', 'uv', 'engine'], show(f));
+  const engine = calls.at(-1);
+  assert.equal(engine.topLevel.includes('question_2.md'), false, show(f));
+  assert.equal(engine.topLevel.includes('answer_2.md'), false, show(f));
+});
+
+test('a park that delivered pair 1: it is archived and the run is parked on the new question', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.writeQuestion(1, WRITER_QUESTION);
+  await f.writeAnswer(1, 'Use `fixture.storage`.\n');
+  await f.seedRecord({ status: 'parked' });
+  await f.setDriver({
+    status: 3,
+    stdout: 'stopped: park\nconsumed: 1',
+    files: { [`${CLAR}/question_2.md`]: '# Questions from task-plan-writer\n\n## Q1 — Which storage key does the feature use?\n' },
+  });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(await f.archived(), ['answer_1.md', 'question_1.md'], show(f));
+  assert.deepEqual(await f.topLevel(), ['question_2.md'], show(f));
+  assert.equal(f.record().status, 'parked', show(f));
+});
+
+test('a pause with an unreadable consumed line: nothing is archived, the run pauses, and the log says so once', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.writeQuestion(1, WRITER_QUESTION);
+  await f.writeAnswer(1, 'Use `fixture.storage`.\n');
+  await f.seedRecord({ status: 'parked' });
+  await f.setDriver({ status: 3, stdout: 'stopped: pause\nconsumed: 1x', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(await f.archived(), [], show(f));
+  assert.deepEqual(await f.topLevel(), ['answer_1.md', 'question_1.md'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(watcherLines(f, UNREADABLE_CONSUMED).length, 1, show(f));
+});
+
 for (const [name, driver, code] of [
   ['exits 2', { status: 2, stdout: '' }, 2],
   ['exits 0 with no consumed: line', { status: 0, stdout: '' }, 0],
@@ -570,6 +651,25 @@ test('a job with the key on: the setup session, one uv call on the contract argv
   assert.equal(engine.prompt.includes(CLAUSE), false);
   assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { pluginDirAdded: true }), detail);
   assert.deepEqual(uv.env, expectedUvEnv(f));
+});
+
+test('a job with the key on, whose driver pauses after delivering pair 2: pair 2 is archived', async (t) => {
+  const f = await pilotFixture(t, { layout: 'directory', qa: true });
+  if (f === null) return;
+  const profilePath = join(f.dir, '.claude', 'settings.autonomous.json');
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'));
+  profile.permissions.additionalDirectories = [...(profile.permissions.additionalDirectories ?? []), f.plugin];
+  await writeFile(profilePath, `${JSON.stringify(profile, null, 2)}\n`, 'utf8');
+  await writeWriterAndPhaseGPairs(f);
+  await f.setDriver(PAUSE_CONSUMED_2);
+
+  const result = await f.job();
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.deepEqual(f.calls().slice(0, 2).map((c) => c.kind), ['setup', 'uv'], detail);
+  assert.deepEqual(await f.archived(), ['answer_2.md', 'question_2.md'], detail);
+  assert.equal((await f.topLevel()).includes('question_3.md'), true, detail);
+  // The job auto-resumes its self-pause, and the stub stops the same way each time.
+  assert.ok(watcherLines(f, PAUSED_CONSUMED).length >= 1, detail);
 });
 
 test('on a placeholder host the pilot launch records the plugin directory .mcp.json in the manifest, and a launch with the key absent records none', async (t) => {

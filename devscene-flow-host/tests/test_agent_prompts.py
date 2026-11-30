@@ -4,7 +4,7 @@ wrong number of fenced blocks, each with its exact message; builds each dispatch
 graph's walk emits from that node's block, its tokens filled in `pnl_prompt`'s order and every
 other `<…>` left literal; returns the same text for an equal dispatch; and appends answered
 clarification pairs, between the untrusted-data markers, only to the first build, only when it is
-a writer's.
+a writer's, naming that build's dispatch in `consumed_dispatch`.
 
 The plugin's core and every record are planted under `tmp_path`; the graph is this checkout's
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. Every dispatch is one
@@ -243,9 +243,11 @@ def test_pairs_are_appended_to_the_first_writer_build_only(tmp_path: Path) -> No
 
     assert builder(initial) == expected
     assert builder.consumed == (1,)
+    assert builder.consumed_dispatch == initial
     assert builder(gates.dispatches[0]) == _filled("AR", iteration="0", mode="full")
     assert builder(initial) == expected
     assert builder.consumed == (1,)
+    assert builder.consumed_dispatch == initial
 
 
 def test_pairs_are_dropped_when_the_first_build_is_a_gate(tmp_path: Path) -> None:
@@ -257,6 +259,7 @@ def test_pairs_are_dropped_when_the_first_build_is_a_gate(tmp_path: Path) -> Non
     assert builder(gates.dispatches[1]) == _filled("PR", iteration="0", mode="full")
     assert builder(revision) == _WRITER_REVISION
     assert builder.consumed == ()
+    assert builder.consumed_dispatch is None
 
 
 def test_a_pair_file_carrying_the_end_marker_is_rendered_as_its_path(tmp_path: Path) -> None:
