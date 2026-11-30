@@ -189,7 +189,7 @@ End your reply with your return object: one fenced code block whose info string 
 - `ui_test_files_dir` — `returned`, and `questions` after an augment wrote files: `<state_dir>/ui_test_plans/<branch>/`.
 - `tests_count` (integer) — `returned`, and `questions` after an augment wrote files: the number of readiness entries.
 - `reason` — `no_ui`: one line — what the branch delivers instead of interactively-testable UI, or that the interactive-test phase is disabled.
-- `questions` (array of strings) — `questions`: at least 1 item, one self-contained question each. An untrusted-input report is an item, per `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## Where a report goes`.
+- `questions` (array of strings) — `questions`: at least 1 item, one self-contained question each, its first line one short statement of the decision needed, which becomes the question's heading, and the lines after it the detail: why it cannot be assumed, and the options. An untrusted-input report is an item, per `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## Where a report goes`.
 - `blocker` — `blocker`: one line naming the path and the refusal.
 
 Do not paste the plan content back to the orchestrator — it will not read it.
