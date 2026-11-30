@@ -16,6 +16,7 @@
 | [`06-saturation-and-failure.md`](06-saturation-and-failure.md) | 1 | [FAIL](reviews/06-saturation-and-failure.md) (2 / 7 / 8) | 25 fetches, 1 search | Applied; SF1 by dropping the claim, SF6 and NtH8 in part |
 | [`07-demand-side.md`](07-demand-side.md) | 1 | [FAIL](reviews/07-demand-side.md) (1 / 7 / 5) | 20 page fetches, 37 TED API queries, 0 searches | All applied; NtH3 in part; confidence in "people, not products" lowered |
 | [`08-fit-and-odds.md`](08-fit-and-odds.md) | 2 | [FAIL](reviews/08-fit-and-odds.md) (3 / 8 / 4) | 14 fetches, 13 web claims, 0 searches | All applied; verdict moved (P3, P1, billing) |
+| [`09-studio-donations.md`](09-studio-donations.md) | after the decision (2026-11-30) | [PASS](reviews/09-studio-donations.md) (0 / 9 / 5) | 25 fetches, 1 search, 13 repository citations | Applied; SF5 in part (no Thunderbird user count) |
 | This synthesis | after 2 | [FAIL](reviews/README.md) (1 / 7 / 8) | 0 fetches, 0 searches; 47 fork citations, all §8.1 cells, the review table | See `## Review response` |
 
 **Limits of the method, stated plainly.**
@@ -236,6 +237,8 @@ What this closes (Inference, from the route names):
 What stays: R11 sponsorship, now with Studio donations as a second channel. That channel is new; neither research sized it, so SIL's R11 cells (45–65% for a first sponsor, 1–3% for about €1,500 a month at 24 months under S1) are its only anchor (SIL → §1.1).
 
 The decision covers the suite, not the maintainer's time. Selling integration work, training or a fractional role (P3, P4, P11) sells no suite product, so it is untouched; whether to pursue it stays open.
+
+**How Studio asks** is fork 09's ([`09-studio-donations.md`](09-studio-donations.md)), written after this synthesis. It recommends: a permanent Sponsor link on the Dashboard; a thumbs up/down "How did this run go?" on a Done run's Details screen, where thumbs up shows one support line (from the third Done run, at most 3 times a year, "Don't ask again") and thumbs down opens a pre-filled issue; ratings kept local; GitHub Sponsors only, with no donor perks. It rejects a satisfaction ladder ending in Donate as judgement, not evidence, and leaves the odds at SIL's R11 cells.
 
 ---
 
