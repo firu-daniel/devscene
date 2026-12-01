@@ -10,7 +10,7 @@ Source: harness-runs/task_prompts/feat_graphscene_function_nodes_task_prompt.md 
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/feat_graphscene_function_nodes_task_prompt.md sha256=ce5b568bb6fa46f3fb3b1a514b30c5c3ace418aa52e49566796a7ae35f5995a7
   - screened: harness-runs/clarifications/feat_graphscene_function_nodes/answer_1.md sha256=f80c221e5ae22c68b3b60ccb96a42da64647bebd267191e48554ff9275bacd94
-- [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
+- [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
