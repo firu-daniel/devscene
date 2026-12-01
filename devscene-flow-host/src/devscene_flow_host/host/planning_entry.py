@@ -47,7 +47,7 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.paths import render_path
-from devscene_flow_host.host.planning_hooks import UI_TEST_INDEX_PATH
+from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
 from devscene_flow_host.host.prompt_variants import (
     INITIAL_VARIANT,
     REVISION_VARIANT,

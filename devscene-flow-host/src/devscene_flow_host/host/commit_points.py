@@ -22,7 +22,7 @@ The rule:
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
   main checkout.
-- Which artifact a step owes: `host/planning_hooks.py`'s.
+- Which artifact a step owes: `host/planning_functions.py`'s.
 - The wrapper's own subjects and path sets (`unit-commit-lib.sh` → `ucl_artifact`), its re-sync
   of a commit that landed with exit 1, and its push.
 """

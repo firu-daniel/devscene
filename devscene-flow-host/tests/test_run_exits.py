@@ -17,7 +17,7 @@ recording stand-ins. Every expected value is a literal written from the task pla
 the retired bash text, never taken from the code under test.
 
 Deliberately not covered:
-- The convergence commits and the `P3` flip: `tests/test_planning_hooks.py`.
+- The convergence commits and the `P3` flip: `tests/test_planning_functions.py`.
 - Exit statuses, the stdout line and the observation flush: `tests/test_planning_driver_command.py`.
 """
 

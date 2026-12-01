@@ -7,7 +7,8 @@ and `pd_escalate_park` in `cli/templates/scripts/lib/planning-driver-lib.sh`, re
 in that file's history:
 - `done` and an `End` are `handed_off`; an `End` first narrates the Done summary in
   `pd_handoff`'s order, its `ui_test:` line from the `End`'s `ui_test` report, else from the
-  ledger's `P2` mark, the `qa` phase and the UI-test index on disk.
+  ledger's `P2` mark, the `qa` phase and the UI-test index on disk, and its skips from the
+  outcome's `call_passages`, then the `End`'s `passed`.
 - `kill_switch`, a STOP (`stop_file` or `Halt("stop")`) and `Halt("cap")` narrate their halt and
   add their observation.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
@@ -25,8 +26,8 @@ in that file's history:
 It formats the values the `records` readers return and reads no record line itself.
 
 Deliberately not covered:
-- The convergence commits and the `P3` flip: the `commit_convergence` hook runs them before an
-  `End` is returned (`host/planning_hooks.py`).
+- The convergence commits and the `P3` flip: the graph's function nodes run them before an `End`
+  is returned (`host/planning_functions.py`).
 - Exit statuses, the stdout line and the observation flush: `commands/planning_driver.py`.
 - Reading the ledger or the configuration: `records`'.
 """
@@ -59,7 +60,7 @@ from devscene_flow_host.host.planning_entry import (
     STORY_INDEX_PATH,
     UI_WRITER_ENTRY,
 )
-from devscene_flow_host.host.planning_hooks import UI_TEST_INDEX_PATH, UI_TEST_SLOT
+from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH, UI_TEST_SLOT
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.run_control import KILL_SWITCH_FILE, STOP_FILE
 from devscene_flow_host.host.run_records import write_park, write_pause
@@ -294,7 +295,7 @@ class _Actor:
             self._ui_line(self._ui_status(end)),
         ]
         skips: list[str] = []
-        for passage in end.passed:
+        for passage in (*self._outcome.call_passages, *end.passed):
             if isinstance(passage, SkipPassage):
                 item = SKIP_ITEM.format(node=passage.node, status=passage.status)
                 if item not in skips:

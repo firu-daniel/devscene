@@ -3,7 +3,9 @@ host routes, launching a round's three gates as one concurrent set that closes o
 whose return it cannot take — a return failing its schema, a gate `PASS` whose schema-valid return
 omits the `findings_file` the round needs, no `init` event, or a round file with no verdict line,
 on each of its three attempts — is held as `error` while its siblings run to their end, then
-parks; one whose `init` event merely lacks declared tools is not refused, and is logged. A held
+parks; one whose `init` event merely lacks declared tools is not refused, and is logged. A
+converging walk's function nodes make the commits the retired `PlanningHooks` made, in its order,
+and the hand-off narrates the lines it narrated, its skips included. A held
 session's `Launch` is paired with its usage record, so the log carries no
 `no usage record for <node> (total-run timeout)` line. A hand-off logs the `tasks_count` the
 writer's return object carries. This is the rule the retired
@@ -299,6 +301,32 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
     )
     for gate in _GATES:
         assert len(_of(drive, gate)) == 2, gate
+
+
+def test_a_converging_walk_commits_in_the_hooks_order_and_narrates_the_same_hand_off(
+    tmp_path: Path,
+) -> None:
+    drive = _drive(tmp_path)
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    # The `qa` phase is off, so the UI loop is skipped: no `ui-test-plan` commit, no `P2` flip.
+    # `observations` is the command's flush, after the walk.
+    assert drive.wrapper == [
+        "plan-round --round 0",
+        "ledger-flip --entry P1",
+        "task-plan",
+        "ledger-flip --entry P3",
+        "observations",
+    ], _show(drive)
+    assert [line for line in drive.log if line.startswith("[plan-drive] ")] == [
+        "[plan-drive] CONVERGED: feat_x — planning handed off",
+        "[plan-drive] tasks_count: 1",
+        "[plan-drive] story index: devscene/story_plans/feat_x_story_plan.md",
+        "[plan-drive] per-task files: devscene/task_plans/feat_x/",
+        "[plan-drive] ui_test: QA phase not enabled",
+        "[plan-drive] passed without dispatch: ui_writer skipped;",
+        "[plan-drive] 📌 Dispatch additions: none",
+        "[plan-drive] 📌 Run mode: none",
+    ], _show(drive)
 
 
 def test_a_rounds_gates_run_as_one_set_that_closes_once_after_its_last_gate(

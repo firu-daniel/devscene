@@ -49,7 +49,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_graphscene_function_nod
 6. [x] **Task 6** — Publish the function-node names and document the node contract _(layer: graphscene)_ _(points: 15)_
 7. [x] **Task 7** — Move the shipped planning graph's hooks onto function nodes _(layer: cli)_ _(points: 10)_
 8. [x] **Task 8** — Add the planning function table and `PlanningFunctions` _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Drive planning through `PlanningFunctions` and retire `PlanningHooks` _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Drive planning through `PlanningFunctions` and retire `PlanningHooks` _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Commit a capped round before its park and continue a saved call _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Pass planning calls through in step mode with byte-identical output _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Check the shipped graph's functions are bound and document them _(layer: devscene-flow-host)_ _(points: 15)_
