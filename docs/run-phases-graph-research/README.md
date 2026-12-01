@@ -141,6 +141,8 @@ A commit node is a function node; commit exclusivity is a set rule; hand-over re
 
 **Resolution.** Fork 03's order, fork 01's ancestry and evidence test, and fork 05's member clause in place of fork 01's whole-pin `Walker.start`. The live-walk exception is dropped, and the redo cost is accepted (option c). **The cost, plainly:** a clean stop or a crash anywhere inside a unit before its commit re-runs the whole unit, every layer's `layer-implementer` and, in `R3`, up to 5 implement and review iterations; those dispatches are spent twice. Commit-safe stops would need either a partial commit without the tick, against the one-commit decision, or a flag over the whole unit, which defers PAUSE by a whole unit. Mitigation: the time check at `pick` budgets the whole unit, so time stops mostly land between units; a user PAUSE or the 240-minute self-pause mid-unit pays the redo. In exchange, the host never needs to learn of a watchdog reset. The rule is in §2's text.
 
+**Superseded by the maintainer (§12, item 2).** PAUSE and the time stop are honoured only at a clean boundary, right after a commit node; inside a unit they wait for its commit, as `autonomous_pause_and_ledger.md` does today. Only a crash or a kill pays the redo described above.
+
 ### 7.2 Observations flush
 
 Fork 01 keeps the end-of-drive flush (`01 → ## Dependencies`); fork 04 appends per node and stages with the next commit (`04 → §3`). Checked: today's flush runs once, at the end of a drive. **Resolution: fork 04's.** A kill then loses only nodes whose commit never landed, not the whole drive. Fork 02's keyed flush is required (`02 → §6`).
@@ -209,6 +211,8 @@ Forks 03 and 06 agree push is its own node (`03 → §2`; `06 → §3`). Fork 06
 
 ## 10. Open questions for the maintainer
 
+Answered on 2026-12-01, except the manual entry point (item 3): see §12.
+
 1. **Sandbox route for the dev server and macOS gates: R1, R2, R3 or R4** (defined in §3's text). Fork 02 leans R3, with R4 and R1 meanwhile; R1 and R2 reopen a decided item. Does Phase E run headless before then? (02)
 2. **Dispatch caps**: one counter across A–D, or one per row? (01; 02: calls do not count)
 3. **Retire the autonomous engines' manual entry point**, so the `*_autonomous.md` forks can go? (04)
@@ -224,6 +228,23 @@ Forks 03 and 06 agree push is its own node (`03 → §2`; `06 → §3`). Fork 06
 ## 11. Verdict
 
 The five recorded decisions hold, with one exception: the dev server, and the gate worker on macOS, cannot be function nodes until a sandbox route is chosen, so R1–R4 is the first decision owed. GraphScene gains five generic features: the `function` node (with `FunctionHost` and `CallRun` rows), `each` rounds with subgraph members, a list-valued `exclusive`, the `atomicWithPredecessor` flag and `pause_requested(pending)`, plus a per-node `maxAttempts`. A stop inside a unit re-runs the unit, a cost accepted for a simpler resume. The resume rule now has one form: publish, restore, continue from a pin whose evidence is unchanged, else rebuild from the ledger. #504 under-counts the judgement duties and misstates three facts (§8). Confidence is high on today's behaviour, cited to the line, and medium on the resume rule and nested walk state, which no run has exercised.
+
+## 12. Decisions taken 2026-12-01
+
+The maintainer's answers to §10, recorded in #504 the same day.
+
+| §10 item | Decision |
+|---|---|
+| 1. Dev server and QA | A headless run skips QA: Phase E is seeded `[-]`, the Done summary says QA did not run, and the docs say so. QA runs in terminal-started flows, inside their session's sandbox. Nothing the run wrote runs unsandboxed. The headless gate worker on macOS stays open; the lead is a macOS arm of `launch-sandboxed-gates.sh` on `sandbox-exec` (R3, unmeasured). |
+| — Redo cost (§7.1) | Today's rule stays: PAUSE and the time stop wait for the unit's commit. |
+| 2. Dispatch caps | The session-wide `MAX_TOTAL_DISPATCHES` is dropped, and the cap-pressure trip-wire with it. Each loop keeps its own cap; per-entry loops are bounded by their index and fork 05's no-tick guard. |
+| 3. Manual entry point | Kept for now. Whether the orchestrator is needed in any mode is still under discussion. |
+| 4. Pause during a gate round | Stops the worker's process group. |
+| 5. Untracked files on restore | Removed, outside the state dir, in a run copy only. |
+| 6. Pre-push scope | `.github/workflows/` only; the sandbox already refuses writes to the protected set. |
+| 7. Graph changed between pause and resume | The new graph is used; the saved walk is discarded and rebuilt from the ledger. |
+| 8. Smaller choices | Screen `park` checks before acting; the script-built digest drops "carries beyond this branch"; `- entry: supervised` adopted; two observations per return; QA testers one at a time until waves; `StateStore.snapshot` deferred until an adopter needs it; loop budgets rebuilt from round files; no `flow progress` body line. |
+| 9. Owed real-run checks | Not decisions; they go to the per-phase issues. |
 
 ## Review response
 
