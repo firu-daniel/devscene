@@ -40,3 +40,8 @@
 
 - `bash scripts/python-service.sh --package graphscene test tests/test_public_surface.py` and `bash scripts/python-service.sh --package graphscene test tests/facade/test_run_mode.py` each pass.
 - `graphscene/README.md` names no DevScene meaning in the new section: no ledger, wrapper, commit, run mode or agent name.
+
+**Deviations from plan:**
+
+- The seven names are not contiguous in `__all__` / `_EXPECTED`: "each goes beside the names of its defining module" was taken to govern placement, so `FunctionDeclaration` follows `HookDeclaration`, `FunctionNode` follows `TerminalNode`, `Call` follows `End`, `FunctionHost` follows `Executor`, `CallRun` / `CallSink` follow `LaunchSink`, and `BeforeCall` follows `AfterRound`, identically in both `__init__.py` files and in `_EXPECTED`. `_DEFINED_IN`'s `flow_graph` slice widened from `_EXPECTED[7:29]` to `_EXPECTED[7:31]`.
+- Two in-file edits beyond the listed bullets, both to keep the targets accurate: the package-root docstring names the function-node surface, and `graphscene/README.md` → `## The layers` counts nine model protocols, adding `FunctionHost` and `CallSink`.
