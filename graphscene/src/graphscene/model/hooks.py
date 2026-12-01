@@ -1,12 +1,12 @@
 """The calls a node hook is run with and the `HookHost` protocol a host implements to run them: the
-five call types `BeforeDispatch`, `AfterDispatch`, `BeforeRound`, `AfterRound` and `BeforeEnd`, and
-their union `HookCall`.
+six call types `BeforeDispatch`, `AfterDispatch`, `BeforeRound`, `AfterRound`, `BeforeCall` and
+`BeforeEnd`, and their union `HookCall`.
 
 The rule:
 
-- A dispatch node takes `before` (`BeforeDispatch`) and `after` (`AfterDispatch`); a round node
-  takes `before` (`BeforeRound`) and `after` (`AfterRound`); a terminal node takes `before`
-  (`BeforeEnd`).
+- A dispatch node takes `before` (`BeforeDispatch`) and `after` (`AfterDispatch`); a function
+  node takes `before` (`BeforeCall`) and `after` (`AfterDispatch`); a round node takes `before`
+  (`BeforeRound`) and `after` (`AfterRound`); a terminal node takes `before` (`BeforeEnd`).
 - The hooks are run mode's, called from `graphscene.engine.set_execution` and
   `graphscene.engine.run_loop`. `Walker` runs none.
 - A hook may run more than once for the same node, round or end — a retry, or a `current` that
@@ -79,7 +79,9 @@ class BeforeEnd:
     end: End
 
 
-HookCall: TypeAlias = BeforeDispatch | AfterDispatch | BeforeRound | AfterRound | BeforeEnd
+HookCall: TypeAlias = (
+    BeforeDispatch | AfterDispatch | BeforeRound | AfterRound | BeforeCall | BeforeEnd
+)
 
 
 class HookHost(Protocol):
