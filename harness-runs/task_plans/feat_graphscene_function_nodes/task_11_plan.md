@@ -76,3 +76,10 @@
 - `git grep -n 'with_locks\|\.lock()' -- devscene-flow-host/src/devscene_flow_host/host/re_entry.py` lists only `start_walk`'s lines: `current_step` takes none.
 - `git grep -n 'graphscene\.adapters\|from graphscene\.' -- devscene-flow-host/src/devscene_flow_host/host/printed_reads.py` lists nothing.
 - `git diff --name-only` for this task lists nothing under `plugin/`. The cores' step-mode reading is untouched, which is the point of the chosen option.
+
+**Deviations from plan:**
+
+- The plan's `test_flow_walker.py` cases name `round: 1 FAIL` and `round: 1 PASS`. Under the format-5 grammar the suite already pins, a walk started fresh closes round `0` first and prints `round: 0 FAIL` / `round: 0 PASS` (`test_a_fail_round_reaches_the_writers_revision_with_its_files`, `test_the_repro_walk_end_to_end`). Implemented with `round: 0 …`, which is what "byte-identical" requires.
+- `PrintedReadsStore` keeps `PrintedReads` unchanged. It gains `write(reads, carried=())` and `read_record() -> (PrintedReads, carried) | None`, and `read()` returns only the reads, so `current_step` gets both from one file read without taking a lock. The writer always emits `"carried": []`, so the exact-bytes case `test_the_written_document_has_the_stated_shape` now ends `, "carried": []}`; a record with no `carried` key still decodes as `()`.
+- If `pass_calls` gets a `Refused` partway through the calls, `record_outcome` returns `HostStep(Refused)`. The walk stays saved at that call, and the refusal record has already been settled by `_record`. `start_walk` has already cleared the refusal and findings records by that point, and its printed reads stay as they were (`re_entry.py` → *"Deliberately not covered"*). The plan did not say what happens here. Every function on the shipped graph declares `done`, so the case is reached only by a graph that leaves a function out of `FUNCTIONS`, which raises `LookupError` first.
+- An unknown function's `LookupError` reaches `flow_walker.failure` as `internal error: LookupError: …`, still exit `2`, as the plan says.

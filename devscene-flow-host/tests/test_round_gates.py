@@ -1,5 +1,5 @@
 """The rule this file exists to enforce: `record_outcome` records a gate's outcome under
-`flow-walker.sh`'s reviewer-file rules on the harness's own format-5 graph,
+`flow-walker.sh`'s reviewer-file rules on the harness's own format-6 graph,
 `cli/templates/scripts/flows/task_plan_writing.graph.json` — a verdict needs a findings file,
 a round gate's file must pass the round-file check, a refused file records nothing and its gate
 is re-dispatched in the same round once no other gate is out, and the third refusal holds it as
@@ -7,11 +7,12 @@ is re-dispatched in the same round once no other gate is out, and the third refu
 
 It also enforces that a findings file given outside an open set — a non-round reviewer's `FAIL`,
 or `answered` — is kept as `flow-walker.sh` → `next` keeps `revision_findings`, that a closing
-round clears it as `close_round` overwrites that key, and that a held outcome at a gate of an
-open set keeps nothing, and that the returned step's printed reads are kept in
-`PrintedReadsStore` — a non-round reviewer's next index, `PrintedReads()` for a `wait` — and left
-byte-identical by a `Refused` result, whether refused before the lock or by the walk inside
-it.
+round clears it as `close_round` overwrites that key — the closing `RoundPassage` now carried
+past the `commit_plan_round` call step mode passes, in `HostStep.carried` — and that a held
+outcome at a gate of an open set keeps nothing, and that the returned step's printed reads are
+kept in `PrintedReadsStore` — a non-round reviewer's next index, `PrintedReads()` for a `wait` —
+and left byte-identical by a `Refused` result, whether refused before the lock or by the walk
+inside it.
 
 It pins the host's held-gate order, chosen over bash's: a held gate whose only siblings
 out are refused ones waits while they are re-dispatched in the same round, and escalates at the
@@ -206,7 +207,8 @@ def test_a_refused_file_waits_for_its_siblings_then_is_dispatched_alone(tmp_path
         "revision",
         1,
     )
-    assert step.action.passed == (RoundPassage("plan_round", 0, "fail"),)
+    assert step.carried == (RoundPassage("plan_round", 0, "fail"),)
+    assert step.action.passed == ()
     assert step.refusals == ()
     assert not _refusal_file(tmp_path).exists()
 
@@ -381,11 +383,14 @@ def test_two_threads_recording_two_gates_join_exactly_once(tmp_path: Path) -> No
         thread.join()
 
     assert errors == []
-    joins = [step.action for step in results if isinstance(step.action, Dispatch)]
+    joins = [step for step in results if isinstance(step.action, Dispatch)]
     waits = [step.action for step in results if isinstance(step.action, Wait)]
     assert len(joins) == 1 and len(waits) == 1, results
-    assert joins[0].node == "ui_writer"
-    assert joins[0].passed == (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))
+    joined = joins[0].action
+    assert isinstance(joined, Dispatch)
+    assert joined.node == "ui_writer"
+    assert joins[0].carried == (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))
+    assert joined.passed == ()
     assert not _refusal_file(tmp_path).exists()
 
 
@@ -464,7 +469,8 @@ def test_a_closing_round_clears_an_earlier_kept_file(tmp_path: Path) -> None:
     step = _record(walker, tmp_path, "FAIL", "plan_review", _file(tmp_path, _PLAN, FAIL_BODY))
     assert isinstance(step.action, Dispatch), step
     assert (step.action.node, step.action.prompt_variant) == ("plan_writer", "revision")
-    assert step.action.passed == (RoundPassage("plan_round", 0, "fail"),)
+    assert step.carried == (RoundPassage("plan_round", 0, "fail"),)
+    assert step.action.passed == ()
     assert step.revision_findings == ()
     assert not _kept_file(tmp_path).exists()
 

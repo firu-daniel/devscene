@@ -5,8 +5,11 @@ The rule: every line keeps `flow-walker.sh`'s form — its header's `OUTPUT` gra
 in the same keys and the same order, one `\\n`-terminated line each, so a caller parsing bash's
 output reads this unchanged. A dispatch's `prompt:` variant and the findings files a step
 carries are `host/prompt_variants.py`'s, over `HostStep.revision_findings` and the action's
-`closed_round`. An action or passage type not named here raises `ValueError`
-naming it, never a block guessed from its fields; so does a fault bash reports as exit 2.
+`closed_round`. Wherever a block prints the action's `passed` — a dispatch, a set's first block,
+an interrupt, a stop, an end — it prints `HostStep.carried` first, the passages of the calls step
+mode passed on the way, so the bytes are those the action printed before the calls existed. An
+action or passage type not named here, a `Call` included, raises `ValueError` naming it, never a
+block guessed from its fields; so does a fault bash reports as exit 2.
 The values a step read from disk — a non-round reviewer's `arg.iteration`, a cap's `rounds:`
 counts and its `evidence:` / `evidence.open:` lines — are `HostStep.printed`, read by the host
 when the step was first printed, so a `current` prints what `start` or `next` printed and
@@ -56,13 +59,13 @@ def render(
     if isinstance(action, Dispatch):
         lines = _block(
             action,
-            _passed(action.passed) + _refused(step.refusals),
+            _passed(step.carried + action.passed) + _refused(step.refusals),
             step=step,
             graph=graph,
         )
     elif isinstance(action, DispatchSet):
         lines = []
-        carried = _passed(action.passed) + _refused(step.refusals)
+        carried = _passed(step.carried + action.passed) + _refused(step.refusals)
         for dispatch in action.dispatches:
             lines += _block(
                 dispatch,
@@ -81,7 +84,7 @@ def render(
     elif isinstance(action, Interrupt):
         lines = _binding_head(action.binding, action.node, action.agent)
         lines.append(f"resume: {action.resume}")
-        lines += _passed(action.passed)
+        lines += _passed(step.carried + action.passed)
     elif isinstance(action, Stop):
         lines = _binding_head(action.binding, action.node, action.agent)
         lines.append(f"reason: {action.reason}")
@@ -96,11 +99,11 @@ def render(
             )
         lines += [f"held: {record.gate} {record.outcome}" for record in action.held]
         lines += _refused(step.refusals)
-        lines += _passed(action.passed)
+        lines += _passed(step.carried + action.passed)
     elif isinstance(action, End):
         lines = ["action: binding", f"binding: {action.binding}", f"node: {action.node}"]
         lines += [f"report: {slot} {status}" for slot, status in action.reports]
-        lines += _passed(action.passed)
+        lines += _passed(step.carried + action.passed)
     else:
         raise ValueError(f"no rendering for the action type {type(action).__name__}")
     return "".join(line + "\n" for line in lines)

@@ -17,11 +17,14 @@ The rule: `record_outcome` reads as `flow-walker.sh`'s `next` (*"outcome FAIL re
 - The third refusal of one gate in a round records the held outcome `error`.
 - A findings file given outside an open set (a non-round reviewer's `FAIL`, or `answered`) is
   kept in `RevisionFindingsStore`, as `next` keeps `revision_findings`; a held outcome at a gate
-  of an open set keeps nothing; a result whose `passed` carries a `RoundPassage` clears the
-  record, as `close_round` overwrites the key. `HostStep.revision_findings` is the record as it
-  stands after the call.
+  of an open set keeps nothing; a result whose `passed` or `carried` carries a `RoundPassage`
+  clears the record, as `close_round` overwrites the key. `HostStep.revision_findings` is the
+  record as it stands after the call.
+- A pending `Call` the walk returns is passed through in step mode (`pass_calls`), never run;
+  `HostStep.carried` is `carried_in`, then the passed calls' passages, in order.
 - The returned step's printed reads (`read_printed`; `PrintedReads()` for a `RefusedWait`) are
-  kept in `PrintedReadsStore`, as bash's `next` saves `out=`. `HostStep.printed` is that record.
+  kept in `PrintedReadsStore` with `carried`, as bash's `next` saves `out=`. `HostStep.printed`
+  is that record's reads.
 Every call that records takes the `RefusalStore` lock before the walk's lock and releases it
 after. The refusal, kept-findings and printed-reads records are written under that lock, and
 only when the returned action is not `Refused`.
@@ -37,10 +40,12 @@ from pathlib import Path
 from typing import Final
 
 from graphscene import (
+    Call,
     DispatchNode,
     DispatchSet,
     FlowGraph,
     OpenRound,
+    Passage,
     Refused,
     RoundNode,
     RoundPassage,
@@ -50,6 +55,7 @@ from graphscene import (
     WalkState,
 )
 
+from devscene_flow_host.host.calls import pass_calls
 from devscene_flow_host.host.printed_reads import PrintedReads, PrintedReadsStore, read_printed
 from devscene_flow_host.host.refusals import (
     ROUND_FILE_ATTEMPTS,
@@ -82,12 +88,14 @@ class HostStep:
     `revision_findings` holds the kept findings files (`RevisionFindingsStore`) as they stand
     after the call; it is `()` on a `Refused` action. `printed` holds the values the step read
     from disk when `start` or `next` returned it, as kept in `PrintedReadsStore`; it is
-    `PrintedReads()` on a `Refused` action."""
+    `PrintedReads()` on a `Refused` action. `carried` holds the passages of the calls step mode
+    passed on the way to `action`, in order."""
 
     action: Step | RefusedWait
     refusals: tuple[Refusal, ...] = ()
     revision_findings: tuple[str, ...] = ()
     printed: PrintedReads = PrintedReads()
+    carried: tuple[Passage, ...] = ()
 
 
 def record_outcome(
@@ -98,6 +106,7 @@ def record_outcome(
     *,
     node: str | None = None,
     findings: str | None = None,
+    carried_in: tuple[Passage, ...] = (),
 ) -> HostStep:
     graph = walker.graph
     declared = graph.vocabulary.outcomes.get(outcome)
@@ -111,11 +120,16 @@ def record_outcome(
     with store.lock():
         opened = _open_set(graph, walker.store.read())
         result = _record(walker, store, repo_root, outcome, node, findings, opened)
+        carried = carried_in
+        if isinstance(result.action, Call):
+            action, passed = pass_calls(walker, result.action)
+            result = dataclasses.replace(result, action=action)
+            carried += passed
         if isinstance(result.action, Refused):
-            return result
+            return HostStep(result.action)
         if opened is None and findings:
             kept.write((findings,))
-        if _closed_a_round(result.action):
+        if _closed_a_round(result.action, carried):
             kept.clear()
         printed_store = PrintedReadsStore(repo_root, state_dir, branch)
         try:
@@ -127,8 +141,10 @@ def record_outcome(
         except BaseException:
             printed_store.clear()
             raise
-        printed_store.write(printed)
-        return dataclasses.replace(result, revision_findings=kept.read(), printed=printed)
+        printed_store.write(printed, carried)
+        return dataclasses.replace(
+            result, revision_findings=kept.read(), printed=printed, carried=carried
+        )
 
 
 def _record(
@@ -185,10 +201,9 @@ def _record(
     return _redispatch(walker, store, round_node, refusals)
 
 
-def _closed_a_round(action: Step | RefusedWait) -> bool:
-    if isinstance(action, (Wait, RefusedWait, Refused)):
-        return False
-    return any(isinstance(passage, RoundPassage) for passage in action.passed)
+def _closed_a_round(action: Step | RefusedWait, carried: tuple[Passage, ...]) -> bool:
+    passed = () if isinstance(action, (Wait, RefusedWait, Refused)) else action.passed
+    return any(isinstance(passage, RoundPassage) for passage in carried + passed)
 
 
 def _open_set(graph: FlowGraph, state: WalkState | None) -> OpenRound | None:
