@@ -1,4 +1,4 @@
-"""The rule this file exists to enforce: the format-5 flow-graph schema ships as `graphscene`
+"""The rule this file exists to enforce: the format-6 flow-graph schema ships as `graphscene`
 package data and names no harness vocabulary.
 
 The schema is read through `importlib.resources`, as a consumer of the installed package reads it.
@@ -32,6 +32,7 @@ _FIXTURE_NAMES = [
     "schema_negative_skip_construct.json",
     "schema_negative_round_three_outcomes.json",
     "schema_negative_writer_without_counter.json",
+    "schema_negative_function_without_function.json",
 ]
 
 _HARNESS_NAMES = frozenset(
@@ -93,21 +94,21 @@ def harness_names(schema: object) -> list[str]:
     return found
 
 
-def test_the_schema_parses_as_format_5() -> None:
+def test_the_schema_parses_as_format_6() -> None:
     schema = _load_schema()
     assert isinstance(schema, dict)
     properties = schema["properties"]
     assert isinstance(properties, dict)
     format_version = properties["formatVersion"]
     assert isinstance(format_version, dict)
-    assert format_version["const"] == 5
+    assert format_version["const"] == 6
 
 
 def test_node_kinds_stay_a_closed_engine_enum() -> None:
     schema = _load_schema()
     assert isinstance(schema, dict)
     node = schema["definitions"]["node"]
-    assert node["properties"]["kind"]["enum"] == ["dispatch", "round", "terminal"]
+    assert node["properties"]["kind"]["enum"] == ["dispatch", "round", "terminal", "function"]
 
 
 def test_the_schema_names_no_harness_vocabulary() -> None:

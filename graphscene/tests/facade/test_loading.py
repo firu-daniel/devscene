@@ -35,6 +35,7 @@ _SCHEMA_NEGATIVES: list[tuple[str, str]] = [
     ("schema_negative_skip_construct.json", "nodes.edit_check.skip[0]"),
     ("schema_negative_round_three_outcomes.json", "nodes.review_round.outcomes"),
     ("schema_negative_writer_without_counter.json", "nodes.review_round"),
+    ("schema_negative_function_without_function.json", "nodes.draft"),
 ]
 
 _VOCABULARY_NEGATIVES: list[tuple[str, str]] = [

@@ -1,4 +1,4 @@
-"""The typed, immutable form of a declared format-5 flow graph, built by
+"""The typed, immutable form of a declared format-6 flow graph, built by
 `graphscene.adapters.builder.build_flow_graph`.
 
 - Absent keys: an absent optional key is `None` — `Vocabulary.hooks`, a node's `prompt_source`,
@@ -14,7 +14,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import ClassVar, Literal, TypeAlias
 
-NodeKind: TypeAlias = Literal["dispatch", "round", "terminal"]
+NodeKind: TypeAlias = Literal["dispatch", "round", "terminal", "function"]
 Primitive: TypeAlias = Literal["interrupt", "stop", "end"]
 Verdict: TypeAlias = Literal["pass", "fail"]
 
@@ -172,12 +172,12 @@ class TerminalNode:
     before: tuple[str, ...] | None
 
 
-Node: TypeAlias = DispatchNode | RoundNode | TerminalNode
+Node: TypeAlias = DispatchNode | RoundNode | TerminalNode | FunctionNode
 
 
 @dataclass(frozen=True)
 class FlowGraph:
-    format_version: Literal[5]
+    format_version: Literal[6]
     flow: str
     description: str
     vocabulary: Vocabulary

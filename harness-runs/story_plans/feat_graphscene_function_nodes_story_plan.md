@@ -42,7 +42,7 @@ Every function node declares `done` and `error` → `<escalate>`, carries `atomi
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_graphscene_function_nodes/task_<K>_plan.md`. Ship order is by dependency: GraphScene, then the shipped graph, then the flow host, then the catch-all last (see `## Context`).
 
 1. [x] **Task 1** — Declare the function node's model types in GraphScene _(layer: graphscene)_ _(points: 20)_
-2. [ ] **Task 2** — Load a format-6 graph that declares function nodes _(layer: graphscene)_ _(points: 20)_
+2. [x] **Task 2** — Load a format-6 graph that declares function nodes _(layer: graphscene)_ _(points: 20)_
 3. [ ] **Task 3** — Check a function node's names, references and shape _(layer: graphscene)_ _(points: 15)_
 4. [ ] **Task 4** — Walk to a function node as a `Call` and save it in walk-state version 3 _(layer: graphscene)_ _(points: 20)_
 5. [ ] **Task 5** — Run a `Call` through a `FunctionHost` in run mode _(layer: graphscene)_ _(points: 20)_

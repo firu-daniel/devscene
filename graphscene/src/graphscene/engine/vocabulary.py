@@ -1,4 +1,4 @@
-"""The vocabulary check: the part of a format-5 flow graph's validity JSON Schema cannot express.
+"""The vocabulary check: the part of a format-6 flow graph's validity JSON Schema cannot express.
 
 The rule: every name a flow graph uses is one it declares, every hook name a node uses is declared
 in `vocabulary.hooks` (an absent `vocabulary.hooks` declares none), and each binding is used where
@@ -12,7 +12,7 @@ never also for how it is used.
 
 Deliberately not checked:
 - Schema validity and the build, both the caller's and both run first: the graph is validated
-  against the format-5 schema this package ships as data, `schemas/flow-graph.schema.json` inside
+  against the format-6 schema this package ships as data, `schemas/flow-graph.schema.json` inside
   the `graphscene` package (`graphscene/src/graphscene/schemas/` in this repository), then built.
 - Node-id references, reachability and counter caps: `graphscene.engine.static_check`'s.
 - Reading any file: the graph arrives built.

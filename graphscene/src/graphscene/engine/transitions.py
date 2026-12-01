@@ -6,7 +6,8 @@ The rule:
 - Every transition sets `draft.pending` and `draft.awaiting` and returns a `Step`; on a `Refused`
   the caller discards the draft. Nothing here raises.
 - `arrive` lands on a node. A terminal node ends the walk with its binding and the recorded
-  reports in the graph's `reports` order. A round node opens its round. A dispatch node asks the
+  reports in the graph's `reports` order. A round node opens its round. A function node is
+  refused: this walk does not run one yet. A dispatch node asks the
   host each of its `skip` entries in order, on every arrival and never from a cache: an entry
   that holds records its report, a `SkipPassage` and the node's `skipped` entry; an arrival
   where no entry holds clears that entry. When an entry holds, the walk
@@ -46,6 +47,7 @@ from graphscene.model.flow_graph import (
     Edge,
     EndBinding,
     FlowGraph,
+    FunctionNode,
     InterruptBinding,
     RoundNode,
     SkipEntry,
@@ -220,6 +222,8 @@ def arrive(
             return _settle(draft, node_id, "done", end)
         if isinstance(node, RoundNode):
             return open_round(graph, host, draft, node_id)
+        if isinstance(node, FunctionNode):
+            return Refused(f"node '{node_id}' is a function node, which this walk does not run yet")
         taken = _taken_skip(graph, host, draft, node)
         if isinstance(taken, Refused):
             return taken

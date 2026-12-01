@@ -53,3 +53,10 @@ The root `package.json` listing of any new fixture is the catch-all layer's, Tas
 - `bash scripts/python-service.sh --package graphscene test tests/adapters/test_builder.py`, and the same for `tests/adapters/test_schema.py`, `tests/test_flow_graph_schema.py` and `tests/facade/test_loading.py`, each passes.
 - `git grep -n '"formatVersion": 5' -- graphscene/` lists nothing.
 - This plan's author checked by reading that `devscene-flow-host` reads node attributes only behind `isinstance(…, DispatchNode)` or `isinstance(…, RoundNode)`. So the widened `Node` is expected to type-check there under `commands.typecheck`. A flow-host error it reports is outside this task's layer: record it as an evidence downgrade naming the module, never an edit outside `graphscene/`.
+
+**Deviations from plan:**
+
+- Prose that called the graph format 5 was moved to format 6 at sites `## Targets` does not list, because after this task it would be false: the module docstrings of `graphscene/src/graphscene/adapters/schema.py`, `engine/references.py`, `engine/vocabulary.py` and `facade/loading.py`; `graphscene/README.md` (the opening paragraph and the schema's `## What it is` row); and the opening docstrings of `graphscene/tests/engine/test_references.py`, `tests/engine/test_static_check.py`, `tests/facade/test_run_mode.py` and `tests/test_flow_graph_schema.py`. `.claude/context/graphscene.md` still says *format-5* in two places; it is the catch-all layer's and was not edited.
+- `tests/test_flow_graph_schema.py` → `test_the_schema_parses_as_format_5` was renamed `test_the_schema_parses_as_format_6` and asserts `const == 6`, and `test_node_kinds_stay_a_closed_engine_enum` now expects `function` in the enum; both asserted the old values and would fail otherwise.
+- `test_builder.py` → `test_the_top_level_keys_mirror_the_fixture` asserts `format_version == 6`, the fixture's raised value.
+- The schema names the function and `vocabulary.functions` keys through a new `functionName` definition, the same pattern as `identifier` and `hookName`, rather than through `identifier` directly, matching how `vocabulary.hooks` names its keys through `hookName`.

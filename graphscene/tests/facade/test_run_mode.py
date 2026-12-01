@@ -2,7 +2,7 @@
 committed graphs `valid_generic.json` and `valid_plain_round.json` end to end in run mode,
 `start_run` and `continue_run`, over a real `FileStateStore`, and gets back the `RunExit` the graph
 and the script lead to — the graph's `End`, the graph's own `Stop` binding, or a `Halt`, between
-sets or mid-round, that a later `continue_run` resumes from the saved walk. A planted format-5
+sets or mid-round, that a later `continue_run` resumes from the saved walk. A planted format-6
 graph declaring `vocabulary.hooks` runs its dispatch, round and terminal hooks through the
 caller's `HookHost` at their firing points, and the same graph with one hook undeclared is refused
 at stage `vocabulary`.
@@ -275,7 +275,7 @@ def _hooked(declared: tuple[str, ...] = _HOOKS) -> dict[str, object]:
         }
 
     return {
-        "formatVersion": 5,
+        "formatVersion": 6,
         "flow": "hooked_release",
         "description": "An intake, a round of two checks and a publish, each node hooked.",
         "vocabulary": {
