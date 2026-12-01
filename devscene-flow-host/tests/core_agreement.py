@@ -1,6 +1,6 @@
 """The rule this module exists to enforce: the harness's planning graph agrees with the plugin
-documents it duplicates. `core_agreement_violations` returns the findings of five checks, in
-this order:
+documents it duplicates, and the flow host's function table binds its functions.
+`core_agreement_violations` returns the findings of six checks, in this order:
 
 - 4 `run-mode-id-known`: every skip entry whose `when` matches `RUN_MODE_PREDICATE` names an id
   of `RUN_MODE_DOC`'s closed directive set.
@@ -14,6 +14,11 @@ this order:
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core, a section
   and heading `read_prompt_blocks` finds there, and as many fenced blocks as the node's `prompts`
   (one with no `prompts`).
+- 11 `function-bound`: every function node's `function` is a key of
+  `host/planning_functions.py` → `FUNCTIONS`, and every `vocabulary.functions` name is bound by a
+  function node, so no declared name escapes the first clause. Nodes come first, then the
+  declared names in declaration order. GraphScene's own command line loads a graph with no host,
+  so it cannot make this check.
 
 An owner document, section or phrase that yields nothing is a finding, never an empty pass.
 Within a check, nodes come in key order, and a node's skip entries and outcomes in declaration
@@ -34,8 +39,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from graphscene import DispatchNode, FlowGraph, RoundNode, RouteEdge, Violation
+from graphscene import DispatchNode, FlowGraph, FunctionNode, RoundNode, RouteEdge, Violation
 
+from devscene_flow_host.host.planning_functions import FUNCTIONS
 from devscene_flow_host.host.predicates import RUN_MODE_PREDICATE
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
@@ -291,6 +297,32 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
     return found
 
 
+def _function_bound_violations(graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    bound: set[str] = set()
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, FunctionNode):
+            continue
+        bound.add(node.function)
+        if node.function not in FUNCTIONS:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.function",
+                    f"function-bound: node '{node_id}' names function '{node.function}', which"
+                    " the flow host's function table does not hold",
+                )
+            )
+    for name in graph.vocabulary.functions or {}:
+        if name not in bound:
+            found.append(
+                Violation(
+                    f"vocabulary.functions.{name}",
+                    f"function-bound: function '{name}' is declared and bound by no node",
+                )
+            )
+    return found
+
+
 def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
     found = _run_mode_violations(graph, repo_root) + _ledger_violations(graph, repo_root)
     core = CORE_FOR_FLOW.get(graph.flow)
@@ -308,6 +340,7 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
                 "flow",
                 f"prompt-source-in-core: flow '{graph.flow}' has no core in CORE_FOR_FLOW",
             ),
+            *_function_bound_violations(graph),
         ]
     core_lines = _read(repo_root, core)
     return (
@@ -315,4 +348,5 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
         + _findings_folder_violations(graph, core, core_lines)
         + _cap_violations(graph, core, core_lines)
         + _prompt_source_violations(graph, core, repo_root)
+        + _function_bound_violations(graph)
     )
