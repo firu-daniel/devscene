@@ -5,10 +5,11 @@ with its check id (`graphscene.engine.references.reference_violations`).
 Each planted graph is a complete format-6 mapping built with
 `graphscene.adapters.builder.build_flow_graph`, so the check reads what the builder produces.
 Each id position has a planted case asserting the exact list returned, and a round declaring no
-`writer` and no `counter` has one asserting neither is reported; `valid_generic.json`
-returns nothing; and each `static_negative_*.json` fixture in `_NEGATIVES`, a schema-valid copy of
-it with one change, returns exactly its one violation. Expected values are hand-written from
-reading each planted graph.
+`writer` and no `counter` has one asserting neither is reported; a function node's edges and skips
+are checked as a dispatch node's, and a `prompt` into it is refused; `valid_generic.json` and
+`valid_function.json` return nothing; and each `static_negative_*.json` fixture in `_NEGATIVES`, a
+schema-valid copy of it with one change, returns exactly its one violation. Expected values are
+hand-written from reading each planted graph.
 
 Deliberately not covered:
 - Binding, outcome and predicate names: the vocabulary check's
@@ -328,6 +329,40 @@ def test_prompt_known_a_target_round_node_is_named() -> None:
     ]
 
 
+def _function(outcomes: dict[str, object], **extra: object) -> dict[str, object]:
+    return {"kind": "function", "function": "publish", "outcomes": outcomes, **extra}
+
+
+def test_node_known_an_unknown_edge_and_skip_target_of_a_function_node_are_named() -> None:
+    graph = _graph(
+        {
+            "a": _a({"done": {"to": "f"}}),
+            "f": _function({"done": {"to": "zz"}}, skip=[{"when": "off", "to": "yy"}]),
+            "t": _TERMINAL,
+        }
+    )
+    assert _check(graph) == [
+        Violation("nodes.f.outcomes.done.to", "node-known: 'zz' is not a node"),
+        Violation("nodes.f.skip[0].to", "node-known: 'yy' is not a node"),
+    ]
+
+
+def test_prompt_known_a_target_function_node_is_named() -> None:
+    graph = _graph(
+        {
+            "a": _a({"done": {"to": "f", "prompt": "first"}}),
+            "f": _function({"done": {"to": "t"}}),
+            "t": _TERMINAL,
+        }
+    )
+    assert _check(graph) == [
+        Violation(
+            "nodes.a.outcomes.done.prompt",
+            "prompt-known: 'first' is not a prompt node 'f' declares",
+        )
+    ]
+
+
 def test_an_unknown_to_carrying_a_prompt_reports_node_known_alone() -> None:
     graph = _graph({"a": _a({"done": {"to": "zz", "prompt": "first"}}), "t": _TERMINAL})
     assert _check(graph) == [
@@ -390,6 +425,10 @@ def test_violations_come_in_document_order() -> None:
 
 def test_the_valid_generic_fixture_has_no_violation() -> None:
     assert _check(_load("valid_generic.json")) == []
+
+
+def test_the_valid_function_fixture_has_no_violation() -> None:
+    assert _check(_load("valid_function.json")) == []
 
 
 def test_each_static_negative_fixture_returns_its_one_violation() -> None:

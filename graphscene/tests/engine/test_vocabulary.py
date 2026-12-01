@@ -1,11 +1,13 @@
 """The rule this file exists to enforce: every name a flow graph uses is one it declares, every hook
-name a node uses is declared in `vocabulary.hooks`, and each binding is used where its primitive
-allows (`graphscene.engine.vocabulary.vocabulary_violations`).
+name a node uses is declared in `vocabulary.hooks`, a function node's `function` is declared in
+`vocabulary.functions`, and each binding is used where its primitive allows
+(`graphscene.engine.vocabulary.vocabulary_violations`).
 
 The check reads the built model: every graph here goes through
 `graphscene.adapters.builder.build_flow_graph` first, and the check returns `Violation` values
 (`graphscene.model.errors.Violation`). Each clause has a planted in-test graph asserting the exact
-list returned; `valid_generic.json` and `valid_hooks.json` return nothing; and each
+list returned; `valid_generic.json`, `valid_hooks.json` and `valid_function.json` return nothing;
+and each
 `vocabulary_negative_*.json` fixture, a schema-valid copy of it with one change, returns exactly its
 one violation. One case renders the
 check's `Violation` values back to the strings it returned before it used them.
@@ -76,6 +78,13 @@ _NEGATIVES: list[tuple[str, Violation]] = [
             "predicate 'stage_off' is not declared in vocabulary.predicates",
         ),
     ),
+    (
+        "vocabulary_negative_undeclared_function.json",
+        Violation(
+            "nodes.publish.function",
+            "function 'syndicate_article' is not declared in vocabulary.functions",
+        ),
+    ),
 ]
 
 
@@ -125,6 +134,14 @@ def _dispatch(outcomes: dict[str, object], **extra: object) -> dict[str, object]
         "outcomes": outcomes,
         **extra,
     }
+
+
+def _with_functions(*names: str) -> dict[str, object]:
+    return {**_vocabulary(), "functions": {name: {} for name in names}}
+
+
+def _function(outcomes: dict[str, object], **extra: object) -> dict[str, object]:
+    return {"kind": "function", "function": "publish", "outcomes": outcomes, **extra}
 
 
 def _round(outcomes: dict[str, object]) -> dict[str, object]:
@@ -362,6 +379,68 @@ def test_clause_8_declared_hooks_on_every_node_kind_are_not_reported() -> None:
     assert vocabulary_violations(graph) == []
 
 
+def test_clause_9_an_undeclared_function_is_named() -> None:
+    graph = _graph(
+        {"a": {**_function({"done": {"to": "a"}}), "function": "ghost"}},
+        vocabulary=_with_functions("publish"),
+    )
+    assert vocabulary_violations(graph) == [
+        Violation("nodes.a.function", "function 'ghost' is not declared in vocabulary.functions")
+    ]
+
+
+def test_clause_9_a_graph_without_vocabulary_functions_declares_no_function() -> None:
+    graph = _graph({"a": _function({"done": {"to": "a"}})})
+    assert vocabulary_violations(graph) == [
+        Violation("nodes.a.function", "function 'publish' is not declared in vocabulary.functions")
+    ]
+
+
+def test_clause_7_an_undeclared_skip_predicate_on_a_function_node_is_named() -> None:
+    graph = _graph(
+        {"a": _function({"done": {"to": "a"}}, skip=[{"when": "never", "to": "a"}])},
+        vocabulary=_with_functions("publish"),
+    )
+    assert vocabulary_violations(graph) == [
+        Violation(
+            "nodes.a.skip[0].when", "predicate 'never' is not declared in vocabulary.predicates"
+        )
+    ]
+
+
+def test_clause_8_an_undeclared_after_hook_on_a_function_node_is_named() -> None:
+    vocabulary = {**_with_functions("publish"), "hooks": {"announce": {}}}
+    graph = _graph({"a": _function({"done": {"to": "a"}}, after=["ghost"])}, vocabulary=vocabulary)
+    assert vocabulary_violations(graph) == [
+        Violation("nodes.a.after[0]", "hook 'ghost' is not declared in vocabulary.hooks")
+    ]
+
+
+def test_a_function_node_reports_in_document_order() -> None:
+    graph = _graph(
+        {
+            "a": _function(
+                {"stalled": {"to": "a"}},
+                function="ghost",
+                skip=[{"when": "never", "to": "a"}],
+                before=["early"],
+                after=["late"],
+            )
+        }
+    )
+    assert vocabulary_violations(graph) == [
+        Violation(
+            "nodes.a.outcomes.stalled", "outcome 'stalled' is not declared in vocabulary.outcomes"
+        ),
+        Violation(
+            "nodes.a.skip[0].when", "predicate 'never' is not declared in vocabulary.predicates"
+        ),
+        Violation("nodes.a.function", "function 'ghost' is not declared in vocabulary.functions"),
+        Violation("nodes.a.before[0]", "hook 'early' is not declared in vocabulary.hooks"),
+        Violation("nodes.a.after[0]", "hook 'late' is not declared in vocabulary.hooks"),
+    ]
+
+
 def test_violations_come_in_document_order() -> None:
     graph = _graph(
         {
@@ -384,6 +463,10 @@ def test_the_valid_generic_fixture_has_no_violation() -> None:
 
 def test_the_valid_hooks_fixture_has_no_violation() -> None:
     assert vocabulary_violations(_load("valid_hooks.json")) == []
+
+
+def test_the_valid_function_fixture_has_no_violation() -> None:
+    assert vocabulary_violations(_load("valid_function.json")) == []
 
 
 def test_each_vocabulary_negative_fixture_returns_its_one_violation() -> None:

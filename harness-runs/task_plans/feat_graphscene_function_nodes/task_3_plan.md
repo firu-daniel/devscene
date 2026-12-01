@@ -36,3 +36,10 @@
 
 - `bash scripts/python-service.sh --package graphscene test tests/engine/test_vocabulary.py`, and the same for `tests/engine/test_references.py`, `tests/engine/test_static_check.py`, `tests/test_flow_graph_schema.py` and `tests/facade/test_loading.py`, each passes.
 - `valid_function.json` loads through `load_graph_file` with no violation, and `vocabulary_negative_undeclared_function.json` is refused at stage `vocabulary` with exactly one violation, at `nodes.<id>.function`.
+
+**Deviations from plan:**
+
+- In `valid_function.json`, the function node `publish` sits on the review round's `approved` outcome (`review_round` → `publish` → `published`), not on a dispatch node's outcome. The plan asked for a dispatch node's outcome, but `valid_generic.json` has only two dispatch nodes. `draft` is the round's writer, so routing its `done` through a function node breaks check 9's writer clause (`round-fan-out: writer 'draft' … routes no outcome to the round`), and the function node's edge into the round breaks clause (v) (`static_check._stray_edges` / `_admitted`). `edit_check` is the round's gate, so clause (i) pins every verdict edge it has to the round. Either way the fixture would fail the static stage.
+- `valid_function.json` declares a new outcome `error: {}` under `vocabulary.outcomes`, because the `error` → `<halt>` binding the plan asks for needs one.
+- `references.py` → `_prompt_known` needed no code change, because it already refuses any target that is not a `DispatchNode`. Only the module docstring changed, to state the rule. `test_references.py` → `test_prompt_known_a_target_function_node_is_named` asserts it.
+- `FunctionNode` is not public until Task 6, so the `test_loading.py` case narrows the node by ruling out the public `DispatchNode | RoundNode | TerminalNode`. That keeps the facade test's imports to `graphscene`'s public names only.

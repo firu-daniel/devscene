@@ -12,8 +12,9 @@ loop it fires, and on a plain round (`_plain_round`, no `writer`) the same graph
 while the round rules fire on both. Check 8's graph-wide clause is planted on a graph declaring a
 review loop, where it fires, and on one declaring none, where it does not run. A fail cycle closed
 through a plain round's fan-out is planted on a graph declaring no review loop, where check 3
-names it.
-`valid_generic.json` and `valid_plain_round.json` return nothing, and each
+names it. A function node is planted as a round's gate, which check 8 refuses, and in a cycle of
+uncapped fail edges, which check 3 names.
+`valid_generic.json`, `valid_plain_round.json` and `valid_function.json` return nothing, and each
 `static_negative_*.json` fixture in `_NEGATIVES`, a schema-valid copy of `valid_generic.json` with
 one change, returns exactly its one violation. Expected values are hand-written from reading each
 graph.
@@ -373,6 +374,37 @@ def test_gate_in_round_a_non_dispatch_gate_is_named() -> None:
     ]
 
 
+def _function(outcomes: dict[str, object], **extra: object) -> dict[str, object]:
+    return {"kind": "function", "function": "publish", "outcomes": outcomes, **extra}
+
+
+def test_fail_cycle_capped_a_function_nodes_uncapped_fail_edge_closing_a_cycle_is_named() -> None:
+    nodes: dict[str, dict[str, object]] = {
+        "a": _dispatch({"done": {"to": "f"}}),
+        "f": _function({"done": {"to": "t"}, "rejected": {"to": "a"}}),
+        "t": _TERMINAL,
+    }
+    assert _check(nodes) == [
+        Violation(
+            "nodes.f.outcomes.rejected",
+            "fail-cycle-capped: outcome 'rejected' routes 'f' -> 'a' with no increment, and 'a' "
+            "reaches 'f' again",
+        )
+    ]
+
+
+def test_gate_in_round_a_function_node_gate_is_named() -> None:
+    nodes = _base()
+    nodes["f"] = _function({"approved": {"to": "r"}, "rejected": {"to": "r"}})
+    nodes["r"] = _round(gates=["g", "f"])
+    assert _check(nodes) == [
+        Violation(
+            "nodes.r.gates[1]",
+            "gate-in-round: round 'r' names 'f' as a gate, which is not a dispatch node",
+        )
+    ]
+
+
 def test_gate_in_round_a_non_dispatch_writer_is_named() -> None:
     nodes = _base()
     nodes["a"] = _dispatch({"done": {"to": "t"}})
@@ -549,6 +581,10 @@ def test_the_valid_generic_graph_has_no_violation() -> None:
 
 def test_the_valid_plain_round_graph_has_no_violation() -> None:
     assert static_violations(build_flow_graph(_load("valid_plain_round.json"))) == []
+
+
+def test_the_valid_function_graph_has_no_violation() -> None:
+    assert static_violations(build_flow_graph(_load("valid_function.json"))) == []
 
 
 def test_each_static_negative_fixture_returns_exactly_its_one_violation() -> None:

@@ -6,12 +6,13 @@ is listed in `entries`, and each violation's reason opens with its check id (`no
 `reference_violations` returns one `Violation` per unresolved name, in document order: `start`,
 each `entries[i]`, the `start-in-entries` violation, then nodes in key order. Within a round node:
 `gates[i]`, `writer` and `counter` when present, `plan[i]`, `revisionNote`, then its outcomes in
-key order; within a dispatch node: its outcomes in key order, then its `skip` entries. Within a
-route edge: `to`, `increment`, `reset`, `prompt`, `report.<slot>` in key order,
+key order; within a dispatch or function node: its outcomes in key order, then its `skip` entries.
+Within a route edge: `to`, `increment`, `reset`, `prompt`, `report.<slot>` in key order,
 `onCap.roundCounts[i]`, `onCap.evidence`; within a binding edge: `resume`, `roundCounts[i]`,
 `evidence`; within a skip entry: `to`, then `report.<slot>`. Paths use the serialized spelling
 (`onCap`, `roundCounts`, `revisionNote`). An unknown `start` is reported once, as `node-known`; an
-unknown route `to` carrying a `prompt` is reported as `node-known` alone.
+unknown route `to` carrying a `prompt` is reported as `node-known` alone. Only a dispatch node
+declares `prompts`, so a `prompt` on an edge into any other node is `prompt-known`.
 
 Deliberately not checked:
 - Binding, outcome and predicate names: the vocabulary check's (`graphscene.engine.vocabulary`).
@@ -29,6 +30,7 @@ from graphscene.model.flow_graph import (
     DispatchNode,
     Edge,
     FlowGraph,
+    FunctionNode,
     Node,
     OnCapEdge,
     RoundNode,
@@ -143,7 +145,9 @@ def _round(node_path: str, node: RoundNode, graph: FlowGraph) -> list[Violation]
     return found
 
 
-def _dispatch(node_path: str, node: DispatchNode, graph: FlowGraph) -> list[Violation]:
+def _dispatch(
+    node_path: str, node: DispatchNode | FunctionNode, graph: FlowGraph
+) -> list[Violation]:
     found = _outcomes(node_path, node.outcomes, graph)
     for index, entry in enumerate(node.skip or ()):
         found.extend(_skip_entry(f"{node_path}.skip[{index}]", entry, graph))
@@ -166,6 +170,6 @@ def reference_violations(graph: FlowGraph) -> list[Violation]:
         node_path = f"nodes.{node_id}"
         if isinstance(node, RoundNode):
             found.extend(_round(node_path, node, graph))
-        elif isinstance(node, DispatchNode):
+        elif isinstance(node, DispatchNode | FunctionNode):
             found.extend(_dispatch(node_path, node, graph))
     return found

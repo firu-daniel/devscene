@@ -24,6 +24,7 @@ _FIXTURE_NAMES = [
     "valid_generic.json",
     "valid_plain_round.json",
     "valid_hooks.json",
+    "valid_function.json",
     "schema_negative_format_version_3.json",
     "schema_negative_no_vocabulary.json",
     "schema_negative_unknown_primitive.json",
