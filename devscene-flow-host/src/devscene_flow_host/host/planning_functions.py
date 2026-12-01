@@ -66,7 +66,6 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 
-UI_TEST_SLOT: Final = "ui_test"
 UI_TEST_INDEX_PATH: Final = "ui_test_index"
 
 

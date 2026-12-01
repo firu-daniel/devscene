@@ -40,7 +40,7 @@ No tree-reading test was added. This review ran no suite, so whether the tests p
 
 1. [x] **Finding 2** — Drop the retired harness-hooks example from `run_loop.py`'s docstring _(layer: graphscene)_
 2. [x] **Finding 1** — Point `PlanningExecutor`'s docstring at `planning_functions.commit_round` as the clear's owner _(layer: devscene-flow-host)_
-3. [ ] **Finding 3** — Move `UI_TEST_SLOT` into `run_exits.py`, its only reader _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — Move `UI_TEST_SLOT` into `run_exits.py`, its only reader _(layer: devscene-flow-host)_
 
 ---
 

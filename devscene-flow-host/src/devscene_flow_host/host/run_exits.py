@@ -68,7 +68,6 @@ from devscene_flow_host.host.planning_entry import (
 )
 from devscene_flow_host.host.planning_functions import (
     UI_TEST_INDEX_PATH,
-    UI_TEST_SLOT,
     commit_round,
 )
 from devscene_flow_host.host.planning_run import PlanningOutcome
@@ -116,6 +115,7 @@ NONE_TEXT: Final = "none"
 HELD_DETAIL_REASONS: Final = ("error", "blocker")
 CAP_REASON: Final = "cap"
 
+UI_TEST_SLOT: Final = "ui_test"
 UI_PASSED: Final = "passed"
 UI_NO_UI: Final = "no_ui"
 UI_QA_OFF: Final = "qa-phase-off"
