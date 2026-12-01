@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: an executor's results, `Completed` and `Failed`, are
-immutable plain types with fixed `kind` discriminators and three failure classes, and `Executor` is
-a structural protocol a caller satisfies without subclassing, including by wrapping blocking work in
-`asyncio.to_thread` (`graphscene.model.execution`).
+immutable plain types with fixed `kind` discriminators and three failure classes, and `Executor` and
+`FunctionHost` are structural protocols a caller satisfies without subclassing, including by
+wrapping blocking work in `asyncio.to_thread` (`graphscene.model.execution`).
 
 The protocol cases are graded by `mypy`, which checks each in-test class against the annotated
 local it is assigned to; at run time they show the coroutine runs and returns the expected result.
@@ -14,8 +14,15 @@ from types import MappingProxyType
 
 import pytest
 
-from graphscene.model.execution import Completed, Executor, Failed, FailureClass, NodeResult
-from graphscene.model.walk_actions import Dispatch
+from graphscene.model.execution import (
+    Completed,
+    Executor,
+    Failed,
+    FailureClass,
+    FunctionHost,
+    NodeResult,
+)
+from graphscene.model.walk_actions import Call, Dispatch
 
 
 def _dispatch(node: str) -> Dispatch:
@@ -83,3 +90,32 @@ class _Blocking:
 def test_blocking_work_wrapped_in_to_thread_is_an_executor() -> None:
     executor: Executor = _Blocking()
     assert asyncio.run(executor.run(_dispatch("draft"))) == Completed("done", "draft ran")
+
+
+class _Functions:
+    def provides(self, function: str) -> bool:
+        return function == "merge"
+
+    async def run(self, call: Call) -> NodeResult:
+        if call.args.get("target") == "main":
+            return Completed("merged")
+        return Failed("agent", "no target named")
+
+
+def _call(args: dict[str, str]) -> Call:
+    return Call(
+        node="land",
+        function="merge",
+        args=MappingProxyType(args),
+        counters=MappingProxyType({}),
+        closed_round=(),
+        passed=(),
+    )
+
+
+def test_a_plain_class_with_provides_and_an_async_run_is_a_function_host() -> None:
+    host: FunctionHost = _Functions()
+    assert host.provides("merge") is True
+    assert host.provides("push") is False
+    assert asyncio.run(host.run(_call({"target": "main"}))) == Completed("merged")
+    assert asyncio.run(host.run(_call({}))) == Failed("agent", "no target named")

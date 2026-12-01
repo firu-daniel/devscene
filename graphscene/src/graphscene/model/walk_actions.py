@@ -20,6 +20,11 @@ Field meanings:
 - `GateRecord.detail` is the host's opaque detail, such as a findings path.
 - `Interrupt.closed_round` is the closed round the interrupted dispatch carried; the resume
   re-dispatches with it.
+- `Call.args` is a `MappingProxyType` over the function node's `args`, or `{}` when it declares
+  none.
+- `Call.closed_round` is the closed round the call arrived with; its outcome passes it on to the
+  node it routes to.
+- `Call.passed` is the passages since the previous action, as `Dispatch.passed` is.
 
 Deliberately not covered:
 
@@ -73,6 +78,17 @@ class Dispatch:
     counters: Mapping[str, int]
     round_number: int | None
     converging: bool | None
+    closed_round: tuple[GateRecord, ...]
+    passed: tuple[Passage, ...]
+
+
+@dataclass(frozen=True)
+class Call:
+    kind: ClassVar[Literal["call"]] = "call"
+    node: str
+    function: str
+    args: Mapping[str, str]
+    counters: Mapping[str, int]
     closed_round: tuple[GateRecord, ...]
     passed: tuple[Passage, ...]
 

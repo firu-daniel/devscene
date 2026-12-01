@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from typing import ClassVar, Literal, Protocol, TypeAlias
 
 from graphscene.model.run_control import NodeRecord
-from graphscene.model.walk_actions import Action, Dispatch, DispatchSet, End, RoundPassage
+from graphscene.model.walk_actions import Action, Call, Dispatch, DispatchSet, End, RoundPassage
 
 
 @dataclass(frozen=True)
@@ -62,6 +62,15 @@ class AfterRound:
     kind: ClassVar[Literal["after_round"]] = "after_round"
     passage: RoundPassage
     step: Action
+
+
+@dataclass(frozen=True)
+class BeforeCall:
+    """`attempt` is the number `AttemptBook` gave this attempt; a call takes no `Launch.seq`."""
+
+    kind: ClassVar[Literal["before_call"]] = "before_call"
+    call: Call
+    attempt: int
 
 
 @dataclass(frozen=True)

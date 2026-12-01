@@ -51,3 +51,8 @@ Nothing is added to `__all__`: that is Task 6.
 - `bash scripts/python-service.sh --package graphscene test tests/model/test_walk_actions.py`, then the same for `tests/model/test_execution.py`, `tests/model/test_run_control.py` and `tests/model/test_hooks.py`, each passes.
 - `Node`, `Action`, `Awaiting` and `HookCall` are unchanged by this task (grep the four aliases), so no module outside `model/` needs a change to type-check.
 - The `FunctionHost` docstring names no DevScene word: no ledger, wrapper, commit, run mode or agent name.
+
+**Deviations from plan:**
+
+- `## Targets` lists no suite for `flow_graph.py`'s new types, and `graphscene/tests/model/` had no `test_flow_graph.py`, so the `FunctionDeclaration`, `FunctionNode`, `Vocabulary.functions` and `DispatchNode.atomic_with_predecessor` cases went into a new `graphscene/tests/model/test_flow_graph.py`, the matching suite under the layer's *Python test suite* naming row.
+- `BeforeCall` is not a `HookCall` member yet (Task 5), so `test_hooks.py` asserts it frozen in its own case `test_before_call_is_frozen` rather than through the `HookCall`-typed `_EVERY_CALL` list; its `kind` joins `_KINDS`.

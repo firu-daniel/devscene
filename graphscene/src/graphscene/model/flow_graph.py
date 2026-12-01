@@ -3,7 +3,9 @@
 
 - Absent keys: an absent optional key is `None` — `Vocabulary.hooks`, a node's `prompt_source`,
   `before` and `after` among them. The one exception is `held`, which the schema allows only as
-  `true`: it is a `bool`, `False` when absent.
+  `true`: it is a `bool`, `False` when absent. `atomic_with_predecessor`, like `held`, is a `bool`
+  that is `False` when absent.
+- `FunctionNode.args` holds strings GraphScene stores and never reads, as `prompt_source` does.
 - Fixed words: the only fixed words are the schema's own enums, typed as `NodeKind`, `Primitive`
   and `Verdict`.
 """
@@ -55,11 +57,17 @@ class HookDeclaration:
 
 
 @dataclass(frozen=True)
+class FunctionDeclaration:
+    pass
+
+
+@dataclass(frozen=True)
 class Vocabulary:
     outcomes: Mapping[str, OutcomeDeclaration]
     bindings: Mapping[str, BindingDeclaration]
     predicates: Mapping[str, PredicateDeclaration]
     hooks: Mapping[str, HookDeclaration] | None
+    functions: Mapping[str, FunctionDeclaration] | None = None
 
 
 @dataclass(frozen=True)
@@ -120,6 +128,21 @@ class DispatchNode:
     prompt_source: str | None
     before: tuple[str, ...] | None
     after: tuple[str, ...] | None
+    atomic_with_predecessor: bool = False
+
+
+@dataclass(frozen=True)
+class FunctionNode:
+    kind: ClassVar[Literal["function"]] = "function"
+    id: str
+    function: str
+    args: Mapping[str, str] | None
+    heartbeat: str | None
+    outcomes: Mapping[str, Edge]
+    skip: tuple[SkipEntry, ...] | None
+    before: tuple[str, ...] | None
+    after: tuple[str, ...] | None
+    atomic_with_predecessor: bool = False
 
 
 @dataclass(frozen=True)
