@@ -5,8 +5,10 @@ falling back to the ledger, the `qa` phase and the UI-test index when the `End` 
 the kill switch narrate their exact halt text; a pause or an undelivered halt makes the
 `plan-round-partial` commit for the known round, or narrates that none is known, then writes the
 pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
-escalation committing the partial first only when it holds gates and listing a held gate's
-attempts when every one failed for an infrastructure reason; and `QUESTION_NODES` is every
+escalation committing the partial first only when it holds gates, a `cap` escalation carrying a
+`RoundPassage` committing that round as `plan-round` before its park, and listing a held gate's
+attempts when every one failed for an infrastructure reason, or a function node's `Failed`
+reason; and `QUESTION_NODES` is every
 node of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
@@ -28,6 +30,7 @@ from pathlib import Path
 
 from graphscene import (
     BindingEdge,
+    CallRun,
     Completed,
     End,
     Failed,
@@ -38,6 +41,7 @@ from graphscene import (
     Launch,
     NodeResult,
     Refused,
+    RoundPassage,
     RunExit,
     SkipPassage,
     Stop,
@@ -697,6 +701,67 @@ def test_an_escalation_with_no_held_gate_commits_nothing(tmp_path: Path) -> None
         "evidence: state/story_plans/feat_x_story_plan.md\n"
         "round_counts: business_parity_review, architecture_review, plan_review\n"
         "```\n" + _CONTINUE
+    )
+
+
+def test_a_capped_round_is_committed_as_plan_round_before_the_park(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'args=("$@")\n'
+        'printf \'%s\\n\' "${args[*]:2:$(($# - 3))}" >>"$here/calls.log"\n'
+        'if [ -e "$here/../state/clarifications/feat_x/question_1.md" ]; then\n'
+        '  echo "park: present" >>"$here/calls.log"\n'
+        "else\n"
+        '  echo "park: absent" >>"$here/calls.log"\n'
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    stop = Stop(
+        binding="<escalate>",
+        node="plan_round",
+        agent=None,
+        reason="cap",
+        summary="the plan loop reached its 5-revision cap",
+        evidence="story_index",
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(RoundPassage("plan_round", 4, "fail"),),
+    )
+    assert run.act(stop, dispatched_round=4, last_round=3) == "park"
+    assert run.calls() == ["--artifact plan-round --round 4", "park: absent"]
+    assert run.question(1).startswith("# Planning escalated at plan_round (cap)\n")
+
+
+def test_an_error_at_a_function_node_parks_the_calls_failed_reason(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    reason = "commit_plan_round at 'commit_round_fail' carries no closed round"
+    run.sessions.record_call(
+        CallRun("commit_round_fail", "commit_plan_round", 1, 1, Failed("agent", reason))
+    )
+    stop = Stop("<escalate>", "commit_round_fail", None, "error", None, None, (), (), (), ())
+    assert run.act(stop, last_round=0) == "park"
+    assert run.calls() == []
+    assert run.question(1) == (
+        "# Planning escalated at commit_round_fail (error)\n"
+        "\n"
+        "Raised by: plan_round (script-driven planning)\n"
+        "\n"
+        "The planning walk escalated at `commit_round_fail`, reason `error`.\n"
+        "\n"
+        "```text\n"
+        "summary: none\n"
+        "evidence: none\n"
+        "round_counts: none\n"
+        "```\n"
+        "\n"
+        "### `commit_round_fail` — error\n"
+        "\n"
+        "- reason: commit_plan_round at 'commit_round_fail' carries no closed round\n"
+        "- return text: not captured in this session\n" + _CONTINUE
     )
 
 

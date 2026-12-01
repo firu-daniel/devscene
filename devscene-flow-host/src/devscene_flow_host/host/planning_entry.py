@@ -6,14 +6,17 @@ The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-d
 - `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`;
 - the writer pairs are the answered pairs minus a `Phase G` origin and a prompt-injection screen
   origin; a kept pair raised by a UI-test agent makes them UI pairs;
+- a saved `Call` is continued with `outcome=None` and no pairs, unconditionally: a function checks
+  before it acts, so `continue_run` running it again is safe;
 - a usable saved `Dispatch` or `DispatchSet` is continued with `outcome=None`, carrying the pairs
   only when its first node declares `prompts`; a usable saved `Interrupt` is continued with its
   `resume_outcome` only when there are writer pairs, so a parked writer keeps its saved variant;
   every other saved step, and no saved walk, falls through;
 - otherwise the walk starts at the first entry that holds: with writer pairs `ui_writer` for UI
-  pairs else `plan_writer`; `P1` `x` with `P2` resolved `convergence`; `P1` `x` with the UI-test
-  index on disk `ui_review`; `P1` `x` `ui_writer`; the story index on disk `plan_round`; else
-  `plan_writer`, with `round_resume`'s resume for that entry.
+  pairs else `plan_writer`; `P1` `x` with `P2` resolved `commit_ui_test_plan`, the head of the
+  convergence commit chain; `P1` `x` with the UI-test index on disk `ui_review`; `P1` `x`
+  `ui_writer`; the story index on disk `plan_round`; else `plan_writer`, with `round_resume`'s
+  resume for that entry.
 A step is unusable when the ledger contradicts its first node — `P1` `x` inside `P1`'s loop, `P2`
 resolved inside `P2`'s loop, `P1` open inside `P2`'s loop with no `LedgerPassage("P1")` in its
 `passed` — when a dispatch's required index is absent, or when a findings file a revision carries
@@ -34,6 +37,7 @@ from pathlib import Path
 from typing import Final, TypeAlias
 
 from graphscene import (
+    Call,
     Dispatch,
     DispatchNode,
     DispatchSet,
@@ -71,6 +75,7 @@ PLAN_ROUND_ENTRY: Final = "plan_round"
 UI_WRITER_ENTRY: Final = "ui_writer"
 UI_REVIEW_ENTRY: Final = "ui_review"
 CONVERGENCE_ENTRY: Final = "convergence"
+CONVERGENCE_COMMITS_ENTRY: Final = "commit_ui_test_plan"
 STORY_INDEX_PATH: Final = "story_index"
 PHASE_G_ORIGIN: Final = "Phase G"
 SCREEN_ORIGIN: Final = "prompt-injection-reviewer (prompt-injection screen)"
@@ -116,6 +121,8 @@ def decide_planning_entry(
 
     saved = current_step(walker, repo_root, branch)
     action = saved.action
+    if isinstance(action, Call):
+        return ContinueWalk(None, ())
     if isinstance(action, (Dispatch, DispatchSet, Interrupt)) and _usable(
         graph, repo_root, state_dir, branch, marks, action, saved.revision_findings
     ):
@@ -166,7 +173,7 @@ def _start_entry(
         return UI_WRITER_ENTRY if ui_pairs else PLAN_WRITER_ENTRY
     if marks.p1 == DONE_VALUE:
         if _resolved(marks.p2):
-            return CONVERGENCE_ENTRY
+            return CONVERGENCE_COMMITS_ENTRY
         if _index(graph, repo_root, state_dir, branch, UI_TEST_INDEX_PATH).exists():
             return UI_REVIEW_ENTRY
         return UI_WRITER_ENTRY

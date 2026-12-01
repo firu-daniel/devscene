@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `decide_planning_entry` decides where a planning walk
 enters as `planning-driver-lib.sh` → `pd_entry` does — planning done when `P1`–`P3` are resolved;
-a usable saved dispatch continued, carrying the writer pairs only to a writer; a usable parked
+a saved function call continued with no pairs, the walk state left untouched; a usable saved
+dispatch continued, carrying the writer pairs only to a writer; a usable parked
 `<ask>` continued with `answered` only when there are writer pairs, so the writer keeps its saved
 variant; otherwise a start at the first of its six entries that holds — with the pairs
 `pd_pairs` keeps, the usability `pd_walk_usable` and `pd_block_usable` test, and the ledger loops
@@ -19,9 +20,11 @@ from typing import Final
 
 import pytest
 from graphscene import (
+    Call,
     Dispatch,
     FlowGraph,
     Interrupt,
+    LedgerPassage,
     RoundResume,
     Stop,
     Walker,
@@ -29,6 +32,7 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.planning_entry import (
+    CONVERGENCE_COMMITS_ENTRY,
     CONVERGENCE_ENTRY,
     PLAN_ROUND_ENTRY,
     PLAN_WRITER_ENTRY,
@@ -42,6 +46,7 @@ from devscene_flow_host.host.planning_entry import (
     decide_planning_entry,
 )
 from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
+from devscene_flow_host.host.store import walk_state_path
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import AnsweredPair
 from round_fixtures import FAIL_BODY, commit, init_repo, plant_review
@@ -140,7 +145,10 @@ def _revision_of_plan_writer(walker: Walker, findings: str) -> Dispatch:
     walker.start(PLAN_WRITER_ENTRY)
     walker.next("returned")
     walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
-    step = walker.next("FAIL", "plan_review", findings)
+    call = walker.next("FAIL", "plan_review", findings)
+    assert isinstance(call, Call), call
+    assert call.node == "commit_round_fail"
+    step = walker.next("done", "commit_round_fail")
     assert isinstance(step, Dispatch), step
     assert (step.node, step.prompt_variant) == ("plan_writer", "revision")
     return step
@@ -185,6 +193,28 @@ def test_an_answered_park_after_a_revision_resumes_the_writer_with_revision(
     assert (resumed.node, resumed.prompt_variant) == ("plan_writer", "revision")
 
 
+def test_a_saved_call_is_continued_and_the_walk_state_is_left_untouched(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    walker.start(PLAN_ROUND_ENTRY)
+    walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
+    call = walker.next("FAIL", "plan_review", _PLAN_REVIEW_0)
+    assert isinstance(call, Call), call
+    assert call.node == "commit_round_fail"
+    _pair(tmp_path, 1, "task-plan-writer")
+    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH)
+    before = state.read_bytes()
+    assert _decide(walker, tmp_path) == ContinueWalk(None, ())
+    assert state.read_bytes() == before
+
+
+def test_a_saved_call_with_p1_p2_and_p3_resolved_is_planning_done(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="-", p3="x", story=True)
+    walker.start(PLAN_ROUND_ENTRY)
+    walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
+    assert isinstance(walker.next("FAIL", "plan_review", _PLAN_REVIEW_0), Call)
+    assert _decide(walker, tmp_path) == PlanningDone()
+
+
 def test_a_parked_walk_with_no_pairs_falls_through_to_a_start(tmp_path: Path) -> None:
     walker = _plant(tmp_path)
     walker.start(PLAN_WRITER_ENTRY)
@@ -213,9 +243,10 @@ def test_a_ui_pair_starts_at_ui_writer(tmp_path: Path) -> None:
     assert _decide(walker, tmp_path) == StartWalk(UI_WRITER_ENTRY, None, (first, second))
 
 
-def test_p1_done_and_p2_resolved_starts_at_convergence(tmp_path: Path) -> None:
+def test_p1_done_and_p2_resolved_starts_at_commit_ui_test_plan(tmp_path: Path) -> None:
     walker = _plant(tmp_path, p1="x", p2="-")
-    assert _decide(walker, tmp_path) == StartWalk(CONVERGENCE_ENTRY, None, ())
+    assert _decide(walker, tmp_path) == StartWalk(CONVERGENCE_COMMITS_ENTRY, None, ())
+    assert CONVERGENCE_COMMITS_ENTRY == "commit_ui_test_plan"
 
 
 def test_p1_done_with_the_ui_test_index_starts_at_ui_review(tmp_path: Path) -> None:
@@ -276,7 +307,7 @@ def test_p1_done_makes_a_p1_loop_step_unusable(tmp_path: Path) -> None:
 def test_p2_resolved_makes_a_p2_loop_step_unusable(tmp_path: Path) -> None:
     walker = _plant(tmp_path, p1="x", p2="-", story=True)
     walker.start(UI_WRITER_ENTRY)
-    assert _decide(walker, tmp_path) == StartWalk(CONVERGENCE_ENTRY, None, ())
+    assert _decide(walker, tmp_path) == StartWalk(CONVERGENCE_COMMITS_ENTRY, None, ())
 
 
 def test_p1_open_makes_a_p2_loop_step_without_the_p1_passage_unusable(tmp_path: Path) -> None:
@@ -285,15 +316,16 @@ def test_p1_open_makes_a_p2_loop_step_without_the_p1_passage_unusable(tmp_path: 
     assert _decide(walker, tmp_path) == StartWalk(PLAN_ROUND_ENTRY, None, ())
 
 
-def test_p1_open_keeps_a_p2_loop_step_carrying_the_p1_passage_usable(tmp_path: Path) -> None:
+def test_a_saved_call_carrying_the_p1_passage_is_continued(tmp_path: Path) -> None:
     walker = _plant(tmp_path, story=True)
     walker.start(PLAN_ROUND_ENTRY)
     walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
     step = walker.next("PASS", "plan_review", _PLAN_REVIEW_0)
-    assert isinstance(step, Dispatch), step
-    assert step.node == "ui_writer"
-    pair = _pair(tmp_path, 1, "ui-tests-plan-writer")
-    assert _decide(walker, tmp_path) == ContinueWalk(None, (pair,))
+    assert isinstance(step, Call), step
+    assert step.node == "commit_round_pass"
+    assert LedgerPassage("P1") in step.passed
+    _pair(tmp_path, 1, "ui-tests-plan-writer")
+    assert _decide(walker, tmp_path) == ContinueWalk(None, ())
 
 
 def test_a_missing_story_index_makes_a_gate_set_unusable(tmp_path: Path) -> None:
@@ -342,6 +374,7 @@ def test_every_entry_and_path_constant_is_in_the_real_graph() -> None:
         UI_WRITER_ENTRY,
         UI_REVIEW_ENTRY,
         CONVERGENCE_ENTRY,
+        CONVERGENCE_COMMITS_ENTRY,
     ):
         assert entry in graph.entries, entry
     assert STORY_INDEX_PATH in graph.paths

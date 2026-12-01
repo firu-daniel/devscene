@@ -21,13 +21,18 @@ in that file's history:
   gates makes the partial commit first, for the last dispatched round, else the last committed one;
   each held node's section lists its attempts when all of them ended for an infrastructure reason,
   as `pd_session_detail` did.
+- A `cap` `Stop` whose `passed` carries a `RoundPassage` first makes that last round's commit
+  through `planning_functions.commit_round`, as the retired `plan_round` after-hook did: the cap is
+  taken at the round node, so the graph's `commit_round_fail` never runs for it. This is the named
+  residual of the commit-node branch.
 - Every return-document read names its node and field through the `Final`s below, listed in
   `RETURN_FIELD_READS`.
 It formats the values the `records` readers return and reads no record line itself.
 
 Deliberately not covered:
-- The convergence commits and the `P3` flip: the graph's function nodes run them before an `End`
-  is returned (`host/planning_functions.py`).
+- The convergence commits and the `P3` flip: the graph's function nodes, run by
+  `PlanningFunctions` before an `End` is returned, no longer the `commit_convergence` hook
+  (`host/planning_functions.py`).
 - Exit statuses, the stdout line and the observation flush: `commands/planning_driver.py`.
 - Reading the ledger or the configuration: `records`'.
 """
@@ -48,6 +53,7 @@ from graphscene import (
     Halt,
     Interrupt,
     Refused,
+    RoundPassage,
     SkipPassage,
     Stop,
 )
@@ -60,7 +66,11 @@ from devscene_flow_host.host.planning_entry import (
     STORY_INDEX_PATH,
     UI_WRITER_ENTRY,
 )
-from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH, UI_TEST_SLOT
+from devscene_flow_host.host.planning_functions import (
+    UI_TEST_INDEX_PATH,
+    UI_TEST_SLOT,
+    commit_round,
+)
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.run_control import KILL_SWITCH_FILE, STOP_FILE
 from devscene_flow_host.host.run_records import write_park, write_pause
@@ -104,6 +114,7 @@ NOT_REPORTED: Final = "not reported in this session"
 NOT_CAPTURED: Final = "not captured in this session"
 NONE_TEXT: Final = "none"
 HELD_DETAIL_REASONS: Final = ("error", "blocker")
+CAP_REASON: Final = "cap"
 
 UI_PASSED: Final = "passed"
 UI_NO_UI: Final = "no_ui"
@@ -477,6 +488,11 @@ class _Actor:
         if not stop.held and stop.reason in HELD_DETAIL_REASONS:
             body += self._session_detail(stop.node, stop.reason)
         body += CONTINUE_SECTION
+        rounds = [passage for passage in stop.passed if isinstance(passage, RoundPassage)]
+        if stop.reason == CAP_REASON and rounds:
+            await commit_round(
+                self._wrapper, self._repo_root, self._state_dir, self._branch, rounds[-1].number
+            )
         if stop.held:
             dispatched = self._outcome.dispatched_round
             await self._partial(dispatched if dispatched is not None else self._outcome.last_round)
