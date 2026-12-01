@@ -18,9 +18,12 @@
 
 - `devscene-flow-host/src/devscene_flow_host/host/planning_run.py`
 - `devscene-flow-host/src/devscene_flow_host/host/node_sessions.py`
-- `devscene-flow-host/src/devscene_flow_host/host/run_exits.py`, `devscene-flow-host/src/devscene_flow_host/host/planning_entry.py` — their `planning_hooks` imports only.
+- `devscene-flow-host/src/devscene_flow_host/host/run_exits.py` — its `planning_hooks` import and its module docstring's `` `host/planning_hooks.py` `` reference (line 29) only.
+- `devscene-flow-host/src/devscene_flow_host/host/planning_entry.py` — its `planning_hooks` import only.
+- `devscene-flow-host/src/devscene_flow_host/host/commit_points.py` — the module docstring's `` `host/planning_hooks.py`'s `` reference (line 25) only.
 - `devscene-flow-host/src/devscene_flow_host/host/planning_hooks.py` (deleted), `devscene-flow-host/tests/test_planning_hooks.py` (deleted)
-- `devscene-flow-host/tests/test_planning_run.py`, `devscene-flow-host/tests/test_node_sessions.py`, `devscene-flow-host/tests/test_planning_driver_walk.py`, and any other test module that imports `devscene_flow_host.host.planning_hooks`.
+- `devscene-flow-host/tests/test_planning_run.py` (including its module docstring's `tests/test_planning_hooks.py` → `_plant_wrapper` reference, line 13), `devscene-flow-host/tests/test_node_sessions.py`, `devscene-flow-host/tests/test_planning_driver_walk.py`, and any other test module that imports `devscene_flow_host.host.planning_hooks`.
+- `devscene-flow-host/tests/test_run_exits.py` — the module docstring's `tests/test_planning_hooks.py` reference (line 20) only. Task 10 edits this file's cases afterwards and `**Depends on:**` this task.
 
 **Work:**
 
@@ -33,7 +36,10 @@
   - `NodeSessions` satisfies `CallSink`. `record_call(run: CallRun)` keeps the run's result under its node, so `launch_result(node)` and `exhausted_attempts(node)` answer for a function node as they do for a dispatch node.
   - It writes no stream line and no narration line, so a drive prints exactly what it printed before.
   - Update its docstring.
-- [ ] Retire the hooks. Repoint every import of `devscene_flow_host.host.planning_hooks`, in `run_exits.py`, `planning_entry.py` and every test module that has one, to `devscene_flow_host.host.planning_functions` for `UI_TEST_SLOT` and `UI_TEST_INDEX_PATH`. Then delete `host/planning_hooks.py` and `tests/test_planning_hooks.py`. `git grep -n planning_hooks -- devscene-flow-host/src devscene-flow-host/tests` then lists nothing.
+- [ ] Retire the hooks.
+  - **Imports.** Repoint every import of `devscene_flow_host.host.planning_hooks`, in `run_exits.py`, `planning_entry.py` and every test module that has one, to `devscene_flow_host.host.planning_functions` for `UI_TEST_SLOT` and `UI_TEST_INDEX_PATH`.
+  - **Prose references.** Repoint each docstring reference: `commit_points.py` line 25 and `run_exits.py` line 29 to `host/planning_functions.py`; `test_run_exits.py` line 20 ("The convergence commits and the `P3` flip") to `tests/test_planning_functions.py`; `test_planning_run.py` line 13 to `tests/test_planning_functions.py`'s planted fake wrapper.
+  - **Delete** `host/planning_hooks.py` and `tests/test_planning_hooks.py`. `git grep -n planning_hooks -- devscene-flow-host/src devscene-flow-host/tests` then lists nothing.
 - [ ] `test_planning_run.py` and `test_node_sessions.py`. They plant a fake wrapper and agent, as the suites already do:
   - a drive through a `FAIL` round dispatches the plan writer's `revision` with the round's findings files. This proves the closed round crosses `commit_round_fail`, the story index's first `Top risks:` entry;
   - `last_round` is the committed round;

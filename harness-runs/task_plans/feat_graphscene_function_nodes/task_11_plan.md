@@ -17,6 +17,7 @@
 - `devscene-flow-host/src/devscene_flow_host/host/printed_reads.py`
 - `devscene-flow-host/src/devscene_flow_host/commands/render.py`
 - `devscene-flow-host/tests/test_calls.py` (new), `devscene-flow-host/tests/test_flow_walker.py`, `devscene-flow-host/tests/test_printed_reads.py`, `devscene-flow-host/tests/test_render.py`
+- `devscene-flow-host/tests/test_round_gates.py`, `devscene-flow-host/tests/test_walking.py` — existing suites whose expectations the format-6 graph and the step-mode pass-through change; their expected values are rewritten by hand.
 
 **Work:**
 
@@ -30,7 +31,13 @@
   - **`start` and `next`.** `re_entry.start_walk` and `round_gates.record_outcome` run `pass_calls` on the step the walker returned, under the locks they already hold: the `RefusalStore` lock, then the walk's. They read printed reads for the final action.
   - **The `RoundPassage` clearing.** The revision-findings clearing `round_gates` applies when a result's `passed` carries a `RoundPassage` (`_closed_a_round`) also looks at `carried`.
   - **`current`.** `re_entry.current_step` returns the saved `carried` with the saved action. A saved pending `Call`, left by a run-mode drive, is passed through as `next` would pass it, under the same locks.
-- [ ] `printed_reads.py`. The kept printed record, `PrintedReadsStore`, also holds the carried passages, written in the same call and under the same lock as the reads. Each passage is encoded as GraphScene's walk-state document encodes one (`kind` first), so `current` re-prints a carried `round:` / `ledger:` / `skip:` line. A record written before this task, with no carried key, decodes as `()`. Update the decoder's refusal list.
+- [ ] `printed_reads.py`. The kept printed record, `PrintedReadsStore`, also holds the carried passages, written in the same call and under the same lock as the reads, so `current` re-prints a carried `round:` / `ledger:` / `skip:` line.
+  - **The encoding is the host record's own format**, in the style the record already uses for `review_iterations` and `round_counts` (JSON arrays, not objects). A new top-level key `carried` holds a list with one tagged array per passage, in order:
+    - a `SkipPassage` is `["skip", <node>, <status>]`;
+    - a `RoundPassage` is `["round", <round>, <number>, <verdict>]`;
+    - a `LedgerPassage` is `["ledger", <entry>]`.
+  - The module docstring states this as the record's own format and makes no claim to match GraphScene's walk-state document. The module imports `SkipPassage`, `RoundPassage`, `LedgerPassage` and `Passage` `from graphscene` only — names already in `graphscene.__all__` — never a `graphscene` submodule, and restates no `graphscene.adapters.walk_json` encoder.
+  - A record written before this task, with no `carried` key, decodes as `()`; `_VERSION` stays `1`, and the key check accepts the document keys with or without `carried`. An unknown tag, a wrong arity or a wrong element type is refused through the decoder's existing refusal path; update its refusal list.
 - [ ] `commands/render.py`. Wherever a block prints the action's own `passed`, it prints `step.carried` first, then `passed`, through the same `_passed` lines:
   - on a dispatch block;
   - on a set's first block only;
@@ -45,9 +52,14 @@
   - `ui_review` `PASS` prints the `convergence` end block with `report: ui_test passed` and `ledger: P2`;
   - `current` after each re-prints the same bytes.
 
-  `test_printed_reads.py` covers the carried round trip and the old record decoding to `()`. `test_render.py` covers carried lines ahead of the action's own.
+  `test_printed_reads.py` covers the carried round trip with one passage of each kind, the old record decoding to `()`, and an unknown tag refused. `test_render.py` covers carried lines ahead of the action's own.
+
+  The existing suites, every expected value hand-written from Task 7's graph file, never from the walker's output:
+  - `test_round_gates.py`, lines 209 and 467 (`step.action.passed == (RoundPassage("plan_round", 0, "fail"),)`): `step.carried == (RoundPassage("plan_round", 0, "fail"),)` and `step.action.passed == ()`, since `commit_round_fail` → `plan_writer` carries no passage. Line 388: the join's `HostStep` has `carried == (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))` and its action's `passed == ()`; collect the joining `HostStep`, not only its action, to assert it.
+  - `test_walking.py`, `test_phases_off_skip_parity_and_qa` and `test_the_ledgers_run_mode_wins_over_phases_on_and_the_argument`: the raw `Walker` from `open_walker` never runs `pass_calls`, so each case walks the `Call` steps itself, recording `done` at each: `walker.next("PASS", node="plan_review")` is `Call` at `commit_round_pass` with `passed == (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))`; then `flip_p1` with `passed == ()`; then, `ui_writer` skipped, `commit_task_plan` with `passed == (SkipPassage("ui_writer", <the case's status>),)`; then `flip_p3` with `passed == ()`; then the `End` at `convergence` with `passed == ()` and the case's `reports` unchanged. The module docstring's "format-5 graph" becomes "format-6 graph".
 
 **Verification:**
 
-- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_calls.py`, and the same for `tests/test_flow_walker.py`, `tests/test_printed_reads.py` and `tests/test_render.py`, each passes.
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_calls.py`, and the same for `tests/test_flow_walker.py`, `tests/test_printed_reads.py`, `tests/test_render.py`, `tests/test_round_gates.py` and `tests/test_walking.py`, each passes.
+- `git grep -n 'graphscene\.adapters\|from graphscene\.' -- devscene-flow-host/src/devscene_flow_host/host/printed_reads.py` lists nothing.
 - `git diff --name-only` for this task lists nothing under `plugin/`. The cores' step-mode reading is untouched, which is the point of the chosen option.
