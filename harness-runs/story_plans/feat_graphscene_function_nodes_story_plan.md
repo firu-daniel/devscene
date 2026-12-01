@@ -53,7 +53,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_graphscene_function_nod
 10. [x] **Task 10** — Commit a capped round before its park and continue a saved call _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — Pass planning calls through in step mode with byte-identical output _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Check the shipped graph's functions are bound and document them _(layer: devscene-flow-host)_ _(points: 15)_
-13. [ ] **Task 13** — Re-render the self-adopted copies, wire the new fixtures and record the decision _(layer: general)_ _(points: 15)_
+13. [x] **Task 13** — Re-render the self-adopted copies, wire the new fixtures and record the decision _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
