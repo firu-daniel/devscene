@@ -10,7 +10,7 @@ The rule: every class is a `@dataclass(frozen=True)`, sequences are `tuple`s, ma
 
 Field meanings:
 
-- `agent` is `None` when `node` is a round node.
+- `agent` is `None` when `node` is a round node or a function node.
 - `Dispatch.prompt_variant` is one of the node's declared `prompts`, or `None`; never prompt text.
 - `evidence` is a `paths` key, never a resolved path.
 - `round_counts` holds node ids, never counts: counting files is the host's.
@@ -25,6 +25,7 @@ Field meanings:
 - `Call.closed_round` is the closed round the call arrived with; its outcome passes it on to the
   node it routes to.
 - `Call.passed` is the passages since the previous action, as `Dispatch.passed` is.
+- A `Call` is pending with `awaiting` `call`; the host records its outcome through `Walker.next`.
 
 Deliberately not covered:
 
@@ -152,5 +153,5 @@ class Refused:
     reason: str
 
 
-Action: TypeAlias = Dispatch | DispatchSet | Wait | Interrupt | Stop | End
+Action: TypeAlias = Dispatch | DispatchSet | Wait | Interrupt | Stop | End | Call
 Step: TypeAlias = Action | Refused

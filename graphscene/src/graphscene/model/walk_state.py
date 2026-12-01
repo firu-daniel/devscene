@@ -13,6 +13,7 @@ The rule:
 Field meanings:
 
 - `node` is the pending node; it is the round node while a set is pending.
+- `awaiting` is `call` while a `Call` is pending at a function node.
 - `OpenRound.due` is the gates dispatched in this set, in the round's `gates` order.
 - `OpenRound.records` is keyed by gate and holds verdict and held outcomes alike.
 - `prompts` is the prompt variant last routed to each dispatch node; an interrupt's resume
@@ -33,7 +34,7 @@ from typing import Literal, Protocol, TypeAlias
 
 from graphscene.model.walk_actions import Action, GateRecord
 
-Awaiting: TypeAlias = Literal["dispatch", "set", "interrupt", "done"]
+Awaiting: TypeAlias = Literal["dispatch", "set", "interrupt", "call", "done"]
 
 
 @dataclass(frozen=True)

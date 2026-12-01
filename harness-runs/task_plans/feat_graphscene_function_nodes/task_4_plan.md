@@ -53,3 +53,9 @@
 - `bash scripts/python-service.sh --package graphscene test tests/engine/test_transitions.py`, and the same for `tests/engine/test_walker.py`, `tests/engine/test_run_loop.py`, `tests/adapters/test_walk_json.py`, `tests/facade/test_cli.py` and `tests/facade/test_walking.py`, each passes. `tests/facade/test_walking.py` is a test file this task edits.
 - `git grep -n -e '"version"\] == 2' -e '"version": 2' -- graphscene/tests` lists no hit outside the `parse-failure` row of `test_walk_json.py` → `_REFUSALS` and the version-2 refusal case this task adds.
 - `git grep -n 'is a function node, which this walk does not run yet' -- graphscene/` lists nothing.
+
+**Deviations from plan:**
+
+- `test_walk_json.py` → `_REFUSALS`: the plan named only the two version pins and the `parse-failure` row. Two more rows depended on version 2. The `version-3` row (`_planted(version=3)` refused) would now decode, so it became the version-2 refusal case (`version-2`, *"version: unsupported version 2"*) plus a `version-4` row. The `version-float` row moved from `2.0` to `3.0`, so it still tests a float equal to the current version. The `awaiting-outside-literal` expected text gained `'call'`: *"expected one of 'dispatch', 'set', 'interrupt', 'call', 'done'"*.
+- Cases added beyond the plan's list: `test_transitions.py` → `test_a_binding_taken_at_a_function_node_names_no_agent`; `test_walker.py` → `test_a_binding_at_a_call_carries_its_closed_round`, plus the node and detail refusals at a call inside `test_a_call_refuses_an_undeclared_outcome_another_node_and_a_detail`; `test_walk_json.py` → `test_a_call_encodes_its_fields_in_order_with_args_and_counters_in_key_order`. They cover the plan's own key-order and `take_binding` work items.
+- Out of this layer's path and left unchanged: `.claude/context/graphscene.md` → `## The model and its wire forms` still says the walk-state document's top level carries `"version": 2`.

@@ -375,6 +375,30 @@ def test_an_undeclared_outcome_is_refused_with_the_exact_text_and_writes_nothing
     assert store.writes == 1
 
 
+def test_a_call_reached_in_run_mode_is_refused_and_launches_nothing_for_it() -> None:
+    graph = planted(
+        {
+            "a": {
+                "kind": "dispatch",
+                "agent": "worker",
+                "heartbeat": "beat",
+                "outcomes": {"done": {"to": "f"}},
+            },
+            "f": {"kind": "function", "function": "publish", "outcomes": {"done": {"to": "t"}}},
+            "t": {"kind": "terminal", "binding": "<finish>"},
+        },
+        start="a",
+        entries=["a"],
+    )
+    stub = _stub({"a": [ScriptedOutcome("done")]})
+    sink = Sink()
+    assert _start(_walker(MemoryStore(), graph), stub, sink=sink) == Refused(
+        "node 'f' is a function node, which run mode does not run yet"
+    )
+    assert sink.rows == [Launch(1, "a", "worker", 1, 3, Completed("done", None))]
+    assert stub.started == ("a",)
+
+
 def test_continue_run_with_no_saved_walk_is_refused_with_the_exact_text() -> None:
     stub = _stub({})
     assert _continue(_walker(MemoryStore()), stub) == Refused("no walk has started")

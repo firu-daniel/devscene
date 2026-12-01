@@ -6,20 +6,23 @@ The rule:
 - Every transition sets `draft.pending` and `draft.awaiting` and returns a `Step`; on a `Refused`
   the caller discards the draft. Nothing here raises.
 - `arrive` lands on a node. A terminal node ends the walk with its binding and the recorded
-  reports in the graph's `reports` order. A round node opens its round. A function node is
-  refused: this walk does not run one yet. A dispatch node asks the
-  host each of its `skip` entries in order, on every arrival and never from a cache: an entry
-  that holds records its report, a `SkipPassage` and the node's `skipped` entry; an arrival
-  where no entry holds clears that entry. When an entry holds, the walk
+  reports in the graph's `reports` order. A round node opens its round. A dispatch node and a
+  function node ask the host each of their `skip` entries in order, on every arrival and never
+  from a cache: an entry that holds records its report, a `SkipPassage` and the node's `skipped`
+  entry; an arrival where no entry holds clears that entry. When an entry holds, the walk
   moves on to the entry's `to` with no dispatch; a node reached twice in one arrival is refused,
-  and so is a predicate the host cannot answer. Otherwise the node is dispatched, carrying the
+  and so is a predicate the host cannot answer. Otherwise a function node settles a `Call`
+  awaiting `call`, and a dispatch node is dispatched, carrying the
   round number of the round it is a gate of, with that round's convergence when it is a review
   loop, or the round number of the review loop it writes (`graphscene.engine.review_loop`).
+- A call is transparent to the closed round: the `closed_round` it arrived with is passed to the
+  node its outcome routes to.
 - `follow_edge` takes a binding edge to `take_binding`; on a routed edge it resets, then
   increments (a counter reaching its cap takes `onCap` and goes no further), then advances the
   named round's number, records the edge's report and ledger entry, sets or clears the target's
   prompt, and arrives at `to`.
-- `take_binding` routes on the binding declaration's class: an interrupt pauses at the node,
+- `take_binding` gives `agent` `None` at a round or a function node, and routes on the binding
+  declaration's class: an interrupt pauses at the node,
   carrying the closed round it was given, a stop ends the walk, and an end on an edge is refused.
 - `open_round` skips its gates as `arrive` skips a node, without following a skip's `to`, and
   dispatches the remaining gates as one set; with none due, it closes at once. `close_round`
@@ -56,6 +59,7 @@ from graphscene.model.flow_graph import (
 )
 from graphscene.model.walk_actions import (
     Action,
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -149,7 +153,7 @@ def _record_report(draft: WalkDraft, report: Mapping[str, str] | None) -> None:
 
 
 def _taken_skip(
-    graph: FlowGraph, host: PredicateHost, draft: WalkDraft, node: DispatchNode
+    graph: FlowGraph, host: PredicateHost, draft: WalkDraft, node: DispatchNode | FunctionNode
 ) -> SkipEntry | Refused | None:
     for entry in node.skip or ():
         answer = host.answer(entry.when, node.id)
@@ -222,12 +226,20 @@ def arrive(
             return _settle(draft, node_id, "done", end)
         if isinstance(node, RoundNode):
             return open_round(graph, host, draft, node_id)
-        if isinstance(node, FunctionNode):
-            return Refused(f"node '{node_id}' is a function node, which this walk does not run yet")
         taken = _taken_skip(graph, host, draft, node)
         if isinstance(taken, Refused):
             return taken
         if taken is None:
+            if isinstance(node, FunctionNode):
+                call = Call(
+                    node=node_id,
+                    function=node.function,
+                    args=MappingProxyType(dict(node.args or {})),
+                    counters=MappingProxyType(dict(draft.counters)),
+                    closed_round=closed_round,
+                    passed=tuple(draft.passed),
+                )
+                return _settle(draft, node_id, "call", call)
             dispatch = _dispatch(graph, draft, node, closed_round, tuple(draft.passed))
             return _settle(draft, node_id, "dispatch", dispatch)
         node_id = taken.to

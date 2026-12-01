@@ -94,6 +94,7 @@ from graphscene.model.run_control import (
 )
 from graphscene.model.walk_actions import (
     Action,
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -251,6 +252,10 @@ async def _drive(
                 return Refused("the saved walk's pending action is a wait, which names no dispatch")
         if isinstance(step, Refused):
             return step
+        if isinstance(step, Call):
+            return Refused(
+                f"node '{step.node}' is a function node, which run mode does not run yet"
+            )
         await _take(graph, hooks, step)
         if isinstance(step, Dispatch):
             dispatches: tuple[Dispatch, ...] = (step,)

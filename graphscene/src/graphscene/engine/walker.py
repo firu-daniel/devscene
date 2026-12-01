@@ -12,6 +12,9 @@ The rule:
 - `start` and `next` hold the store's lock from before the read until after the write.
 - `next` and `current` refuse a walk of another flow.
 - `current` takes no lock and changes nothing: it re-returns the saved pending action.
+- `next` at a pending `Call` takes an outcome the function node declares, with no `detail` and no
+  other `node`, and follows its edge, route or binding, with the `Call`'s `closed_round`, so a
+  round's records reach the next dispatch through any number of calls.
 - A `Refused` leaves the store unwritten.
 
 Deliberately not covered:
@@ -28,10 +31,11 @@ from graphscene.model.flow_graph import (
     BindingEdge,
     DispatchNode,
     FlowGraph,
+    FunctionNode,
     InterruptBinding,
     RoundNode,
 )
-from graphscene.model.walk_actions import Dispatch, GateRecord, Interrupt, Refused, Step
+from graphscene.model.walk_actions import Call, Dispatch, GateRecord, Interrupt, Refused, Step
 from graphscene.model.walk_state import PredicateHost, RoundResume, StateStore, WalkState
 
 
@@ -143,11 +147,15 @@ class Walker:
                     f"resume with outcome '{pending.resume_outcome}'"
                 )
             return arrive(graph, host, draft, pending.resume, closed_round=pending.closed_round)
-        dispatch_node = graph.nodes[state.node]
-        assert isinstance(dispatch_node, DispatchNode)
-        edge = dispatch_node.outcomes.get(outcome)
+        pending_node = graph.nodes[state.node]
+        assert isinstance(pending_node, (DispatchNode, FunctionNode))
+        edge = pending_node.outcomes.get(outcome)
         if edge is None:
             return Refused(f"outcome '{outcome}' is not declared by node '{state.node}'")
+        if isinstance(pending, Call):
+            return follow_edge(
+                graph, host, draft, state.node, edge, closed_round=pending.closed_round
+            )
         carried: tuple[GateRecord, ...] = ()
         if (
             isinstance(edge, BindingEdge)

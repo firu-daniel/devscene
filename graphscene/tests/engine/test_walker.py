@@ -2,8 +2,9 @@
 0 and every round number at 0 except a resumed round's, which takes the `RoundResume`'s number;
 `start` refuses, with exact text, an entry it cannot take and a resume it cannot place; `start`
 and `next` step under the store's lock and write only a step that is not `Refused`; `next`
-refuses, with exact text, a step the saved walk cannot take; `current` takes no lock, writes
-nothing and re-returns the saved pending action (`graphscene.engine.walker`).
+refuses, with exact text, a step the saved walk cannot take; a pending `Call` passes its closed
+round on to wherever its outcome routes; `current` takes no lock, writes nothing and re-returns
+the saved pending action (`graphscene.engine.walker`).
 
 Every case drives a `Walker` over a `MemoryStore` and a graph planted through
 `graphscene/tests/engine/walk_support.py` → `planted`, answered by an `AnswerTable`, and every
@@ -21,6 +22,7 @@ from types import MappingProxyType
 from graphscene.engine.walker import Walker
 from graphscene.model.flow_graph import FlowGraph
 from graphscene.model.walk_actions import (
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -481,6 +483,128 @@ def test_an_end_is_final_and_current_still_returns_it() -> None:
     assert walker.next("approved", node="g1") == Refused("the walk has finished")
     assert store.writes == writes
     assert walker.current() == end
+
+
+# a call
+
+
+def _function(to: str) -> dict[str, object]:
+    return {
+        "kind": "function",
+        "function": "notify",
+        "outcomes": {
+            "done": {"to": to},
+            "crashed": {"binding": "<halt>", "reason": "crash"},
+        },
+    }
+
+
+def _call_graph() -> FlowGraph:
+    """`_graph` with the round's `rejected` edge routed to the function node `notify`, which
+    routes to the function node `archive`, which routes back to `draft`."""
+    return planted(
+        {
+            "draft": {
+                "kind": "dispatch",
+                "agent": "article-writer",
+                "heartbeat": "beat",
+                "outcomes": {"done": {"to": "review_round"}},
+            },
+            "g1": _gate(),
+            "g2": _gate(),
+            "review_round": {
+                "kind": "round",
+                "parallel": True,
+                "gates": ["g1", "g2"],
+                "writer": "draft",
+                "counter": "attempt",
+                "convergingFrom": 1,
+                "outcomes": {
+                    "approved": {"to": "published", "reset": "attempt"},
+                    "rejected": {"to": "notify", "increment": "attempt"},
+                },
+            },
+            "notify": _function("archive"),
+            "archive": _function("draft"),
+            "published": {"kind": "terminal", "binding": "<finish>"},
+        }
+    )
+
+
+_CLOSED = (GateRecord("g1", "rejected", "g1.md"), GateRecord("g2", "approved", None))
+
+
+def _call(node: str, passed: tuple[Passage, ...] = ()) -> Call:
+    return Call(
+        node=node,
+        function="notify",
+        args=MappingProxyType({}),
+        counters=MappingProxyType({"attempt": 1}),
+        closed_round=_CLOSED,
+        passed=passed,
+    )
+
+
+def _failed_into_a_call(store: MemoryStore) -> Walker:
+    """Walk `_call_graph` to the pending call at `notify`: `g1` rejected, `g2` approved."""
+    walker = _walker(store, _call_graph())
+    walker.start()
+    walker.next("done")
+    walker.next("rejected", node="g1", detail="g1.md")
+    return walker
+
+
+def test_a_failed_round_routes_to_a_call_that_current_re_returns() -> None:
+    store = MemoryStore()
+    walker = _failed_into_a_call(store)
+    call = _call("notify", (RoundPassage("review_round", 0, "fail"),))
+    assert walker.next("approved", node="g2") == call
+    assert store.state is not None
+    assert (store.state.node, store.state.awaiting) == ("notify", "call")
+    writes = store.writes
+    assert walker.current() == call
+    assert store.writes == writes
+
+
+def test_a_rounds_closed_records_reach_the_next_dispatch_through_two_calls() -> None:
+    store = MemoryStore()
+    walker = _failed_into_a_call(store)
+    walker.next("approved", node="g2")
+    assert walker.next("done") == _call("archive")
+    assert walker.next("done", node="archive") == _writer(None, 1, 1, closed_round=_CLOSED)
+
+
+def test_a_binding_at_a_call_carries_its_closed_round() -> None:
+    store = MemoryStore()
+    walker = _failed_into_a_call(store)
+    walker.next("approved", node="g2")
+    assert walker.next("crashed") == Stop(
+        binding="<halt>",
+        node="notify",
+        agent=None,
+        reason="crash",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(),
+        closed_round=_CLOSED,
+        passed=(),
+    )
+
+
+def test_a_call_refuses_an_undeclared_outcome_another_node_and_a_detail() -> None:
+    store = MemoryStore()
+    walker = _failed_into_a_call(store)
+    walker.next("approved", node="g2")
+    writes = store.writes
+    assert walker.next("approved") == Refused("outcome 'approved' is not declared by node 'notify'")
+    assert walker.next("done", node="archive") == Refused(
+        "'archive' is not the pending node 'notify'"
+    )
+    assert walker.next("done", detail="notes.md") == Refused(
+        "detail is recorded only for a gate of an open round"
+    )
+    assert store.writes == writes
 
 
 # current
