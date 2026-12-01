@@ -83,3 +83,8 @@ class PlanningFunctions:
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_planning_functions.py` passes.
 - `planning_functions.py` imports GraphScene only as `from graphscene import …`. It spells no wrapper argv itself: every commit goes through `commit_points.commit_artifact`.
+
+**Deviations from plan:**
+
+- `UI_TEST_SLOT` and `UI_TEST_INDEX_PATH` are defined in `planning_functions.py` but not yet removed from `planning_hooks.py`. The plan says they "moved here", but it also says `planning_hooks.py` "stays in place and untouched until Task 9". `host/run_exits.py` and `host/planning_entry.py` still import both names from `planning_hooks.py`, so Task 9 repoints those imports when it retires that module.
+- Added one case the plan did not list: `flip_ledger` whose `entry` is not a planning entry, which pins the exact `Failed("agent", "flip_ledger at '<node>' names no planning entry")` text the Work section specifies.
