@@ -74,8 +74,7 @@ Deliberately not covered:
 - What a hook does: the host's.
 - Hooks in step mode: `Walker` runs none.
 - Re-running a dispatch after-hook lost to a crash after its record was saved: a host that must
-  not lose one makes it re-derivable from what `current` returns, as the harness's round and
-  ledger hooks are.
+  not lose one makes it re-derivable from what `current` returns.
 """
 
 import asyncio
