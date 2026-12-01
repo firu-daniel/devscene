@@ -10,7 +10,7 @@
   - `CallSink` (`record_call(run: CallRun) -> None`);
   - `BeforeCall(call: Call, attempt: int)`, with `kind = "before_call"`, not yet in `HookCall`;
   - `atomic_with_predecessor: bool` on `DispatchNode` and `FunctionNode`.
-- Task 4 made a `Call` an `Action` that the walk returns with `awaiting: "call"`, and that `Walker.next(outcome, node)` records.
+- Task 4 made a `Call` an `Action` that the walk returns with `awaiting: "call"`, and that `Walker.next(outcome, node)` records. It left `run_loop._drive` returning an interim `Refused("node '<id>' is a function node, which run mode does not run yet")` for a `Call` step, with one `test_run_loop.py` case asserting it. This task replaces both.
 
 **Interface this task produces, consumed by Task 9:**
 
@@ -50,15 +50,16 @@ async def continue_run(walker, executor, *, signals, counter, sink, limits, fail
 - [ ] `run_loop.py`:
   - **New parameters.** `start_run` and `continue_run` take `functions` and `call_sink`, as in the interface above.
   - **Binding check.** `_refuse_unprovided` checks hooks first, then every name in `vocabulary.functions` in key order, with the store unread. The two refusals are `the graph names function '<name>' and no function host was given` and `the graph names function '<name>', which the function host does not provide`.
-  - **Running a call.** A `Call` step runs as a set of one. `pause_exempt` is the node's `atomic_with_predecessor`. A lone `Dispatch` is exempt the same way. A `DispatchSet` is exempt only when every gate is flagged.
+  - **Running a call.** Task 4's interim refusal in `_drive` is removed. A `Call` step runs as a set of one. `pause_exempt` is the node's `atomic_with_predecessor`. A lone `Dispatch` is exempt the same way. A `DispatchSet` is exempt only when every gate is flagged.
   - **Recording.** The call is recorded as `(outcome, node)` with no detail. A function node's `after` hooks run with `AfterDispatch(record, step)`, and its `before` hooks run through `before_call` once per attempt.
   - **Hook call types.** `HookCall` gains `BeforeCall`. Update the `hooks.py` rule: a function node takes `before` (`BeforeCall`) and `after` (`AfterDispatch`).
 - [ ] Tests, a planted in-test `FunctionHost` and `CallSink` per case, limits with `backoff_seconds=0`:
   - `test_safety.py`: a flagged lone member is not halted by PAUSE but is halted by STOP; a set of calls is never cap-halted.
   - `test_set_execution.py`: a call takes no `seq`, leaves `counter.total()` unchanged, and writes one `CallRun`; `Failed("infra")` retries; `Failed("agent")` is recorded as `failure_outcome` at once; `undelivered` raises the exact `ValueError`.
-  - `test_run_loop.py`: a graph naming a function with no host, and with a host refusing it, each raise their exact text with the store unwritten. A walk through a flagged function node with PAUSE raised halts at the next unflagged node, not before the call. A function node's `after` hook runs with its record. A round that fails into a function node, then a dispatch, hands the dispatch the closed round's records.
+  - `test_run_loop.py`: a graph naming a function with no host, and with a host refusing it, each raise their exact text with the store unwritten. A walk through a flagged function node with PAUSE raised halts at the next unflagged node, not before the call. A function node's `after` hook runs with its record. A round that fails into a function node, then a dispatch, hands the dispatch the closed round's records. Task 4's interim-refusal case is replaced by a case that runs the same function node through the planted host to its routed step.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package graphscene test tests/engine/test_safety.py`, and the same for `tests/engine/test_set_execution.py` and `tests/engine/test_run_loop.py`, each passes.
+- `git grep -n 'which run mode does not run yet' -- graphscene/` lists nothing.
 - A run over a graph naming no function behaves as before: `functions` and `call_sink` default to `None`, and the existing cases in the three suites pass unchanged.
