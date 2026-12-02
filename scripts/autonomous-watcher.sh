@@ -190,10 +190,10 @@
 #     `hr_flow_host_exec` from the main checkout's <scripts_dir>/python/, then,
 #     on its hand-off, the engine session with the fresh-launch prompt. The
 #     driver runs only after a zero setup exit with no PAUSE_ACK, no unanswered
-#     top-level question and a ledger on disk. On the hand-off the watcher
-#     archives exactly the answered pairs the driver appended to a writer's
-#     prompt (its `consumed:` line) and drops them from the record's consumed
-#     set; every other pair is the engine session's, archived by
+#     top-level question and a ledger on disk. On the hand-off and on a clean
+#     stop the watcher archives exactly the answered pairs the driver appended
+#     to a writer's prompt (its `consumed:` line) and drops them from the
+#     record's consumed set; every other pair is the engine session's, archived by
 #     classify_run_exit as today.
 #   * THE DRIVER'S ARGV, stdout captured, stderr appended to the run log:
 #       devscene-planning-driver --branch <branch> --worktree <worktree>
@@ -206,7 +206,9 @@
 #     `unset` and two exports. Its statuses: `0`, handed off, stdout
 #     `consumed:` then ` <i>` per consumed pair index; `3`, a clean stop with
 #     its files written, stdout `stopped: <kind>` (`park`, `pause`,
-#     `undelivered`, `stop`, `cap`, `kill-switch`); `2`, a fault, stdout empty.
+#     `undelivered`, `stop`, `cap`, `kill-switch`) and, only when it delivered
+#     answered pairs, a second line `consumed:` then ` <i>` per delivered pair
+#     index; `2`, a fault, stdout empty.
 #     Any other status, or a `0` without a `consumed:` line, is a failed run.
 #   * READY only when the key is `true`, the engine is `task`, the flow host's
 #     environment can run `devscene-planning-driver` (`hr_flow_host_missing`;
@@ -3902,6 +3904,24 @@ indices_without() {
   printf '%s\n' "$out"
 }
 
+# archive_driver_consumed <clar> <indices>
+#
+# Archive each answered pair the planning driver reported delivering, and drop
+# those indices from the record's consumed set so classify_run_exit never
+# archives them a second time. The caller screens <indices> to digits and
+# spaces first: each index becomes a path under <clar>. Reads $branch by
+# dynamic scope.
+archive_driver_consumed() {
+  local clar="$1" indices="$2" i
+  [ -n "$indices" ] || return 0
+  for i in $indices; do
+    archive_answered_pair "$clar" "$i"
+  done
+  registry_set "$branch" \
+    resumed_for_index "$(indices_without "$(registry_get "$branch" resumed_for_index)" "$indices")" \
+    launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$indices")"
+}
+
 # planning_driver_run <setup_rc>
 #
 # Steps 2 and 3 of the pilot's sequence, after the setup session: run
@@ -3914,11 +3934,13 @@ indices_without() {
 # pairs it consumed are archived and dropped from the record's consumed set
 # BEFORE the engine session, so Override 2(a) cannot hand them to a writer
 # again; the pairs it left out stay for that session and classify_run_exit.
+# On its 3 the pairs named on the optional second line are archived and
+# dropped the same way, before the stop is classified. A first line of
 # `stopped: undelivered` sets PLANNING_DRIVER_PAUSE_DETAIL, which
 # classify_run_exit prefixes to its local `paused` notification so that the one
 # notification names the error.
 planning_driver_run() {
-  local setup_rc="$1" state_abs="$worktree/$state_rel" clar q n pd_rc pd_out consumed="" i
+  local setup_rc="$1" state_abs="$worktree/$state_rel" clar q n pd_rc pd_out consumed=""
   local ledger="$state_abs/flow_progress/${branch}_progress.md"
   local driver_args
   PLANNING_DRIVER_PAUSE_DETAIL=""
@@ -3975,10 +3997,29 @@ planning_driver_run() {
       esac
       ;;
     3:*)
+      local stop_line="${pd_out%%$'\n'*}" consumed_line=""
+      case "$pd_out" in *$'\n'*) consumed_line="${pd_out#*$'\n'}" ;; esac
       log "planning driver stopped '$branch' cleanly; classifying from its park, pause or ledger"
-      if [ "$pd_out" = "stopped: undelivered" ]; then
+      if [ "$stop_line" = "stopped: undelivered" ]; then
         PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive planning dispatches undelivered — "
       fi
+      [ -n "$consumed_line" ] || return 0
+      case "$consumed_line" in
+        "consumed:" | "consumed: "*)
+          case "${consumed_line#consumed:}" in
+            *[!0-9\ ]*) ;;
+            *)
+              consumed="$(indices_without "${consumed_line#consumed:}" "")"
+              if [ -n "$consumed" ]; then
+                archive_driver_consumed "$clar" "$consumed"
+                log "planning driver stopped '$branch' after delivering answered pair(s) to a writer; archived: $consumed"
+              fi
+              return 0
+              ;;
+          esac
+          ;;
+      esac
+      log "planning driver stopped '$branch' with an unreadable consumed line; archived no answered pair"
       return 0
       ;;
   esac
@@ -3987,14 +4028,7 @@ planning_driver_run() {
     return 2
   fi
 
-  if [ -n "$consumed" ]; then
-    for i in $consumed; do
-      archive_answered_pair "$clar" "$i"
-    done
-    registry_set "$branch" \
-      resumed_for_index "$(indices_without "$(registry_get "$branch" resumed_for_index)" "$consumed")" \
-      launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$consumed")"
-  fi
+  archive_driver_consumed "$clar" "$consumed"
   log "planning driver handed off '$branch' (archived the answered pair(s) it consumed: ${consumed:-none}); launching the engine session"
   engine_pipeline "$handoff_prompt"
 }
