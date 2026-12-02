@@ -72,3 +72,20 @@
 - **category:** optimization
 - **evidence:** `b05549b6` — Finding 5 — body line `mark Finding 5 done — harness-runs/code_reviews/feat_commit_push_tick_code_review.md`.
 - **cost this run:** one index-only commit (the unfixed Finding 5 above).
+
+# User-review fix round 1 — planning park resume, commit-wrapper signal trap, check 14, refused push
+
+## A layer reviewer had the package test command refused while earlier reviewers ran it
+- **category:** tooling-gap
+- **evidence:** the Phase A `layer-reviewer` for Item 4 (`harness-runs/user_review_fix_plan_point_reviews/feat_commit_push_tick_fix_plan/item_4/review_0.md`) returned "I couldn't run the edited test file, because the tool layer refused the `python-service.sh` test command. Everything below comes from reading the code, not from a test run." The Item 3 and Item 1 reviewers in the same session ran `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` and `… test tests/test_planning_entry.py` successfully.
+- **cost this run:** Finding 4's review verdict rests on reading the code; its edited test file was run only by the implementer.
+
+## `cp` and `cmp` were refused while copying the self-adopted commit wrapper
+- **category:** tooling-gap
+- **evidence:** the Item 2 `general`-layer `layer-implementer` returned "The permission mode refused a plain `cp`, so I applied the template's two uncommitted hunks with the file-edit tool instead" (copying `cli/templates/scripts/commit-on-branch.sh` to `scripts/commit-on-branch.sh`); the Item 2 `general`-layer `layer-reviewer` returned "I could not run `cmp` myself because the permission mode refused that command, so this rests on the blob ids". Same refusal class as the task run's Task 14 `cp` entry above.
+- **cost this run:** the byte-identical copy was made by hand edits and verified by blob id instead of a byte compare.
+
+## The per-unit layer reviewer requested no fix on any unit
+- **category:** optimization
+- **evidence:** `layer-reviewer` ran 5 times over the 4 Phase A units (Items 3, 1 and 4 once each; Item 2 once per layer, `cli` and `general`), and every return was `PASS` at iteration 0, so no fix iteration was dispatched. Round files: `harness-runs/user_review_fix_plan_point_reviews/feat_commit_push_tick_fix_plan/item_2/review_0.md`, `item_2/review_1.md`, `item_4/review_0.md` (non-blocking findings only); Items 1 and 3 wrote none.
+- **cost this run:** 5 of 11 dispatches this session (`harness-runs/.dispatch_counter`) produced no code change.
