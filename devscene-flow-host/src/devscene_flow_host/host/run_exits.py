@@ -25,6 +25,7 @@ in that file's history:
   gates makes the partial commit first, for the last dispatched round, else the last committed one;
   each held node's section lists its attempts when all of them ended for an infrastructure reason,
   as `pd_session_detail` did.
+- A `Stop` at a `FunctionNode` is raised by that node, so its answered pair is never a writer pair.
 - A `cap` `Stop` whose `passed` carries a `RoundPassage` first makes that last round's commit
   through `planning_functions.commit_round`, as the retired `plan_round` after-hook did: the cap is
   taken at the round node, so the graph's `commit_round_fail` never runs for it. This is the named
@@ -526,8 +527,15 @@ class _Actor:
         if stop.held:
             dispatched = self._outcome.dispatched_round
             await self._partial(dispatched if dispatched is not None else self._outcome.last_round)
+        raiser = stop.agent
+        if raiser is None:
+            raiser = (
+                stop.node
+                if isinstance(self._graph.nodes.get(stop.node), FunctionNode)
+                else PLAN_ROUND_RAISER
+            )
         await self._park(
-            stop.agent or PLAN_ROUND_RAISER,
+            raiser,
             ESCALATION_TITLE.format(node=stop.node, reason=stop.reason),
             body,
         )

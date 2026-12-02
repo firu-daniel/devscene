@@ -9,7 +9,8 @@ escalation committing the partial first only when it holds gates, a `cap` escala
 `RoundPassage` committing that round as `plan-round` before its park, and listing a held gate's
 attempts when every one failed for an infrastructure reason; an `<ask>` at a function node parks
 raised by that node with the call's `Failed` reason, observed as a held push or a commit that
-landed wrong when the call completed with that outcome; and `QUESTION_NODES` is every dispatch node
+landed wrong when the call completed with that outcome; an `<escalate>` at a function node parks
+raised by that node; and `QUESTION_NODES` is every dispatch node
 of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
@@ -704,6 +705,29 @@ def test_an_escalation_with_no_held_gate_commits_nothing(tmp_path: Path) -> None
         "evidence: state/story_plans/feat_x_story_plan.md\n"
         "round_counts: business_parity_review, architecture_review, plan_review\n"
         "```\n" + _CONTINUE
+    )
+
+
+def test_an_escalation_at_a_function_node_is_raised_by_the_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    stop = Stop(
+        binding="<escalate>",
+        node="push_round_pass",
+        agent=None,
+        reason="branch_gone",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(),
+    )
+    assert run.act(stop, last_round=2) == "park"
+    assert run.calls() == []
+    assert run.question(1).startswith(
+        "# Planning escalated at push_round_pass (branch_gone)\n"
+        "\n"
+        "Raised by: push_round_pass (script-driven planning)\n"
     )
 
 

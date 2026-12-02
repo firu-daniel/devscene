@@ -273,6 +273,21 @@ def test_an_unanswered_interrupt_at_a_function_node_lets_the_ledger_decide(
     assert _decide(walker, tmp_path) == StartWalk(PLAN_ROUND_ENTRY, None, ())
 
 
+def test_an_answered_escalation_at_a_push_node_lets_the_ledger_decide(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", story=True)
+    walker.start(PLAN_ROUND_ENTRY)
+    walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
+    commit_call = walker.next("PASS", "plan_review", _PLAN_REVIEW_0)
+    assert isinstance(commit_call, Call), commit_call
+    push = walker.next("committed", "commit_round_pass")
+    assert isinstance(push, Call), push
+    assert push.node == "push_round_pass"
+    stopped = walker.next("branch_gone", "push_round_pass")
+    assert isinstance(stopped, Stop), stopped
+    _pair(tmp_path, 1, "push_round_pass (script-driven planning)")
+    assert _decide(walker, tmp_path) == StartWalk(UI_WRITER_ENTRY, None, ())
+
+
 def test_writer_pairs_start_at_plan_writer(tmp_path: Path) -> None:
     walker = _plant(tmp_path, p1="x", story=True)
     pair = _pair(tmp_path, 1, "task-plan-reviewer")
