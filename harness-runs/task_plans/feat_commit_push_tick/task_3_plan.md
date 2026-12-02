@@ -10,6 +10,7 @@
 - `cli/src/generators/outerLoopScripts.ts`: its `OUTER_LOOP_SCRIPTS` row, and the `agentInvocable` doc comment's calling-convention list.
 - `cli/test/restore-run-copy.test.mjs` (new).
 - `cli/test/outer-loop-scripts.test.mjs`, **only if** it enumerates the shipped script set by name. If it iterates `OUTER_LOOP_SCRIPTS`, it is not edited.
+- `cli/test/init.test.mjs`: its hand-written `OUTER_LOOP_SCRIPT_FILES` list only. That list excludes the outer-loop scripts from `writtenWrappers` and from the `assertWrapperPairing` callers. It is spelled out rather than imported from the shipped table, so a new `OUTER_LOOP_SCRIPTS` row that is missing from it is counted as an unpaired commands wrapper. Every other `cli/test/` suite that names scripts either reads `OUTER_LOOP_SCRIPTS` (`init-upgrade.test.mjs`, `profile.test.mjs`) or keeps a list that does not assert against what `init` writes (`script-root-callers.test.mjs`), so none of them is a target.
 
 **Work:**
 
@@ -31,6 +32,7 @@
   - It argues why no deny-list entry is needed. Only the main checkout's copy aimed at a run copy acts. A session's own copy places its own checkout as the main one, so it meets the not-a-run-copy line. From a run copy, the guard does not vouch for the main checkout's copy, and `agentInvocable: false` gives it no profile entry.
   - It carries a REPRO block driving each outcome on a throwaway clone.
 - [ ] `outerLoopScripts.ts`: add `{ file: 'restore-run-copy.sh', mode: 0o755, agentInvocable: false }` beside the worktree scripts. Add the script to the doc comment's list of rows for which `false` "is a calling convention rather than a gate", with the reason from the header.
+  - In the same change, add `'restore-run-copy.sh'` to `cli/test/init.test.mjs` → `OUTER_LOOP_SCRIPT_FILES`, beside `'create-worktree.sh'` and `'setup-worktree.sh'`, and change nothing else in that suite. Without that entry, `'a command init could not detect gets no wrapper, and therefore no allow entry'` gets `['restore-run-copy.sh']` from `writtenWrappers`, where it expects `[]`. Every `assertWrapperPairing` caller would also demand a `Bash(bash <scriptsDir>/restore-run-copy.sh:*)` allow entry, which an `agentInvocable: false` row never emits.
 - [ ] `restore-run-copy.test.mjs`: its header states the rule. Against a throwaway main checkout and a clone of it under `os.tmpdir()`:
   - a modified tracked file, a deleted tracked file and an untracked file outside the state dir come back to the tip and are removed (`restored: 2 tracked, 1 untracked`), while a modified tracked file and an untracked file under the state dir are byte-identical afterwards;
   - a clean clone prints `restored: none`;
@@ -41,6 +43,8 @@
 
 **Verification:**
 
-- `npm test --workspace cli -- test/restore-run-copy.test.mjs` passes. When `outer-loop-scripts.test.mjs` was edited, `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes too.
+- `npm test --workspace cli -- test/restore-run-copy.test.mjs` passes.
+- `npm test --workspace cli -- test/init.test.mjs` passes. This task edits that file (its `OUTER_LOOP_SCRIPT_FILES` entry).
+- When `outer-loop-scripts.test.mjs` was edited, `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes too.
 - Grep the script for `rm -r`, `rm -rf` and a bare `git ` outside the library helpers, and find none: the second `Top risks:` entry in the story index is a trust hole in this unsandboxed restore.
 - `grep -n 'restore-run-copy.sh' cli/src` finds it only in `OUTER_LOOP_SCRIPTS` and the doc comment (`.claude/context/cli.md` → **One string, one producer.**).
