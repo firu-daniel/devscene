@@ -74,6 +74,12 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **A failed deterministic step (a commit, a ledger flip) parks so that answering it re-runs that step alone, with the park raised by that step and never fed to an agent as a ruling; it never re-enters its loop at the first step.** _(taught by: feat_graphscene_function_nodes)_
 
+- **A resume decision checks the saved walk for a parked step before it reads the ledger as "all done": a tick that rides a commit does not mean the steps after that commit have run.** _(taught by: feat_commit_push_tick)_
+
+- **A script that edits a file before an operation it can be interrupted in restores the edit on INT, TERM and HUP as well as on refusal, but only while the operation has provably not landed.** _(taught by: feat_commit_push_tick)_
+
+- **A park the run cannot honour on resume is not a park: an outcome the next drive would refuse again fails the run instead of offering a re-run.** _(taught by: feat_commit_push_tick)_
+
 ## Trust checks
 
 - **When a trust check meets a file an actor outside your control creates on every run, accept only its provably inert shape (regular, empty, not a link, its enabling setting off) and keep refusing every other shape; never widen to "present is fine".** _(taught by: fix_linux_sandbox_sibling_glob_trio)_
@@ -115,6 +121,8 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 ## Tests and tree guards
 
 - **Register a tree guard only when its test can be run by the single-file command of every layer whose files its `covers` glob matches. A test in another runner's package stays in that package's suite and is never registered as a guard over other layers' paths.** _(taught by: feat_planning_driver_python_cutover)_
+
+- **A static check guarding a "must route to X" rule fails when the guarded outcome routes anywhere else or is missing, never only when it reaches X wrongly.** _(taught by: feat_commit_push_tick)_
 
 - **When a test suite would otherwise wait out a real retry backoff, read that backoff from a test-only environment override capped at the production value, and have the end-to-end suites set the override to 0.** _(taught by: feat_planning_driver_python_cutover)_
 
