@@ -17,7 +17,7 @@ Each entry resolves to a self-contained `harness-runs/user_reviews/feat_commit_p
 1. [x] **Finding 3** — Make check 14 `function-park-resumes` fail when a commit node's `landed_wrong` or a push node's `push_held` routes anywhere but an interrupt resuming at that node (test-side check plus its tests and README paragraph). _(layer: devscene-flow-host)_
 2. [x] **Finding 1** — Have `decide_planning_entry` continue a saved function-node park at its own node before the `P1`–`P3` "all resolved" check returns `PlanningDone`, with a test parking at `push_task_plan` after `P3`. _(layer: devscene-flow-host)_
 3. [x] **Finding 4** — Best effort: make a push node's `refused` fail the run (raise `PushPointError`, as the drive start's publish does) instead of parking behind an `<ask>` whose "Answering re-runs" cannot hold. _(layer: devscene-flow-host)_
-4. [ ] **Finding 2** — Add an `INT` / `TERM` / `HUP` trap to `commit-on-branch.sh` that runs `fe_untick` only while no commit has landed, with a test that signals the call between the tick and the commit, and copy the wrapper to `scripts/`. _(layer: cli, general)_
+4. [x] **Finding 2** — Add an `INT` / `TERM` / `HUP` trap to `commit-on-branch.sh` that runs `fe_untick` only while no commit has landed, with a test that signals the call between the tick and the commit, and copy the wrapper to `scripts/`. _(layer: cli, general)_
 
 ---
 

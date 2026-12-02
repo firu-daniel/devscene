@@ -311,6 +311,16 @@
 # uncommitted lands with this commit; with nothing changed the call is exit 3.
 # No body line records the ledger tick.
 #
+# A call, in any form, that receives `SIGINT`, `SIGTERM` or `SIGHUP` exits
+# `128 +` the signal's number (130, 143, 129), and first restores the index
+# and the ledger from their copies only while no commit has landed:
+# `HR_COMMIT_NEW` is still empty and `refs/heads/<branch>` still holds the tip
+# read before the tick, in the main checkout and, on a clone, in the clone. A
+# ref that cannot be read counts as landed, so both ticks stay whenever a
+# commit cannot be ruled out: a landed commit is never reverted. `SIGKILL`
+# cannot be trapped; a call killed by it between the tick and the commit leaves
+# both ticks on disk uncommitted.
+#
 # THE STAGE SET. For `task` and `review_item` it is read through the commit's
 # own `GIT_DIR` / `GIT_INDEX_FILE` / `GIT_WORK_TREE` triple against
 # `refs/heads/<branch>`'s tip — `diff --name-status -z --no-renames <tip>`
@@ -823,6 +833,29 @@ if ! work="$(mktemp -d "${TMPDIR:-/tmp}/commit-on-branch.XXXXXX")"; then
   fail 1 "commit-on-branch.sh: refusing to commit: cannot create a temporary directory"
 fi
 trap 'rm -rf "$work"' EXIT
+# THE TICK (header): a signal restores both ticks unless a commit may have
+# landed. `hr_commit_paths_var` moves the ref before it sets `HR_COMMIT_NEW`,
+# and on a clone moves the clone's ref before the main checkout's, so each is
+# read. The `EXIT` trap removes `$work` after the restore has read it.
+fe_landed() {
+  local tip
+  [ -z "${HR_COMMIT_NEW-}" ] || return 0
+  tip="$(main_git rev-parse --verify --quiet "refs/heads/$branch^{commit}")" || return 0
+  [ "$tip" = "$old_tip" ] || return 0
+  [ "$HR_TARGET_KIND" = clone ] || return 1
+  tip="$(hr_clone_git "$main_top" "$wt_gitdir" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" || return 0
+  [ "$tip" != "$old_tip" ]
+}
+fe_signal() {
+  trap '' INT TERM HUP
+  if [ -n "$tick_backup$ledger_backup" ] && ! fe_landed; then
+    fe_untick
+  fi
+  exit "$1"
+}
+trap 'fe_signal 130' INT
+trap 'fe_signal 143' TERM
+trap 'fe_signal 129' HUP
 : >"$work/paths"
 
 plan_rel=""

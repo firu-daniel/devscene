@@ -4,7 +4,8 @@
  *
  * **The rule these tests exist to enforce: a phase's closing work and its flow-progress ledger tick
  * land in one commit or not at all** — a flipped call commits both, and every refusal, before or
- * after the tick, leaves the readiness index, the ledger and `refs/heads/<branch>` byte-identical.
+ * after the tick, and a `SIGTERM` between the tick and the commit, leaves the readiness index, the
+ * ledger and `refs/heads/<branch>` byte-identical.
  *
  * Not covered here: `--require-work`, the ref-lock exit and the `pushed:` values, which
  * `cli/test/commit-on-branch-exits.test.mjs` pins; every other front-end behaviour, which
@@ -263,4 +264,33 @@ test('a commit refused after both ticks restores the index and the ledger', asyn
     /^error: refusing to commit: 'src\.txt' selects a filter driver, which this wrapper never runs$/,
   );
   assert.equal(await f.read(LEDGER), LEDGER_TEXT);
+});
+
+test('a SIGTERM between the ticks and the commit is exit 143 with the index, the ledger and the branch byte-identical', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
+  await f.write('src.txt', 'work\n');
+  const realGit = (await runBash(f.root, ['-c', 'command -v git'])).stdout.trim();
+  assert.ok(realGit.startsWith('/'), `no git on PATH: ${realGit}`);
+  // `check-attr` is the wrapper's last git call after the ticks and before the commit; the shim
+  // signals the wrapper there, whose trap runs once the shim returns.
+  const shims = join(f.root, 'shims');
+  await mkdir(shims);
+  await writeFile(
+    join(shims, 'git'),
+    `#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = check-attr ]; then kill -TERM "$PPID"; exit 1; fi\ndone\nexec '${realGit}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const storyBefore = await f.read(STORY);
+  const tipBefore = await f.tip();
+
+  const result = await runBash(
+    f.root,
+    [join(f.main, 'scripts', 'commit-on-branch.sh'), '--repo', f.wt, '--unit', 'task', '--plan', STORY, '--id', '1', '--flip', 'P1'],
+    { PATH: `${shims}:${process.env.PATH}` },
+  );
+  assert.equal(result.status, 143, output(result));
+  assert.equal(await f.read(STORY), storyBefore, `the index changed\n${output(result)}`);
+  assert.equal(await f.read(LEDGER), LEDGER_TEXT, `the ledger changed\n${output(result)}`);
+  assert.equal(await f.tip(), tipBefore, `a commit landed\n${output(result)}`);
 });
