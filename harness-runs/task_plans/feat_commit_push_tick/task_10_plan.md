@@ -48,3 +48,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_drive_start.py` passes.
 - `grep -n '"git"\|"rm"' devscene-flow-host/src/devscene_flow_host/host/drive_start.py` finds nothing. The flow host never runs git or a removal against the run copy itself, which is the story index's second `Top risks:` entry.
+
+**Deviations from plan:**
+- `failed` narrates `publish: <line>` (prefixed like the other publish lines); its observation is category `silent-failure`, problem `The drive start could not publish a landed commit`. The plan named neither the prefix nor the category.
+- `gone` raises `publish: the remote deleted this run's branch: <line>`: the branch is named through `push-branch.sh`'s own line, since `prepare_drive` takes no branch argument.
+- `RestoreError`'s last `restore-run-copy.sh: ` line is read from stdout and stderr together; the script's header puts its refusal and failure lines on stderr.
