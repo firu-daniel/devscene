@@ -84,3 +84,15 @@
 - **evidence:** Task 5's `layer-implementer` returned: "I did not write a `**Deviations from plan:**` note in the detail file. Editing that `.md` file would have selected the `**/*.md` guard, which is a `cli` test this layer's single-file command cannot run." Other graphscene units ran the same guard through `npm test --workspace cli -- test/no-container-home-paths.test.mjs` (Tasks 1, 2, 4, 6).
 - **cost this run:** one plan deviation (a `ValueError` for a `Call` with no function host) is recorded only in the session transcript, not in `harness-runs/task_plans/feat_graphscene_function_nodes/task_5_plan.md`
 - **hypothesis:** the implementer read the guard command as layer-bound; a guess
+
+# User-review fix round 1 — a failed function-node call re-runs only that call
+
+## A plan-gate round file carried a machine path and failed Run gates round 1
+- **category:** agent-contract
+- **evidence:** the fix-plan `architecture-reviewer` gate wrote `harness-runs/architecture_user_review_reviews/feat_graphscene_function_nodes/user_review_1/review_0.md` citing `finding_grades.md` by its absolute home-directory path (`## Should Fix` item 2); it was committed in 080f6263. Run gates round 1 printed `fail harness-runs/test_run_logs/feat_graphscene_function_nodes/review_1_round_1.log`, its only failing leg `6a no machine paths`; test fix 1 (a52b009f) rewrote the path to `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` and round 2 printed `pass`.
+- **cost this run:** one extra gate round plus 4 dispatches (test-fix-plan-writer, architecture-reviewer, layer-implementer, layer-reviewer)
+
+## A per-unit reviewer could not run the graphscene tests it reviewed
+- **category:** tooling-gap
+- **evidence:** the `graphscene` `layer-reviewer` for user-review Finding 1 (findings file `harness-runs/user_review_fix_plan_point_reviews/feat_graphscene_function_nodes_fix_plan/item_1/review_0.md`) returned: "the tool layer refused `bash scripts/python-service.sh --package graphscene test …` in this session. The verdict rests on reading the code, not on a run." The `devscene-flow-host` reviewer in the same unit ran `bash scripts/python-service.sh --package devscene-flow-host test …` successfully; the `general` reviewer reported GraphScene's own command-line check on the graph refused.
+- **cost this run:** the graphscene layer's review verdict rested on reading alone; the implementer's own runs (39 + 31 passed) and Run gates round 2 were the only executions of those tests
