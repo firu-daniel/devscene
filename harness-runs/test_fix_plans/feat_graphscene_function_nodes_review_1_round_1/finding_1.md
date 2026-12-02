@@ -21,3 +21,5 @@
 
 - [ ] In `harness-runs/architecture_user_review_reviews/feat_graphscene_function_nodes/user_review_1/review_0.md`, `## Should Fix` item 2, replace the absolute path to the plugin's `instructions/finding_grades.md` (the text quoted above as `<home>/Work/devscene/plugin/instructions/finding_grades.md`) with `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md`, leaving the rest of the sentence, the `→ ## Never a Must Fix on its own` anchor and every other line of the file unchanged.
 - [ ] Confirm by a grep of that file for the home directory that no absolute home path remains in it.
+
+**Deviations from plan:** The finding names no test file (`none — 6a no machine paths`), so gate 6a (`scripts/check-machine-paths.sh`, reached through `commands.test`) was not run by this unit; deferred to the Run gates phase. The close rests on the fix-site fallback: the site still carried the absolute path, the fix was applied, and `grep -n "<home>" …/user_review_1/review_0.md` returned no match (exit 1).

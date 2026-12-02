@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop: it is walked top-to-bottom and the first `[ ]` entry is the next unit of work. `[ ]` markers anywhere else, in this index or in the per-finding files, are informational only.
 
-1. [ ] **Finding 1** — Replace the absolute plugin path in the architecture user-review review_0.md. _(layer: general)_
+1. [x] **Finding 1** — Replace the absolute plugin path in the architecture user-review review_0.md. _(layer: general)_
 
 ## Must Fix
 
