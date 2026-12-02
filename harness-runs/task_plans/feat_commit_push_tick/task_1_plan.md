@@ -62,3 +62,11 @@
 - `npm test --workspace cli -- test/commit-on-branch-unit.test.mjs` passes. This task edits that file, and the run shows it is aligned with the new `ledger_flipped:` line and the `gone` split.
 - Grep the template for `flow progress` and find no body line written: the decided "no `flow progress` line" holds.
 - Every refusal case leaves `refs/heads/<branch>`, the readiness index and the ledger byte-identical. That is the story index's first `Top risks:` entry, so check the bytes, not only the exit.
+
+- **Deviations from plan:** The plan left these open, and they were decided as follows:
+  - The tick is its own helper, `ucl_ledger_tick`, beside `ucl_ledger_entry`.
+  - An already-`[x]` unit with an open `--flip` line is not treated as "nothing to commit". `task` / `review_item` skip the exit-3 short-cut, and `ui_test_pass` skips its `noop:`, so the ledger tick still lands.
+  - A `--flip` id that fails `ucl_id_ok` is refused as a usage error (`--flip '<id>' is not an entry id`) before any check, not left to the library.
+  - When push-branch.sh prints more than one class of line, `pushed:` takes the first that applies, in the order `failed`, `refused`, `gone`, `yes`.
+  - A ledger that is already modified in the working tree is reclassified from work to index-only after `ucl_stage_set`, and `ucl_stage_set`'s signature is unchanged.
+  - Exit 4 is driven for real by a held `refs/heads/feat_w.lock`. No source guard was needed.
