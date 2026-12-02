@@ -4,8 +4,10 @@ a saved function call continued with no pairs, the walk state left untouched; a 
 dispatch continued, carrying the writer pairs only to a writer; a usable parked
 `<ask>` continued with `answered` only when there are writer pairs, so the writer keeps its saved
 variant; a parked function call continued with `answered` and no pairs only when a pair raised by
-that node is answered, and a function-node pair never counted as a writer pair; otherwise a
-start at the first of its six entries that holds — with the pairs `pd_pairs` keeps, the
+that node is answered, and a function-node pair never counted as a writer pair; with
+`discard_walk` no saved step continued; `answered_function_park` holding only for an answered
+park at a function node; otherwise a start at the first of its six entries that holds — with
+the pairs `pd_pairs` keeps, the
 usability `pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the
 graph.
 
@@ -45,6 +47,7 @@ from devscene_flow_host.host.planning_entry import (
     PlanningDone,
     StartWalk,
     _ledger_loop,
+    answered_function_park,
     decide_planning_entry,
 )
 from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
@@ -150,7 +153,10 @@ def _revision_of_plan_writer(walker: Walker, findings: str) -> Dispatch:
     call = walker.next("FAIL", "plan_review", findings)
     assert isinstance(call, Call), call
     assert call.node == "commit_round_fail"
-    step = walker.next("done", "commit_round_fail")
+    push = walker.next("committed", "commit_round_fail")
+    assert isinstance(push, Call), push
+    assert push.node == "push_round_fail"
+    step = walker.next("pushed", "push_round_fail")
     assert isinstance(step, Dispatch), step
     assert (step.node, step.prompt_variant) == ("plan_writer", "revision")
     return step
@@ -235,13 +241,12 @@ def test_a_stopped_walk_falls_through_to_a_start(tmp_path: Path) -> None:
 def test_a_function_node_pair_with_no_saved_walk_lets_the_ledger_decide(tmp_path: Path) -> None:
     walker = _plant(tmp_path, p1="x", p2="x")
     _pair(tmp_path, 1, "commit_task_plan (script-driven planning)")
-    assert _decide(walker, tmp_path) == StartWalk("commit_ui_test_plan", None, ())
+    assert _decide(walker, tmp_path) == StartWalk("commit_task_plan", None, ())
 
 
 def test_an_answered_interrupt_at_a_function_node_re_runs_that_call(tmp_path: Path) -> None:
     walker = _plant(tmp_path, p1="x", p2="x")
-    walker.start(CONVERGENCE_COMMITS_ENTRY)
-    call = walker.next("done", "commit_ui_test_plan")
+    call = walker.start(CONVERGENCE_COMMITS_ENTRY)
     assert isinstance(call, Call), call
     assert call.node == "commit_task_plan"
     parked = walker.next("error", "commit_task_plan")
@@ -281,10 +286,59 @@ def test_a_ui_pair_starts_at_ui_writer(tmp_path: Path) -> None:
     assert _decide(walker, tmp_path) == StartWalk(UI_WRITER_ENTRY, None, (first, second))
 
 
-def test_p1_done_and_p2_resolved_starts_at_commit_ui_test_plan(tmp_path: Path) -> None:
+def test_p1_done_and_p2_skipped_starts_at_commit_task_plan(tmp_path: Path) -> None:
     walker = _plant(tmp_path, p1="x", p2="-")
-    assert _decide(walker, tmp_path) == StartWalk(CONVERGENCE_COMMITS_ENTRY, None, ())
-    assert CONVERGENCE_COMMITS_ENTRY == "commit_ui_test_plan"
+    assert _decide(walker, tmp_path) == StartWalk("commit_task_plan", None, ())
+    assert CONVERGENCE_COMMITS_ENTRY == "commit_task_plan"
+
+
+def test_p1_done_and_p2_done_starts_at_commit_task_plan(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    assert _decide(walker, tmp_path) == StartWalk("commit_task_plan", None, ())
+
+
+# --- The drive start's discard and keep --------------------------------------------------------
+
+
+def test_discard_walk_over_a_saved_dispatch_starts_from_the_ledger(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    walker.start(PLAN_WRITER_ENTRY)
+    assert _decide(walker, tmp_path) == ContinueWalk(None, ())
+    assert decide_planning_entry(
+        walker, tmp_path, _STATE_DIR, _BRANCH, discard_walk=True
+    ) == StartWalk("plan_round", None, ())
+
+
+def test_discard_walk_over_a_saved_call_starts_from_the_ledger(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    assert isinstance(walker.start("commit_task_plan"), Call)
+    assert _decide(walker, tmp_path) == ContinueWalk(None, ())
+    assert decide_planning_entry(
+        walker, tmp_path, _STATE_DIR, _BRANCH, discard_walk=True
+    ) == StartWalk("commit_task_plan", None, ())
+
+
+def test_an_answered_push_node_park_is_an_answered_function_park(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    walker.start("commit_task_plan")
+    push = walker.next("committed", "commit_task_plan")
+    assert isinstance(push, Call), push
+    assert push.node == "push_task_plan"
+    parked = walker.next("push_held", "push_task_plan")
+    assert isinstance(parked, Interrupt), parked
+    assert parked.resume == "push_task_plan"
+    assert not answered_function_park(walker, tmp_path, _STATE_DIR, _BRANCH)
+
+    _pair(tmp_path, 1, "push_task_plan (script-driven planning)")
+
+    assert answered_function_park(walker, tmp_path, _STATE_DIR, _BRANCH)
+
+
+def test_a_saved_dispatch_is_not_an_answered_function_park(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    walker.start(PLAN_WRITER_ENTRY)
+    _pair(tmp_path, 1, "push_task_plan (script-driven planning)")
+    assert not answered_function_park(walker, tmp_path, _STATE_DIR, _BRANCH)
 
 
 def test_p1_done_with_the_ui_test_index_starts_at_ui_review(tmp_path: Path) -> None:

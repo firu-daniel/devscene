@@ -45,7 +45,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_commit_push_tick/task_<
 8. [x] **Task 8** — Add GraphScene static check 13 `atomic-one-predecessor` _(layer: graphscene)_ _(points: 20)_
 9. [x] **Task 9** — Read the commit return block and add the push callable in the flow host _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Add the drive start: publish, then restore the run copy _(layer: devscene-flow-host)_ _(points: 15)_
-11. [ ] **Task 11** — Bind the planning commit and push functions, their parks and the drive start _(layer: devscene-flow-host)_ _(points: 20)_
+11. [x] **Task 11** — Bind the planning commit and push functions, their parks and the drive start _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Add core-agreement check 14 `function-park-resumes` and document the new functions _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Realign the flow-host suites that walk or drive the shipped planning graph _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Copy the changed wrappers, library and graph into the self-adopted `scripts/` _(layer: general)_ _(points: 10)_

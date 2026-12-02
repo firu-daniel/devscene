@@ -70,3 +70,11 @@
 - `PlanningFunctions` passes `push=False` on every commit it makes. Read the four commit functions' call sites and confirm the push is left to the `push_branch` node that follows each commit in Task 4's graph.
 - The `Failed("infra")` a ref lock returns is retried by GraphScene's attempt rules alone, a bounded count, and parks once they are spent. No retry loop is written in this module (`harness-runs/lessons.md` → *"An unattended driver retries … a bounded number of times before parking"*).
 - Every fake wrapper the three suites plant prints a full return block, `commit_sha:`, `files_committed:` and `ledger_flipped:` included. Now that the host reads those fields, a fake that printed only an exit would turn every commit into `landed_wrong` (`harness-runs/lessons.md` → *"When a check moves to reading a field one producer writes …"*).
+
+**Deviations from plan:**
+- `commit_round` gains `flip: str | None = None` beside `push: bool = True` and now returns the `CommitResult`, so `commit_plan_round` can pass `args.flip` and route `landed_wrong`; `host/run_exits.py`'s cap call is unchanged and ignores the return.
+- `commit_ui_test_plan` / `commit_task_plan` take `args.flip` when the node gives one, else `P2` / `P3`; the shipped graph gives exactly those, so the argv is the plan's.
+- `commit_ui_test_plan` no longer gates on `P2` `x` and the UI-test index on disk (plan: "always"); `UI_TEST_INDEX_PATH` stays because `host/planning_entry.py` imports it.
+- `decide_planning_entry`'s `discard_walk` keyword defaults to `False`, so the suites Task 13 owns still call it unchanged.
+- `call_failures.py` imports `PUSH_HELD_OUTCOME` / `LANDED_WRONG_OUTCOME` from `host/planning_functions.py` rather than restating them.
+- `tests/test_call_failures.py` and `tests/test_planning_entry.py` cases that used Task 4's removed `flip_p1` / `flip_p3` nodes and the `done` outcome were re-pointed at `flip_p2_no_ui` / `push_task_plan` and `committed` → `pushed`; they failed before this unit's edit.

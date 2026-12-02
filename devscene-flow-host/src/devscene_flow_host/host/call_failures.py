@@ -4,10 +4,13 @@
 The rule:
 - `FAILURE_OUTCOME` is the outcome a run records for a failed call or dispatch.
 - `function_failure_park(node, result)` is the park of an `Interrupt` taken at the function node
-  `node`: raised by the node's id, never an agent and never a round; its title and body name the
-  node and its `function`, and its body quotes the call's failed reason — `Failed.reason`, else
-  `Completed.detail`, else `NOT_CAPTURED` — and ends with one question: answering re-runs the node
-  once its cause is fixed, and the function checks before it acts.
+  `node`: raised by the node's id, never an agent and never a round, whichever text it carries.
+  Its text is picked by the result: a `Completed` `push_held` is `PUSH_HELD_TITLE` /
+  `PUSH_HELD_BODY`, quoting the held workflow paths from `detail`; a `Completed` `landed_wrong` is
+  `LANDED_WRONG_TITLE` / `LANDED_WRONG_BODY`, quoting the `commit_sha:` reason from `detail`; any
+  other result is `FAILURE_TITLE` / `FAILURE_BODY`, quoting `Failed.reason`, else
+  `Completed.detail`. A quote with nothing to quote is `NOT_CAPTURED`. Every body names the node
+  and ends with one `## Q1 — …` question whose answer re-runs the node.
 - `function_origin(graph, pair)` is the id of the `FunctionNode` of `graph` an answered pair was
   raised by: the text of `AnsweredPair.raised_by` before its first space, the park's line being
   `Raised by: <node> (script-driven planning)`; else `None`.
@@ -28,6 +31,7 @@ from typing import Final
 
 from graphscene import Completed, Failed, FlowGraph, FunctionNode, Interrupt, NodeResult
 
+from devscene_flow_host.host.planning_functions import LANDED_WRONG_OUTCOME, PUSH_HELD_OUTCOME
 from devscene_flow_host.records.clarifications import AnsweredPair
 
 FAILURE_OUTCOME: Final = "error"
@@ -41,6 +45,30 @@ FAILURE_BODY: Final = (
     "## Q1 — Re-run `{node}`?\n"
     "\n"
     "Answering re-runs `{node}` once its cause is fixed; the function checks before it acts.\n"
+)
+PUSH_HELD_TITLE: Final = "A push was held at {node} ({function})"
+PUSH_HELD_BODY: Final = (
+    "The push at `{node}` was held: the commits to send change these workflow files:\n"
+    "\n"
+    "```text\n{paths}\n```\n"
+    "\n"
+    "Nothing was pushed. Push the commits by hand in a supervised session, then answer.\n"
+    "\n"
+    "## Q1 — Have the held commits been pushed by hand?\n"
+    "\n"
+    "Answering re-runs `{node}`, which then finds nothing to send.\n"
+)
+LANDED_WRONG_TITLE: Final = "A commit landed wrong at {node} ({function})"
+LANDED_WRONG_BODY: Final = (
+    "The commit `{function}` made at `{node}` landed, but not as asked:\n"
+    "\n"
+    "```text\n{reason}\n```\n"
+    "\n"
+    "A landed commit is never repaired by the run; inspect it on the branch.\n"
+    "\n"
+    "## Q1 — Continue past `{node}`?\n"
+    "\n"
+    "Answering re-runs `{node}`, which finds the commit landed and continues.\n"
 )
 
 
@@ -57,12 +85,16 @@ def function_failure_park(node: FunctionNode, result: NodeResult | None) -> Func
         reason = result.reason or None
     elif isinstance(result, Completed):
         reason = result.detail or None
+    quoted = reason or NOT_CAPTURED
+    title, body = FAILURE_TITLE, FAILURE_BODY
+    if isinstance(result, Completed) and result.outcome == PUSH_HELD_OUTCOME:
+        title, body = PUSH_HELD_TITLE, PUSH_HELD_BODY
+    elif isinstance(result, Completed) and result.outcome == LANDED_WRONG_OUTCOME:
+        title, body = LANDED_WRONG_TITLE, LANDED_WRONG_BODY
     return FunctionPark(
         raised_by=node.id,
-        title=FAILURE_TITLE.format(node=node.id, function=node.function),
-        body=FAILURE_BODY.format(
-            node=node.id, function=node.function, reason=reason or NOT_CAPTURED
-        ),
+        title=title.format(node=node.id, function=node.function),
+        body=body.format(node=node.id, function=node.function, reason=quoted, paths=quoted),
     )
 
 

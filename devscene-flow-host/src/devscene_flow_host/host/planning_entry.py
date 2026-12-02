@@ -7,6 +7,8 @@ The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-d
 - the writer pairs are the answered pairs minus a `Phase G` origin, a prompt-injection screen
   origin and a function-node origin (`host/call_failures.py` → `function_origin`); a kept pair
   raised by a UI-test agent makes them UI pairs;
+- with `discard_walk` — the drive start's restore changed the run copy — no saved step is
+  continued, and the walk starts as below;
 - a saved `Call` is continued with `outcome=None` and no pairs, unconditionally: a function checks
   before it acts, so `continue_run` running it again is safe;
 - a saved `Interrupt` at a function node is continued with its `resume_outcome` and no pairs when
@@ -17,10 +19,12 @@ The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-d
   `resume_outcome` only when there are writer pairs, so a parked writer keeps its saved variant;
   every other saved step, and no saved walk, falls through;
 - otherwise the walk starts at the first entry that holds: with writer pairs `ui_writer` for UI
-  pairs else `plan_writer`; `P1` `x` with `P2` resolved `commit_ui_test_plan`, the head of the
-  convergence commit chain; `P1` `x` with the UI-test index on disk `ui_review`; `P1` `x`
+  pairs else `plan_writer`; `P1` `x` with `P2` resolved `commit_task_plan`, whose `--flip P3`
+  closes planning; `P1` `x` with the UI-test index on disk `ui_review`; `P1` `x`
   `ui_writer`; the story index on disk `plan_round`; else `plan_writer`, with `round_resume`'s
   resume for that entry.
+`answered_function_park` holds when the saved step is an `Interrupt` at a `FunctionNode` and
+`answered_function_interrupt` holds for it — the drive start's `keep_walk`.
 A step is unusable when the ledger contradicts its first node — `P1` `x` inside `P1`'s loop, `P2`
 resolved inside `P2`'s loop, `P1` open inside `P2`'s loop with no `LedgerPassage("P1")` in its
 `passed` — when a dispatch's required index is absent, or when a findings file a revision carries
@@ -81,7 +85,7 @@ PLAN_ROUND_ENTRY: Final = "plan_round"
 UI_WRITER_ENTRY: Final = "ui_writer"
 UI_REVIEW_ENTRY: Final = "ui_review"
 CONVERGENCE_ENTRY: Final = "convergence"
-CONVERGENCE_COMMITS_ENTRY: Final = "commit_ui_test_plan"
+CONVERGENCE_COMMITS_ENTRY: Final = "commit_task_plan"
 STORY_INDEX_PATH: Final = "story_index"
 PHASE_G_ORIGIN: Final = "Phase G"
 SCREEN_ORIGIN: Final = "prompt-injection-reviewer (prompt-injection screen)"
@@ -116,8 +120,16 @@ class StartWalk:
 PlanningEntry: TypeAlias = PlanningDone | ContinueWalk | StartWalk
 
 
+def answered_function_park(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:
+    action = current_step(walker, repo_root, branch).action
+    if not isinstance(action, Interrupt):
+        return False
+    answered = read_answered_pairs(repo_root, state_dir, branch)
+    return answered_function_interrupt(walker.graph, action, answered)
+
+
 def decide_planning_entry(
-    walker: Walker, repo_root: Path, state_dir: str, branch: str
+    walker: Walker, repo_root: Path, state_dir: str, branch: str, *, discard_walk: bool = False
 ) -> PlanningEntry:
     graph = walker.graph
     marks = read_planning_marks(repo_root, state_dir, branch)
@@ -127,7 +139,7 @@ def decide_planning_entry(
     pairs, ui_pairs = _writer_pairs(graph, answered)
 
     saved = current_step(walker, repo_root, branch)
-    action = saved.action
+    action = None if discard_walk else saved.action
     if isinstance(action, Call):
         return ContinueWalk(None, ())
     if isinstance(action, Interrupt) and isinstance(graph.nodes.get(action.node), FunctionNode):

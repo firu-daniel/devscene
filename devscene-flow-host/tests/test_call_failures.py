@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `host/call_failures.py` parks a failed function call
 raised by the node itself, its title and body naming the node and its function and quoting the
 call's failed reason — `Failed.reason`, else `Completed.detail`, else `not captured` — and ending
-with one question to re-run the node; an answered pair's origin is a function node only when the
+with one question to re-run the node; a `push_held` and a `landed_wrong` result park with their
+own text, quoting the held paths and the `commit_sha:` reason, and stay answerable; an
+answered pair's origin is a function node only when the
 text of its `Raised by:` origin before the first space is a `FunctionNode` id of the graph, so a
 dispatch agent, a round and `Phase G` are not; and a saved `Interrupt` at a function node is
 answered only when it resumes at that node and an answered pair names it.
@@ -95,11 +97,12 @@ def test_a_failed_call_parks_raised_by_its_node_with_its_reason() -> None:
 
 
 def test_a_completed_result_parks_its_detail() -> None:
-    node = _function(_graph(), "flip_p1")
+    node = _function(_graph(), "flip_p2_no_ui")
     park = function_failure_park(node, Completed("error", "the ledger is locked"))
-    assert park.title == "A call failed at flip_p1 (flip_ledger)"
+    assert park.title == "A call failed at flip_p2_no_ui (flip_ledger)"
     assert park.body.startswith(
-        "The function `flip_ledger` at `flip_p1` failed:\n\n```text\nthe ledger is locked\n```\n"
+        "The function `flip_ledger` at `flip_p2_no_ui` failed:\n\n"
+        "```text\nthe ledger is locked\n```\n"
     )
 
 
@@ -114,9 +117,73 @@ def test_no_result_parks_not_captured() -> None:
 
 
 def test_an_empty_failed_reason_parks_not_captured() -> None:
-    node = _function(_graph(), "flip_p3")
+    node = _function(_graph(), "push_task_plan")
     park = function_failure_park(node, Failed("agent", ""))
     assert "```text\nnot captured\n```\n" in park.body
+
+
+def test_a_held_push_parks_the_held_paths_with_its_own_text() -> None:
+    node = _function(_graph(), "push_task_plan")
+    result = Completed("push_held", ".github/workflows/ci.yml\n.github/workflows/release.yml")
+    assert function_failure_park(node, result) == FunctionPark(
+        raised_by="push_task_plan",
+        title="A push was held at push_task_plan (push_branch)",
+        body=(
+            "The push at `push_task_plan` was held: the commits to send change these workflow"
+            " files:\n"
+            "\n"
+            "```text\n"
+            ".github/workflows/ci.yml\n"
+            ".github/workflows/release.yml\n"
+            "```\n"
+            "\n"
+            "Nothing was pushed. Push the commits by hand in a supervised session, then answer.\n"
+            "\n"
+            "## Q1 — Have the held commits been pushed by hand?\n"
+            "\n"
+            "Answering re-runs `push_task_plan`, which then finds nothing to send.\n"
+        ),
+    )
+
+
+def test_a_landed_wrong_commit_parks_its_reason_with_its_own_text() -> None:
+    node = _function(_graph(), "commit_task_plan")
+    reason = "commit_sha: 0123abcd — ledger_flipped: none, not P3"
+    assert function_failure_park(node, Completed("landed_wrong", reason)) == FunctionPark(
+        raised_by="commit_task_plan",
+        title="A commit landed wrong at commit_task_plan (commit_task_plan)",
+        body=(
+            "The commit `commit_task_plan` made at `commit_task_plan` landed, but not as asked:\n"
+            "\n"
+            "```text\n"
+            "commit_sha: 0123abcd — ledger_flipped: none, not P3\n"
+            "```\n"
+            "\n"
+            "A landed commit is never repaired by the run; inspect it on the branch.\n"
+            "\n"
+            "## Q1 — Continue past `commit_task_plan`?\n"
+            "\n"
+            "Answering re-runs `commit_task_plan`, which finds the commit landed and continues.\n"
+        ),
+    )
+
+
+def test_a_held_and_a_landed_wrong_park_stay_answerable() -> None:
+    graph = _graph()
+    held = function_failure_park(_function(graph, "push_task_plan"), Completed("push_held", "x"))
+    wrong = function_failure_park(
+        _function(graph, "commit_task_plan"), Completed("landed_wrong", "y")
+    )
+    pairs = (
+        _pair(1, f"{held.raised_by} (script-driven planning)"),
+        _pair(2, f"{wrong.raised_by} (script-driven planning)"),
+    )
+    assert answered_function_interrupt(
+        graph, _interrupt("push_task_plan", "push_task_plan"), pairs[:1]
+    )
+    assert answered_function_interrupt(
+        graph, _interrupt("commit_task_plan", "commit_task_plan"), pairs[1:]
+    )
 
 
 def test_a_pair_raised_by_a_function_node_names_it() -> None:
@@ -155,7 +222,9 @@ def test_an_interrupt_with_no_pair_from_its_node_is_not_answered() -> None:
 def test_an_interrupt_resuming_elsewhere_is_not_answered() -> None:
     graph = _graph()
     pairs = (_pair(1, "commit_task_plan (script-driven planning)"),)
-    assert not answered_function_interrupt(graph, _interrupt("commit_task_plan", "flip_p3"), pairs)
+    assert not answered_function_interrupt(
+        graph, _interrupt("commit_task_plan", "push_task_plan"), pairs
+    )
 
 
 def test_an_interrupt_at_a_dispatch_node_is_not_a_function_interrupt() -> None:
