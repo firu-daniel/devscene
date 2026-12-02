@@ -14,7 +14,7 @@
 
 Each entry resolves to a self-contained `harness-runs/user_reviews/feat_commit_push_tick_fix_plan_2/finding_<K>.md` file through its `**Finding K**` reference. Entries are sorted from lowest blast radius first to wider changes last.
 
-1. [ ] **Finding 1** — After `P3`, have `decide_planning_entry` continue a function-node park only when it is answered, and answer an unanswered one with a new `StillParked` entry that the driver stops on as `park` without running a node (entry, driver, exit handling, README, tests). _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — After `P3`, have `decide_planning_entry` continue a function-node park only when it is answered, and answer an unanswered one with a new `StillParked` entry that the driver stops on as `park` without running a node (entry, driver, exit handling, README, tests). _(layer: devscene-flow-host)_
 
 ---
 

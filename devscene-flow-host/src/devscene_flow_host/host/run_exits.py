@@ -11,6 +11,8 @@ in that file's history:
   outcome's `call_passages`, then the `End`'s `passed`.
 - `kill_switch`, a STOP (`stop_file` or `Halt("stop")`) and `Halt("cap")` narrate their halt and
   add their observation.
+- `parked` is `park`: it narrates `STILL_PARKED_LINE` and writes no park, since the unanswered one
+  still stands.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
   round, else the last committed round, else narrate that none is known; then write the pause.
 - An ask park renders each `questions` item's first line as its `## Q<k>` heading and only the
@@ -167,6 +169,7 @@ CAP_LINE: Final = (
 NO_ROUND_LINE: Final = "no round number is known for the interrupted dispatch: no partial commit"
 PAUSED_LINE: Final = "PAUSED: {branch} — {phase}"
 PARKED_LINE: Final = "PARKED: {branch} — 1 question(s) at {directory}/"
+STILL_PARKED_LINE: Final = "PARKED: {branch} — the park at {nodes} is still unanswered; no node ran"
 
 PAUSE_PHASE: Final = "planning"
 PAUSE_NEXT_STEP: Final = "dispatch {nodes}"
@@ -293,6 +296,10 @@ class _Actor:
             return self._kill_switch()
         if outcome.kind == "stop_file":
             return self._stop()
+        if outcome.kind == "parked":
+            nodes = ", ".join(outcome.pending_nodes)
+            self._narrate(STILL_PARKED_LINE.format(branch=self._branch, nodes=nodes))
+            return "park"
         exit_ = outcome.exit
         if isinstance(exit_, End):
             self._handoff(exit_)

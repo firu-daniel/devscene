@@ -13,8 +13,9 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
   `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`: it
   publishes, then restores unless the walk is kept;
 - then `decide_planning_entry` is asked, with the drive start's `discard_walk`: `PlanningDone` is
-  `kind="done"`; a `StartWalk` runs `start_run` from its entry and resume, a `ContinueWalk` runs
-  `continue_run` with its outcome;
+  `kind="done"`; `StillParked` is `kind="parked"` with the node as `pending_nodes`; a
+  `StartWalk` runs `start_run` from its entry and resume, a `ContinueWalk` runs `continue_run`
+  with its outcome;
 - the executor is `ClaudeExecutor` wrapped in `PlanningExecutor`, with one agent contract per
   distinct agent of the graph's dispatch nodes, the entry's pairs given to `CorePromptBuilder`,
   and `NodeSessions` as the stream sink, the usage sink, the launch sink and the call sink, closed
@@ -77,6 +78,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_entry import (
     ContinueWalk,
     PlanningDone,
+    StillParked,
     answered_function_park,
     decide_planning_entry,
 )
@@ -104,7 +106,7 @@ from devscene_flow_host.records.plugin_contracts import (
 
 SETUP_CREATES_LEDGER: Final = "the setup session creates it"
 
-PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "run"]
+PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
 
 @dataclass(frozen=True)
@@ -218,6 +220,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     )
     if isinstance(entry, PlanningDone):
         return PlanningOutcome("done")
+    if isinstance(entry, StillParked):
+        return PlanningOutcome("parked", pending_nodes=(entry.node,))
 
     plugin_dir = request.plugin_dir
     builder = CorePromptBuilder(

@@ -2,7 +2,8 @@
 driver did — an `End` narrates the Done summary in `pd_handoff`'s order, its `ui_test:` line
 falling back to the ledger, the `qa` phase and the UI-test index when the `End` carries no
 `ui_test` report, and its `📌 Run mode:` line as `pd_run_mode_line` formatted it; STOP, the cap and
-the kill switch narrate their exact halt text; a pause or an undelivered halt makes the
+the kill switch narrate their exact halt text; `parked` narrates the still-open park and writes
+none; a pause or an undelivered halt makes the
 `plan-round-partial` commit for the known round, or narrates that none is known, then writes the
 pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
 escalation committing the partial first only when it holds gates, a `cap` escalation carrying a
@@ -264,6 +265,16 @@ def test_done_hands_off_without_narration(tmp_path: Path) -> None:
     assert run.act(None, kind="done") == "handed_off"
     assert run.narrated == []
     assert run.calls() == []
+
+
+def test_parked_narrates_the_open_park_and_writes_none(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(None, kind="parked", pending_nodes=("push_task_plan",)) == "park"
+    assert run.narrated == [
+        "PARKED: feat_x — the park at push_task_plan is still unanswered; no node ran"
+    ]
+    assert run.calls() == []
+    assert not (run.root / "state" / "clarifications" / _BRANCH / "question_1.md").exists()
 
 
 def test_an_end_narrates_the_done_summary_in_order(tmp_path: Path) -> None:

@@ -4,10 +4,10 @@ the drafts on disk.
 The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-driver-lib.sh` →
 `pd_entry`, with `pd_pairs`, `pd_walk_usable` and `pd_block_usable`, in `pd_entry`'s order:
 - `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`, except a saved `Interrupt`
-  at a `FunctionNode` resuming at that same node, which is continued with its `resume_outcome`
-  and no pairs, answered or not and whatever `discard_walk` says: the `P3` tick rides
-  `commit_task_plan`'s commit, so a park taken at or after it is still that node's outstanding
-  effect, and re-running the call is safe;
+  at a `FunctionNode` resuming at that same node: the `P3` tick rides `commit_task_plan`'s
+  commit, so a park taken at or after it is still that node's outstanding effect. It is continued
+  with its `resume_outcome` and no pairs only when `answered_function_interrupt` holds, whatever
+  `discard_walk` says; unanswered, it is `StillParked` naming the node, and nothing is re-run;
 - the writer pairs are the answered pairs minus a `Phase G` origin, a prompt-injection screen
   origin and a function-node origin (`host/call_failures.py` → `function_origin`); a kept pair
   raised by a UI-test agent makes them UI pairs;
@@ -106,6 +106,14 @@ class PlanningDone:
 
 
 @dataclass(frozen=True)
+class StillParked:
+    """An unanswered park at a function node, saved with `P1`–`P3` resolved: no node is run and
+    the open park stands."""
+
+    node: str
+
+
+@dataclass(frozen=True)
 class ContinueWalk:
     """`outcome` is `None` for `continue_run(outcome=None)`, else the interrupt's resume
     outcome."""
@@ -121,7 +129,7 @@ class StartWalk:
     pairs: tuple[AnsweredPair, ...]
 
 
-PlanningEntry: TypeAlias = PlanningDone | ContinueWalk | StartWalk
+PlanningEntry: TypeAlias = PlanningDone | StillParked | ContinueWalk | StartWalk
 
 
 def answered_function_park(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:
@@ -145,7 +153,11 @@ def decide_planning_entry(
             and isinstance(graph.nodes.get(parked.node), FunctionNode)
             and parked.resume == parked.node
         ):
-            return ContinueWalk(parked.resume_outcome, ())
+            if answered_function_interrupt(
+                graph, parked, read_answered_pairs(repo_root, state_dir, branch)
+            ):
+                return ContinueWalk(parked.resume_outcome, ())
+            return StillParked(parked.node)
         return PlanningDone()
     answered = read_answered_pairs(repo_root, state_dir, branch)
     pairs, ui_pairs = _writer_pairs(graph, answered)

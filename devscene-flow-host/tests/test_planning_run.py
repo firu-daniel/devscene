@@ -11,10 +11,11 @@ pending, a planted PAUSE halts with the pending dispatch's round and node and th
 cap of 40, the last dispatched round is reported, an answered pair is spent on the writer and
 reported in `consumed` only once the writer's result is taken, a failed commit parked through
 `act_on_exit` and answered re-runs only that commit and dispatches no agent; a held push parks at
-its push node naming the held path and, answered, the next drive resumes there with no restore; a
-restore that changed the run copy enters from the ledger rather than the saved dispatch; a branch
-the remote deleted is a fault at publish naming it; no node session inherits `VIRTUAL_ENV` or
-`PYTHONPATH`, and no more than 5 node sessions run at once.
+its push node naming the held path and, answered, the next drive resumes there with no restore;
+unanswered after `P3`, the next drive is `parked` at that node, running no node and writing no
+park; a restore that changed the run copy enters from the ledger rather than the saved dispatch;
+a branch the remote deleted is a fault at publish naming it; no node session inherits
+`VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node sessions run at once.
 
 The graph is `cli/templates/scripts/flows/task_plan_writing.graph.json` and the plugin directory
 is this checkout's `plugin/`, both read-only. Every node session is `fake_planning_agent.py`, every
@@ -526,6 +527,27 @@ def test_a_held_push_parks_at_its_node_and_the_answer_resumes_there_with_no_rest
         _push(root),
     ]
     assert len(_agent_calls(tmp_path)) == agents
+
+
+def test_an_unanswered_held_push_after_p3_stays_parked_and_runs_no_node(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, qa=True)
+    _plant_wrapper(root, hold_after="task-plan")
+    request = _request(tmp_path, root)
+
+    first = _run(request)
+    assert isinstance(first.exit, Interrupt), first.exit
+    assert (first.exit.node, first.exit.resume) == ("push_task_plan", "push_task_plan")
+    assert _act(first, request, root) == "park"
+    wrapper_calls = _wrapper_calls(root)
+    agent_calls = _agent_calls(tmp_path)
+
+    second = _run(request)
+    assert second == PlanningOutcome("parked", pending_nodes=("push_task_plan",))
+    assert _wrapper_calls(root) == wrapper_calls
+    assert _agent_calls(tmp_path) == agent_calls
+    assert _act(second, request, root) == "park"
+    assert not (root / "state" / "clarifications" / _BRANCH / "question_2.md").exists()
 
 
 def test_a_restore_that_changed_the_run_copy_enters_from_the_ledger_not_the_saved_dispatch(
