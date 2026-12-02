@@ -1,4 +1,4 @@
-"""`build_flow_graph`, which builds the typed, immutable form of a declared format-5 flow graph
+"""`build_flow_graph`, which builds the typed, immutable form of a declared format-6 flow graph
 (`graphscene.model.flow_graph`) from a parsed graph that has passed the schema check.
 
 The mapping rules, from the schema's declaration to the model:
@@ -6,14 +6,15 @@ The mapping rules, from the schema's declaration to the model:
   `format_version`, `resumeOutcome` → `resume_outcome`, `inRoundCounts` → `in_round_counts`,
   `convergingFrom` → `converging_from`, `revisionNote` → `revision_note`, `findingsFolder` →
   `findings_folder`, `onCap` → `on_cap`, `roundCounts` → `round_counts`, `promptSource` →
-  `prompt_source`; every other key keeps its own name. The one addition is a node's `id`, its
-  key in `nodes`.
+  `prompt_source`, `atomicWithPredecessor` → `atomic_with_predecessor`; every other key keeps
+  its own name. The one addition is a node's `id`, its key in `nodes`.
 - Containers: a JSON array becomes a `tuple`; a JSON object becomes a read-only
   `types.MappingProxyType` over a fresh `dict`, keeping the declaration's key order and never
   aliasing the caller's input.
-- Absent keys: an absent optional key is `None` — `vocabulary.hooks`, a node's `promptSource`,
-  `before` and `after` among them. The one exception is `held`, which the schema allows only as
-  `true`: it is a `bool`, `False` when absent.
+- Absent keys: an absent optional key is `None` — `vocabulary.hooks`, `vocabulary.functions`, a
+  node's `promptSource`, `args`, `heartbeat` on a function node, `skip`, `before` and `after`
+  among them. The two exceptions are `held` and `atomicWithPredecessor`, which the schema allows
+  only as `true`: each is a `bool`, `False` when absent.
 - Integers: a number the schema accepts as an integer, `3` or `3.0`, becomes an `int`.
 - Which classes: an edge carrying `binding` is a `BindingEdge` and any other edge a `RouteEdge`,
   as the schema's `edge` `if`/`then` decides; a node's class follows `kind`; a binding's class
@@ -45,6 +46,8 @@ from graphscene.model.flow_graph import (
     Edge,
     EndBinding,
     FlowGraph,
+    FunctionDeclaration,
+    FunctionNode,
     HookDeclaration,
     InterruptBinding,
     Node,
@@ -164,12 +167,22 @@ def _hooks(value: object, path: str) -> Mapping[str, HookDeclaration]:
     return MappingProxyType(hooks)
 
 
+def _functions(value: object, path: str) -> Mapping[str, FunctionDeclaration]:
+    fields = _object(value, path)
+    functions: dict[str, FunctionDeclaration] = {}
+    for name, declaration in fields.items():
+        _object(declaration, _join(path, name))
+        functions[name] = FunctionDeclaration()
+    return MappingProxyType(functions)
+
+
 def _vocabulary(value: object, path: str) -> Vocabulary:
     fields = _object(value, path)
     outcomes = _object(fields.get("outcomes"), _join(path, "outcomes"))
     bindings = _object(fields.get("bindings"), _join(path, "bindings"))
     predicates = _object(fields.get("predicates"), _join(path, "predicates"))
     hooks_path = _join(path, "hooks")
+    functions_path = _join(path, "functions")
     return Vocabulary(
         outcomes=MappingProxyType(
             {name: _outcome(d, _join(path, f"outcomes.{name}")) for name, d in outcomes.items()}
@@ -184,6 +197,9 @@ def _vocabulary(value: object, path: str) -> Vocabulary:
             }
         ),
         hooks=_hooks(fields["hooks"], hooks_path) if "hooks" in fields else None,
+        functions=(
+            _functions(fields["functions"], functions_path) if "functions" in fields else None
+        ),
     )
 
 
@@ -244,6 +260,15 @@ def _skip(value: object, path: str) -> tuple[SkipEntry, ...]:
     return tuple(_skip_entry(item, f"{path}[{index}]") for index, item in enumerate(value))
 
 
+def _opt_skip(fields: Mapping[str, object], path: str) -> tuple[SkipEntry, ...] | None:
+    return _skip(fields["skip"], _join(path, "skip")) if "skip" in fields else None
+
+
+def _atomic(fields: Mapping[str, object], path: str) -> bool:
+    key = "atomicWithPredecessor"
+    return _bool(fields[key], _join(path, key)) if key in fields else False
+
+
 def _node(node_id: str, value: object, path: str) -> Node:
     fields = _object(value, path)
     kind = fields.get("kind")
@@ -275,24 +300,39 @@ def _node(node_id: str, value: object, path: str) -> Node:
             outcomes=_edges(fields.get("outcomes"), _join(path, "outcomes")),
             prompts=_opt_strs(fields, "prompts", path),
             findings_folder=_opt_str(fields, "findingsFolder", path),
-            skip=_skip(fields["skip"], _join(path, "skip")) if "skip" in fields else None,
+            skip=_opt_skip(fields, path),
             prompt_source=_opt_str(fields, "promptSource", path),
             before=_opt_strs(fields, "before", path),
             after=_opt_strs(fields, "after", path),
+            atomic_with_predecessor=_atomic(fields, path),
         )
-    raise TypeError(f"{_join(path, 'kind')}: expected 'dispatch', 'round' or 'terminal'")
+    if kind == "function":
+        return FunctionNode(
+            id=node_id,
+            function=_str(fields.get("function"), _join(path, "function")),
+            args=_opt_str_map(fields, "args", path),
+            heartbeat=_opt_str(fields, "heartbeat", path),
+            outcomes=_edges(fields.get("outcomes"), _join(path, "outcomes")),
+            skip=_opt_skip(fields, path),
+            before=_opt_strs(fields, "before", path),
+            after=_opt_strs(fields, "after", path),
+            atomic_with_predecessor=_atomic(fields, path),
+        )
+    raise TypeError(
+        f"{_join(path, 'kind')}: expected 'dispatch', 'round', 'terminal' or 'function'"
+    )
 
 
 def build_flow_graph(graph: Mapping[str, object]) -> FlowGraph:
-    """Build the typed model of `graph`, a parsed format-5 flow graph that already passed the
+    """Build the typed model of `graph`, a parsed format-6 flow graph that already passed the
     schema check."""
     fields = _object(graph, "")
-    if fields.get("formatVersion") != 5 or isinstance(fields.get("formatVersion"), bool):
-        raise TypeError("formatVersion: expected 5")
+    if fields.get("formatVersion") != 6 or isinstance(fields.get("formatVersion"), bool):
+        raise TypeError("formatVersion: expected 6")
     counters = _object(fields.get("counters"), "counters")
     nodes = _object(fields.get("nodes"), "nodes")
     return FlowGraph(
-        format_version=5,
+        format_version=6,
         flow=_str(fields.get("flow"), "flow"),
         description=_str(fields.get("description"), "description"),
         vocabulary=_vocabulary(fields.get("vocabulary"), "vocabulary"),

@@ -5,15 +5,15 @@ static negative, at the static stage; each rejection names the node and the fiel
 fixture's one change sits; a round that does not declare `writer` but carries `counter`,
 `convergingFrom`, `plan` or `revisionNote`, and a round declaring `writer` without
 `convergingFrom`, are rejected at the schema stage;
-`valid_generic.json` loads, and `valid_plain_round.json` loads with its round carrying no review
-loop; a number the schema accepts as an integer, written `3.0`, loads as
-an `int`; a schema `pattern` is matched as ECMA-262 matches it, so a trailing newline or a `.`
-against a line terminator is rejected; and a file that is not UTF-8 or not JSON is rejected at the
-parse stage.
+`valid_generic.json` loads, `valid_plain_round.json` loads with its round carrying no review
+loop, and `valid_function.json` loads from its file with its function node's attributes; a number
+the schema accepts as an integer, written `3.0`, loads as an `int`; a schema `pattern` is matched
+as ECMA-262 matches it, so a trailing newline or a `.` against a line terminator is rejected; and a
+file that is not UTF-8 or not JSON is rejected at the parse stage.
 
-Each expected path is hand-read from the fixture's one change against `valid_generic.json`, never
-taken from the loader's output. The public names are imported from `graphscene`, as a caller
-imports them.
+Each expected path is hand-read from the fixture's one change against `valid_generic.json` (against
+`valid_function.json` for the function negative), never taken from the loader's output. The public
+names are imported from `graphscene`, as a caller imports them.
 """
 
 import copy
@@ -22,7 +22,19 @@ from pathlib import Path
 
 import pytest
 
-from graphscene import FlowGraph, GraphError, RoundNode, Violation, load_graph, load_graph_file
+from graphscene import (
+    BindingEdge,
+    DispatchNode,
+    FlowGraph,
+    GraphError,
+    RoundNode,
+    RouteEdge,
+    SkipEntry,
+    TerminalNode,
+    Violation,
+    load_graph,
+    load_graph_file,
+)
 
 _FIXTURES = Path(__file__).parents[1] / "fixtures" / "flow_graph"
 
@@ -35,6 +47,7 @@ _SCHEMA_NEGATIVES: list[tuple[str, str]] = [
     ("schema_negative_skip_construct.json", "nodes.edit_check.skip[0]"),
     ("schema_negative_round_three_outcomes.json", "nodes.review_round.outcomes"),
     ("schema_negative_writer_without_counter.json", "nodes.review_round"),
+    ("schema_negative_function_without_function.json", "nodes.draft"),
 ]
 
 _VOCABULARY_NEGATIVES: list[tuple[str, str]] = [
@@ -45,6 +58,7 @@ _VOCABULARY_NEGATIVES: list[tuple[str, str]] = [
     ("vocabulary_negative_round_without_fail_verdict.json", "nodes.review_round.outcomes"),
     ("vocabulary_negative_end_on_an_edge.json", "nodes.draft.outcomes.crashed.binding"),
     ("vocabulary_negative_unknown_predicate.json", "nodes.edit_check.skip[0].when"),
+    ("vocabulary_negative_undeclared_function.json", "nodes.publish.function"),
 ]
 
 _STATIC_NEGATIVES: list[tuple[str, str]] = [
@@ -144,6 +158,33 @@ def test_the_valid_generic_graph_loads() -> None:
     loaded = load_graph(_parsed("valid_generic.json"))
     assert isinstance(loaded, FlowGraph)
     assert loaded.flow == "article_review"
+
+
+def test_the_valid_function_graph_loads_with_its_function_node() -> None:
+    loaded = load_graph_file(_FIXTURES / "valid_function.json")
+    publish = loaded.nodes["publish"]
+    # `FunctionNode` is not public yet, so the union is narrowed by excluding the public kinds.
+    assert not isinstance(publish, DispatchNode | RoundNode | TerminalNode)
+    assert publish.kind == "function"
+    assert publish.id == "publish"
+    assert publish.function == "publish_article"
+    assert dict(publish.args or {}) == {
+        "article": "{state_dir}/articles/{branch}.md",
+        "channel": "web",
+    }
+    assert publish.heartbeat == "[publish] → publish_article"
+    assert publish.skip == (SkipEntry(when="stage_disabled", to="published", report=None),)
+    assert publish.atomic_with_predecessor is True
+    assert publish.before is None
+    assert publish.after is None
+    assert list(publish.outcomes) == ["done", "error"]
+    done = publish.outcomes["done"]
+    assert isinstance(done, RouteEdge)
+    assert done.to == "published"
+    error = publish.outcomes["error"]
+    assert isinstance(error, BindingEdge)
+    assert (error.binding, error.reason) == ("<halt>", "crash")
+    assert list(loaded.vocabulary.functions or {}) == ["publish_article"]
 
 
 def test_a_round_with_no_review_loop_loads_with_its_loop_fields_none() -> None:

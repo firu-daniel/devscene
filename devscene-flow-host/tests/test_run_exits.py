@@ -5,9 +5,11 @@ falling back to the ledger, the `qa` phase and the UI-test index when the `End` 
 the kill switch narrate their exact halt text; a pause or an undelivered halt makes the
 `plan-round-partial` commit for the known round, or narrates that none is known, then writes the
 pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
-escalation committing the partial first only when it holds gates and listing a held gate's
-attempts when every one failed for an infrastructure reason; and `QUESTION_NODES` is every
-node of the planning graph with an outcome bound to `<ask>`.
+escalation committing the partial first only when it holds gates, a `cap` escalation carrying a
+`RoundPassage` committing that round as `plan-round` before its park, and listing a held gate's
+attempts when every one failed for an infrastructure reason; an `<ask>` at a function node parks
+raised by that node with the call's `Failed` reason; and `QUESTION_NODES` is every dispatch node
+of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only; the commit wrapper is a fake
@@ -17,7 +19,7 @@ recording stand-ins. Every expected value is a literal written from the task pla
 the retired bash text, never taken from the code under test.
 
 Deliberately not covered:
-- The convergence commits and the `P3` flip: `tests/test_planning_hooks.py`.
+- The convergence commits and the `P3` flip: `tests/test_planning_functions.py`.
 - Exit statuses, the stdout line and the observation flush: `tests/test_planning_driver_command.py`.
 """
 
@@ -28,7 +30,9 @@ from pathlib import Path
 
 from graphscene import (
     BindingEdge,
+    CallRun,
     Completed,
+    DispatchNode,
     End,
     Failed,
     FlowGraph,
@@ -38,6 +42,7 @@ from graphscene import (
     Launch,
     NodeResult,
     Refused,
+    RoundPassage,
     RunExit,
     SkipPassage,
     Stop,
@@ -240,12 +245,13 @@ def test_the_return_field_constants_name_the_graph_nodes_and_fields() -> None:
     )
 
 
-def test_question_nodes_are_every_node_with_an_outcome_bound_to_ask() -> None:
+def test_question_nodes_are_every_dispatch_node_with_an_outcome_bound_to_ask() -> None:
     graph = load_graph_file(_GRAPH)
     asking = {
         node_id
         for node_id, node in graph.nodes.items()
-        for edge in getattr(node, "outcomes", {}).values()
+        if isinstance(node, DispatchNode)
+        for edge in node.outcomes.values()
         if isinstance(edge, BindingEdge) and edge.binding == "<ask>"
     }
     assert set(QUESTION_NODES) == asking
@@ -698,6 +704,74 @@ def test_an_escalation_with_no_held_gate_commits_nothing(tmp_path: Path) -> None
         "round_counts: business_parity_review, architecture_review, plan_review\n"
         "```\n" + _CONTINUE
     )
+
+
+def test_a_capped_round_is_committed_as_plan_round_before_the_park(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'args=("$@")\n'
+        'printf \'%s\\n\' "${args[*]:2:$(($# - 3))}" >>"$here/calls.log"\n'
+        'if [ -e "$here/../state/clarifications/feat_x/question_1.md" ]; then\n'
+        '  echo "park: present" >>"$here/calls.log"\n'
+        "else\n"
+        '  echo "park: absent" >>"$here/calls.log"\n'
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    stop = Stop(
+        binding="<escalate>",
+        node="plan_round",
+        agent=None,
+        reason="cap",
+        summary="the plan loop reached its 5-revision cap",
+        evidence="story_index",
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(RoundPassage("plan_round", 4, "fail"),),
+    )
+    assert run.act(stop, dispatched_round=4, last_round=3) == "park"
+    assert run.calls() == ["--artifact plan-round --round 4", "park: absent"]
+    assert run.question(1).startswith("# Planning escalated at plan_round (cap)\n")
+
+
+def test_an_interrupt_at_a_function_node_parks_raised_by_the_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    reason = "commit_plan_round at 'commit_round_fail' carries no closed round"
+    run.sessions.record_call(
+        CallRun("commit_round_fail", "commit_plan_round", 1, 1, Failed("agent", reason))
+    )
+    interrupt = Interrupt("<ask>", "commit_round_fail", None, "commit_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
+    assert run.calls() == []
+    assert run.question(1) == (
+        "# A call failed at commit_round_fail (commit_plan_round)\n"
+        "\n"
+        "Raised by: commit_round_fail (script-driven planning)\n"
+        "\n"
+        "The function `commit_plan_round` at `commit_round_fail` failed:\n"
+        "\n"
+        "```text\n"
+        "commit_plan_round at 'commit_round_fail' carries no closed round\n"
+        "```\n"
+        "\n"
+        "## Q1 — Re-run `commit_round_fail`?\n"
+        "\n"
+        "Answering re-runs `commit_round_fail` once its cause is fixed; the function checks"
+        " before it acts.\n"
+    )
+    assert run.narrated == ["PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A failed function call parked script-driven planning",
+            "commit_plan_round at commit_round_fail",
+            "planning parked",
+        )
+    ]
 
 
 def test_a_refused_step_parks_and_observes_a_silent_failure(tmp_path: Path) -> None:

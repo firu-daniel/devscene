@@ -1,4 +1,4 @@
-"""The static check: a built format-5 flow graph's references resolve, and its shape is walkable.
+"""The static check: a built format-6 flow graph's references resolve, and its shape is walkable.
 
 The rule: `static_violations` returns the reference violations
 (`graphscene.engine.references.reference_violations`) alone when there are any. Otherwise it
@@ -12,8 +12,9 @@ and 8 report nodes in key order;
 check 9 reports round by round, rounds in key order, and within a round each gate's clauses in
 `gates` order, then the writer, then the other edges and skips that target the round, by source
 node in key order. Every reason opens with its check id. The walked edge set W is: a
-`RouteEdge`'s `to`, a `BindingEdge`'s `resume` when it is not `None`, each `SkipEntry`'s `to`, and
-a round node's fan-out to each of its `gates`. Check 3 walks F, a node's uncapped route edges and
+`RouteEdge`'s `to`, a `BindingEdge`'s `resume` when it is not `None`, each `SkipEntry`'s `to` of a
+dispatch or function node, and a round node's fan-out to each of its `gates`; a function node
+contributes exactly what a dispatch node does. Check 3 walks F, a node's uncapped route edges and
 its skips; for a fail edge that is not a gate's edge into its own round, F also walks a round
 node's fan-out to its `gates`, since only that round's join breaks a cycle through its fan-out.
 The checks are total: targets, bindings and outcome
@@ -59,10 +60,10 @@ def _walked(node: Node) -> list[str]:
             targets.append(edge.to)
         elif edge.resume is not None:
             targets.append(edge.resume)
-    if isinstance(node, DispatchNode):
-        targets.extend(entry.to for entry in node.skip or ())
-    else:
+    if isinstance(node, RoundNode):
         targets.extend(node.gates)
+    else:
+        targets.extend(entry.to for entry in node.skip or ())
     return targets
 
 
@@ -75,7 +76,7 @@ def _uncapped(node: Node) -> list[str]:
         for edge in node.outcomes.values()
         if isinstance(edge, RouteEdge) and edge.increment is None
     ]
-    if isinstance(node, DispatchNode):
+    if not isinstance(node, RoundNode):
         targets.extend(entry.to for entry in node.skip or ())
     return targets
 

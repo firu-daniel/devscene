@@ -1,8 +1,8 @@
 """The plain types and host protocols the execution rules compute over: the host-supplied
-`ExecutionLimits`, the `RunSignals`, `DispatchCounter` and `LaunchSink` protocols, the `Launch`
-observation row, the run-level `Halt`, a node's `NodeRecord`, its `Settlement` (`Recorded`, `Retry`
-or `Redispatch`), the `SetResult` of one executed set and the `RunExit`, what a run of a walk ends
-on.
+`ExecutionLimits`, the `RunSignals`, `DispatchCounter`, `LaunchSink` and `CallSink` protocols, the
+`Launch` and `CallRun` observation rows, the run-level `Halt`, a node's `NodeRecord`, its
+`Settlement` (`Recorded`, `Retry` or `Redispatch`), the `SetResult` of one executed set and the
+`RunExit`, what a run of a walk ends on.
 
 The rule:
 
@@ -94,6 +94,24 @@ class LaunchSink(Protocol):
     """Receives one `Launch` row per session launched whose run returned a result."""
 
     def record(self, launch: Launch) -> None: ...
+
+
+@dataclass(frozen=True)
+class CallRun:
+    """One function node's call whose run returned a result. A call has no `Launch.seq` and no
+    usage record."""
+
+    node: str
+    function: str
+    attempt: int
+    max_attempts: int
+    result: NodeResult
+
+
+class CallSink(Protocol):
+    """Receives one `CallRun` row per call whose run returned a result."""
+
+    def record_call(self, run: CallRun) -> None: ...
 
 
 @dataclass(frozen=True)

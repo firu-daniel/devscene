@@ -12,6 +12,13 @@ The rule:
 - `start` and `next` hold the store's lock from before the read until after the write.
 - `next` and `current` refuse a walk of another flow.
 - `current` takes no lock and changes nothing: it re-returns the saved pending action.
+- `next` at a pending `Call` takes an outcome the function node declares, with no `detail` and no
+  other `node`, and follows its edge, route or binding, with the `Call`'s `closed_round`, so a
+  round's records reach the next dispatch through any number of calls.
+- An interrupt taken at a pending `Call` carries that call's `passed`. Answering an interrupt
+  whose `resume` is the function node it was taken at re-arrives with those passages, so the
+  re-arrived `Call` carries the failed call's `closed_round` and `passed`. Every other resume
+  re-arrives with no passages, and a call's route and stop edges carry none of its passages.
 - A `Refused` leaves the store unwritten.
 
 Deliberately not covered:
@@ -28,10 +35,11 @@ from graphscene.model.flow_graph import (
     BindingEdge,
     DispatchNode,
     FlowGraph,
+    FunctionNode,
     InterruptBinding,
     RoundNode,
 )
-from graphscene.model.walk_actions import Dispatch, GateRecord, Interrupt, Refused, Step
+from graphscene.model.walk_actions import Call, Dispatch, GateRecord, Interrupt, Refused, Step
 from graphscene.model.walk_state import PredicateHost, RoundResume, StateStore, WalkState
 
 
@@ -142,17 +150,24 @@ class Walker:
                     f"the walk is interrupted at '{state.node}': "
                     f"resume with outcome '{pending.resume_outcome}'"
                 )
+            if pending.resume == state.node and isinstance(graph.nodes[state.node], FunctionNode):
+                draft.passed.extend(pending.passed)
             return arrive(graph, host, draft, pending.resume, closed_round=pending.closed_round)
-        dispatch_node = graph.nodes[state.node]
-        assert isinstance(dispatch_node, DispatchNode)
-        edge = dispatch_node.outcomes.get(outcome)
+        pending_node = graph.nodes[state.node]
+        assert isinstance(pending_node, (DispatchNode, FunctionNode))
+        edge = pending_node.outcomes.get(outcome)
         if edge is None:
             return Refused(f"outcome '{outcome}' is not declared by node '{state.node}'")
+        interrupts = isinstance(edge, BindingEdge) and isinstance(
+            graph.vocabulary.bindings[edge.binding], InterruptBinding
+        )
+        if isinstance(pending, Call):
+            if interrupts:
+                draft.passed.extend(pending.passed)
+            return follow_edge(
+                graph, host, draft, state.node, edge, closed_round=pending.closed_round
+            )
         carried: tuple[GateRecord, ...] = ()
-        if (
-            isinstance(edge, BindingEdge)
-            and isinstance(graph.vocabulary.bindings[edge.binding], InterruptBinding)
-            and isinstance(pending, Dispatch)
-        ):
+        if interrupts and isinstance(pending, Dispatch):
             carried = pending.closed_round
         return follow_edge(graph, host, draft, state.node, edge, closed_round=carried)

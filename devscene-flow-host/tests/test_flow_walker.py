@@ -9,6 +9,11 @@ Each case drives `main` with `io.StringIO` streams and `cwd` at a git repository
 `flow-walker.sh`'s `REPRO`, `OUTPUT` and `EXIT CODES` blocks, never taken from the output of the
 code under test. `current` prints the values the step read from disk as they were when it was
 printed.
+
+It also enforces the step-mode pass-through over the format-6 graph's function nodes: `start`,
+`next` and `current` print the bytes the format-5 graph printed, every passed call's
+`round:` / `ledger:` lines carried into the next block, and a `current` over a walk saved at a
+pending `Call` passes that call without running its function, leaving `HEAD` where it was.
 """
 
 import io
@@ -22,13 +27,16 @@ from pathlib import Path
 from typing import Final
 
 import pytest
+from graphscene import Call, load_graph_file
 
 from devscene_flow_host.commands.flow_walker import failure, main
+from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
-from round_fixtures import FAIL_BODY, PASS_BODY, init_repo, plant_review
+from round_fixtures import FAIL_BODY, PASS_BODY, commit, init_repo, plant_review
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = str(_CHECKOUT / "cli" / "templates" / "scripts" / "flows")
+_GRAPH: Final = Path(_FLOWS) / "task_plan_writing.graph.json"
 _MANIFEST: Final = _CHECKOUT / "devscene-flow-host" / "pyproject.toml"
 _BRANCH: Final = "feat_x"
 _WALK: Final = ("--flow", "task_plan_writing", "--branch", _BRANCH, "--flows", _FLOWS)
@@ -210,18 +218,77 @@ def test_a_fail_round_reaches_the_writers_revision_with_its_files(tmp_path: Path
             ("architecture_review", "FAIL", "f0.md"),
         ),
     )
-    assert last == _text(
+    assert last == _FAIL_REVISION
+    assert _ok(root, "current", *_WALK) == _FAIL_REVISION
+
+
+_FAIL_REVISION: Final = _text(
+    "action: dispatch",
+    "node: plan_writer",
+    "agent: task-plan-writer",
+    "prompt: revision",
+    "arg.iteration: 1",
+    "arg.findings_file: b0.md",
+    "arg.findings_file: f0.md",
+    "arg.findings_file: p0.md",
+    "round: 0 FAIL",
+    "heartbeat: [plan-write · iter 1] → task-plan-writer  (#<total_dispatches>)",
+)
+
+
+def test_a_pass_round_carries_its_round_and_ledger_lines_past_its_calls(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    ui_writer = _text(
         "action: dispatch",
-        "node: plan_writer",
-        "agent: task-plan-writer",
-        "prompt: revision",
-        "arg.iteration: 1",
-        "arg.findings_file: b0.md",
-        "arg.findings_file: f0.md",
-        "arg.findings_file: p0.md",
-        "round: 0 FAIL",
-        "heartbeat: [plan-write · iter 1] → task-plan-writer  (#<total_dispatches>)",
+        "node: ui_writer",
+        "agent: ui-tests-plan-writer",
+        "prompt: initial",
+        "round: 0 PASS",
+        "ledger: P1",
+        "heartbeat: [ui-test-write · iter 0] → ui-tests-plan-writer  (#<total_dispatches>)",
     )
+    last = _through_the_gates(
+        root,
+        (
+            ("plan_review", "PASS", "p0.md"),
+            ("business_parity_review", "PASS", "b0.md"),
+            ("architecture_review", "PASS", "a0.md"),
+        ),
+    )
+    assert last == ui_writer
+    assert _ok(root, "current", *_WALK) == ui_writer
+
+
+def test_a_ui_review_pass_carries_its_ledger_line_to_the_end(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _at_ui_review(root)
+    assert _next(root, "PASS") == _text(*_TERMINAL)
+    assert _ok(root, "current", *_WALK) == _text(*_TERMINAL)
+
+
+def test_current_at_a_saved_call_passes_it_and_runs_no_function(tmp_path: Path) -> None:
+    """A run-mode drive halted at `commit_round_fail` leaves the walk at its pending `Call`;
+    the raw `Walker` from `open_walker` plants that walk."""
+    root = _repo(tmp_path)
+    commit(root, [root / "devscene.config.json"], "config")
+    head = _head(root)
+    _ok(root, "start", *_WALK, *_NONE)
+    _next(root, "returned")
+    walker = open_walker(root, _BRANCH, load_graph_file(_GRAPH), skipped="none")
+    walker.next("PASS", "business_parity_review", "b0.md")
+    walker.next("PASS", "plan_review", "p0.md")
+    call = walker.next("FAIL", "architecture_review", "f0.md")
+    assert isinstance(call, Call) and call.node == "commit_round_fail", call
+
+    assert _ok(root, "current", *_WALK) == _FAIL_REVISION
+    assert _ok(root, "current", *_WALK) == _FAIL_REVISION
+    assert _head(root) == head
+
+
+def _head(root: Path) -> str:
+    return subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout
 
 
 def test_a_ui_review_fail_reaches_the_ui_writers_revision_and_current_reprints_it(

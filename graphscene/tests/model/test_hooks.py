@@ -1,6 +1,6 @@
-"""The rule this file exists to enforce: the five hook calls are immutable plain types, each naming
-itself by a class-level `kind` that is never a field, and `HookHost` is a structural protocol a
-caller satisfies without subclassing (`graphscene.model.hooks`).
+"""The rule this file exists to enforce: the five hook calls and `BeforeCall` are immutable plain
+types, each naming itself by a class-level `kind` that is never a field, and `HookHost` is a
+structural protocol a caller satisfies without subclassing (`graphscene.model.hooks`).
 
 The protocol case is graded by `mypy`, which checks the in-test class against the `HookHost`
 parameter it is passed to; at run time it shows `run` receives the call it was given.
@@ -15,6 +15,7 @@ import pytest
 from graphscene.model.hooks import (
     AfterDispatch,
     AfterRound,
+    BeforeCall,
     BeforeDispatch,
     BeforeEnd,
     BeforeRound,
@@ -22,7 +23,7 @@ from graphscene.model.hooks import (
     HookHost,
 )
 from graphscene.model.run_control import NodeRecord
-from graphscene.model.walk_actions import Dispatch, DispatchSet, End, RoundPassage
+from graphscene.model.walk_actions import Call, Dispatch, DispatchSet, End, RoundPassage
 
 _ROUND = RoundPassage("review_round", 1, "pass")
 _DISPATCH = Dispatch(
@@ -43,6 +44,17 @@ _AFTER_DISPATCH = AfterDispatch(NodeRecord("draft", "written", "plan.md"), _SET)
 _BEFORE_ROUND = BeforeRound(_SET)
 _AFTER_ROUND = AfterRound(_ROUND, _END)
 _BEFORE_END = BeforeEnd(_END)
+_BEFORE_CALL = BeforeCall(
+    Call(
+        node="land",
+        function="merge",
+        args=MappingProxyType({}),
+        counters=MappingProxyType({}),
+        closed_round=(),
+        passed=(),
+    ),
+    1,
+)
 
 _EVERY_CALL: tuple[HookCall, ...] = (
     _BEFORE_DISPATCH,
@@ -58,6 +70,7 @@ _KINDS: tuple[tuple[type, str], ...] = (
     (BeforeRound, "before_round"),
     (AfterRound, "after_round"),
     (BeforeEnd, "before_end"),
+    (BeforeCall, "before_call"),
 )
 
 
@@ -72,6 +85,11 @@ def test_every_call_is_frozen(call: HookCall) -> None:
     first_field = dataclasses.fields(call)[0].name
     with pytest.raises(dataclasses.FrozenInstanceError):
         setattr(call, first_field, "changed")
+
+
+def test_before_call_is_frozen() -> None:
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        _BEFORE_CALL.attempt = 2  # type: ignore[misc]
 
 
 class _Recording:

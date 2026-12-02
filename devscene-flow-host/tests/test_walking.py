@@ -1,8 +1,9 @@
-"""The rule this file exists to enforce: the harness's own format-5 graph,
+"""The rule this file exists to enforce: the harness's own format-6 graph,
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, loads through every library check
 and walks through `open_walker` on records planted under `tmp_path`: phases and the run mode
 decide each skip, an unanswerable predicate refuses without writing, and each branch walks in
-its own state file.
+its own state file. The raw `Walker` passes no function node, so each case records `done` at
+every `Call` itself.
 
 Every expected value is hand-written from reading the graph file and the engine's rules, never
 taken from the walker's output.
@@ -16,15 +17,18 @@ import json
 from pathlib import Path
 
 from graphscene import (
+    Call,
     Dispatch,
     DispatchSet,
     End,
     FlowGraph,
     LedgerPassage,
+    Passage,
     Refused,
     RoundPassage,
     SkipPassage,
     Wait,
+    Walker,
     load_graph_file,
 )
 
@@ -66,6 +70,26 @@ def _assert_plan_writer(step: object) -> None:
     assert (step.node, step.agent, step.prompt_variant) == ("plan_writer", "task-plan-writer", None)
 
 
+def _assert_call(step: object, node: str, passed: tuple[Passage, ...]) -> None:
+    assert isinstance(step, Call), step
+    assert (step.node, step.passed) == (node, passed)
+
+
+def _through_convergence_calls(walker: Walker, joined: object, skip: SkipPassage) -> End:
+    """From the round's `PASS` join, with `ui_writer` skipped: `commit_round_pass`, `flip_p1`,
+    `commit_task_plan`, `flip_p3`, then `convergence`."""
+    _assert_call(
+        joined, "commit_round_pass", (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))
+    )
+    _assert_call(walker.next("done"), "flip_p1", ())
+    _assert_call(walker.next("done"), "commit_task_plan", (skip,))
+    _assert_call(walker.next("done"), "flip_p3", ())
+    end = walker.next("done")
+    assert isinstance(end, End), end
+    assert end.passed == ()
+    return end
+
+
 def test_the_harness_graph_loads_through_every_check() -> None:
     assert _graph().flow == "task_plan_writing"
 
@@ -87,14 +111,10 @@ def test_phases_off_skip_parity_and_qa(tmp_path: Path) -> None:
 
     assert isinstance(walker.next("PASS", node="architecture_review"), Wait)
 
-    end = walker.next("PASS", node="plan_review")
-    assert isinstance(end, End), end
-    assert (end.node, end.binding) == ("convergence", "<terminal_handoff>")
-    assert end.passed == (
-        RoundPassage("plan_round", 0, "pass"),
-        LedgerPassage("P1"),
-        SkipPassage("ui_writer", "skipped"),
+    end = _through_convergence_calls(
+        walker, walker.next("PASS", node="plan_review"), SkipPassage("ui_writer", "skipped")
     )
+    assert (end.node, end.binding) == ("convergence", "<terminal_handoff>")
     assert end.reports == (
         ("business_parity_review", "skipped"),
         ("architecture_review", "passed"),
@@ -115,11 +135,9 @@ def test_the_ledgers_run_mode_wins_over_phases_on_and_the_argument(tmp_path: Pat
 
     assert isinstance(walker.next("PASS", node="architecture_review"), Wait)
 
-    end = walker.next("PASS", node="plan_review")
-    assert isinstance(end, End), end
-    assert end.passed == (
-        RoundPassage("plan_round", 0, "pass"),
-        LedgerPassage("P1"),
+    end = _through_convergence_calls(
+        walker,
+        walker.next("PASS", node="plan_review"),
         SkipPassage("ui_writer", "passed-by-exclusion"),
     )
     assert end.reports == (

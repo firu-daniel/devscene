@@ -1,16 +1,21 @@
 """The rule this file exists to enforce: `run_planning` dispatches nothing when the main
 checkout's kill switch or the worktree's STOP is present, refuses a missing ledger with its exact
 message, reports `done` when `P1`–`P3` are resolved, and otherwise drives the planning walk once
-to its `RunExit`: a fresh walk reaches the convergence `End` with the commit wrapper called in
-Override 6's order, a planted PAUSE halts with the pending dispatch's round and node and the
+to its `RunExit` through `PlanningFunctions`: a fresh walk reaches the convergence `End` with the
+commit wrapper called in Override 6's order, a `FAIL` round is committed and its findings handed to
+the writer's revision, `last_round` is the last committed round, a STOP planted before a function
+node halts with that call's node pending, a planted PAUSE halts with the pending dispatch's round
+and node and the
 planning core's cap of 40, the last dispatched round is reported, an answered pair is
-spent on the writer and reported in `consumed` only once the writer's result is taken, no node
+spent on the writer and reported in `consumed` only once the writer's result is taken, a failed
+commit parked through `act_on_exit` and answered re-runs only that commit and dispatches no
+agent, no node
 session inherits `VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node sessions run at once.
 
 The graph is `cli/templates/scripts/flows/task_plan_writing.graph.json` and the plugin directory
 is this checkout's `plugin/`, both read-only. Every node session is `fake_planning_agent.py`, every
 commit wrapper a fake planted under `tmp_path` logging its argv, as
-`tests/test_planning_hooks.py` → `_plant_wrapper` does, and every configuration and ledger is
+`tests/test_planning_functions.py` → `_plant_wrapper` does, and every configuration and ledger is
 planted under `tmp_path`. Every expected value is a literal written from the task plan's contract
 and the graph file, never taken from the code under test.
 
@@ -23,13 +28,15 @@ Deliberately not covered:
 import asyncio
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from graphscene import End, Halt, load_graph_file
+from graphscene import End, Halt, Interrupt, load_graph_file
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest, run_planning
+from devscene_flow_host.host.run_exits import act_on_exit
 from devscene_flow_host.records.errors import RecordError
 from fake_planning_agent import plant, read_calls
 
@@ -70,16 +77,31 @@ def _plant_repo(
     ledger.write_text(_LEDGER_TEMPLATE.format(p1=p1, p2=p2, p3=p3), encoding="utf-8")
 
 
-def _plant_wrapper(root: Path) -> Path:
+def _plant_wrapper(
+    root: Path, *, stop_after: str | None = None, fail_once: str | None = None
+) -> Path:
     wrapper = root / "bin" / "commit-on-branch.sh"
     wrapper.parent.mkdir(parents=True, exist_ok=True)
+    # `stop_after` plants STOP once that artifact's commit has run, so the next step halts.
+    stop = (
+        ""
+        if stop_after is None
+        else f'[ "${{args[3]}}" = {stop_after} ] && : >"$here/../state/STOP"\n'
+    )
+    # `fail_once` makes that artifact's first commit exit 1 with an `error: ` line.
+    fail = (
+        ""
+        if fail_once is None
+        else f'if [ "${{args[3]}}" = {fail_once} ] && [ ! -e "$here/failed" ]; then\n'
+        '  : >"$here/failed"; echo "error: the remote refused the push"; exit 1\n'
+        "fi\n"
+    )
     wrapper.write_text(
         "#!/usr/bin/env bash\n"
         'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
         'args=("$@")\n'
         'call="${args[*]:3:$(($# - 4))}"\n'
-        'printf \'%s\\n\' "$call" >>"$here/calls.log"\n'
-        "exit 0\n",
+        'printf \'%s\\n\' "$call" >>"$here/calls.log"\n' + stop + fail + "exit 0\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
@@ -189,7 +211,6 @@ def test_a_fresh_walk_runs_to_the_end_committing_in_order(tmp_path: Path) -> Non
     assert _wrapper_calls(root) == [
         "plan-round --round 0",
         "ledger-flip --entry P1",
-        "ledger-flip --entry P1",
         "task-plan",
         "ledger-flip --entry P3",
     ]
@@ -206,6 +227,46 @@ def test_a_fresh_walk_runs_to_the_end_committing_in_order(tmp_path: Path) -> Non
     assert outcome.sessions is not None
     assert len(outcome.sessions.rows) == 3
     assert (root / "state" / ".dispatch_counter").read_text(encoding="utf-8") == "3\n"
+
+
+def test_a_fail_round_is_committed_then_revised_with_its_findings(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root)
+    returns: dict[str, object] = {
+        "architecture-reviewer": [{"return": {"outcome": "FAIL", "must_fix_count": 1}}]
+    }
+    outcome = _run(_request(tmp_path, root, returns))
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _wrapper_calls(root) == [
+        "plan-round --round 0",
+        "plan-round --round 1",
+        "ledger-flip --entry P1",
+        "task-plan",
+        "ledger-flip --entry P3",
+    ]
+    assert outcome.last_round == 1
+    writers = [call for call in _agent_calls(tmp_path) if call["agent"] == "task-plan-writer"]
+    assert len(writers) == 2
+    repo = root.resolve()
+    assert str(writers[1]["prompt"]).split("\n")[0] == (
+        f"Revise the task plan per findings at "
+        f"{repo}/state/architecture_reviews/feat_x/review_0.md, "
+        f"{repo}/state/task_plan_reviews/feat_x/review_0.md."
+    )
+
+
+def test_a_stop_before_a_call_reports_the_call_as_pending(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root, stop_after="plan-round")
+    outcome = _run(_request(tmp_path, root))
+    assert isinstance(outcome.exit, Halt), outcome.exit
+    assert outcome.exit.reason == "stop"
+    assert outcome.pending_nodes == ("flip_p1",)
+    assert outcome.pending_round is None
+    assert outcome.last_round == 0
+    assert _wrapper_calls(root) == ["plan-round --round 0"]
 
 
 def test_a_planted_pause_halts_with_the_pending_round(tmp_path: Path) -> None:
@@ -263,6 +324,43 @@ def test_a_pair_appended_to_a_writer_whose_result_is_never_taken_is_not_consumed
     calls = _agent_calls(tmp_path)
     assert [call["agent"] for call in calls] == ["task-plan-writer"] * 3
     assert all("Use the shared cache." in str(call["prompt"]) for call in calls)
+
+
+def test_an_answered_failed_commit_re_runs_only_that_commit(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="x")
+    wrapper = _plant_wrapper(root, fail_once="task-plan")
+    request = _request(tmp_path, root)
+
+    first = _run(request)
+    assert isinstance(first.exit, Interrupt), first.exit
+    assert (first.exit.node, first.exit.resume) == ("commit_task_plan", "commit_task_plan")
+    kind = asyncio.run(
+        act_on_exit(
+            first,
+            graph=request.graph,
+            repo_root=root,
+            main_repo=root,
+            state_dir="state",
+            branch=_BRANCH,
+            wrapper=wrapper,
+            observations=Observations(),
+            narrate=lambda _line: None,
+            now=datetime(2026, 12, 1, tzinfo=UTC),
+        )
+    )
+    assert kind == "park"
+    pairs = root / "state" / "clarifications" / _BRANCH
+    assert "Raised by: commit_task_plan (script-driven planning)\n" in (
+        pairs / "question_1.md"
+    ).read_text(encoding="utf-8")
+    (pairs / "answer_1.md").write_text("The remote is back.\n", encoding="utf-8")
+
+    second = _run(request)
+    assert isinstance(second.exit, End), second.exit
+    assert _wrapper_calls(root) == ["task-plan", "task-plan", "ledger-flip --entry P3"]
+    assert _agent_calls(tmp_path) == []
+    assert second.consumed == ()
 
 
 def test_no_node_session_inherits_the_flow_hosts_python_environment(tmp_path: Path) -> None:

@@ -13,14 +13,16 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
   `ContinueWalk` runs `continue_run` with its outcome;
 - the executor is `ClaudeExecutor` wrapped in `PlanningExecutor`, with one agent contract per
   distinct agent of the graph's dispatch nodes, the entry's pairs given to `CorePromptBuilder`,
-  and `NodeSessions` as the stream sink, the usage sink and the launch sink, closed once the run
-  returns or raises so its formatter has written every line to the log;
-- the hooks are `PlanningHooks` over `commit_wrapper_path(main_repo)`,
-  wrapped so each `commit_plan_round` call, once it has run, records the passage's round as
-  `last_round` and clears the kept revision findings, as `record_outcome` clears on a
-  `RoundPassage`;
+  and `NodeSessions` as the stream sink, the usage sink, the launch sink and the call sink, closed
+  once the run returns or raises so its formatter has written every line to the log;
+- the graph's function nodes run through `PlanningFunctions` over `commit_wrapper_path(main_repo)`,
+  which replaces the retired hooks: no hook host is passed, and `last_round` is the round its last
+  `commit_plan_round` committed;
+- `call_passages` is, in order, the passages each call node's first call carried since the drive's
+  last dispatch; followed by the exit's own `passed`, it is everything the walk passed since that
+  dispatch;
 - a `Halt` exit carries the round of the walk's pending dispatch, the first dispatch's for a set,
-  and the pending nodes: a dispatch's node, a set's nodes, a wait's pending gates;
+  and the pending nodes: a dispatch's node, a set's nodes, a wait's pending gates, a call's node;
 - every `run` outcome carries the dispatch cap, and the round number of the last dispatch that
   carried one, as `dispatched_round`;
 - `consumed` is the entry's pairs only when the dispatch `CorePromptBuilder` appended them to
@@ -42,7 +44,7 @@ from pathlib import Path
 from typing import Final, Literal, TypeAlias
 
 from graphscene import (
-    AfterRound,
+    Call,
     Completed,
     Dispatch,
     DispatchNode,
@@ -50,8 +52,8 @@ from graphscene import (
     Executor,
     FlowGraph,
     Halt,
-    HookCall,
     NodeResult,
+    Passage,
     RunExit,
     Wait,
     Walker,
@@ -61,6 +63,7 @@ from graphscene import (
 
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
 from devscene_flow_host.host.agent_prompts import CorePromptBuilder
+from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.node_sessions import NodeSessions
@@ -70,8 +73,8 @@ from devscene_flow_host.host.planning_entry import (
     PlanningDone,
     decide_planning_entry,
 )
-from devscene_flow_host.host.planning_executor import PlanningExecutor, clear_revision_findings
-from devscene_flow_host.host.planning_hooks import COMMIT_PLAN_ROUND, PlanningHooks
+from devscene_flow_host.host.planning_executor import PlanningExecutor
+from devscene_flow_host.host.planning_functions import PlanningFunctions
 from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
@@ -91,7 +94,6 @@ from devscene_flow_host.records.plugin_contracts import (
     read_plugin_name,
 )
 
-FAILURE_OUTCOME: Final = "error"
 SETUP_CREATES_LEDGER: Final = "the setup session creates it"
 
 PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "run"]
@@ -130,16 +132,42 @@ class PlanningOutcome:
     pending_nodes: tuple[str, ...] = ()
     dispatched_round: int | None = None
     dispatch_cap: int | None = None
+    call_passages: tuple[Passage, ...] = ()
+
+
+class _CallPassages:
+    """A `FunctionHost` over `PlanningFunctions` keeping the passages each call carried since the
+    last dispatch, once per call node."""
+
+    def __init__(self, inner: PlanningFunctions) -> None:
+        self._inner = inner
+        self._nodes: set[str] = set()
+        self.passed: list[Passage] = []
+
+    def provides(self, function: str) -> bool:
+        return self._inner.provides(function)
+
+    async def run(self, call: Call) -> NodeResult:
+        if call.node not in self._nodes:
+            self._nodes.add(call.node)
+            self.passed.extend(call.passed)
+        return await self._inner.run(call)
+
+    def dispatched(self) -> None:
+        self._nodes.clear()
+        self.passed.clear()
 
 
 class _RoundRecorder:
-    def __init__(self, inner: Executor, builder: CorePromptBuilder) -> None:
+    def __init__(self, inner: Executor, builder: CorePromptBuilder, calls: _CallPassages) -> None:
         self._inner = inner
         self._builder = builder
+        self._calls = calls
         self.last_round: int | None = None
         self.delivered = False
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
+        self._calls.dispatched()
         if dispatch.round_number is not None:
             self.last_round = dispatch.round_number
         result = await self._inner.run(dispatch)
@@ -147,26 +175,6 @@ class _RoundRecorder:
         if isinstance(result, Completed) and dispatch == self._builder.consumed_dispatch:
             self.delivered = True
         return result
-
-
-class _DrivenHooks:
-    def __init__(self, inner: PlanningHooks, *, repo_root: Path, state_dir: str, branch: str):
-        self._inner = inner
-        self._repo_root = repo_root
-        self._state_dir = state_dir
-        self._branch = branch
-        self.last_round: int | None = None
-
-    def provides(self, hook: str) -> bool:
-        return self._inner.provides(hook)
-
-    async def run(self, hook: str, call: HookCall) -> None:
-        await self._inner.run(hook, call)
-        if hook == COMMIT_PLAN_ROUND and isinstance(call, AfterRound):
-            self.last_round = call.passage.number
-            await asyncio.to_thread(
-                clear_revision_findings, self._repo_root, self._state_dir, self._branch
-            )
 
 
 async def run_planning(request: PlanningRequest) -> PlanningOutcome:
@@ -226,24 +234,20 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
         env=session_env(request.environ, venv=request.venv),
     )
+    functions = PlanningFunctions(
+        graph,
+        repo_root=worktree,
+        state_dir=state_dir,
+        branch=branch,
+        commit_wrapper=commit_wrapper_path(request.main_repo),
+    )
+    calls = _CallPassages(functions)
     executor = _RoundRecorder(
         PlanningExecutor(
             claude, graph=graph, repo_root=worktree, state_dir=state_dir, branch=branch
         ),
         builder,
-    )
-    wrapper = commit_wrapper_path(request.main_repo)
-    hooks = _DrivenHooks(
-        PlanningHooks(
-            graph,
-            repo_root=worktree,
-            state_dir=state_dir,
-            branch=branch,
-            commit_wrapper=wrapper,
-        ),
-        repo_root=worktree,
-        state_dir=state_dir,
-        branch=branch,
+        calls,
     )
 
     exit_: RunExit
@@ -259,7 +263,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
                 failure_outcome=FAILURE_OUTCOME,
                 undelivered_limit=UNDELIVERED_LIMIT,
                 outcome=entry.outcome,
-                hooks=hooks,
+                functions=calls,
+                call_sink=sessions,
             )
         else:
             exit_ = await start_run(
@@ -273,7 +278,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
                 undelivered_limit=UNDELIVERED_LIMIT,
                 entry=entry.entry,
                 resume=entry.resume,
-                hooks=hooks,
+                functions=calls,
+                call_sink=sessions,
             )
     finally:
         sessions.close()
@@ -286,12 +292,13 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         "run",
         exit=exit_,
         consumed=builder.consumed if executor.delivered else (),
-        last_round=hooks.last_round,
+        last_round=functions.last_round,
         pending_round=pending_round,
         sessions=sessions,
         pending_nodes=pending_nodes,
         dispatched_round=executor.last_round,
         dispatch_cap=limits.dispatch_cap,
+        call_passages=tuple(calls.passed),
     )
 
 
@@ -312,4 +319,6 @@ async def _pending(walker: Walker) -> tuple[int | None, tuple[str, ...]]:
         return (step.dispatches[0].round_number if step.dispatches else None), nodes
     if isinstance(step, Wait):
         return None, step.pending
+    if isinstance(step, Call):
+        return None, (step.node,)
     return None, ()

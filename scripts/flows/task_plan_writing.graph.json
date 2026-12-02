@@ -1,12 +1,13 @@
 {
-  "formatVersion": 5,
+  "formatVersion": 6,
   "flow": "task_plan_writing",
-  "description": "The routing of ${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_core.md in format 5, declaring its own vocabulary: the task-plan loop, whose gates are dispatched together as one set every round and whose round node joins them, the UI-test-plan loop and convergence, with the values the walker resolves (counters, path templates, heartbeats, findings folders, skip predicates, cap summaries). The dispatch blocks each agent receives are not here; they stay in that core. Each dispatch node's promptSource names the core heading its dispatch blocks are cut from, and the graph's hooks are the host's commit and ledger points. This is the graph flow-walker.sh hands devscene-flow-walker to walk, and the one the planning driver's libraries read for its node list.",
+  "description": "The routing of ${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_core.md in format 6, declaring its own vocabulary: the task-plan loop, whose gates are dispatched together as one set every round and whose round node joins them, the UI-test-plan loop and convergence, with the values the walker resolves (counters, path templates, heartbeats, findings folders, skip predicates, cap summaries). The dispatch blocks each agent receives are not here; they stay in that core. Each dispatch node's promptSource names the core heading its dispatch blocks are cut from, and the graph's function nodes are the host's commit and ledger points. This is the graph flow-walker.sh hands devscene-flow-walker to walk, and the one the planning driver's libraries read for its node list.",
   "vocabulary": {
     "outcomes": {
       "returned": {},
       "questions": {},
       "no_ui": {},
+      "done": {},
       "PASS": { "verdict": "pass" },
       "FAIL": { "verdict": "fail" },
       "error": { "held": true },
@@ -24,14 +25,15 @@
       "run_mode_skips_architecture": { "records": "passed-by-exclusion", "inRoundCounts": true },
       "run_mode_skips_qa": { "records": "passed-by-exclusion", "inRoundCounts": true }
     },
-    "hooks": {
+    "functions": {
       "commit_plan_round": {},
       "flip_ledger": {},
-      "commit_convergence": {}
+      "commit_ui_test_plan": {},
+      "commit_task_plan": {}
     }
   },
   "start": "plan_writer",
-  "entries": ["plan_writer", "plan_round", "ui_writer", "ui_review", "convergence"],
+  "entries": ["plan_writer", "plan_round", "ui_writer", "ui_review", "convergence", "commit_ui_test_plan"],
   "counters": {
     "iteration": { "cap": 5 }
   },
@@ -132,13 +134,11 @@
       "convergingFrom": 2,
       "plan": ["story_index", "task_files"],
       "revisionNote": "revision_note",
-      "after": ["commit_plan_round", "flip_ledger"],
       "outcomes": {
-        "PASS": { "to": "ui_writer", "reset": "iteration", "ledger": "P1" },
+        "PASS": { "to": "commit_round_pass", "reset": "iteration", "ledger": "P1" },
         "FAIL": {
-          "to": "plan_writer",
+          "to": "commit_round_fail",
           "increment": "iteration",
-          "prompt": "revision",
           "onCap": {
             "binding": "<escalate>",
             "reason": "cap",
@@ -147,6 +147,34 @@
             "evidence": "story_index"
           }
         }
+      }
+    },
+    "commit_round_pass": {
+      "kind": "function",
+      "function": "commit_plan_round",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "flip_p1" },
+        "error": { "binding": "<ask>", "resume": "commit_round_pass" }
+      }
+    },
+    "flip_p1": {
+      "kind": "function",
+      "function": "flip_ledger",
+      "args": { "entry": "P1" },
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "ui_writer" },
+        "error": { "binding": "<ask>", "resume": "flip_p1" }
+      }
+    },
+    "commit_round_fail": {
+      "kind": "function",
+      "function": "commit_plan_round",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "plan_writer", "prompt": "revision" },
+        "error": { "binding": "<ask>", "resume": "commit_round_fail" }
       }
     },
     "ui_writer": {
@@ -158,19 +186,19 @@
       "skip": [
         {
           "when": "phase_qa_off",
-          "to": "convergence",
+          "to": "commit_task_plan",
           "report": { "ui_test": "qa-phase-off" }
         },
         {
           "when": "run_mode_skips_qa",
-          "to": "convergence",
+          "to": "commit_task_plan",
           "report": { "ui_test": "run-mode-skipped" }
         }
       ],
       "outcomes": {
         "returned": { "to": "ui_review" },
         "no_ui": {
-          "to": "convergence",
+          "to": "flip_p2_no_ui",
           "ledger": "P2",
           "report": { "ui_test": "no_ui" }
         },
@@ -187,7 +215,7 @@
       "findingsFolder": "{state_dir}/ui_test_plan_reviews/{branch}/",
       "outcomes": {
         "PASS": {
-          "to": "convergence",
+          "to": "flip_p2",
           "ledger": "P2",
           "report": { "ui_test": "passed" }
         },
@@ -206,10 +234,57 @@
         "blocker": { "binding": "<escalate>", "reason": "blocker" }
       }
     },
+    "flip_p2": {
+      "kind": "function",
+      "function": "flip_ledger",
+      "args": { "entry": "P2" },
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "commit_ui_test_plan" },
+        "error": { "binding": "<ask>", "resume": "flip_p2" }
+      }
+    },
+    "flip_p2_no_ui": {
+      "kind": "function",
+      "function": "flip_ledger",
+      "args": { "entry": "P2" },
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "commit_task_plan" },
+        "error": { "binding": "<ask>", "resume": "flip_p2_no_ui" }
+      }
+    },
+    "commit_ui_test_plan": {
+      "kind": "function",
+      "function": "commit_ui_test_plan",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "commit_task_plan" },
+        "error": { "binding": "<ask>", "resume": "commit_ui_test_plan" }
+      }
+    },
+    "commit_task_plan": {
+      "kind": "function",
+      "function": "commit_task_plan",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "flip_p3" },
+        "error": { "binding": "<ask>", "resume": "commit_task_plan" }
+      }
+    },
+    "flip_p3": {
+      "kind": "function",
+      "function": "flip_ledger",
+      "args": { "entry": "P3" },
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "done": { "to": "convergence" },
+        "error": { "binding": "<ask>", "resume": "flip_p3" }
+      }
+    },
     "convergence": {
       "kind": "terminal",
-      "binding": "<terminal_handoff>",
-      "before": ["flip_ledger", "commit_convergence"]
+      "binding": "<terminal_handoff>"
     }
   }
 }

@@ -7,7 +7,8 @@ and `pd_escalate_park` in `cli/templates/scripts/lib/planning-driver-lib.sh`, re
 in that file's history:
 - `done` and an `End` are `handed_off`; an `End` first narrates the Done summary in
   `pd_handoff`'s order, its `ui_test:` line from the `End`'s `ui_test` report, else from the
-  ledger's `P2` mark, the `qa` phase and the UI-test index on disk.
+  ledger's `P2` mark, the `qa` phase and the UI-test index on disk, and its skips from the
+  outcome's `call_passages`, then the `End`'s `passed`.
 - `kill_switch`, a STOP (`stop_file` or `Halt("stop")`) and `Halt("cap")` narrate their halt and
   add their observation.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
@@ -16,17 +17,25 @@ in that file's history:
   lines after it, leading blank lines dropped, as the section's body; an item of one line is a
   heading with no body. This is the one departure from `pd_ask_park`, which wrote the whole item,
   first line included, under the heading; the task prompt's finding 1 names it.
+- An `Interrupt` at a `FunctionNode` of the graph parks through `host/call_failures.py` →
+  `function_failure_park`, raised by the node, its reason the node's `launch_result`, observed as
+  `CALL_FAILURE_PROBLEM`; any other `Interrupt` is a writer's questions.
 - An `Interrupt`, a `Stop` and a `Refused` each write one clarification park; a `Stop` holding
   gates makes the partial commit first, for the last dispatched round, else the last committed one;
   each held node's section lists its attempts when all of them ended for an infrastructure reason,
   as `pd_session_detail` did.
+- A `cap` `Stop` whose `passed` carries a `RoundPassage` first makes that last round's commit
+  through `planning_functions.commit_round`, as the retired `plan_round` after-hook did: the cap is
+  taken at the round node, so the graph's `commit_round_fail` never runs for it. This is the named
+  residual of the commit-node branch.
 - Every return-document read names its node and field through the `Final`s below, listed in
   `RETURN_FIELD_READS`.
 It formats the values the `records` readers return and reads no record line itself.
 
 Deliberately not covered:
-- The convergence commits and the `P3` flip: the `commit_convergence` hook runs them before an
-  `End` is returned (`host/planning_hooks.py`).
+- The convergence commits and the `P3` flip: the graph's function nodes, run by
+  `PlanningFunctions` before an `End` is returned, no longer the `commit_convergence` hook
+  (`host/planning_functions.py`).
 - Exit statuses, the stdout line and the observation flush: `commands/planning_driver.py`.
 - Reading the ledger or the configuration: `records`'.
 """
@@ -44,13 +53,16 @@ from graphscene import (
     End,
     Failed,
     FlowGraph,
+    FunctionNode,
     Halt,
     Interrupt,
     Refused,
+    RoundPassage,
     SkipPassage,
     Stop,
 )
 
+from devscene_flow_host.host.call_failures import function_failure_park
 from devscene_flow_host.host.commit_points import commit_artifact
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.paths import render_path
@@ -59,7 +71,10 @@ from devscene_flow_host.host.planning_entry import (
     STORY_INDEX_PATH,
     UI_WRITER_ENTRY,
 )
-from devscene_flow_host.host.planning_hooks import UI_TEST_INDEX_PATH, UI_TEST_SLOT
+from devscene_flow_host.host.planning_functions import (
+    UI_TEST_INDEX_PATH,
+    commit_round,
+)
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.run_control import KILL_SWITCH_FILE, STOP_FILE
 from devscene_flow_host.host.run_records import write_park, write_pause
@@ -103,7 +118,9 @@ NOT_REPORTED: Final = "not reported in this session"
 NOT_CAPTURED: Final = "not captured in this session"
 NONE_TEXT: Final = "none"
 HELD_DETAIL_REASONS: Final = ("error", "blocker")
+CAP_REASON: Final = "cap"
 
+UI_TEST_SLOT: Final = "ui_test"
 UI_PASSED: Final = "passed"
 UI_NO_UI: Final = "no_ui"
 UI_QA_OFF: Final = "qa-phase-off"
@@ -192,12 +209,14 @@ PAUSE_PROBLEM: Final = "A PAUSE request paused script-driven planning"
 UNDELIVERED_PROBLEM: Final = "Sustained undelivered dispatches self-paused script-driven planning"
 ASK_PROBLEM: Final = "A writer's questions parked script-driven planning"
 ESCALATE_PROBLEM: Final = "A walker escalation parked script-driven planning"
+CALL_FAILURE_PROBLEM: Final = "A failed function call parked script-driven planning"
 REFUSED_PROBLEM: Final = "The planning walk refused a step during script-driven planning"
 PRESENT_EVIDENCE: Final = "{path} present"
 PAUSE_EVIDENCE: Final = "before dispatching {nodes}"
 UNDELIVERED_EVIDENCE: Final = "nodes: {nodes}"
 ASK_EVIDENCE: Final = "{agent} at {node}"
 ESCALATE_EVIDENCE: Final = "binding <escalate> at {node}, reason {reason}"
+CALL_FAILURE_EVIDENCE: Final = "{function} at {node}"
 NO_DISPATCH_COST: Final = "no dispatch"
 NO_FURTHER_DISPATCH_COST: Final = "no further dispatch"
 HALTED_COST: Final = "planning halted"
@@ -294,7 +313,7 @@ class _Actor:
             self._ui_line(self._ui_status(end)),
         ]
         skips: list[str] = []
-        for passage in end.passed:
+        for passage in (*self._outcome.call_passages, *end.passed):
             if isinstance(passage, SkipPassage):
                 item = SKIP_ITEM.format(node=passage.node, status=passage.status)
                 if item not in skips:
@@ -433,6 +452,19 @@ class _Actor:
     # --- The parks -----------------------------------------------------------------------------
 
     async def _ask(self, interrupt: Interrupt) -> StopKind:
+        function = self._graph.nodes.get(interrupt.node)
+        if isinstance(function, FunctionNode):
+            sessions = self._outcome.sessions
+            result = None if sessions is None else sessions.launch_result(function.id)
+            park = function_failure_park(function, result)
+            await self._park(park.raised_by, park.title, park.body)
+            self._observe(
+                FLOW_EFFICIENCY,
+                CALL_FAILURE_PROBLEM,
+                CALL_FAILURE_EVIDENCE.format(node=function.id, function=function.function),
+                PARKED_COST,
+            )
+            return "park"
         agent = interrupt.agent or interrupt.node
         body = ""
         if interrupt.node in QUESTION_NODES:
@@ -476,6 +508,11 @@ class _Actor:
         if not stop.held and stop.reason in HELD_DETAIL_REASONS:
             body += self._session_detail(stop.node, stop.reason)
         body += CONTINUE_SECTION
+        rounds = [passage for passage in stop.passed if isinstance(passage, RoundPassage)]
+        if stop.reason == CAP_REASON and rounds:
+            await commit_round(
+                self._wrapper, self._repo_root, self._state_dir, self._branch, rounds[-1].number
+            )
         if stop.held:
             dispatched = self._outcome.dispatched_round
             await self._partial(dispatched if dispatched is not None else self._outcome.last_round)

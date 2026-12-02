@@ -7,14 +7,20 @@ before touching the walker, calls the store only off the event loop's thread, an
 re-raises with nothing of the set recorded, and a saved `Wait` pending is refused rather than
 looped on; a graph naming a hook the host cannot run is refused before the store is read, and the
 declared hooks run at each taken step, before each attempt and after each recorded record, in
-that order, a hook's exception propagating with the walk as saved (`graphscene.engine.run_loop`).
+that order, a hook's exception propagating with the walk as saved; a graph naming a function the
+host cannot run is refused before the store is read, a function node runs through the
+`FunctionHost` to its routed step with its hooks, PAUSE is not asked before a node flagged
+`atomicWithPredecessor`, a call passes a closed round's records on to the next dispatch, and a
+failed call interrupting at itself is called again by `continue_run` with the resume outcome
+(`graphscene.engine.run_loop`).
 
 Every case drives `StubExecutor` with `backoff_seconds=0` through `asyncio.run`, over a `Walker`
 on a graph planted through `graphscene/tests/engine/walk_support.py` → `planted` and an in-test
 `MemoryStore` satisfying `StateStore` that logs each call's thread id. `Signals`, `Counter` and
-`Sink` satisfy `RunSignals`, `DispatchCounter` and `LaunchSink` structurally, and `Hooks`
-satisfies `HookHost`. Every expected value is hand-written from the planted graph and the script,
-never from the code's output.
+`Sink` satisfy `RunSignals`, `DispatchCounter` and `LaunchSink` structurally, `Hooks`
+satisfies `HookHost`, and `Functions` and `CallRows`, planted per case, satisfy `FunctionHost` and
+`CallSink`; `Recording` is an `Executor` logging each dispatch whole. Every expected value is
+hand-written from the planted graph and the script, never from the code's output.
 """
 
 import asyncio
@@ -35,18 +41,27 @@ from graphscene.adapters.stub_executor import (
 )
 from graphscene.engine.run_loop import continue_run, start_run
 from graphscene.engine.walker import Walker
-from graphscene.model.execution import Completed
+from graphscene.model.execution import Completed, Executor, Failed, NodeResult
 from graphscene.model.flow_graph import FlowGraph
 from graphscene.model.hooks import (
     AfterDispatch,
     AfterRound,
+    BeforeCall,
     BeforeDispatch,
     BeforeEnd,
     BeforeRound,
     HookCall,
 )
-from graphscene.model.run_control import ExecutionLimits, Halt, Launch, RunExit
+from graphscene.model.run_control import (
+    CallRun,
+    ExecutionLimits,
+    Halt,
+    Launch,
+    NodeRecord,
+    RunExit,
+)
 from graphscene.model.walk_actions import (
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -89,18 +104,22 @@ class MemoryStore:
 
 
 class Signals:
-    """Asks STOP only once `stop_requested` has been called more than `stop_after` times."""
+    """Asks STOP only once `stop_requested` has been called more than `stop_after` times, and PAUSE
+    only once `pause_requested` has been called more than `pause_after` times."""
 
-    def __init__(self, stop_after: int | None = None) -> None:
+    def __init__(self, stop_after: int | None = None, pause_after: int | None = None) -> None:
         self._stop_after = stop_after
         self._stop_calls = 0
+        self._pause_after = pause_after
+        self._pause_calls = 0
 
     def stop_requested(self) -> bool:
         self._stop_calls += 1
         return self._stop_after is not None and self._stop_calls > self._stop_after
 
     def pause_requested(self) -> bool:
-        return False
+        self._pause_calls += 1
+        return self._pause_after is not None and self._pause_calls > self._pause_after
 
 
 class Counter:
@@ -121,6 +140,45 @@ class Sink:
 
     def record(self, launch: Launch) -> None:
         self.rows.append(launch)
+
+
+class Functions:
+    """Provides every function, or only `provided` when given, and returns each node's scripted
+    results in turn, logging each `Call` it runs."""
+
+    def __init__(
+        self,
+        script: Mapping[str, Sequence[NodeResult]],
+        provided: frozenset[str] | None = None,
+    ) -> None:
+        self._script = {node: list(results) for node, results in script.items()}
+        self._provided = provided
+        self.calls: list[Call] = []
+
+    def provides(self, function: str) -> bool:
+        return self._provided is None or function in self._provided
+
+    async def run(self, call: Call) -> NodeResult:
+        self.calls.append(call)
+        return self._script[call.node].pop(0)
+
+
+class CallRows:
+    def __init__(self) -> None:
+        self.rows: list[CallRun] = []
+
+    def record_call(self, run: CallRun) -> None:
+        self.rows.append(run)
+
+
+class Recording:
+    def __init__(self, stub: StubExecutor) -> None:
+        self._stub = stub
+        self.dispatches: list[Dispatch] = []
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        self.dispatches.append(dispatch)
+        return await self._stub.run(dispatch)
 
 
 def _gate() -> dict[str, object]:
@@ -227,7 +285,7 @@ def _stub(script: Mapping[str, Sequence[Scripted]]) -> StubExecutor:
 
 def _start(
     walker: Walker,
-    stub: StubExecutor,
+    stub: Executor,
     *,
     signals: Signals | None = None,
     counter: Counter | None = None,
@@ -235,6 +293,8 @@ def _start(
     limits: ExecutionLimits | None = None,
     undelivered_limit: int = 3,
     entry: str | None = None,
+    functions: Functions | None = None,
+    call_sink: CallRows | None = None,
 ) -> RunExit:
     return asyncio.run(
         start_run(
@@ -247,6 +307,8 @@ def _start(
             failure_outcome=_FAILED,
             undelivered_limit=undelivered_limit,
             entry=entry,
+            functions=functions,
+            call_sink=call_sink,
         )
     )
 
@@ -258,6 +320,7 @@ def _continue(
     counter: Counter | None = None,
     sink: Sink | None = None,
     outcome: str | None = None,
+    functions: Functions | None = None,
 ) -> RunExit:
     return asyncio.run(
         continue_run(
@@ -269,6 +332,7 @@ def _continue(
             limits=_limits(),
             failure_outcome=_FAILED,
             outcome=outcome,
+            functions=functions,
         )
     )
 
@@ -373,6 +437,135 @@ def test_an_undeclared_outcome_is_refused_with_the_exact_text_and_writes_nothing
         "outcome 'approved' is not declared by node 'draft'"
     )
     assert store.writes == 1
+
+
+_VOCABULARY: dict[str, object] = {
+    "outcomes": {
+        "done": {},
+        "approved": {"verdict": "pass"},
+        "rejected": {"verdict": "fail"},
+        "crashed": {"held": True},
+    },
+    "bindings": {
+        "<pause>": {"primitive": "interrupt", "resumeOutcome": "resumed"},
+        "<halt>": {"primitive": "stop", "reasons": ["limit", "crash"]},
+        "<finish>": {"primitive": "end"},
+    },
+    "predicates": {},
+    "functions": {"publish": {}},
+}
+
+_TERMINAL: dict[str, object] = {"kind": "terminal", "binding": "<finish>"}
+
+
+def _worker(to: str) -> dict[str, object]:
+    return {
+        "kind": "dispatch",
+        "agent": "worker",
+        "heartbeat": "beat",
+        "outcomes": {"done": {"to": to}},
+    }
+
+
+def _function(to: str, **extra: object) -> dict[str, object]:
+    return {
+        "kind": "function",
+        "function": "publish",
+        "outcomes": {"done": {"to": to}, "crashed": {"binding": "<halt>", "reason": "crash"}},
+        **extra,
+    }
+
+
+def _call_graph(**f_extra: object) -> FlowGraph:
+    """`a` (dispatch) → `f` (function `publish`, with `f_extra`) → `t` (terminal)."""
+    return planted(
+        {"a": _worker("f"), "f": _function("t", **f_extra), "t": _TERMINAL},
+        start="a",
+        entries=["a"],
+        vocabulary=_VOCABULARY,
+    )
+
+
+def test_a_call_reached_in_run_mode_runs_through_the_function_host_to_its_routed_step() -> None:
+    stub = _stub({"a": [ScriptedOutcome("done")]})
+    sink = Sink()
+    counter = Counter()
+    functions = Functions({"f": [Completed("done", "published.md")]})
+    rows = CallRows()
+    walker = _walker(MemoryStore(), _call_graph())
+    result = _start(walker, stub, sink=sink, counter=counter, functions=functions, call_sink=rows)
+    assert result == End("<finish>", "t", reports=(), passed=())
+    assert [(call.node, call.function) for call in functions.calls] == [("f", "publish")]
+    assert rows.rows == [CallRun("f", "publish", 1, 3, Completed("done", "published.md"))]
+    assert sink.rows == [Launch(1, "a", "worker", 1, 3, Completed("done", None))]
+    assert counter.total() == 1
+    assert stub.started == ("a",)
+
+
+def test_a_failed_call_interrupting_at_itself_is_returned_and_continue_run_calls_it_again() -> None:
+    stub = _stub({"a": [ScriptedOutcome("done")]})
+    functions = Functions({"f": [Failed("agent", "refused"), Completed("done")]})
+    pausing = {"done": {"to": "t"}, "crashed": {"binding": "<pause>", "resume": "f"}}
+    walker = _walker(MemoryStore(), _call_graph(outcomes=pausing))
+    assert _start(walker, stub, functions=functions) == Interrupt(
+        "<pause>", "f", None, "f", "resumed", (), ()
+    )
+    result = _continue(walker, stub, outcome="resumed", functions=functions)
+    assert result == End("<finish>", "t", reports=(), passed=())
+    assert [call.node for call in functions.calls] == ["f", "f"]
+    assert stub.started == ("a",)
+
+
+def test_a_graph_naming_a_function_with_no_host_is_refused_with_the_store_unread() -> None:
+    store = MemoryStore()
+    with pytest.raises(ValueError) as raised:
+        _start(_walker(store, _call_graph()), _stub({}))
+    assert str(raised.value) == "the graph names function 'publish' and no function host was given"
+    assert store.calls == []
+
+
+def test_a_function_the_host_does_not_provide_is_refused_with_the_store_unread() -> None:
+    store = MemoryStore()
+    functions = Functions({}, provided=frozenset({"archive"}))
+    with pytest.raises(ValueError) as raised:
+        _continue(_walker(store, _call_graph()), _stub({}), functions=functions)
+    assert str(raised.value) == (
+        "the graph names function 'publish', which the function host does not provide"
+    )
+    assert store.calls == []
+    assert functions.calls == []
+
+
+def test_pause_is_not_asked_before_a_flagged_call_and_halts_at_the_next_unflagged_node() -> None:
+    graph = planted(
+        {
+            "a": _worker("f"),
+            "f": _function("b", atomicWithPredecessor=True),
+            "b": _worker("t"),
+            "t": _TERMINAL,
+        },
+        start="a",
+        entries=["a"],
+        vocabulary=_VOCABULARY,
+    )
+    stub = _stub({"a": [ScriptedOutcome("done")], "b": [ScriptedOutcome("done")]})
+    functions = Functions({"f": [Completed("done")]})
+    walker = _walker(MemoryStore(), graph)
+    # PAUSE is clear on its first ask, `a`'s set, and raised on every ask after it.
+    result = _start(walker, stub, signals=Signals(pause_after=1), functions=functions)
+    assert result == Halt("pause", "pause requested before a set of 1")
+    assert stub.started == ("a",)
+    assert [call.node for call in functions.calls] == ["f"]
+    assert walker.current() == Dispatch(
+        node="b",
+        agent="worker",
+        prompt_variant=None,
+        counters=MappingProxyType({"attempt": 0}),
+        round_number=None,
+        converging=None,
+        closed_round=(),
+        passed=(),
+    )
 
 
 def test_continue_run_with_no_saved_walk_is_refused_with_the_exact_text() -> None:
@@ -494,6 +687,8 @@ _HookLine = tuple[str, str, str, object]
 def _line(hook: str, call: HookCall) -> _HookLine:
     if isinstance(call, BeforeDispatch):
         return (hook, call.kind, call.dispatch.node, call.attempt)
+    if isinstance(call, BeforeCall):
+        return (hook, call.kind, call.call.node, call.attempt)
     if isinstance(call, AfterDispatch):
         return (hook, call.kind, call.record.node, f"{call.record.outcome}->{call.step.kind}")
     if isinstance(call, BeforeRound):
@@ -595,6 +790,7 @@ def _start_hooked(
     *,
     entry: str | None = None,
     resume: RoundResume | None = None,
+    functions: Functions | None = None,
 ) -> RunExit:
     return asyncio.run(
         start_run(
@@ -608,6 +804,7 @@ def _start_hooked(
             entry=entry,
             resume=resume,
             hooks=hooks,
+            functions=functions,
         )
     )
 
@@ -759,3 +956,76 @@ def test_a_stop_reached_by_a_cap_first_runs_the_closed_rounds_after_hooks() -> N
         ("log", "after_dispatch", "g1", "rejected->wait"),
         ("close", "after_round", "review_round", "0:fail"),
     ]
+
+
+def test_a_function_nodes_hooks_run_before_each_attempt_and_after_its_record() -> None:
+    graph = planted(
+        {
+            "a": _worker("f"),
+            "f": _function("t", before=["prep"], after=["log"]),
+            "t": _TERMINAL,
+        },
+        start="a",
+        entries=["a"],
+        vocabulary={**_VOCABULARY, "hooks": {"prep": {}, "log": {}}},
+    )
+    stub = _stub({"a": [ScriptedOutcome("done")]})
+    functions = Functions({"f": [Failed("infra", "busy"), Completed("done")]})
+    hooks = Hooks()
+    end = End("<finish>", "t", reports=(), passed=())
+    walker = _walker(MemoryStore(), graph)
+    assert _start_hooked(walker, stub, hooks, functions=functions) == end
+    assert hooks.lines == [
+        ("prep", "before_call", "f", 1),
+        ("prep", "before_call", "f", 2),
+        ("log", "after_dispatch", "f", "done->end"),
+    ]
+    assert hooks.calls[-1] == AfterDispatch(NodeRecord("f", "done", None), end)
+
+
+def test_a_round_failing_into_a_call_then_a_dispatch_hands_it_the_closed_rounds_records() -> None:
+    graph = planted(
+        {
+            "draft": {
+                "kind": "dispatch",
+                "agent": "article-writer",
+                "heartbeat": "beat",
+                "outcomes": {"done": {"to": "review_round"}},
+            },
+            "g1": _gate(),
+            "g2": _gate(),
+            "review_round": {
+                "kind": "round",
+                "parallel": True,
+                "gates": ["g1", "g2"],
+                "writer": "draft",
+                "counter": "attempt",
+                "convergingFrom": 1,
+                "outcomes": {
+                    "approved": {"to": "published", "reset": "attempt"},
+                    "rejected": {"to": "notify", "increment": "attempt"},
+                },
+            },
+            "notify": _function("draft"),
+            "published": {"kind": "terminal", "binding": "<finish>"},
+        },
+        vocabulary=_VOCABULARY,
+    )
+    recording = Recording(
+        _stub(
+            {
+                "draft": [ScriptedOutcome("done"), ScriptedOutcome("done")],
+                "g1": [ScriptedOutcome("rejected", "g1.md"), ScriptedOutcome("approved")],
+                "g2": [ScriptedOutcome("approved", delay=0.01), ScriptedOutcome("approved")],
+            }
+        )
+    )
+    functions = Functions({"notify": [Completed("done")]})
+    result = _start(_walker(MemoryStore(), graph), recording, functions=functions)
+    assert result == End(
+        "<finish>", "published", reports=(), passed=(RoundPassage("review_round", 1, "pass"),)
+    )
+    closed = (GateRecord("g1", "rejected", "g1.md"), GateRecord("g2", "approved", None))
+    assert [call.closed_round for call in functions.calls] == [closed]
+    drafts = [d for d in recording.dispatches if d.node == "draft"]
+    assert [d.closed_round for d in drafts] == [(), closed]

@@ -2,15 +2,17 @@
 committed graphs `valid_generic.json` and `valid_plain_round.json` end to end in run mode,
 `start_run` and `continue_run`, over a real `FileStateStore`, and gets back the `RunExit` the graph
 and the script lead to — the graph's `End`, the graph's own `Stop` binding, or a `Halt`, between
-sets or mid-round, that a later `continue_run` resumes from the saved walk. A planted format-5
+sets or mid-round, that a later `continue_run` resumes from the saved walk. A planted format-6
 graph declaring `vocabulary.hooks` runs its dispatch, round and terminal hooks through the
 caller's `HookHost` at their firing points, and the same graph with one hook undeclared is refused
-at stage `vocabulary`.
+at stage `vocabulary`. The committed format-6 graph `valid_function.json` runs its function node's
+`Call` through the caller's `FunctionHost`, writing one `CallRun` row and spending no dispatch.
 
 It imports the public names from `graphscene`, as a caller does (`.claude/context/graphscene.md` →
 `## Tests`). Each case runs with `backoff_seconds=0` through `asyncio.run`. `Signals`, `Counter`,
-`Rows`, `DictHost` and `LoggingHooks` are in-test classes satisfying `RunSignals`,
-`DispatchCounter`, `LaunchSink`, `PredicateHost` and `HookHost` structurally. Every expected
+`Rows`, `DictHost`, `LoggingHooks`, `Publisher` and `CallRows` are in-test classes satisfying
+`RunSignals`, `DispatchCounter`, `LaunchSink`, `PredicateHost`, `HookHost`, `FunctionHost` and
+`CallSink` structurally. Every expected
 literal is hand-written from the script and from reading the fixture or the planted graph, never
 taken from the code's output.
 
@@ -30,6 +32,9 @@ from graphscene import (
     BeforeDispatch,
     BeforeEnd,
     BeforeRound,
+    Call,
+    CallRun,
+    CallSink,
     Completed,
     Dispatch,
     DispatchNode,
@@ -37,11 +42,14 @@ from graphscene import (
     End,
     ExecutionLimits,
     FileStateStore,
+    FunctionHost,
+    GateRecord,
     GraphError,
     Halt,
     HookCall,
     HookHost,
     Launch,
+    NodeResult,
     RoundPassage,
     RunExit,
     Scripted,
@@ -59,6 +67,7 @@ from graphscene import (
 
 _FIXTURE = Path(__file__).parents[1] / "fixtures" / "flow_graph" / "valid_generic.json"
 _PLAIN_ROUND = Path(__file__).parents[1] / "fixtures" / "flow_graph" / "valid_plain_round.json"
+_FUNCTION = Path(__file__).parents[1] / "fixtures" / "flow_graph" / "valid_function.json"
 
 _HELD = "crashed"
 
@@ -275,7 +284,7 @@ def _hooked(declared: tuple[str, ...] = _HOOKS) -> dict[str, object]:
         }
 
     return {
-        "formatVersion": 5,
+        "formatVersion": 6,
         "flow": "hooked_release",
         "description": "An intake, a round of two checks and a publish, each node hooked.",
         "vocabulary": {
@@ -400,3 +409,73 @@ def test_the_hooked_graph_with_one_hook_undeclared_is_refused_at_the_vocabulary_
             "nodes.published.before[0]", "hook 'publish' is not declared in vocabulary.hooks"
         ),
     )
+
+
+class Publisher:
+    """Provides `publish_article` and answers every call it sees with `done`."""
+
+    def __init__(self) -> None:
+        self.calls: list[Call] = []
+
+    def provides(self, function: str) -> bool:
+        return function == "publish_article"
+
+    async def run(self, call: Call) -> NodeResult:
+        self.calls.append(call)
+        return Completed("done")
+
+
+class CallRows:
+    def __init__(self) -> None:
+        self.rows: list[CallRun] = []
+
+    def record_call(self, run: CallRun) -> None:
+        self.rows.append(run)
+
+
+def test_the_function_graph_publishes_through_the_function_host_and_spends_no_dispatch(
+    tmp_path: Path,
+) -> None:
+    stub = _stub({"draft": [ScriptedOutcome("done")], "edit_check": [ScriptedOutcome("approved")]})
+    publisher = Publisher()
+    functions: FunctionHost = publisher
+    call_rows = CallRows()
+    call_sink: CallSink = call_rows
+    counter = Counter()
+    rows = Rows()
+    walker = Walker(
+        load_graph_file(_FUNCTION),
+        FileStateStore(tmp_path / "walk.json"),
+        DictHost({"stage_disabled": False}),
+    )
+    assert asyncio.run(
+        start_run(
+            walker,
+            stub,
+            signals=Signals(),
+            counter=counter,
+            sink=rows,
+            limits=ExecutionLimits(backoff_seconds=0),
+            failure_outcome=_HELD,
+            functions=functions,
+            call_sink=call_sink,
+        )
+    ) == End("<finish>", "published", reports=(("edit_check", "approved"),), passed=())
+    # `review_round` approves into `publish`, resetting `attempt`; the round's record and
+    # passage reach the call.
+    assert publisher.calls == [
+        Call(
+            node="publish",
+            function="publish_article",
+            args=MappingProxyType(
+                {"article": "{state_dir}/articles/{branch}.md", "channel": "web"}
+            ),
+            counters=MappingProxyType({"attempt": 0}),
+            closed_round=(GateRecord("edit_check", "approved", None),),
+            passed=(RoundPassage("review_round", 0, "pass"),),
+        )
+    ]
+    assert call_rows.rows == [CallRun("publish", "publish_article", 1, 3, Completed("done"))]
+    assert counter.total() == 2
+    assert [launch.node for launch in rows.rows] == ["draft", "edit_check"]
+    assert stub.started == ("draft", "edit_check")

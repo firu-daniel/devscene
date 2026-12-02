@@ -23,7 +23,14 @@ from graphscene.engine.vocabulary import vocabulary_violations
 from graphscene.engine.walker import Walker
 from graphscene.facade.loading import load_graph, load_graph_file
 from graphscene.model.errors import GraphError, Stage, Violation
-from graphscene.model.execution import Completed, Executor, Failed, FailureClass, NodeResult
+from graphscene.model.execution import (
+    Completed,
+    Executor,
+    Failed,
+    FailureClass,
+    FunctionHost,
+    NodeResult,
+)
 from graphscene.model.flow_graph import (
     BindingDeclaration,
     BindingEdge,
@@ -32,6 +39,8 @@ from graphscene.model.flow_graph import (
     Edge,
     EndBinding,
     FlowGraph,
+    FunctionDeclaration,
+    FunctionNode,
     HookDeclaration,
     InterruptBinding,
     Node,
@@ -51,6 +60,7 @@ from graphscene.model.flow_graph import (
 from graphscene.model.hooks import (
     AfterDispatch,
     AfterRound,
+    BeforeCall,
     BeforeDispatch,
     BeforeEnd,
     BeforeRound,
@@ -58,6 +68,8 @@ from graphscene.model.hooks import (
     HookHost,
 )
 from graphscene.model.run_control import (
+    CallRun,
+    CallSink,
     DispatchCounter,
     ExecutionLimits,
     Halt,
@@ -75,6 +87,7 @@ from graphscene.model.run_control import (
 )
 from graphscene.model.walk_actions import (
     Action,
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -119,6 +132,7 @@ __all__: list[str] = [
     "EndBinding",
     "PredicateDeclaration",
     "HookDeclaration",
+    "FunctionDeclaration",
     "Vocabulary",
     "CounterDeclaration",
     "OnCapEdge",
@@ -128,6 +142,7 @@ __all__: list[str] = [
     "DispatchNode",
     "RoundNode",
     "TerminalNode",
+    "FunctionNode",
     "Walker",
     "FileStateStore",
     "StateStore",
@@ -144,6 +159,7 @@ __all__: list[str] = [
     "Interrupt",
     "Stop",
     "End",
+    "Call",
     "Refused",
     "GateRecord",
     "Passage",
@@ -151,6 +167,7 @@ __all__: list[str] = [
     "RoundPassage",
     "LedgerPassage",
     "Executor",
+    "FunctionHost",
     "NodeResult",
     "Completed",
     "Failed",
@@ -174,6 +191,8 @@ __all__: list[str] = [
     "RunSignals",
     "DispatchCounter",
     "LaunchSink",
+    "CallRun",
+    "CallSink",
     "clear_set",
     "UndeliveredBreaker",
     "AttemptBook",
@@ -187,5 +206,6 @@ __all__: list[str] = [
     "AfterDispatch",
     "BeforeRound",
     "AfterRound",
+    "BeforeCall",
     "BeforeEnd",
 ]
