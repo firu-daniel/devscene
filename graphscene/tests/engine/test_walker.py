@@ -3,7 +3,8 @@
 `start` refuses, with exact text, an entry it cannot take and a resume it cannot place; `start`
 and `next` step under the store's lock and write only a step that is not `Refused`; `next`
 refuses, with exact text, a step the saved walk cannot take; a pending `Call` passes its closed
-round on to wherever its outcome routes; `current` takes no lock, writes nothing and re-returns
+round on to wherever its outcome routes, and an interrupt resuming at the call carries its
+passages back to the re-run call; `current` takes no lock, writes nothing and re-returns
 the saved pending action (`graphscene.engine.walker`).
 
 Every case drives a `Walker` over a `MemoryStore` and a graph planted through
@@ -488,20 +489,21 @@ def test_an_end_is_final_and_current_still_returns_it() -> None:
 # a call
 
 
-def _function(to: str) -> dict[str, object]:
+_HALT_ON_CRASH: dict[str, object] = {"binding": "<halt>", "reason": "crash"}
+
+
+def _function(to: str, crashed: dict[str, object] = _HALT_ON_CRASH) -> dict[str, object]:
     return {
         "kind": "function",
         "function": "notify",
-        "outcomes": {
-            "done": {"to": to},
-            "crashed": {"binding": "<halt>", "reason": "crash"},
-        },
+        "outcomes": {"done": {"to": to}, "crashed": crashed},
     }
 
 
-def _call_graph() -> FlowGraph:
-    """`_graph` with the round's `rejected` edge routed to the function node `notify`, which
-    routes to the function node `archive`, which routes back to `draft`."""
+def _call_graph(notify_crashed: dict[str, object] = _HALT_ON_CRASH) -> FlowGraph:
+    """`_graph` with the round's `rejected` edge routed to the function node `notify` (`crashed`
+    → `notify_crashed`), which routes to the function node `archive`, which routes back to
+    `draft`."""
     return planted(
         {
             "draft": {
@@ -524,7 +526,7 @@ def _call_graph() -> FlowGraph:
                     "rejected": {"to": "notify", "increment": "attempt"},
                 },
             },
-            "notify": _function("archive"),
+            "notify": _function("archive", notify_crashed),
             "archive": _function("draft"),
             "published": {"kind": "terminal", "binding": "<finish>"},
         }
@@ -545,9 +547,10 @@ def _call(node: str, passed: tuple[Passage, ...] = ()) -> Call:
     )
 
 
-def _failed_into_a_call(store: MemoryStore) -> Walker:
-    """Walk `_call_graph` to the pending call at `notify`: `g1` rejected, `g2` approved."""
-    walker = _walker(store, _call_graph())
+def _failed_into_a_call(store: MemoryStore, graph: FlowGraph | None = None) -> Walker:
+    """Walk `graph`, `_call_graph()` by default, to the pending call at `notify`: `g1` rejected,
+    `g2` approved."""
+    walker = _walker(store, graph if graph is not None else _call_graph())
     walker.start()
     walker.next("done")
     walker.next("rejected", node="g1", detail="g1.md")
@@ -590,6 +593,48 @@ def test_a_binding_at_a_call_carries_its_closed_round() -> None:
         closed_round=_CLOSED,
         passed=(),
     )
+
+
+_FAILED_ROUND: tuple[Passage, ...] = (RoundPassage("review_round", 0, "fail"),)
+
+
+def _interrupted_at_notify(store: MemoryStore) -> Walker:
+    """Walk `_call_graph` with `notify`'s `crashed` → `<pause>` resuming at `notify` to the
+    interrupt its crashed call takes."""
+    graph = _call_graph({"binding": "<pause>", "resume": "notify"})
+    walker = _failed_into_a_call(store, graph)
+    walker.next("approved", node="g2")
+    walker.next("crashed")
+    return walker
+
+
+def test_an_interrupt_at_a_call_carries_the_calls_passages_and_closed_round() -> None:
+    store = MemoryStore()
+    walker = _interrupted_at_notify(store)
+    assert walker.current() == Interrupt(
+        "<pause>", "notify", None, "notify", "resumed", _FAILED_ROUND, _CLOSED
+    )
+
+
+def test_resuming_an_interrupt_at_its_own_call_re_arrives_with_the_failed_calls_passages() -> None:
+    store = MemoryStore()
+    walker = _interrupted_at_notify(store)
+    assert walker.next("resumed") == _call("notify", _FAILED_ROUND)
+    assert walker.next("crashed") == Interrupt(
+        "<pause>", "notify", None, "notify", "resumed", _FAILED_ROUND, _CLOSED
+    )
+    assert walker.next("resumed") == _call("notify", _FAILED_ROUND)
+    assert walker.next("done") == _call("archive")
+
+
+def test_an_interrupt_at_a_call_refuses_any_outcome_but_its_resume_outcome() -> None:
+    store = MemoryStore()
+    walker = _interrupted_at_notify(store)
+    writes = store.writes
+    assert walker.next("done") == Refused(
+        "the walk is interrupted at 'notify': resume with outcome 'resumed'"
+    )
+    assert store.writes == writes
 
 
 def test_a_call_refuses_an_undeclared_outcome_another_node_and_a_detail() -> None:

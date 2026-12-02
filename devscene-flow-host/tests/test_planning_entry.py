@@ -3,9 +3,11 @@ enters as `planning-driver-lib.sh` → `pd_entry` does — planning done when `P
 a saved function call continued with no pairs, the walk state left untouched; a usable saved
 dispatch continued, carrying the writer pairs only to a writer; a usable parked
 `<ask>` continued with `answered` only when there are writer pairs, so the writer keeps its saved
-variant; otherwise a start at the first of its six entries that holds — with the pairs
-`pd_pairs` keeps, the usability `pd_walk_usable` and `pd_block_usable` test, and the ledger loops
-derived from the graph.
+variant; a parked function call continued with `answered` and no pairs only when a pair raised by
+that node is answered, and a function-node pair never counted as a writer pair; otherwise a
+start at the first of its six entries that holds — with the pairs `pd_pairs` keeps, the
+usability `pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the
+graph.
 
 Every configuration, ledger, index and clarification pair is planted under `tmp_path`; the graph
 is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and every saved
@@ -228,6 +230,42 @@ def test_a_stopped_walk_falls_through_to_a_start(tmp_path: Path) -> None:
     assert isinstance(walker.next("error"), Stop)
     pair = _pair(tmp_path, 1, "task-plan-writer")
     assert _decide(walker, tmp_path) == StartWalk(PLAN_WRITER_ENTRY, None, (pair,))
+
+
+def test_a_function_node_pair_with_no_saved_walk_lets_the_ledger_decide(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    _pair(tmp_path, 1, "commit_task_plan (script-driven planning)")
+    assert _decide(walker, tmp_path) == StartWalk("commit_ui_test_plan", None, ())
+
+
+def test_an_answered_interrupt_at_a_function_node_re_runs_that_call(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x")
+    walker.start(CONVERGENCE_COMMITS_ENTRY)
+    call = walker.next("done", "commit_ui_test_plan")
+    assert isinstance(call, Call), call
+    assert call.node == "commit_task_plan"
+    parked = walker.next("error", "commit_task_plan")
+    assert isinstance(parked, Interrupt), parked
+    _pair(tmp_path, 1, "commit_task_plan (script-driven planning)")
+
+    assert _decide(walker, tmp_path) == ContinueWalk("answered", ())
+    resumed = walker.next("answered")
+    assert isinstance(resumed, Call), resumed
+    assert resumed.node == "commit_task_plan"
+
+
+def test_an_unanswered_interrupt_at_a_function_node_lets_the_ledger_decide(
+    tmp_path: Path,
+) -> None:
+    walker = _plant(tmp_path, story=True)
+    walker.start(PLAN_ROUND_ENTRY)
+    walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
+    call = walker.next("PASS", "plan_review", _PLAN_REVIEW_0)
+    assert isinstance(call, Call), call
+    assert call.node == "commit_round_pass"
+    assert isinstance(walker.next("error", "commit_round_pass"), Interrupt)
+    _pair(tmp_path, 1, "commit_task_plan (script-driven planning)")
+    assert _decide(walker, tmp_path) == StartWalk(PLAN_ROUND_ENTRY, None, ())
 
 
 def test_writer_pairs_start_at_plan_writer(tmp_path: Path) -> None:

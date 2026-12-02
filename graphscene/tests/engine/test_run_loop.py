@@ -10,7 +10,8 @@ declared hooks run at each taken step, before each attempt and after each record
 that order, a hook's exception propagating with the walk as saved; a graph naming a function the
 host cannot run is refused before the store is read, a function node runs through the
 `FunctionHost` to its routed step with its hooks, PAUSE is not asked before a node flagged
-`atomicWithPredecessor`, and a call passes a closed round's records on to the next dispatch
+`atomicWithPredecessor`, a call passes a closed round's records on to the next dispatch, and a
+failed call interrupting at itself is called again by `continue_run` with the resume outcome
 (`graphscene.engine.run_loop`).
 
 Every case drives `StubExecutor` with `backoff_seconds=0` through `asyncio.run`, over a `Walker`
@@ -498,6 +499,20 @@ def test_a_call_reached_in_run_mode_runs_through_the_function_host_to_its_routed
     assert rows.rows == [CallRun("f", "publish", 1, 3, Completed("done", "published.md"))]
     assert sink.rows == [Launch(1, "a", "worker", 1, 3, Completed("done", None))]
     assert counter.total() == 1
+    assert stub.started == ("a",)
+
+
+def test_a_failed_call_interrupting_at_itself_is_returned_and_continue_run_calls_it_again() -> None:
+    stub = _stub({"a": [ScriptedOutcome("done")]})
+    functions = Functions({"f": [Failed("agent", "refused"), Completed("done")]})
+    pausing = {"done": {"to": "t"}, "crashed": {"binding": "<pause>", "resume": "f"}}
+    walker = _walker(MemoryStore(), _call_graph(outcomes=pausing))
+    assert _start(walker, stub, functions=functions) == Interrupt(
+        "<pause>", "f", None, "f", "resumed", (), ()
+    )
+    result = _continue(walker, stub, outcome="resumed", functions=functions)
+    assert result == End("<finish>", "t", reports=(), passed=())
+    assert [call.node for call in functions.calls] == ["f", "f"]
     assert stub.started == ("a",)
 
 

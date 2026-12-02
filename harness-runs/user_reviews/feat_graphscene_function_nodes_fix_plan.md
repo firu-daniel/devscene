@@ -14,7 +14,7 @@
 
 Each entry resolves to a self-contained `harness-runs/user_reviews/feat_graphscene_function_nodes_fix_plan/finding_<K>.md` file through its `**Finding K**` reference. Entries are sorted from lowest blast radius first to wider refactors last.
 
-1. [ ] **Finding 1** — A failed function-node call parks through an interrupt resuming at that node, the park names the node as its origin, and the answer re-runs only that call. The pieces: the graph's `error` edges, GraphScene carrying the call's passages through the resume, a flow-generic flow-host module for the park and its resume, planning's entry and exit wiring, a core-agreement check, and docs. _(layer: cli, graphscene, devscene-flow-host, general)_
+1. [x] **Finding 1** — A failed function-node call parks through an interrupt resuming at that node, the park names the node as its origin, and the answer re-runs only that call. The pieces: the graph's `error` edges, GraphScene carrying the call's passages through the resume, a flow-generic flow-host module for the park and its resume, planning's entry and exit wiring, a core-agreement check, and docs. _(layer: cli, graphscene, devscene-flow-host, general)_
 
 ---
 

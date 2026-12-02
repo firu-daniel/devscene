@@ -63,6 +63,7 @@ from graphscene import (
 
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
 from devscene_flow_host.host.agent_prompts import CorePromptBuilder
+from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.node_sessions import NodeSessions
@@ -93,7 +94,6 @@ from devscene_flow_host.records.plugin_contracts import (
     read_plugin_name,
 )
 
-FAILURE_OUTCOME: Final = "error"
 SETUP_CREATES_LEDGER: Final = "the setup session creates it"
 
 PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "run"]

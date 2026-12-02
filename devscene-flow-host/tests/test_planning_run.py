@@ -7,7 +7,9 @@ the writer's revision, `last_round` is the last committed round, a STOP planted 
 node halts with that call's node pending, a planted PAUSE halts with the pending dispatch's round
 and node and the
 planning core's cap of 40, the last dispatched round is reported, an answered pair is
-spent on the writer and reported in `consumed` only once the writer's result is taken, no node
+spent on the writer and reported in `consumed` only once the writer's result is taken, a failed
+commit parked through `act_on_exit` and answered re-runs only that commit and dispatches no
+agent, no node
 session inherits `VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node sessions run at once.
 
 The graph is `cli/templates/scripts/flows/task_plan_writing.graph.json` and the plugin directory
@@ -26,13 +28,15 @@ Deliberately not covered:
 import asyncio
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from graphscene import End, Halt, load_graph_file
+from graphscene import End, Halt, Interrupt, load_graph_file
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest, run_planning
+from devscene_flow_host.host.run_exits import act_on_exit
 from devscene_flow_host.records.errors import RecordError
 from fake_planning_agent import plant, read_calls
 
@@ -73,7 +77,9 @@ def _plant_repo(
     ledger.write_text(_LEDGER_TEMPLATE.format(p1=p1, p2=p2, p3=p3), encoding="utf-8")
 
 
-def _plant_wrapper(root: Path, *, stop_after: str | None = None) -> Path:
+def _plant_wrapper(
+    root: Path, *, stop_after: str | None = None, fail_once: str | None = None
+) -> Path:
     wrapper = root / "bin" / "commit-on-branch.sh"
     wrapper.parent.mkdir(parents=True, exist_ok=True)
     # `stop_after` plants STOP once that artifact's commit has run, so the next step halts.
@@ -82,12 +88,20 @@ def _plant_wrapper(root: Path, *, stop_after: str | None = None) -> Path:
         if stop_after is None
         else f'[ "${{args[3]}}" = {stop_after} ] && : >"$here/../state/STOP"\n'
     )
+    # `fail_once` makes that artifact's first commit exit 1 with an `error: ` line.
+    fail = (
+        ""
+        if fail_once is None
+        else f'if [ "${{args[3]}}" = {fail_once} ] && [ ! -e "$here/failed" ]; then\n'
+        '  : >"$here/failed"; echo "error: the remote refused the push"; exit 1\n'
+        "fi\n"
+    )
     wrapper.write_text(
         "#!/usr/bin/env bash\n"
         'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
         'args=("$@")\n'
         'call="${args[*]:3:$(($# - 4))}"\n'
-        'printf \'%s\\n\' "$call" >>"$here/calls.log"\n' + stop + "exit 0\n",
+        'printf \'%s\\n\' "$call" >>"$here/calls.log"\n' + stop + fail + "exit 0\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
@@ -310,6 +324,43 @@ def test_a_pair_appended_to_a_writer_whose_result_is_never_taken_is_not_consumed
     calls = _agent_calls(tmp_path)
     assert [call["agent"] for call in calls] == ["task-plan-writer"] * 3
     assert all("Use the shared cache." in str(call["prompt"]) for call in calls)
+
+
+def test_an_answered_failed_commit_re_runs_only_that_commit(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="x")
+    wrapper = _plant_wrapper(root, fail_once="task-plan")
+    request = _request(tmp_path, root)
+
+    first = _run(request)
+    assert isinstance(first.exit, Interrupt), first.exit
+    assert (first.exit.node, first.exit.resume) == ("commit_task_plan", "commit_task_plan")
+    kind = asyncio.run(
+        act_on_exit(
+            first,
+            graph=request.graph,
+            repo_root=root,
+            main_repo=root,
+            state_dir="state",
+            branch=_BRANCH,
+            wrapper=wrapper,
+            observations=Observations(),
+            narrate=lambda _line: None,
+            now=datetime(2026, 12, 1, tzinfo=UTC),
+        )
+    )
+    assert kind == "park"
+    pairs = root / "state" / "clarifications" / _BRANCH
+    assert "Raised by: commit_task_plan (script-driven planning)\n" in (
+        pairs / "question_1.md"
+    ).read_text(encoding="utf-8")
+    (pairs / "answer_1.md").write_text("The remote is back.\n", encoding="utf-8")
+
+    second = _run(request)
+    assert isinstance(second.exit, End), second.exit
+    assert _wrapper_calls(root) == ["task-plan", "task-plan", "ledger-flip --entry P3"]
+    assert _agent_calls(tmp_path) == []
+    assert second.consumed == ()
 
 
 def test_no_node_session_inherits_the_flow_hosts_python_environment(tmp_path: Path) -> None:

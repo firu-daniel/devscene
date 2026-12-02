@@ -20,6 +20,8 @@ Field meanings:
 - `GateRecord.detail` is the host's opaque detail, such as a findings path.
 - `Interrupt.closed_round` is the closed round the interrupted dispatch carried; the resume
   re-dispatches with it.
+- `Interrupt.passed` taken at a function node is the interrupted call's `passed`; a resume at that
+  node re-arrives with it, so the re-run `Call` carries it again.
 - `Call.args` is a `MappingProxyType` over the function node's `args`, or `{}` when it declares
   none.
 - `Call.closed_round` is the closed round the call arrived with; its outcome passes it on to the

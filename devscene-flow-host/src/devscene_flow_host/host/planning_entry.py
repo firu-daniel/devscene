@@ -4,10 +4,14 @@ the drafts on disk.
 The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-driver-lib.sh` →
 `pd_entry`, with `pd_pairs`, `pd_walk_usable` and `pd_block_usable`, in `pd_entry`'s order:
 - `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`;
-- the writer pairs are the answered pairs minus a `Phase G` origin and a prompt-injection screen
-  origin; a kept pair raised by a UI-test agent makes them UI pairs;
+- the writer pairs are the answered pairs minus a `Phase G` origin, a prompt-injection screen
+  origin and a function-node origin (`host/call_failures.py` → `function_origin`); a kept pair
+  raised by a UI-test agent makes them UI pairs;
 - a saved `Call` is continued with `outcome=None` and no pairs, unconditionally: a function checks
   before it acts, so `continue_run` running it again is safe;
+- a saved `Interrupt` at a function node is continued with its `resume_outcome` and no pairs when
+  its park is answered (`answered_function_interrupt`), which re-runs that call; unanswered, it
+  falls through to the start, where the ledger decides;
 - a usable saved `Dispatch` or `DispatchSet` is continued with `outcome=None`, carrying the pairs
   only when its first node declares `prompts`; a usable saved `Interrupt` is continued with its
   `resume_outcome` only when there are writer pairs, so a parked writer keeps its saved variant;
@@ -42,6 +46,7 @@ from graphscene import (
     DispatchNode,
     DispatchSet,
     FlowGraph,
+    FunctionNode,
     Interrupt,
     LedgerPassage,
     RoundNode,
@@ -50,6 +55,7 @@ from graphscene import (
     Walker,
 )
 
+from devscene_flow_host.host.call_failures import answered_function_interrupt, function_origin
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
 from devscene_flow_host.host.prompt_variants import (
@@ -117,13 +123,17 @@ def decide_planning_entry(
     marks = read_planning_marks(repo_root, state_dir, branch)
     if _resolved(marks.p1) and _resolved(marks.p2) and _resolved(marks.p3):
         return PlanningDone()
-    pairs, ui_pairs = _writer_pairs(repo_root, state_dir, branch)
+    answered = read_answered_pairs(repo_root, state_dir, branch)
+    pairs, ui_pairs = _writer_pairs(graph, answered)
 
     saved = current_step(walker, repo_root, branch)
     action = saved.action
     if isinstance(action, Call):
         return ContinueWalk(None, ())
-    if isinstance(action, (Dispatch, DispatchSet, Interrupt)) and _usable(
+    if isinstance(action, Interrupt) and isinstance(graph.nodes.get(action.node), FunctionNode):
+        if answered_function_interrupt(graph, action, answered):
+            return ContinueWalk(action.resume_outcome, ())
+    elif isinstance(action, (Dispatch, DispatchSet, Interrupt)) and _usable(
         graph, repo_root, state_dir, branch, marks, action, saved.revision_findings
     ):
         if isinstance(action, Interrupt):
@@ -146,13 +156,15 @@ def _resolved(mark: PlanningMark) -> bool:
 
 
 def _writer_pairs(
-    repo_root: Path, state_dir: str, branch: str
+    graph: FlowGraph, answered: tuple[AnsweredPair, ...]
 ) -> tuple[tuple[AnsweredPair, ...], bool]:
     kept: list[AnsweredPair] = []
     ui = False
-    for pair in read_answered_pairs(repo_root, state_dir, branch):
+    for pair in answered:
         origin = pair.raised_by or ""
         if origin.startswith(PHASE_G_ORIGIN) or origin.startswith(SCREEN_ORIGIN):
+            continue
+        if function_origin(graph, pair) is not None:
             continue
         if UI_WRITER_AGENT in origin or UI_REVIEWER_AGENT in origin:
             ui = True

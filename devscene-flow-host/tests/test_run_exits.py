@@ -7,9 +7,9 @@ the kill switch narrate their exact halt text; a pause or an undelivered halt ma
 pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
 escalation committing the partial first only when it holds gates, a `cap` escalation carrying a
 `RoundPassage` committing that round as `plan-round` before its park, and listing a held gate's
-attempts when every one failed for an infrastructure reason, or a function node's `Failed`
-reason; and `QUESTION_NODES` is every
-node of the planning graph with an outcome bound to `<ask>`.
+attempts when every one failed for an infrastructure reason; an `<ask>` at a function node parks
+raised by that node with the call's `Failed` reason; and `QUESTION_NODES` is every dispatch node
+of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only; the commit wrapper is a fake
@@ -32,6 +32,7 @@ from graphscene import (
     BindingEdge,
     CallRun,
     Completed,
+    DispatchNode,
     End,
     Failed,
     FlowGraph,
@@ -244,12 +245,13 @@ def test_the_return_field_constants_name_the_graph_nodes_and_fields() -> None:
     )
 
 
-def test_question_nodes_are_every_node_with_an_outcome_bound_to_ask() -> None:
+def test_question_nodes_are_every_dispatch_node_with_an_outcome_bound_to_ask() -> None:
     graph = load_graph_file(_GRAPH)
     asking = {
         node_id
         for node_id, node in graph.nodes.items()
-        for edge in getattr(node, "outcomes", {}).values()
+        if isinstance(node, DispatchNode)
+        for edge in node.outcomes.values()
         if isinstance(edge, BindingEdge) and edge.binding == "<ask>"
     }
     assert set(QUESTION_NODES) == asking
@@ -736,33 +738,40 @@ def test_a_capped_round_is_committed_as_plan_round_before_the_park(tmp_path: Pat
     assert run.question(1).startswith("# Planning escalated at plan_round (cap)\n")
 
 
-def test_an_error_at_a_function_node_parks_the_calls_failed_reason(tmp_path: Path) -> None:
+def test_an_interrupt_at_a_function_node_parks_raised_by_the_node(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     reason = "commit_plan_round at 'commit_round_fail' carries no closed round"
     run.sessions.record_call(
         CallRun("commit_round_fail", "commit_plan_round", 1, 1, Failed("agent", reason))
     )
-    stop = Stop("<escalate>", "commit_round_fail", None, "error", None, None, (), (), (), ())
-    assert run.act(stop, last_round=0) == "park"
+    interrupt = Interrupt("<ask>", "commit_round_fail", None, "commit_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
     assert run.calls() == []
     assert run.question(1) == (
-        "# Planning escalated at commit_round_fail (error)\n"
+        "# A call failed at commit_round_fail (commit_plan_round)\n"
         "\n"
-        "Raised by: plan_round (script-driven planning)\n"
+        "Raised by: commit_round_fail (script-driven planning)\n"
         "\n"
-        "The planning walk escalated at `commit_round_fail`, reason `error`.\n"
+        "The function `commit_plan_round` at `commit_round_fail` failed:\n"
         "\n"
         "```text\n"
-        "summary: none\n"
-        "evidence: none\n"
-        "round_counts: none\n"
+        "commit_plan_round at 'commit_round_fail' carries no closed round\n"
         "```\n"
         "\n"
-        "### `commit_round_fail` — error\n"
+        "## Q1 — Re-run `commit_round_fail`?\n"
         "\n"
-        "- reason: commit_plan_round at 'commit_round_fail' carries no closed round\n"
-        "- return text: not captured in this session\n" + _CONTINUE
+        "Answering re-runs `commit_round_fail` once its cause is fixed; the function checks"
+        " before it acts.\n"
     )
+    assert run.narrated == ["PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A failed function call parked script-driven planning",
+            "commit_plan_round at commit_round_fail",
+            "planning parked",
+        )
+    ]
 
 
 def test_a_refused_step_parks_and_observes_a_silent_failure(tmp_path: Path) -> None:

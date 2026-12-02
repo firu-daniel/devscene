@@ -155,7 +155,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "flip_p1" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "commit_round_pass" }
       }
     },
     "flip_p1": {
@@ -165,7 +165,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "ui_writer" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "flip_p1" }
       }
     },
     "commit_round_fail": {
@@ -174,7 +174,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "plan_writer", "prompt": "revision" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "commit_round_fail" }
       }
     },
     "ui_writer": {
@@ -241,7 +241,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "commit_ui_test_plan" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "flip_p2" }
       }
     },
     "flip_p2_no_ui": {
@@ -251,7 +251,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "commit_task_plan" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "flip_p2_no_ui" }
       }
     },
     "commit_ui_test_plan": {
@@ -260,7 +260,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "commit_task_plan" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "commit_ui_test_plan" }
       }
     },
     "commit_task_plan": {
@@ -269,7 +269,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "flip_p3" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "commit_task_plan" }
       }
     },
     "flip_p3": {
@@ -279,7 +279,7 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "done": { "to": "convergence" },
-        "error": { "binding": "<escalate>", "reason": "error" }
+        "error": { "binding": "<ask>", "resume": "flip_p3" }
       }
     },
     "convergence": {

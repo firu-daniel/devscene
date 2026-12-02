@@ -18,7 +18,8 @@ The rule:
 - Every function is repeatable: a commit with nothing new to commit is the wrapper's exit 3, and a
   resolved entry's flip leaves the ledger untouched. A function that completed, committed or not,
   is `Completed(DONE_OUTCOME)`. A `CommitPointError` or a `RecordError` is `Failed("agent", <its
-  message>)`, so the node routes to `<escalate>` without a retry; any other exception, `OSError`
+  message>)`, so the node routes to `<ask>` resuming at itself, and answering the park re-runs the
+  call (`host/call_failures.py`); any other exception, `OSError`
   included, propagates, and an unknown function raises `LookupError`. Cancellation re-raises after
   `commit_artifact` kills its child.
 - `FUNCTIONS` maps every function to `DONE_OUTCOME`, the outcome step mode records for it.
