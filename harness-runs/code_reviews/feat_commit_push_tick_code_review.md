@@ -50,7 +50,7 @@ The new-exported-symbol caller check found a caller outside its defining file fo
 3. [x] **Finding 4** — Bring the flow-host README's `## Where a planning walk enters` up to the new entry decision _(layer: devscene-flow-host)_
 4. [x] **Finding 3** — Observe a held push and a landed-wrong commit under their own problem lines, not as a failed call _(layer: devscene-flow-host)_
 5. [x] **Finding 1** — Raise a function node's escalation by the node, so an answered `branch_gone` is never a writer pair _(layer: devscene-flow-host)_
-6. [ ] **Finding 2** — Stage the `--flip` ledger whenever `--flip` resolved a line, so an uncommitted tick lands with the work _(layer: cli, general)_
+6. [x] **Finding 2** — Stage the `--flip` ledger whenever `--flip` resolved a line, so an uncommitted tick lands with the work _(layer: cli, general)_
 
 ---
 

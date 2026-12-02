@@ -307,8 +307,9 @@
 # readiness section keeps a `[ ]` entry besides this one (`ucl_open_besides`).
 # An open line is ticked after the unit's entry, the same way (`ucl_ledger_tick`),
 # and restored from its own copy on any later refusal. An `[x]` line is not
-# edited, and with nothing else changed the call is exit 3. No body line
-# records the ledger tick.
+# edited, but the ledger is still staged, so a tick an interrupted call left
+# uncommitted lands with this commit; with nothing changed the call is exit 3.
+# No body line records the ledger tick.
 #
 # THE STAGE SET. For `task` and `review_item` it is read through the commit's
 # own `GIT_DIR` / `GIT_INDEX_FILE` / `GIT_WORK_TREE` triple against
@@ -1083,7 +1084,7 @@ if [ "$fe" -eq 1 ]; then
   esac
   case "$opt_unit" in
     task | review_item) ;;
-    *) [ "$ledger_state" != open ] || paths+=("$ledger_rel") ;;
+    *) [ -z "$ledger_state" ] || paths+=("$ledger_rel") ;;
   esac
 fi
 

@@ -179,6 +179,19 @@ test('an already-[x] ledger line is reported and not edited', async (t) => {
   assert.equal(await f.read(LEDGER), LEDGER_TEXT);
 });
 
+test('an already-[x] ledger line the tip does not carry is staged with the work', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[x] **Task 1** — Done']), [LEDGER]: '# Flow progress\n\n- [ ] P2. Plan\n' });
+  await f.write(LEDGER, '# Flow progress\n\n- [x] P2. Plan\n');
+  await f.write(LESSONS, 'a lesson\n');
+
+  const result = await f.call(['--artifact', 'lessons', '--flip', 'P2']);
+  assert.equal(result.status, 0, output(result));
+  const ret = parseReturn(result.stdout);
+  assert.equal(ret.ledger_flipped, 'already-[x]: - [x] P2. Plan — not flipped by this call');
+  assert.equal(await f.mainGit('show', `${ret.commit_sha}:${LEDGER}`), '# Flow progress\n\n- [x] P2. Plan\n');
+});
+
 test('every --flip refusal is exit 1 with the index, the ledger and the branch byte-identical', async (t) => {
   const f = await fixture(t);
   await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x', '[ ] **Task 2** — Add y']) });
