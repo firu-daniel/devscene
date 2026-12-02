@@ -48,3 +48,10 @@
 - When `outer-loop-scripts.test.mjs` was edited, `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes too.
 - Grep the script for `rm -r`, `rm -rf` and a bare `git ` outside the library helpers, and find none: the second `Top risks:` entry in the story index is a trust hole in this unsandboxed restore.
 - `grep -n 'restore-run-copy.sh' cli/src` finds it only in `OUTER_LOOP_SCRIPTS` and the doc comment (`.claude/context/cli.md` → **One string, one producer.**).
+
+**Deviations from plan:**
+
+- `cli/test/init.test.mjs`: the plan said to change nothing in that suite except `OUTER_LOOP_SCRIPT_FILES`. One more edit was needed. With the new row in place, `init --reset-config rebuilds the config from detection and the flags, after a .bak` failed (1 of 332). Its assertion `!/restor/i` reads all of `init`'s stdout, and that stdout now lists the file row `= kept devscene-scripts/restore-run-copy.sh`. The case now strips `restore-run-copy.sh` from stdout, along with the disclaimer it already strips, before checking for a restore claim. A file name is not a claim. After the edit the suite passes 332/332.
+- The filter-driver refusal covers the **tracked** paths to restore. Their attributes are read from the working tree, the copy's index and the tip. Untracked files are removed and never written, so no filter applies to them. The comparison that finds the paths may still run a clean filter set in the main checkout's configuration, just as `hr_run_worktree_diff_var` does. The script header states both points.
+- The template file's own mode could not be set to `0755`: `chmod` was refused in this session. `init` writes the file with the table's mode (`0o755`), and test case (h) checks that mode.
+- The `cli/src` grep finds the file name only in the `OUTER_LOOP_SCRIPTS` row. The doc comment describes the script as "the run-copy restore" and does not spell the `.sh` name.
