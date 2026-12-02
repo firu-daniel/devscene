@@ -40,3 +40,10 @@
 - `npm test --workspace cli -- test/push-branch-hold.test.mjs` passes.
 - `grep -n 'first_workflow_path' cli/templates/scripts/push-branch.sh` finds nothing, and `grep -n 'rev-list' cli/templates/scripts/push-branch.sh` finds no send-set listing outside the helper call: the two callers share one helper.
 - Without the flag, every line push-branch.sh prints is byte-identical to the pre-change script for the same fixture.
+
+**Deviations from plan:**
+
+- The byte-identity bullet was checked by a probe (`bash scripts/scratch-run.sh harness-runs/scratch/push-branch-bytes.mjs`), not a test: HEAD's `push-branch.sh` + library against the edited pair, one fresh fixture per version, over nine scenarios (first push clean, tracked clean, nothing new, one workflow on a first push, two workflow paths, a workflow name with a space, a nested `docs/.github/workflows/`, a credential, a credential plus a workflow). Exit status and stdout were identical in all nine (`SAME` ×9). Stderr was excluded from the comparison: it carries git's own ref-update lines (commit hashes differ per fixture) and a sandbox `xcrun_db` cache-file line, both outside the script's own prints.
+- `cli/test/push-branch-credential-scan.test.mjs` and `cli/test/watcher-push-refusal.test.mjs`, which the Work list says stay passing untouched, were not run: this unit neither created nor edited them (`unit_loop_core.md` → `## The test-run rule` point 1). Deferred to the Run gates phase, whose `commands.test` runs them.
+- A failed path listing (`hr_send_surface_var` return 2) still refuses and records under `--hold-workflows`, alongside the credential hit and the failed scan the plan names: the hold covers only a known workflow path.
+- `hr_send_surface_var` reads `HR_PINNED_HOOKS_PATH` for its pin, so a caller calls `hr_pinned_hooks_path` first; an empty pin returns 1 (fail closed). Recorded in the library's NAMING exceptions.

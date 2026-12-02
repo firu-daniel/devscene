@@ -36,7 +36,7 @@ A push node's results are `pushed` (a transient `failed` push adds an observatio
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_commit_push_tick/task_<K>_plan.md`. They are ordered bottom-up in the configured layer order (`cli`, `plugin`, `graphscene`, `devscene-flow-host`), with the catch-all `general` layer last.
 
 1. [x] **Task 1** — Add `--flip`, `ledger_flipped:`, `--require-work`, a ref-lock exit and split `pushed:` in the commit wrapper _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Share the send-set helper and add `--hold-workflows` to `push-branch.sh` _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Share the send-set helper and add `--hold-workflows` to `push-branch.sh` _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Ship `restore-run-copy.sh`, restoring a run copy outside its state dir _(layer: cli)_ _(points: 20)_
 4. [ ] **Task 4** — Reshape the planning graph: flips ride their commits, a push node follows each commit _(layer: cli)_ _(points: 10)_
 5. [ ] **Task 5** — State the one-commit flip rule and the new exits in the ledger module and unit loop _(layer: plugin)_ _(points: 10)_
