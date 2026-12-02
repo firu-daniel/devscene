@@ -8,9 +8,10 @@ a writer's, naming that build's dispatch in `consumed_dispatch`.
 
 The plugin's core and every record are planted under `tmp_path`; the graph is this checkout's
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. Every dispatch is one
-`open_walker` emitted, walking each function node's `Call` by recording `done` at it, as the raw
-walker passes none itself, and every expected text is a literal written from the planted blocks
-and the task plan's contract, never taken from the builder's output.
+`open_walker` emitted, walking each function node's `Call` by recording `committed` at a commit
+node and `pushed` at a push node, as the raw walker passes none itself, and every expected text is
+a literal written from the planted blocks and the task plan's contract, never taken from the
+builder's output.
 """
 
 import asyncio
@@ -134,7 +135,9 @@ def _walk_to_revision(root: Path) -> tuple[Dispatch, DispatchSet, Dispatch]:
     assert isinstance(walker.next("FAIL", node="architecture_review", detail=_ARCH_FINDINGS), Wait)
     call = walker.next("FAIL", node="plan_review", detail=_PLAN_FINDINGS)
     assert isinstance(call, Call) and call.node == "commit_round_fail", call
-    revision = walker.next("done", node="commit_round_fail")
+    push = walker.next("committed", node="commit_round_fail")
+    assert isinstance(push, Call) and push.node == "push_round_fail", push
+    revision = walker.next("pushed", node="push_round_fail")
     assert isinstance(revision, Dispatch), revision
     return initial, gates, revision
 
@@ -174,9 +177,9 @@ def test_a_reviewer_outside_a_round_takes_its_next_review_index(tmp_path: Path) 
     walker.next("PASS", node="architecture_review")
     commit = walker.next("PASS", node="plan_review")
     assert isinstance(commit, Call) and commit.node == "commit_round_pass", commit
-    flip = walker.next("done")
-    assert isinstance(flip, Call) and flip.node == "flip_p1", flip
-    ui_writer = walker.next("done")
+    push = walker.next("committed")
+    assert isinstance(push, Call) and push.node == "push_round_pass", push
+    ui_writer = walker.next("pushed")
     assert isinstance(ui_writer, Dispatch), ui_writer
     ui_review = walker.next("returned")
     assert isinstance(ui_review, Dispatch), ui_review

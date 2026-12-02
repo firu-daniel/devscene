@@ -2,8 +2,8 @@
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, loads through every library check
 and walks through `open_walker` on records planted under `tmp_path`: phases and the run mode
 decide each skip, an unanswerable predicate refuses without writing, and each branch walks in
-its own state file. The raw `Walker` passes no function node, so each case records `done` at
-every `Call` itself.
+its own state file. The raw `Walker` passes no function node, so each case records the commit
+node's `committed` and the push node's `pushed` at every `Call` itself.
 
 Every expected value is hand-written from reading the graph file and the engine's rules, never
 taken from the walker's output.
@@ -76,15 +76,15 @@ def _assert_call(step: object, node: str, passed: tuple[Passage, ...]) -> None:
 
 
 def _through_convergence_calls(walker: Walker, joined: object, skip: SkipPassage) -> End:
-    """From the round's `PASS` join, with `ui_writer` skipped: `commit_round_pass`, `flip_p1`,
-    `commit_task_plan`, `flip_p3`, then `convergence`."""
+    """From the round's `PASS` join, with `ui_writer` skipped: `commit_round_pass`,
+    `push_round_pass`, `commit_task_plan`, `push_task_plan`, then `convergence`."""
     _assert_call(
         joined, "commit_round_pass", (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1"))
     )
-    _assert_call(walker.next("done"), "flip_p1", ())
-    _assert_call(walker.next("done"), "commit_task_plan", (skip,))
-    _assert_call(walker.next("done"), "flip_p3", ())
-    end = walker.next("done")
+    _assert_call(walker.next("committed"), "push_round_pass", ())
+    _assert_call(walker.next("pushed"), "commit_task_plan", (skip,))
+    _assert_call(walker.next("committed"), "push_task_plan", ())
+    end = walker.next("pushed")
     assert isinstance(end, End), end
     assert end.passed == ()
     return end

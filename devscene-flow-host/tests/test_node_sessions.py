@@ -376,9 +376,9 @@ def test_a_call_whose_every_attempt_failed_for_infra_keeps_its_attempt_log(
     sessions, _, _ = _sessions(tmp_path)
     for attempt in (1, 2):
         sessions.record_call(
-            CallRun("flip_p1", "flip_ledger", attempt, 2, Failed("infra", "disk full"))
+            CallRun("flip_p2_no_ui", "flip_ledger", attempt, 2, Failed("infra", "disk full"))
         )
-    assert sessions.exhausted_attempts("flip_p1") == (
+    assert sessions.exhausted_attempts("flip_p2_no_ui") == (
         2,
         ("attempt 1 of 2 (#-): disk full", "attempt 2 of 2 (#-): disk full"),
     )

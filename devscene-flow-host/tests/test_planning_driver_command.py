@@ -5,8 +5,9 @@ delivered answered pairs to a writer, `2` with one `planning-driver: <cause>` st
 empty stdout — refuses each malformed command line with a cause naming the flag, is declared as
 the console script `[project.scripts]` names, and keeps the name `harness-run-lib.sh` launches.
 
-Each case drives `main` with `io.StringIO` streams over a configuration, ledger and commit wrapper
-planted under `tmp_path`, with `--flows` naming the checkout's own `cli/templates/scripts/flows`
+Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
+printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
+`tmp_path`, with `--flows` naming the checkout's own `cli/templates/scripts/flows`
 and `--plugin-dir` its `plugin/`, both read-only. Every expected text is a literal written from
 the task plan's contract, never taken from the output of the code under test.
 
@@ -26,6 +27,7 @@ import pytest
 
 from devscene_flow_host.commands.planning_driver import answer, main
 from devscene_flow_host.host.run_exits import StopKind
+from drive_scripts import plant_drive_scripts, return_block
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
@@ -33,6 +35,7 @@ _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _MANIFEST: Final = _CHECKOUT / "devscene-flow-host" / "pyproject.toml"
 _HARNESS_RUN_LIB: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "lib" / "harness-run-lib.sh"
 _BRANCH: Final = "feat_x"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress\n"
     "\n"
@@ -59,13 +62,17 @@ def _plant_repo(root: Path, *, p1: str = " ", p2: str = " ", p3: str = " ") -> N
         ),
         encoding="utf-8",
     )
-    ledger = root / "state" / "flow_progress" / "feat_x_progress.md"
+    ledger = root / _LEDGER
     ledger.parent.mkdir(parents=True, exist_ok=True)
     ledger.write_text(_LEDGER_TEMPLATE.format(p1=p1, p2=p2, p3=p3), encoding="utf-8")
     wrapper = root / "bin" / "commit-on-branch.sh"
     wrapper.parent.mkdir(parents=True, exist_ok=True)
-    wrapper.write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
+    records = root.parent / "scripts"
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n" + return_block(_LEDGER, records) + "exit 0\n", encoding="utf-8"
+    )
     wrapper.chmod(0o755)
+    plant_drive_scripts(wrapper.parent, records, branch=_BRANCH)
 
 
 def _argv(root: Path, log: Path, *, flows: Path = _FLOWS) -> list[str]:
