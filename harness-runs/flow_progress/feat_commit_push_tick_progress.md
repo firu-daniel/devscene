@@ -12,7 +12,7 @@ Source: harness-runs/task_prompts/feat_commit_push_tick_task_prompt.md → `### 
   - screened: harness-runs/user_reviews/feat_commit_push_tick_review.md sha256=df97f2b7253d27dca850fdfbc699d872aa3b8b7108613d871f7ba439b76fe93e
   - screened: harness-runs/user_reviews/feat_commit_push_tick_review_2.md sha256=df35e9fe5e1aca97c42520c3d7c104a47c21aa3c4167885476fcd6b435d70b5d
 - [x] R1. Fix plan written & converged (parity + architecture gates PASS)
-- [ ] R2. Fix plan + source review committed
+- [x] R2. Fix plan + source review committed
 ## Fixing
 - [ ] R3. All fix-plan findings implemented (fix-plan index all [x])
 - [-] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui / no-op augment)
