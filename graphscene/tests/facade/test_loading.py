@@ -68,6 +68,7 @@ _STATIC_NEGATIVES: list[tuple[str, str]] = [
     ("static_negative_fail_cycle_capped.json", "nodes.review_round.outcomes.rejected"),
     ("static_negative_gate_in_round.json", "nodes.review_round.gates[1]"),
     ("static_negative_round_fan_out.json", "nodes.edit_check.outcomes.approved"),
+    ("static_negative_atomic_one_predecessor.json", "nodes.draft.atomicWithPredecessor"),
 ]
 
 
