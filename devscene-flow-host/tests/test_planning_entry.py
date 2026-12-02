@@ -1,15 +1,15 @@
 """The rule this file exists to enforce: `decide_planning_entry` decides where a planning walk
-enters as `planning-driver-lib.sh` → `pd_entry` does — planning done when `P1`–`P3` are resolved;
-a saved function call continued with no pairs, the walk state left untouched; a usable saved
-dispatch continued, carrying the writer pairs only to a writer; a usable parked
-`<ask>` continued with `answered` only when there are writer pairs, so the writer keeps its saved
-variant; a parked function call continued with `answered` and no pairs only when a pair raised by
-that node is answered, and a function-node pair never counted as a writer pair; with
-`discard_walk` no saved step continued; `answered_function_park` holding only for an answered
-park at a function node; otherwise a start at the first of its six entries that holds — with
-the pairs `pd_pairs` keeps, the
-usability `pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the
-graph.
+enters as `planning-driver-lib.sh` → `pd_entry` does — planning done when `P1`–`P3` are resolved,
+except a park at a function node resuming at itself, continued with `answered` and no pairs,
+answered or not and with or without `discard_walk`; a saved function call continued with no
+pairs, the walk state left untouched; a usable saved dispatch continued, carrying the writer
+pairs only to a writer; a usable parked `<ask>` continued with `answered` only when there are
+writer pairs, so the writer keeps its saved variant; a parked function call continued with
+`answered` and no pairs only when a pair raised by that node is answered, and a function-node pair
+never counted as a writer pair; with `discard_walk` no saved step continued;
+`answered_function_park` holding only for an answered park at a function node; otherwise a start
+at the first of its six entries that holds — with the pairs `pd_pairs` keeps, the usability
+`pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the graph.
 
 Every configuration, ledger, index and clarification pair is planted under `tmp_path`; the graph
 is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and every saved
@@ -221,6 +221,53 @@ def test_a_saved_call_with_p1_p2_and_p3_resolved_is_planning_done(tmp_path: Path
     walker.next("PASS", "architecture_review", _ARCH_REVIEW_0)
     assert isinstance(walker.next("FAIL", "plan_review", _PLAN_REVIEW_0), Call)
     assert _decide(walker, tmp_path) == PlanningDone()
+
+
+def _push_held_after_p3(root: Path) -> Walker:
+    """`commit_task_plan` landed the `P3` tick, then `push_task_plan` parked on `push_held`."""
+    walker = _plant(root, p1="x", p2="x", p3="x")
+    walker.start("commit_task_plan")
+    push = walker.next("committed", "commit_task_plan")
+    assert isinstance(push, Call), push
+    assert push.node == "push_task_plan"
+    parked = walker.next("push_held", "push_task_plan")
+    assert isinstance(parked, Interrupt), parked
+    assert parked.resume == "push_task_plan"
+    return walker
+
+
+def test_an_answered_push_park_after_p3_resumes_at_the_push_node(tmp_path: Path) -> None:
+    walker = _push_held_after_p3(tmp_path)
+    _pair(tmp_path, 1, "push_task_plan (script-driven planning)")
+
+    assert _decide(walker, tmp_path) == ContinueWalk("answered", ())
+    resumed = walker.next("answered")
+    assert isinstance(resumed, Call), resumed
+    assert resumed.node == "push_task_plan"
+
+
+def test_an_unanswered_push_park_after_p3_is_continued_not_planning_done(tmp_path: Path) -> None:
+    walker = _push_held_after_p3(tmp_path)
+    assert _decide(walker, tmp_path) == ContinueWalk("answered", ())
+
+
+def test_a_landed_wrong_park_carrying_p3_resumes_at_commit_task_plan(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="x", p3="x")
+    walker.start("commit_task_plan")
+    parked = walker.next("landed_wrong", "commit_task_plan")
+    assert isinstance(parked, Interrupt), parked
+
+    assert _decide(walker, tmp_path) == ContinueWalk("answered", ())
+    resumed = walker.next("answered")
+    assert isinstance(resumed, Call), resumed
+    assert resumed.node == "commit_task_plan"
+
+
+def test_discard_walk_keeps_a_push_park_after_p3(tmp_path: Path) -> None:
+    walker = _push_held_after_p3(tmp_path)
+    assert decide_planning_entry(
+        walker, tmp_path, _STATE_DIR, _BRANCH, discard_walk=True
+    ) == ContinueWalk("answered", ())
 
 
 def test_a_parked_walk_with_no_pairs_falls_through_to_a_start(tmp_path: Path) -> None:

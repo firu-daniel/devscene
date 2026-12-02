@@ -3,7 +3,11 @@ the drafts on disk.
 
 The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-driver-lib.sh` →
 `pd_entry`, with `pd_pairs`, `pd_walk_usable` and `pd_block_usable`, in `pd_entry`'s order:
-- `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`;
+- `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`, except a saved `Interrupt`
+  at a `FunctionNode` resuming at that same node, which is continued with its `resume_outcome`
+  and no pairs, answered or not and whatever `discard_walk` says: the `P3` tick rides
+  `commit_task_plan`'s commit, so a park taken at or after it is still that node's outstanding
+  effect, and re-running the call is safe;
 - the writer pairs are the answered pairs minus a `Phase G` origin, a prompt-injection screen
   origin and a function-node origin (`host/call_failures.py` → `function_origin`); a kept pair
   raised by a UI-test agent makes them UI pairs;
@@ -133,12 +137,19 @@ def decide_planning_entry(
 ) -> PlanningEntry:
     graph = walker.graph
     marks = read_planning_marks(repo_root, state_dir, branch)
+    saved = current_step(walker, repo_root, branch)
     if _resolved(marks.p1) and _resolved(marks.p2) and _resolved(marks.p3):
+        parked = saved.action
+        if (
+            isinstance(parked, Interrupt)
+            and isinstance(graph.nodes.get(parked.node), FunctionNode)
+            and parked.resume == parked.node
+        ):
+            return ContinueWalk(parked.resume_outcome, ())
         return PlanningDone()
     answered = read_answered_pairs(repo_root, state_dir, branch)
     pairs, ui_pairs = _writer_pairs(graph, answered)
 
-    saved = current_step(walker, repo_root, branch)
     action = None if discard_walk else saved.action
     if isinstance(action, Call):
         return ContinueWalk(None, ())
