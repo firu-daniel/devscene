@@ -32,3 +32,10 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes.
 - `grep -nE 'flip_p1|flip_p2\b|flip_p3|DONE_OUTCOME' devscene-flow-host/README.md` finds nothing.
 - The README's `## The layers` table still names every public module the `host` layer exports, read against `ls devscene-flow-host/src/devscene_flow_host/host/`.
+
+**Deviations from plan:**
+
+- Check 14 skips the `FAILURE_OUTCOME` (`error`) edge: read literally ("every function node's outcome edge"), a misrouted `error` park would be reported by both check 12 and check 14, and the existing check-12 cases assert exactly one violation. The docstring and README state the `error` edge is check 12's alone; `test_a_failure_resuming_at_another_node_is_found_by_check_12_alone` pins it.
+- `test_core_agreement.py` already failed 5 cases before this task (`KeyError: 'flip_p3'`: Task 4's graph removed `flip_p3`). Those cases were retargeted to `commit_task_plan` / `push_task_plan`; the function-bound case uses `push_task_plan`, since `commit_task_plan` is the only node binding `commit_task_plan` and re-pointing it adds a second, unbound-name violation.
+- The `## The layers` `host` row lacked `host/call_failures.py` and `host/prompt_variants.py` before this task, so the third verification bullet could not hold with only the plan's names; both were added (`FAILURE_OUTCOME`, `function_failure_park`, `function_origin`, `answered_function_interrupt`; `declared_variant`, `dispatch_variant`, `findings_files`).
+- The `## The planning functions` section's **Step mode** paragraph still said `done` for all four functions; rewritten to `committed` / `pushed` from `FUNCTIONS`, as it sits in the section the plan rewrites.
