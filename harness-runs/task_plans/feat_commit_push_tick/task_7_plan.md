@@ -28,3 +28,8 @@ Override G's `## Implementation` flips stay flip-alone here. Their closing commi
 - `grep -rn 'never escalated' plugin/instructions/plan_orchestration_instructions_autonomous.md plugin/instructions/user_review_fixes_instructions_autonomous.md` shows each remaining hit naming the five `pushed:` values or §1.6, and no `pushed: failed … is never escalated` wording remains.
 - `grep -n -- '--flip' plugin/instructions/plan_orchestration_instructions_autonomous.md` finds commit points 9 and 16.
 - The headings `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`, `## Override G — pause/resume + flow-progress ledger (autonomous fork only)` and `### \`<commit_call>\` — the main checkout's wrapper, with \`--push\`` are byte-identical to before.
+
+**Deviations from plan:**
+- Commit point 18 names exits 1, 2 and 4 in its "a refusal or failure … is surfaced" sentence, identical to point 16's wording, reading "name exit 4 in the same sentence only" as "only that sentence changes" (no `--flip`).
+- Commit point 16 also dropped "the `P1` flip" from its "land before …" list, since `P1` now rides on that commit rather than following it.
+- The `never escalated` grep still hits commit points 5, 10 and 11 (`plan_orchestration_instructions_autonomous.md`); those sentences concern wrapper commit refusals (exit 2 / exit 1) of best-effort artifact commits, not pushes, lie outside this task's targets, and were left unchanged. No `pushed: failed … never escalated` wording remains in either fork.
