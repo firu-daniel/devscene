@@ -20,7 +20,9 @@ under `tmp_path` from this checkout's `plugin/` — the manifest, the six planni
 return schemas and the planning core, copied from a read-only source. Every node session is
 `fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can also drop a file
 before a scripted call or strip that call's `result` event, both of which the fake cannot do; the
-commit wrapper is a fake logging each call's arguments after `--repo <path>`. Every expected
+commit wrapper is a fake logging each call's arguments after `--repo <path>` and printing the
+return block, and the push and restore scripts are `drive_scripts.py`'s fakes, recording to a
+file of their own so the wrapper's log holds commit calls only. Every expected
 literal — a wrapper call, a question file's lines, a pause entry, a log line — is written here,
 never read from the graph or the code under test. Ordering is read from the calls log's `start`
 and `end` only.
@@ -51,6 +53,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.commands.planning_driver import main
+from drive_scripts import plant_drive_scripts, return_block
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
@@ -103,7 +106,8 @@ _GIT_IDENTITY: Final = (
     "commit.gpgsign=false",
 )
 _FAIL: Final = {"return": {"outcome": "FAIL", "must_fix_count": 1}}
-_ROUND_0: Final = "--artifact plan-round --round 0 --push"
+# A `FAIL` round's commit: no `--flip`, which only `commit_round_pass` carries.
+_ROUND_0: Final = "--artifact plan-round --round 0"
 _PARTIAL_0: Final = "--artifact plan-round-partial --round 0 --push"
 _OBSERVATIONS_CALL: Final = "--artifact observations --push"
 
@@ -177,10 +181,12 @@ def _plant_wrapper(root: Path, tmp_path: Path, question: Path) -> None:
         'call="${*:3}"\n'
         f"printf '%s\\n' \"$call\" >>{calls}\n"
         f"if [ -e {parked} ]; then printf '%s\\n' \"$call\" >>{after_park}; fi\n"
-        "exit 0\n",
+        + return_block(_LEDGER, tmp_path / "scripts")
+        + "exit 0\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
+    plant_drive_scripts(wrapper.parent, tmp_path / "scripts", branch=_BRANCH)
 
 
 def _plant_repo(tmp_path: Path) -> Path:
@@ -196,7 +202,17 @@ def _plant_repo(tmp_path: Path) -> Path:
         path.write_text(text, encoding="utf-8")
     _plant_wrapper(repo, tmp_path, repo / _QUESTION)
     _git(repo, "init", "-q", "-b", _BRANCH)
-    _git(repo, "add", "--", "devscene.config.json", _LEDGER, _PROMPT, "bin/commit-on-branch.sh")
+    _git(
+        repo,
+        "add",
+        "--",
+        "devscene.config.json",
+        _LEDGER,
+        _PROMPT,
+        "bin/commit-on-branch.sh",
+        "bin/push-branch.sh",
+        "bin/restore-run-copy.sh",
+    )
     _git(repo, "commit", "-q", "-m", "fixture: seed")
     return repo
 
@@ -404,8 +420,8 @@ def test_questions_park_one_section_per_item_and_the_answer_resumes_the_saved_wa
     _write(fixture, _ANSWER, answer)
     second = _drive(fixture)
     assert (second.status, second.stdout) == (0, "consumed: 1\n"), _show(second)
-    assert "--artifact plan-round --round 3 --push" in second.wrapper, _show(second)
-    assert _ROUND_0 not in second.wrapper, _show(second)
+    assert "--artifact plan-round --round 3 --flip P1" in second.wrapper, _show(second)
+    assert not [call for call in second.wrapper if call.startswith(_ROUND_0)], _show(second)
     writers = _of(second.calls, _WRITER)
     assert len(writers) == 2, _show(second)
     assert (
@@ -490,7 +506,9 @@ def test_a_pause_raised_while_a_set_runs_lets_it_commit_then_the_next_drive_revi
     for gate in _GATES:
         assert len(_of(first.calls, gate)) == 1, gate
     assert first.wrapper.count(_ROUND_0) == 1, _show(first)
-    partial = "--artifact plan-round-partial --round 1 --push"
+    # The PAUSE is seen at `push_round_fail`, a pending call carrying no round, so the partial
+    # commit takes the last committed round.
+    partial = "--artifact plan-round-partial --round 0 --push"
     assert first.wrapper.index(_ROUND_0) < first.wrapper.index(partial), _show(first)
     progress = _read(fixture, "devscene/PAUSE_PROGRESS.md")
     assert " — feat_x paused (script-driven planning)\n- phase: planning\n" in progress, progress

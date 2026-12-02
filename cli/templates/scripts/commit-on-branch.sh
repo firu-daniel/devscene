@@ -262,10 +262,13 @@
 # with nothing ticked. The flags decide only what is staged inside a target
 # those checks admitted; which target, which branch, the protected set and
 # `stateDir` are read from the MAIN checkout (`hr_state_dir <main>`), never
-# from an argument or the target's configuration. A usage error — a front-end
-# flag beside `--`, `--unit` with `--artifact`, a flag its form does not take,
-# a missing or non-numeric `--id` — is exit 1 with its own line and the usage
-# hint. The subject and the paths come from `lib/unit-commit-lib.sh`, sourced
+# from an argument or the target's configuration. `--flip <id>` (THE TICK) is
+# taken by every form but `--artifact ledger` and `--artifact ledger-flip`;
+# `--require-work` (THE STAGE SET) by `task` and `review_item` alone. A usage
+# error — a front-end flag beside `--` or given twice, `--unit` with
+# `--artifact`, a flag its form does not take, a missing or non-numeric `--id`,
+# a `--flip` id that is not `[A-Za-z0-9.]+` — is exit 1 with its own line and
+# the usage hint. The subject and the paths come from `lib/unit-commit-lib.sh`, sourced
 # beside `lib/harness-run-lib.sh`; an unreadable one is an exit 1 for every
 # form.
 #
@@ -291,7 +294,32 @@
 # refusal above it leaves the index untouched, and a commit refused after it
 # restores the index from a copy taken first. An entry already `[x]` is not
 # edited; on `ui_test_pass` it is `noop: UI test K already marked`, exit 0,
-# no commit and no push.
+# no commit and no push, unless `--flip` has a ledger line to tick.
+#
+# `--flip <id>` ticks the flow-progress ledger in the same commit, so a phase's
+# closing work and its ledger tick land together or not at all. The ledger is
+# `<stateDir>/flow_progress/<branch>_progress.md` under the target, both values
+# read from the main checkout; the first line opening `- [ ] <id>.`,
+# `- [x] <id>.` or `- [-] <id>.` decides (`ucl_ledger_entry`). Refused with
+# `refusing to commit:`, exit 1, before either tick: a ledger that is absent,
+# not a regular file or reached through a symbolic link; no line naming
+# `<id>`; a `[-]` line; and, on `task` / `review_item`, an index whose
+# readiness section keeps a `[ ]` entry besides this one (`ucl_open_besides`).
+# An open line is ticked after the unit's entry, the same way (`ucl_ledger_tick`),
+# and restored from its own copy on any later refusal. An `[x]` line is not
+# edited, but the ledger is still staged, so a tick an interrupted call left
+# uncommitted lands with this commit; with nothing changed the call is exit 3.
+# No body line records the ledger tick.
+#
+# A call, in any form, that receives `SIGINT`, `SIGTERM` or `SIGHUP` exits
+# `128 +` the signal's number (130, 143, 129), and first restores the index
+# and the ledger from their copies only while no commit has landed:
+# `HR_COMMIT_NEW` is still empty and `refs/heads/<branch>` still holds the tip
+# read before the tick, in the main checkout and, on a clone, in the clone. A
+# ref that cannot be read counts as landed, so both ticks stay whenever a
+# commit cannot be ruled out: a landed commit is never reverted. `SIGKILL`
+# cannot be trapped; a call killed by it between the tick and the commit leaves
+# both ticks on disk uncommitted.
 #
 # THE STAGE SET. For `task` and `review_item` it is read through the commit's
 # own `GIT_DIR` / `GIT_INDEX_FILE` / `GIT_WORK_TREE` triple against
@@ -300,8 +328,11 @@
 # compares against the main checkout's `HEAD`. The library turns that listing
 # into the plan, `--findings` and every changed path, a deletion staged as the
 # deleted path (STAGING POLICY), the `--findings` folder staged whole and
-# its contents excluded from the work files (`ucl_stage_set`). An already-`[x]`
-# entry with nothing changed is `error: nothing to commit`, exit 3.
+# its contents excluded from the work files (`ucl_stage_set`). The `--flip`
+# ledger is staged as an index-only path: never a work file, and part of the
+# index-only set when no work file was staged. `--require-work` with no work
+# file is exit 5, before either tick. An already-`[x]` entry with nothing
+# changed is `error: nothing to commit`, exit 3.
 # `review_plan_file` stages the plan, its findings folder and `--extra`;
 # `ui_test_pass` the plan; `--artifact` its table's paths, or for
 # `rescreened-input` the `--path` values, at least one. The resulting list goes
@@ -324,12 +355,16 @@
 # `committed` line, `commit_sha:` (the full id), `subject:`,
 # `files_committed:` (the paths the commit changes against the old tip),
 # `plan_flipped:` (the ticked entry line, `already-[x]: <entry> — not flipped
-# by this call`, or `none`) and `pushed:` (`yes`, `no` or `failed`); then
+# by this call`, or `none`), `ledger_flipped:` (the same three forms for the
+# `--flip` ledger line, `none` without `--flip`) and `pushed:` (THE PUSH); then
 # `staged: index-only — <set> was the whole diff; no work file was staged` when
 # a `task` / `review_item` staged no work file, and `index_sync: failed —
 # <exit>, <last stderr line>` when a re-sync failed. Exits: 0 committed, or a
 # landed exit 1 already re-synced, or a `noop:`; 1 a refusal or a failure; 2
-# the protected branch; 3 `error: nothing to commit`. Every non-zero outcome
+# the protected branch; 3 `error: nothing to commit`; 4 the branch moved under
+# this wrapper or its ref could not be locked, nothing committed and both
+# ticks restored, safe to retry; 5 `error: --require-work: no work file in the
+# stage set — <set> was the whole diff`, nothing ticked. Every non-zero outcome
 # prints one `error: <the refusal line without its script prefix>` on stdout,
 # and the plain form's stderr lines are kept. A landed exit 1 — the commit
 # stands, the index could not take it — runs ONE identical plain-form call of
@@ -339,19 +374,23 @@
 # THE PUSH. `--push` runs `bash <this directory>/push-branch.sh <target>` as a
 # child after exit 0 or exit 3, never after a refusal, so a commit point is
 # one call and a resumed run's earlier unpushed commit still reaches the
-# remote; its output goes to stderr. `pushed: failed` when the child exits
-# non-zero or prints a failure line of push-branch.sh's EVERY FAILURE PATH IS
-# NON-FATAL (exit 0): one carrying `refusing to push`, ending `— nothing to
-# push`, `push failed for <branch>: …` or `… attempts (see output above)`, or
-# `no longer has`; else `yes`. Without `--push`, `no`.
+# remote; its output goes to stderr. `pushed:` is one of five values, read
+# from push-branch.sh's EVERY FAILURE PATH IS NON-FATAL (exit 0) lines, in
+# this precedence: `failed` when the child exits non-zero or prints a line
+# carrying `refusing to push` for any cause but the next, ending `— nothing to
+# push`, `push failed for <branch>: …` or `… attempts (see output above)`;
+# `refused` when it prints `refusing to push: ` with a reason naming `commits
+# to send` — the credential and workflow send-set refusals, the only ones that
+# write a push-refusal record; `gone` on `no longer has`; else `yes`. Without
+# `--push`, `no`.
 #
 # Usage: commit-on-branch.sh [--repo <repo-dir>] <path>... -- <subject> [<body-line>...]
 #        bash <main checkout>/<scripts_dir>/commit-on-branch.sh --repo <run copy> <path>... -- <subject>
-#        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--push]
-#        commit-on-branch.sh --repo <root> --unit review_item --plan <index> --id <K> [--findings <dir>] [--prefix refactor|chore] [--push]
-#        commit-on-branch.sh --repo <root> --unit review_plan_file --plan <index> [--extra <dir>] [--push]
-#        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--push]
-#        commit-on-branch.sh --repo <root> --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--push]
+#        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--flip <id>] [--require-work] [--push]
+#        commit-on-branch.sh --repo <root> --unit review_item --plan <index> --id <K> [--findings <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
+#        commit-on-branch.sh --repo <root> --unit review_plan_file --plan <index> [--extra <dir>] [--flip <id>] [--push]
+#        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--flip <id>] [--push]
+#        commit-on-branch.sh --repo <root> --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push]
 #   --repo <repo-dir>  the main checkout, a run copy (a clone), or a linked
 #                      worktree made by hand, to operate in (default: $PWD)
 #   <path>...          explicit paths to commit (before `--`); missing paths warn+skip
@@ -437,6 +476,17 @@
 #                     again -> `noop: UI test 1 already marked`, exit 0
 #   artifact          … --artifact ledger-flip --entry P1
 #                     -> `subject: chore: Flow progress P1 for feat_w`
+#   --flip            mkdir -p "$w/devscene/flow_progress"
+#                     printf -- '- [ ] P2. Plan\n- [-] P3. Skip\n' > "$w/devscene/flow_progress/feat_w_progress.md"
+#                     printf 'r\n' > "$w/devscene/lessons.md"
+#                     … --artifact lessons --flip P2
+#                     -> exit 0, `ledger_flipped: - [x] P2. Plan`, one commit
+#                     holding both files; same call again -> exit 3
+#                     … --artifact lessons --flip P3; --artifact ledger --flip P2
+#                     -> exit 1 each, the ledger unchanged
+#   --require-work    printf '## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Task 2** — Add z\n' > "$w/devscene/story_plans/feat_w_story_plan.md"
+#                     … --unit task --plan devscene/story_plans/feat_w_story_plan.md --id 2 --require-work
+#                     -> exit 5 on an index-only diff, the entry unticked
 #   usage errors      … --unit task --plan <index> --id 1 -- "x"; --unit task
 #                     --artifact ledger; --unit task --plan <index> --extra d;
 #                     --unit task --plan <index> --id one   -> exit 1 each
@@ -473,18 +523,28 @@ hr_git_env_drop
 repo_dir="$PWD"
 
 # THE RETURN (header): in a front-end form every refusal also prints one
-# `error:` line on stdout, and a refusal after the tick restores the index.
+# `error:` line on stdout, and a refusal after a tick restores the index and
+# the ledger.
 fe=0
 tick_backup=""
-fe_untick() {
-  local file dir tmp
-  [ -n "$tick_backup" ] || return 0
-  tick_backup=""
-  file="$top/$plan_rel"
+ledger_backup=""
+# fe_restore <rel> <copy>
+fe_restore() {
+  local file="$top/$1" dir tmp
   dir="${file%/*}"
   tmp=$(mktemp "$dir/.ucl-untick.XXXXXX") \
-    && cp -p "$work/plan.orig" "$tmp" && mv "$tmp" "$file" \
-    || { rm -f "${tmp-}"; echo "commit-on-branch.sh: could not restore '$plan_rel' after the refusal below; its entry stays ticked" >&2; }
+    && cp -p "$2" "$tmp" && mv "$tmp" "$file" \
+    || { rm -f "${tmp-}"; echo "commit-on-branch.sh: could not restore '$1' after the refusal below; its entry stays ticked" >&2; }
+}
+fe_untick() {
+  if [ -n "$tick_backup" ]; then
+    tick_backup=""
+    fe_restore "$plan_rel" "$work/plan.orig"
+  fi
+  if [ -n "$ledger_backup" ]; then
+    ledger_backup=""
+    fe_restore "$ledger_rel" "$work/ledger.orig"
+  fi
 }
 # fail <exit> <line> [<continuation-line>...]
 fail() {
@@ -497,8 +557,8 @@ fail() {
   exit "$code"
 }
 FE_USAGE="  usage: commit-on-branch.sh [--repo <dir>] <path>... -- <subject> [<body-line>...]
-         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <dir>] [--prefix refactor|chore] [--push]
-         commit-on-branch.sh [--repo <dir>] --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--push]"
+         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
+         commit-on-branch.sh [--repo <dir>] --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push]"
 fe_usage() {
   fail 1 "commit-on-branch.sh: $1" "$FE_USAGE"
 }
@@ -511,6 +571,7 @@ saw_sep=0
 fe_seen=" "
 opt_unit="" opt_artifact="" opt_plan="" opt_id="" opt_findings="" opt_extra=""
 opt_prefix="" opt_round="" opt_iteration="" opt_entry="" opt_push=0
+opt_flip="" opt_require_work=0
 opt_paths=()
 
 while [ "$#" -gt 0 ]; do
@@ -529,7 +590,14 @@ while [ "$#" -gt 0 ]; do
       opt_push=1
       shift
       ;;
-    --unit | --artifact | --plan | --id | --findings | --extra | --prefix | --round | --iteration | --entry | --path)
+    --require-work)
+      fe=1
+      case "$fe_seen" in *" --require-work "*) fe_usage "--require-work is given twice" ;; esac
+      fe_seen="$fe_seen--require-work "
+      opt_require_work=1
+      shift
+      ;;
+    --unit | --artifact | --plan | --id | --findings | --extra | --prefix | --round | --iteration | --entry | --path | --flip)
       fe=1
       [ "$#" -ge 2 ] || fe_usage "$1 requires a value"
       if [ "$1" != --path ]; then
@@ -548,6 +616,7 @@ while [ "$#" -gt 0 ]; do
         --iteration) opt_iteration="$2" ;;
         --entry) opt_entry="$2" ;;
         --path) opt_paths+=("$2") ;;
+        --flip) opt_flip="$2" ;;
       esac
       shift 2
       ;;
@@ -575,14 +644,18 @@ if [ "$fe" -eq 1 ]; then
     *) fe_usage "a front-end flag needs --unit or --artifact" ;;
   esac
   case "$opt_unit" in
-    task) fe_takes=" --unit --plan --id --findings --push " ;;
-    review_item) fe_takes=" --unit --plan --id --findings --prefix --push " ;;
-    review_plan_file) fe_takes=" --unit --plan --extra --push " ;;
-    ui_test_pass) fe_takes=" --unit --plan --id --push " ;;
+    task) fe_takes=" --unit --plan --id --findings --flip --require-work --push " ;;
+    review_item) fe_takes=" --unit --plan --id --findings --prefix --flip --require-work --push " ;;
+    review_plan_file) fe_takes=" --unit --plan --extra --flip --push " ;;
+    ui_test_pass) fe_takes=" --unit --plan --id --flip --push " ;;
     '')
       [ -n "$opt_artifact" ] || fe_usage "--artifact needs a kind"
       fe_takes=" --artifact --round --iteration --entry --push "
       [ "$opt_artifact" != rescreened-input ] || fe_takes="$fe_takes--path "
+      case "$opt_artifact" in
+        ledger | ledger-flip) ;;
+        *) fe_takes="$fe_takes--flip " ;;
+      esac
       ;;
     *) fe_usage "--unit takes task, review_item, review_plan_file or ui_test_pass, not '$opt_unit'" ;;
   esac
@@ -620,6 +693,9 @@ if [ "$fe" -eq 1 ]; then
   if [ "$opt_artifact" = rescreened-input ] && [ "${#opt_paths[@]}" -eq 0 ]; then
     fe_usage "--artifact rescreened-input needs at least one --path"
   fi
+  case "$fe_seen" in
+    *" --flip "*) ucl_id_ok "$opt_flip" || fe_usage "--flip '$opt_flip' is not an entry id" ;;
+  esac
 else
   if [ "$saw_sep" -ne 1 ]; then
     echo "commit-on-branch.sh: missing '--' separator before the commit message" >&2
@@ -757,10 +833,36 @@ if ! work="$(mktemp -d "${TMPDIR:-/tmp}/commit-on-branch.XXXXXX")"; then
   fail 1 "commit-on-branch.sh: refusing to commit: cannot create a temporary directory"
 fi
 trap 'rm -rf "$work"' EXIT
+# THE TICK (header): a signal restores both ticks unless a commit may have
+# landed. `hr_commit_paths_var` moves the ref before it sets `HR_COMMIT_NEW`,
+# and on a clone moves the clone's ref before the main checkout's, so each is
+# read. The `EXIT` trap removes `$work` after the restore has read it.
+fe_landed() {
+  local tip
+  [ -z "${HR_COMMIT_NEW-}" ] || return 0
+  tip="$(main_git rev-parse --verify --quiet "refs/heads/$branch^{commit}")" || return 0
+  [ "$tip" = "$old_tip" ] || return 0
+  [ "$HR_TARGET_KIND" = clone ] || return 1
+  tip="$(hr_clone_git "$main_top" "$wt_gitdir" rev-parse --verify --quiet "refs/heads/$branch^{commit}")" || return 0
+  [ "$tip" != "$old_tip" ]
+}
+fe_signal() {
+  trap '' INT TERM HUP
+  if [ -n "$tick_backup$ledger_backup" ] && ! fe_landed; then
+    fe_untick
+  fi
+  exit "$1"
+}
+trap 'fe_signal 130' INT
+trap 'fe_signal 143' TERM
+trap 'fe_signal 129' HUP
 : >"$work/paths"
 
 plan_rel=""
 plan_flipped=none
+ledger_rel=""
+ledger_state=""
+ledger_flipped=none
 staged_line=""
 if [ "$fe" -eq 1 ]; then
   # THE TARGET'S `devscene.config.json` IS NOT TRUSTED EITHER (header):
@@ -872,9 +974,36 @@ if [ "$fe" -eq 1 ]; then
       ;;
   esac
 
+  # THE TICK (header), the ledger half: every check here runs before either
+  # tick, so a refusal edits nothing.
+  if [ -n "$opt_flip" ]; then
+    ledger_rel="${state_dir%/}/flow_progress/${branch}_progress.md"
+    fe_no_link "--flip $opt_flip" "$ledger_rel"
+    [ -f "$top/$ledger_rel" ] || fail 1 "commit-on-branch.sh: refusing to commit: --flip $opt_flip: the ledger '$ledger_rel' is not a regular file"
+    ledger_rc=0
+    ucl ucl_ledger_entry "$top/$ledger_rel" "$opt_flip" || ledger_rc=$?
+    [ "$ledger_rc" -ne 1 ] || fail 1 "commit-on-branch.sh: refusing to commit: --flip $opt_flip: no line in $ledger_rel names $opt_flip"
+    [ "$ledger_rc" -eq 0 ] || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
+    ledger_state="$UCL_LEDGER_STATE"
+    ledger_line="$UCL_LEDGER_LINE"
+    ledger_lineno="$UCL_LEDGER_LINENO"
+    if [ "$ledger_state" = skipped ]; then
+      fail 1 "commit-on-branch.sh: refusing to commit: --flip $opt_flip: $opt_flip is [-] in $ledger_rel — a skipped entry is never flipped"
+    fi
+    case "$opt_unit" in
+      task | review_item)
+        besides_rc=0
+        ucl ucl_open_besides "$plan_abs" "$word" "$opt_id" || besides_rc=$?
+        [ "$besides_rc" -ne 0 ] || fail 1 "commit-on-branch.sh: refusing to commit: --flip $opt_flip: the readiness index keeps another [ ] entry"
+        [ "$besides_rc" -eq 1 ] || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
+        ;;
+    esac
+    [ "$ledger_state" != done ] || ledger_flipped="already-[x]: $ledger_line — not flipped by this call"
+  fi
+
   case "$opt_unit" in
     ui_test_pass)
-      if [ "$entry_state" = done ]; then
+      if [ "$entry_state" = done ] && [ "$ledger_state" != open ]; then
         echo "noop: UI test $opt_id already marked"
         exit 0
       fi
@@ -910,7 +1039,7 @@ if [ "$fe" -eq 1 ]; then
       if ! wt_git ls-files -z --others --exclude-standard >"$work/others"; then
         fail 1 "commit-on-branch.sh: refusing to commit: git could not list the untracked paths in '$top' (see output above)"
       fi
-      if [ "$entry_state" = done ] && [ ! -s "$work/diff" ] && [ ! -s "$work/others" ]; then
+      if [ "$entry_state" = done ] && [ "$ledger_state" != open ] && [ ! -s "$work/diff" ] && [ ! -s "$work/others" ]; then
         echo "commit-on-branch.sh: nothing to commit" >&2
         fe_nothing=1
       else
@@ -923,10 +1052,25 @@ if [ "$fe" -eq 1 ]; then
         index_only_set="$UCL_INDEX_ONLY_SET"
         paths=()
         detail_staged=no
+        ledger_staged=no
         while IFS= read -r -d '' e; do
+          if [ -n "$ledger_rel" ] && [ "$e" = "$ledger_rel" ]; then
+            # The stage set counted the ledger as work; it is index-only.
+            ledger_staged=yes
+            work_count=$((work_count - 1))
+            continue
+          fi
           paths+=("$e")
           ucl_under "$detail_rel" "$e" && detail_staged=yes
         done <"$work/stage"
+        [ "$ledger_state" != open ] || ledger_staged=yes
+        if [ "$ledger_staged" = yes ]; then
+          paths+=("$ledger_rel")
+          [ "$work_count" -ne 0 ] || index_only_set="${index_only_set:+$index_only_set, }$ledger_rel"
+        fi
+        if [ "$opt_require_work" -eq 1 ] && [ "$work_count" -eq 0 ]; then
+          fail 5 "commit-on-branch.sh: --require-work: no work file in the stage set — $index_only_set was the whole diff"
+        fi
         disp="" ap=""
         if [ "$detail_staged" = yes ] && [ -e "$top/$detail_rel" ]; then
           fe_no_link "the detail file" "$detail_rel"
@@ -971,31 +1115,49 @@ if [ "$fe" -eq 1 ]; then
       fi
       ;;
   esac
+  case "$opt_unit" in
+    task | review_item) ;;
+    *) [ -z "$ledger_state" ] || paths+=("$ledger_rel") ;;
+  esac
 fi
 
 # THE PUSH (header). fe_push sets `pushed`.
 fe_push() {
-  local out rc=0 l
+  local out rc=0 l failed=no refused=no gone=no
   pushed=no
   [ "$opt_push" -eq 1 ] || return 0
   out="$(bash "$script_dir/push-branch.sh" "$top" 2>&1)" || rc=$?
   [ -z "$out" ] || printf '%s\n' "$out" >&2
-  pushed=yes
-  [ "$rc" -eq 0 ] || pushed=failed
+  [ "$rc" -eq 0 ] || failed=yes
   while IFS= read -r l; do
     case "$l" in
+      'push-branch.sh: refusing to push: '*'commits to send'*)
+        refused=yes
+        ;;
       'push-branch.sh: '*'refusing to push'* | 'push-branch.sh: '*' — nothing to push' \
-        | 'push-branch.sh: push failed for '*': '* | 'push-branch.sh: push failed for '*' attempts (see output above)' \
-        | 'push-branch.sh: '*' no longer has '*)
-        pushed=failed
+        | 'push-branch.sh: push failed for '*': '* | 'push-branch.sh: push failed for '*' attempts (see output above)')
+        failed=yes
+        ;;
+      'push-branch.sh: '*' no longer has '*)
+        gone=yes
         ;;
     esac
   done <<<"$out"
+  if [ "$failed" = yes ]; then
+    pushed=failed
+  elif [ "$refused" = yes ]; then
+    pushed=refused
+  elif [ "$gone" = yes ]; then
+    pushed=gone
+  else
+    pushed=yes
+  fi
 }
 # fe_nothing_exit — the front end's exit 3: one `error:` line, then the push,
 # so a resumed run's earlier unpushed commit still reaches the remote.
 fe_nothing_exit() {
   tick_backup=""
+  ledger_backup=""
   echo "error: nothing to commit"
   fe_push
   exit 3
@@ -1009,6 +1171,7 @@ fe_return() {
   echo "subject: ${msgs[0]}"
   echo "files_committed: $((n + 0))"
   echo "plan_flipped: $plan_flipped"
+  echo "ledger_flipped: $ledger_flipped"
   echo "pushed: $pushed"
   [ -z "$staged_line" ] || echo "$staged_line"
 }
@@ -1028,6 +1191,13 @@ if [ "$fe" -eq 1 ]; then
       fi
       ;;
   esac
+  if [ "$ledger_state" = open ]; then
+    cp -p "$top/$ledger_rel" "$work/ledger.orig" \
+      || fail 1 "commit-on-branch.sh: refusing to commit: cannot keep a copy of '$ledger_rel' before the tick"
+    ledger_backup=1
+    ucl ucl_ledger_tick "$top/$ledger_rel" "$ledger_lineno" || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
+    ledger_flipped="- [x] ${ledger_line#- \[ \] }"
+  fi
 fi
 
 # STAGING POLICY (header). The count guard is required: on bash 3.2 (the
@@ -1135,6 +1305,7 @@ case "$status" in
   0)
     if [ "$fe" -eq 1 ]; then
       tick_backup=""
+      ledger_backup=""
       fe_return "$HR_COMMIT_NEW"
       exit 0
     fi
@@ -1148,11 +1319,15 @@ case "$status" in
     exit 3
     ;;
   4)
-    fail 1 "commit-on-branch.sh: refusing to commit: '$branch' moved under this wrapper, or its ref could not be locked — no commit made, and the given paths are left staged"
+    # THE RETURN (header): a front-end form exits 4, which a caller may retry.
+    lock_exit=1
+    [ "$fe" -eq 0 ] || lock_exit=4
+    fail "$lock_exit" "commit-on-branch.sh: refusing to commit: '$branch' moved under this wrapper, or its ref could not be locked — no commit made, and the given paths are left staged"
     ;;
   *)
     if [ -n "$HR_COMMIT_NEW" ]; then
       tick_backup=""
+      ledger_backup=""
       sha="$(main_git rev-parse --short "$HR_COMMIT_NEW")" || sha="$HR_COMMIT_NEW"
       if [ "${HR_COMMIT_SYNC_FAILED-}" = 1 ]; then
         echo "commit-on-branch.sh: committed $sha on $branch, but $HR_COMMIT_REFUSAL — the commit stands in the clone, and the main checkout's ref follows it on the next wrapper call" >&2

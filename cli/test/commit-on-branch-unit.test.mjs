@@ -41,7 +41,8 @@ const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
 /**
  * `push-branch.sh`'s failure lines, the categories its header's EVERY FAILURE PATH IS NON-FATAL
  * (exit 0) names: each pair is a fragment the push script prints and the `fe_push` pattern in the
- * wrapper that reports it as `pushed: failed`.
+ * wrapper that reports it as `pushed: failed`. `no longer has` is reported as `pushed: gone`, and is
+ * asserted in `cli/test/commit-on-branch-exits.test.mjs`.
  */
 const PUSH_FAILURE_LINES = [
   ['push-branch.sh: refusing to push: ', "'push-branch.sh: '*'refusing to push'*"],
@@ -49,7 +50,6 @@ const PUSH_FAILURE_LINES = [
   ["is not a git repository — nothing to push\"", "'push-branch.sh: '*' — nothing to push'"],
   ['push-branch.sh: push failed for $branch: ', "'push-branch.sh: push failed for '*': '*"],
   ['push-branch.sh: push failed for $branch after $PUSH_ATTEMPTS attempts (see output above)"', "'push-branch.sh: push failed for '*' attempts (see output above)'"],
-  ['push-branch.sh: $remote no longer has $branch', "'push-branch.sh: '*' no longer has '*"],
 ];
 
 const output = (result) => `${result.stdout}\n${result.stderr}`;
@@ -177,6 +177,7 @@ test('task with a work file: ticked, staged, worded and returned', async (t) => 
       'subject: feat: Task 1 — Add x widget',
       'files_committed: 2',
       'plan_flipped: 1. [x] **Task 1** — Add `x` widget _(layer: cli)_ _(points: 5)_',
+      'ledger_flipped: none',
       'pushed: no',
       '',
     ].join('\n'),

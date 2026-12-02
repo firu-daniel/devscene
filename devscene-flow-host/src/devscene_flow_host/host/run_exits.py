@@ -11,6 +11,8 @@ in that file's history:
   outcome's `call_passages`, then the `End`'s `passed`.
 - `kill_switch`, a STOP (`stop_file` or `Halt("stop")`) and `Halt("cap")` narrate their halt and
   add their observation.
+- `parked` is `park`: it narrates `STILL_PARKED_LINE` and writes no park, since the unanswered one
+  still stands.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
   round, else the last committed round, else narrate that none is known; then write the pause.
 - An ask park renders each `questions` item's first line as its `## Q<k>` heading and only the
@@ -19,11 +21,13 @@ in that file's history:
   first line included, under the heading; the task prompt's finding 1 names it.
 - An `Interrupt` at a `FunctionNode` of the graph parks through `host/call_failures.py` →
   `function_failure_park`, raised by the node, its reason the node's `launch_result`, observed as
-  `CALL_FAILURE_PROBLEM`; any other `Interrupt` is a writer's questions.
+  `PUSH_HELD_PROBLEM` for a `push_held` result, `LANDED_WRONG_PROBLEM` for a `landed_wrong` one,
+  else `CALL_FAILURE_PROBLEM`; any other `Interrupt` is a writer's questions.
 - An `Interrupt`, a `Stop` and a `Refused` each write one clarification park; a `Stop` holding
   gates makes the partial commit first, for the last dispatched round, else the last committed one;
   each held node's section lists its attempts when all of them ended for an infrastructure reason,
   as `pd_session_detail` did.
+- A `Stop` at a `FunctionNode` is raised by that node, so its answered pair is never a writer pair.
 - A `cap` `Stop` whose `passed` carries a `RoundPassage` first makes that last round's commit
   through `planning_functions.commit_round`, as the retired `plan_round` after-hook did: the cap is
   taken at the round node, so the graph's `commit_round_fail` never runs for it. This is the named
@@ -72,6 +76,8 @@ from devscene_flow_host.host.planning_entry import (
     UI_WRITER_ENTRY,
 )
 from devscene_flow_host.host.planning_functions import (
+    LANDED_WRONG_OUTCOME,
+    PUSH_HELD_OUTCOME,
     UI_TEST_INDEX_PATH,
     commit_round,
 )
@@ -163,6 +169,7 @@ CAP_LINE: Final = (
 NO_ROUND_LINE: Final = "no round number is known for the interrupted dispatch: no partial commit"
 PAUSED_LINE: Final = "PAUSED: {branch} — {phase}"
 PARKED_LINE: Final = "PARKED: {branch} — 1 question(s) at {directory}/"
+STILL_PARKED_LINE: Final = "PARKED: {branch} — the park at {nodes} is still unanswered; no node ran"
 
 PAUSE_PHASE: Final = "planning"
 PAUSE_NEXT_STEP: Final = "dispatch {nodes}"
@@ -210,6 +217,8 @@ UNDELIVERED_PROBLEM: Final = "Sustained undelivered dispatches self-paused scrip
 ASK_PROBLEM: Final = "A writer's questions parked script-driven planning"
 ESCALATE_PROBLEM: Final = "A walker escalation parked script-driven planning"
 CALL_FAILURE_PROBLEM: Final = "A failed function call parked script-driven planning"
+PUSH_HELD_PROBLEM: Final = "A held push parked script-driven planning"
+LANDED_WRONG_PROBLEM: Final = "A commit that landed wrong parked script-driven planning"
 REFUSED_PROBLEM: Final = "The planning walk refused a step during script-driven planning"
 PRESENT_EVIDENCE: Final = "{path} present"
 PAUSE_EVIDENCE: Final = "before dispatching {nodes}"
@@ -287,6 +296,10 @@ class _Actor:
             return self._kill_switch()
         if outcome.kind == "stop_file":
             return self._stop()
+        if outcome.kind == "parked":
+            nodes = ", ".join(outcome.pending_nodes)
+            self._narrate(STILL_PARKED_LINE.format(branch=self._branch, nodes=nodes))
+            return "park"
         exit_ = outcome.exit
         if isinstance(exit_, End):
             self._handoff(exit_)
@@ -458,9 +471,14 @@ class _Actor:
             result = None if sessions is None else sessions.launch_result(function.id)
             park = function_failure_park(function, result)
             await self._park(park.raised_by, park.title, park.body)
+            problem = CALL_FAILURE_PROBLEM
+            if isinstance(result, Completed) and result.outcome == PUSH_HELD_OUTCOME:
+                problem = PUSH_HELD_PROBLEM
+            elif isinstance(result, Completed) and result.outcome == LANDED_WRONG_OUTCOME:
+                problem = LANDED_WRONG_PROBLEM
             self._observe(
                 FLOW_EFFICIENCY,
-                CALL_FAILURE_PROBLEM,
+                problem,
                 CALL_FAILURE_EVIDENCE.format(node=function.id, function=function.function),
                 PARKED_COST,
             )
@@ -516,8 +534,15 @@ class _Actor:
         if stop.held:
             dispatched = self._outcome.dispatched_round
             await self._partial(dispatched if dispatched is not None else self._outcome.last_round)
+        raiser = stop.agent
+        if raiser is None:
+            raiser = (
+                stop.node
+                if isinstance(self._graph.nodes.get(stop.node), FunctionNode)
+                else PLAN_ROUND_RAISER
+            )
         await self._park(
-            stop.agent or PLAN_ROUND_RAISER,
+            raiser,
             ESCALATION_TITLE.format(node=stop.node, reason=stop.reason),
             body,
         )

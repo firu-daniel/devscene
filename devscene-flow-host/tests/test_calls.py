@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: step mode passes every pending `Call` the walk reaches by
-recording its function's outcome in `FUNCTIONS`, `done`, without running it, until the walk returns
-any other step; the passed calls' `passed` come back in order; a `Refused` from the walk is
-returned as it is; and a function the table lacks raises `LookupError` naming the function and the
-node.
+recording its function's outcome in `FUNCTIONS`, `committed` for a commit function, without
+running it, until the walk returns any other step; the passed calls' `passed` come back in order;
+a `Refused` from the walk is returned as it is; and a function the table lacks raises
+`LookupError` naming the function and the node.
 
 The graph is planted in this file, a dispatch followed by two chained function nodes named from
 `FUNCTIONS` and a terminal, plus one node per refusal and unknown-function case; its walk is a
@@ -48,7 +48,7 @@ _GRAPH: Final = {
             "one": {},
             "unknown": {},
             "refusing": {},
-            "done": {},
+            "committed": {},
             "error": {},
         },
         "bindings": {
@@ -78,18 +78,18 @@ _GRAPH: Final = {
         "commit": {
             "kind": "function",
             "function": "commit_task_plan",
-            "outcomes": {"done": _edge("flip", "P2")},
+            "outcomes": {"committed": _edge("flip", "P2")},
         },
         "flip": {
             "kind": "function",
             "function": "flip_ledger",
             "args": {"entry": "P3"},
-            "outcomes": {"done": _edge("finish")},
+            "outcomes": {"committed": _edge("finish")},
         },
         "last": {
             "kind": "function",
             "function": "commit_task_plan",
-            "outcomes": {"done": _edge("again")},
+            "outcomes": {"committed": _edge("again")},
         },
         "again": {
             "kind": "dispatch",
@@ -100,7 +100,7 @@ _GRAPH: Final = {
         "publish": {
             "kind": "function",
             "function": "publish",
-            "outcomes": {"done": _edge("finish")},
+            "outcomes": {"committed": _edge("finish")},
         },
         "refusing": {
             "kind": "function",
@@ -145,7 +145,7 @@ def test_a_refusal_from_the_walk_is_returned_as_it_is(tmp_path: Path) -> None:
     call = walker.next("refusing")
     assert isinstance(call, Call), call
     assert pass_calls(walker, call) == (
-        Refused("outcome 'done' is not declared by node 'refusing'"),
+        Refused("outcome 'committed' is not declared by node 'refusing'"),
         (),
     )
     assert walker.current() == call

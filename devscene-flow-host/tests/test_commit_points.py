@@ -1,8 +1,11 @@
 """The rule this file exists to enforce: `commit_wrapper_path` resolves the main checkout's
 `<scriptsDir>/commit-on-branch.sh`; `commit_artifact` runs the commit wrapper as one fixed
-argument vector under the worktree, maps exit `0` to `True`, exit `3` to `False` and any other
-exit to a `CommitPointError` naming the last stdout `error: ` line's cause or `no message`, and
-leaves no child behind when cancelled; `flip_ledger_entry` flips only an open entry's first line,
+argument vector under the worktree, passing `--flip` when given and `--push` only when asked;
+reads exit `0` and exit `3` into a `CommitResult` from the return block's prefixed lines in any
+order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
+the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
+`landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
+landing or an exit-`3` result; `flip_ledger_entry` flips only an open entry's first line,
 leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a missing
 line with their exact messages.
 
@@ -26,9 +29,12 @@ import pytest
 
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
+    CommitRefLockError,
+    CommitResult,
     commit_artifact,
     commit_wrapper_path,
     flip_ledger_entry,
+    landed_wrong_reason,
 )
 from devscene_flow_host.records.errors import RecordError
 
@@ -74,9 +80,13 @@ def _commit(
     *,
     round_number: int | None = None,
     entry: str | None = None,
-) -> bool:
+    flip: str | None = None,
+    push: bool = True,
+) -> CommitResult:
     return asyncio.run(
-        commit_artifact(wrapper, worktree, kind, round_number=round_number, entry=entry)
+        commit_artifact(
+            wrapper, worktree, kind, round_number=round_number, entry=entry, flip=flip, push=push
+        )
     )
 
 
@@ -114,14 +124,61 @@ def test_a_task_plan_call_passes_neither_round_nor_entry(tmp_path: Path) -> None
     assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\ttask-plan\t--push"]
 
 
+def test_a_flip_without_a_push_passes_flip_and_omits_push(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _commit(wrapper, worktree, "story-plan", flip="P1", push=False)
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\tstory-plan\t--flip\tP1"]
+
+
 def test_exit_0_is_committed(tmp_path: Path) -> None:
     wrapper = _plant_wrapper(tmp_path, stdout="commit_sha: abc\n", status=0)
-    assert _commit(wrapper, _worktree(tmp_path), "task-plan") is True
+    assert _commit(wrapper, _worktree(tmp_path), "task-plan").committed is True
 
 
 def test_exit_3_is_nothing_to_commit(tmp_path: Path) -> None:
-    wrapper = _plant_wrapper(tmp_path, stdout="error: nothing to commit\n", status=3)
-    assert _commit(wrapper, _worktree(tmp_path), "task-plan") is False
+    wrapper = _plant_wrapper(tmp_path, stdout="error: nothing to commit\npushed: yes\n", status=3)
+    assert _commit(wrapper, _worktree(tmp_path), "task-plan") == CommitResult(
+        committed=False,
+        commit_sha=None,
+        subject=None,
+        files_committed=None,
+        plan_flipped=None,
+        ledger_flipped=None,
+        pushed="yes",
+    )
+
+
+def test_the_return_block_is_read_by_prefix_in_any_order(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(
+        tmp_path,
+        stdout=(
+            "pushed: no\n"
+            "ledger_flipped: - [x] P1. Story plan written\n"
+            "files_committed: 2\n"
+            "staged: x\n"
+            "commit_sha: 0123abc\n"
+            "plan_flipped: none\n"
+            "subject: docs: story plan for feat_x\n"
+        ),
+        status=0,
+    )
+    assert _commit(wrapper, _worktree(tmp_path), "story-plan", flip="P1") == CommitResult(
+        committed=True,
+        commit_sha="0123abc",
+        subject="docs: story plan for feat_x",
+        files_committed=2,
+        plan_flipped="none",
+        ledger_flipped="- [x] P1. Story plan written",
+        pushed="no",
+    )
+
+
+def test_exit_4_raises_a_ref_lock_error(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: ref lock held\n", status=4)
+    with pytest.raises(CommitRefLockError) as caught:
+        _commit(wrapper, _worktree(tmp_path), "task-plan")
+    assert str(caught.value) == "commit-on-branch.sh --artifact task-plan exited 4: ref lock held"
 
 
 def test_exit_1_raises_with_the_last_error_line(tmp_path: Path) -> None:
@@ -130,6 +187,7 @@ def test_exit_1_raises_with_the_last_error_line(tmp_path: Path) -> None:
     )
     with pytest.raises(CommitPointError) as caught:
         _commit(wrapper, _worktree(tmp_path), "task-plan")
+    assert type(caught.value) is CommitPointError
     assert str(caught.value) == "commit-on-branch.sh --artifact task-plan exited 1: refused"
 
 
@@ -138,6 +196,73 @@ def test_exit_2_without_an_error_line_raises_with_no_message(tmp_path: Path) -> 
     with pytest.raises(CommitPointError) as caught:
         _commit(wrapper, _worktree(tmp_path), "plan-round", round_number=1)
     assert str(caught.value) == "commit-on-branch.sh --artifact plan-round exited 2: no message"
+
+
+def _result(
+    *,
+    committed: bool = True,
+    commit_sha: str | None = "0123abc",
+    files_committed: int | None = 2,
+    ledger_flipped: str | None = "none",
+) -> CommitResult:
+    return CommitResult(
+        committed=committed,
+        commit_sha=commit_sha,
+        subject="docs: x",
+        files_committed=files_committed,
+        plan_flipped="none",
+        ledger_flipped=ledger_flipped,
+        pushed="no",
+    )
+
+
+def test_a_clean_landing_has_no_reason() -> None:
+    assert landed_wrong_reason(_result(), flip=None) is None
+
+
+@pytest.mark.parametrize(
+    "ledger_flipped",
+    ["- [x] P2. Task plans — round 3", "already-[x]: - [x] P2. x — not flipped by this call"],
+)
+def test_a_clean_flip_landing_has_no_reason(ledger_flipped: str) -> None:
+    assert landed_wrong_reason(_result(ledger_flipped=ledger_flipped), flip="P2") is None
+
+
+def test_an_exit_3_result_has_no_reason() -> None:
+    result = _result(committed=False, commit_sha=None, files_committed=None, ledger_flipped=None)
+    assert landed_wrong_reason(result, flip="P1") is None
+
+
+def test_zero_files_committed_is_landed_wrong() -> None:
+    assert landed_wrong_reason(_result(files_committed=0), flip=None) == (
+        "commit_sha: 0123abc — files_committed: 0"
+    )
+
+
+def test_unreported_files_committed_is_landed_wrong() -> None:
+    assert landed_wrong_reason(_result(files_committed=None), flip=None) == (
+        "commit_sha: 0123abc — files_committed: not reported"
+    )
+
+
+@pytest.mark.parametrize(
+    ("ledger_flipped", "expected"),
+    [
+        ("none", "commit_sha: 0123abc — ledger_flipped: none, not P1"),
+        ("- [x] P10. other", "commit_sha: 0123abc — ledger_flipped: - [x] P10. other, not P1"),
+        (None, "commit_sha: 0123abc — ledger_flipped: not reported, not P1"),
+    ],
+)
+def test_a_flip_that_did_not_land_is_landed_wrong(
+    ledger_flipped: str | None, expected: str
+) -> None:
+    assert landed_wrong_reason(_result(ledger_flipped=ledger_flipped), flip="P1") == expected
+
+
+def test_a_missing_commit_sha_is_landed_wrong() -> None:
+    assert landed_wrong_reason(_result(commit_sha=None), flip=None) == (
+        "commit_sha: not reported — no commit_sha: line"
+    )
 
 
 def _wait_for_pid(pid_file: Path) -> int:

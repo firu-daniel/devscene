@@ -6,7 +6,7 @@ You are the **orchestrator**. Your job is to dispatch specialist agents through 
 
 - Implementers return a short report (files + deviations) above a return object the cited unit loop's step 3 reads. Read that, do not open the files.
 - Reviewers and the interactive-test agent end in a return object, read as the section that dispatches each states. Read that, **do not open the findings file** — pass its path to the next implementer.
-- The commit call prints 5 lines (incl. `pushed:`), plus one for each of `staged: index-only` and `index_sync: failed` it adds. Read that, do not re-verify.
+- The commit call prints 6 lines (incl. `ledger_flipped:` and `pushed:`), plus one for each of `staged: index-only` and `index_sync: failed` it adds. Read that, do not re-verify.
 
 If any agent returns a long output, summarize it down to its contract in your own working memory before proceeding. Do not echo it back into your output.
 

@@ -1,0 +1,8 @@
+# devscene-flow-host review — 4. A refused push parks behind an `<ask>` that cannot be resumed as its text says — iteration 0
+
+## Should Fix
+1. **The module docstring now says every exception propagates, which contradicts the bullet above it** — `devscene-flow-host/src/devscene_flow_host/host/planning_functions.py` (module docstring) — "any exception, `OSError` and a refused push's `PushPointError` included, propagates"
+   The edit changed "any other exception" to "any exception". `run` still catches `CommitRefLockError` (→ `Failed("infra")`) and the other `CommitPointError`s and `RecordError` (→ `Failed("agent")`), as the commit-result bullet three lines up says. Read literally, the new sentence says those propagate too. It is a docstring, so per `finding_grades.md` → `## Never a Must Fix on its own` it is not a Must Fix.
+   **Fix:** Restore "other" and keep the addition, e.g. "any other exception, `OSError` and a refused push's `PushPointError` included, propagates".
+
+_Confirmation note: I could not run `bash scripts/python-service.sh --package devscene-flow-host test tests/test_planning_functions.py` because the tool layer refused the command. These findings come from reading the source and are not backed by a test run. What I read: `run`'s `except PushPointError: raise` placed ahead of `except (CommitPointError, RecordError)`; `push_points.py`, where `PushPointError` is defined at the class line and never raised; `commands/planning_driver.py`, whose fault-exit list includes `CommitPointError`; and `graphscene/src/graphscene/engine/run_loop.py`, whose docstring says "an exception out of `Executor.run` or `FunctionHost.run` propagate"._

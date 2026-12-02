@@ -146,7 +146,9 @@ def test_a_lost_walk_opens_only_the_missing_gate_at_counter_0(tmp_path: Path) ->
     call = walker.next("PASS", "architecture_review", "x")
     assert isinstance(call, Call), call
     assert (call.node, call.counters) == ("commit_round_fail", {"iteration": 1})
-    revision = walker.next("done", "commit_round_fail")
+    push = walker.next("committed", "commit_round_fail")
+    assert isinstance(push, Call) and push.node == "push_round_fail", push
+    revision = walker.next("pushed", "push_round_fail")
     assert isinstance(revision, Dispatch), revision
     assert (revision.node, revision.counters) == ("plan_writer", {"iteration": 1})
     walk = walk_state_path(tmp_path, "state", _BRANCH)

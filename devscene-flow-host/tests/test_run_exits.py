@@ -2,13 +2,16 @@
 driver did — an `End` narrates the Done summary in `pd_handoff`'s order, its `ui_test:` line
 falling back to the ledger, the `qa` phase and the UI-test index when the `End` carries no
 `ui_test` report, and its `📌 Run mode:` line as `pd_run_mode_line` formatted it; STOP, the cap and
-the kill switch narrate their exact halt text; a pause or an undelivered halt makes the
+the kill switch narrate their exact halt text; `parked` narrates the still-open park and writes
+none; a pause or an undelivered halt makes the
 `plan-round-partial` commit for the known round, or narrates that none is known, then writes the
 pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
 escalation committing the partial first only when it holds gates, a `cap` escalation carrying a
 `RoundPassage` committing that round as `plan-round` before its park, and listing a held gate's
 attempts when every one failed for an infrastructure reason; an `<ask>` at a function node parks
-raised by that node with the call's `Failed` reason; and `QUESTION_NODES` is every dispatch node
+raised by that node with the call's `Failed` reason, observed as a held push or a commit that
+landed wrong when the call completed with that outcome; an `<escalate>` at a function node parks
+raised by that node; and `QUESTION_NODES` is every dispatch node
 of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
@@ -262,6 +265,16 @@ def test_done_hands_off_without_narration(tmp_path: Path) -> None:
     assert run.act(None, kind="done") == "handed_off"
     assert run.narrated == []
     assert run.calls() == []
+
+
+def test_parked_narrates_the_open_park_and_writes_none(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(None, kind="parked", pending_nodes=("push_task_plan",)) == "park"
+    assert run.narrated == [
+        "PARKED: feat_x — the park at push_task_plan is still unanswered; no node ran"
+    ]
+    assert run.calls() == []
+    assert not (run.root / "state" / "clarifications" / _BRANCH / "question_1.md").exists()
 
 
 def test_an_end_narrates_the_done_summary_in_order(tmp_path: Path) -> None:
@@ -706,6 +719,29 @@ def test_an_escalation_with_no_held_gate_commits_nothing(tmp_path: Path) -> None
     )
 
 
+def test_an_escalation_at_a_function_node_is_raised_by_the_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    stop = Stop(
+        binding="<escalate>",
+        node="push_round_pass",
+        agent=None,
+        reason="branch_gone",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(),
+    )
+    assert run.act(stop, last_round=2) == "park"
+    assert run.calls() == []
+    assert run.question(1).startswith(
+        "# Planning escalated at push_round_pass (branch_gone)\n"
+        "\n"
+        "Raised by: push_round_pass (script-driven planning)\n"
+    )
+
+
 def test_a_capped_round_is_committed_as_plan_round_before_the_park(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     run.wrapper.write_text(
@@ -768,6 +804,56 @@ def test_an_interrupt_at_a_function_node_parks_raised_by_the_node(tmp_path: Path
         (
             "flow-efficiency",
             "A failed function call parked script-driven planning",
+            "commit_plan_round at commit_round_fail",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_held_push_at_a_function_node_is_observed_as_a_held_push(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun(
+            "push_round_fail",
+            "push_branch",
+            1,
+            1,
+            Completed("push_held", ".github/workflows/ci.yml"),
+        )
+    )
+    interrupt = Interrupt("<ask>", "push_round_fail", None, "push_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
+    assert run.question(1).startswith("# A push was held at push_round_fail (push_branch)\n")
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A held push parked script-driven planning",
+            "push_branch at push_round_fail",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_commit_that_landed_wrong_is_observed_as_landed_wrong(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun(
+            "commit_round_fail",
+            "commit_plan_round",
+            1,
+            1,
+            Completed("landed_wrong", "commit_sha: abc123 flipped nothing"),
+        )
+    )
+    interrupt = Interrupt("<ask>", "commit_round_fail", None, "commit_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
+    assert run.question(1).startswith(
+        "# A commit landed wrong at commit_round_fail (commit_plan_round)\n"
+    )
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A commit that landed wrong parked script-driven planning",
             "commit_plan_round at commit_round_fail",
             "planning parked",
         )

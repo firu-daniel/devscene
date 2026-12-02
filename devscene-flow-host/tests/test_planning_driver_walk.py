@@ -4,8 +4,11 @@ whose return it cannot take — a return failing its schema, a gate `PASS` whose
 omits the `findings_file` the round needs, no `init` event, or a round file with no verdict line,
 on each of its three attempts — is held as `error` while its siblings run to their end, then
 parks; one whose `init` event merely lacks declared tools is not refused, and is logged. A
-converging walk's function nodes make the commits the retired `PlanningHooks` made, in its order,
-and the hand-off narrates the lines it narrated, its skips included. A held
+converging walk's function nodes make one commit per artifact with its flip riding on it —
+`plan-round --flip P1`, with QA `ui-test-plan --flip P2`, `task-plan --flip P3` — none carrying
+`--push`, one `push-branch.sh --hold-workflows` before the walk and one after each commit, and on
+the `no_ui` path a `ledger-flip --entry P2` between the round and the task plan; the hand-off
+narrates the lines the retired `PlanningHooks` narrated, its skips included. A held
 session's `Launch` is paired with its usage record, so the log carries no
 `no usage record for <node> (total-run timeout)` line. A hand-off logs the `tasks_count` the
 writer's return object carries. This is the rule the retired
@@ -16,9 +19,10 @@ under `tmp_path` from this checkout's `plugin/` — the manifest, the six planni
 return schemas and the planning core, copied from a read-only source. Every node session is
 `fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can hand the fake a
 second plugin copy, so the fake and the driver read different contracts; the commit wrapper is a
-fake logging each `--artifact` call. Every expected literal — a wrapper call, a prompt's first
-line, a `held:` section, a log line — is written here, never read from the graph or the code
-under test.
+fake logging each `--artifact` call and printing the return block, and the push and restore
+scripts are `drive_scripts.py`'s fakes, recording every call in order. Every expected literal —
+a wrapper call, a prompt's first line, a `held:` section, a log line — is written here, never
+read from the graph or the code under test.
 
 Every case sets `PD_BACKOFF_SECS=0`, so a held case's retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
@@ -44,6 +48,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.commands.planning_driver import main
+from drive_scripts import drive_record, plant_drive_scripts, return_block
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
@@ -109,13 +114,14 @@ class Drive:
     stamps: list[tuple[int, str]]
     log: list[str]
     repo: Path
+    scripts: list[str]
 
 
 def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", *_GIT_IDENTITY, "-C", str(repo), *args], check=True, capture_output=True)
 
 
-def _plant_repo(tmp_path: Path) -> Path:
+def _plant_repo(tmp_path: Path, *, qa: bool = False) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "devscene.config.json").write_text(
@@ -124,7 +130,7 @@ def _plant_repo(tmp_path: Path) -> Path:
                 "defaultBranch": "main",
                 "stateDir": "devscene",
                 "scriptsDir": "bin",
-                "phases": {"parity": True, "qa": False},
+                "phases": {"parity": True, "qa": qa},
             }
         ),
         encoding="utf-8",
@@ -144,15 +150,27 @@ def _plant_repo(tmp_path: Path) -> Path:
     wrapper.write_text(
         "#!/usr/bin/env bash\n"
         'args=("$@")\n'
-        'call="${args[*]:3:$(($# - 4))}"\n'
+        'call="${args[*]:3}"\n'
         f"printf '%s\\n' \"$call\" >>{calls}\n"
         f'printf \'%s %s\\n\' "$({clock})" "$call" >>{stamps}\n'
-        "exit 0\n",
+        + return_block(_LEDGER, tmp_path / "scripts")
+        + "exit 0\n",
         encoding="utf-8",
     )
     wrapper.chmod(0o755)
+    plant_drive_scripts(wrapper.parent, tmp_path / "scripts", branch=_BRANCH)
     _git(repo, "init", "-q", "-b", _BRANCH)
-    _git(repo, "add", "--", "devscene.config.json", _LEDGER, _PROMPT, "bin/commit-on-branch.sh")
+    _git(
+        repo,
+        "add",
+        "--",
+        "devscene.config.json",
+        _LEDGER,
+        _PROMPT,
+        "bin/commit-on-branch.sh",
+        "bin/push-branch.sh",
+        "bin/restore-run-copy.sh",
+    )
     _git(repo, "commit", "-q", "-m", "fixture: seed")
     return repo
 
@@ -200,8 +218,9 @@ def _drive(
     *,
     fake_plugin_edit: Callable[[Path], None] | None = None,
     repo_files: dict[str, str] | None = None,
+    qa: bool = False,
 ) -> Drive:
-    repo = _plant_repo(tmp_path)
+    repo = _plant_repo(tmp_path, qa=qa)
     for relative, text in (repo_files or {}).items():
         (repo / relative).write_text(text, encoding="utf-8")
     plugin = _plant_plugin(tmp_path / "plugin")
@@ -250,6 +269,7 @@ def _drive(
         stamps=stamps,
         log=log.read_text(encoding="utf-8").splitlines() if log.exists() else [],
         repo=repo,
+        scripts=drive_record(tmp_path / "scripts"),
     )
 
 
@@ -276,14 +296,15 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
     )
     assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
 
-    assert drive.wrapper[:2] == ["plan-round --round 0", "plan-round --round 1"], _show(drive)
+    assert drive.wrapper[:3] == [
+        "plan-round --round 0",
+        "plan-round --round 1 --flip P1",
+        "task-plan --flip P3",
+    ], _show(drive)
     assert drive.wrapper.count("plan-round --round 0") == 1
-    assert drive.wrapper.count("plan-round --round 1") == 1
-    flip_p1 = drive.wrapper.index("ledger-flip --entry P1")
-    task_plan = drive.wrapper.index("task-plan")
-    flip_p3 = drive.wrapper.index("ledger-flip --entry P3")
-    assert 1 < flip_p1 < task_plan < flip_p3, _show(drive)
-    assert drive.wrapper.count("task-plan") == 1
+    assert drive.wrapper.count("plan-round --round 1 --flip P1") == 1
+    assert drive.wrapper.count("task-plan --flip P3") == 1
+    assert not [call for call in drive.wrapper if call.startswith("ledger-flip")], _show(drive)
 
     ledger = (drive.repo / _LEDGER).read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("- [x] P1. ") for line in ledger), ledger
@@ -311,13 +332,13 @@ def test_a_converging_walk_commits_in_the_hooks_order_and_narrates_the_same_hand
     # The `qa` phase is off, so the UI loop is skipped: no `ui-test-plan` commit, no `P2` flip.
     # `observations` is the command's flush, after the walk.
     assert drive.wrapper == [
-        "plan-round --round 0",
-        "ledger-flip --entry P1",
-        "task-plan",
-        "ledger-flip --entry P3",
-        "observations",
+        "plan-round --round 0 --flip P1",
+        "task-plan --flip P3",
+        "observations --push",
     ], _show(drive)
+    # The drive start narrates its publish before the walk is entered.
     assert [line for line in drive.log if line.startswith("[plan-drive] ")] == [
+        "[plan-drive] publish: pushed",
         "[plan-drive] CONVERGED: feat_x — planning handed off",
         "[plan-drive] tasks_count: 1",
         "[plan-drive] story index: devscene/story_plans/feat_x_story_plan.md",
@@ -326,6 +347,53 @@ def test_a_converging_walk_commits_in_the_hooks_order_and_narrates_the_same_hand
         "[plan-drive] passed without dispatch: ui_writer skipped;",
         "[plan-drive] 📌 Dispatch additions: none",
         "[plan-drive] 📌 Run mode: none",
+    ], _show(drive)
+
+
+def _push(drive: Drive) -> str:
+    return f"push-branch.sh --hold-workflows {drive.repo}"
+
+
+def test_a_converging_drive_with_qa_makes_two_convergence_commits_each_followed_by_a_push(
+    tmp_path: Path,
+) -> None:
+    drive = _drive(tmp_path, qa=True)
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    assert drive.scripts == [
+        _push(drive),
+        f"restore-run-copy.sh {drive.repo}",
+        "commit-on-branch.sh --artifact plan-round --round 0 --flip P1",
+        _push(drive),
+        "commit-on-branch.sh --artifact ui-test-plan --flip P2",
+        _push(drive),
+        "commit-on-branch.sh --artifact task-plan --flip P3",
+        _push(drive),
+        "commit-on-branch.sh --artifact observations --push",
+    ], _show(drive)
+    ledger = (drive.repo / _LEDGER).read_text(encoding="utf-8").splitlines()
+    for entry in ("P1", "P2", "P3"):
+        assert any(line.startswith(f"- [x] {entry}. ") for line in ledger), ledger
+
+
+def test_a_no_ui_drive_commits_the_p2_flip_alone_between_the_round_and_the_task_plan(
+    tmp_path: Path,
+) -> None:
+    drive = _drive(
+        tmp_path,
+        {"ui-tests-plan-writer": [{"return": {"outcome": "no_ui", "reason": "no UI change"}}]},
+        qa=True,
+    )
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    assert drive.scripts == [
+        _push(drive),
+        f"restore-run-copy.sh {drive.repo}",
+        "commit-on-branch.sh --artifact plan-round --round 0 --flip P1",
+        _push(drive),
+        "commit-on-branch.sh --artifact ledger-flip --entry P2",
+        _push(drive),
+        "commit-on-branch.sh --artifact task-plan --flip P3",
+        _push(drive),
+        "commit-on-branch.sh --artifact observations --push",
     ], _show(drive)
 
 
@@ -345,8 +413,9 @@ def test_a_rounds_gates_run_as_one_set_that_closes_once_after_its_last_gate(
     assert max(_time(call, "start") for call in round_0) < min(
         _time(call, "end") for call in round_0
     ), round_0
-    assert [call for _, call in drive.stamps].count("plan-round --round 0") == 1, _show(drive)
-    closed = next(stamp for stamp, call in drive.stamps if call == "plan-round --round 0")
+    commit_0 = "plan-round --round 0 --flip P1"
+    assert [call for _, call in drive.stamps].count(commit_0) == 1, _show(drive)
+    closed = next(stamp for stamp, call in drive.stamps if call == commit_0)
     assert closed > max(_time(call, "end") for call in round_0)
 
 
@@ -472,4 +541,4 @@ def test_a_hand_off_logs_the_writers_tasks_count_and_a_withheld_tool_is_logged_n
         "[Glob, Grep] (a lacking tool is never refused)"
     ) in drive.log, _show(drive)
     assert len(_of(drive, _WRITER)) == 1
-    assert "ledger-flip --entry P3" in drive.wrapper, _show(drive)
+    assert "task-plan --flip P3" in drive.wrapper, _show(drive)

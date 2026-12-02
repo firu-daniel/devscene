@@ -1,6 +1,6 @@
 """The rule this module exists to enforce: the harness's planning graph agrees with the plugin
 documents it duplicates, and the flow host's function table binds its functions.
-`core_agreement_violations` returns the findings of seven checks, in this order:
+`core_agreement_violations` returns the findings of eight checks, in this order:
 
 - 4 `run-mode-id-known`: every skip entry whose `when` matches `RUN_MODE_PREDICATE` names an id
   of `RUN_MODE_DOC`'s closed directive set.
@@ -23,6 +23,14 @@ documents it duplicates, and the flow host's function table binds its functions.
   `FAILURE_OUTCOME` edge is a binding edge to an interrupt binding resuming at the node itself,
   reported at `nodes.<id>.outcomes.<FAILURE_OUTCOME>`, or at `nodes.<id>.outcomes` when the edge
   is missing.
+- 14 `function-park-resumes`: a function node whose `function` is one of the four commit
+  functions of `host/planning_functions.py` owes a `LANDED_WRONG_OUTCOME` edge, and one whose
+  `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge; the owed edge is a binding edge to
+  an interrupt binding resuming at the node itself, reported as check 12 reports, at
+  `nodes.<id>.outcomes` when it is missing. Every other outcome of a function node that is a
+  binding edge to an interrupt binding resumes at the node itself, reported at
+  `nodes.<id>.outcomes.<outcome>`. The `FAILURE_OUTCOME` edge is check 12's alone, so a
+  misrouted failure is reported once.
 
 An owner document, section or phrase that yields nothing is a finding, never an empty pass.
 Within a check, nodes come in key order, and a node's skip entries and outcomes in declaration
@@ -34,7 +42,7 @@ repo-relative path, and the package an adopter receives under `<scriptsDir>/pyth
 graph.
 
 Deliberately not covered:
-- Checks 1–3, 8 and 9: they are `graphscene.static_violations`, run inside every `load_graph`.
+- Checks 1–3, 8, 9 and 13: they are `graphscene.static_violations`, run inside every `load_graph`.
 """
 
 import re
@@ -55,7 +63,16 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
-from devscene_flow_host.host.planning_functions import FUNCTIONS
+from devscene_flow_host.host.planning_functions import (
+    COMMIT_PLAN_ROUND,
+    COMMIT_TASK_PLAN,
+    COMMIT_UI_TEST_PLAN,
+    FLIP_LEDGER,
+    FUNCTIONS,
+    LANDED_WRONG_OUTCOME,
+    PUSH_BRANCH,
+    PUSH_HELD_OUTCOME,
+)
 from devscene_flow_host.host.predicates import RUN_MODE_PREDICATE
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
@@ -84,6 +101,15 @@ _HALT_PHRASE: Final = "Halted: exceeded MAX_TOTAL_DISPATCHES"
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _PLUGIN_DIRECTORY: Final = "plugin"
+_OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        COMMIT_PLAN_ROUND: LANDED_WRONG_OUTCOME,
+        FLIP_LEDGER: LANDED_WRONG_OUTCOME,
+        COMMIT_UI_TEST_PLAN: LANDED_WRONG_OUTCOME,
+        COMMIT_TASK_PLAN: LANDED_WRONG_OUTCOME,
+        PUSH_BRANCH: PUSH_HELD_OUTCOME,
+    }
+)
 
 # Taken over verbatim from the retired `scripts/check-flow-graph.sh` here-doc `ANCHORS`:
 # label, source text, pattern.
@@ -380,6 +406,55 @@ def _function_failure_violations(graph: FlowGraph) -> list[Violation]:
     return found
 
 
+def _function_park_violations(graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, FunctionNode):
+            continue
+        owed = _OWED_PARK.get(node.function)
+        if owed is not None and owed not in node.outcomes:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.outcomes",
+                    f"function-park-resumes: function node '{node_id}' declares no '{owed}'"
+                    " outcome",
+                )
+            )
+        for outcome, edge in node.outcomes.items():
+            if outcome == FAILURE_OUTCOME:
+                continue
+            at = f"nodes.{node_id}.outcomes.{outcome}"
+            if not isinstance(edge, BindingEdge):
+                if outcome == owed:
+                    found.append(
+                        Violation(
+                            at,
+                            f"function-park-resumes: node '{node_id}' routes '{outcome}' to a"
+                            " node, not to an interrupt binding",
+                        )
+                    )
+                continue
+            if not isinstance(graph.vocabulary.bindings.get(edge.binding), InterruptBinding):
+                if outcome == owed:
+                    found.append(
+                        Violation(
+                            at,
+                            f"function-park-resumes: node '{node_id}' binds '{outcome}' to"
+                            f" '{edge.binding}', which is not an interrupt binding",
+                        )
+                    )
+                continue
+            if edge.resume != node_id:
+                found.append(
+                    Violation(
+                        at,
+                        f"function-park-resumes: node '{node_id}' parks '{outcome}' resuming at"
+                        f" '{edge.resume}', not at itself",
+                    )
+                )
+    return found
+
+
 def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
     found = _run_mode_violations(graph, repo_root) + _ledger_violations(graph, repo_root)
     core = CORE_FOR_FLOW.get(graph.flow)
@@ -399,6 +474,7 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
             ),
             *_function_bound_violations(graph),
             *_function_failure_violations(graph),
+            *_function_park_violations(graph),
         ]
     core_lines = _read(repo_root, core)
     return (
@@ -408,4 +484,5 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
         + _prompt_source_violations(graph, core, repo_root)
         + _function_bound_violations(graph)
         + _function_failure_violations(graph)
+        + _function_park_violations(graph)
     )

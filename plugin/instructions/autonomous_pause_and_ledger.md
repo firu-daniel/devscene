@@ -49,9 +49,10 @@ recreate a run copy) and reach origin like every other autonomous commit.
 
 A phase entry flips `[x]` **only after** its phase reached one of the **recorded outcomes** the entry names:
 its underlying detail checklist fully `[x]` **and** its artifact committed where the phase produces one, or
-the clean-pass outcome where it correctly produces none — never merely "the phase ended". Every flip that
-carries an artifact therefore lands *after* the commit that made it durable, so the ledger is always honest
-against a crash or pause.
+the clean-pass outcome where it correctly produces none — never merely "the phase ended". A flip that
+carries an artifact therefore lands **in** the commit that makes the phase's last artifact durable, so a
+crash or pause can never leave the work committed with the entry still `[ ]`. A phase whose closing step
+writes nothing flips alone.
 
 ### 1.3 Templates (fixed — the driving fork lays this down verbatim, substituting `<branch>`)
 
@@ -310,9 +311,14 @@ strictly worse than leaving the entry `[ ]`, which at least reads as unfinished.
 should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, never by flipping it.
 
 ### 1.6 How to flip / create — direct `commit-on-branch.sh`, never a bare `git commit`
-Each flip is: **Edit the ledger file, then issue
-`bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**
-— or, for the initial creation, `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
+A flip takes one of two forms, chosen by §1.2:
+- **Ride-on** — the phase's last artifact commit carries the flip, and the ledger is not edited by hand:
+  `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact <kind> … --flip <entry-id> --push`,
+  or a `--unit` call with `--flip <entry-id>`.
+- **Flip-alone** — a phase whose closing step writes nothing: **Edit the ledger file, then issue
+  `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
+
+For the initial creation, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
 That one call commits and pushes. Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
 `$(…)` or shell variable before or after it. It names `<MAIN_REPO>`'s copy, because that copy
@@ -323,7 +329,8 @@ Spell the command literally — `<MAIN_REPO>`,
 in the command: never `"$REPO_ROOT"`, `${branch}` or any other variable. From a run copy, the script-allowlist
 guard does not vouch for the main checkout's copy, so the profile's literal `allow` entry is each call's only
 grant, and a command carrying a shell expansion does not match it. The wrapper's artifact table fixes the
-ledger path and the subject, so the call names neither: a flip lands as `chore: Flow progress <entry-id> for <branch>`
+ledger path and the subject, so the call names neither: a ride-on flip lands under its carrying commit's subject,
+and a flip-alone as `chore: Flow progress <entry-id> for <branch>`
 (e.g. `chore: Flow progress A1.5f for <branch>`; for creation, `chore: Add flow-progress ledger for
 <branch>`), with no `Co-Authored-By:` / trailer and no `--no-verify`. `<entry-id>` matches `[A-Za-z0-9.]+`.
 
@@ -331,13 +338,26 @@ The flip is a Bash call costing **zero** dispatches against `MAX_TOTAL_DISPATCHE
 
 `commit-on-branch.sh` stages by explicit path — never `git add -A`/`.` — refuses a protected branch, and
 commits by plumbing, so no commit hook runs. It prints its return block, or `error: <line>` with exit 1 (a
-refusal or a git failure), 2 (protected branch) or 3 (nothing to commit). A landed exit 1 — the commit stands,
+refusal or a git failure), 2 (protected branch), 3 (nothing to commit), 4 (the branch moved or its ref could
+not be locked — nothing committed, and the same call may be issued again) or 5 (`--require-work` found no
+work file — nothing committed). A landed exit 1 — the commit stands,
 the run copy's index did not take it — is re-synced by the wrapper itself, which then exits 0 and adds an
 `index_sync: failed — …` line only when that re-sync did not take. `--push` runs after exit 0 or exit 3 and
 never after a refusal. **Idempotency:** re-flipping an already-`[x]`
 entry stages no diff → the wrapper prints `error: nothing to commit` and exits **3** → no commit is made, and
-the same call still pushes. This makes every flip safe to re-run on a resumed run. If a flip is ever refused,
+the same call still pushes. Re-running a ride-on call whose commit already landed is the same exit **3**, with
+the push still running. This makes every flip safe to re-run on a resumed run. If a flip is ever refused,
 treat the commit as **not landed** and re-run it as a plain single-statement command.
+
+`--flip` is refused with exit 1 before anything is ticked, a refusal no re-run lifts: on a `[-]` entry, on an entry the ledger does not
+name, and on a `task` / `review_item` unit whose readiness index keeps another `[ ]`. A ride-on call's
+`ledger_flipped:` line names the ledger line it ticked — or `already-[x]: <line> — not flipped by this call`,
+or `none` without `--flip`.
+
+`--push`'s `pushed:` line is one of `yes`, `no` (no `--push`), `failed`, `gone` or `refused`. `failed` is
+transient and non-blocking. `gone` means the remote deleted the branch, which no later push re-creates.
+`refused` is the push guard's refusal of the commits to send: its record fails the run through the watcher,
+and the flow does nothing about it. None of them undoes the commit.
 
 **A landed commit is never repaired.** A flip, a creation, or any artifact commit that cites this section, that
 landed stays as it landed, whatever is wrong with it — the rule

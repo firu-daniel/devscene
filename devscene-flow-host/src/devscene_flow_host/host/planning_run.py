@@ -8,15 +8,21 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
   `<stateDir>/STOP` present is `kind="stop_file"`, each before anything is dispatched or written;
 - a missing flow-progress ledger is `records/ledger.py` → `require_ledger`'s `RecordError`, its
   message followed by `; ` and `SETUP_CREATES_LEDGER`;
-- then the dispatch counter is reset, the walker opened and `decide_planning_entry` asked:
-  `PlanningDone` is `kind="done"`; a `StartWalk` runs `start_run` from its entry and resume, a
-  `ContinueWalk` runs `continue_run` with its outcome;
+- then the dispatch counter is reset and the walker opened;
+- then the drive start, `host/drive_start.py` → `prepare_drive`, over the main checkout's
+  `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`: it
+  publishes, then restores unless the walk is kept;
+- then `decide_planning_entry` is asked, with the drive start's `discard_walk`: `PlanningDone` is
+  `kind="done"`; `StillParked` is `kind="parked"` with the node as `pending_nodes`; a
+  `StartWalk` runs `start_run` from its entry and resume, a `ContinueWalk` runs `continue_run`
+  with its outcome;
 - the executor is `ClaudeExecutor` wrapped in `PlanningExecutor`, with one agent contract per
   distinct agent of the graph's dispatch nodes, the entry's pairs given to `CorePromptBuilder`,
   and `NodeSessions` as the stream sink, the usage sink, the launch sink and the call sink, closed
   once the run returns or raises so its formatter has written every line to the log;
 - the graph's function nodes run through `PlanningFunctions` over `commit_wrapper_path(main_repo)`,
-  which replaces the retired hooks: no hook host is passed, and `last_round` is the round its last
+  `push_script_path(main_repo)` and the request's observations, which replaces the retired
+  hooks: no hook host is passed, and `last_round` is the round its last
   `commit_plan_round` committed;
 - `call_passages` is, in order, the passages each call node's first call carried since the drive's
   last dispatch; followed by the exit's own `passed`, it is everything the walk passed since that
@@ -66,15 +72,19 @@ from devscene_flow_host.host.agent_prompts import CorePromptBuilder
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.drive_start import prepare_drive, restore_script_path
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_entry import (
     ContinueWalk,
     PlanningDone,
+    StillParked,
+    answered_function_park,
     decide_planning_entry,
 )
 from devscene_flow_host.host.planning_executor import PlanningExecutor
 from devscene_flow_host.host.planning_functions import PlanningFunctions
+from devscene_flow_host.host.push_points import push_script_path
 from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
@@ -96,7 +106,7 @@ from devscene_flow_host.records.plugin_contracts import (
 
 SETUP_CREATES_LEDGER: Final = "the setup session creates it"
 
-PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "run"]
+PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
 
 @dataclass(frozen=True)
@@ -195,9 +205,23 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     counter.reset()
     graph = request.graph
     walker = open_walker(worktree, branch, graph)
-    entry = decide_planning_entry(walker, worktree, state_dir, branch)
+    keep_walk = answered_function_park(walker, worktree, state_dir, branch)
+    push_script = push_script_path(request.main_repo)
+    start = await prepare_drive(
+        push_script=push_script,
+        restore_script=restore_script_path(request.main_repo),
+        worktree=worktree,
+        keep_walk=keep_walk,
+        narrate=request.narrate,
+        observations=request.observations,
+    )
+    entry = decide_planning_entry(
+        walker, worktree, state_dir, branch, discard_walk=start.discard_walk
+    )
     if isinstance(entry, PlanningDone):
         return PlanningOutcome("done")
+    if isinstance(entry, StillParked):
+        return PlanningOutcome("parked", pending_nodes=(entry.node,))
 
     plugin_dir = request.plugin_dir
     builder = CorePromptBuilder(
@@ -240,6 +264,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         state_dir=state_dir,
         branch=branch,
         commit_wrapper=commit_wrapper_path(request.main_repo),
+        push_script=push_script,
+        observations=request.observations,
     )
     calls = _CallPassages(functions)
     executor = _RoundRecorder(

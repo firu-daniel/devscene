@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# unit-commit-lib.sh — the readiness-entry tick, every unit and artifact commit
+# unit-commit-lib.sh — the readiness-entry and ledger-entry ticks, every unit and artifact commit
 # subject, the unit's body record and stage set, and the artifact table.
 #
 # The rule this library exists to enforce: every unit and artifact commit
@@ -38,6 +38,10 @@
 #   printf '## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Task 2** — Add `x` _(layer: cli)_\n\n## Next\n' > "$i"
 #   ucl_entry_find "$i" Task 2; echo "$? $UCL_ENTRY_LINENO $UCL_ENTRY_STATE"   -> 0 3 open
 #   ucl_tick "$i" 3; ucl_entry_find "$i" Task 2; echo "$UCL_ENTRY_STATE"       -> done
+#   ucl_open_besides "$i" Task 2; echo "$?"                                    -> 1
+#   printf '# Ledger\n- [ ] P1. Plan\n' > "$r/p.md"
+#   ucl_ledger_entry "$r/p.md" P1; echo "$? $UCL_LEDGER_LINENO $UCL_LEDGER_STATE"  -> 0 2 open
+#   ucl_ledger_tick "$r/p.md" 2; ucl_ledger_entry "$r/p.md" P1; echo "$UCL_LEDGER_LINE"  -> - [x] P1. Plan
 #   ucl_short_title "$UCL_ENTRY_LINE"; echo "$UCL_OUT"                         -> Add x
 #   ucl_index_kind s s/story_plans/feat_x_story_plan.md; echo "$UCL_KIND"      -> story
 #   ucl_unit_label story 2; ucl_unit_prefix story feat_x '' ''
@@ -143,6 +147,86 @@ ucl_tick() {
   { head -c $((off + 1)) "$file" && printf 'x' && tail -c +$((off + 3)) "$file"; } >"$tmp" \
     && chmod 644 "$tmp" && mv "$tmp" "$file" \
     || { rm -f "$tmp"; ucl_fail "cannot rewrite the index '$file'"; return 2; }
+  return 0
+}
+
+# ucl_open_besides <index_file> <Task|Finding|Test> <K> — 0 when the readiness
+# section holds a `[ ]` entry other than `**<word> <K>**`, else 1.
+ucl_open_besides() {
+  local file="${1-}" word="${2-}" k="${3-}" line inside=no digits rest
+  case "$word" in
+    Task | Finding | Test) ;;
+    *) ucl_fail "ucl_open_besides takes Task, Finding or Test, not '$word'"; return 2 ;;
+  esac
+  ucl_id_ok "$k" || { ucl_fail "'$k' is not an entry id"; return 2; }
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the index '$file'"; return 2; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [ "$inside" = no ]; then
+      [ "$line" = "$UCL_READINESS_HEADING" ] && inside=yes
+      continue
+    fi
+    case "$line" in
+      '## '*) break ;;
+    esac
+    digits="${line%%[!0-9]*}"
+    [ -n "$digits" ] || continue
+    rest="${line#"$digits"}"
+    case "$rest" in
+      ". [ ] **$word $k** — "*) ;;
+      '. [ ] '*) return 0 ;;
+    esac
+  done <"$file"
+  return 1
+}
+
+# ucl_ledger_entry <ledger_file> <id> — the first line opening `- [ ] <id>.`,
+# `- [x] <id>.` or `- [-] <id>.` decides, as `devscene-flow-host`'s
+# `host/commit_points.py` → `flip_ledger_entry` does: UCL_LEDGER_LINE,
+# UCL_LEDGER_LINENO and UCL_LEDGER_STATE (`open`, `done` or `skipped`); 1 when
+# no line names <id>.
+ucl_ledger_entry() {
+  local file="${1-}" id="${2-}" line n=0
+  UCL_LEDGER_LINE=""
+  UCL_LEDGER_LINENO=""
+  UCL_LEDGER_STATE=""
+  ucl_id_ok "$id" || { ucl_fail "'$id' is not an entry id"; return 2; }
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the ledger '$file'"; return 2; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    case "$line" in
+      "- [ ] $id."*) UCL_LEDGER_STATE=open ;;
+      "- [x] $id."*) UCL_LEDGER_STATE=done ;;
+      "- [-] $id."*) UCL_LEDGER_STATE=skipped ;;
+      *) continue ;;
+    esac
+    UCL_LEDGER_LINE="$line"
+    UCL_LEDGER_LINENO="$n"
+    return 0
+  done <"$file"
+  return 1
+}
+
+# ucl_ledger_tick <ledger_file> <lineno> — that line's `- [ ] ` becomes
+# `- [x] `, every other byte unchanged; 1 when the line is not open.
+ucl_ledger_tick() {
+  local file="${1-}" n="${2-}" line off tmp dir
+  case "$n" in
+    '' | 0 | *[!0-9]*) ucl_fail "'$n' is not a line number"; return 2 ;;
+  esac
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the ledger '$file'"; return 2; }
+  line=$(sed -n "${n}p" "$file")
+  case "$line" in
+    '- [ ] '*) ;;
+    '- [x] '* | '- [-] '*) return 1 ;;
+    *) ucl_fail "line $n of '$file' is not a ledger entry"; return 2 ;;
+  esac
+  ucl_bytes "$(head -n $((n - 1)) "$file"; printf '.')"
+  off=$((UCL_N - 1))
+  dir=$(dirname "$file")
+  tmp=$(mktemp "$dir/.ucl-tick.XXXXXX") || { ucl_fail "cannot create a temporary file beside '$file'"; return 2; }
+  { head -c $((off + 3)) "$file" && printf 'x' && tail -c +$((off + 5)) "$file"; } >"$tmp" \
+    && chmod 644 "$tmp" && mv "$tmp" "$file" \
+    || { rm -f "$tmp"; ucl_fail "cannot rewrite the ledger '$file'"; return 2; }
   return 0
 }
 

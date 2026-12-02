@@ -2,8 +2,9 @@
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, to the three plugin documents
 it duplicates — checks 4 `run-mode-id-known`, 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core` — and to the flow host's function table —
-checks 11 `function-bound` and 12 `function-failure-resumes` — and refuses to pass when an owner
-document, section or phrase yields nothing.
+checks 11 `function-bound`, 12 `function-failure-resumes` and 14 `function-park-resumes`, the
+last requiring a commit node's `landed_wrong` and a push node's `push_held` to park at the node
+itself — and refuses to pass when an owner document, section or phrase yields nothing.
 
 The suite reads the checkout's graph and the three plugin documents read-only. A graph-side case
 changes one thing in the graph's JSON and loads it through `load_graph`, so the mutant passes
@@ -263,13 +264,13 @@ def test_a_prompt_source_heading_missing_from_its_section_is_found() -> None:
 def test_a_function_the_table_does_not_hold_is_found() -> None:
     graph = _graph_json()
     graph["vocabulary"]["functions"]["commit_everything"] = {}
-    graph["nodes"]["flip_p3"]["function"] = "commit_everything"
+    graph["nodes"]["push_task_plan"]["function"] = "commit_everything"
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.flip_p3.function",
-            "function-bound: node 'flip_p3' names function 'commit_everything', which the flow"
-            " host's function table does not hold",
+            "nodes.push_task_plan.function",
+            "function-bound: node 'push_task_plan' names function 'commit_everything', which the"
+            " flow host's function table does not hold",
         )
     ]
 
@@ -288,54 +289,147 @@ def test_a_declared_function_no_node_binds_is_found() -> None:
 
 def test_a_function_node_with_no_failure_edge_is_found() -> None:
     graph = _graph_json()
-    del graph["nodes"]["flip_p3"]["outcomes"]["error"]
+    del graph["nodes"]["commit_task_plan"]["outcomes"]["error"]
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.flip_p3.outcomes",
-            "function-failure-resumes: function node 'flip_p3' declares no 'error' outcome",
+            "nodes.commit_task_plan.outcomes",
+            "function-failure-resumes: function node 'commit_task_plan' declares no 'error'"
+            " outcome",
         )
     ]
 
 
 def test_a_failure_routed_to_a_node_is_found() -> None:
     graph = _graph_json()
-    graph["nodes"]["flip_p3"]["outcomes"]["error"] = {"to": "convergence"}
+    graph["nodes"]["commit_task_plan"]["outcomes"]["error"] = {"to": "convergence"}
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.flip_p3.outcomes.error",
-            "function-failure-resumes: node 'flip_p3' routes 'error' to a node, not to an"
-            " interrupt binding",
+            "nodes.commit_task_plan.outcomes.error",
+            "function-failure-resumes: node 'commit_task_plan' routes 'error' to a node, not to"
+            " an interrupt binding",
         )
     ]
 
 
 def test_a_failure_bound_to_a_stop_is_found() -> None:
     graph = _graph_json()
-    graph["nodes"]["flip_p3"]["outcomes"]["error"] = {"binding": "<escalate>", "reason": "error"}
+    graph["nodes"]["commit_task_plan"]["outcomes"]["error"] = {
+        "binding": "<escalate>",
+        "reason": "error",
+    }
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.flip_p3.outcomes.error",
-            "function-failure-resumes: node 'flip_p3' binds 'error' to '<escalate>', which is"
-            " not an interrupt binding",
+            "nodes.commit_task_plan.outcomes.error",
+            "function-failure-resumes: node 'commit_task_plan' binds 'error' to '<escalate>',"
+            " which is not an interrupt binding",
         )
     ]
 
 
-def test_a_failure_resuming_at_another_node_is_found() -> None:
+def test_a_failure_resuming_at_another_node_is_found_by_check_12_alone() -> None:
     graph = _graph_json()
-    graph["nodes"]["flip_p3"]["outcomes"]["error"] = {
+    graph["nodes"]["push_task_plan"]["outcomes"]["error"] = {
         "binding": "<ask>",
         "resume": "commit_task_plan",
     }
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.flip_p3.outcomes.error",
-            "function-failure-resumes: node 'flip_p3' resumes 'error' at 'commit_task_plan', not"
-            " at itself",
+            "nodes.push_task_plan.outcomes.error",
+            "function-failure-resumes: node 'push_task_plan' resumes 'error' at"
+            " 'commit_task_plan', not at itself",
+        )
+    ]
+
+
+def test_a_push_park_resuming_at_another_node_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["push_task_plan"]["outcomes"]["push_held"] = {
+        "binding": "<ask>",
+        "resume": "commit_task_plan",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_task_plan.outcomes.push_held",
+            "function-park-resumes: node 'push_task_plan' parks 'push_held' resuming at"
+            " 'commit_task_plan', not at itself",
+        )
+    ]
+
+
+def test_a_commit_park_resuming_at_another_node_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["commit_round_fail"]["outcomes"]["landed_wrong"] = {
+        "binding": "<ask>",
+        "resume": "plan_writer",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_round_fail.outcomes.landed_wrong",
+            "function-park-resumes: node 'commit_round_fail' parks 'landed_wrong' resuming at"
+            " 'plan_writer', not at itself",
+        )
+    ]
+
+
+def test_a_push_park_bound_to_a_stop_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["push_task_plan"]["outcomes"]["push_held"] = {
+        "binding": "<escalate>",
+        "reason": "branch_gone",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_task_plan.outcomes.push_held",
+            "function-park-resumes: node 'push_task_plan' binds 'push_held' to '<escalate>',"
+            " which is not an interrupt binding",
+        )
+    ]
+
+
+def test_a_commit_park_bound_to_a_stop_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["commit_task_plan"]["outcomes"]["landed_wrong"] = {
+        "binding": "<escalate>",
+        "reason": "error",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_task_plan.outcomes.landed_wrong",
+            "function-park-resumes: node 'commit_task_plan' binds 'landed_wrong' to"
+            " '<escalate>', which is not an interrupt binding",
+        )
+    ]
+
+
+def test_a_commit_park_routed_to_a_node_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["commit_task_plan"]["outcomes"]["landed_wrong"] = {"to": "convergence"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_task_plan.outcomes.landed_wrong",
+            "function-park-resumes: node 'commit_task_plan' routes 'landed_wrong' to a node,"
+            " not to an interrupt binding",
+        )
+    ]
+
+
+def test_a_push_node_with_no_park_edge_is_found() -> None:
+    graph = _graph_json()
+    del graph["nodes"]["push_task_plan"]["outcomes"]["push_held"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_task_plan.outcomes",
+            "function-park-resumes: function node 'push_task_plan' declares no 'push_held' outcome",
         )
     ]
 

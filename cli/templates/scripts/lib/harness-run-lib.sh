@@ -15,7 +15,8 @@
 # (`hr_session_pass_env`) and which a profile's credentials deny
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
-# `hr_stream_has_credential`), records a push refused inside a session
+# `hr_stream_has_credential`), which commits a push would send and which
+# workflow paths they change (`hr_send_surface_var`), records a push refused inside a session
 # (`hr_push_refusal_dir`, `hr_push_refusal_record`, `hr_push_refusals_for_var`,
 # `hr_push_refusal_handled`), and whether this host has a definite missing sandbox
 # prerequisite (`hr_sandbox_prereq_probe_var`, judged by
@@ -257,6 +258,7 @@
 #   HR_REMOTE_STATE_ARTIFACT    mirrors  STATE_ARTIFACT_NAME
 #   hr_credential_values_var    mirrors  GIT_TOKEN_SECRET  (its `DEVSCENE_GIT_TOKEN` source)
 #   HR_REMOTE_WORKFLOWS_DIR     mirrors  WORKFLOWS_DIR
+#   hr_send_surface_var         mirrors  WORKFLOWS_DIR  (through `HR_REMOTE_WORKFLOWS_DIR`)
 #
 # MIRROR OF `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, which owns the flow-progress ledger's two header forms
@@ -498,13 +500,16 @@
 # and `HR_CREDENTIAL_HIT_FORM` (`hr_text_has_credential`,
 # `hr_stream_has_credential`), the push-refusal record's
 # `HR_PUSH_REFUSAL_FILES` and `HR_PUSH_REFUSAL_REASON`
-# (`hr_push_refusals_for_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
+# (`hr_push_refusals_for_var`), the send set's `HR_SEND_COMMITS` and
+# `HR_SEND_WORKFLOW_PATHS` (`hr_send_surface_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
 # host's `HR_FLOW_HOST_*` names (assigned at source time).
 # Every one of them is assigned
 # before it is read by the function that owns it, so an inherited value from a
 # parent process is overwritten rather than believed — except
 # `HR_RUN_TRUSTED_BASE`, which `hr_run_trusted_base_var` reuses when set and
-# `hr_run_main_set_var` clears, so a caller sets its main checkout first, and
+# `hr_run_main_set_var` clears, so a caller sets its main checkout first,
+# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` reads as
+# `hr_pinned_hooks_path` left it, so a caller calls that first, and
 # `HR_CREDENTIAL_VALUES`, `HR_CREDENTIAL_LABELS` and `HR_CREDENTIAL_FORMS`,
 # which `hr_text_has_credential` and `hr_stream_has_credential` read as
 # `hr_credential_values_var` left them, so a caller calls it first.
@@ -6209,8 +6214,77 @@ hr_push_refusal_handled() {
 }
 
 # Mirror of `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`; read by
-# `push-branch.sh`'s workflow-file check.
+# `hr_send_surface_var`.
 HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
+
+# hr_send_workflow_paths_filter — read NUL-separated paths on stdin, drain it,
+# and print each distinct one under `HR_REMOTE_WORKFLOWS_DIR` at the root,
+# `%q`-quoted, one per line, in first-seen order. A function because bash 3.2
+# cannot parse a `case` inside `$(…)`.
+hr_send_workflow_paths_filter() {
+  local p q seen="
+" nl='
+'
+  while IFS= read -r -d '' p || [ -n "$p" ]; do
+    case "$p" in
+      "$HR_REMOTE_WORKFLOWS_DIR"/*)
+        printf -v q '%q' "$p"
+        case "$seen" in *"$nl$q$nl"*) continue ;; esac
+        seen="$seen$q$nl"
+        printf '%s\n' "$q"
+        ;;
+    esac
+  done
+  return 0
+}
+
+# hr_send_surface_var <main_top> <branch> <remote> — the commits a push of
+# <branch> to <remote> would send, and the workflow paths they change: the one
+# definition `push-branch.sh`'s credential scan, its workflow refusal and its
+# `--hold-workflows` hold all read, so they cannot drift apart. Every git call
+# runs in <main_top> with `-c core.hooksPath=$HR_PINNED_HOOKS_PATH`, so a caller
+# calls `hr_pinned_hooks_path` first; an empty pin is the commits not listed.
+# The pipeline's `pipefail` is set inside its own command substitution, so the
+# sourcing shell's options are untouched.
+#   `HR_SEND_COMMITS`         `rev-list refs/heads/<branch> --not
+#                             refs/remotes/<remote>/<branch>`, or `--not
+#                             --remotes=<remote>` when that ref does not resolve
+#   `HR_SEND_WORKFLOW_PATHS`  every distinct path those commits change under
+#                             `HR_REMOTE_WORKFLOWS_DIR` at the root, `%q`-quoted,
+#                             one per line, first-seen order, from one `git log
+#                             --name-only --no-renames -m --first-parent -z`:
+#                             both sides of a rename, and a merge against its
+#                             first parent (`--diff-merges` needs git 2.31)
+# 0 when both are known, either possibly empty; 1, both empty, when the commits
+# could not be listed; 2, `HR_SEND_WORKFLOW_PATHS` empty, when the paths could
+# not be listed.
+hr_send_surface_var() {
+  local main_top="${1-}" branch="${2-}" remote="${3-}" pin exclusion
+  HR_SEND_COMMITS=""
+  HR_SEND_WORKFLOW_PATHS=""
+  pin="${HR_PINNED_HOOKS_PATH-}"
+  [ -n "$main_top" ] && [ -n "$branch" ] && [ -n "$remote" ] && [ -n "$pin" ] || return 1
+  if git -C "$main_top" -c core.hooksPath="$pin" rev-parse --verify --quiet "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    exclusion="refs/remotes/$remote/$branch"
+  else
+    exclusion="--remotes=$remote"
+  fi
+  if ! HR_SEND_COMMITS="$(git -C "$main_top" -c core.hooksPath="$pin" rev-list "refs/heads/$branch" --not "$exclusion" 2>/dev/null)"; then
+    HR_SEND_COMMITS=""
+    return 1
+  fi
+  # `log --stdin` with no revision would log HEAD.
+  [ -n "$HR_SEND_COMMITS" ] || return 0
+  if ! HR_SEND_WORKFLOW_PATHS="$(
+    set -o pipefail
+    git -C "$main_top" -c core.hooksPath="$pin" log --no-walk=unsorted --format= --name-only --no-renames -m --first-parent -z --stdin <<<"$HR_SEND_COMMITS" 2>/dev/null |
+      hr_send_workflow_paths_filter
+  )"; then
+    HR_SEND_WORKFLOW_PATHS=""
+    return 2
+  fi
+  return 0
+}
 
 # ---------------------------------------------------------------------------
 # THE REMOTE STATE BUNDLE.
