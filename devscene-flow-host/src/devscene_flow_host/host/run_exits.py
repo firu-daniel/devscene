@@ -19,7 +19,8 @@ in that file's history:
   first line included, under the heading; the task prompt's finding 1 names it.
 - An `Interrupt` at a `FunctionNode` of the graph parks through `host/call_failures.py` →
   `function_failure_park`, raised by the node, its reason the node's `launch_result`, observed as
-  `CALL_FAILURE_PROBLEM`; any other `Interrupt` is a writer's questions.
+  `PUSH_HELD_PROBLEM` for a `push_held` result, `LANDED_WRONG_PROBLEM` for a `landed_wrong` one,
+  else `CALL_FAILURE_PROBLEM`; any other `Interrupt` is a writer's questions.
 - An `Interrupt`, a `Stop` and a `Refused` each write one clarification park; a `Stop` holding
   gates makes the partial commit first, for the last dispatched round, else the last committed one;
   each held node's section lists its attempts when all of them ended for an infrastructure reason,
@@ -72,6 +73,8 @@ from devscene_flow_host.host.planning_entry import (
     UI_WRITER_ENTRY,
 )
 from devscene_flow_host.host.planning_functions import (
+    LANDED_WRONG_OUTCOME,
+    PUSH_HELD_OUTCOME,
     UI_TEST_INDEX_PATH,
     commit_round,
 )
@@ -210,6 +213,8 @@ UNDELIVERED_PROBLEM: Final = "Sustained undelivered dispatches self-paused scrip
 ASK_PROBLEM: Final = "A writer's questions parked script-driven planning"
 ESCALATE_PROBLEM: Final = "A walker escalation parked script-driven planning"
 CALL_FAILURE_PROBLEM: Final = "A failed function call parked script-driven planning"
+PUSH_HELD_PROBLEM: Final = "A held push parked script-driven planning"
+LANDED_WRONG_PROBLEM: Final = "A commit that landed wrong parked script-driven planning"
 REFUSED_PROBLEM: Final = "The planning walk refused a step during script-driven planning"
 PRESENT_EVIDENCE: Final = "{path} present"
 PAUSE_EVIDENCE: Final = "before dispatching {nodes}"
@@ -458,9 +463,14 @@ class _Actor:
             result = None if sessions is None else sessions.launch_result(function.id)
             park = function_failure_park(function, result)
             await self._park(park.raised_by, park.title, park.body)
+            problem = CALL_FAILURE_PROBLEM
+            if isinstance(result, Completed) and result.outcome == PUSH_HELD_OUTCOME:
+                problem = PUSH_HELD_PROBLEM
+            elif isinstance(result, Completed) and result.outcome == LANDED_WRONG_OUTCOME:
+                problem = LANDED_WRONG_PROBLEM
             self._observe(
                 FLOW_EFFICIENCY,
-                CALL_FAILURE_PROBLEM,
+                problem,
                 CALL_FAILURE_EVIDENCE.format(node=function.id, function=function.function),
                 PARKED_COST,
             )
