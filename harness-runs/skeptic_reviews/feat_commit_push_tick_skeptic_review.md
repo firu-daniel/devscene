@@ -34,7 +34,7 @@ One divergence from a **Decided** item needs a ruling rather than a fix, so it i
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Grade only the terminal `push failed for` lines as `failed`, so a push that succeeds on a retry is `pushed` _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Grade only the terminal `push failed for` lines as `failed`, so a push that succeeds on a retry is `pushed` _(layer: devscene-flow-host)_
 
 ---
 

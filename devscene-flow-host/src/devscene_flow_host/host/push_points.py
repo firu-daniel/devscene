@@ -12,8 +12,10 @@ The rule:
   header. Each `push-branch.sh: ` stdout line is read, and the first rule that matches any line
   decides, in this order: `holding the push:` is `held`, carrying every `held workflow path:`
   value; `refusing to push: ` naming `commits to send` is `refused`; `no longer has` is `gone`;
-  any other `refusing to push`, `— nothing to push`, `push failed for `, or a non-zero exit, is
-  `failed`; otherwise `pushed`. `line` is the first line the deciding rule matched — for a
+  any other `refusing to push`, `— nothing to push`, `push failed for <branch>: …` or
+  `push failed for <branch> after <n> attempts (see output above)` — never the
+  `(attempt <k> of <n>); retrying` line, which a later `pushed` line may follow — or a non-zero
+  exit, is `failed`; otherwise `pushed`. `line` is the first line the deciding rule matched — for a
   non-zero exit with no such line, `push-branch.sh exited <rc>`; for `pushed`, the last stdout
   line, or empty.
 
@@ -43,6 +45,8 @@ _SEND_SET: Final = "commits to send"
 _GONE: Final = " no longer has "
 _NOTHING_TO_PUSH: Final = " — nothing to push"
 _PUSH_FAILED: Final = "push failed for "
+_PUSH_FAILED_CAUSE: Final = ": "
+_ATTEMPTS_EXHAUSTED: Final = " attempts (see output above)"
 
 PushKind = Literal["pushed", "failed", "held", "gone", "refused"]
 
@@ -115,7 +119,10 @@ def _classify(lines: list[str], rc: int) -> PushResult:
             for line in own
             if _REFUSING in body(line)
             or line.endswith(_NOTHING_TO_PUSH)
-            or body(line).startswith(_PUSH_FAILED)
+            or (
+                body(line).startswith(_PUSH_FAILED)
+                and (_PUSH_FAILED_CAUSE in body(line) or line.endswith(_ATTEMPTS_EXHAUSTED))
+            )
         ),
         None,
     )

@@ -128,6 +128,29 @@ def test_a_failed_push_is_failed(tmp_path: Path) -> None:
     assert _push(script, _worktree(tmp_path)) == PushResult("failed", (), _FAILED)
 
 
+def test_a_push_that_succeeds_on_a_retry_is_pushed(tmp_path: Path) -> None:
+    script = _plant_script(
+        tmp_path,
+        stdout=(
+            "push-branch.sh: push failed for feat_x (attempt 1 of 3); retrying in 2s\n"
+            "push-branch.sh: pushed feat_x to origin\n"
+        ),
+    )
+    assert _push(script, _worktree(tmp_path)) == PushResult(
+        "pushed", (), "push-branch.sh: pushed feat_x to origin"
+    )
+
+
+def test_a_push_that_exhausts_its_attempts_is_failed(tmp_path: Path) -> None:
+    script = _plant_script(
+        tmp_path,
+        stdout="push-branch.sh: push failed for feat_x after 3 attempts (see output above)\n",
+    )
+    assert _push(script, _worktree(tmp_path)) == PushResult(
+        "failed", (), "push-branch.sh: push failed for feat_x after 3 attempts (see output above)"
+    )
+
+
 def test_a_remote_with_no_url_is_failed_not_refused(tmp_path: Path) -> None:
     script = _plant_script(tmp_path, stdout=f"{_NO_URL}\n")
     assert _push(script, _worktree(tmp_path)) == PushResult("failed", (), _NO_URL)
