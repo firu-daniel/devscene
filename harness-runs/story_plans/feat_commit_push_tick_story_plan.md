@@ -49,7 +49,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_commit_push_tick/task_<
 12. [x] **Task 12** — Add core-agreement check 14 `function-park-resumes` and document the new functions _(layer: devscene-flow-host)_ _(points: 15)_
 13. [x] **Task 13** — Realign the flow-host suites that walk or drive the shipped planning graph _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Copy the changed wrappers, library and graph into the self-adopted `scripts/` _(layer: general)_ _(points: 10)_
-15. [ ] **Task 15** — Wire the new static fixture and document the new commits, push and restore _(layer: general)_ _(points: 15)_
+15. [x] **Task 15** — Wire the new static fixture and document the new commits, push and restore _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
