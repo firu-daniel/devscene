@@ -80,6 +80,8 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **A park the run cannot honour on resume is not a park: an outcome the next drive would refuse again fails the run instead of offering a re-run.** _(taught by: feat_commit_push_tick)_
 
+- **A park is left only by its answer: a resume decision never re-runs or drops an unanswered park, whatever the ledger says; it stops as still parked and runs nothing.** _(taught by: feat_commit_push_tick)_
+
 ## Trust checks
 
 - **When a trust check meets a file an actor outside your control creates on every run, accept only its provably inert shape (regular, empty, not a link, its enabling setting off) and keep refusing every other shape; never widen to "present is fine".** _(taught by: fix_linux_sandbox_sibling_glob_trio)_
