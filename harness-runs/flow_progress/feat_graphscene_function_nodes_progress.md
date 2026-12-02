@@ -12,7 +12,7 @@ Source: harness-runs/task_prompts/feat_graphscene_function_nodes_task_prompt.md 
   - screened: harness-runs/clarifications/feat_graphscene_function_nodes/answer_1.md sha256=f80c221e5ae22c68b3b60ccb96a42da64647bebd267191e48554ff9275bacd94
   - screened: harness-runs/user_reviews/feat_graphscene_function_nodes_review.md sha256=d21648ce3c735cf67c6d8d81d306fe1e0aba5b714628c5c7fc07419c1fea422a
   - screened: harness-runs/clarifications/feat_graphscene_function_nodes/answered/answer_1.md sha256=f80c221e5ae22c68b3b60ccb96a42da64647bebd267191e48554ff9275bacd94
-- [ ] R1. Fix plan written & converged (parity + architecture gates PASS)
+- [x] R1. Fix plan written & converged (parity + architecture gates PASS)
 - [ ] R2. Fix plan + source review committed
 ## Fixing
 - [ ] R3. All fix-plan findings implemented (fix-plan index all [x])
