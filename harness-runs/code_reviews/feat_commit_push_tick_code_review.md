@@ -45,7 +45,7 @@ The new-exported-symbol caller check found a caller outside its defining file fo
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 5** — Commit the self-adopted `scripts/restore-run-copy.sh` with mode `100755` _(layer: general)_
+1. [x] **Finding 5** — Commit the self-adopted `scripts/restore-run-copy.sh` with mode `100755` _(layer: general)_
 2. [ ] **Finding 6** — Correct the commit call's printed line count to 6 in the two orchestration cores _(layer: plugin)_
 3. [ ] **Finding 4** — Bring the flow-host README's `## Where a planning walk enters` up to the new entry decision _(layer: devscene-flow-host)_
 4. [ ] **Finding 3** — Observe a held push and a landed-wrong commit under their own problem lines, not as a failed call _(layer: devscene-flow-host)_
