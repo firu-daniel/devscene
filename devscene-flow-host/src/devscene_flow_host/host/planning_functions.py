@@ -21,14 +21,18 @@ The rule:
   GraphScene's attempt rules; another `CommitPointError` or a `RecordError` is `Failed("agent",
   <its message>)`; a non-`None` `landed_wrong_reason` is `Completed(LANDED_WRONG_OUTCOME,
   <reason>)`; otherwise, an exit-3 nothing-to-commit included, `Completed(COMMITTED_OUTCOME)`.
+  A `PushPointError`, though a `CommitPointError`, is never turned into a `Failed`.
 - `push_branch` runs `push_points.push_branch` over the main checkout's `push_script`: `pushed`
   is `Completed(PUSHED_OUTCOME)`; `failed` is `Completed(PUSHED_OUTCOME)` plus one
   `silent-failure` observation naming the line; `held` is `Completed(PUSH_HELD_OUTCOME, <the held
-  paths, one per line>)`; `gone` is `Completed(BRANCH_GONE_OUTCOME, <line>)`; `refused` is
-  `Failed("agent", <line>)`.
+  paths, one per line>)`; `gone` is `Completed(BRANCH_GONE_OUTCOME, <line>)`; `refused` raises
+  `PushPointError("push: refused: <line>")`, a driver fault that fails the run as the drive
+  start's publish does (`host/drive_start.py`), never a park: a re-run would refuse the same send
+  set again.
 - A `Failed` result routes the node to `<ask>` resuming at itself, and answering the park re-runs
-  the call (`host/call_failures.py`); any other exception, `OSError` included, propagates, and an
-  unknown function raises `LookupError`. Cancellation re-raises after the child is killed.
+  the call (`host/call_failures.py`); any exception, `OSError` and a refused push's
+  `PushPointError` included, propagates, and an unknown function raises `LookupError`.
+  Cancellation re-raises after the child is killed.
 - `FUNCTIONS` maps the four commit functions to `COMMITTED_OUTCOME` and `push_branch` to
   `PUSHED_OUTCOME`, the outcomes step mode records.
 - The wrapper and the push script are the caller's, resolved in the main checkout; this module
@@ -59,7 +63,7 @@ from devscene_flow_host.host.commit_points import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_executor import clear_revision_findings
-from devscene_flow_host.host.push_points import push_branch
+from devscene_flow_host.host.push_points import PushPointError, push_branch
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import PLANNING_ENTRIES
 
@@ -138,6 +142,8 @@ class PlanningFunctions:
             return await self._run(call)
         except CommitRefLockError as error:
             return Failed("infra", str(error))
+        except PushPointError:
+            raise
         except (CommitPointError, RecordError) as error:
             return Failed("agent", str(error))
 
@@ -201,7 +207,7 @@ class PlanningFunctions:
             return Completed(PUSH_HELD_OUTCOME, "\n".join(pushed.held_paths))
         if pushed.kind == "gone":
             return Completed(BRANCH_GONE_OUTCOME, pushed.line)
-        return Failed("agent", pushed.line)
+        raise PushPointError(f"push: refused: {pushed.line}")
 
 
 def _commit_outcome(result: CommitResult, flip: str | None) -> NodeResult:

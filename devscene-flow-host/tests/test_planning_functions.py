@@ -7,7 +7,7 @@ P3` commit; every commit without `--push` — and `push_branch` one `push-branch
 --hold-workflows` run. A commit answers `Completed("committed")`, a landing its return block
 contradicts `Completed("landed_wrong", <reason>)`, the wrapper's exit 4 `Failed("infra")`, and
 another refusal or an unreadable record `Failed("agent", <its message>)`; a push answers by its
-kind, a `failed` push adding one observation.
+kind, a `failed` push adding one observation and a `refused` push raising `PushPointError`.
 
 Every wrapper and push script is a fake planted under `tmp_path` that logs its whole argv; the
 wrapper prints a full return block on exit 0, so the host reads the fields the real wrapper
@@ -25,6 +25,7 @@ import asyncio
 from pathlib import Path
 from types import MappingProxyType
 
+import pytest
 from graphscene import (
     Call,
     Completed,
@@ -37,6 +38,7 @@ from graphscene import (
 
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import PlanningFunctions
+from devscene_flow_host.host.push_points import PushPointError
 
 _GRAPH = (
     Path(__file__).resolve().parents[2]
@@ -420,12 +422,13 @@ def test_a_gone_branch_is_branch_gone_with_the_line(tmp_path: Path) -> None:
     )
 
 
-def test_a_refused_push_fails_as_the_agent_with_the_line(tmp_path: Path) -> None:
-    result, _, _ = _push(tmp_path, f"{_REFUSED}\n")
+def test_a_refused_push_raises_and_fails_the_run(tmp_path: Path) -> None:
+    with pytest.raises(PushPointError) as raised:
+        _push(tmp_path, f"{_REFUSED}\n")
 
-    assert result == Failed(
-        "agent",
-        "push-branch.sh: refusing to push: could not scan the commits to send for a credential",
+    assert str(raised.value) == (
+        "push: refused: push-branch.sh: refusing to push:"
+        " could not scan the commits to send for a credential"
     )
 
 
