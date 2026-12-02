@@ -2,11 +2,11 @@
 
 ## Summary
 
-- `success_rate`: **`83.0%`** — headline metric.
+- `success_rate`: **`76.6%`** — headline metric.
 - `story_points_total`: `235` — denominator (sum of every task's `_(points: <N>)_` story-point estimate in the story index's `## Phase 2 Readiness — Ordered Fix List`).
-- `issue_cost_total`: `40` — subtraction (sum of each user-review observation's severity weight, in story-point units).
+- `issue_cost_total`: `55` — subtraction (sum of each user-review observation's severity weight, in story-point units).
 - `story_plan_tasks`: `15` — retained raw count of `## Phase 2 Readiness — Ordered Fix List` task entries.
-- `user_review_issues`: `4` — retained raw count of observations across all `feat_commit_push_tick_review*.md` user-review files.
+- `user_review_issues`: `5` — retained raw count of observations across all `feat_commit_push_tick_review*.md` user-review files.
 
 Formula:
 
@@ -14,7 +14,7 @@ Formula:
 success_rate = round(clamp((story_points_total - issue_cost_total) / story_points_total, 0, 1) * 100, 1) percent
 ```
 
-Worked example: `round(clamp((235 - 40) / 235, 0, 1) * 100, 1)` = `round(82.9787…, 1)` = `83.0%`.
+Worked example: `round(clamp((235 - 55) / 235, 0, 1) * 100, 1)` = `round(76.5957…, 1)` = `76.6%`.
 
 Edge cases (the rate is always computed via the formula, then adjusted by these rules):
 
@@ -48,15 +48,17 @@ Per-source raw numbers and per-issue costs are retained so the metric can be ref
     - **sum (`story_points_total`)**: `235`
   - `dispositioned_points`: `0` — no commit in `origin/dev..HEAD` (from `git log --format='%h %s%n%b' origin/dev..HEAD`) carries the `record disposition of ` record, so no task here was closed without a fix, and no unpointed unit token was matched.
   - (Back-compat: every entry carries a `_(points: …)_` tag, so the fallback to `story_plan_tasks` = `15` did not fire.)
-- **User-review source** — `user_review_issues`: `4`, `issue_cost_total`: `40` (per user-review file, then summed)
-  - Glob `harness-runs/user_reviews/feat_commit_push_tick_review*.md`, after dropping any match containing `_fix_plan`: one file, `feat_commit_push_tick_review.md`.
+- **User-review source** — `user_review_issues`: `5`, `issue_cost_total`: `55` (per user-review file, then summed)
+  - Glob `harness-runs/user_reviews/feat_commit_push_tick_review*.md`, after dropping any match containing `_fix_plan`: two files, `feat_commit_push_tick_review.md` and `feat_commit_push_tick_review_2.md`.
   - `harness-runs/user_reviews/feat_commit_push_tick_review.md`: `4` observations → cost `40`. Counted by **arm 2, top-level list items**: `grep -cE '^[0-9]+\.|^[-*][[:space:]]' <file>` → `4`, arm 1 (`grep -cE '^#{2,4} +[0-9]+[.):]' <file>`) having returned `0`. Each observation's assigned weight beside it:
     1. a function-node park saved after P3 is ticked is dropped by `decide_planning_entry`'s early `PlanningDone` → **Major** `15` — deciding phrase: *"A park saved after P3 is ticked is never resumed"*, *"the commits stay unpushed with no park left. A `landed_wrong` park at `commit_task_plan` is lost the same way"* (the resume flow works incorrectly end-to-end).
     2. a commit-wrapper call killed between the tick and the commit leaves the ledger tick uncommitted (no `INT` / `TERM` / `HUP` trap) → **Major** `15` — deciding phrase: *"answers planning done with the task plan never committed: the \"ledger ticked, work not committed\" state the decided rule forbids"* (ledger state corrupted relative to the committed work).
     3. check 14 `function-park-resumes` cannot catch a park rebound to a stop → **Minor** `5` (a static-check coverage gap; no flow is broken by it).
     4. a `refused` push's `<ask>` park cannot be resumed as its text says (marked "Best effort") → **Minor** `5` (the review itself notes the guard's refusal record still fails the run: "the park only misleads").
-  - **total**: `4` observations → `issue_cost_total` `40`
-  - Each file's observation count is the count of whatever top-level enumeration that file uses, taken from the first of four arms to return non-zero and never summed across arms: (1) numbered `##`–`####` headings with required trailing punctuation, `grep -cE '^#{2,4} +[0-9]+[.):]'` — here `0`; (2) top-level numbered/bulleted list items, `grep -cE '^[0-9]+\.|^[-*][[:space:]]'` — here `4`, so arm 2 is this file's count; (3) an explicit per-observation marker the file itself uses, with the matching grep recorded beside the count; (4) `1`, reserved for a file with no enumeration of any kind. Every observation the user wrote is counted and weighted, including any a later fix plan verifies as OK — the count measures what the user found, not what survived triage.
+  - `harness-runs/user_reviews/feat_commit_push_tick_review_2.md`: `1` observation → cost `15`. Counted by **arm 2, top-level list items**: `grep -cE '^[0-9]+\.|^[-*][[:space:]]' <file>` → `1`, arm 1 (`grep -cE '^#{2,4} +[0-9]+[.):]' <file>`) having returned `0`; the observation's un-numbered prose paragraphs ("The issue.", "The correct behaviour.", "Proposed solution …") are parts of that one item, not separate observations. Its assigned weight:
+    1. an unanswered function-node park after P3 is re-run without its answer → **Major** `15` — deciding phrase: *"re-runs the parked call as if answered"*, *"the node most likely reads `committed` and the walk goes on, skipping the human look at `commit_sha:` the park exists to force"* (the park-and-resume flow works incorrectly end-to-end).
+  - **total**: `5` observations → `issue_cost_total` `55`
+  - Each file's observation count is the count of whatever top-level enumeration that file uses, taken from the first of four arms to return non-zero and never summed across arms: (1) numbered `##`–`####` headings with required trailing punctuation, `grep -cE '^#{2,4} +[0-9]+[.):]'` — here `0` for both files; (2) top-level numbered/bulleted list items, `grep -cE '^[0-9]+\.|^[-*][[:space:]]'` — here `4` and `1`, so arm 2 is each file's count; (3) an explicit per-observation marker the file itself uses, with the matching grep recorded beside the count; (4) `1`, reserved for a file with no enumeration of any kind. Every observation the user wrote is counted and weighted, including any a later fix plan verifies as OK — the count measures what the user found, not what survived triage.
   - Each observation is weighted in story-point units: **Major** `15` (explicit `[major]` marker, or the observation describes a broken/incorrect user-facing flow, a missing/client-only authorization gate, data loss/corruption/unprotected data, or an absent whole ported behaviour — the deciding phrase is quoted beside the observation), **Trivial** `2` (explicit `[trivial]` marker), **Minor** `5` (the default for every observation without a Major/Trivial classification).
 
 ## Status
