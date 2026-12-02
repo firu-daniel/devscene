@@ -150,7 +150,7 @@ An `args.flip` or `args.entry` that is not a planning entry is `Failed("agent", 
 
 **Check 12.** `tests/core_agreement.py` → `function-failure-resumes` holds every function node's `FAILURE_OUTCOME` edge to a binding edge whose binding is an interrupt and whose `resume` is the node itself. `tests/test_core_agreement.py` runs it.
 
-**Check 14.** `tests/core_agreement.py` → `function-park-resumes` holds every other function-node outcome bound to an interrupt — `landed_wrong` and `push_held` in the shipped graph — to a `resume` at the node itself; the `FAILURE_OUTCOME` edge is check 12's alone. `tests/test_core_agreement.py` runs it.
+**Check 14.** `tests/core_agreement.py` → `function-park-resumes` requires a node running one of the four commit functions to declare `landed_wrong`, and a `push_branch` node to declare `push_held`, each bound to an interrupt resuming at the node itself — never routed to a node or bound to a stop. It holds every other function-node outcome bound to an interrupt to a `resume` at the node itself too; the `FAILURE_OUTCOME` edge is check 12's alone. `tests/test_core_agreement.py` runs it.
 
 ## Where a planning walk enters
 

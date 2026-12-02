@@ -2,9 +2,9 @@
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, to the three plugin documents
 it duplicates — checks 4 `run-mode-id-known`, 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core` — and to the flow host's function table —
-checks 11 `function-bound`, 12 `function-failure-resumes` and 14 `function-park-resumes` — and
-refuses to pass when an owner
-document, section or phrase yields nothing.
+checks 11 `function-bound`, 12 `function-failure-resumes` and 14 `function-park-resumes`, the
+last requiring a commit node's `landed_wrong` and a push node's `push_held` to park at the node
+itself — and refuses to pass when an owner document, section or phrase yields nothing.
 
 The suite reads the checkout's graph and the three plugin documents read-only. A graph-side case
 changes one thing in the graph's JSON and loads it through `load_graph`, so the mutant passes
@@ -377,14 +377,61 @@ def test_a_commit_park_resuming_at_another_node_is_found() -> None:
     ]
 
 
-def test_a_function_outcome_bound_to_a_stop_is_no_park() -> None:
+def test_a_push_park_bound_to_a_stop_is_found() -> None:
     graph = _graph_json()
     graph["nodes"]["push_task_plan"]["outcomes"]["push_held"] = {
         "binding": "<escalate>",
         "reason": "branch_gone",
     }
 
-    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == []
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_task_plan.outcomes.push_held",
+            "function-park-resumes: node 'push_task_plan' binds 'push_held' to '<escalate>',"
+            " which is not an interrupt binding",
+        )
+    ]
+
+
+def test_a_commit_park_bound_to_a_stop_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["commit_task_plan"]["outcomes"]["landed_wrong"] = {
+        "binding": "<escalate>",
+        "reason": "error",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_task_plan.outcomes.landed_wrong",
+            "function-park-resumes: node 'commit_task_plan' binds 'landed_wrong' to"
+            " '<escalate>', which is not an interrupt binding",
+        )
+    ]
+
+
+def test_a_commit_park_routed_to_a_node_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["commit_task_plan"]["outcomes"]["landed_wrong"] = {"to": "convergence"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_task_plan.outcomes.landed_wrong",
+            "function-park-resumes: node 'commit_task_plan' routes 'landed_wrong' to a node,"
+            " not to an interrupt binding",
+        )
+    ]
+
+
+def test_a_push_node_with_no_park_edge_is_found() -> None:
+    graph = _graph_json()
+    del graph["nodes"]["push_task_plan"]["outcomes"]["push_held"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_task_plan.outcomes",
+            "function-park-resumes: function node 'push_task_plan' declares no 'push_held' outcome",
+        )
+    ]
 
 
 def test_a_block_count_the_node_does_not_declare_is_found(tmp_path: Path) -> None:
