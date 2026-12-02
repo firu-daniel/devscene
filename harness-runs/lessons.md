@@ -72,6 +72,8 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **An unattended driver retries a unit's infrastructure-class failure (a stall, a crashed or unresolved session) alone and a bounded number of times before parking; only a failure the agent itself reported parks at once.** _(taught by: feat_script_driven_planning_pilot)_
 
+- **A failed deterministic step (a commit, a ledger flip) parks so that answering it re-runs that step alone, with the park raised by that step and never fed to an agent as a ruling; it never re-enters its loop at the first step.** _(taught by: feat_graphscene_function_nodes)_
+
 ## Trust checks
 
 - **When a trust check meets a file an actor outside your control creates on every run, accept only its provably inert shape (regular, empty, not a link, its enabling setting off) and keep refusing every other shape; never widen to "present is fine".** _(taught by: fix_linux_sandbox_sibling_glob_trio)_
