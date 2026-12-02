@@ -16,6 +16,7 @@ The node ids are Task 4's. **This task owns every suite under `devscene-flow-hos
 - `devscene-flow-host/tests/test_planning_run.py`, `devscene-flow-host/tests/test_planning_driver_walk.py`
 - `devscene-flow-host/tests/test_walking.py`, `devscene-flow-host/tests/test_flow_walker.py`, `devscene-flow-host/tests/test_re_entry.py`, `devscene-flow-host/tests/test_calls.py`, `devscene-flow-host/tests/test_render.py`
 - `devscene-flow-host/tests/test_agent_prompts.py`, `devscene-flow-host/tests/test_node_sessions.py`, `devscene-flow-host/tests/test_run_exits.py`
+- `devscene-flow-host/tests/test_planning_driver_control.py`, `devscene-flow-host/tests/test_planning_driver_command.py`: both run `devscene_flow_host.commands.planning_driver.main` end to end over `cli/templates/scripts/flows`. Each builds its own fake main checkout (`_plant_repo`, plus `_plant_wrapper` in the control suite) rather than using a shared helper.
 - `devscene-flow-host/tests/fake_planning_agent.py`, `devscene-flow-host/tests/round_fixtures.py`, or a new support module beside them, only where the fake main checkout's scripts are planted. A new support module is `<snake_case>.py` with a docstring stating its rule (`.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`).
 
 **Work:**
@@ -25,6 +26,14 @@ The node ids are Task 4's. **This task owns every suite under `devscene-flow-hos
   - Each expectation stays a literal written from reading the graph, never taken from the walker's output.
   - Leave every case planting its own graph untouched.
 - [ ] The fake main checkout these suites drive planning in plants executable fake `push-branch.sh` and `restore-run-copy.sh` under its `<scriptsDir>`, each appending its argv to a record file under `tmp_path`. This goes in whichever existing helper builds that checkout, or in a new support module. The default fakes print `pushed` and `restored: none`, so every existing drive case keeps its expectations apart from the added calls. The fake **commit wrapper** these suites already plant must print Task 1's full return block on exit 0: `commit_sha:`, `subject:`, `files_committed:` (at least 1), `plan_flipped:`, `ledger_flipped:` (the ticked `- [x] <id>.` line when the argv carries `--flip <id>`, else `none`) and `pushed: no`. Task 11's `landed_wrong_reason` reads those fields, and a stand-in that omits them turns every commit into a `landed_wrong` park (`harness-runs/lessons.md` → *"When a check moves to reading a field one producer writes, the same change makes every path that stands in for that producer … write the field too"*).
+  - This holds for **every** fake main checkout a planning drive runs in, the two driver suites' own included.
+  - `test_planning_driver_command.py` → `_plant_repo` today plants a commit wrapper that is only `exit 0`. Make it print the full return block above. Beside it under `bin/`, plant executable `push-branch.sh` and `restore-run-copy.sh` that print `push-branch.sh: pushed <branch> to origin` and `restored: none`.
+  - With those in place, `test_a_fully_resolved_ledger_hands_off_consuming_nothing` and `test_the_module_runs_as_a_program_writing_to_the_real_stdout` keep their `(0, "consumed:\n", "")` expectations unchanged.
+  - `test_planning_driver_control.py` → `_plant_wrapper` gets the same change. Keep its argv logging to `wrapper-calls.log` / `wrapper-after-park.log` and print the full return block before `exit 0`. Plant the two fakes beside it, so the `separate_main` fixture gets them through its own `_plant_wrapper` call. `_plant_repo`'s `git add` list gains the two new `bin/` paths.
+  - Move that suite's commit-call expectations to Task 11's argv:
+    - `_ROUND_0` and the `--artifact plan-round --round 3 --push` assertion become `--artifact plan-round --round <n> --flip P1`, with no `--push`.
+    - `_PARTIAL_0` and `_OBSERVATIONS_CALL`, and the `plan-round-partial --round 1 --push` literal, keep `--push`, because Task 11 leaves `host/run_exits.py`'s partial and cap commits at `push=True`.
+    - Any assertion that the call log holds nothing but commit calls stays true, because the push and restore fakes log to their own record file.
 - [ ] `test_planning_driver_walk.py` (or `test_planning_run.py`, wherever a converging drive is already driven): a drive from `plan_writer` to `convergence` with QA on records exactly these commit calls, in order:
   - `--artifact plan-round --round <n> --flip P1`;
   - `--artifact ui-test-plan --flip P2`;
@@ -43,4 +52,5 @@ The node ids are Task 4's. **This task owns every suite under `devscene-flow-hos
 **Verification:**
 
 - Each test file this task edits or creates passes through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`, one plain command per file.
+- This includes `tests/test_planning_driver_control.py` and `tests/test_planning_driver_command.py`, each run with its own plain command. In the command suite, `test_a_fully_resolved_ledger_hands_off_consuming_nothing` answers `(0, "consumed:\n", "")`. No control-suite drive parks as `landed_wrong` at its first commit node.
 - `grep -rnE "flip_p1|flip_p2'|flip_p2\"|flip_p3|DONE_OUTCOME" devscene-flow-host/tests` finds nothing.

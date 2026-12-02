@@ -10,6 +10,7 @@
 - `cli/templates/scripts/commit-on-branch.sh`: the flags, their refusals, the ledger tick and restore, the exits, the return-block line and the `pushed:` split, with the header's THE UNIT AND ARTIFACT FORMS, THE TICK, THE RETURN and THE PUSH paragraphs, the Usage block, `FE_USAGE` and the REPRO block updated to match.
 - `cli/test/commit-on-branch-flip.test.mjs` (new): the `--flip` contract against a throwaway fixture.
 - `cli/test/commit-on-branch-exits.test.mjs` (new): `--require-work`, exit 4 and the `pushed:` values.
+- `cli/test/commit-on-branch-unit.test.mjs` (edited): its exact front-end return-block literal and its `PUSH_FAILURE_LINES` table, both of which assert the contract this task changes.
 
 **Work:**
 
@@ -50,9 +51,14 @@
     - `pushed: failed` from `refusing to push: <main>/.git/config names no URL …`;
     - `pushed: gone`.
   - Drive exit 4 if a ref lock can be held in the fixture. Otherwise state in the header why it is guarded by the source rather than by behaviour, per `.claude/context/conventions.md` → `## The testing bar`.
+  - `commit-on-branch-unit.test.mjs`, brought to the new contract in this same task. It asserts the front-end return block and the `fe_push` classification that this task changes, and no other task owns it.
+    - In the case `'task with a work file: ticked, staged, worded and returned'`, insert `'ledger_flipped: none'` into the exact-stdout `assert.equal(result.stdout, [...].join('\n'))` literal, between the `plan_flipped:` line and `'pushed: no'`. Leave it a literal: never build it from the wrapper's output.
+    - Remove the `'push-branch.sh: $remote no longer has $branch'` pair from `PUSH_FAILURE_LINES`, which now lists only the lines `fe_push` reports as `pushed: failed`. Keep the table's doc comment stating that the table pairs each line with the pattern that reports `pushed: failed`. Add a sentence saying that `no longer has` is reported as `pushed: gone` and is asserted in `commit-on-branch-exits.test.mjs`.
+    - Change no other case, apart from any other assertion that the new line or the `gone` split falsifies. Find those by running the suite.
 
 **Verification:**
 
 - `npm test --workspace cli -- test/commit-on-branch-flip.test.mjs` and `npm test --workspace cli -- test/commit-on-branch-exits.test.mjs` pass.
+- `npm test --workspace cli -- test/commit-on-branch-unit.test.mjs` passes. This task edits that file, and the run shows it is aligned with the new `ledger_flipped:` line and the `gone` split.
 - Grep the template for `flow progress` and find no body line written: the decided "no `flow progress` line" holds.
 - Every refusal case leaves `refs/heads/<branch>`, the readiness index and the ledger byte-identical. That is the story index's first `Top risks:` entry, so check the bytes, not only the exit.
