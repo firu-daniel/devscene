@@ -51,7 +51,7 @@ What this branch deliberately does not build, so a reviewer does not read it as 
 11. [x] **Task 11** — Update the flow host's README for the run driver _(layer: devscene-flow-host)_ _(points: 8)_
 12. [x] **Task 12** — The watcher launches `devscene-run-driver --engine task` and reads `next:` _(layer: cli)_ _(points: 20)_
 13. [x] **Task 13** — Re-render the self-adopted scripts from the templates _(layer: general)_ _(points: 10)_
-14. [ ] **Task 14** — Update the documents of record for the run driver, the graph hash and the flows protection _(layer: general)_ _(points: 20)_
+14. [x] **Task 14** — Update the documents of record for the run driver, the graph hash and the flows protection _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
