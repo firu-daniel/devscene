@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_launch_preflight/task_<
 8. [x] **Task 7** — Walk a setup row: `run_setup`, its entry rule and its parks _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 8** — Run the branch check and the setup rows first in every drive _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 9** — Document the setup row and the per-flow store in the flow-host README _(layer: devscene-flow-host)_ _(points: 10)_
-11. [ ] **Task 10** — Record the setup row in the developer docs and validate its graph at gate 3g _(layer: general)_ _(points: 15)_
+11. [x] **Task 10** — Record the setup row in the developer docs and validate its graph at gate 3g _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
