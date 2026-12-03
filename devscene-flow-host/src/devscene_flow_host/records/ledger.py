@@ -40,7 +40,8 @@ from typing import Final, Literal, TypeAlias
 from devscene_flow_host.records.errors import RecordError
 
 LEDGER_DIRECTORY: Final = "flow_progress"
-_RUN_MODE_HEADING: Final = "## Run mode"
+RUN_MODE_HEADING: Final = "## Run mode"
+_RUN_MODE_HEADING: Final = RUN_MODE_HEADING
 _SKIPPED_PREFIX: Final = "- skipped: "
 IGNORED_PREFIX: Final = "- ignored: "
 _SKIPPED_COMMENT: Final = "   ("

@@ -100,3 +100,8 @@ The ledger line's meaning is stated in `plugin/instructions/autonomous_pause_and
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_graph_change.py` passes.
 - The `stop` arm writes nothing, and the change-park arms commit nothing. Assert both on the planted tree's bytes.
 - No path through `check_graphs` raises `CommitPointError`: `grep -n 'raise CommitPointError' devscene-flow-host/src/devscene_flow_host/host/graph_change.py` finds nothing.
+
+**Deviations from plan:**
+- `write_graph_hash` needs the `## Run mode` heading literal, which `records/ledger.py` held only as the private `_RUN_MODE_HEADING`. The layer's conventions document (`## Shared code and constants`) requires importing a record's fixed literal from the module that owns it, never restating it. So `records/ledger.py` gained a public `RUN_MODE_HEADING`, and `_RUN_MODE_HEADING` became an alias of it. The alias stays because `.claude/context/devscene-flow-host.md` cites `_RUN_MODE_HEADING` by name. This is a third file beside the two targets, inside the same layer path.
+- The plan says the change park quotes "the graph files' repo-relative paths" but does not say what they are relative to when a graph lies outside the worktree. Task 9 passes `table_graph_files(flows, …)`, whose directory may be the main checkout. So a path is quoted relative to the worktree when it lies inside it, and as given otherwise. The module docstring states this.
+- Narration on the re-ask (any other word) arm is not specified by the plan. It narrates the change park's line, `graph: changed from <recorded> to <digest>; parked`.
