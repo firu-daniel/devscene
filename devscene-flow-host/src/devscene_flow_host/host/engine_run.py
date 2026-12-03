@@ -9,7 +9,8 @@ The rule: one drive, in this order —
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs.
 3. Each setup row in order runs through `host/setup_run.py` → `run_setup`, narrated under its
-   phase's prefix. Any outcome but `passed` is returned at once. Setup rows run before the ledger is
+   phase's prefix and handed the request's agent CLI, plugin, session and engine fields. Any
+   outcome but `passed` is returned at once. Setup rows run before the ledger is
    read and before the gate, on every launch.
 4. A missing flow-progress ledger is `require_ledger`'s `RecordError`, its message followed by `; `
    and `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it.
@@ -157,6 +158,14 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
                 formatter=request.formatter,
                 observations=request.observations,
                 narrate=request.narrator(phase.narration),
+                plugin_dir=request.plugin_dir,
+                command=request.command,
+                shared_args=request.shared_args,
+                environ=request.environ,
+                venv=request.venv,
+                scratch=request.scratch,
+                plugin_dir_added=request.plugin_dir_added,
+                engine=request.engine,
             )
         )
         _extend(consumed, setup.consumed)

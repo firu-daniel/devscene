@@ -95,3 +95,8 @@ The missing-prompt park's local advice gains the settled reason.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_control.py` passes.
 - `grep -rn "_NoAgentExecutor\|NO_AGENT" devscene-flow-host/src` prints no hits. It searches recursively, so a leftover in `host/setup_run.py` is reported.
 - `grep -rnE "(^|[^a-z])_contracts\(" devscene-flow-host/src` prints no hits. The character class before `_contracts` stops it matching the renamed `graph_contracts(`, so any hit is a leftover private definition or call.
+
+**Deviations from plan:**
+
+- The plan does not say that `FileDispatchCounter.increment` raises `RecordError` when `<stateDir>/.dispatch_counter` is missing. Because the counter stays un-reset, as the plan requires, the setup row's first reviewer dispatch needs that file to exist already. In a real run, the setup session's core `## Setup` step 5 writes it before the driver runs. So `test_setup_run.py` → `_plant` plants `0\n` there, as that session would. The source neither creates nor resets the file. A launch with no setup session ahead of the driver would fault at the first screen dispatch. Recorded for the end-of-branch reviewers.
+- The plan names `ALREADY_PARKED_NARRATION` for a standing screen halt without saying what fills its `{node}` slot. It is filled with `SCREEN_ORIGIN`, the halt's `Raised by:` value, so the line reads "the park raised by prompt-injection-reviewer (prompt-injection screen) …".

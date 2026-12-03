@@ -4,7 +4,8 @@ else; then checks the worktree's branch, a worktree on another branch being a `V
 `the worktree is on branch '<current>', not '<branch>'` that writes nothing and runs no row, and a
 detached HEAD propagating `read_current_branch`'s `RecordError`; then runs the setup row before the
 ledger is read, a missing task prompt parking at `task_setup check_task_prompt` with no ledger
-needed and no planning walk started, and a passing one narrating `[setup-drive] setup: passed`
+needed and no planning walk started, a screen park the script wrote ending the drive as `park`
+before the ledger check and the gate, and a passing one narrating `[setup-drive] setup: passed`
 first; refuses a missing ledger with `run_planning`'s exact message; returns `park` on a
 graph-change park — a ledger recording the planning graph's digest alone included, since the
 digest covers the setup graph too — and `graph_stop` with the gate's detail on a `stop` answer,
@@ -46,7 +47,14 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
-from drive_scripts import drive_record, plant_drive_scripts, plant_run_branch, run_digest
+from drive_scripts import (
+    drive_record,
+    plant_drive_scripts,
+    plant_run_branch,
+    plant_screen_script,
+    run_digest,
+    screen_record,
+)
 from round_fixtures import git
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
@@ -254,6 +262,33 @@ def test_a_missing_prompt_parks_at_the_setup_row_before_the_ledger_is_read(
     assert lines[0] == "# The task prompt is missing"
     assert lines[2] == "Raised by: task_setup check_task_prompt (script-driven planning)"
     assert log == ["[setup-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
+    assert not (root / _PLANNING_WALK).exists()
+    assert drive_record(_records(tmp_path)) == []
+    assert _wrapper_calls(root) == []
+
+
+def test_a_setup_screen_park_is_park_before_the_ledger_check_and_the_gate(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, recorded=_OLD)
+    (root / _LEDGER).unlink()
+    plant_screen_script(
+        root / "bin",
+        _records(tmp_path),
+        plan=f"unsafe {_PROMPT} {'ab' * 32} prescan\nplan: unsafe 1",
+        plan_exit=1,
+        park=f"parked: {_PROMPT}",
+    )
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("park")
+    assert log == ["[setup-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
+    assert screen_record(_records(tmp_path)) == [
+        "prompt-injection-screen.sh plan --branch feat_x --engine task",
+        "prompt-injection-screen.sh plan --branch feat_x --engine task",
+        "prompt-injection-screen.sh park --branch feat_x --engine task",
+    ]
+    assert _questions(root) == []
     assert not (root / _PLANNING_WALK).exists()
     assert drive_record(_records(tmp_path)) == []
     assert _wrapper_calls(root) == []

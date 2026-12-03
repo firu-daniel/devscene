@@ -238,7 +238,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         branch=branch,
         pairs=entry.pairs,
     )
-    contracts = _contracts(graph, plugin_dir)
+    contracts = graph_contracts(graph, plugin_dir)
     limits = planning_limits()
     sessions = NodeSessions(
         log_path=request.log_path,
@@ -334,7 +334,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     )
 
 
-def _contracts(graph: FlowGraph, plugin_dir: Path) -> dict[str, AgentContract]:
+def graph_contracts(graph: FlowGraph, plugin_dir: Path) -> dict[str, AgentContract]:
     contracts: dict[str, AgentContract] = {}
     for node in graph.nodes.values():
         if isinstance(node, DispatchNode) and node.agent not in contracts:

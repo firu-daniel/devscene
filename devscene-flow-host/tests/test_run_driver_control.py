@@ -18,7 +18,8 @@ the Python driver.
 
 Each case runs `main --engine task` end to end over `cli/templates/scripts/flows` and a plugin
 directory built under `tmp_path` from this checkout's `plugin/` — the manifest, the six planning
-agents, their return schemas and the planning core, copied from a read-only source. Every node
+agents, their return schemas and the planning core, with the screen reviewer's definition, return
+schema and dispatch block the setup row reads, copied from a read-only source. Every node
 session is `fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can also
 drop a file before a scripted call or strip that call's `result` event, both of which the fake
 cannot do; the commit wrapper is a fake logging each call's arguments after `--repo <path>` and
@@ -72,6 +73,11 @@ _PLANNING_AGENTS: Final = (
     "ui-tests-plan-reviewer",
 )
 _CORE: Final = "instructions/task_plan_writing_instructions_core.md"
+_SCREEN_FILES: Final = (
+    "agents/prompt-injection-reviewer.md",
+    "schemas/prompt-injection-reviewer.return.json",
+    "instructions/prompt_injection_screen.md",
+)
 _WRITER: Final = "task-plan-writer"
 _GATES: Final = ("business-parity-reviewer", "architecture-reviewer", "task-plan-reviewer")
 _LEDGER: Final = "devscene/flow_progress/feat_x_progress.md"
@@ -228,6 +234,7 @@ def _plant_plugin(directory: Path) -> Path:
         _CORE,
         *(f"agents/{agent}.md" for agent in _PLANNING_AGENTS),
         *(f"schemas/{agent}.return.json" for agent in _PLANNING_AGENTS),
+        *_SCREEN_FILES,
     ):
         target = directory / relative
         target.parent.mkdir(parents=True, exist_ok=True)
