@@ -45,7 +45,7 @@ What this branch deliberately does not build, so a reviewer does not read it as 
 5. [x] **Task 5** — Read the graph hash, the ledger's entries and its recorded hash _(layer: devscene-flow-host)_ _(points: 15)_
 6. [x] **Task 6** — Add the task engine's phase table, held to the ledger template by check 15 _(layer: devscene-flow-host)_ _(points: 15)_
 7. [x] **Task 7** — Add the graph-change gate: record, compare, park and answer _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Planning entry: exclude driver-raised pairs, rebuild with loop budgets and a resolved check _(layer: devscene-flow-host)_ _(points: 20)_
+8. [x] **Task 8** — Planning entry: exclude driver-raised pairs, rebuild with loop budgets and a resolved check _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Add `run_engine`, the phase loop over the table _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Replace `devscene-planning-driver` with `devscene-run-driver` and drop the session cap _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Update the flow host's README for the run driver _(layer: devscene-flow-host)_ _(points: 8)_
