@@ -52,6 +52,7 @@ PLANNING_ENTRIES: Final = ("P1", "P2", "P3")
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "
+OPEN_VALUE: Final = " "
 DONE_VALUE: Final = "x"
 SKIPPED_VALUE: Final = "-"
 RESOLVED_VALUES: Final = (DONE_VALUE, SKIPPED_VALUE)
@@ -63,12 +64,14 @@ _LEDGER_ENTRY: Final = re.compile(r"^- \[( |x|-)\] ([A-Za-z0-9.]+)\.\s")
 PlanningMark: TypeAlias = Literal["x", "-", " "] | None
 LedgerMark: TypeAlias = Literal["x", "-", " "]
 
-_LEDGER_MARKS: Final[Mapping[str, LedgerMark]] = MappingProxyType({"x": "x", "-": "-", " ": " "})
+_LEDGER_MARKS: Final[Mapping[str, LedgerMark]] = MappingProxyType(
+    {DONE_VALUE: DONE_VALUE, SKIPPED_VALUE: SKIPPED_VALUE, OPEN_VALUE: OPEN_VALUE}
+)
 
 _MARK_VALUES: Final[tuple[tuple[str, PlanningMark], ...]] = (
     (DONE_MARK, DONE_VALUE),
     (SKIPPED_MARK, SKIPPED_VALUE),
-    (OPEN_MARK, " "),
+    (OPEN_MARK, OPEN_VALUE),
 )
 
 

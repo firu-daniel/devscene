@@ -43,6 +43,7 @@ from graphscene import Call, FlowGraph, GraphError, Refused, Walker, load_graph_
 from devscene_flow_host.commands.arguments import Invocation, UsageError, parse
 from devscene_flow_host.commands.render import render
 from devscene_flow_host.host.calls import step_mode_outcome
+from devscene_flow_host.host.phases import GRAPH_SUFFIX
 from devscene_flow_host.host.predicates import HarnessPredicateHost
 from devscene_flow_host.host.re_entry import current_step, start_walk
 from devscene_flow_host.host.round_gates import HostStep, record_outcome
@@ -53,7 +54,6 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.round_files import round_file_path, round_file_problem
 
 PREFIX: Final = "flow-walker: "
-GRAPH_SUFFIX: Final = ".graph.json"
 NOT_IN_REPOSITORY: Final = "not inside a git repository"
 
 

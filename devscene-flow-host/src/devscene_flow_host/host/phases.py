@@ -16,7 +16,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from devscene_flow_host.records.ledger import PLANNING_ENTRIES, LedgerEntry
+from devscene_flow_host.records.ledger import OPEN_VALUE, PLANNING_ENTRIES, LedgerEntry
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,6 @@ ENGINES: Final = tuple(PHASE_TABLES)
 
 GRAPH_SUFFIX: Final = ".graph.json"
 
-_OPEN: Final = " "
-
 
 def graph_file(flows: Path, phase: Phase) -> Path:
     return flows / (phase.flow + GRAPH_SUFFIX)
@@ -54,4 +52,4 @@ def owning_phase(table: Sequence[Phase], entry_id: str) -> Phase | None:
 
 
 def first_open_entry(entries: Sequence[LedgerEntry]) -> str | None:
-    return next((entry.id for entry in entries if entry.mark == _OPEN), None)
+    return next((entry.id for entry in entries if entry.mark == OPEN_VALUE), None)

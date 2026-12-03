@@ -53,7 +53,12 @@ from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import LedgerEntry, read_ledger_entries, require_ledger
+from devscene_flow_host.records.ledger import (
+    OPEN_VALUE,
+    LedgerEntry,
+    read_ledger_entries,
+    require_ledger,
+)
 
 DRIVE_NARRATION: Final = "[run-drive] "
 NEXT_DONE: Final = "done"
@@ -62,7 +67,6 @@ HANDOFF_NARRATION: Final = "hand-off: next {entry}"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
 _NO_OPEN_IDS: Final = "none"
-_OPEN: Final = " "
 
 EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
 
@@ -250,7 +254,9 @@ def _extend(consumed: list[int], more: Sequence[int]) -> None:
 
 
 def _ended_fault(phase: Phase, entries: Sequence[LedgerEntry]) -> ValueError:
-    open_ids = [entry.id for entry in entries if entry.id in phase.entries and entry.mark == _OPEN]
+    open_ids = [
+        entry.id for entry in entries if entry.id in phase.entries and entry.mark == OPEN_VALUE
+    ]
     return ValueError(
         ENDED_STILL_OPEN.format(flow=phase.flow, open_ids=", ".join(open_ids) or _NO_OPEN_IDS)
     )
