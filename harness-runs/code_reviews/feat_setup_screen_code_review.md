@@ -19,7 +19,7 @@ The four findings below are all Should Fix. There are none in Must Fix or Nice t
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 4** — Correct the plugin's driver paragraph: only a failed reviewer dispatch is the screen-origin halt _(layer: plugin)_
-2. [ ] **Finding 3** — Name the run driver as a caller and reader in the screen script's header, both copies _(layer: cli, general)_
+2. [x] **Finding 3** — Name the run driver as a caller and reader in the screen script's header, both copies _(layer: cli, general)_
 3. [ ] **Finding 2** — State in `ScreenFunctions`' docstring that the cycle ends only for an engine with a screen entry _(layer: devscene-flow-host)_
 4. [ ] **Finding 1** — Make `SetupFunctions`' `main_repo` required, so the screen never falls back to the run copy _(layer: devscene-flow-host)_
 
