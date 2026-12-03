@@ -32,7 +32,7 @@ Two Should Fix findings remain, plus one decision owed to the maintainer, return
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Give the ledger's open mark and the graph-file suffix one owner each and import them _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Let the graph-change gate's answer word skip a `Q<k>` label and copied decoration _(layer: devscene-flow-host)_
+2. [x] **Finding 1** — Let the graph-change gate's answer word skip a `Q<k>` label and copied decoration _(layer: devscene-flow-host)_
 
 ---
 

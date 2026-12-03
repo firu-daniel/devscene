@@ -13,7 +13,9 @@ Then, in this order:
 3. Equal: `unchanged`, consuming the latest answered change pair if there is one.
 4. Different, no answered change pair: one change park, `parked`.
 5. Different, answered: the answer's word — the first whitespace-delimited token of its first
-   non-blank line, lower-cased, one trailing `.` removed. `continue` discards the saved walk and
+   non-blank line, lower-cased, one trailing `.` removed, after a leading `Q<k>` label (optionally
+   followed by `:`, `.` or `)`), a lone `-`, `—` or `:`, and surrounding `` ` ``, `*`, `_`, `"`
+   and `'` are skipped. `continue` discards the saved walk and
    the records kept beside it, under `RefusalStore`'s lock and then the walk store's, as
    `host/re_entry.py` → `start_walk` takes them, then records and commits: `accepted`. `stop` is
    `stop`, writing nothing. Any other word is a new change park quoting it: `parked`. Each consumes
@@ -41,6 +43,7 @@ Deliberately not covered:
 import asyncio
 import contextlib
 import os
+import re
 import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -139,6 +142,9 @@ STOP_DETAIL: Final = (
     "the run's graphs changed ({recorded} to {digest}) and the park was answered '{answer}'"
 )
 _LEDGER_MODE: Final = 0o644
+_QUESTION_LABEL: Final = re.compile(r"q[0-9]+[:.)]?")
+_WORD_DECORATION: Final = "`*_\"'"
+_SEPARATORS: Final = frozenset({"-", "—", ":"})
 
 GateKind: TypeAlias = Literal["unchanged", "recorded", "accepted", "parked", "stop"]
 
@@ -258,9 +264,12 @@ def _graph_pairs(
 
 def _answer_word(text: str) -> str:
     for line in text.split("\n"):
-        tokens = line.split()
+        tokens = [token.strip(_WORD_DECORATION).lower() for token in line.split()]
+        tokens = [token for token in tokens if token and token not in _SEPARATORS]
+        if tokens and _QUESTION_LABEL.fullmatch(tokens[0]):
+            tokens = tokens[1:]
         if tokens:
-            return tokens[0].lower().removesuffix(".")
+            return tokens[0].removesuffix(".")
     return ""
 
 

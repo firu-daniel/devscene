@@ -3,10 +3,11 @@ digest in the ledger's `## Run mode` block and commits it through the wrapper's 
 with no `--push` when no line is recorded; returns `unchanged` for an equal digest; parks a
 changed one, committing nothing, until a person answers `continue` (the saved walk and the records
 beside it discarded, the new digest recorded and committed), `stop` (nothing written) or another
-word (a new park); retries a ref lock alone up to three attempts, and turns every other commit
-failure into one commit park, never an exception, whose answer re-runs the record-and-commit step
-alone. `write_graph_hash` replaces the section's last line, inserts one before the next `## `
-heading, and refuses a ledger with no `## Run mode` heading with its exact message.
+word (a new park), a leading `Q<k>` label and the word's decoration skipped first; retries a
+ref lock alone up to three attempts, and turns every other commit failure into one commit park,
+never an exception, whose answer re-runs the record-and-commit step alone.
+`write_graph_hash` replaces the section's last line, inserts one before the next `## ` heading,
+and refuses a ledger with no `## Run mode` heading with its exact message.
 
 Every record is planted under `tmp_path`: the ledger with the task engine's `## Run mode` block,
 the graph files, the clarification pairs and the walk's kept records at their path functions'
@@ -301,6 +302,26 @@ def test_another_word_parks_again_quoting_it(
     assert text.count("## Q") == 1
     assert _ledger(worktree) == ledger_before
     assert _calls(wrapper) == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "kind"),
+    [
+        ("Q1: continue\n", "accepted"),
+        ("Q1 — stop\n", "stop"),
+        ("`continue`\n", "accepted"),
+        ("**stop**\n", "stop"),
+        ("Q1: maybe\n", "parked"),
+    ],
+)
+def test_a_question_label_and_decoration_are_skipped_before_the_word(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str, kind: str
+) -> None:
+    worktree = _worktree(tmp_path, recorded=_OLD)
+    _plant_pair(worktree, 1, _CHANGE_FIRST, answer)
+    wrapper = _plant_wrapper(tmp_path, [(0, _OK)])
+    gate = _check(worktree, wrapper, [], monkeypatch)
+    assert gate.kind == kind
 
 
 def test_a_wrapper_exit_2_parks_with_the_commit_park(
