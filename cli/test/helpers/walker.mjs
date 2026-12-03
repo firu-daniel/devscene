@@ -342,14 +342,16 @@ function encodeBranch(branch) {
 }
 
 /**
- * One branch's walk-state file, for a refusal asserted on the bytes on disk
+ * The planning flow's walk file for one branch, at
+ * `<stateDir>/.flow_walker_state/<flow>/<percent-encoded branch>.json`, for a
+ * refusal asserted on the bytes on disk
  * (`devscene-flow-host/src/devscene_flow_host/host/store.py` → `walk_state_path`).
  *
  * @param {string} dir
  * @param {string} [branch]
  */
 export function walkerStatePath(dir, branch = 'feat_x') {
-  return join(dir, stateDirOf(dir), '.flow_walker_state', `${encodeBranch(branch)}.json`);
+  return join(dir, stateDirOf(dir), '.flow_walker_state', FLOW, `${encodeBranch(branch)}.json`);
 }
 
 export { FLOW as WALKER_FLOW };
