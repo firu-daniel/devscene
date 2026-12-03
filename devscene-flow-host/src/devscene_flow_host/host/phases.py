@@ -5,6 +5,9 @@ The rule: every ledger id sits in at most one row of an engine's table; a row's 
 `tests/core_agreement.py` → `CORE_FOR_FLOW` keeps its own flow-to-core rows. That module's check
 15 `phase-table` holds each table to `autonomous_pause_and_ledger.md` → `### 1.3 Templates` and to
 its graphs. Nothing here reads a file, runs a phase or decides an entry.
+- `SETUP_TABLES` holds each engine's setup rows, keyed as `PHASE_TABLES` is. A setup row owns no
+  ledger entry, runs on every launch before the ledger is read, and its graph file follows the
+  same `<flows>/<flow>.graph.json` rule.
 
 Deliberately not covered:
 - The engines and ledger ids with no row yet, which hand off to the engine session.
@@ -34,6 +37,13 @@ PLANNING_PHASE: Final = Phase("task_plan_writing", PLANNING_ENTRIES, "[plan-driv
 
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType({"task": (PLANNING_PHASE,)})
 ENGINES: Final = tuple(PHASE_TABLES)
+
+TASK_SETUP_PHASE: Final = Phase("task_setup", (), "[setup-drive] ")
+
+SETUP_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
+    {"task": (TASK_SETUP_PHASE,)}
+)
+SETUP_FLOWS: Final = frozenset(phase.flow for rows in SETUP_TABLES.values() for phase in rows)
 
 GRAPH_SUFFIX: Final = ".graph.json"
 

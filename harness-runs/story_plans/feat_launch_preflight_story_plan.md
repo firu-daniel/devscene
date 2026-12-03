@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_launch_preflight/task_<
 3. [x] **Task 3** — Read the worktree's current branch and the open clarification questions _(layer: devscene-flow-host)_ _(points: 15)_
 4. [x] **Task 4** — Keep each flow's walk in its own store directory _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 11** — Point the `cli` walker suites at the planning walk's per-flow path _(layer: cli)_ _(points: 10)_
-6. [ ] **Task 5** — Add the setup table and the `check_task_prompt` function _(layer: devscene-flow-host)_ _(points: 15)_
+6. [x] **Task 5** — Add the setup table and the `check_task_prompt` function _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 6** — Hold the setup graph to core agreement and the phase-table check _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 7** — Walk a setup row: `run_setup`, its entry rule and its parks _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 8** — Run the branch check and the setup rows first in every drive _(layer: devscene-flow-host)_ _(points: 20)_
