@@ -18,7 +18,7 @@ The missing-prompt park's local advice gains the settled reason.
   - `SetupFunctions(*, repo_root, state_dir, branch, main_repo: Path | None = None, engine: str = "task", screen_state: ScreenState | None = None)`. Task 5 gave the three new keywords defaults only so that `run_setup`'s existing three-keyword call kept type-checking until this task. This task passes all three explicitly: `main_repo=request.main_repo`, `engine=request.engine` and `screen_state=<the drive's one ScreenState>`;
   - `host/screen_functions.py` → `ScreenState()`.
 - **Task 6.** It provides:
-  - `host/screen_dispatch.py` → `ScreenPromptBuilder(graph, *, plugin_dir, state, engine, branch)`;
+  - `host/screen_dispatch.py` → `ScreenPromptBuilder(graph, *, plugin_dir, state, engine, branch)`. Its rule is **per target, never per dispatch**: every call reads `state.target` afresh and returns a prompt naming that file. Every `screen_review` `Dispatch` of a drive equals every other one, so the builder keeps no dispatch-keyed cache. This task passes it the **same** `ScreenState` it passes to `SetupFunctions`, so the target `screen_plan` sets is the one the prompt names;
   - `ScreenReplySink(inner, *, repo_root, state_dir, branch)`.
 - **Task 3.** It provides `host/screen_calls.py` → `SCREEN_ORIGIN`.
 
@@ -70,7 +70,16 @@ The missing-prompt park's local advice gains the settled reason.
   - (c) a relaunch with that question open is `park`, dispatching nothing and writing nothing;
   - (d) once the question is answered, the relaunch continues and passes;
   - (e) a reviewer `Failed("agent")` writes one halt park raised by `SCREEN_ORIGIN` and, on a second drive with the halt open, no second one;
-  - (f) a passed edit to a tracked prompt is committed as `rescreened-input` with `--push`.
+  - (f) a passed edit to a tracked prompt is committed as `rescreened-input` with `--push`;
+  - (g) **two files, two dispatches, each its own prompt.** `plan` lists two `screen` files with different paths. The drive dispatches the reviewer twice. The first recorded prompt names only the first path and the second names only the second. The ledger gains one `  - screened:` line per path, each with its own sha, and the drive passes. This is the case that catches a builder handing file 2 the prompt for file 1 (story index, Top risk 1).
+
+  **What (a) and (g) need from their fakes**, beyond Task 5's fixed-output fake:
+  - **A plan that ends.** Task 5's `plant_screen_script` prints one fixed `plan` output on every call, so a cycle that returns to `screen_plan` after each `SAFE` would never reach `plan: clear`. For (a) and (g), `test_setup_run.py` plants its own fake `prompt-injection-screen.sh` at the same `<scriptsDir>` path, after `plant_drive_scripts`. Its `plan` behaves like the real script, in the line shapes the real script's header states:
+    - for each of its fixed files, it prints `safe <path> <sha>` when the ledger (`<stateDir>/flow_progress/<branch>_progress.md`) holds `  - screened: <path> sha256=<sha>`, and `screen <path> <sha>` otherwise;
+    - it then prints `plan: screen <k>`, or `plan: clear` when no file is left.
+    
+    Its `verdict` prints the `SAFE` line Task 3's parser accepts for its `--path`, and removes its `--verdict-file`, as the real script does. It appends its argv to a record file in the test's temporary directory. This helper lives in `test_setup_run.py` because `drive_scripts.py` is Task 5's file.
+  - **Every prompt kept.** `fake_claude.py`'s `argv_file` is rewritten on each run, so it keeps only the last prompt. For (g), the test's `claude` command prefix appends each run's argv to a JSON-lines file before it runs `fake_claude.py`, so both prompts can be read back in order.
 
   `test_engine_run.py` adds one case: a setup screen park ends the drive with `park` before the ledger check and the gate.
 
@@ -84,5 +93,5 @@ The missing-prompt park's local advice gains the settled reason.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_walk.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_control.py` passes.
-- `grep -n "_NoAgentExecutor\|NO_AGENT" devscene-flow-host/src` finds nothing.
-- `grep -n "_contracts(" devscene-flow-host/src` finds no remaining private name.
+- `grep -rn "_NoAgentExecutor\|NO_AGENT" devscene-flow-host/src` prints no hits. It searches recursively, so a leftover in `host/setup_run.py` is reported.
+- `grep -rnE "(^|[^a-z])_contracts\(" devscene-flow-host/src` prints no hits. The character class before `_contracts` stops it matching the renamed `graph_contracts(`, so any hit is a leftover private definition or call.

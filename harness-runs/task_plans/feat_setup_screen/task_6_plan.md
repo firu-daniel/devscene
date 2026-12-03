@@ -34,7 +34,9 @@
     - `<branch>` → `branch`.
   - It appends nothing else: no pairs and no `context_notes:` line (`prompt_injection_screen.md` step 3).
   - With `state.target` `None`, it raises `ValueError("the screen holds no target for '<node>'")` before any launch.
-  - A dispatch equal to one built before returns the same text.
+  - **Per-target, never per-dispatch.** `__call__` reads `state.target` afresh on **every** call and rebuilds the text from the cut block. It keeps no cache keyed on the dispatch alone. The same dispatch with the same target gives the same text because the build is deterministic, not because of a cache. The returned prompt always names the file `state.target` holds at the moment of the call.
+    - Why: a setup-graph `Dispatch` carries no per-file value. Its `prompt_variant` is `None` (no `prompts`), its `counters` are empty, it has no round, and `closed_round` is `()` (`graphscene/src/graphscene/model/walk_actions.py` → `Dispatch`). So every `screen_review` dispatch of a drive equals every other one, and dispatch equality cannot tell two files apart.
+    - Do **not** copy `CorePromptBuilder.__call__`'s `for built, text in self._built: if built == dispatch: return text` (`host/agent_prompts.py`). Built that way, the second file of a drive would be dispatched with the first file's prompt. `screen_verdict` would then run `verdict --path <file 2>` over a reply about file 1, and `record_screened` would record file 2 as `SAFE` although no reviewer read it.
 - [ ] **`screen_dispatch.py`: `ScreenReplySink(inner: UsageSink, *, repo_root, state_dir, branch)`.**
   - `record(usage)` runs first when `usage.agent` is `SCREEN_AGENT`, `usage.result` is `Completed` and `reply_text(usage.stream)` is not `None`. It then writes that text to `repo_root / verdict_file_path(state_dir, branch)`, creating the directory, through a temporary file in the same directory and `os.replace`.
   - Then it calls `inner.record(usage)` unchanged, on every path.
@@ -43,6 +45,7 @@
 - [ ] **`test_screen_dispatch.py`.** The header opens *"The rule this file exists to enforce"*. It loads the real `cli/templates/scripts/flows/task_setup.graph.json` and the real `plugin/` directory as read-only input. It asserts:
   - the built prompt is exactly the four lines with the planted target's path, `task` and the branch;
   - no target raises the `ValueError` above;
+  - **two targets, one dispatch:** build a prompt for a `Dispatch`, set `state.target` to a second `ScreenTarget` with a different path, and build again from the **same** `Dispatch` value. The second prompt names the second path and not the first;
   - the sink writes a `Completed` reviewer usage's reply verbatim at the verdict path and forwards to a recording inner sink;
   - a `Failed` usage writes no file and is still forwarded.
 

@@ -1,0 +1,5 @@
+# Revision note — round 2
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/feat_setup_screen/review_1.md) — files: task_plans/feat_setup_screen/task_1_plan.md — resolved
+- task-plan-reviewer 2 (harness-runs/task_plan_reviews/feat_setup_screen/review_1.md) — files: task_plans/feat_setup_screen/task_6_plan.md, task_plans/feat_setup_screen/task_7_plan.md — resolved
+- task-plan-reviewer 3 (harness-runs/task_plan_reviews/feat_setup_screen/review_1.md) — files: task_plans/feat_setup_screen/task_7_plan.md — resolved
+Unrequested changes: none. To make Must Fix 2's two-file case (g) reachable, `task_7_plan.md` also says that cases (a) and (g) use a test-local fake screen script whose `plan` reads the ledger, because Task 5's fixed-output fake never reaches `plan: clear`. It also says the test records every fake `claude` argv. Both changes sit inside `test_setup_run.py`, which is already Task 7's target. No target file was added, so the `## Scope register` is unchanged. The architecture review (round 1) is a `PASS` carrying only Should Fix items, so none of them was acted on.
