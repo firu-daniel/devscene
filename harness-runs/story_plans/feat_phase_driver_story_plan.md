@@ -40,7 +40,7 @@ What this branch deliberately does not build, so a reviewer does not read it as 
 
 1. [x] **Task 1** — Write-protect the main checkout's `<scriptsDir>/flows/` _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Add the `graph-hash` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
-3. [ ] **Task 3** — Document the driver-written `graph-hash:` ledger line and the run driver's name _(layer: plugin)_ _(points: 8)_
+3. [x] **Task 3** — Document the driver-written `graph-hash:` ledger line and the run driver's name _(layer: plugin)_ _(points: 8)_
 4. [ ] **Task 4** — Let a `RoundResume` carry loop counters into `Walker.start` _(layer: graphscene)_ _(points: 15)_
 5. [ ] **Task 5** — Read the graph hash, the ledger's entries and its recorded hash _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Add the task engine's phase table, held to the ledger template by check 15 _(layer: devscene-flow-host)_ _(points: 15)_
