@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_screen/task_<K>_p
 1. [x] **Task 1** — Extend the `task_setup` graph template with the screen's nodes and the `<screen_park>` binding _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Give the screen's reviewer dispatch block its own heading and record the driver's screen in the plugin _(layer: plugin)_ _(points: 10)_
 3. [x] **Task 3** — Add `host/screen_calls.py`, the screen script's verbs run and parsed fail-closed _(layer: devscene-flow-host)_ _(points: 15)_
-4. [ ] **Task 4** — Add the screened-line ledger writer, the modified-tracked reader and `--path` on `commit_artifact` _(layer: devscene-flow-host)_ _(points: 20)_
+4. [x] **Task 4** — Add the screened-line ledger writer, the modified-tracked reader and `--path` on `commit_artifact` _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Add `ScreenFunctions` and bind the six screen functions into `SETUP_FUNCTIONS` _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Add the screen's prompt builder and reply sink, and `reply_text` in `session_stream` _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Teach `run_setup` to dispatch the screen's reviewer and to act on `<screen_park>` _(layer: devscene-flow-host)_ _(points: 20)_
