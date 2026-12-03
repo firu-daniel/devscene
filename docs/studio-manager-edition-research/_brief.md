@@ -2,7 +2,7 @@
 
 Research only. **No code changes anywhere**, and no agent commits. Each research agent writes exactly one file in `docs/studio-manager-edition-research/`, named by its fork below. A synthesis, `docs/studio-manager-edition-research/README.md`, is written after the forks are reviewed and revised.
 
-The working copy is the sibling checkout `/Users/daniel/Work/devscene-chore_studio_manager_edition_research`, on branch `chore_studio_manager_edition_research`, cut from `dev`. Read and write only there. The Studio repository is checked out read-only at `/Users/daniel/Work/devscenestudio` (also `firu-daniel/devscenestudio` on GitHub, readable with `gh api`); never write to it.
+The working copy is the sibling checkout `../devscene-chore_studio_manager_edition_research`, on branch `chore_studio_manager_edition_research`, cut from `dev`. Read and write only there. The Studio repository is checked out read-only at `../devscenestudio`, a sibling directory of the DevScene checkout (also `firu-daniel/devscenestudio` on GitHub, readable with `gh api`); never write to it.
 
 ## The idea under research (maintainer, 2026-12-03)
 

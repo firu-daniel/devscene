@@ -10,9 +10,9 @@ function-node pair never counted as a writer pair; with `discard_walk` no saved 
 `answered_function_park` holding only for an answered park at a function node; otherwise a start
 at the first of its six entries that holds — with the pairs `pd_pairs` keeps, the usability
 `pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the graph. A
-`graph-hash` pair never reaches a writer; an unreadable saved walk is a start carrying
-`lost_walk`; a start with writer pairs takes no counters, one without rebuilds the loop budget;
-and `planning_resolved` agrees with `PlanningDone` on every ledger `_decide` decides.
+`graph-hash` pair and a setup pair never reach a writer; an unreadable saved walk is a start
+carrying `lost_walk`; a start with writer pairs takes no counters, one without rebuilds the loop
+budget; and `planning_resolved` agrees with `PlanningDone` on every ledger `_decide` decides.
 
 Every configuration, ledger, index and clarification pair is planted under `tmp_path`; the graph
 is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and every saved
@@ -232,7 +232,7 @@ def test_a_saved_call_is_continued_and_the_walk_state_is_left_untouched(tmp_path
     assert isinstance(call, Call), call
     assert call.node == "commit_round_fail"
     _pair(tmp_path, 1, "task-plan-writer")
-    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH)
+    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH, "task_plan_writing")
     before = state.read_bytes()
     assert _decide(walker, tmp_path) == ContinueWalk(None, ())
     assert state.read_bytes() == before
@@ -498,6 +498,12 @@ def test_a_graph_hash_pair_is_left_out(tmp_path: Path) -> None:
     assert _decide(walker, tmp_path) == StartWalk(PLAN_ROUND_ENTRY, None, ())
 
 
+def test_a_setup_pair_is_not_a_writer_pair(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    _pair(tmp_path, 1, "task_setup check_task_prompt (script-driven planning)")
+    assert _decide(walker, tmp_path) == StartWalk(PLAN_WRITER_ENTRY, None, ())
+
+
 # --- The resolved check ------------------------------------------------------------------------
 
 
@@ -528,7 +534,7 @@ def test_planning_is_not_resolved_with_p2_open(tmp_path: Path) -> None:
 
 def test_an_unreadable_saved_walk_is_a_lost_walk(tmp_path: Path) -> None:
     walker = _plant(tmp_path)
-    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH)
+    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH, "task_plan_writing")
     _write(state, '{"version": 2}')
     decision = _decide(walker, tmp_path)
     assert isinstance(decision, StartWalk), decision

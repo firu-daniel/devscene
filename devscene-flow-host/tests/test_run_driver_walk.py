@@ -24,9 +24,10 @@ fake a second plugin copy, so the fake and the driver read different contracts; 
 is a fake logging each `--artifact` call and printing the return block, and the push and restore
 scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
 run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
-carries the graphs' `- graph-hash:` line (`drive_scripts.py` → `graph_digest`). Every expected
-literal — a wrapper call, a prompt's first line, a `held:` section, a log line — is written here,
-never read from the graph or the code under test.
+carries the setup and planning graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`);
+the repository is on the run branch and carries the task prompt, so the setup row passes. Every
+expected literal — a wrapper call, a prompt's first line, a `held:` section, a log line — is
+written here, never read from the graph or the code under test.
 
 Every case sets `PD_BACKOFF_SECS=0`, so a held case's retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
@@ -52,13 +53,13 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.commands.run_driver import main
-from drive_scripts import drive_record, graph_digest, plant_drive_scripts, return_block
+from drive_scripts import drive_record, plant_drive_scripts, return_block, run_digest
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _SOURCE_PLUGIN: Final = _CHECKOUT / "plugin"
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
-_FLOW: Final = "task_plan_writing"
+_RUN_FLOWS: Final = ("task_setup", "task_plan_writing")
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (
     "task-plan-writer",
@@ -128,7 +129,7 @@ def _git(repo: Path, *args: str) -> None:
 
 
 def _ledger_text(*, qa: bool, recorded: bool) -> str:
-    hash_line = f"- graph-hash: {graph_digest(_FLOWS, _FLOW)}\n" if recorded else ""
+    hash_line = f"- graph-hash: {run_digest(_FLOWS, _RUN_FLOWS)}\n" if recorded else ""
     return _LEDGER_TEMPLATE.format(
         qa="true" if qa else "false", hash_line=hash_line, p2=" " if qa else "-"
     )
@@ -369,8 +370,11 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
         "[plan-drive] 📌 Dispatch additions: none",
         "[plan-drive] 📌 Run mode: none",
     ], _show(drive)
+    assert [line for line in drive.log if line.startswith("[setup-drive] ")] == [
+        "[setup-drive] setup: passed"
+    ], _show(drive)
     assert [line for line in drive.log if line.startswith("[run-drive] ")] == [
-        f"[run-drive] graph: recorded {graph_digest(_FLOWS, _FLOW)}",
+        f"[run-drive] graph: recorded {run_digest(_FLOWS, _RUN_FLOWS)}",
         "[run-drive] phase task_plan_writing: resolved",
         "[run-drive] hand-off: next A",
     ], _show(drive)

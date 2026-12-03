@@ -1,0 +1,41 @@
+{
+  "formatVersion": 6,
+  "flow": "task_setup",
+  "description": "The task engine's setup row in format 6, declaring its own vocabulary: the run driver walks it on every launch before the ledger is read, and its one function node checks the task prompt's presence. A present prompt reaches the terminal setup_done; a missing one, or an error, asks and resumes the check. No node carries a ledger edge: a setup row owns no ledger entry. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "present": {},
+      "missing": {},
+      "error": { "held": true }
+    },
+    "bindings": {
+      "<ask>": { "primitive": "interrupt", "resumeOutcome": "answered" },
+      "<setup_done>": { "primitive": "end" }
+    },
+    "predicates": {},
+    "functions": {
+      "check_task_prompt": {}
+    }
+  },
+  "start": "check_task_prompt",
+  "entries": ["check_task_prompt"],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "check_task_prompt": {
+      "kind": "function",
+      "function": "check_task_prompt",
+      "heartbeat": "[setup · preflight] → check_task_prompt",
+      "outcomes": {
+        "present": { "to": "setup_done" },
+        "missing": { "binding": "<ask>", "resume": "check_task_prompt" },
+        "error": { "binding": "<ask>", "resume": "check_task_prompt" }
+      }
+    },
+    "setup_done": {
+      "kind": "terminal",
+      "binding": "<setup_done>"
+    }
+  }
+}

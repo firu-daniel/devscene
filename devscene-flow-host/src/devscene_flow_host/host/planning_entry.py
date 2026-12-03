@@ -11,9 +11,9 @@ The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-d
 - a saved walk the store cannot read (its `ValueError`: a malformed state, another `version`) is
   no saved walk, and the start carries the error's message as `lost_walk`;
 - the writer pairs are the answered pairs minus a `Phase G` origin, a prompt-injection screen
-  origin, a `GRAPH_CHANGE_RAISER` origin (`host/graph_change.py`) and a function-node origin
-  (`host/call_failures.py` → `function_origin`); a kept pair raised by a UI-test agent makes them
-  UI pairs;
+  origin, a `GRAPH_CHANGE_RAISER` origin (`host/graph_change.py`), a function-node origin
+  (`host/call_failures.py` → `function_origin`) and a setup origin (`setup_origin`); a kept
+  pair raised by a UI-test agent makes them UI pairs;
 - with `discard_walk` — the drive start's restore changed the run copy — no saved step is
   continued, and the walk starts as below;
 - a saved `Call` is continued with `outcome=None` and no pairs, unconditionally: a function checks
@@ -70,7 +70,11 @@ from graphscene import (
     Walker,
 )
 
-from devscene_flow_host.host.call_failures import answered_function_interrupt, function_origin
+from devscene_flow_host.host.call_failures import (
+    answered_function_interrupt,
+    function_origin,
+    setup_origin,
+)
 from devscene_flow_host.host.graph_change import GRAPH_CHANGE_RAISER
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
@@ -242,7 +246,7 @@ def _writer_pairs(
         origin = pair.raised_by or ""
         if origin.startswith(PHASE_G_ORIGIN) or origin.startswith(SCREEN_ORIGIN):
             continue
-        if origin.split(" ", 1)[0] == GRAPH_CHANGE_RAISER:
+        if origin.split(" ", 1)[0] == GRAPH_CHANGE_RAISER or setup_origin(pair) is not None:
             continue
         if function_origin(graph, pair) is not None:
             continue

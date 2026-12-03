@@ -175,4 +175,7 @@ def test_each_branch_walks_in_its_own_state_file(tmp_path: Path) -> None:
     )
     _assert_plan_writer(open_walker(tmp_path, "feat/a", graph, skipped="none").current())
     state_files = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.json"))
-    assert state_files == ["devscene.config.json", "state/.flow_walker_state/feat%2Fa.json"]
+    assert state_files == [
+        "devscene.config.json",
+        "state/.flow_walker_state/task_plan_writing/feat%2Fa.json",
+    ]

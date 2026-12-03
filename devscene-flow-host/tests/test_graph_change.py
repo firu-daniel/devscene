@@ -1,11 +1,12 @@
 """The rule this file exists to enforce: `host/graph_change.py` → `check_graphs` records the graphs'
 digest in the ledger's `## Run mode` block and commits it through the wrapper's `graph-hash` kind
 with no `--push` when no line is recorded; returns `unchanged` for an equal digest; parks a
-changed one, committing nothing, until a person answers `continue` (the saved walk and the records
-beside it discarded, the new digest recorded and committed), `stop` (nothing written) or another
-word (a new park), a leading `Q<k>` label and the word's decoration skipped first; retries a
-ref lock alone up to three attempts, and turns every other commit failure into one commit park,
-never an exception, whose answer re-runs the record-and-commit step alone.
+changed one, committing nothing, until a person answers `continue` (every hashed flow's walk,
+the old-layout walk and the records beside them discarded, the new digest recorded and
+committed), `stop` (nothing written) or another word (a new park), a leading `Q<k>` label and the
+word's decoration skipped first; retries a ref lock alone up to three attempts, and turns every
+other commit failure into one commit park, never an exception, whose answer re-runs the
+record-and-commit step alone.
 `write_graph_hash` replaces the section's last line, inserts one before the next `## ` heading,
 and refuses a ledger with no `## Run mode` heading with its exact message.
 
@@ -33,7 +34,7 @@ from devscene_flow_host.host.graph_change import GraphGate, check_graphs, write_
 from devscene_flow_host.host.printed_reads import printed_reads_path
 from devscene_flow_host.host.refusals import refusals_path
 from devscene_flow_host.host.revision_findings import revision_findings_path
-from devscene_flow_host.host.store import walk_state_path
+from devscene_flow_host.host.store import legacy_walk_state_path, walk_state_path
 from devscene_flow_host.records.errors import RecordError
 
 _STATE_DIR: Final = "devscene"
@@ -162,7 +163,7 @@ def _check(
 
 def _plant_walk_records(worktree: Path) -> list[Path]:
     paths = [
-        walk_state_path(worktree, _STATE_DIR, _BRANCH),
+        walk_state_path(worktree, _STATE_DIR, _BRANCH, _FLOW),
         refusals_path(worktree, _STATE_DIR, _BRANCH),
         revision_findings_path(worktree, _STATE_DIR, _BRANCH),
         printed_reads_path(worktree, _STATE_DIR, _BRANCH),
@@ -266,6 +267,47 @@ def test_continue_discards_the_walk_and_records_the_new_digest(
     assert [path.exists() for path in records] == [False, False, False, False]
     assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\tgraph-hash"]
     assert narration == ["graph: changed; continuing on the new graphs, the saved walk discarded"]
+
+
+def test_continue_discards_every_hashed_flows_walk_and_the_old_layout_walk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    worktree = _worktree(tmp_path, recorded=_OLD)
+    setup = {"flow": "task_setup", "nodes": {"a": {"kind": "end"}}}
+    (worktree / "flows" / "task_setup.graph.json").write_text(json.dumps(setup), encoding="utf-8")
+    walks = [
+        walk_state_path(worktree, _STATE_DIR, _BRANCH, "task_setup"),
+        walk_state_path(worktree, _STATE_DIR, _BRANCH, _FLOW),
+        legacy_walk_state_path(worktree, _STATE_DIR, _BRANCH),
+    ]
+    for path in walks:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    _plant_pair(worktree, 1, _CHANGE_FIRST, "continue\n")
+    wrapper = _plant_wrapper(tmp_path, [(0, _OK)])
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    payload = b""
+    for flow, graph in (("task_setup", setup), (_FLOW, _GRAPH)):
+        canonical = json.dumps(graph, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        payload += flow.encode("utf-8") + b"\n" + canonical.encode("utf-8") + b"\n"
+    digest = "sha256:" + hashlib.sha256(payload).hexdigest()
+    narration: list[str] = []
+    gate = asyncio.run(
+        check_graphs(
+            worktree=worktree,
+            state_dir=_STATE_DIR,
+            branch=_BRANCH,
+            graphs=(
+                ("task_setup", worktree / "flows" / "task_setup.graph.json"),
+                (_FLOW, worktree / "flows" / "task_plan_writing.graph.json"),
+            ),
+            wrapper=wrapper,
+            narrate=narration.append,
+        )
+    )
+    assert gate == GraphGate("accepted", digest, (1,), None)
+    assert [path.exists() for path in walks] == [False, False, False]
+    assert walks[2] == worktree / "devscene" / ".flow_walker_state" / "feat_x.json"
 
 
 def test_stop_returns_stop_with_its_detail_and_writes_nothing(

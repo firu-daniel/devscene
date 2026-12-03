@@ -118,8 +118,8 @@ def _run(argv: list[str], cwd: Path) -> str:
     state_dir = read_config(repo_root).state_dir
     graph = _graph(repo_root, _given(invocation.flows), flow)
     if invocation.command in ("next", "current"):
-        if walk_store(repo_root, state_dir, branch).read() is None:
-            path = walk_state_path(repo_root, state_dir, branch)
+        if walk_store(repo_root, state_dir, branch, graph.flow).read() is None:
+            path = walk_state_path(repo_root, state_dir, branch, graph.flow)
             raise _Exit(1, f"no walk in progress at {path}: run 'start' first")
     walker = open_walker(repo_root, branch, graph, skipped=invocation.skipped)
     step = _step(invocation, walker, repo_root, branch)

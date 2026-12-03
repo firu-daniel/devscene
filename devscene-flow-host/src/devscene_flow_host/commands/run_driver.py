@@ -17,12 +17,13 @@ fault; the command answers:
   `run-driver: <cause>` line, a newline in the cause flattened, stdout nothing, and once `--log` is
   known the cause is narrated to it.
 No exception but `KeyboardInterrupt` and `SystemExit` escapes `main`. The steps run in order: the
-command line; each table row's graph, `graph_file(flows, phase)`, loaded and declaring its row's
-flow; the worktree's `stateDir` and the main checkout's commit wrapper; a scratch directory,
-removed file by file and then itself, never recursively; `run_engine`; then always the
-session-table observation, when any session ran, and `Observations.flush`. Narration is appended
-to `--log`: a row's lines under its phase's prefix — `[plan-drive] ` for the planning row — and the
-driver's own lines, a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
+command line; each setup row's and table row's graph, `graph_file(flows, phase)`, loaded and
+declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
+scratch directory, removed file by file and then itself, never recursively; `run_engine`; then
+always the session-table observation, when any session ran, and `Observations.flush`. Narration
+is appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup
+row, `[plan-drive] ` for the planning row — and the driver's own lines, a fault's cause included,
+under `DRIVE_NARRATION`, `[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
@@ -53,6 +54,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import (
     ENGINES,
     PHASE_TABLES,
+    SETUP_TABLES,
     Phase,
     graph_file,
     table_graph_files,
@@ -236,18 +238,22 @@ def _run(
     invocation: Invocation, narrator: Callable[[str], Callable[[str], None]]
 ) -> tuple[int, str]:
     table = PHASE_TABLES[invocation.engine]
-    graphs = {phase.flow: _graph(invocation.flows, phase) for phase in table}
+    setup = SETUP_TABLES[invocation.engine]
+    graphs = {phase.flow: _graph(invocation.flows, phase) for phase in setup + table}
     state_dir = read_config(invocation.worktree).state_dir
     wrapper = commit_wrapper_path(invocation.main_repo)
     scratch = Path(tempfile.mkdtemp(prefix=PROGRAM + "."))
     try:
-        return asyncio.run(_drive(invocation, table, graphs, state_dir, wrapper, scratch, narrator))
+        return asyncio.run(
+            _drive(invocation, setup, table, graphs, state_dir, wrapper, scratch, narrator)
+        )
     finally:
         _remove_scratch(scratch)
 
 
 async def _drive(
     invocation: Invocation,
+    setup: tuple[Phase, ...],
     table: tuple[Phase, ...],
     graphs: Mapping[str, FlowGraph],
     state_dir: str,
@@ -272,8 +278,9 @@ async def _drive(
         observations=observations,
         engine=invocation.engine,
         table=table,
+        setup=setup,
         graphs=graphs,
-        graph_files=table_graph_files(invocation.flows, table),
+        graph_files=table_graph_files(invocation.flows, setup + table),
         narrator=narrator,
     )
     rows: tuple[str, ...] = ()

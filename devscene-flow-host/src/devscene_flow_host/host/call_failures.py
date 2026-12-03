@@ -14,6 +14,10 @@ The rule:
 - `function_origin(graph, pair)` is the id of the `FunctionNode` of `graph` an answered pair was
   raised by: the text of `AnsweredPair.raised_by` before its first space, the park's line being
   `Raised by: <node> (script-driven planning)`; else `None`.
+- `setup_origin(pair)` is the `(flow, node)` a setup park was raised by: `AnsweredPair.raised_by`
+  with a trailing `run_records.RAISED_BY_SUFFIX` stripped must be exactly two space-separated
+  words, `flow` in `host/phases.py` → `SETUP_FLOWS`; else `None`. A setup park's line is
+  `Raised by: <flow> <node> (script-driven planning)`.
 - `answered_function_interrupt(graph, interrupt, pairs)` holds when the interrupt's node is a
   `FunctionNode` of `graph`, its `resume` is that node, and an answered pair's origin names it.
 
@@ -31,7 +35,9 @@ from typing import Final
 
 from graphscene import Completed, Failed, FlowGraph, FunctionNode, Interrupt, NodeResult
 
+from devscene_flow_host.host.phases import SETUP_FLOWS
 from devscene_flow_host.host.planning_functions import LANDED_WRONG_OUTCOME, PUSH_HELD_OUTCOME
+from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.records.clarifications import AnsweredPair
 
 FAILURE_OUTCOME: Final = "error"
@@ -101,6 +107,15 @@ def function_failure_park(node: FunctionNode, result: NodeResult | None) -> Func
 def function_origin(graph: FlowGraph, pair: AnsweredPair) -> str | None:
     origin = (pair.raised_by or "").split(" ", 1)[0]
     return origin if isinstance(graph.nodes.get(origin), FunctionNode) else None
+
+
+def setup_origin(pair: AnsweredPair) -> tuple[str, str] | None:
+    if pair.raised_by is None:
+        return None
+    words = pair.raised_by.removesuffix(RAISED_BY_SUFFIX).split(" ")
+    if len(words) != 2 or not all(words) or words[0] not in SETUP_FLOWS:
+        return None
+    return words[0], words[1]
 
 
 def answered_function_interrupt(

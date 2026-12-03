@@ -1149,7 +1149,7 @@ test('a walk paused mid-planning in one checkout continues in a fresh one on a s
   writeFileSync(join(a.dir, SLASHED_STORY_INDEX), '# feat/x story index\n');
   writeFileSync(join(a.dir, SLASHED_TASK_DRAFT), '### Task 1\n');
   const out = await saveJob(a, SLASHED);
-  assert.ok(existsSync(join(out, 'flow_walker_state', 'feat%2Fx.json')), 'the bundle does not carry the walk at its encoded name');
+  assert.ok(existsSync(join(out, 'flow_walker_state', 'task_plan_writing', 'feat%2Fx.json')), 'the bundle does not carry the walk at task_plan_writing/<encoded name>');
   const carried = readdirSync(join(out, 'flow_walker_state'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
   assert.deepEqual(carried.map((entry) => entry.name).filter((name) => name !== 'feat%2Fx.json'), [], 'the bundle carries a walker file not named for the encoded branch');
 

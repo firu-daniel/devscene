@@ -1,4 +1,4 @@
-"""Reads a branch's top-level answered clarification pairs, each with its question's origin.
+"""Reads a branch's top-level clarification questions, answered and open, each with its origin.
 
 The rule: `read_answered_pairs` reads `<stateDir>/clarifications/<branch>/` as
 `hr_top_level_answered_pairs` does (`cli/templates/scripts/lib/harness-run-lib.sh`): a pair is a
@@ -7,6 +7,9 @@ file, in ascending numeric `<n>`; no subdirectory is read. Each question's origi
 `pd_raised_by` reads it (`cli/templates/scripts/lib/planning-driver-lib.sh`): the text after
 `Raised by: ` on the first such line before the first `## ` line, a trailing CR stripped, else
 `None`. `read_answered_pairs` opens no answer file: an origin is told from the question alone.
+`read_open_questions` reads the same directory for its complement: every top-level
+`question_<n>.md`, `<n>` all digits, with no sibling `answer_<n>.md` regular file, in ascending
+numeric `<n>`, each origin read as `read_answered_pairs` reads one; no subdirectory is read.
 `read_pair_text` reads one pair file's text as `pd_pairs_text` `cat`s it (the same library), and is
 called only for pairs the caller has kept, so a `Phase G` answer is never opened before Phase D.
 `max_question_index` reads the directory as `hr_max_question_index` does (the same harness
@@ -15,6 +18,7 @@ top level and under `answered/` together, else `0`. It reads values and decides 
 
 Deliberately not covered:
 - Which origins reach a writer, and which writer: `host/planning_entry.py`'s.
+- What an open question means for a park about to be written: `host/setup_run.py`'s.
 - Rendering the pairs between the untrusted-data markers into a prompt: `host/agent_prompts.py`'s.
 """
 
@@ -79,6 +83,53 @@ def read_answered_pairs(repo_root: Path, state_dir: str, branch: str) -> tuple[A
             )
         )
     return tuple(pairs)
+
+
+@dataclass(frozen=True)
+class OpenQuestion:
+    """`question` is a repo-relative path; `raised_by` is the question's origin."""
+
+    index: int
+    question: str
+    raised_by: str | None
+
+
+def read_open_questions(repo_root: Path, state_dir: str, branch: str) -> tuple[OpenQuestion, ...]:
+    rel_dir = PurePosixPath(state_dir, CLARIFICATIONS_DIRECTORY, branch)
+    directory = repo_root / rel_dir
+    try:
+        names = [entry.name for entry in directory.iterdir()]
+    except FileNotFoundError:
+        return ()
+
+    found: list[tuple[int, str]] = []
+    for name in names:
+        match = _QUESTION_NAME.fullmatch(name)
+        if match and not (directory / f"answer_{match.group(1)}.md").is_file():
+            found.append((int(match.group(1)), match.group(1)))
+    found.sort(key=lambda item: item[0])
+
+    questions: list[OpenQuestion] = []
+    for index, n in found:
+        question = directory / f"question_{n}.md"
+        if question.is_file():
+            try:
+                raw = question.read_bytes()
+            except FileNotFoundError:
+                continue
+            raised_by = _raised_by(raw, question)
+        elif question.exists():
+            raised_by = None
+        else:
+            continue
+        questions.append(
+            OpenQuestion(
+                index=index,
+                question=(rel_dir / f"question_{n}.md").as_posix(),
+                raised_by=raised_by,
+            )
+        )
+    return tuple(questions)
 
 
 def max_question_index(repo_root: Path, state_dir: str, branch: str) -> int:

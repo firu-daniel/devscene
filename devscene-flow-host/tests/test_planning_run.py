@@ -362,7 +362,7 @@ def test_an_unreadable_saved_walk_is_narrated_as_rebuilt_from_the_ledger(tmp_pat
     _plant_repo(root)
     _plant_wrapper(root)
     (root / "state" / "PAUSE").write_text("", encoding="utf-8")
-    state = walk_state_path(root, "state", _BRANCH)
+    state = walk_state_path(root, "state", _BRANCH, "task_plan_writing")
     state.parent.mkdir(parents=True)
     state.write_text('{"version": 2}', encoding="utf-8")
     narrated: list[str] = []
