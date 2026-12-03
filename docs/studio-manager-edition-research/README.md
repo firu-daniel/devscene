@@ -12,6 +12,11 @@ Supervised session, **2026-12-03**, branch `chore_studio_manager_edition_researc
 | [`02-monitoring-law-and-design.md`](02-monitoring-law-and-design.md) | [PASS](reviews/02-monitoring-law-and-design.md) (0 / 7 / 7) | All applied; verdict firmer on Austria |
 | [`03-existing-manager-views.md`](03-existing-manager-views.md) | [FAIL](reviews/03-existing-manager-views.md) (1 / 5 / 3) | Applied, two in part; verdict narrowed |
 | [`04-studio-form-and-licence.md`](04-studio-form-and-licence.md) | [FAIL](reviews/04-studio-form-and-licence.md) (3 / 5 / 6) | All applied; option C raised to a close second |
+| [`05-linear-product-and-pricing.md`](05-linear-product-and-pricing.md) | [PASS](reviews/05-linear-product-and-pricing.md) (0 / 3 / 7) | Added 2026-12-03 under [`_linear_brief.md`](_linear_brief.md); all applied |
+| [`06-stacking-on-linear.md`](06-stacking-on-linear.md) | [FAIL](reviews/06-stacking-on-linear.md) (1 / 8 / 8) | Added 2026-12-03; all applied; verdict moved in part (option F reweighed) |
+| [`07-linear-business-agents-and-people.md`](07-linear-business-agents-and-people.md) | [FAIL](reviews/07-linear-business-agents-and-people.md) (2 / 5 / 3) | Added 2026-12-03; all applied; Studio verdict now "stands", policy lock per rule 4 |
+
+Forks 05–07 were added the same day, on branch `chore_studio_manager_linear_research`, to ask how the edition stacks on top of Linear; they are merged in `## 11.` and leave §1–§10 as written.
 
 **Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented**, **Inference** (this synthesis's own unless attributed), **Unverified**. **Lawyer** points need a lawyer before any licence, contract, sale or price. This is not legal advice. `03 → §4` means fork 03, section 4. **PTL** is `docs/paid-team-layer-research.md`; **SIL** is `docs/scene-integration-layer-research/README.md`. Every fork runs over 4,000 words, mostly tables and review responses.
 
@@ -153,3 +158,54 @@ De-duplicated across the forks.
 ## 10. Verdict
 
 Selling a manager edition of Studio while DevScene stays free is a coherent line with a real paid category behind it, at $9–$59 per tracked developer a month. But the vendors already give managers usage, spend and part of the agent outcomes, so the edition can sell only the plan-tied view that DevScene's records alone can produce. Those records need a small free-core change before any roll-up is possible. "We watch the AI's work, not people" does not hold in EU law, because runs lead to people. The edition stays sellable if it enforces team-level units, a minimum group size, a locked drill-down policy, no model evaluating people and a works-council pack. The best form is an open developer Studio plus a separate manager app that reads GitHub with the manager's own login; a closed Studio with a free developer tier is a close second, and signing and billing cost little either way. What decides revenue is whether teams adopt DevScene at all, so the order is the free record first, then a priced test with adopting teams' leads, and building only on a written yes. Confidence is high on the facts and the law's direction, and medium-low that managers would pay.
+
+---
+
+## 11. On top of Linear (added 2026-12-03)
+
+Merged from forks `05`–`07`, written under [`_linear_brief.md`](_linear_brief.md). Inference unless marked.
+
+### 11.1 What Linear is to the edition
+
+| Role | Reading | Source |
+|---|---|---|
+| **Competitor** | Partly. Linear gives leads throughput, cycle time, plan health and its own agent's spend, priced into a $10 / $16 seat (Insights on Business, Dashboards on Enterprise). It documents no measure of the quality of agent work. Its cloud coding agent (Claude Code or Codex, since June 2026) competes with DevScene's free core, not with the paid view | `05 → §2`, `§4.2`, `§4.4`, `§7` (Documented) |
+| **Surface** | Strong. Agents are free app users delegated issues; 42 are listed, and Linear says agents sit in 95% of paid workspaces. A delegation trigger needs an always-on endpoint (5 s / 10 s rules); polling a label from the watcher and API-key write-back need none | `05 → §4.1`, `06 → §3.2`, `§4.4`, `07 → §1.1` |
+| **Data source** | Useful. Linear supplies the team, project and estimate keys the records lack (`03 → §4`), once the free-core record carries a Linear issue ID | `06 → §4.2` |
+| **Sales channel** | Weak. The directory is discovery with no prices or billing | `05 → §7` |
+| **Neighbours** | Swarmia, Jellyfish, DX, Span and minware read Linear; minware and Larridin already sell agent sessions, spend and cost per issue over it. Linear absorbed reporting (2023, 2025) and a coding agent (2026), so a paid Linear connector alone (SIL R5) is weak | `06 → §1`, `§2` |
+
+**The differentiator narrows, it does not vanish.** For teams that estimate in Linear, "sized before the work" is no longer DevScene's alone, though Linear never sets an estimate against an outcome. Review cost, parks, gate rounds, the pre-PR review chain and cost per planned point stay DevScene's. The pitch for Linear teams: "what happened inside agent runs, against the plan you set in Linear" (`06 → §5`).
+
+### 11.2 Form and pricing
+
+- **Option A stays first, now for Linear-specific reasons**: a manager app reading GitHub + Linear with the manager's own keys needs no hosting, keeps rule 5 and carries the least exposure to Linear's terms, which bar products "competitive to the Service" (§2.2(g)) and allow API withdrawal at will (§2.3) (**Lawyer**; `05 → §5`, `06 → §4.2`).
+- **New option F, a Linear agent app** (`@devscene` posting team-level reports), is the only Linear-native shape the market has tested (Larridin). It needs an always-on endpoint, routes data through the vendor unless each adopter hosts it (rule 5), and sits where §2.2(g) bites hardest. Second, open only if hosting and the terms are cleared (`06 → §4.2`).
+- **Pricing unit:** "Linear teams covered" is a published, non-personal unit (Screenful's), compatible with §5's organisation bands. Two anchors compete, Linear's $10–16 seat and the category's $9–59; no source says which a lead uses (`06 → §4.3`, `07 → §1.2`).
+- **Billing option to consider (maintainer, 2026-12-03; not a decision).** Developer seats stay free, and viewing the manager view is free too: no charge per manager. The company pays for the manager view per developer seat, counting the developers whose runs it covers. This follows the category's norm, billing per tracked developer with viewers free (`01 → §1`, `§6`), and Linear's choice to bill people, never agents or runs (`07 → §1.2`; R4.3). It fits §5's organisation bands, which would count the same seats.
+
+### 11.3 How Linear makes money, and what transfers
+
+Linear claims ARR above **$100M**, **40,000+** paying companies and **177%** net revenue retention, with about 170 people, profitable since a year after launch, a $99M employee tender at $2.5B and no primary raise (Saarinen, 2026-08-26, Documented company claims; headcount Unverified). It grew product-led on seats and added enterprise sales only in 2025; since June 2026 AI work is usage-priced, and whether tokens carry a margin is disputed between its docs ("no markup") and its COO ("a little bit on top", 2026-11-19) (`07 → §1.1`).
+
+**Copyable now:** a free working tool whose first users convert by hand; never charging for what was free; the overview one tier above the tool; billing people, never agents or runs. **Not copyable:** expansion revenue (needs teams on DevScene), enterprise sales, compute margin (needs hosting). This confirms §4's line and §8's order: nothing in Linear's story suggests the edition sells before the free tool has teams (`07 → §1.2`).
+
+### 11.4 Claude in the app
+
+Linear runs Claude Code in its own cloud, never on the user's machine, on four routes: Linear's credits (default), a linked Claude organisation (Claude Marketplace), the customer's API key, or Bedrock or a custom endpoint (`07 → §2.2`, Documented). The default route on Claude models, where Linear pays, falls under the Claude Code legal page's "unless we've mutually agreed otherwise", so it most likely rests on an Anthropic agreement a solo vendor lacks (**Anthropic**; `07 → §2.3`).
+
+**Studio's decision stands, for a corrected reason.** The terms allow more than Studio uses: the user's own unmodified `claude` on their own key, cloud credential **or subscription**, "including where a platform hosts Claude Code". Linear offering no subscription sign-in is its choice, not the terms'. What keeps Claude out of Studio is its security rule never to spawn `claude` and Issue #1's "no embedded chat", which this research does not reopen; Studio's docs should cite those as the reason. The manager edition makes no Claude call, so nothing changes for it (`07 → §2.4`).
+
+### 11.5 Per-person data
+
+Linear's Insights charts any issue measure by Assignee on Business, exports CSV and shares links to the whole workspace; admins see AI spend per user; no setting restricts slicing or sets a group size, and Linear publishes nothing on works councils (English and German searched) (`07 → §3.1`, `§3.2`, Documented). Delegating to an agent sets `delegate` and keeps the human assignee, so **any DevScene figure written into a Linear field or label becomes a per-person chart** outside the policy lock: never write success rates or costs into Linear (`05 → §6`, `06 → §3.3`, `07 → §3.3`).
+
+Linear is no model for the edition: a tracker's per-person view is a side effect, an oversight view's is its purpose (`02 → §4`). The comparators are DX (anonymity threshold, works-council mode, a support-only re-enable that works as a lock) and Swarmia (a per-person view switched off by the vendor on request). **Follow `02`, not Linear**: ship rule 4's protected-repository policy file first, add signing if a works council asks (**Lawyer**; `07 → §3.3`). A works-council pack stays a differentiator; no one publishes one.
+
+### 11.6 What changes in §8 and §9
+
+- **§8 step 1** gains one field: the Linear issue ID, carried from the task prompt's provenance into the per-branch JSON record, when a run started from a Linear issue (`06 → §4.2`).
+- **§8 step 3** asks leads of Linear teams too, and asks which price anchor they use (`06` OQ7).
+- **New open questions:** is a manager-analytics app "competitive to the Service" under §2.2(g) (**Lawyer**, `05` OQ1); can Linear Automations call `repository_dispatch` with custom headers, removing the need for a relay (test, `06` OQ2); does Linear hold an Anthropic agreement for its default route, and can a solo vendor join the Claude Marketplace (**Anthropic**, `07` OQ1, OQ3); can a Linear admin restrict slicing by Assignee (test workspace, `07` OQ6).
+
+**Verdict.** Linear does not change the edition's direction; it sharpens it. Linear is mainly a surface and a data source, partly a competitor on throughput and plan health, and no sales channel. Its own business, product-led seats with the overview one tier up, is the same line the edition takes, at a scale DevScene does not have. Option A stays first, F is a hosted second, the differentiator narrows to what happens inside runs, and DevScene figures stay out of Linear's fields. Confidence: high on Linear's documented product, terms and routes; medium on revenue and fit; low on buyers, as before.
