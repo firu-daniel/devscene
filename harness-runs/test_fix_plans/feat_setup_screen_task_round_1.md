@@ -12,7 +12,7 @@ The `SKIPPED` sub-gates `13d` (container tests, not opted in) and `14d` (zizmor 
 
 This list is the **single source of truth** for the fix loop: it is walked top to bottom, and the first `[ ]` entry is the next unit. Any `[ ]` marker elsewhere in this plan or its per-finding files is informational only.
 
-1. [ ] **Finding 1** — Replace the absolute home-directory paths in the Linear research brief with sibling-relative ones. _(layer: general)_
+1. [x] **Finding 1** — Replace the absolute home-directory paths in the Linear research brief with sibling-relative ones. _(layer: general)_
 
 ## Must Fix
 
