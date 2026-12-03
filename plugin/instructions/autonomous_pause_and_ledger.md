@@ -209,7 +209,7 @@ never ledger entry ids such as `E` or `R4`, and the only id it can carry today i
 check compares only the `phases:` line with the live `devscene.config.json`: the `remote-skipped:` line has no
 live counterpart, so it is never a §1.8 disagreement. The block may also carry a
 `- graph-hash: sha256:<64 lowercase hex>` line, the canonical-JSON digest of every graph of the run driver's
-phase table (today `task_plan_writing.graph.json`). Only the run driver, `devscene-run-driver`, writes it —
+setup and phase tables (today `task_setup.graph.json` and `task_plan_writing.graph.json`). Only the run driver, `devscene-run-driver`, writes it —
 at its first drive of a ledger that has none, and again when a person answers `continue` to a graph-change park
 (`devscene-flow-host/src/devscene_flow_host/host/graph_change.py`) — and commits it through
 `commit-on-branch.sh --artifact graph-hash`; neither fenced template carries it, the fork's create path never

@@ -16,3 +16,4 @@
 
 - `git grep -n 'graph-hash' -- plugin/` shows no remaining statement that the digest covers only the phase table.
 - `claude plugin validate --strict plugin` passes. The edit changes prose only, with no frontmatter (`.claude/context/plugin.md` → `## Verifying a change in this layer`).
+  - **Deviations from plan:** `claude plugin validate --strict plugin` was not run here: the call was refused by the permission layer ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"). It is gate `1a plugin manifest` in `scripts/run-gates.sh`, which `commands.test` (`bash scripts/test.sh`) invokes, so it is deferred to the Run gates phase. The claim currently rests on the edit being a prose change inside one paragraph, with no frontmatter or manifest touched.
