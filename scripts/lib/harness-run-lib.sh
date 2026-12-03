@@ -7074,15 +7074,15 @@ EOF
 # library is sourced and read by the functions in this section and by
 # `flow-walker.sh`, which spell none of them. A rename at an owner is an edit
 # here, byte for byte. `cli/test/flow-host-provision.test.mjs` holds each
-# layout name equal to its owner; `devscene-flow-host`'s own suite holds
-# `HR_FLOW_HOST_DRIVER`:
+# layout name equal to its owner; `cli/test/watcher-planning-driver.test.mjs`
+# holds `HR_FLOW_HOST_DRIVER`:
 #   HR_FLOW_HOST_DIRNAME         'python'                    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_DIRNAME
 #   HR_FLOW_HOST_PROJECT         'devscene-flow-host'        mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PROJECT
 #   HR_FLOW_HOST_GRAPHSCENE      'graphscene'                mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, its entry other than FLOW_HOST_PROJECT
 #   HR_FLOW_HOST_ENV_DIRNAME     '.venv'                     mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_ENV_DIRNAME
 #   HR_FLOW_HOST_SOURCE_DIRNAME  'src'                       mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_SOURCE_DIRNAME
 #   HR_FLOW_HOST_ENV_MARKER      'pyvenv.cfg'                mirrors  cli/src/flowHost/provision.ts → ENV_MARKER_FILE
-#   HR_FLOW_HOST_DRIVER          'devscene-planning-driver'  mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the planning driver's entry
+#   HR_FLOW_HOST_DRIVER          'devscene-run-driver'       mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the run driver's entry
 # ---------------------------------------------------------------------------
 
 HR_FLOW_HOST_DIRNAME='python'
@@ -7091,7 +7091,7 @@ HR_FLOW_HOST_GRAPHSCENE='graphscene'
 HR_FLOW_HOST_ENV_DIRNAME='.venv'
 HR_FLOW_HOST_SOURCE_DIRNAME='src'
 HR_FLOW_HOST_ENV_MARKER='pyvenv.cfg'
-HR_FLOW_HOST_DRIVER='devscene-planning-driver'
+HR_FLOW_HOST_DRIVER='devscene-run-driver'
 
 # hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — sync the
 # project `<source_scripts_dir>/python/devscene-flow-host` into the environment

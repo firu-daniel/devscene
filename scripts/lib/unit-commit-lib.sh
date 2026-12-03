@@ -614,6 +614,10 @@ ucl_artifact() {
       UCL_SUBJECT="chore: Flow progress $entry for $branch"
       UCL_PATHS=("$s/flow_progress/${branch}_progress.md")
       ;;
+    graph-hash)
+      UCL_SUBJECT="chore: Record graph hash for $branch"
+      UCL_PATHS=("$s/flow_progress/${branch}_progress.md")
+      ;;
     statistics)
       UCL_SUBJECT="chore: Add branch statistics for $branch"
       UCL_PATHS=("$s/branch_statistics/$branch/statistics.md")
