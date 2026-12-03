@@ -38,3 +38,7 @@
 - `bash scripts/python-service.sh --package graphscene test tests/engine/test_walker.py` and `bash scripts/python-service.sh --package graphscene test tests/model/test_walk_state.py` pass.
 - `RoundResume` stays in `graphscene.__all__` with no new public name: `graphscene/tests/test_public_surface.py` needs no edit.
 - Grep `graphscene/src/graphscene/` for `devscene`, a phase id or `iteration` and find none added: the feature is generic.
+
+**Deviations from plan:**
+- The walker cases seed the planted graph's own review-loop counter, `attempt` (cap 3, from `valid_generic.json`), not `iteration`: `walk_support.planted` declares no `iteration` counter. The graph is planted with a second counter, `spare`, so "every other counter 0" has a counter to show it on, and with `onCap` `<halt>`/`limit` on the round's `rejected` edge (a new `on_cap` parameter of `test_walker.py` → `_graph`).
+- `.claude/context/graphscene.md` → `## The walk` still says a `RoundResume` carries "no counter"; that file is outside the `graphscene` layer's path and was not edited.
