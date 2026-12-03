@@ -87,6 +87,7 @@ from devscene_flow_host.host.prompt_variants import (
 from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.resume import rebuild_resume, round_resume
 from devscene_flow_host.host.round_gates import HostStep
+from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
 from devscene_flow_host.records.ledger import (
     DONE_VALUE,
@@ -105,7 +106,6 @@ CONVERGENCE_ENTRY: Final = "convergence"
 CONVERGENCE_COMMITS_ENTRY: Final = "commit_task_plan"
 STORY_INDEX_PATH: Final = "story_index"
 PHASE_G_ORIGIN: Final = "Phase G"
-SCREEN_ORIGIN: Final = "prompt-injection-reviewer (prompt-injection screen)"
 UI_WRITER_AGENT: Final = "ui-tests-plan-writer"
 UI_REVIEWER_AGENT: Final = "ui-tests-plan-reviewer"
 

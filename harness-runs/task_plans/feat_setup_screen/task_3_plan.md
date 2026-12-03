@@ -48,3 +48,5 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_screen_calls.py` passes.
 - `grep -rn '"prompt-injection-reviewer (prompt-injection screen)"' devscene-flow-host/src` finds the literal once, in `host/screen_calls.py`.
 - `bash scripts/python-service.sh --package devscene-flow-host lint` and `… typecheck` are clean for the new module.
+
+**Deviations from plan:** Two checks added under the plan's "every other … shape raises `ScreenCallError`", both read off the script's header: `run_plan` also refuses a summary whose `<k>` is not the count of its kind's lines (and `clear` with any `screen` or `unsafe` line), and refuses an `unsafe` line ending in neither ` prescan` nor ` recorded question_<n>.md`; `run_verdict`'s exit-1 case also requires the first line to be `verdict: UNSAFE`, as `pis_verdict` prints it. `VerdictResult` is `(kind, path, sha=None, question=None)`, the field set Task 5 names; `discarded` carries only `kind` and the given `path`. The planted `devscene.config.json` carries `defaultBranch`, which `read_config` requires.
