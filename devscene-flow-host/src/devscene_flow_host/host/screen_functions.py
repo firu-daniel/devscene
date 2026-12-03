@@ -35,6 +35,10 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 
 Deliberately not covered:
 - `pis_park_write`'s own ordering on a crash between its re-ask write and its answer removal.
+- An engine with no `SCREEN_ENTRIES` row (`docs`) in the setup graph's cycle: `record_screened`
+  writes nothing that `plan` reads back, so `plan` lists the same file as `screen` on every pass
+  and the cycle ends only at the dispatch cap. Such an engine's setup row needs its own exit from
+  the cycle; `task_setup`'s graph is built for the `task` engine.
 - A process crash between `record_screened` and `commit_screened`: the next launch restarts at the
   graph's start, `screen_plan` then reports `clear`, and the line stays uncommitted until the next
   `ledger-flip` commit carries the ledger file.
