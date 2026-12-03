@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_screen/task_<K>_p
 6. [x] **Task 6** — Add the screen's prompt builder and reply sink, and `reply_text` in `session_stream` _(layer: devscene-flow-host)_ _(points: 15)_
 7. [x] **Task 7** — Teach `run_setup` to dispatch the screen's reviewer and to act on `<screen_park>` _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Widen check 10 to the screen's shared document and document the setup screen in the flow host _(layer: devscene-flow-host)_ _(points: 15)_
-9. [ ] **Task 9** — Record the setup screen in `docs/` and sync the self-adopted setup graph _(layer: general)_ _(points: 10)_
+9. [x] **Task 9** — Record the setup screen in `docs/` and sync the self-adopted setup graph _(layer: general)_ _(points: 10)_
 
 ## Scope register
 
