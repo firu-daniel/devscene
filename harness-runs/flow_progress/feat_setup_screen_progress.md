@@ -5,6 +5,7 @@ Source: harness-runs/task_prompts/feat_setup_screen_task_prompt.md → `### Run 
 - skipped: none
 - phases: parity=false, qa=false, docs=false
 - remote-skipped: none
+- graph-hash: sha256:57c12023ee7f2b1f6042f07376620f536a62fbe1374dd46ea5756ade084a654d
 
 ## Planning
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
