@@ -14,13 +14,13 @@ stays in the setup flow's own store.
 
 The graph is the real `cli/templates/scripts/flows/task_setup.graph.json` and the plugin the real
 `plugin/`, both read only. The configuration, the clarifications, the ledger, the task prompt and
-the dispatch counter, which the setup session creates before the driver runs, are planted under
-`tmp_path`. The screen script is `drive_scripts.py`'s fixed-output fake, or, for
-a screen that ends, this file's `_plant_cycling_screen`, which reads the ledger as the real `plan`
-does; the commit wrapper prints `drive_scripts.py` → `return_block`. The reviewer is `fake_claude`
-behind a recorder that appends each run's argv to a JSON-lines file, so every prompt can be read
-back in order. Every expected value is a literal written from the task plan's contract, never taken
-from the code under test.
+the dispatch counter are planted under `tmp_path`, the counter in every case but the one that
+drives a new run copy without it. The screen script is `drive_scripts.py`'s fixed-output fake, or,
+for a screen that ends, this file's `_plant_cycling_screen`, which reads the ledger as the real
+`plan` does; the commit wrapper prints `drive_scripts.py` → `return_block`. The reviewer is
+`fake_claude` behind a recorder that appends each run's argv to a JSON-lines file, so every
+prompt can be read back in order. Every expected value is a literal written from the task plan's
+contract, never taken from the code under test.
 
 Deliberately not covered:
 - A failed call's park text: `tests/test_call_failures.py`.
@@ -402,6 +402,22 @@ def test_a_screened_file_dispatches_one_reviewer_records_safe_and_commits_p0(
         _PLAN_ARGV,
     ]
     assert _questions(root) == []
+
+
+def test_a_screen_dispatch_with_no_dispatch_counter_creates_it_and_passes(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, prompt=True, ledger=True, repo=True)
+    (root / "state" / ".dispatch_counter").unlink()
+    records = _records(tmp_path)
+    _plant_cycling_screen(root, records, [(_PROMPT, _SHA_A)])
+    log: list[str] = []
+
+    outcome = _run(tmp_path, root, log, _claude(tmp_path, {"outcome": "SAFE"}))
+
+    assert outcome.kind == "passed"
+    assert (root / "state" / ".dispatch_counter").read_text(encoding="utf-8") == "1\n"
+    assert _screened_lines(root) == [f"  - screened: {_PROMPT} sha256={_SHA_A}"]
 
 
 def test_two_files_take_two_dispatches_each_with_its_own_prompt(tmp_path: Path) -> None:

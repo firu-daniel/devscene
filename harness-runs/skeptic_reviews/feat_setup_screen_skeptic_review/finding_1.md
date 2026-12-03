@@ -52,3 +52,5 @@ Confirmed by reading, not executed: the `RecordError` message is asserted by `te
      ```
 
 This fix edits one test file, `devscene-flow-host/tests/test_setup_run.py`, and that is the test file it runs.
+
+- **Deviations from plan:** Both replacement docstring texts are used word for word. To keep ruff's `E501` (100 columns) green under `bash scripts/typecheck.sh`, the paragraph after each replacement was re-wrapped: the rest of the `- The run:` bullet in `setup_run.py`, and the rest of the second paragraph of `test_setup_run.py`'s module docstring. Only line breaks changed.

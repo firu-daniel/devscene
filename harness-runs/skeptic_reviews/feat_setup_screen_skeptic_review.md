@@ -32,7 +32,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Correct `ScreenFunctions`' docstring: a docs-engine cycle has no dispatch cap and never ends _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Create the dispatch counter in `run_setup` when absent, and drop the test suite's false premise that the setup session creates it _(layer: devscene-flow-host)_
+2. [x] **Finding 1** — Create the dispatch counter in `run_setup` when absent, and drop the test suite's false premise that the setup session creates it _(layer: devscene-flow-host)_
 
 ---
 

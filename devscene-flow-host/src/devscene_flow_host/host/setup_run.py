@@ -15,14 +15,16 @@ The rule:
   - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
     set before a dispatch.
-- The run: `FileRunSignals`, a `FileDispatchCounter` never reset (the screen's dispatches are
-  bounded by the files to screen), `planning_limits()`, `call_failures.FAILURE_OUTCOME`, one
-  `ScreenState` shared by `SetupFunctions` and `ScreenPromptBuilder`, and a `NodeSessions` as
-  `sink`, `stream_sink` and `call_sink`, wrapped in `ScreenReplySink` as the usage sink, closed in
-  a `finally`. The executor is `ClaudeExecutor` composed as `run_planning` composes its own:
-  `planning_run.graph_contracts`, `host/agent_flags.py`'s session args, agent args and session
-  environment, and `NODE_INACTIVITY_LIMIT_SECONDS`. It is built on every drive, so the reviewer's
-  contract and prompt block are read even when nothing is screened.
+- The run: `FileRunSignals`, a `FileDispatchCounter` never reset, but created at `0` when its
+  file is absent, since on a new run copy nothing creates it before `run_planning`'s reset (the
+  screen's dispatches are bounded by the files to screen), `planning_limits()`,
+  `call_failures.FAILURE_OUTCOME`, one `ScreenState` shared by `SetupFunctions` and
+  `ScreenPromptBuilder`, and a `NodeSessions` as `sink`, `stream_sink` and `call_sink`, wrapped
+  in `ScreenReplySink` as the usage sink, closed in a `finally`. The executor is
+  `ClaudeExecutor` composed as `run_planning` composes its own: `planning_run.graph_contracts`,
+  `host/agent_flags.py`'s session args, agent args and session environment, and
+  `NODE_INACTIVITY_LIMIT_SECONDS`. It is built on every drive, so the reviewer's contract and
+  prompt block are read even when nothing is screened.
 - Acting on the exit:
   - `End` is `passed`, narrating `SETUP_PASSED_NARRATION`;
   - an `Interrupt` bound `SCREEN_PARK_BINDING` at a function node is `park`: the screen script
@@ -94,6 +96,7 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
 from devscene_flow_host.host.run_control import (
+    DISPATCH_COUNTER_FILE,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
@@ -243,6 +246,8 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
     try:
         signals = FileRunSignals(worktree, state_dir)
         counter = FileDispatchCounter(worktree, state_dir)
+        if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
+            counter.reset()
         screen_state = ScreenState()
         functions = SetupFunctions(
             repo_root=worktree,
