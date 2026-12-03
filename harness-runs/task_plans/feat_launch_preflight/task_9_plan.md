@@ -35,3 +35,8 @@
 
 - Re-run the story index's derivation entries 1–3 (its `## Scope register`). Every `devscene-flow-host/README.md` line they reach either states the new behaviour or is a register row with a `no-change` reason.
 - Every symbol the README names (`run_setup`, `SetupFunctions`, `SETUP_TABLES`, `BRANCH_MISMATCH`, `_FUNCTION_TABLES`) exists: `git grep -n '<symbol>' -- devscene-flow-host/src devscene-flow-host/tests` finds a definition for each.
+
+**Deviations from plan:**
+- Derivation entry 1, re-run over `devscene-flow-host/README.md`, also reaches `## Differences from flow-walker.sh` → **Chosen** → **The walk's state.**, which no register row lists. It stated the per-branch path and that a mismatched flow is refused; with one file per flow neither holds, so it was updated to the per-flow path in the same task. The same entry reaches **Recording a gate.**, **Kept findings files.** and **Printed reads.** (`round_refusals/`, `revision_findings/`, `printed_reads/` paths), also unlisted in the register; left unchanged because those record stores stay per branch (Task 4), which **The walk.** now states.
+- The `host` and `records` rows of `## The layers` also gained `SetupRequest`, `SetupOutcome`, `SETUP_FUNCTIONS`, `task_prompt_path`, `TASK_SETUP_PHASE`, `BRANCH_MISMATCH` and `read_current_branch`, which the README's other paragraphs now name; each has a definition under `devscene-flow-host/src`.
+- Checks 6 and 7 are not described anywhere in the README, so Task 6's gating of them was not added; check 14's owed `missing` park was added to **Check 14.**
