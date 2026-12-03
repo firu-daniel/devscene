@@ -106,9 +106,9 @@ MISSING_PROMPT_BODY: Final = (
     "\n"
     "Supply it by the route this run was launched by:\n"
     "\n"
-    "- **A local run.** The watcher copies the prompt from its inbox into the run copy before "
-    "each launch: drop it into the main checkout's `{state_dir}/autonomous_inbox/` as "
-    "`{branch}_task_prompt.md`.\n"
+    "- **A local run.** The run's working copy is the one holding this question. Write the "
+    "prompt there at `{path}` and commit it to `{branch}`, then answer. Do not drop it into "
+    "the watcher's inbox: the watcher refuses a drop for a branch whose run is parked.\n"
     "- **A GitHub job.** The job checks out the branch, so the prompt reaches it only as a "
     "commit: commit it to `{branch}` at `{path}` and push.\n"
     "\n"
@@ -283,7 +283,7 @@ async def _park(request: SetupRequest, node: FunctionNode, result: NodeResult | 
         return
     if isinstance(result, Completed) and result.outcome == MISSING_OUTCOME and result.detail:
         title = MISSING_PROMPT_TITLE
-        body = MISSING_PROMPT_BODY.format(path=result.detail, state_dir=state_dir, branch=branch)
+        body = MISSING_PROMPT_BODY.format(path=result.detail, branch=branch)
     else:
         park = function_failure_park(node, result)
         title, body = park.title, park.body

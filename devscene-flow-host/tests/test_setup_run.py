@@ -109,10 +109,13 @@ def test_a_missing_prompt_parks_once_raised_by_the_setup_node(tmp_path: Path) ->
 
     assert _run(tmp_path, root, log) == SetupOutcome("park")
     assert _questions(root) == ["question_1.md"]
-    lines = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8").split("\n")
+    text = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    lines = text.split("\n")
     assert lines[0] == "# The task prompt is missing"
     assert lines[2] == _RAISED_BY_LINE
     assert "`state/task_prompts/feat_x_task_prompt.md`" in lines[4]
+    assert "autonomous_inbox" not in text
+    assert "commit it to `feat_x`, then answer" in text
     assert log == ["PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
     assert _walks(root) == [_SETUP_WALK]
 

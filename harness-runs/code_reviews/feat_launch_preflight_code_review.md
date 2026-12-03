@@ -23,7 +23,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Say the walker state holds one walk file per flow and branch _(layer: cli, general)_
-2. [ ] **Finding 1** — Point the missing-prompt park's local route at a commit in the run copy, not the inbox _(layer: devscene-flow-host)_
+2. [x] **Finding 1** — Point the missing-prompt park's local route at a commit in the run copy, not the inbox _(layer: devscene-flow-host)_
 
 ---
 
