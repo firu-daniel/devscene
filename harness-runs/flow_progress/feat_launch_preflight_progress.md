@@ -5,6 +5,7 @@ Source: harness-runs/task_prompts/feat_launch_preflight_task_prompt.md → `### 
 - skipped: none
 - phases: parity=false, qa=false, docs=false
 - remote-skipped: none
+- graph-hash: sha256:a130cff63a521713e9df704e793d71fb07b35bee21706dc9fb9e0020a3411ce4
 
 ## Planning
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
