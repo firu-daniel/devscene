@@ -14,9 +14,14 @@ header — so a drive over the fakes differs from a real one only in what the fa
   `restored: none`. Both exit `0`.
 - The record and the stdout files sit in a directory the caller names, outside the checkout, so
   they never show in its tree; `drive_record` reads the record in call order.
-- `graph_digest` is the `- graph-hash:` value of one flow's graph file, computed here from the rule
-  `records/graph_hash.py` states, so a ledger planted with it meets an `unchanged` graph-change
-  gate and the drive commits no `graph-hash`.
+- `run_digest` is the `- graph-hash:` value of the named flows' graph files in the order given,
+  computed here from the rule `records/graph_hash.py` states, so a ledger planted with
+  `run_digest(flows, ("task_setup", "task_plan_writing"))` meets an `unchanged` graph-change gate
+  and the drive commits no `graph-hash`.
+- `plant_run_branch` makes the root a git repository on the run branch, with one empty commit and
+  `git` isolated as `round_fixtures.py` → `git` runs it, and plants the task prompt at
+  `<stateDir>/task_prompts/<branch>_task_prompt.md`, `stateDir` read from the planted
+  `devscene.config.json`, so a drive passes its branch check and its setup row.
 
 Deliberately not covered:
 - A wrapper's own logging, failure and stop behaviour: each suite's wrapper keeps its own.
@@ -27,9 +32,13 @@ Deliberately not covered:
 import hashlib
 import json
 import shlex
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
+from round_fixtures import git
+
+CONFIG_FILE: Final = "devscene.config.json"
 PUSH_SCRIPT: Final = "push-branch.sh"
 RESTORE_SCRIPT: Final = "restore-run-copy.sh"
 RESTORED_NONE: Final = "restored: none\n"
@@ -109,11 +118,22 @@ def set_restore_stdout(record_dir: Path, text: str) -> None:
     (record_dir / _RESTORE_OUT).write_text(text, encoding="utf-8")
 
 
-def graph_digest(flows: Path, flow: str) -> str:
-    parsed = json.loads((flows / (flow + ".graph.json")).read_text(encoding="utf-8"))
-    canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    payload = flow.encode("utf-8") + b"\n" + canonical.encode("utf-8") + b"\n"
-    return "sha256:" + hashlib.sha256(payload).hexdigest()
+def run_digest(flows: Path, flows_in_order: Sequence[str]) -> str:
+    digest = hashlib.sha256()
+    for flow in flows_in_order:
+        parsed = json.loads((flows / (flow + ".graph.json")).read_text(encoding="utf-8"))
+        canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+        digest.update(flow.encode("utf-8") + b"\n" + canonical.encode("utf-8") + b"\n")
+    return "sha256:" + digest.hexdigest()
+
+
+def plant_run_branch(root: Path, branch: str) -> None:
+    git(root, "init", "-q", "-b", branch)
+    git(root, "commit", "-q", "--allow-empty", "-m", "fixture: run branch")
+    config = json.loads((root / CONFIG_FILE).read_text(encoding="utf-8"))
+    prompt = root / config.get("stateDir", "devscene") / "task_prompts" / f"{branch}_task_prompt.md"
+    prompt.parent.mkdir(parents=True, exist_ok=True)
+    prompt.write_text("# Task prompt\n", encoding="utf-8")
 
 
 def drive_record(record_dir: Path) -> list[str]:

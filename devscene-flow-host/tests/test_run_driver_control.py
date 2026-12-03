@@ -24,10 +24,11 @@ drop a file before a scripted call or strip that call's `result` event, both of 
 cannot do; the commit wrapper is a fake logging each call's arguments after `--repo <path>` and
 printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
 recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
-carries the graphs' `- graph-hash:` line (`drive_scripts.py` → `graph_digest`), so no case here
-commits one. Every expected literal — a wrapper call, a question file's lines, a pause entry, a
-log line — is written here, never read from the graph or the code under test. Ordering is read
-from the calls log's `start` and `end` only.
+carries the setup and planning graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`), so
+no case here commits one; the repository is on the run branch and carries the task prompt, so every
+drive passes its branch check and its setup row. Every expected literal — a wrapper call, a
+question file's lines, a pause entry, a log line — is written here, never read from the graph or
+the code under test. Ordering is read from the calls log's `start` and `end` only.
 
 Every case sets `PD_BACKOFF_SECS=0`, so the retried cases' retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
@@ -55,7 +56,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.commands.run_driver import main
-from drive_scripts import graph_digest, plant_drive_scripts, return_block
+from drive_scripts import plant_drive_scripts, return_block, run_digest
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
@@ -89,7 +90,7 @@ _LEDGER_TEXT: Final = (
     "- skipped: none\n"
     "- phases: parity=true, qa=false, docs=false\n"
     "- remote-skipped: none\n"
-    f"- graph-hash: {graph_digest(_FLOWS, 'task_plan_writing')}\n"
+    f"- graph-hash: {run_digest(_FLOWS, ('task_setup', 'task_plan_writing'))}\n"
     "\n"
     "## Planning\n"
     "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
