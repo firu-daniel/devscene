@@ -39,7 +39,7 @@ What this branch deliberately does not build, so a reviewer does not read it as 
 **This section is the single source of truth for the implementation loop.** The loop walks the `[ ]` entries below top to bottom. **Only the committing role flips a marker to `[x]`.** That role is the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers anywhere else, such as sub-step bullets inside a per-task file, are informational only, and the commit step never touches them. Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Write-protect the main checkout's `<scriptsDir>/flows/` _(layer: cli)_ _(points: 10)_
-2. [ ] **Task 2** — Add the `graph-hash` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
+2. [x] **Task 2** — Add the `graph-hash` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
 3. [ ] **Task 3** — Document the driver-written `graph-hash:` ledger line and the run driver's name _(layer: plugin)_ _(points: 8)_
 4. [ ] **Task 4** — Let a `RoundResume` carry loop counters into `Walker.start` _(layer: graphscene)_ _(points: 15)_
 5. [ ] **Task 5** — Read the graph hash, the ledger's entries and its recorded hash _(layer: devscene-flow-host)_ _(points: 15)_

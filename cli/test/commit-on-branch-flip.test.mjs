@@ -218,6 +218,11 @@ test('every --flip refusal is exit 1 with the index, the ledger and the branch b
   await assertRefused(f, ['--artifact', 'ledger', '--flip', 'P1'], /^error: --flip is not taken by --artifact ledger$/);
   await assertRefused(
     f,
+    ['--artifact', 'graph-hash', '--flip', 'P1'],
+    /^error: --flip is not taken by --artifact graph-hash$/,
+  );
+  await assertRefused(
+    f,
     ['--unit', 'task', '--plan', STORY, '--id', '1', '--flip', 'P1'],
     /^error: refusing to commit: --flip P1: the readiness index keeps another \[ \] entry$/,
   );
