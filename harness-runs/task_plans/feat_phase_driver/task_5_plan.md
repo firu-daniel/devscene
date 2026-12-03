@@ -18,11 +18,11 @@ Each read returns values and decides nothing about what they mean to the run.
   - **Where it reads:** inside the `## Run mode` section, using exactly `read_run_mode_entries`' section rule: a trailing CR stripped, the section opened by a line equal to `_RUN_MODE_HEADING` and closed by the next `## ` line.
   - **The value:** the last line opening with `GRAPH_HASH_PREFIX`, its value with trailing whitespace removed. `None` when there is no such line.
   - **A malformed value** (not `sha256:` plus 64 lowercase hex) is `RecordError(f"{path}: the '- graph-hash:' line under '## Run mode' is not 'sha256:<64 hex>': '{value}'")`.
-  - **A missing ledger** is the module's one `_missing` message.
+  - **A missing ledger** is the module's one `_missing` message, and **non-UTF-8 text** is the module's existing `RecordError(f"{path}: not UTF-8 text")`. It never returns `None` for an absent ledger.
 - **`records/ledger.py` → `LedgerMark: TypeAlias = Literal["x", "-", " "]`, `LedgerEntry(id: str, mark: LedgerMark)`** (a frozen dataclass), **and `read_ledger_entries(repo_root, state_dir, branch) -> tuple[LedgerEntry, ...]`.**
   - **Which lines are entries:** every line, trailing CR stripped, matching `^- \[( |x|-)\] ([A-Za-z0-9.]+)\.\s`. That is the entry form `devscene-flow-host/tests/core_agreement.py` → `_LEDGER_ENTRY` reads, with any mark. So `A1.5g.` reads as id `A1.5g`, and an indented `  - screened:` line is not an entry.
   - **Order and duplicates:** entries come in order of first appearance. An id listed twice keeps its first position and takes its last line's mark, as `read_planning_marks` lets the last line win.
-  - **Errors:** a missing ledger is `_missing`, and non-UTF-8 text is the module's existing message.
+  - **Errors:** a missing ledger is `_missing`, and non-UTF-8 text is the module's existing `RecordError(f"{path}: not UTF-8 text")`.
 
 **What this task does not do.** It does not write the ledger line or decide what a mismatch means; that is Task 7's `host/graph_change.py`. It does not decide which entry is next; that is Task 6's `host/phases.py` and Task 9's loop. It does not apply the legacy G-before-D rule, because no table row owns `D` or `G` yet. `read_ledger_entries`' docstring says so under *"Deliberately not covered"*.
 
@@ -47,7 +47,9 @@ Each read returns values and decides nothing about what they mean to the run.
   - a hand-computed digest for a two-key graph. Write it as a literal in the test, computed once by hand with `hashlib` from the exact bytes, never from the function under test.
 - [ ] `test_ledger.py`:
   - `read_recorded_graph_hash` on a ledger with the line, without it, with two lines (the last wins), with the line outside `## Run mode` (`None`), and malformed (exact message);
-  - `read_ledger_entries` on the task-engine template text, with `P0`–`P3` and `A`–`D` marks planted. The ids and marks come back in order, `A1.5g` reads as one id, and a `screened:` line is skipped.
+  - `read_recorded_graph_hash`'s other `RecordError` shapes, one case each asserting the exact text: an absent ledger raises the module's `_missing` message, and a ledger holding non-UTF-8 bytes raises `<path>: not UTF-8 text`;
+  - `read_ledger_entries` on the task-engine template text, with `P0`–`P3` and `A`–`D` marks planted. The ids and marks come back in order, `A1.5g` reads as one id, and a `screened:` line is skipped;
+  - `read_ledger_entries`' `RecordError` shapes, one case each asserting the exact text: an absent ledger raises the module's `_missing` message, and a ledger holding non-UTF-8 bytes raises `<path>: not UTF-8 text`.
 
 **Verification:**
 

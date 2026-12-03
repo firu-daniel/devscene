@@ -8,6 +8,7 @@
 - **`0`:** stdout is exactly two lines, `consumed:` (then ` <i>` per index) and `next: <entry>`, where `<entry>` is a ledger id or `done`.
 - **`3`:** `stopped: <kind>` (`park`, `pause`, `undelivered`, `stop`, `kill-switch`), then an optional `consumed:` line. This is unchanged except that `cap` no longer occurs.
 - **`2`:** a fault with empty stdout. A `graph-hash` park answered `stop` arrives as this `2`.
+- **The console-script entry:** `devscene-flow-host/pyproject.toml` → `[project.scripts]` carries `devscene-run-driver = "devscene_flow_host.commands.run_driver:main"`. Task 10 removed the flow-host suite's `test_the_watcher_launches_the_declared_name`, which read `HR_FLOW_HOST_DRIVER`, and left the pairing check to this task.
 - **Parks:** every park the driver writes carries the line `Raised by: <origin> (script-driven planning)`. `devscene-flow-host/src/devscene_flow_host/host/run_records.py` → `RAISED_BY_SUFFIX` owns the suffix.
 
 **What this task does not do.** The self-adopted copies of these scripts under `scripts/` are Task 13's, a catch-all-layer task. The documents of record (`docs/watcher.md` and the rest) are Task 14's. The `consumed:` archive on `0` and `3` and the first-line stop kind already exist (#503) and do not change.
@@ -38,6 +39,7 @@
   - a hand-off of `consumed: 2` / `next: A` archives pair 2 and launches the engine session;
   - `next: done` archives and launches no engine session;
   - a `0` with only the `consumed:` line is a failed run;
+  - **the console-script pairing, taken over from Task 10:** a case reads `cli/templates/scripts/lib/harness-run-lib.sh` and `devscene-flow-host/pyproject.toml` as tracked files. It asserts that the `HR_FLOW_HOST_DRIVER='<name>'` line's `<name>` is the `[project.scripts]` key whose value is `devscene_flow_host.commands.run_driver:main`. Its failure message says to edit both together;
   - with phase 1 of the ledger `done` and an answered `question_<n>.md` whose `Raised by:` line is `<a function node id of cli/templates/scripts/flows/task_plan_writing.graph.json> (script-driven planning)`, the driver is launched. Without that pair, it is not.
 
   Update the two comment lines in the other suites named under Targets.

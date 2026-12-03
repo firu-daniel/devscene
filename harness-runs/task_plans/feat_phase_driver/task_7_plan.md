@@ -26,7 +26,13 @@ The ledger line's meaning is stated in `plugin/instructions/autonomous_pause_and
      - says nothing has run;
      - ends with one `## Q1` asking the person to answer `continue` (accept the new graphs, rebuild the walk from the ledger) or `stop` (end the run).
   5. **Different, answered:** take the latest answered pair whose `raised_by` up to its first space equals `GRAPH_CHANGE_RAISER`. The answer word is the first whitespace-delimited token of the answer text's first non-blank line, lower-cased, with one trailing `.` removed. The text is read through `records/clarifications.py` → `read_pair_text`.
-     - **`continue`:** write the line, commit it, and discard the saved walk: `host/store.py` → `walk_state_path(worktree, state_dir, branch)`, plus each per-branch record file the host keeps beside it under `<stateDir>/.flow_walker_state/`, through those modules' own path functions. Each is removed as one file with `missing_ok=True`, never recursively. Narrate `graph: changed; continuing on the new graphs, the saved walk discarded`. Return `accepted` with `consumed=(index,)`.
+     - **`continue`:** write the line, commit it, and discard the saved walk and the records the host keeps beside it, under both locks in the order `host/re_entry.py` → `start_walk` takes them:
+       1. take `RefusalStore(worktree, state_dir, branch).lock()` (`host/refusals.py`);
+       2. while holding it, clear each host-kept record through its own store: `RefusalStore.clear()`, `host/revision_findings.py` → `RevisionFindingsStore(worktree, state_dir, branch).clear()` and `host/printed_reads.py` → `PrintedReadsStore(worktree, state_dir, branch).clear()`. Each of these modules states that its writes and clears happen while the caller holds `RefusalStore`'s lock;
+       3. then take the walk store's lock, `host/store.py` → `walk_store(worktree, state_dir, branch).lock()`, and remove `walk_state_path(worktree, state_dir, branch)` as one file with `missing_ok=True`, never recursively;
+       4. release the walk store's lock, then `RefusalStore`'s.
+
+       No record file is unlinked by path outside its store or outside these locks. Narrate `graph: changed; continuing on the new graphs, the saved walk discarded`. Return `accepted` with `consumed=(index,)`.
      - **`stop`:** return `stop` with `consumed=(index,)` and `detail = f"the run's graphs changed ({recorded} to {digest}) and the park was answered '{STOP_ANSWER}'"`. Nothing is written.
      - **Any other word:** write a new park whose body quotes the unrecognised answer and asks again. Return `parked` with `consumed=(index,)`.
 - **Writing the line:** `write_graph_hash(repo_root, state_dir, branch, digest) -> None`.
@@ -46,14 +52,14 @@ The ledger line's meaning is stated in `plugin/instructions/autonomous_pause_and
 
 **Work:**
 
-- [ ] `graph_change.py`: implement the gate, the line writer and the constants above in the `host` layer, importing `records`, `host.commit_points`, `host.run_records` and `host.store` and the other record modules for their path functions.
+- [ ] `graph_change.py`: implement the gate, the line writer and the constants above in the `host` layer, importing `records`, `host.commit_points`, `host.run_records`, `host.store` (`walk_store`, `walk_state_path`), `host.refusals` (`RefusalStore`), `host.revision_findings` (`RevisionFindingsStore`) and `host.printed_reads` (`PrintedReadsStore`). The `continue` arm clears the host-kept records through those stores' own `clear()` under `RefusalStore.lock()`, then removes the walk-state file under the walk store's lock, exactly as the contract above orders it; it never unlinks a record file by its path function.
   - **Docstring:** *"The rule:"* with the five arms in order. *"Deliberately not covered"*: the unanswered park above, and the run-mode skips. Every graph of the table is hashed, whichever the run mode skips.
 - [ ] Park texts: module-level `Final` constants for the title and both bodies. Every body ends in exactly one `## Q1 — …` section, so `write_park` adds no second one.
 - [ ] `test_graph_change.py`: open with *"The rule this file exists to enforce"*. Plant a ledger carrying the task-engine `## Run mode` block, and graph files, under `tmp_path`. Use a planted fake commit wrapper: a bash script under `tmp_path` that records its argv and prints a return block. Drive with `asyncio.run(…)`. Cover each arm:
   - no line, then the line inserted as the block's last line and the wrapper called with `--artifact graph-hash` and no `--push`;
   - equal;
   - different with no answer, then a `question_<n>.md` whose `Raised by:` line is `Raised by: graph-hash (script-driven planning)` and no commit;
-  - `continue`, then the line rewritten, the saved walk file gone and `consumed` the index;
+  - `continue`, with a saved walk, a refusals file and a revision-findings file planted at their path functions' paths: the line rewritten, the saved walk file gone, no refusals file and no revision-findings file left, and `consumed` the index;
   - `Stop.`, then `stop` and the exact `detail`;
   - `maybe`, then a new park and `consumed` the old index;
   - a wrapper exiting `2`, then `CommitPointError`.

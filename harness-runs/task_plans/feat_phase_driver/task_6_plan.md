@@ -45,7 +45,7 @@
   Report each finding at `tables.<engine>[<i>]` or `tables.<engine>[<i>].entries[<j>]`, its reason opening `phase-table: `. Extend the module docstring's check list with 15, and keep *"An owner document, section or phrase that yields nothing is a finding, never an empty pass"* true for the new check.
 - [ ] `test_core_agreement.py`:
   - **The real case:** the shipped table against `cli/templates/scripts/flows/task_plan_writing.graph.json`, loaded with `load_graph_file`, and the real `plugin/` returns no finding. That is reading tracked files as test input, which the testing bar permits.
-  - **Planted cases, each asserting its exact violation:** a row whose flow has no `CORE_FOR_FLOW` entry; an entry not in the template; an id in two rows; a graph routing `ledger: "P1"` from a row that does not own it; a missing template block. Plant them by passing a substitute table, so make the table a keyword parameter defaulting to `PHASE_TABLES`.
+  - **Planted cases, each asserting its exact violation:** a row whose flow has no `CORE_FOR_FLOW` entry; an entry not in the template; an id in two rows; a graph routing `ledger: "P1"` from a row that does not own it; a missing template block; a table whose row's `flow` has no key in the `graphs` mapping passed in, asserting the exact `phase-table: ` violation at `tables.<engine>[<i>]`. That is one planted case per clause of check 15. Plant them by passing a substitute table, so make the table a keyword parameter defaulting to `PHASE_TABLES`.
 - [ ] `test_phases.py`: open with the rule. Cover:
   - `graph_file` and `table_graph_files` paths for the task table;
   - `owning_phase` for `P2` (the planning row) and for `A` (`None`);
