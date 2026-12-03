@@ -1,0 +1,84 @@
+### Task 7 — Teach `run_setup` to dispatch the screen's reviewer and to act on `<screen_park>`
+
+**Goal:** Make the setup row able to run the screen.
+
+- `run_setup` gets a real executor: `ClaudeExecutor` with Task 6's builder and reply sink, the planning row's agent flags and session environment, and GraphScene's infra retry and refusal rules.
+- It enters and leaves `<screen_park>` interrupts by the rule below.
+- It writes step 0's fail-closed halt when the reviewer dispatch itself fails.
+- `run_engine` hands it everything it needs.
+
+The missing-prompt park's local advice gains the settled reason.
+
+**Depends on:**
+
+- **Task 1.** The graph declares two interrupt bindings:
+  - `<ask>`: the host writes the park, raised by `task_setup <node>`, resuming at that node.
+  - `<screen_park>`: at `screen_park` / `screen_verdict` with outcome `parked`, the script has already written the park. At the dispatch node `screen_review`, outcome `error` (resume `screen_plan`), it is the reviewer's failure.
+- **Task 5.** It provides:
+  - `SetupFunctions(*, repo_root, state_dir, branch, main_repo, engine, screen_state)`;
+  - `host/screen_functions.py` → `ScreenState()`.
+- **Task 6.** It provides:
+  - `host/screen_dispatch.py` → `ScreenPromptBuilder(graph, *, plugin_dir, state, engine, branch)`;
+  - `ScreenReplySink(inner, *, repo_root, state_dir, branch)`.
+- **Task 3.** It provides `host/screen_calls.py` → `SCREEN_ORIGIN`.
+
+**Where this layer stops.** The function outcomes are Task 5's. This task decides entry and exit only. The command's argv and statuses (`commands/run_driver.py`) are unchanged: every new kind is already a `StopKind`.
+
+### Targets
+
+- `devscene-flow-host/src/devscene_flow_host/host/setup_run.py`
+- `devscene-flow-host/src/devscene_flow_host/host/engine_run.py`
+- `devscene-flow-host/src/devscene_flow_host/host/planning_run.py`: `_contracts` becomes the public `graph_contracts`, its one caller updated
+- `devscene-flow-host/tests/test_setup_run.py`
+- `devscene-flow-host/tests/test_engine_run.py`
+- `devscene-flow-host/tests/test_run_driver_walk.py`: its planted plugin gains what the setup row now reads
+
+**Work:**
+
+- [ ] **`SetupRequest` and its executor.**
+  - `SetupRequest` gains `plugin_dir`, `command`, `shared_args`, `environ`, `venv`, `scratch`, `plugin_dir_added` and `engine`, typed as `EngineRequest`'s. `run_engine` passes `request.<field>` for each.
+  - `run_setup` builds one `ScreenState`, the `SetupFunctions` above over it, and a `ClaudeExecutor` composed as `run_planning` composes its own. Its arguments are:
+    - `contracts=graph_contracts(graph, plugin_dir)`;
+    - `agent_prompt_builder=ScreenPromptBuilder(…)`;
+    - `usage_sink=ScreenReplySink(sessions, …)` and `stream_sink=sessions`;
+    - the session args, the agent args and the session environment from `host/agent_flags.py`;
+    - `NODE_INACTIVITY_LIMIT_SECONDS`.
+  - It passes that executor to `start_run` / `continue_run`. `_NoAgentExecutor` and `NO_AGENT` go.
+  - The dispatch counter stays un-reset, as today: the screen's dispatches are bounded by the files to screen (`prompt_injection_screen.md` → `## No override`).
+- [ ] **Entry.** Read the saved walk, as today. Then, in this order:
+  - A saved `Interrupt` whose `binding` is `<screen_park>`:
+    - any open top-level question (`read_open_questions`) makes it `park`, narrating `STILL_PARKED_LINE`, running nothing and writing nothing (`harness-runs/lessons.md` → "A park is left only by its answer");
+    - none open, it is continued with its `resume_outcome`.
+  - The existing `<ask>` rule is unchanged: a saved `Interrupt` at a function node, resuming at it, is continued only with an answered pair whose `setup_origin` is `(flow, node)`, and is otherwise `park`.
+  - A saved `Call` is continued, as today.
+  - Anything else, a saved `Dispatch` included, starts from the graph's start, so the screen's in-memory target is always set before a dispatch.
+- [ ] **Exit.**
+  - `Interrupt` with binding `<screen_park>` at a **function** node: the script wrote the park, so the host writes nothing and narrates `PARKED_LINE`. The result is `park`.
+  - `Interrupt` with binding `<screen_park>` at the **dispatch** node is step 0's halt:
+    - When an open question whose `raised_by` starts with `SCREEN_ORIGIN` already stands, it narrates `ALREADY_PARKED_NARRATION` and writes nothing.
+    - Otherwise it writes one park through `run_records.write_park`, `raised_by=SCREEN_ORIGIN`, with the new `Final`s `SCREEN_HALT_TITLE` and `SCREEN_HALT_BODY`. Its one `## Q1` names the node and agent, quotes the node's `launch_result` reason (else `call_failures.NOT_CAPTURED`), and gives the likeliest fix: re-run once the cause is fixed, or run attended through the supervised `/devscene:branch-*` commands.
+    - The result is `park`.
+  - `Interrupt` with binding `<ask>` at a function node: unchanged (`_park`).
+  - `Halt("undelivered")` writes the pause as `Halt("pause")` does and is `undelivered`. `SetupOutcome.kind` gains `"undelivered"`.
+  - Every other exit stays the `UNBOUND_EXIT` fault.
+  - Update the module docstring's rule, and drop *"The prompt-injection screen"* from its *"Deliberately not covered"*.
+- [ ] **`MISSING_PROMPT_BODY`.** Keep the local bullet's instruction to commit the prompt to `{branch}` in the run copy, and add the settled reason: nothing else commits a new prompt, and a commit there reaches `{branch}` in the main checkout at the run's next commit or push.
+- [ ] **Tests.** `test_setup_run.py` plants the fake screen script and fake commit wrapper (`tests/drive_scripts.py` → `plant_screen_script`, `plant_drive_scripts`) and, for the reviewer, a fake `claude` scenario (`tests/fake_claude.py` → `plant`). Its header's rule is rewritten to cover the screen. Every existing case keeps passing with `plan: clear`. New cases:
+  - (a) a `screen` plan dispatches one reviewer whose recorded prompt is exactly the four-line block, writes the reply to the verdict file, records `SAFE`, runs the `ledger-flip --entry P0` commit and passes;
+  - (b) an `UNSAFE` verdict is `park` with no host-written question;
+  - (c) a relaunch with that question open is `park`, dispatching nothing and writing nothing;
+  - (d) once the question is answered, the relaunch continues and passes;
+  - (e) a reviewer `Failed("agent")` writes one halt park raised by `SCREEN_ORIGIN` and, on a second drive with the halt open, no second one;
+  - (f) a passed edit to a tracked prompt is committed as `rescreened-input` with `--push`.
+
+  `test_engine_run.py` adds one case: a setup screen park ends the drive with `park` before the ledger check and the gate.
+
+  `test_run_driver_walk.py` → `_plant_plugin` also copies `agents/prompt-injection-reviewer.md`, `schemas/prompt-injection-reviewer.return.json` and `instructions/prompt_injection_screen.md`. The setup row now reads the reviewer's contract and its prompt block when it builds its executor, even on a drive whose `plan` is `clear`.
+
+**Verification:**
+
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_setup_run.py` passes.
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes.
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_walk.py` passes.
+- `grep -n "_NoAgentExecutor\|NO_AGENT" devscene-flow-host/src` finds nothing.
+- `grep -n "_contracts(" devscene-flow-host/src` finds no remaining private name.

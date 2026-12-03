@@ -1,0 +1,65 @@
+### Task 1 — Extend the `task_setup` graph template with the screen's nodes and the `<screen_park>` binding
+
+**Goal:** Make `cli/templates/scripts/flows/task_setup.graph.json` the contract every later task binds to. It must declare the screen's five function nodes, its one reviewer dispatch node and the new `<screen_park>` interrupt binding. `check_task_prompt`'s `present` must now lead into the screen instead of straight to `setup_done`.
+
+**Where this layer stops.** This task writes the graph only. It binds no function: the five function names are bound by **Task 5** (`host/screen_functions.py` → `SCREEN_FUNCTIONS`, composed into `SETUP_FUNCTIONS`). The `promptSource` heading this file names is created by **Task 2**. The host's handling of `<screen_park>` is **Task 7**'s. The self-adopted copy `scripts/flows/task_setup.graph.json` is **Task 9**'s. Until Tasks 5–8 land, the flow host's own suites over this graph are expected to fail, so none is run here.
+
+### Targets
+
+- `cli/templates/scripts/flows/task_setup.graph.json`
+
+**Work:**
+
+- [ ] **Vocabulary.** Keep `present`, `missing`, `error` (`held: true`), `<ask>` and `<setup_done>`, and add:
+  - the outcomes `clear`, `screen`, `unsafe`, `parked`, `discarded`, `SAFE`, `UNSAFE`, `blocker`, `safe`, `absent`, `recorded`, `committed`, `clean`, `changed` and `landed_wrong`, each `{}`. **None declares a `verdict`**, so GraphScene's check 3 (`fail-cycle-capped`) has no fail edge to cap on the cycle below.
+  - the binding `"<screen_park>": { "primitive": "interrupt", "resumeOutcome": "answered" }`.
+  - the functions `screen_plan`, `screen_park`, `screen_verdict`, `record_screened` and `commit_rescreened`, each `{}`.
+- [ ] **Nodes.** These ids and edges are the exact contract Tasks 5 and 7 restate:
+  - `check_task_prompt`: `present` → `{ "to": "screen_plan" }`. `missing` and `error` are unchanged.
+  - `screen_plan` (function `screen_plan`):
+    - `clear` → `commit_rescreened`
+    - `screen` → `screen_review`
+    - `unsafe` → `screen_park`
+    - `error` → `<ask>`, resume `screen_plan`
+  - `screen_park` (function `screen_park`):
+    - `parked` → `<screen_park>`, resume `screen_park`
+    - `discarded` → `screen_plan`
+    - `clear` → `screen_plan`
+    - `error` → `<ask>`, resume `screen_park`
+  - `screen_review`:
+    - `"kind": "dispatch"`, `"agent": "prompt-injection-reviewer"`, no `prompts`.
+    - `"promptSource": "instructions/prompt_injection_screen.md → ## The steps → ### The reviewer's dispatch block"`. This string is byte-exact and is the heading Task 2 creates.
+    - `SAFE`, `UNSAFE` and `blocker` → `screen_verdict`.
+    - `error` → `<screen_park>`, resume `screen_plan`.
+  - `screen_verdict` (function `screen_verdict`):
+    - `safe` → `record_screened`
+    - `parked` → `<screen_park>`, resume `screen_verdict`
+    - `discarded` → `screen_plan`
+    - `absent` → `screen_plan`
+    - `error` → `<ask>`, resume `screen_verdict`
+  - `record_screened` (function `record_screened`):
+    - `recorded` → `screen_plan`
+    - `absent` → `screen_plan`
+    - `landed_wrong` → `<ask>`, resume `record_screened`
+    - `error` → `<ask>`, resume `record_screened`
+  - `commit_rescreened` (function `commit_rescreened`):
+    - `committed` → `setup_done`
+    - `clean` → `setup_done`
+    - `changed` → `screen_plan`
+    - `landed_wrong` → `<ask>`, resume `commit_rescreened`
+    - `error` → `<ask>`, resume `commit_rescreened`
+  - `setup_done` is unchanged.
+  - **Heartbeats.** Each new node gets a heartbeat in the existing `[setup · preflight] → <node>` form, written as `[setup · screen] → <node>`. `screen_review`'s is `[setup · screen] → prompt-injection-reviewer`.
+- [ ] **`description`.** Rewrite it to state the following:
+  - the preflight node, then the prompt-injection screen as a fixed cycle — `screen_plan`, one `prompt-injection-reviewer` dispatch per `screen` file, `screen_verdict`, `record_screened`, then back to `screen_plan`;
+  - the passed-edit commit before `setup_done`;
+  - that `<ask>` parks are written by the host and resume at their node, while `<screen_park>` parks were written by the screen script, or, at the reviewer node, are its fail-closed halt;
+  - that no node carries a ledger edge;
+  - that the run driver `devscene-run-driver` is its only reader.
+
+**Verification:**
+
+- `jq empty cli/templates/scripts/flows/task_setup.graph.json` exits 0.
+- **Function-node edges.** Every function node declares an `error` edge bound to `<ask>` that resumes at itself. Every function-node outcome bound to `<ask>` or `<screen_park>` resumes at that node itself. These are the shapes `devscene-flow-host/tests/core_agreement.py` checks 12 and 14 hold.
+- **Ledger edges.** No node carries a `ledger` key. Check 15 forbids one on a setup graph.
+- **Cycle.** Read the cycle by hand. Every node from `screen_plan` back to it is reachable, `setup_done` is reachable from `screen_plan` through `clear` → `commit_rescreened`, and no declared outcome carries `verdict`.
