@@ -48,7 +48,7 @@ What this branch deliberately does not build, so a reviewer does not read it as 
 8. [x] **Task 8** — Planning entry: exclude driver-raised pairs, rebuild with loop budgets and a resolved check _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Add `run_engine`, the phase loop over the table _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Replace `devscene-planning-driver` with `devscene-run-driver` and drop the session cap _(layer: devscene-flow-host)_ _(points: 20)_
-11. [ ] **Task 11** — Update the flow host's README for the run driver _(layer: devscene-flow-host)_ _(points: 8)_
+11. [x] **Task 11** — Update the flow host's README for the run driver _(layer: devscene-flow-host)_ _(points: 8)_
 12. [ ] **Task 12** — The watcher launches `devscene-run-driver --engine task` and reads `next:` _(layer: cli)_ _(points: 20)_
 13. [ ] **Task 13** — Re-render the self-adopted scripts from the templates _(layer: general)_ _(points: 10)_
 14. [ ] **Task 14** — Update the documents of record for the run driver, the graph hash and the flows protection _(layer: general)_ _(points: 20)_

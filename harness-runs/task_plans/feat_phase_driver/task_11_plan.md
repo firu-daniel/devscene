@@ -37,3 +37,8 @@
 
 - `grep -n 'devscene-planning-driver\|planning_driver\.py\|read_max_total_dispatches\|core_limits' devscene-flow-host/README.md` finds nothing.
 - Every module the README now names exists under `devscene-flow-host/src/devscene_flow_host/`, and every status and line it quotes matches Task 10's contract above word for word.
+
+**Deviations from plan:**
+- The README's watcher paragraph (`## The command line`, *"The watcher launches it"*) states the launch as `devscene-run-driver` with `--engine task` and the `next:` hand-off, the contract Task 12 lands in `autonomous-watcher.sh` / `harness-run-lib.sh`; at this commit those templates still name the old console script, outside this layer's path.
+- Beyond the three Work bullets, sections that named the removed pieces were brought in line too: `## Where a planning walk enters` (the `graph-hash` origin left out of writer pairs, the rebuild / extend split, the lost walk), `## Errors` (`commands/run_driver.py` → `failure`), and the executor's usage-sink line ("the run driver's"). The `**The planning driver.**` paragraph is renamed `**The run driver.**`; its one citation, the `--log` row, was updated; no file outside the README cites it (grep over the repository excluding `harness-runs/`).
+- The verification grep forbids the old console-script name, so the "no alias ships" sentence names it as "the console script it replaced".
