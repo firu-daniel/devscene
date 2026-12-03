@@ -1,0 +1,34 @@
+### Task 11 — Update the flow host's README for the run driver
+
+**Goal:** Make `devscene-flow-host/README.md` describe the package as it now stands. Today it names `devscene-planning-driver`, `commands/planning_driver.py`, `read_max_total_dispatches` and a resume that loses its counter. It should instead describe:
+- the run driver;
+- the phase table;
+- the graph-change gate;
+- the session cap dropped;
+- a rebuilt walk that keeps its loop budget.
+
+**Depends on:**
+- **Task 10:** `devscene-run-driver`, which replaces `devscene-planning-driver` with no alias. `--engine <engine>` is required. Status `0` prints `consumed: …` then `next: <entry|done>`, `3` prints `stopped: <kind>` (`park`, `pause`, `undelivered`, `stop`, `kill-switch`), and `2` is a fault on stderr as `run-driver: <cause>`, a `graph_stop` included. The planning row narrates `[plan-drive] ` and the driver itself `[run-drive] `. `records/core_limits.py` is gone, and no session-wide cap is set.
+- **Task 9:** `host/engine_run.py` → `run_engine`, with its six steps: the kill switch and STOP; the ledger; the graph gate; the rows, a resolved row skipped with no publish or restore; the same row twice without a tick as a fault; the hand-off to the first open unowned entry or `done`.
+- **Task 8:** `round_resume` seeds the review loop's counter from the round number, `planning_resolved`, and an unreadable saved walk rebuilt.
+- **Task 7:** `host/graph_change.py` → `check_graphs`, with its `graph-hash` park answered `continue` or `stop`.
+- **Task 6:** `host/phases.py` → `PHASE_TABLES` and check 15 `phase-table`.
+- **Task 5:** `records/graph_hash.py` and the ledger's new readers.
+
+### Targets
+
+- `devscene-flow-host/README.md`.
+
+**Work:**
+
+- [ ] **The command line and the layers table.** In the opening description and `## The command line`, replace `devscene-planning-driver` with `devscene-run-driver --engine <engine>` and state its argv and its three statuses as Task 10 fixes them, including the `next:` line. In `## The layers`' `commands` row, `commands/run_driver.py` replaces `commands/planning_driver.py`. Give the `host` row `phases.py`, `graph_change.py` and `engine_run.py`, and the `records` row `graph_hash.py`.
+- [ ] **What the package reads, answers and keeps.** In `## What it reads, answers and keeps` (and wherever `read_max_total_dispatches` is described):
+  - drop the core's cap reader, and say the driver sets no session-wide dispatch cap while each loop keeps its own;
+  - add the `- graph-hash:` ledger line the driver writes;
+  - add the phase table and check 15.
+- [ ] **Resuming a round.** In **Resuming a round.** and `## Differences from flow-walker.sh`, say a rebuilt walk seeds its review loop's counter from the round number, and that an unreadable or other-version saved walk is rebuilt from the ledger rather than refused. Keep each entry's **Chosen** / **Still open** form, naming the suite it moves.
+
+**Verification:**
+
+- `grep -n 'devscene-planning-driver\|planning_driver\.py\|read_max_total_dispatches\|core_limits' devscene-flow-host/README.md` finds nothing.
+- Every module the README now names exists under `devscene-flow-host/src/devscene_flow_host/`, and every status and line it quotes matches Task 10's contract above word for word.
