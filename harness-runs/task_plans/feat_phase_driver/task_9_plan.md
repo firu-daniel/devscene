@@ -79,3 +79,4 @@ It calls today's `host/planning_run.py` → `run_planning(PlanningRequest) -> Pl
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes.
 - The resolved-row case runs neither the push nor the restore script. That keeps launches past planning exactly as today, which is the story index's first `Top risks:` entry.
+  - **Deviations from plan:** The step-5 fault's `{open ids}` is the row's own entries marked `[ ]` in `read_ledger_entries`, joined with `, `; the plan does not say what an empty list renders as, so it renders `none`. The suite adds one case beyond the plan's list: a row flow with no runner raises `no runner for phase 'other_flow'`.
