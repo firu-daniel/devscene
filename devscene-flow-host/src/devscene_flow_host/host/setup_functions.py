@@ -6,8 +6,8 @@ The rule: `check_task_prompt` is `plugin/commands/branch-start-plan-autonomous.m
 `task_prompt_path` is a regular file, else `Completed(MISSING_OUTCOME, <that path relative to
 repo_root, POSIX form>)`. It has no effect, so a re-run is always safe. The prompt is read from
 the worktree, not the main checkout: it is the run's own input, not a trust input. Every
-`SCREEN_FUNCTIONS` name is delegated to one `ScreenFunctions` built over `repo_root`, `main_repo`
-(`repo_root` when `None`), `state_dir`, `branch`, `engine` and `screen_state` (a fresh
+`SCREEN_FUNCTIONS` name is delegated to one `ScreenFunctions` built over `repo_root`, `main_repo`,
+the main checkout, `state_dir`, `branch`, `engine` and `screen_state` (a fresh
 `ScreenState()` when `None`). An unknown function raises `LookupError`; any other exception
 propagates.
 
@@ -48,9 +48,9 @@ class SetupFunctions:
         self,
         *,
         repo_root: Path,
+        main_repo: Path,
         state_dir: str,
         branch: str,
-        main_repo: Path | None = None,
         engine: str = "task",
         screen_state: ScreenState | None = None,
     ) -> None:
@@ -59,7 +59,7 @@ class SetupFunctions:
         self._branch = branch
         self._screen = ScreenFunctions(
             repo_root=repo_root,
-            main_repo=repo_root if main_repo is None else main_repo,
+            main_repo=main_repo,
             state_dir=state_dir,
             branch=branch,
             engine=engine,

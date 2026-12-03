@@ -2,8 +2,8 @@
 `Completed("present")` only for a regular file at `PROMPT_PATH_TEMPLATE`'s rendered path, and
 `Completed("missing", <that path relative to the repository root>)` otherwise; `SETUP_FUNCTIONS`
 is `check_task_prompt` and the six screen functions, and `SetupFunctions` provides exactly those,
-delegates each screen function to its `ScreenFunctions` — over `repo_root` as the main checkout
-when none is given — and raises `LookupError` for any other function.
+delegates each screen function to its `ScreenFunctions` — over the `main_repo` it is given — and
+raises `LookupError` for any other function.
 
 Every prompt is planted under `tmp_path`, and the screen script is `drive_scripts.py`'s fake.
 Every expected value is a literal written from the task plan's contract, never taken from the code
@@ -39,7 +39,7 @@ _SCREEN_FUNCTIONS = (
 
 
 def _host(root: Path) -> SetupFunctions:
-    return SetupFunctions(repo_root=root, state_dir="state", branch="feat_x")
+    return SetupFunctions(repo_root=root, main_repo=root, state_dir="state", branch="feat_x")
 
 
 def _call(function: str) -> Call:
@@ -104,19 +104,6 @@ def test_exactly_the_table_is_provided(tmp_path: Path) -> None:
 def test_an_unknown_function_raises_lookup_error(tmp_path: Path) -> None:
     with pytest.raises(LookupError):
         asyncio.run(_host(tmp_path).run(_call("commit_plan_round")))
-
-
-def test_with_no_main_repo_the_screen_runs_the_repo_roots_script(tmp_path: Path) -> None:
-    root = tmp_path / "root"
-    _plant_config(root, "scripts")
-    plant_screen_script(root / "scripts", tmp_path / "records")
-
-    result = asyncio.run(_host(root).run(_call("screen_plan")))
-
-    assert result == Completed("clear")
-    assert screen_record(tmp_path / "records") == [
-        "prompt-injection-screen.sh plan --branch feat_x --engine task"
-    ]
 
 
 def test_the_given_main_repo_engine_and_screen_state_reach_the_screen(tmp_path: Path) -> None:
