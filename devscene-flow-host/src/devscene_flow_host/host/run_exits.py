@@ -1,5 +1,6 @@
-"""`act_on_exit`: what the planning driver does once its walk has stopped — the hand-off narration,
-the halts, the pauses and the parks — returning the stop kind the command turns into its status.
+"""`act_on_exit`: what the run driver does once a planning walk has stopped — the hand-off
+narration, the halts, the pauses and the parks — returning the stop kind the command turns into its
+status.
 
 The rule: each `RunExit` is acted on as the retired bash driver acted on where its walk stopped,
 reading as `pd_handoff` (with `pd_run_mode_line`), `pd_stop_halt`, `pd_partial`, `pd_ask_park`
@@ -9,8 +10,9 @@ in that file's history:
   `pd_handoff`'s order, its `ui_test:` line from the `End`'s `ui_test` report, else from the
   ledger's `P2` mark, the `qa` phase and the UI-test index on disk, and its skips from the
   outcome's `call_passages`, then the `End`'s `passed`.
-- `kill_switch`, a STOP (`stop_file` or `Halt("stop")`) and `Halt("cap")` narrate their halt and
-  add their observation.
+- `kill_switch` and a STOP (`stop_file` or `Halt("stop")`) narrate their halt and add their
+  observation. There is no `Halt("cap")` to act on: GraphScene returns one only when a dispatch cap
+  is set, and `host/run_control.py` → `planning_limits` sets none.
 - `parked` is `park`: it narrates `STILL_PARKED_LINE` and writes no park, since the unanswered one
   still stands.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
@@ -40,7 +42,7 @@ Deliberately not covered:
 - The convergence commits and the `P3` flip: the graph's function nodes, run by
   `PlanningFunctions` before an `End` is returned, no longer the `commit_convergence` hook
   (`host/planning_functions.py`).
-- Exit statuses, the stdout line and the observation flush: `commands/planning_driver.py`.
+- Exit statuses, the stdout line and the observation flush: `commands/run_driver.py`.
 - Reading the ledger or the configuration: `records`'.
 """
 
@@ -94,9 +96,7 @@ from devscene_flow_host.records.ledger import (
     read_run_mode_entries,
 )
 
-StopKind: TypeAlias = Literal[
-    "handed_off", "park", "pause", "undelivered", "stop", "cap", "kill_switch"
-]
+StopKind: TypeAlias = Literal["handed_off", "park", "pause", "undelivered", "stop", "kill_switch"]
 
 PLAN_WRITER_NODE: Final = PLAN_WRITER_ENTRY
 UI_WRITER_NODE: Final = UI_WRITER_ENTRY
@@ -115,7 +115,6 @@ RETURN_FIELD_READS: Final[tuple[tuple[str, str], ...]] = (
 
 TASK_FILES_PATH: Final = "task_files"
 UI_TEST_FILES_TEMPLATE: Final = "{state_dir}/ui_test_plans/{branch}/"
-PLAN_REVIEWS_TEMPLATE: Final = "{state_dir}/task_plan_reviews/{branch}/"
 QA_PHASE: Final = "qa"
 REENTRY_COMMAND: Final = "/devscene:branch-start-plan-autonomous"
 PARTIAL_ARTIFACT: Final = "plan-round-partial"
@@ -159,12 +158,6 @@ STOP_LINE: Final = (
     + ". Delete the file and re-run "
     + REENTRY_COMMAND
     + " to continue."
-)
-CAP_LINE: Final = (
-    "Halted: exceeded MAX_TOTAL_DISPATCHES ({cap}). Dispatches ran past both loops' 5-revision "
-    "caps, so this is a re-dispatch runaway rather than non-convergence. Inspect the story index "
-    "{story_index} (and per-task files under {task_files}) and the latest findings under "
-    "{reviews}. If the story index has a `## Rejected findings` section, read it first."
 )
 NO_ROUND_LINE: Final = "no round number is known for the interrupted dispatch: no partial commit"
 PAUSED_LINE: Final = "PAUSED: {branch} — {phase}"
@@ -211,7 +204,6 @@ FLOW_EFFICIENCY: Final = "flow-efficiency"
 SILENT_FAILURE: Final = "silent-failure"
 KILL_SWITCH_PROBLEM: Final = "The global kill switch ended script-driven planning"
 STOP_PROBLEM: Final = "A STOP file ended script-driven planning"
-CAP_PROBLEM: Final = "The dispatch cap halted script-driven planning"
 PAUSE_PROBLEM: Final = "A PAUSE request paused script-driven planning"
 UNDELIVERED_PROBLEM: Final = "Sustained undelivered dispatches self-paused script-driven planning"
 ASK_PROBLEM: Final = "A writer's questions parked script-driven planning"
@@ -228,7 +220,6 @@ ESCALATE_EVIDENCE: Final = "binding <escalate> at {node}, reason {reason}"
 CALL_FAILURE_EVIDENCE: Final = "{function} at {node}"
 NO_DISPATCH_COST: Final = "no dispatch"
 NO_FURTHER_DISPATCH_COST: Final = "no further dispatch"
-HALTED_COST: Final = "planning halted"
 PAUSED_COST: Final = "planning paused"
 PARKED_COST: Final = "planning parked"
 REFUSED_COST: Final = "the walk stopped; parked"
@@ -410,18 +401,6 @@ class _Actor:
     async def _halt(self, halt: Halt) -> StopKind:
         if halt.reason == "stop":
             return self._stop()
-        if halt.reason == "cap":
-            cap = self._outcome.dispatch_cap
-            self._narrate(
-                CAP_LINE.format(
-                    cap=halt.detail if cap is None else cap,
-                    story_index=self._path(self._graph.paths[STORY_INDEX_PATH]),
-                    task_files=self._path(self._graph.paths[TASK_FILES_PATH]),
-                    reviews=self._path(PLAN_REVIEWS_TEMPLATE),
-                )
-            )
-            self._observe(FLOW_EFFICIENCY, CAP_PROBLEM, halt.detail, HALTED_COST)
-            return "cap"
         nodes = " ".join(self._outcome.pending_nodes)
         pending = self._outcome.pending_round
         await self._partial(pending if pending is not None else self._outcome.last_round)

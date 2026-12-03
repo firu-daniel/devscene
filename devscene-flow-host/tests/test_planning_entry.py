@@ -9,7 +9,10 @@ continued with `answered` and no pairs only when a pair raised by that node is a
 function-node pair never counted as a writer pair; with `discard_walk` no saved step continued;
 `answered_function_park` holding only for an answered park at a function node; otherwise a start
 at the first of its six entries that holds — with the pairs `pd_pairs` keeps, the usability
-`pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the graph.
+`pd_walk_usable` and `pd_block_usable` test, and the ledger loops derived from the graph. A
+`graph-hash` pair never reaches a writer; an unreadable saved walk is a start carrying
+`lost_walk`; a start with writer pairs takes no counters, one without rebuilds the loop budget;
+and `planning_resolved` agrees with `PlanningDone` on every ledger `_decide` decides.
 
 Every configuration, ledger, index and clarification pair is planted under `tmp_path`; the graph
 is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and every saved
@@ -50,6 +53,7 @@ from devscene_flow_host.host.planning_entry import (
     _ledger_loop,
     answered_function_park,
     decide_planning_entry,
+    planning_resolved,
 )
 from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
 from devscene_flow_host.host.store import walk_state_path
@@ -143,7 +147,25 @@ def _pair(root: Path, n: int, raised_by: str) -> AnsweredPair:
 
 
 def _decide(walker: Walker, root: Path) -> object:
-    return decide_planning_entry(walker, root, _STATE_DIR, _BRANCH)
+    """Every ledger decided here also holds `planning_resolved` to the decision."""
+    decision = decide_planning_entry(walker, root, _STATE_DIR, _BRANCH)
+    assert planning_resolved(walker, root, _STATE_DIR, _BRANCH) == isinstance(
+        decision, PlanningDone
+    )
+    return decision
+
+
+def _plant_failed_rounds(root: Path, last: int, notes: tuple[int, ...]) -> None:
+    """Rounds 0 to `last` with both dispatched gates FAIL, committed with the story index, and
+    the revision notes numbered `notes`."""
+    init_repo(root)
+    planted = [root / _STORY_INDEX]
+    for n in range(last + 1):
+        for folder in ("state/architecture_reviews/feat_x", "state/task_plan_reviews/feat_x"):
+            planted.append(plant_review(root / folder, n, FAIL_BODY))
+    commit(root, planted, "rounds")
+    for n in notes:
+        _write(root / f"state/plan_revisions/feat_x/task_plan_revision_{n}.md", "note\n")
 
 
 def _revision_of_plan_writer(walker: Walker, findings: str) -> Dispatch:
@@ -468,6 +490,82 @@ def test_a_left_out_ui_origin_does_not_send_the_entry_to_ui_writer(tmp_path: Pat
     _pair(tmp_path, 1, "Phase G ui-tests-plan-writer")
     kept = _pair(tmp_path, 2, "task-plan-writer")
     assert _decide(walker, tmp_path) == StartWalk(PLAN_WRITER_ENTRY, None, (kept,))
+
+
+def test_a_graph_hash_pair_is_left_out(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    _pair(tmp_path, 1, "graph-hash (script-driven planning)")
+    assert _decide(walker, tmp_path) == StartWalk(PLAN_ROUND_ENTRY, None, ())
+
+
+# --- The resolved check ------------------------------------------------------------------------
+
+
+def test_planning_resolved_with_no_saved_walk(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2="-", p3="x")
+    assert planning_resolved(walker, tmp_path, _STATE_DIR, _BRANCH) is True
+
+
+def test_planning_is_not_resolved_at_an_unanswered_function_self_park(tmp_path: Path) -> None:
+    walker = _push_held_after_p3(tmp_path)
+    assert planning_resolved(walker, tmp_path, _STATE_DIR, _BRANCH) is False
+
+
+def test_planning_is_not_resolved_at_an_answered_function_self_park(tmp_path: Path) -> None:
+    walker = _push_held_after_p3(tmp_path)
+    _pair(tmp_path, 1, "push_task_plan (script-driven planning)")
+    assert planning_resolved(walker, tmp_path, _STATE_DIR, _BRANCH) is False
+
+
+def test_planning_is_not_resolved_with_p2_open(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, p1="x", p2=" ", p3="x")
+    assert planning_resolved(walker, tmp_path, _STATE_DIR, _BRANCH) is False
+    assert isinstance(_decide(walker, tmp_path), StartWalk)
+
+
+# --- The unreadable walk and the rebuilt budget ------------------------------------------------
+
+
+def test_an_unreadable_saved_walk_is_a_lost_walk(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH)
+    _write(state, '{"version": 2}')
+    decision = _decide(walker, tmp_path)
+    assert isinstance(decision, StartWalk), decision
+    assert (decision.entry, decision.resume, decision.pairs) == (PLAN_WRITER_ENTRY, None, ())
+    assert decision.lost_walk is not None
+    assert decision.lost_walk.startswith(f"{state}: ")
+    assert not answered_function_park(walker, tmp_path, _STATE_DIR, _BRANCH)
+
+
+def test_an_answered_cap_park_starts_the_writer_at_counter_0(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    _plant_failed_rounds(tmp_path, 4, (1, 2, 3, 4))
+    _write(
+        tmp_path / _CLARIFICATIONS / "question_1.md",
+        "# Planning escalated at plan_round (cap)\n\n"
+        "Raised by: plan_round (script-driven planning)\n## Question\nq\n",
+    )
+    _write(tmp_path / _CLARIFICATIONS / "answer_1.md", "a\n")
+    pair = AnsweredPair(
+        index=1,
+        question=f"{_CLARIFICATIONS}/question_1.md",
+        answer=f"{_CLARIFICATIONS}/answer_1.md",
+        raised_by="plan_round (script-driven planning)",
+    )
+    decision = _decide(walker, tmp_path)
+    assert decision == StartWalk(PLAN_WRITER_ENTRY, RoundResume("plan_round", 5), (pair,))
+    assert isinstance(decision, StartWalk)
+    assert decision.resume is not None
+    assert dict(decision.resume.counters) == {}
+
+
+def test_a_lost_walk_after_an_extend_counts_from_the_extend(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, story=True)
+    _plant_failed_rounds(tmp_path, 6, (1, 2, 3, 4, 6, 7))
+    assert _decide(walker, tmp_path) == StartWalk(
+        PLAN_ROUND_ENTRY, RoundResume("plan_round", 7, counters={"iteration": 2}), ()
+    )
 
 
 # --- Usability ---------------------------------------------------------------------------------

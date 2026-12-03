@@ -1,7 +1,7 @@
-"""The rule this file exists to enforce: every stop `devscene-planning-driver` makes is clean,
-checked per set and written to disk before it answers `3` — a STOP file present, the dispatch cap
-and the kill switch send nothing of the next set; a PAUSE raised while a set runs lets the set
-finish and its round commit land; an undelivered set short of the third is re-dispatched with the
+"""The rule this file exists to enforce: every stop `devscene-run-driver` makes is clean, checked
+per set and written to disk before it answers `3` — a STOP file present and the kill switch send
+nothing of the next set; a PAUSE raised while a set runs lets the set finish and its round commit
+land; an undelivered set short of the third is re-dispatched with the
 `An undelivered planning dispatch was re-dispatched` observation and its narration line; three
 undelivered sets in a row self-pause — and the next drive
 continues the saved walk where it stopped rather than starting a fresh one. A node failing for an
@@ -12,20 +12,22 @@ per item of its return object — the item's first line as the heading, only the
 the body — and the answer reaches the continued writer as untrusted data; a stop prints the
 answered pairs a writer was delivered on a second `consumed:` line, and only those. A
 resume after an escalation park re-dispatches a gate that passed in the escalated round only after
-a writer revision. This is the rule the retired `cli/test/planning-driver-control.test.mjs` held
-for `pd_drive`, re-said against the Python driver.
+a writer revision. A drive that hands off names the ledger's next open entry, `A`. This is the
+rule the retired `cli/test/planning-driver-control.test.mjs` held for `pd_drive`, re-said against
+the Python driver.
 
-Each case runs `main` end to end over `cli/templates/scripts/flows` and a plugin directory built
-under `tmp_path` from this checkout's `plugin/` — the manifest, the six planning agents, their
-return schemas and the planning core, copied from a read-only source. Every node session is
-`fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can also drop a file
-before a scripted call or strip that call's `result` event, both of which the fake cannot do; the
-commit wrapper is a fake logging each call's arguments after `--repo <path>` and printing the
-return block, and the push and restore scripts are `drive_scripts.py`'s fakes, recording to a
-file of their own so the wrapper's log holds commit calls only. Every expected
-literal — a wrapper call, a question file's lines, a pause entry, a log line — is written here,
-never read from the graph or the code under test. Ordering is read from the calls log's `start`
-and `end` only.
+Each case runs `main --engine task` end to end over `cli/templates/scripts/flows` and a plugin
+directory built under `tmp_path` from this checkout's `plugin/` — the manifest, the six planning
+agents, their return schemas and the planning core, copied from a read-only source. Every node
+session is `fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can also
+drop a file before a scripted call or strip that call's `result` event, both of which the fake
+cannot do; the commit wrapper is a fake logging each call's arguments after `--repo <path>` and
+printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
+recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
+carries the graphs' `- graph-hash:` line (`drive_scripts.py` → `graph_digest`), so no case here
+commits one. Every expected literal — a wrapper call, a question file's lines, a pause entry, a
+log line — is written here, never read from the graph or the code under test. Ordering is read
+from the calls log's `start` and `end` only.
 
 Every case sets `PD_BACKOFF_SECS=0`, so the retried cases' retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
@@ -36,7 +38,7 @@ Deliberately not covered:
 - A stalled session: the inactivity limit is `ClaudeExecutor`'s fixed constant, which this suite
   does not shorten; the infrastructure retry is reached through `is_error` instead.
 - A refused round file, and a held gate's return that fails its schema:
-  `tests/test_planning_driver_walk.py`.
+  `tests/test_run_driver_walk.py`.
 - An escalation resume with no answered pair: `tests/test_planning_entry.py` decides that entry.
 """
 
@@ -52,8 +54,8 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.commands.planning_driver import main
-from drive_scripts import plant_drive_scripts, return_block
+from devscene_flow_host.commands.run_driver import main
+from drive_scripts import graph_digest, plant_drive_scripts, return_block
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
@@ -87,11 +89,13 @@ _LEDGER_TEXT: Final = (
     "- skipped: none\n"
     "- phases: parity=true, qa=false, docs=false\n"
     "- remote-skipped: none\n"
+    f"- graph-hash: {graph_digest(_FLOWS, 'task_plan_writing')}\n"
     "\n"
     "## Planning\n"
     "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
     "- [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)\n"
-    "- [ ] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui\n"
+    # Seeded `[-]`, as a `phases.qa`-off ledger is: nothing in the walk flips it.
+    "- [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui\n"
     "- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)\n"
     "\n"
     "## Implementation\n"
@@ -284,7 +288,6 @@ def _fixture(
     returns: dict[str, object] | None = None,
     *,
     steps: dict[str, list[dict[str, object]]] | None = None,
-    core_cap: int | None = None,
     separate_main: bool = False,
 ) -> Fixture:
     repo = _plant_repo(tmp_path)
@@ -295,14 +298,6 @@ def _fixture(
         _plant_config(main_repo, "state")
         _plant_wrapper(main_repo, tmp_path, repo / _QUESTION)
     plugin = _plant_plugin(tmp_path / "plugin")
-    if core_cap is not None:
-        core = plugin / _CORE
-        text = core.read_text(encoding="utf-8")
-        assert "MAX_TOTAL_DISPATCHES = 40" in text
-        core.write_text(
-            text.replace("MAX_TOTAL_DISPATCHES = 40", f"MAX_TOTAL_DISPATCHES = {core_cap}"),
-            encoding="utf-8",
-        )
     cli = _plant_agent_cli(tmp_path, repo, returns or {}, steps or {})
     return Fixture(tmp_path, repo, main_repo, plugin, cli, tmp_path / "run.log")
 
@@ -315,6 +310,8 @@ def _drive(fixture: Fixture) -> Drive:
     out, err = io.StringIO(), io.StringIO()
     status = main(
         [
+            "--engine",
+            "task",
             "--branch",
             _BRANCH,
             "--worktree",
@@ -419,7 +416,7 @@ def test_questions_park_one_section_per_item_and_the_answer_resumes_the_saved_wa
     answer = "Use the key `fixture.storage`.\n"
     _write(fixture, _ANSWER, answer)
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed: 1\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: A\n"), _show(second)
     assert "--artifact plan-round --round 3 --flip P1" in second.wrapper, _show(second)
     assert not [call for call in second.wrapper if call.startswith(_ROUND_0)], _show(second)
     writers = _of(second.calls, _WRITER)
@@ -517,7 +514,7 @@ def test_a_pause_raised_while_a_set_runs_lets_it_commit_then_the_next_drive_revi
     (fixture.repo / "devscene" / "PAUSE").unlink()
     (fixture.repo / "devscene" / "PAUSE_ACK").unlink()
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed:\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed:\nnext: A\n"), _show(second)
     added = second.calls[4:]
     assert added[0]["agent"] == _WRITER, _show(second)
     assert str(added[0]["prompt"]).startswith("Revise the task plan per findings at "), added[0]
@@ -525,21 +522,6 @@ def test_a_pause_raised_while_a_set_runs_lets_it_commit_then_the_next_drive_revi
         calls = _of(added, gate)
         assert len(calls) == 1, gate
         assert _time(calls[0], "start") > _time(added[0], "end"), gate
-
-
-def test_the_dispatch_cap_halts_before_the_set_that_would_pass_it(tmp_path: Path) -> None:
-    fixture = _fixture(tmp_path, core_cap=3)
-    drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (3, "stopped: cap\n"), _show(drive)
-    assert [call["agent"] for call in drive.calls] == [_WRITER], _show(drive)
-    assert (
-        "[plan-drive] Halted: exceeded MAX_TOTAL_DISPATCHES (3). Dispatches ran past both loops' "
-        "5-revision caps, so this is a re-dispatch runaway rather than non-convergence. Inspect "
-        "the story index devscene/story_plans/feat_x_story_plan.md (and per-task files under "
-        "devscene/task_plans/feat_x/) and the latest findings under "
-        "devscene/task_plan_reviews/feat_x/. If the story index has a `## Rejected findings` "
-        "section, read it first."
-    ) in drive.log, _show(drive)
 
 
 def test_three_undelivered_sets_in_a_row_self_pause(tmp_path: Path) -> None:
@@ -562,7 +544,7 @@ def test_three_undelivered_sets_in_a_row_self_pause(tmp_path: Path) -> None:
 def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> None:
     fixture = _fixture(tmp_path, steps={"task-plan-reviewer": [{"drop_result": True}]})
     drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (0, "consumed:\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: A\n"), _show(drive)
     assert len(_of(drive.calls, "task-plan-reviewer")) == 2, _show(drive)
     assert "[plan-drive] undelivered: re-dispatching plan_review at once" in drive.log, _show(drive)
 
@@ -582,7 +564,7 @@ def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> Non
 def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path: Path) -> None:
     fixture = _fixture(tmp_path, {"task-plan-reviewer": [{"is_error": True}]})
     drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (0, "consumed:\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: A\n"), _show(drive)
     held = _of(drive.calls, "task-plan-reviewer")
     assert len(held) == 2, _show(drive)
     for sibling in ("business-parity-reviewer", "architecture-reviewer"):
@@ -599,7 +581,7 @@ def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path:
         block
         for block in blocks
         if block.startswith(
-            "Script-driven planning node sessions (devscene-planning-driver returned 0)\n"
+            "Script-driven planning node sessions (devscene-run-driver returned 0)\n"
         )
     )
     assert "- **category:** flow-efficiency\n" in sessions, sessions
@@ -648,7 +630,7 @@ def test_an_escalation_park_commits_its_partial_round_first_and_a_resume_revises
 
     _write(fixture, _ANSWER, "Carry on with the plan as written.\n")
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed: 1\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: A\n"), _show(second)
     added = second.calls[len(first.calls) :]
     assert added[0]["agent"] == _WRITER, _show(second)
     for gate in _GATES:

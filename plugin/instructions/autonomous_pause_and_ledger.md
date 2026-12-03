@@ -207,7 +207,15 @@ QA cannot run* distinguishable from *nobody recorded where it ran*. A ledger cre
 never ledger entry ids such as `E` or `R4`, and the only id it can carry today is `qa`: every reader of it —
 §1.3 item 3, §1.4's seeding, the autonomous forks' Done-summary override — keys on that literal. §1.8's completion
 check compares only the `phases:` line with the live `devscene.config.json`: the `remote-skipped:` line has no
-live counterpart, so it is never a §1.8 disagreement. For what a directive id is, which ids exist, and what makes a directive ignored, see
+live counterpart, so it is never a §1.8 disagreement. The block may also carry a
+`- graph-hash: sha256:<64 lowercase hex>` line, the canonical-JSON digest of every graph of the run driver's
+phase table (today `task_plan_writing.graph.json`). Only the run driver, `devscene-run-driver`, writes it —
+at its first drive of a ledger that has none, and again when a person answers `continue` to a graph-change park
+(`devscene-flow-host/src/devscene_flow_host/host/graph_change.py`) — and commits it through
+`commit-on-branch.sh --artifact graph-hash`; neither fenced template carries it, the fork's create path never
+lays it down, and a resume never rewrites it. A ledger without it has not been driven yet. Every other reader
+ignores it: it carries no checkbox for §1.7's scan, the run-mode readers key on `skipped:`, `ignored:`,
+`phases:` and `remote-skipped:`, and §1.8 compares only the `phases:` line. For what a directive id is, which ids exist, and what makes a directive ignored, see
 `${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md` — none of that is restated here.
 
 **Planning entries are coarse on purpose.** Planning converges as a unit (a revision re-runs

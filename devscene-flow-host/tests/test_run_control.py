@@ -2,7 +2,7 @@
 `<stateDir>/PAUSE` and re-read on every call; the kill switch is `AUTONOMOUS_STOP` under the main
 checkout's configured `stateDir`; the dispatch counter resets to `0\\n`, writes each increment
 whole as one decimal line and refuses a corrupt file with a `RecordError` naming it; and
-`planning_limits` fixes every limit but the dispatch cap, at 5 concurrent dispatches, its backoff
+`planning_limits` fixes every limit, at 5 concurrent dispatches and no dispatch cap, its backoff
 read from `PD_BACKOFF_SECS` at call time with 60 seconds as default and ceiling. Both file
 classes satisfy GraphScene's `RunSignals` and `DispatchCounter` structurally, which `mypy` `strict`
 checks on the typed assignments below.
@@ -132,14 +132,16 @@ def test_the_backoff_is_read_as_pd_backoff_read_it(
 
 def test_planning_limits_read_the_backoff_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PD_BACKOFF_SECS", "0")
-    assert planning_limits(7).backoff_seconds == 0.0
+    assert planning_limits().backoff_seconds == 0.0
 
 
-def test_planning_limits_fix_every_limit_but_the_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_planning_limits_fix_every_limit_and_set_no_dispatch_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.delenv("PD_BACKOFF_SECS", raising=False)
-    limits = planning_limits(40)
+    limits = planning_limits()
     assert limits.max_attempts == 3
     assert limits.backoff_seconds == 60.0
-    assert limits.dispatch_cap == 40
+    assert limits.dispatch_cap is None
     assert limits.run_timeout_seconds is None
     assert limits.max_concurrent_dispatches == 5

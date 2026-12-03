@@ -1302,8 +1302,8 @@ test('the flow walker and its graph land verbatim under scriptsDir, and a re-run
 });
 
 /**
- * The retired bash planning driver's three libraries, as paths under `scriptsDir`. The planning
- * driver is `devscene-planning-driver` in the flow host, so `init` ships none of them.
+ * The retired bash planning driver's three libraries, as paths under `scriptsDir`. The run
+ * driver `devscene-run-driver` in the flow host replaced it, so `init` ships none of them.
  */
 const RETIRED_PLANNING_LIBRARIES = ['lib/planning-node-lib.sh', 'lib/planning-record-lib.sh', 'lib/planning-driver-lib.sh'];
 

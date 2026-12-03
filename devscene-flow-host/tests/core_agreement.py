@@ -32,6 +32,15 @@ documents it duplicates, and the flow host's function table binds its functions.
   `nodes.<id>.outcomes.<outcome>`. The `FAILURE_OUTCOME` edge is check 12's alone, so a
   misrouted failure is reported once.
 
+`phase_table_violations` returns check 15's findings, for each engine of `host/phases.py` →
+`PHASE_TABLES` in key order and each row in table order:
+
+- 15 `phase-table`: the engine's block exists in `LEDGER_DOC` → `### 1.3 Templates`, reported at
+  `tables.<engine>`; the row's `flow` is a key of `CORE_FOR_FLOW` and has a graph in the mapping
+  passed in, reported at `tables.<engine>[<i>]`; each row entry is an id of the block and of no
+  earlier row, reported at `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of
+  the row's graph is one of the row's entries, reported at `tables.<engine>[<i>]`.
+
 An owner document, section or phrase that yields nothing is a finding, never an empty pass.
 Within a check, nodes come in key order, and a node's skip entries and outcomes in declaration
 order.
@@ -63,6 +72,7 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
+from devscene_flow_host.host.phases import PHASE_TABLES, Phase
 from devscene_flow_host.host.planning_functions import (
     COMMIT_PLAN_ROUND,
     COMMIT_TASK_PLAN,
@@ -91,6 +101,10 @@ _TEMPLATES_HEADING: Final = "### 1.3 Templates"
 _TASK_ENGINE: Final = "**Task engine**"
 _USER_REVIEW_ENGINE: Final = "**User-review engine**"
 _LEDGER_ENTRY: Final = re.compile(r"^- \[ \] ([A-Za-z0-9.]+)\.\s")
+# Each engine's template block: the line opening it and the line opening the next.
+_ENGINE_BLOCKS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
+    {"task": (_TASK_ENGINE, _USER_REVIEW_ENGINE)}
+)
 _SETUP_HEADING: Final = "## Setup (once per session)"
 _PATHS_STEP: Final = "2. **Paths.**"
 _NEXT_STEP: Final = "3. "
@@ -178,10 +192,18 @@ def _run_mode_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
     return found
 
 
-def _ledger_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
+def _template_ids(repo_root: Path, engine: str) -> list[str]:
+    """An engine with no `_ENGINE_BLOCKS` row reads as no ids, so its check refuses."""
+    block = _ENGINE_BLOCKS.get(engine)
+    if block is None:
+        return []
     templates = _between(_read(repo_root, LEDGER_DOC), _TEMPLATES_HEADING, "### ")
-    section = _between(templates, _TASK_ENGINE, _USER_REVIEW_ENGINE)
-    ids = {m.group(1) for line in section if (m := _LEDGER_ENTRY.match(line))}
+    section = _between(templates, *block)
+    return [m.group(1) for line in section if (m := _LEDGER_ENTRY.match(line))]
+
+
+def _ledger_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
+    ids = set(_template_ids(repo_root, "task"))
     if not ids:
         return [
             Violation(
@@ -486,3 +508,76 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
         + _function_failure_violations(graph)
         + _function_park_violations(graph)
     )
+
+
+def _row_route_violations(engine: str, index: int, row: Phase, graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, (DispatchNode, FunctionNode, RoundNode)):
+            continue
+        for outcome, edge in node.outcomes.items():
+            if not isinstance(edge, RouteEdge) or edge.ledger is None:
+                continue
+            if edge.ledger not in row.entries:
+                found.append(
+                    Violation(
+                        f"tables.{engine}[{index}]",
+                        f"phase-table: flow '{row.flow}' routes ledger '{edge.ledger}' at"
+                        f" nodes.{node_id}.outcomes.{outcome}, which its row does not own",
+                    )
+                )
+    return found
+
+
+def phase_table_violations(
+    repo_root: Path,
+    graphs: Mapping[str, FlowGraph],
+    *,
+    tables: Mapping[str, tuple[Phase, ...]] = PHASE_TABLES,
+) -> list[Violation]:
+    """With no template block, the refusal replaces the engine's entry-in-template comparisons;
+    every other clause still runs."""
+    found: list[Violation] = []
+    for engine, table in tables.items():
+        ids = set(_template_ids(repo_root, engine))
+        if not ids:
+            found.append(
+                Violation(
+                    f"tables.{engine}",
+                    f"phase-table: {LEDGER_DOC} yields no '{engine}' engine template block;"
+                    " refusing to pass without it",
+                )
+            )
+        owner: dict[str, int] = {}
+        for index, row in enumerate(table):
+            at = f"tables.{engine}[{index}]"
+            if row.flow not in CORE_FOR_FLOW:
+                found.append(
+                    Violation(at, f"phase-table: flow '{row.flow}' has no core in CORE_FOR_FLOW")
+                )
+            for position, entry in enumerate(row.entries):
+                entry_at = f"{at}.entries[{position}]"
+                if ids and entry not in ids:
+                    found.append(
+                        Violation(
+                            entry_at,
+                            f"phase-table: ledger id '{entry}' is not a '{engine}' engine entry"
+                            f" of {LEDGER_DOC}",
+                        )
+                    )
+                if entry in owner and owner[entry] != index:
+                    found.append(
+                        Violation(
+                            entry_at,
+                            f"phase-table: ledger id '{entry}' is already owned by"
+                            f" tables.{engine}[{owner[entry]}]",
+                        )
+                    )
+                else:
+                    owner.setdefault(entry, index)
+            graph = graphs.get(row.flow)
+            if graph is None:
+                found.append(Violation(at, f"phase-table: flow '{row.flow}' has no graph to check"))
+            else:
+                found.extend(_row_route_violations(engine, index, row, graph))
+    return found

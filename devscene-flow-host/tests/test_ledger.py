@@ -6,8 +6,11 @@ the `P1`-`P3` marks as `pd_ledger_read` does — a line opening with a mark and 
 mark, the last such line wins, no such line is `None`, and an unreadable ledger is a `RecordError`
 with one exact message; and `read_run_mode_entries` reads the `## Run mode` section's `- skipped:`
 value and `- ignored:` entries as `pd_run_mode_line` did, and nothing outside that section; and
-`require_ledger` passes an existing ledger and raises for a missing one with the message both
-readers give.
+`read_recorded_graph_hash` reads the last `- graph-hash:` line inside that same section, `None`
+without one, and a malformed value is a `RecordError` with one exact message; and
+`read_ledger_entries` reads every entry line with its mark, in order of first appearance, a repeated
+id taking its last mark; and `require_ledger` passes an existing ledger and raises for a missing one
+with the message every reader gives.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -18,19 +21,23 @@ Deliberately not covered:
 """
 
 from pathlib import Path
+from typing import Final
 
 import pytest
 
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     IgnoredEntry,
+    LedgerEntry,
     PlanningMarks,
     RunMode,
     RunModeEntries,
     RunModeUnresolved,
     ledger_path,
     parse_skipped,
+    read_ledger_entries,
     read_planning_marks,
+    read_recorded_graph_hash,
     read_run_mode,
     read_run_mode_entries,
     require_ledger,
@@ -42,6 +49,42 @@ _NO_SKIPPED_LINE = RunModeUnresolved(
 _NO_RECORD = RunModeUnresolved(
     "no run-mode record: no flow-progress ledger for 'feat_x' and no skipped ids given"
 )
+_HASH: Final = "sha256:" + "0123456789abcdef" * 4
+_OTHER_HASH: Final = "sha256:" + "fedcba9876543210" * 4
+
+# `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates` → **Task engine**,
+# with marks planted on `P0`-`P3` and `A`-`D` and a `screened:` line under `P0`.
+_TASK_ENGINE_LEDGER: Final = """# Flow progress — feat_x   (engine: task)
+
+## Run mode
+Source: state/task_prompts/feat_x_task_prompt.md → `### Run mode`
+- skipped: qa
+- phases: parity=false, qa=true, docs=false
+- remote-skipped: none
+
+## Planning
+- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
+  - [x] screened: state/task_prompts/feat_x_task_prompt.md
+- [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
+- [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+
+## Implementation
+- [x] A.      Tasks implemented (story-index readiness all [x])
+- [-] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings)
+- [-] A1.5f.  Parity findings fixed (findings index all [x] — or no index)
+- [ ] A2g.    Branch architecture review resolved (index committed — or PASS with no findings)
+- [ ] A2f.    Architecture findings fixed (findings index all [x] — or no index)
+- [ ] Bg.     Branch review generated & committed
+- [ ] Bm.     Review-plan meta-review PASS (B.2)
+- [ ] C.      Code-review findings fixed
+- [ ] C2g.    Skeptic review resolved (index committed — or PASS with no net-new findings)
+- [ ] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)
+- [ ] C2f.    Skeptic findings fixed (findings index all [x] — or no index)
+- [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
+- [ ] G.      Run gates passed (the Run gates wrapper printed pass)
+- [ ] D.      Branch statistics committed & pushed
+"""
 
 
 def _plant(root: Path, data: bytes) -> Path:
@@ -274,3 +317,100 @@ def test_a_missing_ledger_raises_when_required(tmp_path: Path) -> None:
     with pytest.raises(RecordError) as raised:
         require_ledger(tmp_path, "state", "feat_x")
     assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_the_recorded_graph_hash_is_read(tmp_path: Path) -> None:
+    _plant(tmp_path, f"## Run mode\n- skipped: none\n- graph-hash: {_HASH}  \n".encode())
+    assert read_recorded_graph_hash(tmp_path, "state", "feat_x") == _HASH
+
+
+def test_no_graph_hash_line_is_none(tmp_path: Path) -> None:
+    _plant(tmp_path, b"## Run mode\n- skipped: none\n")
+    assert read_recorded_graph_hash(tmp_path, "state", "feat_x") is None
+
+
+def test_the_last_graph_hash_line_wins(tmp_path: Path) -> None:
+    _plant(
+        tmp_path,
+        f"## Run mode\r\n- graph-hash: {_HASH}\r\n- graph-hash: {_OTHER_HASH}\r\n".encode(),
+    )
+    assert read_recorded_graph_hash(tmp_path, "state", "feat_x") == _OTHER_HASH
+
+
+def test_a_graph_hash_line_outside_the_run_mode_section_is_none(tmp_path: Path) -> None:
+    _plant(
+        tmp_path,
+        f"- graph-hash: {_HASH}\n## Run mode\n- skipped: none\n"
+        f"## Planning\n- graph-hash: {_OTHER_HASH}\n".encode(),
+    )
+    assert read_recorded_graph_hash(tmp_path, "state", "feat_x") is None
+
+
+def test_a_malformed_graph_hash_raises(tmp_path: Path) -> None:
+    path = _plant(tmp_path, b"## Run mode\n- graph-hash: sha256:ABC\n")
+    with pytest.raises(RecordError) as raised:
+        read_recorded_graph_hash(tmp_path, "state", "feat_x")
+    assert str(raised.value) == (
+        f"{path}: the '- graph-hash:' line under '## Run mode' is not 'sha256:<64 hex>': "
+        "'sha256:ABC'"
+    )
+
+
+def test_a_missing_ledger_raises_for_the_recorded_graph_hash(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "flow_progress" / "feat_x_progress.md"
+    with pytest.raises(RecordError) as raised:
+        read_recorded_graph_hash(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_a_ledger_that_is_not_utf8_raises_for_the_recorded_graph_hash(tmp_path: Path) -> None:
+    path = _plant(tmp_path, b"## Run mode\n- graph-hash: \xff\n")
+    with pytest.raises(RecordError) as raised:
+        read_recorded_graph_hash(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"{path}: not UTF-8 text"
+
+
+def test_the_task_engine_ledger_entries_are_read_in_order(tmp_path: Path) -> None:
+    _plant(tmp_path, _TASK_ENGINE_LEDGER.encode())
+    assert read_ledger_entries(tmp_path, "state", "feat_x") == (
+        LedgerEntry(id="P0", mark="x"),
+        LedgerEntry(id="P1", mark="x"),
+        LedgerEntry(id="P2", mark="-"),
+        LedgerEntry(id="P3", mark="x"),
+        LedgerEntry(id="A", mark="x"),
+        LedgerEntry(id="A1.5g", mark="-"),
+        LedgerEntry(id="A1.5f", mark="-"),
+        LedgerEntry(id="A2g", mark=" "),
+        LedgerEntry(id="A2f", mark=" "),
+        LedgerEntry(id="Bg", mark=" "),
+        LedgerEntry(id="Bm", mark=" "),
+        LedgerEntry(id="C", mark=" "),
+        LedgerEntry(id="C2g", mark=" "),
+        LedgerEntry(id="C2m", mark=" "),
+        LedgerEntry(id="C2f", mark=" "),
+        LedgerEntry(id="E", mark="-"),
+        LedgerEntry(id="G", mark=" "),
+        LedgerEntry(id="D", mark=" "),
+    )
+
+
+def test_a_repeated_entry_keeps_its_first_position_and_its_last_mark(tmp_path: Path) -> None:
+    _plant(tmp_path, b"- [ ] P1. plan\r\n- [ ] P2. ui\r\n- [x] P1. plan\r\n")
+    assert read_ledger_entries(tmp_path, "state", "feat_x") == (
+        LedgerEntry(id="P1", mark="x"),
+        LedgerEntry(id="P2", mark=" "),
+    )
+
+
+def test_a_missing_ledger_raises_for_the_ledger_entries(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "flow_progress" / "feat_x_progress.md"
+    with pytest.raises(RecordError) as raised:
+        read_ledger_entries(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_a_ledger_that_is_not_utf8_raises_for_the_ledger_entries(tmp_path: Path) -> None:
+    path = _plant(tmp_path, b"- [x] P1. \xff\n")
+    with pytest.raises(RecordError) as raised:
+        read_ledger_entries(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"{path}: not UTF-8 text"

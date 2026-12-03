@@ -1,0 +1,262 @@
+"""`run_engine`: the run driver's one loop over an engine's phase table, from the drive's opening
+checks to the hand-off to the engine session.
+
+The rule: one drive, in this order —
+1. The kill switch present in the main checkout, or the worktree's `<stateDir>/STOP`, is acted on
+   through `act_on_exit` with the first row's graph and narrator, so its narration is today's, and
+   returned.
+2. A missing flow-progress ledger is `require_ledger`'s `RecordError`, its message followed by `; `
+   and `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it.
+3. The graph-change gate, `host/graph_change.py` → `check_graphs`, narrated with
+   `DRIVE_NARRATION` and committing through the main checkout's wrapper: `parked` is `park`, `stop`
+   is `graph_stop` with its `detail`; every other kind continues. Its `consumed` is kept.
+4. Each row in table order: a resolved row (`planning_resolved`) narrates `phase <flow>: resolved`
+   and runs nothing — no publish, no restore, no session. Any other row runs its flow's runner in
+   `_ROW_RUNNERS`, a flow with none being a `ValueError`. A `handed_off` row starts the table again
+   from its first row, so the committed ledger is re-read; any other kind is returned at once.
+5. A row whose walk ended `handed_off` and is picked again unresolved in the same drive is a
+   `ValueError` fault naming its open entries: the same entry picked twice without a tick is a
+   failure, never a loop.
+6. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
+   id a row owns being the step-5 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
+Nothing passes between phases in memory: each row opens its own walker and re-reads the records.
+`consumed` is the gate's, then each row's, in order, without duplicates.
+
+Deliberately not covered:
+- Pins, the per-flow store, the boundary time check and rows for later phases: each its own item.
+- Argv, the stdout line, exit statuses and the observation flush: the command over this module.
+"""
+
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final, Literal, TypeAlias
+
+from graphscene import FlowGraph
+
+from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.graph_change import check_graphs
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.phases import PLANNING_PHASE, Phase, first_open_entry, owning_phase
+from devscene_flow_host.host.planning_entry import planning_resolved
+from devscene_flow_host.host.planning_run import (
+    SETUP_CREATES_LEDGER,
+    PlanningKind,
+    PlanningOutcome,
+    PlanningRequest,
+    run_planning,
+)
+from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_present
+from devscene_flow_host.host.run_exits import StopKind, act_on_exit
+from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.ledger import (
+    OPEN_VALUE,
+    LedgerEntry,
+    read_ledger_entries,
+    require_ledger,
+)
+
+DRIVE_NARRATION: Final = "[run-drive] "
+NEXT_DONE: Final = "done"
+RESOLVED_NARRATION: Final = "phase {flow}: resolved"
+HANDOFF_NARRATION: Final = "hand-off: next {entry}"
+NO_RUNNER: Final = "no runner for phase '{flow}'"
+ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
+_NO_OPEN_IDS: Final = "none"
+
+EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
+
+
+@dataclass(frozen=True)
+class EngineRequest:
+    """`PlanningRequest`'s fields but `graph` and `narrate`; `graphs` is keyed by flow, and
+    `narrator` returns the log narrator for a prefix."""
+
+    branch: str
+    worktree: Path
+    main_repo: Path
+    plugin_dir: Path
+    log_path: Path
+    formatter: str
+    plugin_dir_added: bool
+    command: tuple[str, ...]
+    shared_args: tuple[str, ...]
+    environ: Mapping[str, str]
+    venv: Path | None
+    scratch: Path
+    observations: Observations
+    engine: str
+    table: tuple[Phase, ...]
+    graphs: Mapping[str, FlowGraph]
+    graph_files: tuple[tuple[str, Path], ...]
+    narrator: Callable[[str], Callable[[str], None]]
+
+
+@dataclass(frozen=True)
+class EngineOutcome:
+    """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
+    gate's on `graph_stop`."""
+
+    kind: EngineKind
+    consumed: tuple[int, ...] = ()
+    next_entry: str | None = None
+    session_rows: tuple[str, ...] = ()
+    detail: str | None = None
+
+
+@dataclass(frozen=True)
+class _RowResult:
+    kind: StopKind
+    consumed: tuple[int, ...]
+    session_rows: tuple[str, ...]
+
+
+_RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResult]]
+
+
+async def run_engine(request: EngineRequest) -> EngineOutcome:
+    worktree = request.worktree
+    branch = request.branch
+    state_dir = read_config(worktree).state_dir
+    if kill_switch_present(request.main_repo):
+        return EngineOutcome(await _act_before_rows(request, state_dir, "kill_switch"))
+    if FileRunSignals(worktree, state_dir).stop_requested():
+        return EngineOutcome(await _act_before_rows(request, state_dir, "stop_file"))
+    try:
+        require_ledger(worktree, state_dir, branch)
+    except RecordError as error:
+        raise RecordError(f"{error}; {SETUP_CREATES_LEDGER}") from None
+
+    drive = request.narrator(DRIVE_NARRATION)
+    gate = await check_graphs(
+        worktree=worktree,
+        state_dir=state_dir,
+        branch=branch,
+        graphs=request.graph_files,
+        wrapper=commit_wrapper_path(request.main_repo),
+        narrate=drive,
+    )
+    consumed: list[int] = []
+    _extend(consumed, gate.consumed)
+    if gate.kind == "parked":
+        return EngineOutcome("park", consumed=tuple(consumed))
+    if gate.kind == "stop":
+        return EngineOutcome("graph_stop", consumed=tuple(consumed), detail=gate.detail)
+
+    rows: list[str] = []
+    ended: set[str] = set()
+    index = 0
+    while index < len(request.table):
+        phase = request.table[index]
+        runner = _ROW_RUNNERS.get(phase.flow)
+        if runner is None:
+            raise ValueError(NO_RUNNER.format(flow=phase.flow))
+        walker = open_walker(worktree, branch, request.graphs[phase.flow])
+        if planning_resolved(walker, worktree, state_dir, branch):
+            drive(RESOLVED_NARRATION.format(flow=phase.flow))
+            index += 1
+            continue
+        if phase.flow in ended:
+            raise _ended_fault(phase, read_ledger_entries(worktree, state_dir, branch))
+        result = await runner(request, phase, state_dir)
+        _extend(consumed, result.consumed)
+        rows.extend(result.session_rows)
+        if result.kind != "handed_off":
+            return EngineOutcome(result.kind, consumed=tuple(consumed), session_rows=tuple(rows))
+        ended.add(phase.flow)
+        index = 0
+
+    entries = read_ledger_entries(worktree, state_dir, branch)
+    entry = first_open_entry(entries)
+    if entry is not None:
+        owner = owning_phase(request.table, entry)
+        if owner is not None:
+            raise _ended_fault(owner, entries)
+    next_entry = NEXT_DONE if entry is None else entry
+    drive(HANDOFF_NARRATION.format(entry=next_entry))
+    return EngineOutcome(
+        "handed_off", consumed=tuple(consumed), next_entry=next_entry, session_rows=tuple(rows)
+    )
+
+
+async def _act_before_rows(request: EngineRequest, state_dir: str, kind: PlanningKind) -> StopKind:
+    first = request.table[0]
+    return await _act(
+        PlanningOutcome(kind),
+        request,
+        request.graphs[first.flow],
+        state_dir,
+        request.narrator(first.narration),
+    )
+
+
+async def _act(
+    outcome: PlanningOutcome,
+    request: EngineRequest,
+    graph: FlowGraph,
+    state_dir: str,
+    narrate: Callable[[str], None],
+) -> StopKind:
+    return await act_on_exit(
+        outcome,
+        graph=graph,
+        repo_root=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        branch=request.branch,
+        wrapper=commit_wrapper_path(request.main_repo),
+        observations=request.observations,
+        narrate=narrate,
+        now=datetime.now(UTC),
+    )
+
+
+async def _run_planning_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    graph = request.graphs[phase.flow]
+    narrate = request.narrator(phase.narration)
+    outcome = await run_planning(
+        PlanningRequest(
+            branch=request.branch,
+            worktree=request.worktree,
+            main_repo=request.main_repo,
+            plugin_dir=request.plugin_dir,
+            graph=graph,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            plugin_dir_added=request.plugin_dir_added,
+            command=request.command,
+            shared_args=request.shared_args,
+            environ=request.environ,
+            venv=request.venv,
+            scratch=request.scratch,
+            observations=request.observations,
+            narrate=narrate,
+        )
+    )
+    rows = () if outcome.sessions is None else outcome.sessions.rows
+    kind = await _act(outcome, request, graph, state_dir, narrate)
+    return _RowResult(kind, outcome.consumed, rows)
+
+
+_ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
+    {PLANNING_PHASE.flow: _run_planning_row}
+)
+
+
+def _extend(consumed: list[int], more: Sequence[int]) -> None:
+    for index in more:
+        if index not in consumed:
+            consumed.append(index)
+
+
+def _ended_fault(phase: Phase, entries: Sequence[LedgerEntry]) -> ValueError:
+    open_ids = [
+        entry.id for entry in entries if entry.id in phase.entries and entry.mark == OPEN_VALUE
+    ]
+    return ValueError(
+        ENDED_STILL_OPEN.format(flow=phase.flow, open_ids=", ".join(open_ids) or _NO_OPEN_IDS)
+    )

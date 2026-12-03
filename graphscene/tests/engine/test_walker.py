@@ -1,5 +1,6 @@
 """The rule this file exists to enforce: only `start` replaces a saved walk, with every counter at
-0 and every round number at 0 except a resumed round's, which takes the `RoundResume`'s number;
+0 except those a `RoundResume` seeds, and every round number at 0 except a resumed round's, which
+takes the `RoundResume`'s number;
 `start` refuses, with exact text, an entry it cannot take and a resume it cannot place; `start`
 and `next` step under the store's lock and write only a step that is not `Refused`; `next`
 refuses, with exact text, a step the saved walk cannot take; a pending `Call` passes its closed
@@ -85,9 +86,15 @@ def _gate(skip: bool = False) -> dict[str, object]:
     return gate
 
 
-def _graph(skip: bool = False, **overrides: object) -> FlowGraph:
+def _graph(
+    skip: bool = False, on_cap: dict[str, object] | None = None, **overrides: object
+) -> FlowGraph:
     """A writer `draft` (done → the round; crashed → `<pause>` resuming at `draft`) and a round of
-    `g1` then `g2`; a fail sends `draft` the `rework` prompt, a pass reaches `published`."""
+    `g1` then `g2`; a fail sends `draft` the `rework` prompt, or takes `on_cap` once `attempt`
+    reaches its cap, and a pass reaches `published`."""
+    rejected: dict[str, object] = {"to": "draft", "increment": "attempt", "prompt": "rework"}
+    if on_cap is not None:
+        rejected["onCap"] = on_cap
     return planted(
         {
             "draft": {
@@ -110,7 +117,7 @@ def _graph(skip: bool = False, **overrides: object) -> FlowGraph:
                 "convergingFrom": 1,
                 "outcomes": {
                     "approved": {"to": "published", "reset": "attempt"},
-                    "rejected": {"to": "draft", "increment": "attempt", "prompt": "rework"},
+                    "rejected": rejected,
                 },
             },
             "published": {"kind": "terminal", "binding": "<finish>"},
@@ -277,6 +284,70 @@ def test_a_resume_replacing_a_saved_walk_mid_loop_keeps_every_counter_at_zero() 
     assert store.state is not None
     assert dict(store.state.counters) == {"attempt": 0}
     assert dict(store.state.round_numbers) == {"review_round": 5}
+
+
+_CAPPED = _graph(
+    on_cap={"binding": "<halt>", "reason": "limit"},
+    counters={"attempt": {"cap": 3}, "spare": {"cap": 2}},
+)
+
+
+def _seeded_gate(node: str) -> Dispatch:
+    return Dispatch(
+        node=node,
+        agent="worker",
+        prompt_variant=None,
+        counters=MappingProxyType({"attempt": 2, "spare": 0}),
+        round_number=2,
+        converging=True,
+        closed_round=(),
+        passed=(),
+    )
+
+
+def test_a_resume_seeds_its_counters_and_every_other_counter_at_zero() -> None:
+    store = MemoryStore()
+    walker = _walker(store, _CAPPED)
+    resume = RoundResume("review_round", 2, counters={"attempt": 2})
+    assert walker.start("review_round", resume=resume) == DispatchSet(
+        "review_round", 2, (_seeded_gate("g1"), _seeded_gate("g2")), ()
+    )
+    assert store.state is not None
+    assert dict(store.state.counters) == {"attempt": 2, "spare": 0}
+
+
+def test_one_failed_round_after_a_seeded_counter_reaches_on_cap() -> None:
+    store = MemoryStore()
+    walker = _walker(store, _CAPPED)
+    walker.start("review_round", resume=RoundResume("review_round", 2, counters={"attempt": 2}))
+    walker.next("rejected", node="g1")
+    closed = (GateRecord("g1", "rejected", None), GateRecord("g2", "approved", None))
+    assert walker.next("approved", node="g2") == Stop(
+        binding="<halt>",
+        node="review_round",
+        agent=None,
+        reason="limit",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(),
+        closed_round=closed,
+        passed=(RoundPassage("review_round", 2, "fail"),),
+    )
+
+
+def test_a_resume_seeding_an_undeclared_counter_is_refused_with_the_exact_text() -> None:
+    store = MemoryStore()
+    resume = RoundResume("review_round", 1, counters={"rounds": 1})
+    step = _refused_start(_walker(store), store, "review_round", resume)
+    assert step == Refused("'rounds' is not a counter of flow 'article_review'")
+
+
+def test_a_resume_seeding_a_counter_below_zero_is_refused_with_the_exact_text() -> None:
+    store = MemoryStore()
+    resume = RoundResume("review_round", 1, counters={"attempt": -1})
+    step = _refused_start(_walker(store), store, "review_round", resume)
+    assert step == Refused("counter 'attempt' cannot start below 0")
 
 
 def _refused_start(

@@ -263,7 +263,8 @@
 # those checks admitted; which target, which branch, the protected set and
 # `stateDir` are read from the MAIN checkout (`hr_state_dir <main>`), never
 # from an argument or the target's configuration. `--flip <id>` (THE TICK) is
-# taken by every form but `--artifact ledger` and `--artifact ledger-flip`;
+# taken by every form but `--artifact ledger`, `--artifact ledger-flip` and
+# `--artifact graph-hash`;
 # `--require-work` (THE STAGE SET) by `task` and `review_item` alone. A usage
 # error — a front-end flag beside `--` or given twice, `--unit` with
 # `--artifact`, a flag its form does not take, a missing or non-numeric `--id`,
@@ -653,7 +654,7 @@ if [ "$fe" -eq 1 ]; then
       fe_takes=" --artifact --round --iteration --entry --push "
       [ "$opt_artifact" != rescreened-input ] || fe_takes="$fe_takes--path "
       case "$opt_artifact" in
-        ledger | ledger-flip) ;;
+        ledger | ledger-flip | graph-hash) ;;
         *) fe_takes="$fe_takes--flip " ;;
       esac
       ;;

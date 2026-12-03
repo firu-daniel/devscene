@@ -14,6 +14,9 @@ header — so a drive over the fakes differs from a real one only in what the fa
   `restored: none`. Both exit `0`.
 - The record and the stdout files sit in a directory the caller names, outside the checkout, so
   they never show in its tree; `drive_record` reads the record in call order.
+- `graph_digest` is the `- graph-hash:` value of one flow's graph file, computed here from the rule
+  `records/graph_hash.py` states, so a ledger planted with it meets an `unchanged` graph-change
+  gate and the drive commits no `graph-hash`.
 
 Deliberately not covered:
 - A wrapper's own logging, failure and stop behaviour: each suite's wrapper keeps its own.
@@ -21,6 +24,8 @@ Deliberately not covered:
   `tests/test_drive_start.py` hold their mapping.
 """
 
+import hashlib
+import json
 import shlex
 from pathlib import Path
 from typing import Final
@@ -102,6 +107,13 @@ def set_push_stdout(record_dir: Path, text: str) -> None:
 
 def set_restore_stdout(record_dir: Path, text: str) -> None:
     (record_dir / _RESTORE_OUT).write_text(text, encoding="utf-8")
+
+
+def graph_digest(flows: Path, flow: str) -> str:
+    parsed = json.loads((flows / (flow + ".graph.json")).read_text(encoding="utf-8"))
+    canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    payload = flow.encode("utf-8") + b"\n" + canonical.encode("utf-8") + b"\n"
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
 
 
 def drive_record(record_dir: Path) -> list[str]:

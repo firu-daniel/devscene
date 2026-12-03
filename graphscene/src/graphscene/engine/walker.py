@@ -3,12 +3,14 @@
 
 The rule:
 
-- Only `start` replaces a saved walk. It sets every counter to 0 and every round number to 0
-  except the round a `RoundResume` names, which takes its `number`; entering that round with
-  records records them as `next` would.
+- Only `start` replaces a saved walk. It sets every counter to 0 except those a `RoundResume`
+  carries, which take their given value, and every round number to 0 except the round the resume
+  names, which takes its `number`; both are set before the walk arrives or enters the round, and
+  entering that round with records records them as `next` would. A seeded counter at or above its
+  cap is accepted: its next increment takes `onCap`.
 - `start` refuses a resume it cannot place: a round that is not a round of the flow, a number
   below 0, records given while the walk enters elsewhere, a record for a gate outside the round,
-  and a second record for one gate.
+  a second record for one gate, a counter the flow does not declare and a counter below 0.
 - `start` and `next` hold the store's lock from before the read until after the write.
 - `next` and `current` refuse a walk of another flow.
 - `current` takes no lock and changes nothing: it re-returns the saved pending action.
@@ -27,6 +29,7 @@ Deliberately not covered:
   consistent: the host's.
 - What a host does with a review loop's round number, convergence and findings: the host's;
   which round is a review loop is `graphscene.engine.review_loop`'s.
+- Counters in the round-resume document: it carries none, so a resume read from it seeds none.
 """
 
 from graphscene.engine.rounds import enter_round, record_gate
@@ -65,6 +68,7 @@ class Walker:
             draft = WalkDraft.fresh(graph)
             if resume is not None:
                 draft.round_numbers[resume.round] = resume.number
+                draft.counters.update(resume.counters)
             if resume is not None and e == resume.round:
                 step = enter_round(graph, self.host, draft, e, resume.records)
             else:
@@ -112,6 +116,11 @@ class Walker:
             if record.gate in seen:
                 return Refused(f"a second record for '{record.gate}' in round '{r}'")
             seen.add(record.gate)
+        for name, value in resume.counters.items():
+            if name not in graph.counters:
+                return Refused(f"'{name}' is not a counter of flow '{graph.flow}'")
+            if value < 0:
+                return Refused(f"counter '{name}' cannot start below 0")
         return None
 
     def _foreign(self, state: WalkState | None) -> Refused | None:

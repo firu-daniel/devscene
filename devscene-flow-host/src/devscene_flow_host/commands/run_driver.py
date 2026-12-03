@@ -1,29 +1,31 @@
-"""The `devscene-planning-driver` command: one drive of a branch's planning walk, launched by the
-watcher, answering it with a status and one stdout line.
+"""The `devscene-run-driver` command: one drive of a branch's run over an engine's phase table,
+launched by the watcher, answering it with a status and its stdout lines.
 
 The rule: the command line is
-`--branch --worktree --main-repo --plugin-dir --flows --log --formatter [--plugin-dir-added] --
-<agent_cli> [<shared session flag>…]`, each named flag required with a non-empty value, a repeated
-flag keeping its last value; the command answers:
+`--engine <engine> --branch --worktree --main-repo --plugin-dir --flows --log --formatter
+[--plugin-dir-added] -- <agent_cli> [<shared session flag>…]`, each named flag required with a
+non-empty value, a repeated flag keeping its last value, and an `--engine` not in `ENGINES` a usage
+fault; the command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
-  newline.
+  newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
-  one of `STOP_WORDS`' values, then, when the drive delivered answered pairs to a writer
-  (`PlanningOutcome.consumed`), `consumed:`, ` <i>` per index and a newline.
-- `2`: a fault — a `UsageError`; a `RecordError`, `GraphError`, `CommitPointError` or `OSError`; a
-  `ValueError` or `LookupError`; any other exception, as `internal error: <type>: <message>`.
-  Stderr carries one `planning-driver: <cause>` line, a newline in the cause flattened, stdout
-  nothing, and once `--log` is known the cause is narrated to it.
+  one of `STOP_WORDS`' values, then, when `EngineOutcome.consumed` is non-empty, `consumed:`,
+  ` <i>` per index and a newline.
+- `2`: a fault — a `graph_stop` outcome, its cause the outcome's `detail`; a `UsageError`; a
+  `RecordError`, `GraphError`, `CommitPointError` or `OSError`; a `ValueError` or `LookupError`;
+  any other exception, as `internal error: <type>: <message>`. Stderr carries one
+  `run-driver: <cause>` line, a newline in the cause flattened, stdout nothing, and once `--log` is
+  known the cause is narrated to it.
 No exception but `KeyboardInterrupt` and `SystemExit` escapes `main`. The steps run in order: the
-command line; `<flows>/task_plan_writing.graph.json`, loaded and declaring `FLOW`; the worktree's
-`stateDir` and the main checkout's commit wrapper; a scratch directory, removed file by file and
-then itself, never recursively; `run_planning`; `act_on_exit`; then always the session-table
-observation, when any session ran, and `Observations.flush`. Narration is `[plan-drive] <line>`
-appended to `--log`.
+command line; each table row's graph, `graph_file(flows, phase)`, loaded and declaring its row's
+flow; the worktree's `stateDir` and the main checkout's commit wrapper; a scratch directory,
+removed file by file and then itself, never recursively; `run_engine`; then always the
+session-table observation, when any session ran, and `Observations.flush`. Narration is appended
+to `--log`: a row's lines under its phase's prefix — `[plan-drive] ` for the planning row — and the
+driver's own lines, a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
 
 Deliberately not covered:
-- Deciding any walk step or the run's entry: `host/planning_run.py`'s.
-- Acting on a `RunExit` — narration, parks, pause files, partial commits: `host/run_exits.py`'s.
+- The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
 - Reading any record: `records`'.
 """
 
@@ -41,20 +43,31 @@ from typing import Final, TextIO
 from graphscene import FlowGraph, GraphError, load_graph_file
 
 from devscene_flow_host.host.commit_points import CommitPointError, commit_wrapper_path
+from devscene_flow_host.host.engine_run import (
+    DRIVE_NARRATION,
+    EngineOutcome,
+    EngineRequest,
+    run_engine,
+)
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.planning_run import PlanningRequest, run_planning
-from devscene_flow_host.host.run_exits import StopKind, act_on_exit
+from devscene_flow_host.host.phases import (
+    ENGINES,
+    PHASE_TABLES,
+    Phase,
+    graph_file,
+    table_graph_files,
+)
+from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 
-PROGRAM: Final = "devscene-planning-driver"
-PREFIX: Final = "planning-driver: "
-NARRATION_PREFIX: Final = "[plan-drive] "
-FLOW: Final = "task_plan_writing"
-GRAPH_SUFFIX: Final = ".graph.json"
+PROGRAM: Final = "devscene-run-driver"
+PREFIX: Final = "run-driver: "
+ENGINE_FLAG: Final = "--engine"
 SEPARATOR: Final = "--"
 PLUGIN_DIR_ADDED: Final = "--plugin-dir-added"
 REQUIRED_FLAGS: Final = (
+    ENGINE_FLAG,
     "--branch",
     "--worktree",
     "--main-repo",
@@ -63,14 +76,15 @@ REQUIRED_FLAGS: Final = (
     "--log",
     "--formatter",
 )
+UNKNOWN_ENGINE: Final = "unknown engine '{engine}' (known: {known})"
 CONSUMED_LINE: Final = "consumed:"
+NEXT_LINE: Final = "next: {entry}"
 STOPPED_LINE: Final = "stopped: {kind}"
 STOP_WORDS: Final[Mapping[StopKind, str]] = {
     "park": "park",
     "pause": "pause",
     "undelivered": "undelivered",
     "stop": "stop",
-    "cap": "cap",
     "kill_switch": "kill-switch",
 }
 HANDED_OFF_STATUS: Final = 0
@@ -87,8 +101,13 @@ class UsageError(Exception):
     """A refused command line; its message is the cause without `PREFIX`."""
 
 
+class GraphStopped(Exception):
+    """A `graph_stop` outcome; its message is the outcome's `detail`."""
+
+
 @dataclass(frozen=True)
 class Invocation:
+    engine: str
     branch: str
     worktree: Path
     main_repo: Path
@@ -125,7 +144,11 @@ def parse(argv: Sequence[str]) -> Invocation:
             raise UsageError(f"missing {flag}")
         if not values[flag]:
             raise UsageError(f"{flag} needs a non-empty value")
+    engine = values[ENGINE_FLAG]
+    if engine not in ENGINES:
+        raise UsageError(UNKNOWN_ENGINE.format(engine=engine, known=", ".join(ENGINES)))
     return Invocation(
+        engine=engine,
         branch=values["--branch"],
         worktree=Path(values["--worktree"]),
         main_repo=Path(values["--main-repo"]),
@@ -148,16 +171,16 @@ def main(
     out = sys.stdout if stdout is None else stdout
     err = sys.stderr if stderr is None else stderr
     arguments = list(sys.argv[1:] if argv is None else argv)
-    narrate: Callable[[str], None] | None = None
+    narrator: Callable[[str], Callable[[str], None]] | None = None
     try:
         invocation = parse(arguments)
-        narrate = _narrator(invocation.log)
-        status, text = _run(invocation, narrate)
+        narrator = _narrator(invocation.log)
+        status, text = _run(invocation, narrator)
     except Exception as error:
         cause = " ".join(failure(error).splitlines())
-        if narrate is not None:
+        if narrator is not None:
             with contextlib.suppress(OSError):
-                narrate(cause)
+                narrator(DRIVE_NARRATION)(cause)
         err.write(PREFIX + cause + "\n")
         return FAULT_STATUS
     out.write(text)
@@ -168,55 +191,76 @@ def failure(error: BaseException) -> str:
     if isinstance(error, GraphError):
         return str(error.violations[0])
     if isinstance(
-        error, (UsageError, RecordError, CommitPointError, OSError, ValueError, LookupError)
+        error,
+        (
+            GraphStopped,
+            UsageError,
+            RecordError,
+            CommitPointError,
+            OSError,
+            ValueError,
+            LookupError,
+        ),
     ):
         return str(error)
     return f"internal error: {type(error).__name__}: {error}"
 
 
-def answer(kind: StopKind, consumed: Sequence[int]) -> tuple[int, str]:
-    if kind == "handed_off":
-        return HANDED_OFF_STATUS, CONSUMED_LINE + "".join(f" {i}" for i in consumed) + "\n"
-    text = STOPPED_LINE.format(kind=STOP_WORDS[kind]) + "\n"
-    if consumed:
-        text += CONSUMED_LINE + "".join(f" {i}" for i in consumed) + "\n"
+def answer(outcome: EngineOutcome) -> tuple[int, str]:
+    """Raises `GraphStopped` for a `graph_stop` outcome, which `main` answers as a fault."""
+    consumed = CONSUMED_LINE + "".join(f" {i}" for i in outcome.consumed) + "\n"
+    if outcome.kind == "graph_stop":
+        raise GraphStopped(outcome.detail or "")
+    if outcome.kind == "handed_off":
+        if outcome.next_entry is None:
+            raise ValueError("a handed_off outcome carries no next entry")
+        return HANDED_OFF_STATUS, consumed + NEXT_LINE.format(entry=outcome.next_entry) + "\n"
+    text = STOPPED_LINE.format(kind=STOP_WORDS[outcome.kind]) + "\n"
+    if outcome.consumed:
+        text += consumed
     return STOPPED_STATUS, text
 
 
-def _narrator(log: Path) -> Callable[[str], None]:
-    def narrate(line: str) -> None:
-        with log.open("a", encoding="utf-8") as handle:
-            handle.write(NARRATION_PREFIX + line + "\n")
+def _narrator(log: Path) -> Callable[[str], Callable[[str], None]]:
+    def narrator(prefix: str) -> Callable[[str], None]:
+        def narrate(line: str) -> None:
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(prefix + line + "\n")
 
-    return narrate
+        return narrate
+
+    return narrator
 
 
-def _run(invocation: Invocation, narrate: Callable[[str], None]) -> tuple[int, str]:
-    graph = _graph(invocation.flows)
+def _run(
+    invocation: Invocation, narrator: Callable[[str], Callable[[str], None]]
+) -> tuple[int, str]:
+    table = PHASE_TABLES[invocation.engine]
+    graphs = {phase.flow: _graph(invocation.flows, phase) for phase in table}
     state_dir = read_config(invocation.worktree).state_dir
     wrapper = commit_wrapper_path(invocation.main_repo)
     scratch = Path(tempfile.mkdtemp(prefix=PROGRAM + "."))
     try:
-        return asyncio.run(_drive(invocation, graph, state_dir, wrapper, scratch, narrate))
+        return asyncio.run(_drive(invocation, table, graphs, state_dir, wrapper, scratch, narrator))
     finally:
         _remove_scratch(scratch)
 
 
 async def _drive(
     invocation: Invocation,
-    graph: FlowGraph,
+    table: tuple[Phase, ...],
+    graphs: Mapping[str, FlowGraph],
     state_dir: str,
     wrapper: Path,
     scratch: Path,
-    narrate: Callable[[str], None],
+    narrator: Callable[[str], Callable[[str], None]],
 ) -> tuple[int, str]:
     observations = Observations()
-    request = PlanningRequest(
+    request = EngineRequest(
         branch=invocation.branch,
         worktree=invocation.worktree,
         main_repo=invocation.main_repo,
         plugin_dir=invocation.plugin_dir,
-        graph=graph,
         log_path=invocation.log,
         formatter=invocation.formatter,
         plugin_dir_added=invocation.plugin_dir_added,
@@ -226,27 +270,18 @@ async def _drive(
         venv=Path(sys.prefix) if sys.prefix != sys.base_prefix else None,
         scratch=scratch,
         observations=observations,
-        narrate=narrate,
+        engine=invocation.engine,
+        table=table,
+        graphs=graphs,
+        graph_files=table_graph_files(invocation.flows, table),
+        narrator=narrator,
     )
     rows: tuple[str, ...] = ()
     status = FAULT_STATUS
     try:
-        outcome = await run_planning(request)
-        if outcome.sessions is not None:
-            rows = outcome.sessions.rows
-        kind = await act_on_exit(
-            outcome,
-            graph=graph,
-            repo_root=invocation.worktree,
-            main_repo=invocation.main_repo,
-            state_dir=state_dir,
-            branch=invocation.branch,
-            wrapper=wrapper,
-            observations=observations,
-            narrate=narrate,
-            now=datetime.now(UTC),
-        )
-        status, text = answer(kind, outcome.consumed)
+        outcome = await run_engine(request)
+        rows = outcome.session_rows
+        status, text = answer(outcome)
         return status, text
     finally:
         if rows:
@@ -264,20 +299,20 @@ async def _drive(
             wrapper=wrapper,
             home=os.environ.get("HOME"),
             now=datetime.now(UTC),
-            log=narrate,
+            log=narrator(DRIVE_NARRATION),
         )
 
 
-def _graph(flows: Path) -> FlowGraph:
-    path = flows / (FLOW + GRAPH_SUFFIX)
+def _graph(flows: Path, phase: Phase) -> FlowGraph:
+    path = graph_file(flows, phase)
     if not path.is_file():
         raise FileNotFoundError(f"no planning graph at {path}")
     try:
         graph = load_graph_file(path)
     except GraphError as error:
         raise ValueError(f"cannot load {path}: {failure(error)}") from None
-    if graph.flow != FLOW:
-        raise ValueError(f"graph {path} declares flow '{graph.flow}', not '{FLOW}'")
+    if graph.flow != phase.flow:
+        raise ValueError(f"graph {path} declares flow '{graph.flow}', not '{phase.flow}'")
     return graph
 
 

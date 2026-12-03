@@ -6,15 +6,18 @@
  *
  * **The rule this suite enforces: with the key off or absent a launch is one engine session; with
  * it on and the launch ready, a task launch is a setup session carrying the
- * `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH` clause, then one `uv run … devscene-planning-driver`
- * call, then — only on the driver's hand-off — one engine session without the clause, in local and
- * job mode alike; the hand-off archives exactly the answered pairs the driver's `consumed:` line
- * names; and a clean stop archives exactly the pairs its optional second `consumed:` line names, and
- * nothing when that line is absent or unreadable.**
+ * `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH` clause, then one `uv run … devscene-run-driver
+ * --engine task` call, then — only on the driver's hand-off to a ledger entry — one engine session
+ * without the clause, in local and job mode alike; a hand-off is exactly a `consumed:` line then a
+ * `next:` line, and `next: done` launches no engine session; the hand-off archives exactly the
+ * answered pairs the driver's `consumed:` line names; a clean stop archives exactly the pairs its
+ * optional second `consumed:` line names, and nothing when that line is absent or unreadable; and
+ * a launch whose planning is no longer pending is ready only while an answered pair the driver
+ * raised waits.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
- * borrowed one: a `pyvenv.cfg` marker and an executable `bin/devscene-planning-driver` that nothing
+ * borrowed one: a `pyvenv.cfg` marker and an executable `bin/devscene-run-driver` that nothing
  * runs. The stub records its argv and four environment values to the calls log, then plays the
  * case's scripted answer — an exit status, a stdout line and the files the driver would have left
  * on disk. No case runs Python: the driver's own walk, parks and stops are `devscene-flow-host`'s
@@ -43,7 +46,13 @@ const STATE_DIR = 'devscene';
 const CLAUSE = 'PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH';
 const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
-const DRIVER = 'devscene-planning-driver';
+const DRIVER = 'devscene-run-driver';
+const DRIVER_ENTRY = 'devscene_flow_host.commands.run_driver:main';
+const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
+const PYPROJECT = 'devscene-flow-host/pyproject.toml';
+const WATCHER = 'cli/templates/scripts/autonomous-watcher.sh';
+const RUN_RECORDS = 'devscene-flow-host/src/devscene_flow_host/host/run_records.py';
+const GRAPH = 'cli/templates/scripts/flows/task_plan_writing.graph.json';
 const FORMATTER = 'autonomous-format-stream.sh';
 const LEDGER = `${STATE_DIR}/flow_progress/${BRANCH}_progress.md`;
 const TASK_PROMPT = `${STATE_DIR}/task_prompts/${BRANCH}_task_prompt.md`;
@@ -135,8 +144,8 @@ if (driver.stdout !== '') process.stdout.write(driver.stdout + '\n');
 process.exit(driver.status);
 `;
 
-/** The hand-off with nothing consumed: the default answer. */
-const HANDOFF = { status: 0, stdout: 'consumed:' };
+/** The hand-off at `A` with nothing consumed: the default answer. */
+const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
 
 /**
  * A watcher fixture on `feat_x`, a plugin directory under the system temp directory holding
@@ -152,7 +161,7 @@ const HANDOFF = { status: 0, stdout: 'consumed:' };
  * @param {import('node:test').TestContext} t
  * @param {{ pluginJson?: boolean, key?: boolean | null, layout?: 'installed' | 'directory' | 'none', qa?: boolean, driverScript?: boolean }} [options]
  *   `pluginJson: false` leaves `plugin.json` out; `qa: true` turns `phases.qa` on;
- *   `driverScript: false` leaves `bin/devscene-planning-driver` out of the planted environment.
+ *   `driverScript: false` leaves `bin/devscene-run-driver` out of the planted environment.
  */
 async function pilotFixture(t, { pluginJson = true, key = true, layout = 'installed', qa = false, driverScript = true } = {}) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'watcher-planning-driver-')));
@@ -348,6 +357,7 @@ function expectedUvArgv(f, engine, { pluginDirAdded = false } = {}) {
   return [
     'run', '--frozen', '--no-sync', '--no-cache', '--project', join(py, 'devscene-flow-host'),
     DRIVER,
+    '--engine', 'task',
     '--branch', BRANCH,
     '--worktree', f.dir,
     '--main-repo', f.dir,
@@ -424,7 +434,7 @@ test('key on and ready: the setup session, one uv call on the contract argv, the
   await f.writeQuestion(2, '# Questions from Phase G\n\nRaised by: Phase G — Run gates (test-fix-plan-writer)\n\n## Questions\n1. Which gate?\n');
   await f.writeAnswer(2, 'The typecheck gate.\n');
   await f.seedRecord({ status: 'parked' });
-  await f.setDriver({ status: 0, stdout: 'consumed: 1' });
+  await f.setDriver({ status: 0, stdout: 'consumed: 1\nnext: A' });
 
   await f.pass();
   const calls = f.calls();
@@ -438,8 +448,63 @@ test('key on and ready: the setup session, one uv call on the contract argv, the
 
   assert.deepEqual(engine.answered, ['answer_1.md', 'question_1.md'], show(f));
   assert.deepEqual(engine.topLevel, ['answer_2.md', 'question_2.md'], show(f));
-  assert.equal(watcherLines(f, `planning driver handed off '${BRANCH}' (archived the answered pair(s) it consumed: 1)`).length, 1, show(f));
+  assert.equal(watcherLines(f, `planning driver handed off '${BRANCH}' at A (archived the answered pair(s) it consumed: 1)`).length, 1, show(f));
   assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('the driver is launched as the run driver on the task engine: its argv carries --engine task right after its name', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.armPauseResume();
+  await f.pass();
+  const uv = f.calls().find((c) => c.kind === 'uv');
+  assert.ok(uv, show(f));
+  const at = uv.argv.indexOf(DRIVER);
+  assert.notEqual(at, -1, uv.argv.join(' '));
+  assert.deepEqual(uv.argv.slice(at, at + 3), [DRIVER, '--engine', 'task'], uv.argv.join(' '));
+  assert.deepEqual(values(uv.argv, '--engine'), ['task'], uv.argv.join(' '));
+});
+
+test('a hand-off of consumed: 2 / next: A archives pair 2 and launches the engine session', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await writeWriterAndPhaseGPairs(f);
+  await f.seedRecord({ status: 'parked' });
+  await f.setDriver({ status: 0, stdout: 'consumed: 2\nnext: A' });
+
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['setup', 'uv', 'engine'], show(f));
+  const engine = calls.at(-1);
+  assert.deepEqual(engine.answered, ['answer_2.md', 'question_2.md'], show(f));
+  assert.deepEqual(engine.topLevel, ['answer_3.md', 'question_3.md'], show(f));
+  assert.equal(recordIndices(f, 'launch_answered_set').includes('2'), false, JSON.stringify(f.record()));
+  assert.equal(watcherLines(f, `planning driver handed off '${BRANCH}' at A (archived the answered pair(s) it consumed: 2)`).length, 1, show(f));
+});
+
+test('a hand-off of next: done archives the consumed pair and launches no engine session', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await writeWriterAndPhaseGPairs(f);
+  await f.seedRecord({ status: 'parked' });
+  // The driver closed every entry: classify_run_exit reads the finished ledger.
+  await f.setDriver({
+    status: 0,
+    stdout: 'consumed: 2\nnext: done',
+    files: { [LEDGER]: PLANNED_LEDGER.replaceAll('- [ ] ', '- [x] ') },
+  });
+
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.ok((await f.archived()).includes('question_2.md'), show(f));
+  assert.equal(recordIndices(f, 'launch_answered_set').includes('2'), false, JSON.stringify(f.record()));
+  assert.equal(f.record().status, 'completed', show(f));
+  assert.equal(
+    watcherLines(f, `planning driver handed off '${BRANCH}' at done (archived the answered pair(s) it consumed: 2); launching no engine session`).length,
+    1,
+    show(f),
+  );
+  assert.equal(watcherLines(f, `planning driver failed for '${BRANCH}'`).length, 0, show(f));
 });
 
 test('the driver stops on a park: no engine session, and the run is parked from the question on disk', async (t) => {
@@ -552,6 +617,9 @@ test('a pause with an unreadable consumed line: nothing is archived, the run pau
 for (const [name, driver, code] of [
   ['exits 2', { status: 2, stdout: '' }, 2],
   ['exits 0 with no consumed: line', { status: 0, stdout: '' }, 0],
+  ['exits 0 with only the consumed: line', { status: 0, stdout: 'consumed: 1' }, 0],
+  ['exits 0 with a next: entry outside the ledger-id set', { status: 0, stdout: 'consumed:\nnext: A/B' }, 0],
+  ['exits 0 with a third stdout line', { status: 0, stdout: 'consumed:\nnext: A\nnext: done' }, 0],
 ]) {
   test(`the driver ${name}: no engine session, the run is failed, and the log names the exit`, async (t) => {
     const f = await pilotFixture(t);
@@ -565,7 +633,96 @@ for (const [name, driver, code] of [
   });
 }
 
-test('key on, and the environment has no devscene-planning-driver: no uv run, one engine session, and the off line with its cause', async (t) => {
+test('the launched console-script name is the flow host [project.scripts] key for the run driver entry', () => {
+  const lib = readFileSync(join(WORKSPACE_ROOT, LIB), 'utf8');
+  const declared = [...lib.matchAll(/^HR_FLOW_HOST_DRIVER='([^']*)'$/gm)].map((m) => m[1]);
+  assert.equal(declared.length, 1, `${LIB} must declare HR_FLOW_HOST_DRIVER='<name>' exactly once`);
+
+  const pyproject = readFileSync(join(WORKSPACE_ROOT, PYPROJECT), 'utf8');
+  const section = pyproject.split(/^\[/m).find((s) => s.startsWith('project.scripts]'));
+  assert.ok(section, `${PYPROJECT} has no [project.scripts] table`);
+  const keys = [...section.matchAll(/^([A-Za-z0-9_.-]+)\s*=\s*"([^"]*)"\s*$/gm)].filter((m) => m[2] === DRIVER_ENTRY).map((m) => m[1]);
+  assert.deepEqual(
+    keys,
+    [declared[0]],
+    `${LIB} → HR_FLOW_HOST_DRIVER ('${declared[0]}') must be the ${PYPROJECT} → [project.scripts] key whose value is ` +
+      `"${DRIVER_ENTRY}" (found: ${JSON.stringify(keys)}); edit both together`,
+  );
+});
+
+test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte for byte", () => {
+  const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
+  const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_RAISED_BY_SUFFIX='([^']*)'$/gm)].map((m) => m[1]);
+  assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_RAISED_BY_SUFFIX='<suffix>' exactly once`);
+
+  const records = readFileSync(join(WORKSPACE_ROOT, RUN_RECORDS), 'utf8');
+  const owned = [...records.matchAll(/^RAISED_BY_SUFFIX: Final = "([^"\\]*)"$/gm)].map((m) => m[1]);
+  assert.equal(owned.length, 1, `${RUN_RECORDS} must declare RAISED_BY_SUFFIX: Final = "<suffix>" exactly once`);
+
+  assert.equal(
+    mirrored[0],
+    owned[0],
+    `${WATCHER} → PLANNING_DRIVER_RAISED_BY_SUFFIX mirrors ${RUN_RECORDS} → RAISED_BY_SUFFIX; edit both together`,
+  );
+});
+
+/** A task ledger whose first phase is done (P0–P3 closed) and every later entry open. */
+const PLANNED_LEDGER = [
+  `# Flow progress — ${BRANCH}   (engine: task)`,
+  '',
+  '## Planning',
+  '- [x] P0. Untrusted input screened',
+  '- [x] P1. Task plan converged',
+  '- [x] P2. UI-test plan converged — or no_ui',
+  '- [x] P3. Plans committed & pushed',
+  '',
+  '## Implementation',
+  ...['A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'].map(
+    (id) => `- [ ] ${`${id}.`.padEnd(8)} label for ${id}`,
+  ),
+  '',
+].join('\n');
+
+/** The id of the first `function` node in the shipped planning graph. */
+function functionNodeId() {
+  const graph = JSON.parse(readFileSync(join(WORKSPACE_ROOT, GRAPH), 'utf8'));
+  const id = Object.entries(graph.nodes).find(([, node]) => node.kind === 'function')?.[0];
+  assert.ok(id, `${GRAPH} has no function node`);
+  return id;
+}
+
+for (const [name, withPair] of [
+  ['an answered pair the driver raised at a function node waits', true],
+  ['no answered pair the driver raised waits', false],
+]) {
+  test(`planning done on the ledger and ${name}: the driver is ${withPair ? '' : 'not '}launched`, async (t) => {
+    const f = await pilotFixture(t);
+    if (f === null) return;
+    await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+    await writeFile(join(f.dir, LEDGER), PLANNED_LEDGER, 'utf8');
+    if (withPair) {
+      await f.writeQuestion(
+        1,
+        `# Questions from the run driver\n\nRaised by: ${functionNodeId()} (script-driven planning)\n\n## Q1 — Retry the push?\n\nRetry the push?\n`,
+      );
+      await f.writeAnswer(1, 'Yes.\n');
+    }
+    await f.armPauseResume();
+    await f.pass();
+    const kinds = f.calls().map((c) => c.kind);
+    if (withPair) {
+      assert.deepEqual(kinds, ['setup', 'uv', 'engine'], show(f));
+      assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+    } else {
+      assert.deepEqual(kinds, ['engine'], show(f));
+      const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+      assert.equal(off.length, 1, show(f));
+      assert.ok(off[0].endsWith(`the ledger's first phase is 'done', so planning is not pending`), off[0]);
+    }
+  });
+}
+
+test('key on, and the environment has no devscene-run-driver: no uv run, one engine session, and the off line with its cause', async (t) => {
   const f = await pilotFixture(t, { driverScript: false });
   if (f === null) return;
   await f.armPauseResume();
