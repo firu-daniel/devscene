@@ -43,7 +43,7 @@ What this branch deliberately does not build, so a reviewer does not read it as 
 3. [x] **Task 3** — Document the driver-written `graph-hash:` ledger line and the run driver's name _(layer: plugin)_ _(points: 8)_
 4. [x] **Task 4** — Let a `RoundResume` carry loop counters into `Walker.start` _(layer: graphscene)_ _(points: 15)_
 5. [x] **Task 5** — Read the graph hash, the ledger's entries and its recorded hash _(layer: devscene-flow-host)_ _(points: 15)_
-6. [ ] **Task 6** — Add the task engine's phase table, held to the ledger template by check 15 _(layer: devscene-flow-host)_ _(points: 15)_
+6. [x] **Task 6** — Add the task engine's phase table, held to the ledger template by check 15 _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Add the graph-change gate: record, compare, park and answer _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Planning entry: exclude driver-raised pairs, rebuild with loop budgets and a resolved check _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Add `run_engine`, the phase loop over the table _(layer: devscene-flow-host)_ _(points: 20)_

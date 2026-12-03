@@ -55,3 +55,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_phases.py` and `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` pass.
 - `phases.py` is the only place `"task_plan_writing"` appears as a table row, and `commands/planning_driver.py`'s own `FLOW` constant is left for Task 10 to remove.
+
+**Deviations from plan:**
+
+- A missing template block belongs to the engine, not to a row, so check 15 reports it at `tables.<engine>`, a third path form beside the plan's two. Its reason is `phase-table: <LEDGER_DOC> yields no '<engine>' engine template block; refusing to pass without it`. While the block is missing, the entry-in-template comparison is skipped for that engine. Every other clause still runs.
+- The `RouteEdge.ledger` clause also reads `FunctionNode` outcomes, besides `DispatchNode` and `RoundNode`, because a function node's route can carry a ledger too. Each such finding is reported at `tables.<engine>[<i>]`, and its reason names `nodes.<id>.outcomes.<outcome>`.
+- Two cases were added beyond the plan's list: an engine with no `_ENGINE_BLOCKS` row (`other`) refuses to pass, and the real table is checked against unchanged planted documents. The id-in-two-rows case passes a copy of the graph with its `ledger` keys removed, so the route clause adds no finding of its own.

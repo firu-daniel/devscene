@@ -4,11 +4,14 @@ it duplicates — checks 4 `run-mode-id-known`, 5 `ledger-id-known`, 6 `findings
 7 `cap-matches-core` and 10 `prompt-source-in-core` — and to the flow host's function table —
 checks 11 `function-bound`, 12 `function-failure-resumes` and 14 `function-park-resumes`, the
 last requiring a commit node's `landed_wrong` and a push node's `push_held` to park at the node
-itself — and refuses to pass when an owner document, section or phrase yields nothing.
+itself — and refuses to pass when an owner document, section or phrase yields nothing; and
+`phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` to the ledger template and the
+graphs — check 15 `phase-table`, one planted case per clause.
 
 The suite reads the checkout's graph and the three plugin documents read-only. A graph-side case
 changes one thing in the graph's JSON and loads it through `load_graph`, so the mutant passes
-every library check; a document-side case plants every changed copy under `tmp_path`. Every
+every library check; a document-side case plants every changed copy under `tmp_path`; a
+phase-table case passes a substitute table through the `tables` keyword. Every
 expected path and reason is a literal written from the contract, never taken from the checker's
 output.
 
@@ -22,7 +25,14 @@ from typing import Any
 
 from graphscene import DispatchNode, FlowGraph, Violation, load_graph, load_graph_file
 
-from core_agreement import CORE_FOR_FLOW, LEDGER_DOC, RUN_MODE_DOC, core_agreement_violations
+from core_agreement import (
+    CORE_FOR_FLOW,
+    LEDGER_DOC,
+    RUN_MODE_DOC,
+    core_agreement_violations,
+    phase_table_violations,
+)
+from devscene_flow_host.host.phases import PLANNING_PHASE, Phase
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _GRAPH = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows" / "task_plan_writing.graph.json"
@@ -37,6 +47,18 @@ def _graph_json() -> dict[str, Any]:
 
 def _real_graph() -> FlowGraph:
     return load_graph_file(_GRAPH)
+
+
+def _real_graphs() -> dict[str, FlowGraph]:
+    return {"task_plan_writing": _real_graph()}
+
+
+def _graph_without_ledgers() -> FlowGraph:
+    graph = _graph_json()
+    for node in graph["nodes"].values():
+        for edge in node.get("outcomes", {}).values():
+            edge.pop("ledger", None)
+    return load_graph(graph)
 
 
 def _plant(root: Path) -> None:
@@ -557,4 +579,95 @@ def test_a_removed_revision_caps_phrase_refuses_to_pass(tmp_path: Path) -> None:
             " plugin/instructions/task_plan_writing_instructions_core.md; refusing to pass"
             " without it",
         )
+    ]
+
+
+def test_the_real_phase_table_agrees_with_the_real_template_and_graph() -> None:
+    assert phase_table_violations(_REPO_ROOT, _real_graphs()) == []
+
+
+def test_the_real_phase_table_agrees_with_unchanged_planted_documents(tmp_path: Path) -> None:
+    _plant(tmp_path)
+
+    assert phase_table_violations(tmp_path, _real_graphs()) == []
+
+
+def test_a_row_whose_flow_has_no_core_is_found() -> None:
+    row = Phase("other_flow", ("P1", "P2", "P3"), "[other] ")
+
+    assert phase_table_violations(
+        _REPO_ROOT, {"other_flow": _real_graph()}, tables={"task": (row,)}
+    ) == [
+        Violation("tables.task[0]", "phase-table: flow 'other_flow' has no core in CORE_FOR_FLOW")
+    ]
+
+
+def test_a_row_entry_not_in_the_template_is_found() -> None:
+    row = Phase("task_plan_writing", ("P1", "P2", "P3", "P9"), "[plan-drive] ")
+
+    assert phase_table_violations(_REPO_ROOT, _real_graphs(), tables={"task": (row,)}) == [
+        Violation(
+            "tables.task[0].entries[3]",
+            "phase-table: ledger id 'P9' is not a 'task' engine entry of"
+            " plugin/instructions/autonomous_pause_and_ledger.md",
+        )
+    ]
+
+
+def test_an_id_in_two_rows_is_found() -> None:
+    first = Phase("task_plan_writing", ("P0", "P1"), "[plan-drive] ")
+    second = Phase("task_plan_writing", ("P1", "P2"), "[plan-drive] ")
+
+    assert phase_table_violations(
+        _REPO_ROOT,
+        {"task_plan_writing": _graph_without_ledgers()},
+        tables={"task": (first, second)},
+    ) == [
+        Violation(
+            "tables.task[1].entries[0]",
+            "phase-table: ledger id 'P1' is already owned by tables.task[0]",
+        )
+    ]
+
+
+def test_a_graph_routing_a_ledger_its_row_does_not_own_is_found() -> None:
+    row = Phase("task_plan_writing", ("P2", "P3"), "[plan-drive] ")
+
+    assert phase_table_violations(_REPO_ROOT, _real_graphs(), tables={"task": (row,)}) == [
+        Violation(
+            "tables.task[0]",
+            "phase-table: flow 'task_plan_writing' routes ledger 'P1' at"
+            " nodes.plan_round.outcomes.PASS, which its row does not own",
+        )
+    ]
+
+
+def test_a_missing_template_block_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    _replace(tmp_path, LEDGER_DOC, "**Task engine**", "Task engine")
+
+    assert phase_table_violations(tmp_path, _real_graphs()) == [
+        Violation(
+            "tables.task",
+            "phase-table: plugin/instructions/autonomous_pause_and_ledger.md yields no 'task'"
+            " engine template block; refusing to pass without it",
+        )
+    ]
+
+
+def test_an_engine_with_no_template_block_refuses_to_pass() -> None:
+    assert phase_table_violations(
+        _REPO_ROOT, _real_graphs(), tables={"other": (PLANNING_PHASE,)}
+    ) == [
+        Violation(
+            "tables.other",
+            "phase-table: plugin/instructions/autonomous_pause_and_ledger.md yields no 'other'"
+            " engine template block; refusing to pass without it",
+        )
+    ]
+
+
+def test_a_row_with_no_graph_is_found() -> None:
+    assert phase_table_violations(_REPO_ROOT, {}) == [
+        Violation("tables.task[0]", "phase-table: flow 'task_plan_writing' has no graph to check")
     ]
