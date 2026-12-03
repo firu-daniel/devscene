@@ -1,22 +1,24 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
-graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, to the three plugin documents
-it duplicates — checks 4 `run-mode-id-known`, 5 `ledger-id-known`, 6 `findings-folder-in-core`,
-7 `cap-matches-core` and 10 `prompt-source-in-core` — and to the flow host's function table —
-checks 11 `function-bound`, 12 `function-failure-resumes` and 14 `function-park-resumes`, the
-last requiring a commit node's `landed_wrong` and a push node's `push_held` to park at the node
+graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, and its setup graph,
+`cli/templates/scripts/flows/task_setup.graph.json`, to the plugin documents they duplicate —
+checks 4 `run-mode-id-known`, 5 `ledger-id-known`, 6 `findings-folder-in-core`,
+7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
+something to compare — and to each flow's own function table — checks 11 `function-bound`,
+12 `function-failure-resumes` and 14 `function-park-resumes`, the last requiring a commit node's
+`landed_wrong`, a push node's `push_held` and a task-prompt check's `missing` to park at the node
 itself — and refuses to pass when an owner document, section or phrase yields nothing; and
-`phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` to the ledger template and the
-graphs — check 15 `phase-table`, one planted case per clause.
+`phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
+ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
 
-The suite reads the checkout's graph and the three plugin documents read-only. A graph-side case
-changes one thing in the graph's JSON and loads it through `load_graph`, so the mutant passes
+The suite reads the checkout's graphs and the plugin documents read-only. A graph-side case
+changes one thing in a graph's JSON and loads it through `load_graph`, so the mutant passes
 every library check; a document-side case plants every changed copy under `tmp_path`; a
-phase-table case passes a substitute table through the `tables` keyword. Every
+phase-table case passes a substitute table through the `tables` or `setup_tables` keyword. Every
 expected path and reason is a literal written from the contract, never taken from the checker's
 output.
 
 Deliberately not covered:
-- Any flow other than `task_plan_writing`: no other flow has a row in `CORE_FOR_FLOW` yet.
+- A document-side case for the setup graph: no check compares it with a line of its core.
 """
 
 import json
@@ -32,12 +34,27 @@ from core_agreement import (
     core_agreement_violations,
     phase_table_violations,
 )
-from devscene_flow_host.host.phases import PLANNING_PHASE, Phase
+from devscene_flow_host.host.phases import PLANNING_PHASE, TASK_SETUP_PHASE, Phase
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_GRAPH = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows" / "task_plan_writing.graph.json"
+_FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
+_GRAPH = _FLOWS / "task_plan_writing.graph.json"
+_SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
 _SOURCE_PREFIX = "instructions/task_plan_writing_instructions_core.md → "
+# The planning graph's function nodes in key order: a flow with no function table finds each.
+_PLANNING_FUNCTION_NODES = (
+    ("commit_round_pass", "commit_plan_round"),
+    ("push_round_pass", "push_branch"),
+    ("commit_round_fail", "commit_plan_round"),
+    ("push_round_fail", "push_branch"),
+    ("flip_p2_no_ui", "flip_ledger"),
+    ("push_p2_no_ui", "push_branch"),
+    ("commit_ui_test_plan", "commit_ui_test_plan"),
+    ("push_ui_test_plan", "push_branch"),
+    ("commit_task_plan", "commit_task_plan"),
+    ("push_task_plan", "push_branch"),
+)
 
 
 def _graph_json() -> dict[str, Any]:
@@ -45,12 +62,21 @@ def _graph_json() -> dict[str, Any]:
     return loaded
 
 
+def _setup_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_SETUP_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
 def _real_graph() -> FlowGraph:
     return load_graph_file(_GRAPH)
 
 
+def _real_setup_graph() -> FlowGraph:
+    return load_graph_file(_SETUP_GRAPH)
+
+
 def _real_graphs() -> dict[str, FlowGraph]:
-    return {"task_plan_writing": _real_graph()}
+    return {"task_plan_writing": _real_graph(), "task_setup": _real_setup_graph()}
 
 
 def _graph_without_ledgers() -> FlowGraph:
@@ -207,6 +233,84 @@ def test_a_flow_with_no_core_is_found() -> None:
         ),
         Violation("flow", "cap-matches-core: flow 'other_flow' has no core in CORE_FOR_FLOW"),
         Violation("flow", "prompt-source-in-core: flow 'other_flow' has no core in CORE_FOR_FLOW"),
+        *(
+            Violation(
+                f"nodes.{node_id}.function",
+                f"function-bound: node '{node_id}' names function '{function}', which the flow"
+                " host's function table does not hold",
+            )
+            for node_id, function in _PLANNING_FUNCTION_NODES
+        ),
+    ]
+
+
+def test_the_real_setup_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_SETUP_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_setup_function_the_setup_table_does_not_hold_is_found() -> None:
+    graph = _setup_json()
+    graph["vocabulary"]["functions"] = {"check_everything": {}}
+    graph["nodes"]["check_task_prompt"]["function"] = "check_everything"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_task_prompt.function",
+            "function-bound: node 'check_task_prompt' names function 'check_everything', which"
+            " the flow host's function table does not hold",
+        )
+    ]
+
+
+def test_a_task_prompt_check_with_no_missing_edge_is_found() -> None:
+    graph = _setup_json()
+    del graph["nodes"]["check_task_prompt"]["outcomes"]["missing"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_task_prompt.outcomes",
+            "function-park-resumes: function node 'check_task_prompt' declares no 'missing'"
+            " outcome",
+        )
+    ]
+
+
+def test_a_missing_task_prompt_routed_to_a_node_is_found() -> None:
+    graph = _setup_json()
+    graph["nodes"]["check_task_prompt"]["outcomes"]["missing"] = {"to": "setup_done"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_task_prompt.outcomes.missing",
+            "function-park-resumes: node 'check_task_prompt' routes 'missing' to a node, not to"
+            " an interrupt binding",
+        )
+    ]
+
+
+def test_a_missing_task_prompt_resuming_at_another_node_is_found() -> None:
+    graph = _setup_json()
+    graph["nodes"]["check_again"] = {
+        "kind": "function",
+        "function": "check_task_prompt",
+        "heartbeat": "[setup · preflight] → check_again",
+        "outcomes": {
+            "present": {"to": "setup_done"},
+            "missing": {"binding": "<ask>", "resume": "check_again"},
+            "error": {"binding": "<ask>", "resume": "check_again"},
+        },
+    }
+    graph["nodes"]["check_task_prompt"]["outcomes"]["missing"] = {
+        "binding": "<ask>",
+        "resume": "check_again",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_task_prompt.outcomes.missing",
+            "function-park-resumes: node 'check_task_prompt' parks 'missing' resuming at"
+            " 'check_again', not at itself",
+        )
     ]
 
 
@@ -596,7 +700,9 @@ def test_a_row_whose_flow_has_no_core_is_found() -> None:
     row = Phase("other_flow", ("P1", "P2", "P3"), "[other] ")
 
     assert phase_table_violations(
-        _REPO_ROOT, {"other_flow": _real_graph()}, tables={"task": (row,)}
+        _REPO_ROOT,
+        {"other_flow": _real_graph(), "task_setup": _real_setup_graph()},
+        tables={"task": (row,)},
     ) == [
         Violation("tables.task[0]", "phase-table: flow 'other_flow' has no core in CORE_FOR_FLOW")
     ]
@@ -620,7 +726,7 @@ def test_an_id_in_two_rows_is_found() -> None:
 
     assert phase_table_violations(
         _REPO_ROOT,
-        {"task_plan_writing": _graph_without_ledgers()},
+        {"task_plan_writing": _graph_without_ledgers(), "task_setup": _real_setup_graph()},
         tables={"task": (first, second)},
     ) == [
         Violation(
@@ -657,7 +763,7 @@ def test_a_missing_template_block_refuses_to_pass(tmp_path: Path) -> None:
 
 def test_an_engine_with_no_template_block_refuses_to_pass() -> None:
     assert phase_table_violations(
-        _REPO_ROOT, _real_graphs(), tables={"other": (PLANNING_PHASE,)}
+        _REPO_ROOT, _real_graphs(), tables={"other": (PLANNING_PHASE,)}, setup_tables={}
     ) == [
         Violation(
             "tables.other",
@@ -669,5 +775,53 @@ def test_an_engine_with_no_template_block_refuses_to_pass() -> None:
 
 def test_a_row_with_no_graph_is_found() -> None:
     assert phase_table_violations(_REPO_ROOT, {}) == [
-        Violation("tables.task[0]", "phase-table: flow 'task_plan_writing' has no graph to check")
+        Violation("tables.task[0]", "phase-table: flow 'task_plan_writing' has no graph to check"),
+        Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
+    ]
+
+
+def test_a_setup_engine_with_no_phase_table_is_found() -> None:
+    assert phase_table_violations(
+        _REPO_ROOT, _real_graphs(), setup_tables={"other": (TASK_SETUP_PHASE,)}
+    ) == [
+        Violation(
+            "setup.other", "phase-table: setup engine 'other' has no table in the phase tables"
+        )
+    ]
+
+
+def test_a_setup_row_owning_a_ledger_id_is_found() -> None:
+    row = Phase("task_setup", ("P0",), "[setup-drive] ")
+
+    assert phase_table_violations(_REPO_ROOT, _real_graphs(), setup_tables={"task": (row,)}) == [
+        Violation(
+            "setup.task[0].entries[0]", "phase-table: setup row 'task_setup' owns ledger id 'P0'"
+        )
+    ]
+
+
+def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
+    row = Phase("other_setup", (), "[setup-drive] ")
+
+    assert phase_table_violations(
+        _REPO_ROOT,
+        {"task_plan_writing": _real_graph(), "other_setup": _real_setup_graph()},
+        setup_tables={"task": (row,)},
+    ) == [
+        Violation("setup.task[0]", "phase-table: flow 'other_setup' has no core in CORE_FOR_FLOW")
+    ]
+
+
+def test_a_setup_graph_routing_a_ledger_is_found() -> None:
+    graph = _setup_json()
+    graph["nodes"]["check_task_prompt"]["outcomes"]["present"]["ledger"] = "P0"
+
+    assert phase_table_violations(
+        _REPO_ROOT, {"task_plan_writing": _real_graph(), "task_setup": load_graph(graph)}
+    ) == [
+        Violation(
+            "setup.task[0]",
+            "phase-table: flow 'task_setup' routes ledger 'P0' at"
+            " nodes.check_task_prompt.outcomes.present, which its row does not own",
+        )
     ]
