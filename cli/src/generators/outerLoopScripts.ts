@@ -222,7 +222,7 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // allow entry.
   Object.freeze({ file: 'scratch-run.sh', mode: 0o755, agentInvocable: true }),
   // The graph `devscene-flow-walker` walks: `flow-walker.sh` passes this directory as `--flows`,
-  // and the watcher hands it as `--flows` to the planning driver `devscene-planning-driver`.
+  // and the watcher hands it as `--flows` to the run driver `devscene-run-driver`.
   Object.freeze({ file: 'task_plan_writing.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   Object.freeze({ file: 'flow-walker.sh', mode: 0o755, agentInvocable: true }),
