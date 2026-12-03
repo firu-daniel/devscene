@@ -50,6 +50,8 @@ const DRIVER = 'devscene-run-driver';
 const DRIVER_ENTRY = 'devscene_flow_host.commands.run_driver:main';
 const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
 const PYPROJECT = 'devscene-flow-host/pyproject.toml';
+const WATCHER = 'cli/templates/scripts/autonomous-watcher.sh';
+const RUN_RECORDS = 'devscene-flow-host/src/devscene_flow_host/host/run_records.py';
 const GRAPH = 'cli/templates/scripts/flows/task_plan_writing.graph.json';
 const FORMATTER = 'autonomous-format-stream.sh';
 const LEDGER = `${STATE_DIR}/flow_progress/${BRANCH}_progress.md`;
@@ -645,6 +647,22 @@ test('the launched console-script name is the flow host [project.scripts] key fo
     [declared[0]],
     `${LIB} → HR_FLOW_HOST_DRIVER ('${declared[0]}') must be the ${PYPROJECT} → [project.scripts] key whose value is ` +
       `"${DRIVER_ENTRY}" (found: ${JSON.stringify(keys)}); edit both together`,
+  );
+});
+
+test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte for byte", () => {
+  const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
+  const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_RAISED_BY_SUFFIX='([^']*)'$/gm)].map((m) => m[1]);
+  assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_RAISED_BY_SUFFIX='<suffix>' exactly once`);
+
+  const records = readFileSync(join(WORKSPACE_ROOT, RUN_RECORDS), 'utf8');
+  const owned = [...records.matchAll(/^RAISED_BY_SUFFIX: Final = "([^"\\]*)"$/gm)].map((m) => m[1]);
+  assert.equal(owned.length, 1, `${RUN_RECORDS} must declare RAISED_BY_SUFFIX: Final = "<suffix>" exactly once`);
+
+  assert.equal(
+    mirrored[0],
+    owned[0],
+    `${WATCHER} → PLANNING_DRIVER_RAISED_BY_SUFFIX mirrors ${RUN_RECORDS} → RAISED_BY_SUFFIX; edit both together`,
   );
 });
 
