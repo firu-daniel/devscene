@@ -1,0 +1,4 @@
+# Revision note — round 2
+- plan structure 1 (harness-runs/task_plan_reviews/feat_phase_driver/review_1.md) — files: harness-runs/task_plans/feat_phase_driver/task_8_plan.md, harness-runs/task_plans/feat_phase_driver/task_11_plan.md, harness-runs/task_plans/feat_phase_driver/task_14_plan.md, harness-runs/story_plans/feat_phase_driver_story_plan.md — resolved
+- plan structure 2 (harness-runs/task_plan_reviews/feat_phase_driver/review_1.md) — files: harness-runs/task_plans/feat_phase_driver/task_7_plan.md, harness-runs/story_plans/feat_phase_driver_story_plan.md — resolved
+Unrequested changes: harness-runs/story_plans/feat_phase_driver_story_plan.md (`## Scope register` row 49, the `## Tests and tree guards` backoff lesson Task 7's retry now honours); harness-runs/task_plans/feat_phase_driver/task_11_plan.md and harness-runs/task_plans/feat_phase_driver/task_14_plan.md (their Task 7 restatements, and Task 14's watcher-doc bullet, now name the commit-failure park)
