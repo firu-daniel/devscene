@@ -15,9 +15,9 @@ eight checks, in this order:
 - 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's three cap
   phrases state. It runs only on a graph with a round node declaring `writer` (a review loop) or
   a non-empty `counters`.
-- 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core, a section
-  and heading `read_prompt_blocks` finds there, and as many fenced blocks as the node's `prompts`
-  (one with no `prompts`).
+- 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
+  the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
+  and as many fenced blocks as the node's `prompts` (one with no `prompts`).
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup` — so a
@@ -113,6 +113,10 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         # The setup graph moves this command's session-start steps 1–4.
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
     }
+)
+# The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
+PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
+    {"task_setup": ("plugin/instructions/prompt_injection_screen.md",)}
 )
 _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
     {"task_plan_writing": FUNCTIONS, "task_setup": SETUP_FUNCTIONS}
@@ -345,6 +349,7 @@ def _cap_violations(graph: FlowGraph, core: str, core_lines: list[str]) -> list[
 
 def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> list[Violation]:
     plugin_dir = repo_root / _PLUGIN_DIRECTORY
+    accepted = {core, *PROMPT_SOURCE_DOCUMENTS.get(graph.flow, ())}
     found: list[Violation] = []
     for node_id, node in graph.nodes.items():
         if not isinstance(node, DispatchNode):
@@ -363,7 +368,8 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
         except ValueError as error:
             found.append(Violation(path, f"prompt-source-in-core: {error}"))
             continue
-        if f"{_PLUGIN_DIRECTORY}/{source.document}" != core:
+        document = f"{_PLUGIN_DIRECTORY}/{source.document}"
+        if document not in accepted:
             found.append(
                 Violation(path, f"prompt-source-in-core: '{source.document}' is not {core}")
             )
@@ -379,7 +385,7 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
                 Violation(
                     path,
                     f"prompt-source-in-core: '{source.heading}' carries {len(blocks)} fenced"
-                    f" block(s) in {core}, node '{node_id}' declares {declared} prompt(s)",
+                    f" block(s) in {document}, node '{node_id}' declares {declared} prompt(s)",
                 )
             )
     return found

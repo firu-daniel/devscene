@@ -44,3 +44,10 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes, the real `task_setup` and `task_plan_writing` graphs included.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_planning_entry.py` passes.
 - `grep -n "dispatches no agent" devscene-flow-host/README.md` finds nothing.
+
+**Deviations from plan:**
+
+- The block-count finding now names the document the blocks were read from (`in {document}`) rather than always the flow core. For a core-sourced node it is the same string, so the existing planning-graph case is unchanged. For `screen_review`, naming the setup core would have pointed the reader at a file that has no such heading.
+- `test_core_agreement.py` → `test_a_setup_function_the_setup_table_does_not_hold_is_found` was already failing at HEAD. It replaced the setup graph's whole `vocabulary.functions` with one name, so the six screen functions Task 1 added failed GraphScene's vocabulary check in `load_graph`. It now renames only `check_task_prompt`'s declared entry and keeps its expected violation literal.
+- `test_core_agreement.py` also has two cases beyond the three the plan named. `test_the_setup_flow_lists_the_screen_document` pins `PROMPT_SOURCE_DOCUMENTS` and the graph's `screen_review` source. `test_another_flows_listed_document_is_found` checks that the list applies per flow: a planning node naming the screen document is still a finding. `_plant` now takes extra documents to copy.
+- The README's `## The layers` table also lists the five new modules' symbols, next to the run-driver module list the plan named. The `<ask>` park sentence in **The run driver.** now says `task_setup <N>` rather than only `task_setup check_task_prompt`, because every setup function node now parks there.
