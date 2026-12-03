@@ -21,6 +21,7 @@
   - (a) after `init` on a throwaway fixture, the profile's `sandbox.filesystem.denyWrite` holds the absolute `<fixture>/scripts/flows`, and `permissions.deny` holds its `fileToolDenyRules` rule;
   - (b) `copySurfacePaths(config)` carries no `scripts/flows` entry;
   - (c) `doctor --job-surfaces=main`, run in a clone whose run branch committed a change to `scripts/flows/task_plan_writing.graph.json`, exits `1` with `FAIL  job-surfaces` and names that path. Use the bare-origin, work and clone layout that suite already uses.
+  - **Deviations from plan:** Case (a) names `<fixture>/scripts/flows`, but `init` writes the schema-default `scriptsDir`, `devscene-scripts` (`cli/src/config/model.ts` → `DEFAULTS.scriptsDir`), so the first run failed with `<fixture>/scripts/flows is not in denyWrite`. Cases (a) and (b) now build the directory from the written configuration through `outerLoopScriptsDir(config)` plus `flows`; case (c) builds `scripts/flows/task_plan_writing.graph.json` the same way from its own `scriptsDir: 'scripts'` configuration. The third `**Verification:**` bullet (`jobSurfacePaths` returns `scripts/flows`) rests on case (c) end to end, as the bullet itself allows, not on a direct call.
 
 **Verification:**
 
