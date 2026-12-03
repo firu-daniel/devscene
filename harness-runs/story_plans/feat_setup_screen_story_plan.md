@@ -40,7 +40,7 @@ While the session keeps its screen, the first three are answered by the session'
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_screen/task_<K>_plan.md`. The entries are ordered bottom-up by the configured layer order, with the catch-all layer last.
 
-1. [ ] **Task 1** — Extend the `task_setup` graph template with the screen's nodes and the `<screen_park>` binding _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Extend the `task_setup` graph template with the screen's nodes and the `<screen_park>` binding _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Give the screen's reviewer dispatch block its own heading and record the driver's screen in the plugin _(layer: plugin)_ _(points: 10)_
 3. [ ] **Task 3** — Add `host/screen_calls.py`, the screen script's verbs run and parsed fail-closed _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Add the screened-line ledger writer, the modified-tracked reader and `--path` on `commit_artifact` _(layer: devscene-flow-host)_ _(points: 20)_
