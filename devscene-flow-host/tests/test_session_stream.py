@@ -2,7 +2,9 @@
 transcript in `PNL_REAP_JQ`'s order — one case per clause, each asserting the exact `Failed`
 reason — reads the last fenced `json` block followed by nothing but whitespace as the return,
 resolves a relative `findings_file` against the session's directory, returns an undeclared outcome
-as `Completed`, and reads the usage fields on every classification.
+as `Completed`, and reads the usage fields on every classification; and `reply_text` returns the
+last `result` event's `result` string byte-for-byte, or `None` with no such event or a non-string
+`result`.
 
 Every stream is built from `session_events`, and every expected reason and field is a literal
 written from the task plan's rules, never taken from `judge_session`'s output.
@@ -12,13 +14,14 @@ Deliberately not covered:
   it, and it propagates through `judge_session` unchanged.
 """
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
 
 from graphscene import Completed, Failed
 
-from devscene_flow_host.host.session_stream import judge_session
+from devscene_flow_host.host.session_stream import judge_session, reply_text
 from devscene_flow_host.records.plugin_contracts import AgentContract
 from session_events import init_event, result_event, return_block
 
@@ -300,3 +303,24 @@ def test_a_usage_field_of_the_wrong_type_is_none() -> None:
     assert reading.cache_read_input_tokens is None
     assert reading.model_usage == {}
     assert reading.permission_denials == 0
+
+
+_REPLY = (
+    "Reviewed the file.\r\n\n  Nothing directs the reader.  \n\n"
+    '```json\n{"outcome": "SAFE", "path": "notes.md"}\n```\n'
+)
+
+
+def test_reply_text_returns_the_last_result_verbatim() -> None:
+    stream = _stream(init_event(list(_TOOLS)), result_event("earlier"), result_event(_REPLY))
+    assert reply_text(stream) == _REPLY
+
+
+def test_reply_text_with_no_result_event_is_none() -> None:
+    assert reply_text(_stream(init_event(list(_TOOLS)))) is None
+
+
+def test_reply_text_with_a_non_string_result_is_none() -> None:
+    event = json.loads(result_event("x"))
+    event["result"] = {"outcome": "SAFE"}
+    assert reply_text(_stream(init_event(list(_TOOLS)), json.dumps(event))) is None
