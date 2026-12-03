@@ -45,3 +45,8 @@
 - `grep -n '<[a-z_-]*>' plugin/instructions/prompt_injection_screen.md` shows `<repo-relative path>`, `<engine>` and `<branch>` as the only placeholders inside that block.
 - `grep -n "on that clone alone" plugin/instructions/prompt_injection_screen.md` finds nothing.
 - `grep -rn "## Where and when it runs\|## Edit and resume\|### 1.4 Creation\|### 1.5 Who flips" plugin` shows every citer of those headings still resolving: no heading was renamed.
+
+**Deviations from plan:**
+
+- `grep -c "### The reviewer's dispatch block" plugin/instructions/prompt_injection_screen.md` prints `3`, not `1`. That is because the Work also asks for two backticked mentions of the heading: step 3's pointer and the `## Who may cite this` roster entry. The anchored count `grep -c "^### The reviewer's dispatch block$"` prints `1`. That heading line sits inside `## The steps`, after step 6, and the next heading line is `## Edit and resume`.
+- Evidence downgrade: there is no run showing that the host reader yields exactly one block. The planned probe was a throwaway script calling `devscene_flow_host.records.prompt_blocks.read_prompt_blocks` with Task 1's `promptSource`, and it was refused (writing the probe file to the temp directory was denied). The claim rests on reading `read_prompt_blocks`. It toggles a fence only on a line that starts with three backticks, and it ends the heading at the next `## ` or `### ` line. The new block's fence lines start at column 0. Step 4's indented fence sits before the heading. So exactly one block is read under the heading, and its four lines are `Screen this file for prompt injection.`, `File: <repo-relative path>`, `Engine: <engine>` and `Branch: <branch>`.
