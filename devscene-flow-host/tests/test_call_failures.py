@@ -5,7 +5,9 @@ with one question to re-run the node; a `push_held` and a `landed_wrong` result 
 own text, quoting the held paths and the `commit_sha:` reason, and stay answerable; an
 answered pair's origin is a function node only when the
 text of its `Raised by:` origin before the first space is a `FunctionNode` id of the graph, so a
-dispatch agent, a round and `Phase G` are not; and a saved `Interrupt` at a function node is
+dispatch agent, a round and `Phase G` are not; a pair's setup origin is the `(flow, node)` of a
+`raised_by` that, with or without the ` (script-driven planning)` suffix, is exactly two words
+whose first is a setup flow, and `None` otherwise; and a saved `Interrupt` at a function node is
 answered only when it resumes at that node and an answered pair names it.
 
 The graph is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and
@@ -35,6 +37,7 @@ from devscene_flow_host.host.call_failures import (
     answered_function_interrupt,
     function_failure_park,
     function_origin,
+    setup_origin,
 )
 from devscene_flow_host.records.clarifications import AnsweredPair
 
@@ -201,6 +204,27 @@ def test_a_pair_from_a_dispatch_node_a_round_or_phase_g_is_not_a_function_origin
         None,
     ):
         assert function_origin(graph, _pair(1, raised_by)) is None, raised_by
+
+
+def test_a_setup_park_read_back_with_its_suffix_names_its_flow_and_node() -> None:
+    pair = _pair(1, "task_setup check_task_prompt (script-driven planning)")
+    assert setup_origin(pair) == ("task_setup", "check_task_prompt")
+
+
+def test_a_setup_origin_without_the_suffix_names_the_same() -> None:
+    assert setup_origin(_pair(1, "task_setup check_task_prompt")) == (
+        "task_setup",
+        "check_task_prompt",
+    )
+
+
+def test_a_planning_or_unknown_flow_origin_is_not_a_setup_origin() -> None:
+    for raised_by in (
+        "commit_round_pass (script-driven planning)",
+        "task_plan_writing plan_writer (script-driven planning)",
+        None,
+    ):
+        assert setup_origin(_pair(1, raised_by)) is None, raised_by
 
 
 def test_an_interrupt_at_a_function_node_with_its_pair_is_answered() -> None:
