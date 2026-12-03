@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `act_on_exit` acts on each `RunExit` as the retired bash
 driver did — an `End` narrates the Done summary in `pd_handoff`'s order, its `ui_test:` line
 falling back to the ledger, the `qa` phase and the UI-test index when the `End` carries no
-`ui_test` report, and its `📌 Run mode:` line as `pd_run_mode_line` formatted it; STOP, the cap and
-the kill switch narrate their exact halt text; `parked` narrates the still-open park and writes
+`ui_test` report, and its `📌 Run mode:` line as `pd_run_mode_line` formatted it; STOP and the
+kill switch narrate their exact halt text; `parked` narrates the still-open park and writes
 none; a pause or an undelivered halt makes the
 `plan-round-partial` commit for the known round, or narrates that none is known, then writes the
 pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
@@ -23,7 +23,7 @@ the retired bash text, never taken from the code under test.
 
 Deliberately not covered:
 - The convergence commits and the `P3` flip: `tests/test_planning_functions.py`.
-- Exit statuses, the stdout line and the observation flush: `tests/test_planning_driver_command.py`.
+- Exit statuses, the stdout line and the observation flush: `tests/test_run_driver_command.py`.
 """
 
 import asyncio
@@ -188,7 +188,6 @@ class _Run:
         pending_round: int | None = None,
         pending_nodes: tuple[str, ...] = (),
         dispatched_round: int | None = None,
-        dispatch_cap: int | None = None,
     ) -> StopKind:
         outcome = PlanningOutcome(
             kind,
@@ -198,7 +197,6 @@ class _Run:
             sessions=self.sessions,
             pending_nodes=pending_nodes,
             dispatched_round=dispatched_round,
-            dispatch_cap=dispatch_cap,
         )
         return asyncio.run(
             act_on_exit(
@@ -414,29 +412,6 @@ def test_a_stop_file_and_a_stop_halt_narrate_the_stop_text(tmp_path: Path) -> No
         assert run.narrated == [expected]
         assert run.observations.added == [observation]
         assert run.calls() == []
-
-
-def test_the_cap_halt_narrates_the_max_total_dispatches_text(tmp_path: Path) -> None:
-    run = _Run(tmp_path)
-    detail = "40 dispatched; a set of 3 (a, b, c) would pass the cap 40"
-    assert run.act(Halt("cap", detail), dispatch_cap=40) == "cap"
-    assert run.narrated == [
-        "Halted: exceeded MAX_TOTAL_DISPATCHES (40). Dispatches ran past both loops' 5-revision "
-        "caps, so this is a re-dispatch runaway rather than non-convergence. Inspect the story "
-        "index state/story_plans/feat_x_story_plan.md (and per-task files under "
-        "state/task_plans/feat_x/) and the latest findings under "
-        "state/task_plan_reviews/feat_x/. If the story index has a `## Rejected findings` "
-        "section, read it first."
-    ]
-    assert run.observations.added == [
-        (
-            "flow-efficiency",
-            "The dispatch cap halted script-driven planning",
-            detail,
-            "planning halted",
-        )
-    ]
-    assert run.calls() == []
 
 
 def test_a_pause_commits_the_pending_round_and_writes_the_pause_files(tmp_path: Path) -> None:

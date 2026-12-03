@@ -1,5 +1,5 @@
-"""The rule this file exists to enforce: `devscene-planning-driver` walks the planning graph the
-host routes, launching a round's three gates as one concurrent set that closes once, and a session
+"""The rule this file exists to enforce: `devscene-run-driver` walks the planning graph the host
+routes, launching a round's three gates as one concurrent set that closes once, and a session
 whose return it cannot take — a return failing its schema, a gate `PASS` whose schema-valid return
 omits the `findings_file` the round needs, no `init` event, or a round file with no verdict line,
 on each of its three attempts — is held as `error` while its siblings run to their end, then
@@ -8,28 +8,32 @@ converging walk's function nodes make one commit per artifact with its flip ridi
 `plan-round --flip P1`, with QA `ui-test-plan --flip P2`, `task-plan --flip P3` — none carrying
 `--push`, one `push-branch.sh --hold-workflows` before the walk and one after each commit, and on
 the `no_ui` path a `ledger-flip --entry P2` between the round and the task plan; the hand-off
-narrates the lines the retired `PlanningHooks` narrated, its skips included. A held
-session's `Launch` is paired with its usage record, so the log carries no
-`no usage record for <node> (total-run timeout)` line. A hand-off logs the `tasks_count` the
-writer's return object carries. This is the rule the retired
+narrates the lines the retired `PlanningHooks` narrated, its skips included, under `[plan-drive] `,
+byte for byte as the planning driver did. A first drive records and commits the graph hash before
+the walk, and the driver's own lines — the record, the resolved row, the hand-off of the next open
+entry — are the only `[run-drive] ` lines. A held session's `Launch` is paired with its usage
+record, so the log carries no `no usage record for <node> (total-run timeout)` line. A hand-off
+logs the `tasks_count` the writer's return object carries. This is the rule the retired
 `cli/test/planning-driver-walk.test.mjs` held for `pd_drive`, re-said against the Python driver.
 
-Each case runs `main` end to end over `cli/templates/scripts/flows` and a plugin directory built
-under `tmp_path` from this checkout's `plugin/` — the manifest, the six planning agents, their
-return schemas and the planning core, copied from a read-only source. Every node session is
-`fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can hand the fake a
-second plugin copy, so the fake and the driver read different contracts; the commit wrapper is a
-fake logging each `--artifact` call and printing the return block, and the push and restore
-scripts are `drive_scripts.py`'s fakes, recording every call in order. Every expected literal —
-a wrapper call, a prompt's first line, a `held:` section, a log line — is written here, never
-read from the graph or the code under test.
+Each case runs `main --engine task` end to end over `cli/templates/scripts/flows` and a plugin
+directory built under `tmp_path` from this checkout's `plugin/` — the manifest, the six planning
+agents, their return schemas and the planning core, copied from a read-only source. Every node
+session is `fake_planning_agent.py`, behind an agent CLI planted under `tmp_path` that can hand the
+fake a second plugin copy, so the fake and the driver read different contracts; the commit wrapper
+is a fake logging each `--artifact` call and printing the return block, and the push and restore
+scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
+run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
+carries the graphs' `- graph-hash:` line (`drive_scripts.py` → `graph_digest`). Every expected
+literal — a wrapper call, a prompt's first line, a `held:` section, a log line — is written here,
+never read from the graph or the code under test.
 
 Every case sets `PD_BACKOFF_SECS=0`, so a held case's retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
 
 Deliberately not covered:
 - Parks for questions, stops, retries on their own and observations:
-  `tests/test_planning_driver_control.py`.
+  `tests/test_run_driver_control.py`.
 - The return fields the hand-off reads: `tests/test_driver_return_fields.py`.
 """
 
@@ -47,13 +51,14 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.commands.planning_driver import main
-from drive_scripts import drive_record, plant_drive_scripts, return_block
+from devscene_flow_host.commands.run_driver import main
+from drive_scripts import drive_record, graph_digest, plant_drive_scripts, return_block
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _SOURCE_PLUGIN: Final = _CHECKOUT / "plugin"
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
+_FLOW: Final = "task_plan_writing"
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (
     "task-plan-writer",
@@ -69,19 +74,20 @@ _GATES: Final = ("business-parity-reviewer", "architecture-reviewer", "task-plan
 _LEDGER: Final = "devscene/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "devscene/task_prompts/feat_x_task_prompt.md"
 _QUESTION: Final = "devscene/clarifications/feat_x/question_1.md"
-_LEDGER_TEXT: Final = (
+_LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
     "\n"
     "## Run mode\n"
     "Source: devscene/task_prompts/feat_x_task_prompt.md → `### Run mode`\n"
     "- skipped: none\n"
-    "- phases: parity=true, qa=false, docs=false\n"
+    "- phases: parity=true, qa={qa}, docs=false\n"
     "- remote-skipped: none\n"
+    "{hash_line}"
     "\n"
     "## Planning\n"
     "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
     "- [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)\n"
-    "- [ ] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui\n"
+    "- [{p2}] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui\n"
     "- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)\n"
     "\n"
     "## Implementation\n"
@@ -121,7 +127,14 @@ def _git(repo: Path, *args: str) -> None:
     subprocess.run(["git", *_GIT_IDENTITY, "-C", str(repo), *args], check=True, capture_output=True)
 
 
-def _plant_repo(tmp_path: Path, *, qa: bool = False) -> Path:
+def _ledger_text(*, qa: bool, recorded: bool) -> str:
+    hash_line = f"- graph-hash: {graph_digest(_FLOWS, _FLOW)}\n" if recorded else ""
+    return _LEDGER_TEMPLATE.format(
+        qa="true" if qa else "false", hash_line=hash_line, p2=" " if qa else "-"
+    )
+
+
+def _plant_repo(tmp_path: Path, *, qa: bool = False, recorded: bool = True) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "devscene.config.json").write_text(
@@ -136,7 +149,7 @@ def _plant_repo(tmp_path: Path, *, qa: bool = False) -> Path:
         encoding="utf-8",
     )
     for relative, text in (
-        (_LEDGER, _LEDGER_TEXT),
+        (_LEDGER, _ledger_text(qa=qa, recorded=recorded)),
         (_PROMPT, "# Task prompt\n\nAdd a fixture feature.\n"),
     ):
         path = repo / relative
@@ -219,8 +232,9 @@ def _drive(
     fake_plugin_edit: Callable[[Path], None] | None = None,
     repo_files: dict[str, str] | None = None,
     qa: bool = False,
+    recorded: bool = True,
 ) -> Drive:
-    repo = _plant_repo(tmp_path, qa=qa)
+    repo = _plant_repo(tmp_path, qa=qa, recorded=recorded)
     for relative, text in (repo_files or {}).items():
         (repo / relative).write_text(text, encoding="utf-8")
     plugin = _plant_plugin(tmp_path / "plugin")
@@ -233,6 +247,8 @@ def _drive(
     out, err = io.StringIO(), io.StringIO()
     status = main(
         [
+            "--engine",
+            "task",
             "--branch",
             _BRANCH,
             "--worktree",
@@ -294,7 +310,9 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
         tmp_path,
         {"architecture-reviewer": [{"return": {"outcome": "FAIL", "must_fix_count": 1}}]},
     )
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
+        drive
+    )
 
     assert drive.wrapper[:3] == [
         "plan-round --round 0",
@@ -324,14 +342,17 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
         assert len(_of(drive, gate)) == 2, gate
 
 
-def test_a_converging_walk_commits_in_the_hooks_order_and_narrates_the_same_hand_off(
+def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_hand_off(
     tmp_path: Path,
 ) -> None:
-    drive = _drive(tmp_path)
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    drive = _drive(tmp_path, recorded=False)
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
+        drive
+    )
     # The `qa` phase is off, so the UI loop is skipped: no `ui-test-plan` commit, no `P2` flip.
-    # `observations` is the command's flush, after the walk.
+    # `graph-hash` is the gate's, before the walk; `observations` is the command's flush, after.
     assert drive.wrapper == [
+        "graph-hash",
         "plan-round --round 0 --flip P1",
         "task-plan --flip P3",
         "observations --push",
@@ -348,6 +369,11 @@ def test_a_converging_walk_commits_in_the_hooks_order_and_narrates_the_same_hand
         "[plan-drive] 📌 Dispatch additions: none",
         "[plan-drive] 📌 Run mode: none",
     ], _show(drive)
+    assert [line for line in drive.log if line.startswith("[run-drive] ")] == [
+        f"[run-drive] graph: recorded {graph_digest(_FLOWS, _FLOW)}",
+        "[run-drive] phase task_plan_writing: resolved",
+        "[run-drive] hand-off: next A",
+    ], _show(drive)
 
 
 def _push(drive: Drive) -> str:
@@ -358,7 +384,9 @@ def test_a_converging_drive_with_qa_makes_two_convergence_commits_each_followed_
     tmp_path: Path,
 ) -> None:
     drive = _drive(tmp_path, qa=True)
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
+        drive
+    )
     assert drive.scripts == [
         _push(drive),
         f"restore-run-copy.sh {drive.repo}",
@@ -383,7 +411,9 @@ def test_a_no_ui_drive_commits_the_p2_flip_alone_between_the_round_and_the_task_
         {"ui-tests-plan-writer": [{"return": {"outcome": "no_ui", "reason": "no UI change"}}]},
         qa=True,
     )
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\n", ""), _show(drive)
+    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
+        drive
+    )
     assert drive.scripts == [
         _push(drive),
         f"restore-run-copy.sh {drive.repo}",
@@ -408,7 +438,7 @@ def test_a_rounds_gates_run_as_one_set_that_closes_once_after_its_last_gate(
             "task-plan-reviewer": [{"sleep": 0.4}],
         },
     )
-    assert (drive.status, drive.stdout) == (0, "consumed:\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: A\n"), _show(drive)
     round_0 = [_of(drive, gate)[0] for gate in _GATES]
     assert max(_time(call, "start") for call in round_0) < min(
         _time(call, "end") for call in round_0
@@ -534,7 +564,7 @@ def test_a_hand_off_logs_the_writers_tasks_count_and_a_withheld_tool_is_logged_n
         },
         fake_plugin_edit=_withhold_glob_and_grep,
     )
-    assert (drive.status, drive.stdout) == (0, "consumed:\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: A\n"), _show(drive)
     assert "[plan-drive] tasks_count: 3" in drive.log, _show(drive)
     assert (
         "[plan-drive] #1 plan_writer (task-plan-writer): the init event lacks declared tools "

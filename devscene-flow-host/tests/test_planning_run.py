@@ -7,8 +7,9 @@ P1`, with QA `ui-test-plan --flip P2`, `task-plan --flip P3` — one push before
 after each commit, and on the `no_ui` path a `ledger-flip --entry P2` between the round and the
 task plan; a `FAIL` round is committed and its findings handed to the writer's revision,
 `last_round` is the last committed round, a STOP planted after a commit halts with its push node
-pending, a planted PAUSE halts with the pending dispatch's round and node and the planning core's
-cap of 40, the last dispatched round is reported, an answered pair is spent on the writer and
+pending, a planted PAUSE halts with the pending dispatch's round and node and no dispatch cap, a
+saved walk that cannot be read is narrated as rebuilt from the ledger before the start, the last
+dispatched round is reported, an answered pair is spent on the writer and
 reported in `consumed` only once the writer's result is taken, a failed commit parked through
 `act_on_exit` and answered re-runs only that commit and dispatches no agent; a held push parks at
 its push node naming the held path and, answered, the next drive resumes there with no restore;
@@ -44,6 +45,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, PlanningRequest, run_planning
 from devscene_flow_host.host.push_points import PushPointError
 from devscene_flow_host.host.run_exits import act_on_exit
+from devscene_flow_host.host.store import walk_state_path
 from devscene_flow_host.records.errors import RecordError
 from drive_scripts import (
     drive_record,
@@ -349,10 +351,27 @@ def test_a_planted_pause_halts_with_the_pending_round(tmp_path: Path) -> None:
     assert outcome.pending_round == 0
     assert outcome.pending_nodes == ("plan_writer",)
     assert outcome.dispatched_round is None
-    assert outcome.dispatch_cap == 40
+    assert outcome.dispatch_cap is None
     assert outcome.last_round is None
     assert _agent_calls(tmp_path) == []
     assert _wrapper_calls(root) == []
+
+
+def test_an_unreadable_saved_walk_is_narrated_as_rebuilt_from_the_ledger(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root)
+    (root / "state" / "PAUSE").write_text("", encoding="utf-8")
+    state = walk_state_path(root, "state", _BRANCH)
+    state.parent.mkdir(parents=True)
+    state.write_text('{"version": 2}', encoding="utf-8")
+    narrated: list[str] = []
+    outcome = _run(_request(tmp_path, root, narrated=narrated))
+    assert isinstance(outcome.exit, Halt), outcome.exit
+    lost = [line for line in narrated if line.startswith("walk: ")]
+    assert len(lost) == 1, narrated
+    assert lost[0].startswith(f"walk: the saved walk could not be read ({state}: "), lost
+    assert lost[0].endswith("); rebuilt from the ledger"), lost
 
 
 def test_an_answered_pair_is_consumed_and_reported(tmp_path: Path) -> None:

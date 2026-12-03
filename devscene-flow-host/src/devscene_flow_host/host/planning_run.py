@@ -14,8 +14,8 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
   publishes, then restores unless the walk is kept;
 - then `decide_planning_entry` is asked, with the drive start's `discard_walk`: `PlanningDone` is
   `kind="done"`; `StillParked` is `kind="parked"` with the node as `pending_nodes`; a
-  `StartWalk` runs `start_run` from its entry and resume, a `ContinueWalk` runs `continue_run`
-  with its outcome;
+  `StartWalk` runs `start_run` from its entry and resume, first narrating `LOST_WALK_NARRATION`
+  when its `lost_walk` is set, a `ContinueWalk` runs `continue_run` with its outcome;
 - the executor is `ClaudeExecutor` wrapped in `PlanningExecutor`, with one agent contract per
   distinct agent of the graph's dispatch nodes, the entry's pairs given to `CorePromptBuilder`,
   and `NodeSessions` as the stream sink, the usage sink, the launch sink and the call sink, closed
@@ -29,8 +29,9 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
   dispatch;
 - a `Halt` exit carries the round of the walk's pending dispatch, the first dispatch's for a set,
   and the pending nodes: a dispatch's node, a set's nodes, a wait's pending gates, a call's node;
-- every `run` outcome carries the dispatch cap, and the round number of the last dispatch that
-  carried one, as `dispatched_round`;
+- the limits are `planning_limits()`, which set no dispatch cap, so every `run` outcome's
+  `dispatch_cap` is `None`; it carries the round number of the last dispatch that carried one, as
+  `dispatched_round`;
 - `consumed` is the entry's pairs only when the dispatch `CorePromptBuilder` appended them to
   returned a `Completed` result, else `()`.
 Every value read from `devscene.config.json` and `.mcp.json` comes through `records`.
@@ -39,8 +40,8 @@ Deliberately not covered:
 - Acting on the exit — the hand-off narration, the pause files, the partial commit, the parks:
   `host/run_exits.py`.
 - Exit statuses and the observation flush: the command over this module,
-  `commands/planning_driver.py`.
-- Printing `consumed` and archiving the pairs: `commands/planning_driver.py` and the watcher.
+  `commands/run_driver.py`.
+- Printing `consumed` and archiving the pairs: `commands/run_driver.py` and the watcher.
 """
 
 import asyncio
@@ -78,6 +79,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_entry import (
     ContinueWalk,
     PlanningDone,
+    StartWalk,
     StillParked,
     answered_function_park,
     decide_planning_entry,
@@ -94,7 +96,6 @@ from devscene_flow_host.host.run_control import (
 )
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.config import read_config
-from devscene_flow_host.records.core_limits import read_max_total_dispatches
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import require_ledger
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
@@ -105,6 +106,9 @@ from devscene_flow_host.records.plugin_contracts import (
 )
 
 SETUP_CREATES_LEDGER: Final = "the setup session creates it"
+LOST_WALK_NARRATION: Final = (
+    "walk: the saved walk could not be read ({reason}); rebuilt from the ledger"
+)
 
 PlanningKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
@@ -222,6 +226,8 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         return PlanningOutcome("done")
     if isinstance(entry, StillParked):
         return PlanningOutcome("parked", pending_nodes=(entry.node,))
+    if isinstance(entry, StartWalk) and entry.lost_walk is not None:
+        request.narrate(LOST_WALK_NARRATION.format(reason=entry.lost_walk))
 
     plugin_dir = request.plugin_dir
     builder = CorePromptBuilder(
@@ -233,7 +239,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         pairs=entry.pairs,
     )
     contracts = _contracts(graph, plugin_dir)
-    limits = planning_limits(read_max_total_dispatches(plugin_dir))
+    limits = planning_limits()
     sessions = NodeSessions(
         log_path=request.log_path,
         formatter=request.formatter,
