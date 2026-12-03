@@ -98,6 +98,7 @@
   - a fake screen script exiting 2 becomes `Failed("agent", …)`;
   - a fake commit wrapper exiting 1 under `commit_screened` and under `commit_rescreened` becomes `Failed("agent", …)` carrying the wrapper's message, and nothing propagates out of `run`;
   - a fake commit wrapper exiting 4 becomes `Failed("infra", …)`.
+  - **Deviations from plan:** `plant_screen_script` takes the scripts directory (`bin_dir`), not the checkout root, matching `plant_drive_scripts(bin_dir, …)`, which is the caller that plants it and is given only that directory. It also takes `park_exit` and `verdict_exit` beside `plan_exit`, so a test can plant `verdict: UNSAFE`'s exit 1; every `{path}` in a planted stdout is replaced with the call's `--path`. In `screen_functions.py`, a `safe` `VerdictResult` with no sha (which `run_verdict` never returns) raises `ScreenCallError`, so it maps to `Failed("agent")` instead of being asserted away.
 
 **Verification:**
 
