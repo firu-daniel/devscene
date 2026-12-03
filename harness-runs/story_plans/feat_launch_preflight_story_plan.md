@@ -14,7 +14,7 @@ This branch moves the task engine's launch preflight into the run driver, `devsc
 - **The watcher is unchanged.** `planning_driver_ready` and `planning_driver_run` (`cli/templates/scripts/autonomous-watcher.sh`) still launch the driver only after the setup session leaves a ledger and no unanswered question. The driver's setup row can therefore reach a missing prompt only if the prompt disappears between the two sessions. Changing the readiness test and the "planning driver" naming belongs to the last setup item, which removes the setup session.
 - **Out of scope:** the prompt-injection screen and `P0`; the run-mode parse, ledger creation and writing the hash at creation; removing the setup session; the terminal path. This repository's self-adopted copies under `scripts/` (`scripts/flows/`, `scripts/python/`) are not re-rendered on this branch. That happens after the merge, as #513 did for the last items.
 
-**The cross-task chain.** Task 1 ships the graph, Task 5 binds its function, Task 6 holds the two together, Task 7 walks it and Task 8 runs it in every drive. Task 3 supplies the two readers that Tasks 7 and 8 call. Task 4 moves the walk store before anything walks a second graph. Tasks 2, 9 and 10 bring the corpus in line with what Tasks 4–8 built. Each per-task file restates the exact names it consumes.
+**The cross-task chain.** Task 1 ships the graph, Task 5 binds its function, Task 6 holds the two together, Task 7 walks it and Task 8 runs it in every drive. Task 3 supplies the two readers that Tasks 7 and 8 call. Task 4 moves the walk store before anything walks a second graph, and Task 11 moves the `cli` walker suites, which drive the same Python, to the new path. Tasks 2, 9 and 10 bring the corpus in line with what Tasks 4–8 built. Each per-task file restates the exact names it consumes.
 
 **Top risks:** The first risk is breaking today's run. Every drive gains a branch check and a setup row, so a driver fixture that is not a git checkout on its branch, or that has no task prompt, now faults or parks. Task 8 guards this: it makes every driver suite plant both and asserts the setup row's narration in a drive that otherwise behaves as before. The second risk is the per-flow store losing a planning walk that a resume needs, such as an answered function-node park. Task 4 guards it by keeping the planning walk's own path test-asserted and by discarding the old-layout file only on a `continue` answer, a path that already discards the walk today. The third risk is a setup park leaking into planning: its answer reaching the plan writer, or the same park written twice. Task 7 guards both, with a writer-pair filter case and a check-before-write case.
 
@@ -22,18 +22,19 @@ This branch moves the task engine's launch preflight into the run driver, `devsc
 
 **This section is the single source of truth for the implementation loop.** Only the committing role flips a marker to `[x]`. In every flow that runs the unit loop, that role is the commit step, `commit-on-branch.sh --unit`. In the supervised flow, which runs no unit loop, it is the orchestrator itself. No implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers elsewhere, such as the sub-step bullets in the per-task files, are informational only, and the commit step never touches them.
 
-Each entry resolves 1:1 to `harness-runs/task_plans/feat_launch_preflight/task_<K>_plan.md`. The entries are ordered bottom-up by the configured layer order, with the catch-all layer last.
+Each entry resolves 1:1 to `harness-runs/task_plans/feat_launch_preflight/task_<K>_plan.md`. The entries are ordered bottom-up by the configured layer order, with the catch-all layer last, with one exception: **Task 11** (`cli`) ships as entry 5, right after the Task 4 it depends on, because it moves the `cli` walker suites to the walk path Task 4 introduces. Its per-task file says why the one commit between them is accepted: no unit runs those suites, and the Run-gates round runs `commands.test` only after every entry is committed.
 
 1. [ ] **Task 1** — Ship the `task_setup` graph beside the planning graph _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — State that the recorded graph hash covers the setup graph _(layer: plugin)_ _(points: 5)_
 3. [ ] **Task 3** — Read the worktree's current branch and the open clarification questions _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Keep each flow's walk in its own store directory _(layer: devscene-flow-host)_ _(points: 20)_
-5. [ ] **Task 5** — Add the setup table and the `check_task_prompt` function _(layer: devscene-flow-host)_ _(points: 15)_
-6. [ ] **Task 6** — Hold the setup graph to core agreement and the phase-table check _(layer: devscene-flow-host)_ _(points: 20)_
-7. [ ] **Task 7** — Walk a setup row: `run_setup`, its entry rule and its parks _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Run the branch check and the setup rows first in every drive _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Document the setup row and the per-flow store in the flow-host README _(layer: devscene-flow-host)_ _(points: 10)_
-10. [ ] **Task 10** — Record the setup row in the developer docs and validate its graph at gate 3g _(layer: general)_ _(points: 15)_
+5. [ ] **Task 11** — Point the `cli` walker suites at the planning walk's per-flow path _(layer: cli)_ _(points: 10)_
+6. [ ] **Task 5** — Add the setup table and the `check_task_prompt` function _(layer: devscene-flow-host)_ _(points: 15)_
+7. [ ] **Task 6** — Hold the setup graph to core agreement and the phase-table check _(layer: devscene-flow-host)_ _(points: 20)_
+8. [ ] **Task 7** — Walk a setup row: `run_setup`, its entry rule and its parks _(layer: devscene-flow-host)_ _(points: 20)_
+9. [ ] **Task 8** — Run the branch check and the setup rows first in every drive _(layer: devscene-flow-host)_ _(points: 20)_
+10. [ ] **Task 9** — Document the setup row and the per-flow store in the flow-host README _(layer: devscene-flow-host)_ _(points: 10)_
+11. [ ] **Task 10** — Record the setup row in the developer docs and validate its graph at gate 3g _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
@@ -45,7 +46,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_launch_preflight/task_<
 
 **Derivation entry 3 — the graphs under `flows/` (command).** `git grep -lF 'flows/task_plan_writing.graph.json' -- '*.md' ':!harness-runs' ':!examples' ':!docs/*research*/**'`
 
-All three entries leave out the same paths, for the same reasons. `harness-runs/` holds run artifacts. `examples/` is a frozen capture (`.claude/context/conventions.md` → `## Documents of record`). The research directories under `docs/` (`docs/run-phases-graph-research/`, `docs/scene-integration-layer-research/`, `docs/work-report-research/`) are dated decision records that describe the tree as it was read. No standing matrix under `harness-runs/` covers any target file, so no row-class entry is owed.
+All three entries leave out the same paths, for the same reasons. `harness-runs/` holds run artifacts. `examples/` is a frozen capture (`.claude/context/conventions.md` → `## Documents of record`). The research directories under `docs/` (`docs/run-phases-graph-research/`, `docs/scene-integration-layer-research/`, `docs/work-report-research/`) are dated decision records that describe the tree as it was read. No standing matrix under `harness-runs/` covers any target file, so no row-class entry is owed. Round 1 added test-file targets only (Tasks 4, 7 and 11), which are source code, not corpus text. All three entries were re-run verbatim after that change, and every file they print still appears as a row below.
 
 **Closure invariant:** every file that each derivation entry prints appears as at least one row below, and a file holding several statements of a changed fact has one row per statement.
 

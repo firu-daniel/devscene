@@ -35,6 +35,8 @@
   - an unknown function raises `LookupError`.
 
   Drive the async calls with `asyncio.run` inside synchronous tests. Every expected value is a literal.
+
+  The header opens with *"The rule this file exists to enforce"* (`.claude/context/conventions.md` → `## The testing bar`; `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`, row *A test file*). It states the rule: `check_task_prompt` has no effect, and answers `present` only for a regular file at `PROMPT_PATH_TEMPLATE`'s rendered path, and `missing` with that repo-relative path otherwise. Its *"Deliberately not covered"* names the park, which `tests/test_setup_run.py` (Task 7) covers.
 - [ ] `test_phases.py`: assert `SETUP_TABLES["task"] == (Phase("task_setup", (), "[setup-drive] "),)`, that `set(SETUP_TABLES) == set(PHASE_TABLES)`, and that `SETUP_FLOWS == frozenset({"task_setup"})`. Also assert that `table_graph_files(Path("/repo/scripts/flows"), SETUP_TABLES["task"] + PHASE_TABLES["task"])` lists `task_setup` first, then `task_plan_writing`, each at its `.graph.json` path.
 
 **Verification:**

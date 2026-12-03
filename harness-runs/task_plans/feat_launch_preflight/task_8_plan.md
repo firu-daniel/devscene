@@ -15,6 +15,7 @@ The command loads the setup rows' graphs and hashes them.
 - **Task 5.** `host/phases.py` → `SETUP_TABLES: Mapping[str, tuple[Phase, ...]]`, with the same keys as `PHASE_TABLES` (`"task": (Phase("task_setup", (), "[setup-drive] "),)`), and `table_graph_files(flows, rows)`.
 - **Task 7.** `host/setup_run.py` → `SetupRequest(branch, worktree, main_repo, state_dir, graph, log_path, formatter, observations, narrate)` and `async run_setup(request) -> SetupOutcome(kind: "passed" | "park" | "pause" | "stop", consumed, session_rows)`. Its parks and pauses are already written when it returns.
 - **Task 1.** `cli/templates/scripts/flows/task_setup.graph.json` is the graph loaded from `--flows`.
+- **Task 4.** It already moved `test_run_driver_control.py` → `_WALK_STATE` to the planning walk's per-flow path, `devscene/.flow_walker_state/task_plan_writing/feat_x.json`. Leave that constant as it is; this task's edits to that file are fixture updates only.
 
 **Where this task stops.** The watcher is unchanged: it still launches the driver only after its setup session (`## Context` of the story index). The stdout contract and exit statuses are unchanged. A branch mismatch is a status-`2` fault like any `ValueError`, and a setup park, pause or stop uses the existing `park`, `pause` and `stop` words. The flow-host README is **Task 9's**, and `docs/` is **Task 10's**.
 

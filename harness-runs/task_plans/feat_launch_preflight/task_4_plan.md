@@ -7,6 +7,7 @@
 - **No pins and no watcher-reset change** (`## Context` of the story index).
 - **No change to the remote bundle.** `cli/templates/scripts/lib/harness-run-lib.sh` already carries every `<enc>.json` under `.flow_walker_state/` at any depth, at the same relative path.
 - **No setup walk.** Opening and walking the setup graph's walk is Task 7's. This task makes `open_walker` choose the store by the graph's own `flow`, which is all Task 7 relies on.
+- **No `cli` test.** The `cli` suites that locate the walk through `cli/test/helpers/walker.mjs` → `walkerStatePath`, and `cli/test/remote-run.test.mjs`'s bundle assertion, drive this package's Python, so they read the moved file too. They are in the `cli` layer, so this task does not edit them: **Task 11**, which ships right after this one, moves them to the path this task introduces, `<stateDir>/.flow_walker_state/task_plan_writing/<enc>.json`. Do not run them here.
 
 ### Targets
 
@@ -15,6 +16,8 @@
 - `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` — `_discard_walk`
 - `devscene-flow-host/src/devscene_flow_host/commands/flow_walker.py` — the no-walk check
 - Tests: `devscene-flow-host/tests/test_store.py`, `test_graph_change.py`, `test_flow_walker.py`, and the call sites of `walk_state_path` in `test_planning_run.py`, `test_re_entry.py`, `test_planning_entry.py` and `test_round_gates.py`
+- `devscene-flow-host/tests/test_walking.py` — the two-branch case's expected state file
+- `devscene-flow-host/tests/test_run_driver_control.py` — `_WALK_STATE` only (Task 8 later edits this file's fixtures and `**Depends on:**` this task)
 
 **Work:**
 
@@ -30,9 +33,11 @@
   - **`test_graph_change.py`.** A `continue` case planting walks for two flows plus an old-layout file, asserting all three are gone.
   - **`test_flow_walker.py`.** The no-walk message's path becomes `{root}/devscene/.flow_walker_state/task_plan_writing/feat_x.json`, and the saved-state path follows.
   - **The other four suites.** Their `walk_state_path(...)` calls gain the planning flow, `"task_plan_writing"`, with no other change.
+  - **The two suites that spell the flat path as a literal.** `test_walking.py`'s two-branch case expects `state_files == ["devscene.config.json", "state/.flow_walker_state/task_plan_writing/feat%2Fa.json"]` after `open_walker(tmp_path, "feat/a", graph, …).start()`. `test_run_driver_control.py` → `_WALK_STATE: Final = "devscene/.flow_walker_state/task_plan_writing/feat_x.json"`. Nothing else in either file changes. Every other literal `flow_walker_state` spelling under `devscene-flow-host/tests` names a record store (`round_refusals/`, `revision_findings/`, `printed_reads/`), which stays per branch, or is a path this task's own `test_store.py` / `test_flow_walker.py` work already rewrites.
 - [ ] Leave `cli/templates/scripts/flow-walker.sh` alone. Task 1 already updated its header REPRO line to the per-flow path this task introduces, `<root>/<state_dir>/.flow_walker_state/task_plan_writing/feat_x.json`. Check that the message the command now prints matches that line.
 
 **Verification:**
 
-- Each edited test file passes on its own, run through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`: `test_store.py`, `test_graph_change.py`, `test_flow_walker.py`, `test_planning_run.py`, `test_re_entry.py`, `test_planning_entry.py`, `test_round_gates.py`.
+- Each edited test file passes on its own, run through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`: `test_store.py`, `test_graph_change.py`, `test_flow_walker.py`, `test_planning_run.py`, `test_re_entry.py`, `test_planning_entry.py`, `test_round_gates.py`, `test_walking.py`, `test_run_driver_control.py`.
 - `git grep -n 'walk_state_path\|walk_store(' -- devscene-flow-host/src` shows every call passing a flow.
+- `git grep -n 'flow_walker_state' -- devscene-flow-host/tests` finds hardcoded paths as well as calls. Invariant: every hit naming a walk file carries a flow segment (`.flow_walker_state/<flow>/…`), except the old-layout file the `test_store.py` and `test_graph_change.py` cases plant on purpose. Every other hit names a record store (`round_refusals/`, `revision_findings/`, `printed_reads/`) or the bare directory.
