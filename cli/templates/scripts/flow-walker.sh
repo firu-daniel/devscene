@@ -204,7 +204,7 @@
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings p0.md   -> exit 0, no output
 #   rm -rf <state_dir>/.flow_walker_state; printf 'flow=x\n' > <state_dir>/.flow_walker_state
 #   bash <scripts_dir>/flow-walker.sh current --flow task_plan_writing --branch feat_x
-#     -> exit 1, flow-walker: no walk in progress at <root>/<state_dir>/.flow_walker_state/feat_x.json: ...;
+#     -> exit 1, flow-walker: no walk in progress at <root>/<state_dir>/.flow_walker_state/task_plan_writing/feat_x.json: ...;
 #        the flat <state_dir>/.flow_walker_state is gone
 
 set -uo pipefail

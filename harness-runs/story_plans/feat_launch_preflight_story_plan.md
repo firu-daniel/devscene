@@ -24,7 +24,7 @@ This branch moves the task engine's launch preflight into the run driver, `devsc
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_launch_preflight/task_<K>_plan.md`. The entries are ordered bottom-up by the configured layer order, with the catch-all layer last, with one exception: **Task 11** (`cli`) ships as entry 5, right after the Task 4 it depends on, because it moves the `cli` walker suites to the walk path Task 4 introduces. Its per-task file says why the one commit between them is accepted: no unit runs those suites, and the Run-gates round runs `commands.test` only after every entry is committed.
 
-1. [ ] **Task 1** — Ship the `task_setup` graph beside the planning graph _(layer: cli)_ _(points: 15)_
+1. [x] **Task 1** — Ship the `task_setup` graph beside the planning graph _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — State that the recorded graph hash covers the setup graph _(layer: plugin)_ _(points: 5)_
 3. [ ] **Task 3** — Read the worktree's current branch and the open clarification questions _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Keep each flow's walk in its own store directory _(layer: devscene-flow-host)_ _(points: 20)_
