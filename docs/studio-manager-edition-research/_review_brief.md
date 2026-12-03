@@ -1,6 +1,6 @@
 # Studio manager edition research — review brief
 
-You review ONE research file in `docs/studio-manager-edition-research/`, written under [`_brief.md`](_brief.md) (read the brief first). Read-only on everything except your own output file, `docs/studio-manager-edition-research/reviews/<same file name>`. Do not commit. The working copy is `/Users/daniel/Work/devscene-chore_studio_manager_edition_research`; the Studio repository is read-only at `/Users/daniel/Work/devscenestudio`.
+You review ONE research file in `docs/studio-manager-edition-research/`, written under [`_brief.md`](_brief.md) (read the brief first). Read-only on everything except your own output file, `docs/studio-manager-edition-research/reviews/<same file name>`. Do not commit. The working copy is `../devscene-chore_studio_manager_edition_research`; the Studio repository is read-only at `../devscenestudio` (both sibling directories of the DevScene checkout).
 
 ## Check, in this order
 

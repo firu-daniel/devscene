@@ -43,3 +43,5 @@ Rewrite each absolute path as a location relative to this repository's parent di
 - [ ] `docs/studio-manager-edition-research/03-existing-manager-views.md`: replace `` `<home>/Work/devscenestudio/research/` `` with `` `../devscenestudio/research/` `` (or `` `research/` in the Studio repository ``). Leave the `firu-daniel/devscenestudio` issue #1 reference as it is.
 - [ ] Change nothing else in these files. They are research records, so change only the path spelling and leave every finding, quote and conclusion as it is.
 - [ ] After editing, confirm with a plain `grep -rn` of the home-directory prefix over `docs/studio-manager-edition-research/` that it prints nothing. This is a text search, not a gate or test run.
+
+**Deviations from plan:** The finding's gate `6a no machine paths` (`scripts/check-machine-paths.sh`) is run by `scripts/run-gates.sh`, which `commands.test` reaches; it was not run here and is deferred to the Run gates phase. The fix rests on the plain `grep -rn` of the home-directory prefix over `docs/studio-manager-edition-research/`, which printed nothing (exit 1).

@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop: it is walked top to bottom and only these entries are iteration targets. Any `[ ]` marker elsewhere in this index or in a per-finding file is informational only.
 
-1. [ ] **Finding 1** — Remove machine paths from the studio-manager-edition research docs. _(layer: general)_
+1. [x] **Finding 1** — Remove machine paths from the studio-manager-edition research docs. _(layer: general)_
 
 ## Must Fix
 
