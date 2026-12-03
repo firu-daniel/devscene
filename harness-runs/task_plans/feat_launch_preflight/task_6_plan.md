@@ -3,7 +3,7 @@
 **Goal:** Make the dev-time agreement checks cover the new flow. `task_setup` gets its `CORE_FOR_FLOW` row. Check 11 `function-bound` holds each flow to its own function table. Check 14 `function-park-resumes` owes the setup node's `missing` park. Check 15 `phase-table` covers `SETUP_TABLES`. `test_core_agreement.py` loads the real setup graph, so checks 4–7 run on it rather than never.
 
 **Depends on:**
-- Task 1, which ships `cli/templates/scripts/flows/task_setup.graph.json` (flow `task_setup`). Its one function node, `check_task_prompt`, routes `present` to the `end` binding `<setup_done>`, and `missing` and `error` each to `{ "binding": "<ask>", "resume": "check_task_prompt" }`. It carries no ledger edge, no dispatch node, no round node and an empty `counters`.
+- Task 1, which ships `cli/templates/scripts/flows/task_setup.graph.json` (flow `task_setup`). It has two nodes. The one function node, `check_task_prompt`, routes `present` → `{ "to": "setup_done" }`, and `missing` and `error` each to `{ "binding": "<ask>", "resume": "check_task_prompt" }`. The terminal node `setup_done` takes the `end` binding `<setup_done>`. It carries no ledger edge, no dispatch node, no round node and an empty `counters`.
 - Task 5, which exports `CHECK_TASK_PROMPT`, `MISSING_OUTCOME` and `SETUP_FUNCTIONS` from `devscene_flow_host.host.setup_functions`, and `SETUP_TABLES` from `devscene_flow_host.host.phases`.
 
 **Where this task stops.** The changes are tests-only, the harness's own dev-time check. No `src/` module changes, and running the graph is Tasks 7 and 8's.
@@ -38,10 +38,10 @@
   - **The setup graph agrees.** `test_the_real_setup_graph_agrees_with_the_real_documents` asserts `core_agreement_violations(load_graph_file(_SETUP_GRAPH), _REPO_ROOT) == []`.
   - **`_real_graphs()`** returns both flows, so the existing real-table case covers `SETUP_TABLES`.
   - **The header** drops its *"Deliberately not covered: Any flow other than `task_plan_writing`"* line and names the setup graph.
-- [ ] `test_core_agreement.py`, the planted cases. One case per new clause, each loading a one-change mutant of the setup graph's JSON through `load_graph` and asserting the exact `Violation` list as literals:
+- [ ] `test_core_agreement.py`, the planted cases. One case per new clause, each loading a one-change mutant of the setup graph's JSON through `load_graph` and asserting the exact `Violation` list as literals. Every mutant starts from Task 1's two-node graph, keeping the terminal node `setup_done` and the `present` → `{ "to": "setup_done" }` edge, so its one change is the only thing the loader and the checks can find:
   - a `check_task_prompt` node naming an unknown function (check 11);
   - a setup graph whose `missing` edge is removed (check 14, at `nodes.check_task_prompt.outcomes`);
-  - `missing` resuming at another node, after planting a second function node it can resume at (check 14);
+  - `missing` resuming at another node, after planting a second function node it can resume at, beside `check_task_prompt` and `setup_done` (check 14);
   - a setup table with a row owning `P0`, passed through `setup_tables=` (check 15);
   - a setup row whose flow has no core (check 15).
 

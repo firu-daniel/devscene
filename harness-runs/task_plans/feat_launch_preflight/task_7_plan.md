@@ -6,7 +6,7 @@
 - **Task 3.** `records/clarifications.py` → `read_open_questions(repo_root, state_dir, branch) -> tuple[OpenQuestion, ...]`, where `OpenQuestion(index, question, raised_by)` is an unanswered top-level question with its origin.
 - **Task 4.** `host/walking.py` → `open_walker(repo_root, branch, graph)` opens the store of `graph.flow`, `<stateDir>/.flow_walker_state/task_setup/<enc>.json`, so the setup walk never overwrites the planning walk.
 - **Task 5.** `host/setup_functions.py` → `SetupFunctions(*, repo_root, state_dir, branch)`, `CHECK_TASK_PROMPT`, `PRESENT_OUTCOME`, `MISSING_OUTCOME`. `check_task_prompt` returns `Completed("present")` or `Completed("missing", <repo-relative prompt path>)`. Task 5 also adds `host/phases.py` → `Phase`, `TASK_SETUP_PHASE = Phase("task_setup", (), "[setup-drive] ")` and `SETUP_FLOWS`.
-- **Task 1's graph.** `check_task_prompt` routes `present` to `<setup_done>` (`end`), and `missing` and `error` to `<ask>` (an interrupt, `resumeOutcome` `answered`), resuming at itself.
+- **Task 1's graph.** `check_task_prompt` routes `present` to the terminal node `setup_done`, whose `end` binding `<setup_done>` makes the walk's exit an `End`, and `missing` and `error` to `<ask>` (an interrupt, `resumeOutcome` `answered`), resuming at itself.
 
 **Where this task stops.** `run_setup` is called by **Task 8's** `run_engine`, which runs it after the kill switch, STOP and branch checks and before `require_ledger`, and turns its outcome into the drive's. This task does not touch `engine_run.py` or the command.
 

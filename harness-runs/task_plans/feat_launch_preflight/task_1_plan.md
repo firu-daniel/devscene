@@ -2,7 +2,7 @@
 
 **Goal:** Add the setup graph, `cli/templates/scripts/flows/task_setup.graph.json`, to the outer-loop files `init` copies verbatim into an adopter's `<scriptsDir>/flows/`, so the run driver finds it beside `task_plan_writing.graph.json`. Bring the two cli READMEs that describe `flows/` as holding one graph in line with that.
 
-**Where this layer stops.** This task ships the graph as data. Binding its function is not this task's work: `check_task_prompt` and the table `SETUP_FUNCTIONS` are Task 5's. Holding the graph to that table is Task 6's, loading and walking it is Task 7's, and Task 8 hashes it. Adding it to gate `3g`'s `validate:graphscene-schema` script is Task 10's. The node id, function name and outcome names below are the contract those tasks restate, so spell them exactly.
+**Where this layer stops.** This task ships the graph as data. Binding its function is not this task's work: `check_task_prompt` and the table `SETUP_FUNCTIONS` are Task 5's. Holding the graph to that table is Task 6's, loading and walking it is Task 7's, and Task 8 hashes it. Adding it to gate `3g`'s `validate:graphscene-schema` script is Task 10's. The node ids, function name, binding names and outcome names below are the contract those tasks restate, so spell them exactly.
 
 ### Targets
 
@@ -22,9 +22,11 @@
   - `vocabulary.predicates` `{}` and `vocabulary.functions` `{ "check_task_prompt": {} }`.
   - `"start": "check_task_prompt"` and `"entries": ["check_task_prompt"]`.
   - `counters` `{}`, `paths` `{}` and `reports` `[]`.
-  - One node, `check_task_prompt`: `"kind": "function"`, `"function": "check_task_prompt"`, `"heartbeat": "[setup · preflight] → check_task_prompt"`. Its `outcomes` are `present` → `{ "binding": "<setup_done>" }`, `missing` → `{ "binding": "<ask>", "resume": "check_task_prompt" }` and `error` → `{ "binding": "<ask>", "resume": "check_task_prompt" }`.
+  - Two nodes:
+    - **`check_task_prompt`**, the one function node: `"kind": "function"`, `"function": "check_task_prompt"`, `"heartbeat": "[setup · preflight] → check_task_prompt"`. Its `outcomes` are `present` → `{ "to": "setup_done" }`, `missing` → `{ "binding": "<ask>", "resume": "check_task_prompt" }` and `error` → `{ "binding": "<ask>", "resume": "check_task_prompt" }`.
+    - **`setup_done`**, the terminal node: `{ "kind": "terminal", "binding": "<setup_done>" }`, the same shape as the planning graph's `convergence` node.
 
-  No node carries a `ledger` edge: a setup row owns no ledger entry. Where the schema refuses an empty object or array (it sets `minProperties` and `minItems` in places), keep the planning graph's corresponding shape and make the smallest change that validates. Record any such change in the description.
+  GraphScene refuses an `end` binding on an edge (`graphscene/src/graphscene/engine/vocabulary.py` → `_binding_edge_violations`: "binding '<name>' is an end; only a terminal node takes one"), so `present` reaches `<setup_done>` only through `setup_done`, which also gives the graph the terminal the static `reaches-terminal` check needs. No node carries a `ledger` edge: a setup row owns no ledger entry. Where the schema refuses an empty object or array (it sets `minProperties` and `minItems` in places), keep the planning graph's corresponding shape and make the smallest change that validates. Record any such change in the description.
 - [ ] `outerLoopScripts.ts`: add `Object.freeze({ file: 'task_setup.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false })` beside the planning graph's row. Write a comment in that row's style: the setup graph the watcher's `--flows` directory carries for the run driver `devscene-run-driver`, which no session walks.
 - [ ] `outer-loop-scripts.test.mjs`: add `['flows/task_setup.graph.json', 0o644]` to `WALKER_FILES`, so the existing case asserts it lands verbatim, with its mode, and that a re-run keeps it.
 - [ ] The two READMEs:

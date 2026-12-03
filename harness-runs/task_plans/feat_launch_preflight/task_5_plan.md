@@ -2,7 +2,7 @@
 
 **Goal:** Give the host the setup row's table and its function host. `host/phases.py` gains `SETUP_TABLES`, one setup row per engine, the task engine's being `task_setup`. A new `host/setup_functions.py` binds the graph's one function, `check_task_prompt`, which answers `present` or `missing` from the task prompt's presence in the worktree.
 
-**Depends on:** Task 1, which ships `cli/templates/scripts/flows/task_setup.graph.json` with flow `task_setup`. Its function node `check_task_prompt` has the outcomes `present` → `<setup_done>`, `missing` → `<ask>` resuming at itself, and `error` → `<ask>` resuming at itself. This task binds exactly those names.
+**Depends on:** Task 1, which ships `cli/templates/scripts/flows/task_setup.graph.json` with flow `task_setup`. Its function node `check_task_prompt` has the outcomes `present` → the terminal node `setup_done` (which takes the `end` binding `<setup_done>`), `missing` → `<ask>` resuming at itself, and `error` → `<ask>` resuming at itself. This task binds exactly those names.
 
 **Where this task stops.** `check_task_prompt` decides and writes nothing: it is a router with no effect. The park a `missing` leads to is written by **Task 7** (`host/setup_run.py`), which also composes `SetupFunctions` into a walk. Holding the graph to `SETUP_FUNCTIONS` is **Task 6's** `core_agreement.py` work. Running the setup rows in every drive is **Task 8's**.
 
