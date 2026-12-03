@@ -15,7 +15,7 @@ The missing-prompt park's local advice gains the settled reason.
   - `<ask>`: the host writes the park, raised by `task_setup <node>`, resuming at that node.
   - `<screen_park>`: at `screen_park` / `screen_verdict` with outcome `parked`, the script has already written the park. At the dispatch node `screen_review`, outcome `error` (resume `screen_plan`), it is the reviewer's failure.
 - **Task 5.** It provides:
-  - `SetupFunctions(*, repo_root, state_dir, branch, main_repo, engine, screen_state)`;
+  - `SetupFunctions(*, repo_root, state_dir, branch, main_repo: Path | None = None, engine: str = "task", screen_state: ScreenState | None = None)`. Task 5 gave the three new keywords defaults only so that `run_setup`'s existing three-keyword call kept type-checking until this task. This task passes all three explicitly: `main_repo=request.main_repo`, `engine=request.engine` and `screen_state=<the drive's one ScreenState>`;
   - `host/screen_functions.py` → `ScreenState()`.
 - **Task 6.** It provides:
   - `host/screen_dispatch.py` → `ScreenPromptBuilder(graph, *, plugin_dir, state, engine, branch)`;
@@ -32,6 +32,7 @@ The missing-prompt park's local advice gains the settled reason.
 - `devscene-flow-host/tests/test_setup_run.py`
 - `devscene-flow-host/tests/test_engine_run.py`
 - `devscene-flow-host/tests/test_run_driver_walk.py`: its planted plugin gains what the setup row now reads
+- `devscene-flow-host/tests/test_run_driver_control.py`: its own planted plugin gains the same files
 
 **Work:**
 
@@ -73,12 +74,15 @@ The missing-prompt park's local advice gains the settled reason.
 
   `test_engine_run.py` adds one case: a setup screen park ends the drive with `park` before the ledger check and the gate.
 
-  `test_run_driver_walk.py` → `_plant_plugin` also copies `agents/prompt-injection-reviewer.md`, `schemas/prompt-injection-reviewer.return.json` and `instructions/prompt_injection_screen.md`. The setup row now reads the reviewer's contract and its prompt block when it builds its executor, even on a drive whose `plan` is `clear`.
+  The setup row now reads the reviewer's contract and its prompt block when it builds its executor, even on a drive whose `plan` is `clear`. So **every** suite that drives the setup row through a planted plugin must carry those files. Two suites plant their own plugin, and both gain the same three files, `agents/prompt-injection-reviewer.md`, `schemas/prompt-injection-reviewer.return.json` and `instructions/prompt_injection_screen.md`, copied from the source plugin as each already copies its planning files:
+  - `test_run_driver_walk.py` → `_plant_plugin`;
+  - `test_run_driver_control.py` → `_plant_plugin`. It copies only `.claude-plugin/plugin.json`, the planning core, the planning agents and their schemas today, and its header says every drive passes its setup row.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_setup_run.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_walk.py` passes.
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_control.py` passes.
 - `grep -n "_NoAgentExecutor\|NO_AGENT" devscene-flow-host/src` finds nothing.
 - `grep -n "_contracts(" devscene-flow-host/src` finds no remaining private name.

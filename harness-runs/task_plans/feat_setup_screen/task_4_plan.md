@@ -2,7 +2,7 @@
 
 **Goal:** Give the screen's two committing nodes the effects they need. One effect writes a `SAFE` pair into the ledger's screening record. One reads which screened paths are modified tracked files. One lets `commit_artifact` pass `--path` to the wrapper, so that the re-screened edit commit (`--artifact rescreened-input --path … --push`) can be spelled.
 
-**Where this layer stops.** These are single effects with no routing. When they run, and which outcome a result becomes, is **Task 5**'s (`host/screen_functions.py` → `record_screened`, `commit_rescreened`).
+**Where this layer stops.** These are single effects with no routing. When they run, and which outcome a result becomes, is **Task 5**'s (`host/screen_functions.py` → `record_screened` for the ledger write, `commit_screened` for its commit, `commit_rescreened`).
 
 ### Targets
 

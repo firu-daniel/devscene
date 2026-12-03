@@ -36,7 +36,7 @@
     - Add the screen's nodes and the `<screen_park>` entry and exit rule.
     - Add that its `SAFE` pairs are appended under `P0` and committed, and that a passed edit is committed and pushed.
   - **The module list.** Add `host/screen_calls.py`, `host/screen_functions.py`, `host/screen_dispatch.py`, `host/screen_record.py` and `records/worktree_status.py`, one clause each.
-  - **Check 11.** Note that `SETUP_FUNCTIONS` now binds the five screen functions.
+  - **Check 11.** Note that `SETUP_FUNCTIONS` now binds the six screen functions.
   - **Check 10.** Add a sentence naming `PROMPT_SOURCE_DOCUMENTS`.
 
 **Verification:**

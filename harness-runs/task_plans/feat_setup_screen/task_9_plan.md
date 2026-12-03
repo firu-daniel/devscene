@@ -4,7 +4,7 @@
 
 **Depends on:** Tasks 1–8. This catch-all task documents what they built and changes none of it.
 
-- **Task 1** owns the graph template `cli/templates/scripts/flows/task_setup.graph.json`. Its nodes are `check_task_prompt`, `screen_plan`, `screen_park`, `screen_review`, `screen_verdict`, `record_screened`, `commit_rescreened` and `setup_done`, with the interrupt bindings `<ask>` and `<screen_park>`.
+- **Task 1** owns the graph template `cli/templates/scripts/flows/task_setup.graph.json`. Its nodes are `check_task_prompt`, `screen_plan`, `screen_park`, `screen_review`, `screen_verdict`, `record_screened`, `commit_screened`, `commit_rescreened` and `setup_done`, with the interrupt bindings `<ask>` and `<screen_park>`.
 - **Tasks 3–7** built the host side named in the story index `## Context`.
 
 ### Targets

@@ -1,0 +1,16 @@
+# Architecture review — round 1
+
+verdict: PASS
+review_mode: full
+
+## Should Fix
+
+1. **`task_4_plan.md` — `records/worktree_status.py`'s docstring and its `RecordError` case are still under-specified against the record-reader row.** `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here` requires each new module to carry "a docstring stating its rule and what it deliberately leaves out", and a record reader to carry "a `RecordError` case per unreadable shape asserting the exact message". The plan says only that the docstring "names step 4 as the reader it reads as, and says it decides nothing". It describes the error as "a one-line message naming the command and its cause", which is not a literal, and the test checks only that "a non-repository raises `RecordError`". The precedent, `records/worktree_branch.py`, opens its docstring with *"The rule:"*, carries *"Deliberately not covered:"*, and raises a fixed message (`<root>: not a git working tree (…)`). The plan should give the docstring both forms, fix the message as a literal, and have the test assert that literal. (Carried from round 0. It is unchanged.)
+
+2. **`task_4_plan.md` — `host/screen_record.py`'s docstring names no *"Deliberately not covered"* list.** The plan says only that the docstring "opens with *"The rule:"*". The same accompanying row requires the module to state what it deliberately leaves out (`.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`; `## Shared code and constants`), and Tasks 3, 5 and 6 already specify that list for their modules. One candidate for it is the commit, which belongs to Task 5's `commit_screened`. (Carried from round 0. It is unchanged.)
+
+3. **`task_4_plan.md` — `host/screen_record.py` should import the ledger's fixed literals and path from their owner instead of retyping them.** The plan writes `- [x] <entry text>` inline and describes the atomic replace with mode `0o644` "as `commit_points.flip_ledger_entry` does". `.claude/context/devscene-flow-host.md` → `## Shared code and constants` makes a record's fixed in-record literals `Final` constants in the module that owns them, and other modules import them from there. `DONE_MARK` and `ledger_path` are `records/ledger.py`'s, and `host/commit_points.py` already imports both. The plan should name those imports. It should also either reuse `host/commit_points.py`'s atomic replace (`_replace` and `_LEDGER_MODE`, both private today) or say why a second copy is needed (`.claude/context/conventions.md` → *"Before adding a copy of anything, grep for it."*). (Carried from round 0. It is unchanged.)
+
+## Incidental findings (not gating)
+
+- **`task_1_plan.md` — the flow host's suites over the real `task_setup` graph go red from Task 1 until Task 8 (outside this lens).** Task 1 says those suites "are expected to fail" until Tasks 5–8 land. `test_core_agreement.py`'s real-graph case would report check 11 (no bound screen functions) until Task 5, and check 10 (`promptSource` outside the core) until Task 8. This is plan ordering, not layering, and is left to `task-plan-reviewer`. Round 0's companion note on Task 5's constructor is resolved: the new keywords now have defaults, so `host/setup_run.py` keeps type-checking until Task 7.
