@@ -151,7 +151,7 @@ def test_a_lost_walk_opens_only_the_missing_gate_at_counter_0(tmp_path: Path) ->
     revision = walker.next("pushed", "push_round_fail")
     assert isinstance(revision, Dispatch), revision
     assert (revision.node, revision.counters) == ("plan_writer", {"iteration": 1})
-    walk = walk_state_path(tmp_path, "state", _BRANCH)
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing")
     walk.unlink()
 
     assert _start(walker, tmp_path) == HostStep(DispatchSet("plan_round", 3, (_plan(3),), ()))
@@ -225,13 +225,13 @@ def _refused_wait(walker: Walker, root: Path) -> None:
 def test_current_during_a_refusal_wait_leaves_the_refused_gate_out(tmp_path: Path) -> None:
     walker = _plant(tmp_path, 0, {})
     _refused_wait(walker, tmp_path)
-    walk = walk_state_path(tmp_path, "state", _BRANCH).read_bytes()
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes()
     refusals = refusals_path(tmp_path, "state", _BRANCH).read_bytes()
 
     assert current_step(walker, tmp_path, _BRANCH) == HostStep(
         DispatchSet("plan_round", 0, (_parity(0), _arch(0)), ())
     )
-    assert walk_state_path(tmp_path, "state", _BRANCH).read_bytes() == walk
+    assert walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes() == walk
     assert refusals_path(tmp_path, "state", _BRANCH).read_bytes() == refusals
 
 
@@ -243,7 +243,7 @@ def test_current_at_a_saved_call_returns_the_call_and_writes_nothing(tmp_path: P
     walker.next("PASS", "business_parity_review", "p.md")
     walker.next("PASS", "architecture_review", "a.md")
     walker.next("FAIL", "plan_review", "f.md")
-    walk = walk_state_path(tmp_path, "state", _BRANCH).read_bytes()
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes()
     refusals = refusals_path(tmp_path, "state", _BRANCH).read_bytes()
 
     step = current_step(walker, tmp_path, _BRANCH)
@@ -259,7 +259,7 @@ def test_current_at_a_saved_call_returns_the_call_and_writes_nothing(tmp_path: P
         ),
         passed=(RoundPassage("plan_round", 0, "fail"),),
     )
-    assert walk_state_path(tmp_path, "state", _BRANCH).read_bytes() == walk
+    assert walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes() == walk
     assert refusals_path(tmp_path, "state", _BRANCH).read_bytes() == refusals
 
 

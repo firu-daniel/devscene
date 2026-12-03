@@ -15,9 +15,10 @@ Then, in this order:
 5. Different, answered: the answer's word — the first whitespace-delimited token of its first
    non-blank line, lower-cased, one trailing `.` removed, after a leading `Q<k>` label (optionally
    followed by `:`, `.` or `)`), a lone `-`, `—` or `:`, and surrounding `` ` ``, `*`, `_`, `"`
-   and `'` are skipped. `continue` discards the saved walk and
-   the records kept beside it, under `RefusalStore`'s lock and then the walk store's, as
-   `host/re_entry.py` → `start_walk` takes them, then records and commits: `accepted`. `stop` is
+   and `'` are skipped. `continue` discards the records kept beside the walk, every hashed flow's
+   walk and the old-layout walk (`legacy_walk_state_path`), under `RefusalStore`'s lock and then
+   each walk store's, as `host/re_entry.py` → `start_walk` takes them, then records and commits:
+   `accepted`. `stop` is
    `stop`, writing nothing. Any other word is a new change park quoting it: `parked`. Each consumes
    the change pair's index, except a `continue` whose commit failed.
 The record-and-commit step writes the line (`write_graph_hash`) and commits it through
@@ -50,6 +51,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, TypeAlias
 
+from graphscene import FileStateStore
+
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitRefLockError,
@@ -61,7 +64,7 @@ from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.revision_findings import RevisionFindingsStore
 from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds
 from devscene_flow_host.host.run_records import write_park
-from devscene_flow_host.host.store import walk_state_path, walk_store
+from devscene_flow_host.host.store import legacy_walk_state_path, walk_state_path, walk_store
 from devscene_flow_host.records.clarifications import (
     AnsweredPair,
     read_answered_pairs,
@@ -224,7 +227,7 @@ async def check_graphs(
 
     word = _answer_word(read_pair_text(worktree, change.answer))
     if word == CONTINUE_ANSWER:
-        _discard_walk(worktree, state_dir, branch)
+        _discard_walk(worktree, state_dir, branch, [flow for flow, _ in graphs])
         if (failed := await record()) is not None:
             return failed
         narrate(CONTINUED_NARRATION)
@@ -280,14 +283,18 @@ def _quoted_path(worktree: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def _discard_walk(worktree: Path, state_dir: str, branch: str) -> None:
+def _discard_walk(worktree: Path, state_dir: str, branch: str, flows: Sequence[str]) -> None:
     refusals = RefusalStore(worktree, state_dir, branch)
     with refusals.lock():
         refusals.clear()
         RevisionFindingsStore(worktree, state_dir, branch).clear()
         PrintedReadsStore(worktree, state_dir, branch).clear()
-        with walk_store(worktree, state_dir, branch).lock():
-            walk_state_path(worktree, state_dir, branch).unlink(missing_ok=True)
+        for flow in flows:
+            with walk_store(worktree, state_dir, branch, flow).lock():
+                walk_state_path(worktree, state_dir, branch, flow).unlink(missing_ok=True)
+        legacy = legacy_walk_state_path(worktree, state_dir, branch)
+        with FileStateStore(legacy).lock():
+            legacy.unlink(missing_ok=True)
 
 
 async def _record(

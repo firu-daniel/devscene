@@ -171,7 +171,7 @@ def test_a_valid_file_is_recorded_as_a_wait(tmp_path: Path) -> None:
 def test_a_refused_file_waits_for_its_siblings_then_is_dispatched_alone(tmp_path: Path) -> None:
     walker = _walker(tmp_path)
     bad = _file(tmp_path, _PLAN, _NO_CLASS_BODY)
-    walk = walk_state_path(tmp_path, "state", _BRANCH)
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing")
     before = walk.read_bytes()
 
     assert _record(walker, tmp_path, "FAIL", "plan_review", bad) == HostStep(

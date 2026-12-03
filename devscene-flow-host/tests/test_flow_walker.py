@@ -402,8 +402,8 @@ def test_no_saved_walk_is_refused_naming_the_state_file(tmp_path: Path, verb: st
     root = _repo(tmp_path)
     flags = ("--outcome", "returned") if verb == "next" else ()
     assert _refused(root, 1, verb, *_WALK, *flags) == (
-        f"flow-walker: no walk in progress at {root}/devscene/.flow_walker_state/feat_x.json: "
-        "run 'start' first\n"
+        f"flow-walker: no walk in progress at {root}/devscene/.flow_walker_state/task_plan_writing/"
+        "feat_x.json: run 'start' first\n"
     )
     assert not (root / "devscene" / ".flow_walker_state").exists()
 
@@ -457,7 +457,7 @@ def test_a_directory_outside_any_repository_is_a_fault(
 
 def test_a_malformed_saved_walk_is_a_fault_that_leaves_it_unchanged(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    state = root / "devscene" / ".flow_walker_state" / "feat_x.json"
+    state = root / "devscene" / ".flow_walker_state" / "task_plan_writing" / "feat_x.json"
     state.parent.mkdir(parents=True)
     state.write_bytes(b"{not json")
     err = _refused(root, 2, "next", *_WALK, "--outcome", "returned", *_NONE)

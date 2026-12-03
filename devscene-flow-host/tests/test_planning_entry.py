@@ -232,7 +232,7 @@ def test_a_saved_call_is_continued_and_the_walk_state_is_left_untouched(tmp_path
     assert isinstance(call, Call), call
     assert call.node == "commit_round_fail"
     _pair(tmp_path, 1, "task-plan-writer")
-    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH)
+    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH, "task_plan_writing")
     before = state.read_bytes()
     assert _decide(walker, tmp_path) == ContinueWalk(None, ())
     assert state.read_bytes() == before
@@ -528,7 +528,7 @@ def test_planning_is_not_resolved_with_p2_open(tmp_path: Path) -> None:
 
 def test_an_unreadable_saved_walk_is_a_lost_walk(tmp_path: Path) -> None:
     walker = _plant(tmp_path)
-    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH)
+    state = walk_state_path(tmp_path, _STATE_DIR, _BRANCH, "task_plan_writing")
     _write(state, '{"version": 2}')
     decision = _decide(walker, tmp_path)
     assert isinstance(decision, StartWalk), decision
