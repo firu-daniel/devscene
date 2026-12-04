@@ -32,7 +32,7 @@ Nine single-layer tasks: six in `plugin`, then the `cli` corpus check that pins 
 
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_workflow_edit_fails_unattended_runs/task_<K>_plan.md`. Ordered bottom-up by the configured layer order, the catch-all `general` layer last, with one dependency-driven exception: the `cli` Task 7 follows the `plugin` tasks rather than preceding them, because its suite reads the text Tasks 1–6 write and would fail before they land.
 
-1. [ ] **Task 1** — Add the workflow park point to the layer implementer _(layer: plugin)_ _(points: 10)_
+1. [x] **Task 1** — Add the workflow park point to the layer implementer _(layer: plugin)_ _(points: 10)_
 2. [ ] **Task 2** — Plan every root workflow change as a workflow park point _(layer: plugin)_ _(points: 15)_
 3. [ ] **Task 3** — Grade a task that commits a workflow edit as a Must Fix _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Park the autonomous run on a workflow park point with the exact change _(layer: plugin)_ _(points: 10)_
