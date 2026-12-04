@@ -18,7 +18,8 @@ expected path and reason is a literal written from the contract, never taken fro
 output.
 
 Deliberately not covered:
-- A document-side case for the setup graph: no check compares it with a line of its core.
+- A document-side case for the setup graph's core: no check compares the setup graph with a line
+  of it. Its document-side cases plant its `PROMPT_SOURCE_DOCUMENTS` entry instead.
 """
 
 import json
@@ -30,6 +31,7 @@ from graphscene import DispatchNode, FlowGraph, Violation, load_graph, load_grap
 from core_agreement import (
     CORE_FOR_FLOW,
     LEDGER_DOC,
+    PROMPT_SOURCE_DOCUMENTS,
     RUN_MODE_DOC,
     core_agreement_violations,
     phase_table_violations,
@@ -42,6 +44,10 @@ _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
 _SOURCE_PREFIX = "instructions/task_plan_writing_instructions_core.md → "
+_SCREEN_DOC = "plugin/instructions/prompt_injection_screen.md"
+_SCREEN_SOURCE = (
+    "instructions/prompt_injection_screen.md → ## The steps → ### The reviewer's dispatch block"
+)
 # The planning graph's function nodes in key order: a flow with no function table finds each.
 _PLANNING_FUNCTION_NODES = (
     ("commit_round_pass", "commit_plan_round"),
@@ -87,9 +93,10 @@ def _graph_without_ledgers() -> FlowGraph:
     return load_graph(graph)
 
 
-def _plant(root: Path) -> None:
-    """Copy the three owner documents, unchanged, to their repo-relative paths under `root`."""
-    for relative in (RUN_MODE_DOC, LEDGER_DOC, _CORE):
+def _plant(root: Path, *documents: str) -> None:
+    """Copy the three owner documents and `documents`, unchanged, to their repo-relative paths
+    under `root`."""
+    for relative in (RUN_MODE_DOC, LEDGER_DOC, _CORE, *documents):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((_REPO_ROOT / relative).read_text(encoding="utf-8"), encoding="utf-8")
@@ -248,9 +255,68 @@ def test_the_real_setup_graph_agrees_with_the_real_documents() -> None:
     assert core_agreement_violations(load_graph_file(_SETUP_GRAPH), _REPO_ROOT) == []
 
 
+def test_the_setup_flow_lists_the_screen_document() -> None:
+    assert PROMPT_SOURCE_DOCUMENTS == {"task_setup": (_SCREEN_DOC,)}
+    assert _setup_json()["nodes"]["screen_review"]["promptSource"] == _SCREEN_SOURCE
+
+
+def test_a_setup_prompt_source_in_an_unlisted_document_is_found() -> None:
+    graph = _setup_json()
+    graph["nodes"]["screen_review"]["promptSource"] = (
+        "instructions/run_mode_instructions.md → ## The steps → ### The reviewer's dispatch block"
+    )
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.screen_review.promptSource",
+            "prompt-source-in-core: 'instructions/run_mode_instructions.md' is not"
+            " plugin/commands/branch-start-plan-autonomous.md",
+        )
+    ]
+
+
+def test_the_listed_document_unchanged_yields_no_finding(tmp_path: Path) -> None:
+    _plant(tmp_path, _SCREEN_DOC)
+
+    assert core_agreement_violations(_real_setup_graph(), tmp_path) == []
+
+
+def test_a_listed_document_heading_with_two_blocks_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _SCREEN_DOC)
+    _replace(
+        tmp_path,
+        _SCREEN_DOC,
+        "\n## Edit and resume",
+        "```\nsecond block\n```\n\n## Edit and resume",
+    )
+
+    assert core_agreement_violations(_real_setup_graph(), tmp_path) == [
+        Violation(
+            "nodes.screen_review.promptSource",
+            "prompt-source-in-core: '### The reviewer's dispatch block' carries 2 fenced"
+            " block(s) in plugin/instructions/prompt_injection_screen.md, node 'screen_review'"
+            " declares 1 prompt(s)",
+        )
+    ]
+
+
+def test_another_flows_listed_document_is_found() -> None:
+    graph = _graph_json()
+    graph["nodes"]["plan_review"]["promptSource"] = _SCREEN_SOURCE
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.plan_review.promptSource",
+            "prompt-source-in-core: 'instructions/prompt_injection_screen.md' is not"
+            " plugin/instructions/task_plan_writing_instructions_core.md",
+        )
+    ]
+
+
 def test_a_setup_function_the_setup_table_does_not_hold_is_found() -> None:
     graph = _setup_json()
-    graph["vocabulary"]["functions"] = {"check_everything": {}}
+    functions = graph["vocabulary"]["functions"]
+    functions["check_everything"] = functions.pop("check_task_prompt")
     graph["nodes"]["check_task_prompt"]["function"] = "check_everything"
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [

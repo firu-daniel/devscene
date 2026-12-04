@@ -1,0 +1,6 @@
+# Revision note — round 1
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/feat_setup_screen/review_0.md) — files: task_plans/feat_setup_screen/task_5_plan.md, task_plans/feat_setup_screen/task_1_plan.md, story_plans/feat_setup_screen_story_plan.md — resolved
+- task-plan-reviewer 2 (harness-runs/task_plan_reviews/feat_setup_screen/review_0.md) — files: task_plans/feat_setup_screen/task_5_plan.md — resolved
+- task-plan-reviewer 3 (harness-runs/task_plan_reviews/feat_setup_screen/review_0.md) — files: task_plans/feat_setup_screen/task_5_plan.md, task_plans/feat_setup_screen/task_7_plan.md — resolved
+- task-plan-reviewer 4 (harness-runs/task_plan_reviews/feat_setup_screen/review_0.md) — files: task_plans/feat_setup_screen/task_7_plan.md — resolved
+Unrequested changes: task_plans/feat_setup_screen/task_2_plan.md, task_plans/feat_setup_screen/task_4_plan.md, task_plans/feat_setup_screen/task_8_plan.md and task_plans/feat_setup_screen/task_9_plan.md each restate Task 1's node list, or the screen-function count, and now name the new `commit_screened` node (or say "six"). The story index's readiness entry 5 title now says "six", to match Task 5's heading. No target file was added, so the `## Scope register` is unchanged.

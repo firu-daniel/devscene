@@ -1,7 +1,8 @@
 """The rule this module exists to enforce: every fake main checkout a planning drive runs in carries
-the three scripts a drive calls there, each answering in the shape its real script states —
-`commit-on-branch.sh` → **THE RETURN**, `push-branch.sh`'s header and `restore-run-copy.sh`'s
-header — so a drive over the fakes differs from a real one only in what the fakes record.
+the four scripts a drive calls there, each answering in the shape its real script states —
+`commit-on-branch.sh` → **THE RETURN**, `push-branch.sh`'s, `restore-run-copy.sh`'s and
+`prompt-injection-screen.sh`'s headers — so a drive over the fakes differs from a real one only in
+what the fakes record.
 
 - `return_block` is the bash a fake commit wrapper runs on its exit-0 path: it appends
   `commit-on-branch.sh` and the argv after `--repo <worktree>` to the record, ticks `- [ ] <id>.`
@@ -11,7 +12,14 @@ header — so a drive over the fakes differs from a real one only in what the fa
   checkout's `<scriptsDir>`; each appends its name and argv to the record, then prints the stdout
   `set_push_stdout` / `set_restore_stdout` last wrote — or, for the push, whatever a fake wrote
   at `push_stdout_path` — by default `push-branch.sh: pushed <branch> to origin` and
-  `restored: none`. Both exit `0`.
+  `restored: none`. Both exit `0`. It plants the screen script too, with `plan: clear`.
+- `plant_screen_script` plants an executable fake `prompt-injection-screen.sh` under the
+  checkout's `<scriptsDir>`, printing per verb the stdout and exiting with the status it was given,
+  every `{path}` in the text replaced by the call's `--path`; a `verdict` call first removes its
+  `--verdict-file`, relative to `--repo`, as the real script does. It appends
+  `prompt-injection-screen.sh <verb>` and the argv after `--repo <worktree>` to its own record,
+  read by `screen_record`, never to `drive_record`'s, so a suite asserting the drive record's
+  exact sequence sees no screen line.
 - The record and the stdout files sit in a directory the caller names, outside the checkout, so
   they never show in its tree; `drive_record` reads the record in call order.
 - `run_digest` is the `- graph-hash:` value of the named flows' graph files in the order given,
@@ -42,7 +50,13 @@ CONFIG_FILE: Final = "devscene.config.json"
 PUSH_SCRIPT: Final = "push-branch.sh"
 RESTORE_SCRIPT: Final = "restore-run-copy.sh"
 RESTORED_NONE: Final = "restored: none\n"
+SCREEN_SCRIPT: Final = "prompt-injection-screen.sh"
+SCREEN_SHA: Final = "ab" * 32
+PLAN_CLEAR: Final = "plan: clear"
+PARK_DISCARDED: Final = "discarded: devscene/clarifications/feat_x/answer_1.md"
+VERDICT_SAFE: Final = "verdict: SAFE {path} sha256 " + SCREEN_SHA
 _RECORD: Final = "drive-scripts.log"
+_SCREEN_RECORD: Final = "screen-script.log"
 _PUSH_OUT: Final = "push-branch.out"
 _RESTORE_OUT: Final = "restore-run-copy.out"
 _SHA: Final = "0123456789abcdef0123456789abcdef01234567"
@@ -104,6 +118,65 @@ def plant_drive_scripts(bin_dir: Path, record_dir: Path, *, branch: str) -> None
         set_restore_stdout(record_dir, RESTORED_NONE)
     _plant_script(bin_dir, PUSH_SCRIPT, record_dir, _PUSH_OUT)
     _plant_script(bin_dir, RESTORE_SCRIPT, record_dir, _RESTORE_OUT)
+    plant_screen_script(bin_dir, record_dir)
+
+
+def _verb_case(verb: str, stdout: str, status: int) -> str:
+    return f"  {verb}) out={shlex.quote(stdout.rstrip(chr(10)))}; rc={status} ;;\n"
+
+
+def plant_screen_script(
+    bin_dir: Path,
+    record_dir: Path,
+    *,
+    plan: str = PLAN_CLEAR,
+    plan_exit: int = 0,
+    park: str = PARK_DISCARDED,
+    park_exit: int = 0,
+    verdict: str = VERDICT_SAFE,
+    verdict_exit: int = 0,
+) -> Path:
+    script = bin_dir / SCREEN_SCRIPT
+    script.parent.mkdir(parents=True, exist_ok=True)
+    record_dir.mkdir(parents=True, exist_ok=True)
+    record = shlex.quote(str(record_dir / _SCREEN_RECORD))
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        f"printf '%s\\n' \"{SCREEN_SCRIPT} $1 ${{*:4}}\" >>{record}\n"
+        'repo="$3"\n'
+        'path=""\n'
+        'verdict_file=""\n'
+        'previous=""\n'
+        'for word in "$@"; do\n'
+        '  if [ "$previous" = --path ]; then path="$word"; fi\n'
+        '  if [ "$previous" = --verdict-file ]; then verdict_file="$word"; fi\n'
+        '  previous="$word"\n'
+        "done\n"
+        'case "$1" in\n'
+        + _verb_case("plan", plan, plan_exit)
+        + _verb_case("park", park, park_exit)
+        + _verb_case("verdict", verdict, verdict_exit)
+        + "  *) echo \"prompt-injection-screen: unknown verb '$1'\" >&2; exit 2 ;;\n"
+        "esac\n"
+        'if [ "$1" = verdict ] && [ -n "$verdict_file" ]; then\n'
+        '  case "$verdict_file" in\n'
+        '    /*) rm -f "$verdict_file" ;;\n'
+        '    *) rm -f "$repo/$verdict_file" ;;\n'
+        "  esac\n"
+        "fi\n"
+        "token='{path}'\n"
+        'out="${out//$token/$path}"\n'
+        'if [ -n "$out" ]; then printf \'%s\\n\' "$out"; fi\n'
+        'exit "$rc"\n',
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    return script
+
+
+def screen_record(record_dir: Path) -> list[str]:
+    record = record_dir / _SCREEN_RECORD
+    return record.read_text(encoding="utf-8").splitlines() if record.exists() else []
 
 
 def push_stdout_path(record_dir: Path) -> Path:

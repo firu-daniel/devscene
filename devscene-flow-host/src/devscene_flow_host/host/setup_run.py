@@ -3,52 +3,74 @@
 
 The rule:
 - The entry, from the row's saved walk, a walk the store cannot read (its `ValueError`) counting
-  as none:
+  as none, decided in this order:
+  - a saved `Interrupt` whose binding is `SCREEN_PARK_BINDING` is `park` while any top-level
+    question is open (`read_open_questions`), narrating `run_exits.STILL_PARKED_LINE`, running
+    nothing and writing nothing (`harness-runs/lessons.md` → "A park is left only by its
+    answer"); with none open it is continued with its `resume_outcome`;
   - a saved `Interrupt` at a `FunctionNode` of the graph, resuming at that node, with an answered
     pair whose `host/call_failures.py` → `setup_origin` is `(graph.flow, node)`, is continued with
-    its `resume_outcome`, which re-runs the check;
-  - the same `Interrupt` unanswered is `park`, narrating `run_exits.STILL_PARKED_LINE`; nothing is
-    run or written (`harness-runs/lessons.md` → "A park is left only by its answer");
+    its `resume_outcome`, which re-runs the check; unanswered, it is `park` exactly as above;
   - a saved `Call` is continued with `outcome=None`;
-  - anything else, no walk and a saved `End` included, is `start_run` from the graph's start: a
-    setup row runs on every launch.
-- The run: `FileRunSignals`, a `FileDispatchCounter` never reset, `planning_limits()`,
-  `call_failures.FAILURE_OUTCOME`, `SetupFunctions`, a `NodeSessions` as `sink` and `call_sink`
-  closed in a `finally`, and an executor that raises `LookupError`: the setup graph dispatches no
-  agent.
+  - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
+    graph's start: a setup row runs on every launch, and the screen's in-memory target is always
+    set before a dispatch.
+- The run: `FileRunSignals`, a `FileDispatchCounter` never reset, but created at `0` when its
+  file is absent, since on a new run copy nothing creates it before `run_planning`'s reset (the
+  screen's dispatches are bounded by the files to screen), `planning_limits()`,
+  `call_failures.FAILURE_OUTCOME`, one `ScreenState` shared by `SetupFunctions` and
+  `ScreenPromptBuilder`, and a `NodeSessions` as `sink`, `stream_sink` and `call_sink`, wrapped
+  in `ScreenReplySink` as the usage sink, closed in a `finally`. The executor is
+  `ClaudeExecutor` composed as `run_planning` composes its own: `planning_run.graph_contracts`,
+  `host/agent_flags.py`'s session args, agent args and session environment, and
+  `NODE_INACTIVITY_LIMIT_SECONDS`. It is built on every drive, so the reviewer's contract and
+  prompt block are read even when nothing is screened.
 - Acting on the exit:
   - `End` is `passed`, narrating `SETUP_PASSED_NARRATION`;
-  - an `Interrupt` at function node `N` is `park`. A park is checked before it is written: when an
-    open question is raised by `<flow> <N>` followed by `run_records.RAISED_BY_SUFFIX`,
-    `ALREADY_PARKED_NARRATION` is narrated and nothing written. Otherwise one park is written
-    through `run_records.write_park`, raised by `<flow> <N>`: `MISSING_PROMPT_TITLE` /
-    `MISSING_PROMPT_BODY` when the node's `launch_result` is `Completed(MISSING_OUTCOME, path)`,
-    else `call_failures.function_failure_park`'s title and body; then `run_exits.PARKED_LINE`;
+  - an `Interrupt` bound `SCREEN_PARK_BINDING` at a function node is `park`: the screen script
+    wrote the park, so nothing is written and `run_exits.PARKED_LINE` is narrated;
+  - an `Interrupt` bound `SCREEN_PARK_BINDING` at a dispatch node is `park`, the screen's step-0
+    fail-closed halt (`plugin/instructions/prompt_injection_screen.md`): with an open question
+    whose `raised_by` starts with `screen_calls.SCREEN_ORIGIN`, `ALREADY_PARKED_NARRATION` is
+    narrated and nothing written; otherwise one park is written through `run_records.write_park`,
+    raised by `SCREEN_ORIGIN`, `SCREEN_HALT_TITLE` / `SCREEN_HALT_BODY` quoting the node's
+    `launch_result` reason, else `call_failures.NOT_CAPTURED`; then `PARKED_LINE`;
+  - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`. A park is checked before it
+    is written: when an open question is raised by `<flow> <N>` followed by
+    `run_records.RAISED_BY_SUFFIX`, `ALREADY_PARKED_NARRATION` is narrated and nothing written.
+    Otherwise one park is written through `run_records.write_park`, raised by `<flow> <N>`:
+    `MISSING_PROMPT_TITLE` / `MISSING_PROMPT_BODY` when the node's `launch_result` is
+    `Completed(MISSING_OUTCOME, path)`, else `call_failures.function_failure_park`'s title and
+    body; then `PARKED_LINE`;
   - `Halt("stop")` is `run_exits.act_on_exit` over `PlanningOutcome("stop_file")`, as
     `engine_run` acts before its rows, and is `stop`;
-  - `Halt("pause")` writes `run_records.write_pause` with phase `SETUP_PAUSE_PHASE` and next step
-    `call <N>`, narrates `run_exits.PAUSED_LINE`, and is `pause`;
-  - every other exit is a `ValueError` naming the exit and its node: the setup graph binds none.
+  - `Halt("pause")` and `Halt("undelivered")` write `run_records.write_pause` with phase
+    `SETUP_PAUSE_PHASE` and next step `call <N>`, narrate `run_exits.PAUSED_LINE`, and are `pause`
+    and `undelivered`;
+  - every other exit is a `ValueError` worded `UNBOUND_EXIT`: the setup graph binds none.
 - `consumed` is the indices, ascending, of every answered pair whose `setup_origin` names the
   graph's flow, whenever a walk ran; `session_rows` is the sessions' rows.
 
 Deliberately not covered:
-- The prompt-injection screen, the run mode, the ledger and pins: the engine's, after setup.
+- The run mode, the ledger and pins: the engine's, after setup.
+- The screen functions' own outcomes: `host/setup_functions.py` and `host/screen_functions.py`.
 - That the watcher launches no drive while a top-level question is unanswered: the watcher's.
 """
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final, Literal, TypeAlias
 
 from graphscene import (
     Call,
     Completed,
     Dispatch,
+    DispatchNode,
     End,
+    Failed,
     FlowGraph,
     FunctionNode,
     Halt,
@@ -61,16 +83,20 @@ from graphscene import (
     start_run,
 )
 
+from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
 from devscene_flow_host.host.call_failures import (
     FAILURE_OUTCOME,
+    NOT_CAPTURED,
     function_failure_park,
     setup_origin,
 )
+from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.planning_run import PlanningOutcome
+from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
 from devscene_flow_host.host.run_control import (
+    DISPATCH_COUNTER_FILE,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
@@ -83,6 +109,9 @@ from devscene_flow_host.host.run_exits import (
     act_on_exit,
 )
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park, write_pause
+from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
+from devscene_flow_host.host.screen_dispatch import ScreenPromptBuilder, ScreenReplySink
+from devscene_flow_host.host.screen_functions import ScreenState
 from devscene_flow_host.host.setup_functions import MISSING_OUTCOME, SetupFunctions
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import (
@@ -90,14 +119,17 @@ from devscene_flow_host.records.clarifications import (
     read_answered_pairs,
     read_open_questions,
 )
+from devscene_flow_host.records.mcp_servers import read_mcp_servers
+from devscene_flow_host.records.plugin_contracts import read_plugin_name
 
+ASK_BINDING: Final = "<ask>"
+SCREEN_PARK_BINDING: Final = "<screen_park>"
 SETUP_PASSED_NARRATION: Final = "setup: passed"
 ALREADY_PARKED_NARRATION: Final = (
     "setup: the park raised by {node} is still unanswered; not written again"
 )
 SETUP_PAUSE_PHASE: Final = "setup"
 SETUP_PAUSE_NEXT_STEP: Final = "call {node}"
-NO_AGENT: Final = "the setup graph dispatches no agent"
 UNBOUND_EXIT: Final = "the setup walk of '{flow}' ended in {exit}, which its graph binds none of"
 NO_NODE: Final = "none"
 MISSING_PROMPT_TITLE: Final = "The task prompt is missing"
@@ -107,8 +139,10 @@ MISSING_PROMPT_BODY: Final = (
     "Supply it by the route this run was launched by:\n"
     "\n"
     "- **A local run.** The run's working copy is the one holding this question. Write the "
-    "prompt there at `{path}` and commit it to `{branch}`, then answer. Do not drop it into "
-    "the watcher's inbox: the watcher refuses a drop for a branch whose run is parked.\n"
+    "prompt there at `{path}` and commit it to `{branch}`, then answer. Commit it yourself: "
+    "nothing else commits a new prompt, and a commit in the run's working copy reaches `{branch}` "
+    "in the main checkout at the run's next commit or push. Do not drop it into the watcher's "
+    "inbox: the watcher refuses a drop for a branch whose run is parked.\n"
     "- **A GitHub job.** The job checks out the branch, so the prompt reaches it only as a "
     "commit: commit it to `{branch}` at `{path}` and push.\n"
     "\n"
@@ -116,10 +150,26 @@ MISSING_PROMPT_BODY: Final = (
     "\n"
     "Answering re-runs the check; a prompt still missing parks again.\n"
 )
+SCREEN_HALT_TITLE: Final = "The prompt-injection screen halted"
+SCREEN_HALT_BODY: Final = (
+    "## Q1 — The screen's reviewer dispatch failed at `{node}`\n"
+    "\n"
+    "The `{agent}` dispatch at `{node}` failed, so the file it was screening was not screened "
+    "and the run halted fail-closed:\n"
+    "\n"
+    "```text\n{reason}\n```\n"
+    "\n"
+    "The likeliest fix: fix the cause above, then answer; the next launch re-runs the screen "
+    "from its plan. Or run attended, through the supervised `/devscene:branch-*` commands.\n"
+)
+
+SetupKind: TypeAlias = Literal["passed", "park", "pause", "undelivered", "stop"]
 
 
 @dataclass(frozen=True)
 class SetupRequest:
+    """`EngineRequest`'s fields a setup row needs, with its own `graph` and `narrate`."""
+
     branch: str
     worktree: Path
     main_repo: Path
@@ -129,18 +179,21 @@ class SetupRequest:
     formatter: str
     observations: Observations
     narrate: Callable[[str], None]
+    plugin_dir: Path
+    command: tuple[str, ...]
+    shared_args: tuple[str, ...]
+    environ: Mapping[str, str]
+    venv: Path | None
+    scratch: Path
+    plugin_dir_added: bool
+    engine: str
 
 
 @dataclass(frozen=True)
 class SetupOutcome:
-    kind: Literal["passed", "park", "pause", "stop"]
+    kind: SetupKind
     consumed: tuple[int, ...] = ()
     session_rows: tuple[str, ...] = ()
-
-
-class _NoAgentExecutor:
-    async def run(self, dispatch: Dispatch) -> NodeResult:
-        raise LookupError(NO_AGENT)
 
 
 async def run_setup(request: SetupRequest) -> SetupOutcome:
@@ -163,7 +216,12 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
 
     outcome: str | None = None
     continuing = False
-    if (
+    if isinstance(saved, Interrupt) and saved.binding == SCREEN_PARK_BINDING:
+        if read_open_questions(worktree, state_dir, branch):
+            request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=saved.node))
+            return SetupOutcome("park")
+        outcome, continuing = saved.resume_outcome, True
+    elif (
         isinstance(saved, Interrupt)
         and isinstance(graph.nodes.get(saved.node), FunctionNode)
         and saved.resume == saved.node
@@ -184,12 +242,22 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
         backoff_seconds=limits.backoff_seconds,
         undelivered_limit=UNDELIVERED_LIMIT,
     )
-    signals = FileRunSignals(worktree, state_dir)
-    counter = FileDispatchCounter(worktree, state_dir)
-    functions = SetupFunctions(repo_root=worktree, state_dir=state_dir, branch=branch)
-    executor = _NoAgentExecutor()
     exit_: RunExit
     try:
+        signals = FileRunSignals(worktree, state_dir)
+        counter = FileDispatchCounter(worktree, state_dir)
+        if not (worktree / state_dir / DISPATCH_COUNTER_FILE).is_file():
+            counter.reset()
+        screen_state = ScreenState()
+        functions = SetupFunctions(
+            repo_root=worktree,
+            state_dir=state_dir,
+            branch=branch,
+            main_repo=request.main_repo,
+            engine=request.engine,
+            screen_state=screen_state,
+        )
+        executor = _executor(request, sessions, screen_state)
         if continuing:
             exit_ = await continue_run(
                 walker,
@@ -224,9 +292,42 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
     return SetupOutcome(kind, consumed, sessions.rows)
 
 
+def _executor(
+    request: SetupRequest, sessions: NodeSessions, screen_state: ScreenState
+) -> ClaudeExecutor:
+    graph = request.graph
+    plugin_dir = request.plugin_dir
+    worktree = request.worktree
+    contracts = graph_contracts(graph, plugin_dir)
+    return ClaudeExecutor(
+        command=request.command,
+        plugin_dir=plugin_dir,
+        plugin_name=read_plugin_name(plugin_dir),
+        cwd=worktree,
+        contracts=contracts,
+        inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
+        usage_sink=ScreenReplySink(
+            sessions, repo_root=worktree, state_dir=request.state_dir, branch=request.branch
+        ),
+        stream_sink=sessions,
+        agent_prompt_builder=ScreenPromptBuilder(
+            graph,
+            plugin_dir=plugin_dir,
+            state=screen_state,
+            engine=request.engine,
+            branch=request.branch,
+        ),
+        session_args=session_args(
+            request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
+        ),
+        agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
+        env=session_env(request.environ, venv=request.venv),
+    )
+
+
 async def _act(
     request: SetupRequest, walker: Walker, sessions: NodeSessions, exit_: RunExit
-) -> Literal["passed", "park", "pause", "stop"]:
+) -> SetupKind:
     graph = request.graph
     branch = request.branch
     state_dir = request.state_dir
@@ -235,7 +336,13 @@ async def _act(
         return "passed"
     if isinstance(exit_, Interrupt):
         node = graph.nodes.get(exit_.node)
-        if isinstance(node, FunctionNode):
+        if exit_.binding == SCREEN_PARK_BINDING and isinstance(node, FunctionNode):
+            request.narrate(_parked_line(request))
+            return "park"
+        if exit_.binding == SCREEN_PARK_BINDING and isinstance(node, DispatchNode):
+            await _screen_halt(request, node, sessions.launch_result(node.id))
+            return "park"
+        if exit_.binding == ASK_BINDING and isinstance(node, FunctionNode):
             await _park(request, node, sessions.launch_result(node.id))
             return "park"
     if isinstance(exit_, Halt) and exit_.reason == "stop":
@@ -254,7 +361,7 @@ async def _act(
         if kind == "stop":
             return "stop"
     pending = await _pending_node(walker)
-    if isinstance(exit_, Halt) and exit_.reason == "pause":
+    if isinstance(exit_, Halt) and exit_.reason in ("pause", "undelivered"):
         await asyncio.to_thread(
             write_pause,
             request.worktree,
@@ -265,7 +372,7 @@ async def _act(
             now=datetime.now(UTC),
         )
         request.narrate(PAUSED_LINE.format(branch=branch, phase=SETUP_PAUSE_PHASE))
-        return "pause"
+        return "pause" if exit_.reason == "pause" else "undelivered"
     node_id = exit_.node if isinstance(exit_, (Interrupt, Stop)) else pending
     raise ValueError(
         UNBOUND_EXIT.format(flow=graph.flow, exit=f"{type(exit_).__name__} at '{node_id}'")
@@ -296,8 +403,36 @@ async def _park(request: SetupRequest, node: FunctionNode, result: NodeResult | 
         title=title,
         body=body,
     )
-    directory = f"{state_dir}/{CLARIFICATIONS_DIRECTORY}/{branch}"
-    request.narrate(PARKED_LINE.format(branch=branch, directory=directory))
+    request.narrate(_parked_line(request))
+
+
+async def _screen_halt(
+    request: SetupRequest, node: DispatchNode, result: NodeResult | None
+) -> None:
+    standing = read_open_questions(request.worktree, request.state_dir, request.branch)
+    if any((question.raised_by or "").startswith(SCREEN_ORIGIN) for question in standing):
+        request.narrate(ALREADY_PARKED_NARRATION.format(node=SCREEN_ORIGIN))
+        return
+    reason: str | None = None
+    if isinstance(result, Failed):
+        reason = result.reason or None
+    elif isinstance(result, Completed):
+        reason = result.detail or None
+    await asyncio.to_thread(
+        write_park,
+        request.worktree,
+        request.state_dir,
+        request.branch,
+        raised_by=SCREEN_ORIGIN,
+        title=SCREEN_HALT_TITLE,
+        body=SCREEN_HALT_BODY.format(node=node.id, agent=node.agent, reason=reason or NOT_CAPTURED),
+    )
+    request.narrate(_parked_line(request))
+
+
+def _parked_line(request: SetupRequest) -> str:
+    directory = f"{request.state_dir}/{CLARIFICATIONS_DIRECTORY}/{request.branch}"
+    return PARKED_LINE.format(branch=request.branch, directory=directory)
 
 
 async def _pending_node(walker: Walker) -> str:

@@ -11,7 +11,10 @@
 #
 # WHO RUNS IT. The orchestrating session, as
 # `bash <scriptsDir>/prompt-injection-screen.sh <verb> …` from the repository
-# root, allow-listed by this file's row in `cli/src/generators/outerLoopScripts.ts`.
+# root, allow-listed by this file's row in `cli/src/generators/outerLoopScripts.ts`;
+# and, under script-driven planning, the run driver's setup row, which runs
+# `plan`, `park` and `verdict` as one fixed argument vector and parses their
+# output (`devscene-flow-host/src/devscene_flow_host/host/screen_calls.py`).
 # It runs the MAIN checkout's copy, never a run copy's: a run copy's scripts are
 # writable from inside the sandbox it screens for. It needs no network, runs
 # sandboxed, and is never a `sandbox.excludedCommands` entry.
@@ -130,9 +133,13 @@
 #   on by clarification_digest_instructions.md. The file format itself is
 #   plugin/instructions/task_plan_writing_instructions_autonomous.md
 #   → `## Clarification channel — file format (canonical, single source of truth)`.
+#   The `plan`, `park` and `verdict` stdout lines and exit codes are also parsed,
+#   fail-closed, by devscene-flow-host/src/devscene_flow_host/host/screen_calls.py,
+#   which mirrors the `Raised by:` line as SCREEN_ORIGIN.
 #
-# VERDICT — parse prompt-injection-reviewer's return, which the orchestrator
-# wrote to <verdict-file>, for the one file <path>. Fails closed: only the exact
+# VERDICT — parse prompt-injection-reviewer's return, which the orchestrator,
+# or the run driver's setup row, wrote to <verdict-file>, for the one file
+# <path>. Fails closed: only the exact
 # SAFE object passes. The file holds either the reply alone or the whole `Agent`
 # result it came in; a whole result — optional tools-used lines, then an
 # optional harness notice line after them, both ahead of the frame, the

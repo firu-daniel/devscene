@@ -504,6 +504,19 @@ def test_a_setup_pair_is_not_a_writer_pair(tmp_path: Path) -> None:
     assert _decide(walker, tmp_path) == StartWalk(PLAN_WRITER_ENTRY, None, ())
 
 
+def test_both_screen_park_origins_and_a_screen_node_pair_are_not_writer_pairs(
+    tmp_path: Path,
+) -> None:
+    walker = _plant(tmp_path)
+    _pair(tmp_path, 1, "prompt-injection-reviewer (prompt-injection screen)")
+    _pair(
+        tmp_path, 2, "prompt-injection-reviewer (prompt-injection screen) (script-driven planning)"
+    )
+    _pair(tmp_path, 3, "task_setup screen_plan (script-driven planning)")
+    kept = _pair(tmp_path, 4, "task-plan-writer")
+    assert _decide(walker, tmp_path) == StartWalk(PLAN_WRITER_ENTRY, None, (kept,))
+
+
 # --- The resolved check ------------------------------------------------------------------------
 
 

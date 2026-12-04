@@ -8,14 +8,15 @@ The rule:
   in the call spelling the autonomous fork gives
   (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 4 — commit
   the task plan after it converges`, **Commit mechanism**): `bash <wrapper> --repo <worktree>
-  --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>] [--push]`, `--push` only when
-  `push` is true, one fixed argument vector with no shell, its working directory the worktree,
-  stdout and stderr both captured. Exit `0` and exit `3` return a `CommitResult` read from the
-  wrapper's return block (`commit-on-branch.sh` → **THE RETURN**): each `_RETURN_KEYS` line by its
-  prefix, in any order, the first occurrence deciding; `committed` is `True` on exit `0`. Exit `4`
-  (a ref lock, no commit made) is a `CommitRefLockError`; any other exit a `CommitPointError`.
-  Both name the kind, the exit and the last stdout `error: ` line's cause, or `no message`. On
-  `asyncio.CancelledError` the child is killed and awaited, and the cancellation re-raised.
+  --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>] [--path <p>]… [--push]`, one
+  `--path` per `paths` item in order, `--push` only when `push` is true, one fixed argument vector
+  with no shell, its working directory the worktree, stdout and stderr both captured. Exit `0` and
+  exit `3` return a `CommitResult` read from the wrapper's return block (`commit-on-branch.sh` →
+  **THE RETURN**): each `_RETURN_KEYS` line by its prefix, in any order, the first occurrence
+  deciding; `committed` is `True` on exit `0`. Exit `4` (a ref lock, no commit made) is a
+  `CommitRefLockError`; any other exit a `CommitPointError`. Both name the kind, the exit and the
+  last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
+  killed and awaited, and the cancellation re-raised.
 - `landed_wrong_reason` is `None` for an exit-`3` result and for a commit that landed as asked;
   otherwise one line opening `commit_sha: <sha or "not reported">`, then the first cause found:
   `files_committed` `0` or not reported; with `flip`, a `ledger_flipped:` value that is neither
@@ -42,6 +43,7 @@ import asyncio
 import contextlib
 import os
 import tempfile
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -112,6 +114,7 @@ async def commit_artifact(
     round_number: int | None = None,
     entry: str | None = None,
     flip: str | None = None,
+    paths: Sequence[str] = (),
     push: bool = True,
 ) -> CommitResult:
     argv = [
@@ -124,6 +127,7 @@ async def commit_artifact(
         *(["--round", str(round_number)] if round_number is not None else []),
         *(["--entry", entry] if entry is not None else []),
         *(["--flip", flip] if flip is not None else []),
+        *(argument for path in paths for argument in ("--path", path)),
         *(["--push"] if push else []),
     ]
     process = await asyncio.create_subprocess_exec(

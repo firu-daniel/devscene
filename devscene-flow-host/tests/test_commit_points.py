@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `commit_wrapper_path` resolves the main checkout's
 `<scriptsDir>/commit-on-branch.sh`; `commit_artifact` runs the commit wrapper as one fixed
-argument vector under the worktree, passing `--flip` when given and `--push` only when asked;
+argument vector under the worktree, passing `--flip` when given, one `--path` per given path in
+order before `--push` and none when no path is given, and `--push` only when asked;
 reads exit `0` and exit `3` into a `CommitResult` from the return block's prefixed lines in any
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
@@ -81,11 +82,19 @@ def _commit(
     round_number: int | None = None,
     entry: str | None = None,
     flip: str | None = None,
+    paths: tuple[str, ...] = (),
     push: bool = True,
 ) -> CommitResult:
     return asyncio.run(
         commit_artifact(
-            wrapper, worktree, kind, round_number=round_number, entry=entry, flip=flip, push=push
+            wrapper,
+            worktree,
+            kind,
+            round_number=round_number,
+            entry=entry,
+            flip=flip,
+            paths=paths,
+            push=push,
         )
     )
 
@@ -129,6 +138,22 @@ def test_a_flip_without_a_push_passes_flip_and_omits_push(tmp_path: Path) -> Non
     worktree = _worktree(tmp_path)
     _commit(wrapper, worktree, "story-plan", flip="P1", push=False)
     assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\tstory-plan\t--flip\tP1"]
+
+
+def test_each_path_passes_its_own_path_flag_in_order_before_push(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _commit(wrapper, worktree, "rescreened-input", paths=("a", "b"), push=True)
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--artifact\trescreened-input\t--path\ta\t--path\tb\t--push"
+    ]
+
+
+def test_no_paths_passes_no_path_flag(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _commit(wrapper, worktree, "rescreened-input", paths=())
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\trescreened-input\t--push"]
 
 
 def test_exit_0_is_committed(tmp_path: Path) -> None:

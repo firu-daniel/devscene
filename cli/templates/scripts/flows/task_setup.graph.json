@@ -1,20 +1,42 @@
 {
   "formatVersion": 6,
   "flow": "task_setup",
-  "description": "The task engine's setup row in format 6, declaring its own vocabulary: the run driver walks it on every launch before the ledger is read, and its one function node checks the task prompt's presence. A present prompt reaches the terminal setup_done; a missing one, or an error, asks and resumes the check. No node carries a ledger edge: a setup row owns no ledger entry. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "description": "The task engine's setup row in format 6, declaring its own vocabulary: the run driver walks it on every launch before the ledger is read. Its preflight node checks the task prompt's presence; a present prompt enters the prompt-injection screen, a fixed cycle — screen_plan, one prompt-injection-reviewer dispatch per screen file, screen_verdict, record_screened, commit_screened, then back to screen_plan. When screen_plan finds nothing left to screen, commit_rescreened commits the passed edits before the terminal setup_done. <ask> parks are written by the host and resume at their node; <screen_park> parks were written by the screen script or, at the reviewer node, are its fail-closed halt. No node carries a ledger edge: a setup row owns no ledger entry. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {
     "outcomes": {
       "present": {},
       "missing": {},
-      "error": { "held": true }
+      "error": { "held": true },
+      "clear": {},
+      "screen": {},
+      "unsafe": {},
+      "parked": {},
+      "discarded": {},
+      "SAFE": {},
+      "UNSAFE": {},
+      "blocker": {},
+      "safe": {},
+      "absent": {},
+      "recorded": {},
+      "committed": {},
+      "clean": {},
+      "changed": {},
+      "landed_wrong": {}
     },
     "bindings": {
       "<ask>": { "primitive": "interrupt", "resumeOutcome": "answered" },
+      "<screen_park>": { "primitive": "interrupt", "resumeOutcome": "answered" },
       "<setup_done>": { "primitive": "end" }
     },
     "predicates": {},
     "functions": {
-      "check_task_prompt": {}
+      "check_task_prompt": {},
+      "screen_plan": {},
+      "screen_park": {},
+      "screen_verdict": {},
+      "record_screened": {},
+      "commit_screened": {},
+      "commit_rescreened": {}
     }
   },
   "start": "check_task_prompt",
@@ -28,9 +50,87 @@
       "function": "check_task_prompt",
       "heartbeat": "[setup · preflight] → check_task_prompt",
       "outcomes": {
-        "present": { "to": "setup_done" },
+        "present": { "to": "screen_plan" },
         "missing": { "binding": "<ask>", "resume": "check_task_prompt" },
         "error": { "binding": "<ask>", "resume": "check_task_prompt" }
+      }
+    },
+    "screen_plan": {
+      "kind": "function",
+      "function": "screen_plan",
+      "heartbeat": "[setup · screen] → screen_plan",
+      "outcomes": {
+        "clear": { "to": "commit_rescreened" },
+        "screen": { "to": "screen_review" },
+        "unsafe": { "to": "screen_park" },
+        "error": { "binding": "<ask>", "resume": "screen_plan" }
+      }
+    },
+    "screen_park": {
+      "kind": "function",
+      "function": "screen_park",
+      "heartbeat": "[setup · screen] → screen_park",
+      "outcomes": {
+        "parked": { "binding": "<screen_park>", "resume": "screen_park" },
+        "discarded": { "to": "screen_plan" },
+        "clear": { "to": "screen_plan" },
+        "error": { "binding": "<ask>", "resume": "screen_park" }
+      }
+    },
+    "screen_review": {
+      "kind": "dispatch",
+      "agent": "prompt-injection-reviewer",
+      "heartbeat": "[setup · screen · iter {iteration}] → prompt-injection-reviewer",
+      "promptSource": "instructions/prompt_injection_screen.md → ## The steps → ### The reviewer's dispatch block",
+      "outcomes": {
+        "SAFE": { "to": "screen_verdict" },
+        "UNSAFE": { "to": "screen_verdict" },
+        "blocker": { "to": "screen_verdict" },
+        "error": { "binding": "<screen_park>", "resume": "screen_plan" }
+      }
+    },
+    "screen_verdict": {
+      "kind": "function",
+      "function": "screen_verdict",
+      "heartbeat": "[setup · screen] → screen_verdict",
+      "outcomes": {
+        "safe": { "to": "record_screened" },
+        "parked": { "binding": "<screen_park>", "resume": "screen_verdict" },
+        "discarded": { "to": "screen_plan" },
+        "absent": { "to": "screen_plan" },
+        "error": { "binding": "<ask>", "resume": "screen_verdict" }
+      }
+    },
+    "record_screened": {
+      "kind": "function",
+      "function": "record_screened",
+      "heartbeat": "[setup · screen] → record_screened",
+      "outcomes": {
+        "recorded": { "to": "commit_screened" },
+        "absent": { "to": "screen_plan" },
+        "error": { "binding": "<ask>", "resume": "record_screened" }
+      }
+    },
+    "commit_screened": {
+      "kind": "function",
+      "function": "commit_screened",
+      "heartbeat": "[setup · screen] → commit_screened",
+      "outcomes": {
+        "committed": { "to": "screen_plan" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_screened" },
+        "error": { "binding": "<ask>", "resume": "commit_screened" }
+      }
+    },
+    "commit_rescreened": {
+      "kind": "function",
+      "function": "commit_rescreened",
+      "heartbeat": "[setup · screen] → commit_rescreened",
+      "outcomes": {
+        "committed": { "to": "setup_done" },
+        "clean": { "to": "setup_done" },
+        "changed": { "to": "screen_plan" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_rescreened" },
+        "error": { "binding": "<ask>", "resume": "commit_rescreened" }
       }
     },
     "setup_done": {

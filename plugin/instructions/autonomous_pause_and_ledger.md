@@ -287,7 +287,8 @@ before every creation, re-seed and resume, and hands the owning fork its `SAFE` 
   round never re-screens a file an earlier run passed.
 - **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
   flip (§1.5). On a ledger with no `P0` / `R0` line, that flip first inserts the entry `[x]` as the first
-  line of its section.
+  line of its section. Under script-driven planning, the run driver's setup graph appends its pairs under
+  `P0` the same way, one pair per commit, each committed as `chore: Flow progress P0 for <branch>`.
 - **A launch whose screen parks** writes nothing to the ledger.
 
 In every create/re-seed case, commit the ledger immediately via the wrapper (§1.6) so it is tracked from step
@@ -299,7 +300,8 @@ The **driving fork** flips only its own entries — the **planner** flips `P1–
 ledger** (implementers and reviewers stay single-purpose). Flip points are named in each fork's thin
 override.
 
-`P0` is written by the planner fork and `R0` by the fix-plan fork; a flip of either commits under §1.6's
+`P0` is written by the planner fork, and its record lines are also appended by the run driver's setup
+graph; `R0` is written by the fix-plan fork; a flip of either commits under §1.6's
 fixed subject `chore: Flow progress <entry-id> for <branch>`. Neither
 ever goes back to `[ ]`: a later file that parks stops the run at the screen, which gates every launch, and
 the marker is not what gates it.
