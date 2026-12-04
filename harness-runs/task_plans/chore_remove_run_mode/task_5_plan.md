@@ -4,7 +4,8 @@
 
 **Depends on:**
 - Task 3. The block the autonomous fork writes is `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`: the heading `## Run mode`, then `- phases: …` and `- remote-skipped: …`, with no `Source:`, `- skipped:` or `- ignored:` line. `[-]` is seeded only from a `false` `phases.*` flag, or from `remote-skipped: qa` for `E` (§1.4). This task restates none of that and cites §1.3–§1.5 as the fork already does.
-- Task 4, which deleted the core's `## Setup` step 6 (the run-mode step and its **Who reads first.** rule) and renumbered **Start or continue the walker.** from step 7 to step 6.
+- Task 4, which deleted the core's `## Setup` step 6 (the run-mode step and its **Who reads first.** rule) and renumbered **Start or continue the walker.** from step 7 to step 6. It also left the core's UI-test-plan loop with **four** terminal states — an `outcome` of `PASS`, the No-UI short-circuit, the seeded `P2`, and the loop not running because `phases.qa` is `false` — two of them the loop never running. Its `## Convergence` words the seeded variant `ui_test: skipped — P2 was seeded [-] when the ledger was created`.
+- Task 1, whose `ui_writer` skip entry `ledger_p2_skipped` makes the walker print `skip: ui_writer skipped` and report `ui_test seeded-skipped` when the ledger already holds `P2` `[-]` and `phases.qa` is `true`, routing straight to `commit_task_plan` without any `--flip P2`.
 
 **Where this task stops.** The implementation-half fork and the semi-autonomous implement command are Task 6's. The user-review fork and command are Task 7's.
 
@@ -25,11 +26,12 @@
 - [ ] **Autonomous fork, the rest.**
   - In the `P2` bullet, "whether by a run mode carrying `qa` or by `phases.qa` being `false`" becomes "by `phases.qa` being `false`".
   - In **Resume-from-ledger (planning)**, "starts the walker at the core's `## Setup` step 7" becomes "step 6". "the loop a run mode carrying `qa`, or `phases.qa` being `false`, switched off" becomes "the loop `phases.qa` being `false` switched off".
-  - In `### <terminal_handoff> — no approval gate`, the bullet "Still **emit the same short convergence summary**" loses two things:
-    - the variant "when the UI-test loop never ran because `qa` is among the recorded skipped ids, emit `ui_test: skipped by run mode` …", with the clause that introduces it;
-    - the sentence "Emit the mandatory `📌 Run mode: …` disclosure line too, …".
+  - In `### <terminal_handoff> — no approval gate`, the bullet "Still **emit the same short convergence summary**" changes in two places:
+    - the fourth variant "when that loop never ran because `qa` is among the recorded skipped ids, emit `ui_test: skipped by run mode` in place of the index path + count" becomes the seeded variant: "when that loop never ran because the ledger already held `P2` `[-]` (the walker's `ui_test seeded-skipped`), emit `ui_test: skipped — P2 was seeded [-] when the ledger was created` in place of the index path + count". Its parenthesis — no writer ran, so the variant never borrows the `no_ui` wording and never carries a writer's `reason` — stays;
+    - the sentence "Emit the mandatory `📌 Run mode: …` disclosure line too, …" is deleted to the end of that sentence.
     
-    The `📌 Dispatch additions: …` line and the other UI-test variants stay.
+    The `📌 Dispatch additions: …` line and the other three UI-test variants stay, so the summary names one variant per terminal state the core's `## Convergence` enumerates.
+  - In `## Override 3`, the paragraph **Run-mode skip (a second, separate do-nothing path).** is renamed **Seeded `P2` (a second, separate do-nothing path).** Its body: when the walker skipped the core's `## UI-test-plan write loop` because the ledger already held `P2` `[-]`, no UI-test plan file was written — nothing to commit; skip this commit and its push, create no empty commit, raise no error. Keep it separate from the `no_ui` clause: `no_ui` is the writer's own finding, this is a mark recorded before the walk reached the loop, with no writer dispatched, and the summary reports them in different words (see `<terminal_handoff>`).
   - In `## What this file does NOT redefine`, "the `phases.qa` gate and the `qa` run-mode skip" becomes "and the `phases.qa` gate".
 - [ ] **Semi-autonomous fork.**
   - In the hand-off steps, delete the clause "or `qa` is among the recorded skipped ids (the loop never ran because the run mode excluded QA — see below)", and any run-mode UI-test variant the summary step reports.
@@ -38,12 +40,14 @@
 - [ ] **The two commands.**
   - `branch-start-plan-autonomous.md` step 4: the bold lead becomes **Confirm the task prompt exists** without "and establish its run mode". Delete the sentences from "Having confirmed it exists, run `grep -nE …`" to "…none of it is restated here." The missing-prompt stop and the prompt-injection screen sentence stay.
   - Step 4a.2: "Apply only its **Create the ledger at Setup.**, **Record the run mode in that same write.** and **Who reads first.** paragraphs" becomes "Apply only its **Create the ledger at Setup.** and **Record the phase lines in that same write.** paragraphs", followed by the unchanged `P0` clause.
-  - Step 5: the UI-test-plan loop's terminal states become "**three**, one of which is that loop never running at all (`phases.qa` is `false`)".
+  - Step 5: the count stays "**four**, two of which are that loop never running at all", and the parenthesis "(`phases.qa` is `false`, or `qa` is among the recorded skipped ids)" becomes "(`phases.qa` is `false`, or the ledger already held `P2` `[-]`)" — the same count and the same never-running states as the core's `## Convergence` after Task 4.
   - `branch-start-plan-semi-autonomous.md` step 2: the same deletion as step 4, keeping the existence check and its stop.
   - Grep both commands for `Record the run mode`, `Who reads first` and `step 7`, and leave no stale citation.
 
 **Verification:**
 
 - `git grep -n -i -E 'run[ -]mode|run_mode_instructions|skipped ids|skipped:|Who reads first' -- plugin/instructions/task_plan_writing_instructions_autonomous.md plugin/instructions/task_plan_writing_instructions_semi_autonomous.md plugin/commands/branch-start-plan-autonomous.md plugin/commands/branch-start-plan-semi-autonomous.md`: every hit names the ledger block's kept heading `## Run mode`, never a run mode as an input.
+- `git grep -n -F 'P2 was seeded [-] when the ledger was created' -- plugin/instructions/task_plan_writing_instructions_autonomous.md plugin/instructions/task_plan_writing_instructions_core.md` lists the fork's `<terminal_handoff>` variant and the core's `## Convergence` variant, worded identically.
+- `git grep -n -F 'two of which are that loop never running' -- plugin/commands/branch-start-plan-autonomous.md` prints step 5, and its parenthesis names `phases.qa` and the seeded `P2` only.
 - `git grep -n -F 'Record the phase lines in that same write.' -- plugin` lists the fork's paragraph and the command's step 4a.2, and no other site.
 - `git grep -n -F 'commit-on-branch.sh' -- plugin/instructions/task_plan_writing_instructions_autonomous.md` lists the same calls, with the same arguments, as `git grep -n -F 'commit-on-branch.sh' HEAD -- plugin/instructions/task_plan_writing_instructions_autonomous.md`: no commit call was edited.

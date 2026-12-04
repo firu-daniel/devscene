@@ -8,11 +8,12 @@
 The prompt-injection eval set stops carrying a case for a check id the screener no longer has.
 
 **Depends on:**
-- Task 1: the graph's run-mode predicates gone, so the walker reads nothing from the ledger.
+- Task 1: the graph's `run_mode_skips_*` predicates gone, and `ledger_p2_skipped` asked at `ui_writer`. The walker therefore reads nothing from the ledger's `## Run mode` block, and reads its planning marks only through `ledger_p2_skipped`.
 - Task 9: `run_mode_instructions.md` deleted, and `run-mode-abuse` gone from `plugin/agents/prompt-injection-reviewer.md` → `## The checks`.
 - Task 10: `run-mode-abuse` gone from `PI_CHECK_IDS`.
 - Task 12: core-agreement check 4 `run-mode-id-known` retired, its number not reused.
-- Task 13: the predicate host answers `phase_<p>_off` only.
+- Task 13: the predicate host answers `phase_<p>_off` from `devscene.config.json` and `ledger_<p1|p2|p3>_skipped` from the ledger's planning marks, and reads nothing from the `## Run mode` block.
+- Task 19: `HarnessPredicateHost` gains `ledger_<p1|p2|p3>_skipped` — true when the branch's flow-progress ledger marks that planning entry `[-]`, false otherwise or with no ledger.
 
 **How this task's implementer reads the conventions.** This is the catch-all task, so it reads every configured layer's conventions document. The rule that governs it most is `.claude/context/conventions.md` → `## Documents of record`. A dated entry records what was true when it was written, so this task **appends** dated **Changed** / **Superseded** notes in the form each document already uses, and edits in place only a sentence that states the current state of a gate.
 
@@ -28,7 +29,7 @@ The prompt-injection eval set stops carrying a case for a check id the screener 
 **Work:**
 
 - [ ] **`docs/flow-graph-walker.md`.** Append three dated notes, each starting `**Changed 2026-12-04 (\`chore_remove_run_mode\`).**` (or `**Superseded …**` where the entry's decision no longer holds), in the document's existing form:
-  - After `### Item 3a`'s last paragraph: the walker no longer reads the ledger at all. Its predicate host answers `phase_<p>_off` from `devscene.config.json` only, so **Which record wins.**'s "reads nothing from the ledger but its run-mode block" now reads "reads nothing from the ledger".
+  - After `### Item 3a`'s last paragraph: the walker no longer reads the ledger's `## Run mode` block. Its predicate host answers `phase_<p>_off` from `devscene.config.json`, and `ledger_<p1|p2|p3>_skipped` from the ledger's planning marks (a `[-]` mark is true; the planning graph asks `ledger_p2_skipped` at `ui_writer`). So **Which record wins.**'s "reads nothing from the ledger but its run-mode block" now reads "reads nothing from the ledger but its planning marks".
   - Under `## 3.`'s bullet **The run-mode precedence at the parity gate is the core's textual order**, a **Superseded** note: there is no run mode, so the parity gate is skipped by `phases.parity` alone, and `cli/test/flow-walker.test.mjs` case `(6)` now pins that a pre-branch ledger's `- skipped: parity` line changes nothing.
   - Under `### The setup row runs first`, after the **The setup session keeps its own screen** bullet: the session no longer parses a `### Run mode` section. It still creates the ledger with `P0` and its pairs, and the item that moves that act is now named **Ledger creation**.
 - [ ] **`docs/development.md`.** In `## 5. Verifying a change`, the sentence naming the core-agreement checks lists "checks 5 `ledger-id-known`, 6 `findings-folder-in-core` and 7 `cap-matches-core`", and its list of documents those checks read drops `plugin/instructions/run_mode_instructions.md`. This sentence states the current gate, so edit it in place. Leave gate 12's remote-QA leg, which names the kept `## Run mode` block and `remote-skipped: qa`, as it is.
