@@ -43,3 +43,7 @@
 - `git grep -n 'SCRIPT-DRIVEN ON THIS LAUNCH\|after the setup session\|first drive of a ledger' -- plugin` prints nothing.
 - Every heading another file cites in the three edited files is byte-identical to before. Re-derive the citers of `### 1.3 Templates`, `### 1.4 Creation` and `### 1.5 Who flips` with `git grep -n '### 1.3 Templates\|### 1.4 Creation\|### 1.5 Who flips'`; every hit still resolves.
 - `devscene-flow-host/tests/core_agreement.py` → check 15 still finds the task-engine block under `### 1.3 Templates` unchanged, so Task 1's alignment test still holds. The fenced template is not edited.
+
+**Deviations from plan:**
+- The check-15 bullet names a test this unit neither created nor edited (`devscene-flow-host/tests/test_core_agreement.py` runs `core_agreement.py`), so it was not run: deferred to the Run gates phase, whose `commands.test` runs it. The claim rests on `git diff -U0 plugin/instructions/autonomous_pause_and_ledger.md`: its hunks start at old lines 203, 235, 275 and 286, all below the fenced templates under `### 1.3 Templates`, so no fenced line changed.
+- The **Task engine** bullet under **The screen entry.** (*"the creation write lays `P0` down `[x]`"*) was left as written: the new script-driven paragraph in `### 1.4 Creation` states the driver's `[ ]`-then-flip path once, and the plan asked only for the screen-park bullet to be qualified.
