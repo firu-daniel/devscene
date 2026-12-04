@@ -147,8 +147,8 @@ These are notes for later hand edits; nothing outside this folder changes on thi
 
 Merged and de-duplicated from the four forks.
 
-1. **Is `admin-devscene` your own account?** If not, Studio's licence cannot change without an assignment or a rewrite of #21, #23, #26 and #27. — *Maintainer* (`04` OQ1).
-2. **Should pause and stop from the Run workflow form, and stops by branch deletion, stay open to every writer?** — *Maintainer* (`01` OQ3).
+1. ~~**Is `admin-devscene` your own account?**~~ **Answered (maintainer, 2026-12-04): yes.** Studio has one copyright holder, and its licence can be set or changed freely (`04 → §4.2`).
+2. ~~**Should pause and stop from the Run workflow form, and stops by branch deletion, stay open to every writer?**~~ **Answered (maintainer, 2026-12-04): yes, they stay open for now.** They spend no credential; the docs should say they are open to writers (`01 → §5.1` item 1).
 3. **Do teams want a run approved before it starts, after the plan, or only at PR review?** Do they need "listed starters still need approval" or per-action lists at all? — *Interviews with teams* (`01` OQ4, `02` OQ6, `03` OQ1).
 4. **Where should an admin-held list live** (environment variable, default-branch file, org config repository), and should the repository-variable form remain? — *Maintainer, after the gate-12 tests below* (`02` OQ5).
 5. **Tests on `harness-gate12`** (GitHub behaviour, all answerable by a test):
@@ -169,8 +169,8 @@ Merged and de-duplicated from the four forks.
 
 Inference, ordered; nothing here is scheduled by this research.
 1. **Narrow #28** with §5's wording before #29's plan reads it.
-2. **File one harness fix issue** for the two gaps: hold non-`User` dispatch senders to `DEVSCENE_TRIGGER_ALLOWED_BOTS`, and decide Q2 for pause and stop. Separately, document the list's real strength and the approval that already works (`02 → §4`). These are small and free under every placement.
-3. **Answer Q1.** It is cheap, and it unblocks every Studio licence route.
+2. **File one harness fix issue** for the dispatch gap: hold non-`User` dispatch senders to `DEVSCENE_TRIGGER_ALLOWED_BOTS`. Pause and stop stay open to writers (Q2), which the docs should state. Separately, document the list's real strength and the approval that already works (`02 → §4`). These are small and free under every placement.
+3. ~~**Answer Q1.**~~ Done: the account is the maintainer's.
 4. **Leave roles, per-action lists and approval primitives unbuilt** until Q3 and Q9 have answers from real teams. Studio's board is built with constant columns (#29) and the §7 trigger row stays deferred.
 
 ---
