@@ -38,7 +38,7 @@ These paths were read, not run.
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Update the conventions reviewer's corpus-pass id range from `(1)–(16)` to `(1)–(17)` _(layer: plugin)_
+1. [x] **Finding 1** — Update the conventions reviewer's corpus-pass id range from `(1)–(16)` to `(1)–(17)` _(layer: plugin)_
 2. [ ] **Finding 2** — Call check (13)'s commit-message carve-out "the first" now that a second follows it _(layer: plugin)_
 
 ---

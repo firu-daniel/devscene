@@ -136,7 +136,7 @@ Accuracy first. Each check names its own exemptions, and every exemption below i
 
 ## The corpus pass — what to verify
 
-On `pass: corpus` you read every member of `corpus_documents` and answer one question: **is the corpus coherent as a set?** The ids below are `C1`–`C6`, a space disjoint from (1)–(16), so no corpus-check finding can be read as a document-pass check. The `target: project` exception below runs (1)–(15) ids on this axis, over one member; C2's overlap with check (12) is raised under its own `C2` id.
+On `pass: corpus` you read every member of `corpus_documents` and answer one question: **is the corpus coherent as a set?** The ids below are `C1`–`C6`, a space disjoint from (1)–(17), so no corpus-check finding can be read as a document-pass check. The `target: project` exception below runs (1)–(15) ids on this axis, over one member; C2's overlap with check (12) is raised under its own `C2` id.
 
 C1. **Contradiction** — two members carry rules that cannot both be followed. Evidence names both members and a quoted anchor in each; the correction names **which one** changes.
 
