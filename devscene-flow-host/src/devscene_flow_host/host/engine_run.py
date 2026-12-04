@@ -8,16 +8,20 @@ The rule: one drive, in this order —
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs.
-3. Each setup row in order runs through `host/setup_run.py` → `run_setup`, narrated under its
-   phase's prefix and handed the request's agent CLI, plugin, session and engine fields. Any
-   outcome but `passed` is returned at once. Setup rows run before the ledger is
-   read and before the gate, on every launch.
-4. A missing flow-progress ledger is `require_ledger`'s `RecordError`, its message followed by `; `
-   and `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it.
-5. The graph-change gate, `host/graph_change.py` → `check_graphs`, narrated with
-   `DRIVE_NARRATION` and committing through the main checkout's wrapper: `parked` is `park`, `stop`
-   is `graph_stop` with its `detail`; every other kind continues. Its digest covers the setup rows'
-   graphs with the phase table's, as `graph_files` lists them. Its `consumed` is kept.
+3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file, the graph-change
+   gate, `host/graph_change.py` → `check_graphs`, narrated with `DRIVE_NARRATION` and committing
+   through the main checkout's wrapper: `parked` is `park`, `stop` is `graph_stop` with its
+   `detail`, either returned with no setup row run; every other kind continues. Its digest covers
+   the setup rows' graphs with the phase table's, as `graph_files` lists them. Its `consumed` is
+   kept.
+4. Each setup row in order runs through `host/setup_run.py` → `run_setup`, narrated under its
+   phase's prefix and handed the request's agent CLI, plugin, session and engine fields, its
+   `graph_files` and its `remote_skipped`. Any outcome but `passed` is returned at once. Setup
+   rows run on every launch; on a fresh drive the setup graph's `write_ledger` node creates the
+   ledger, its graph-hash line being the digest of `graph_files`.
+5. A missing ledger is `require_ledger`'s `RecordError`, its message followed by `; ` and
+   `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it. Then, only when step 3 did
+   not run, the gate as in step 3; on a fresh drive it finds the digest `write_ledger` recorded.
 6. Each row in table order: a resolved row (`planning_resolved`) narrates `phase <flow>: resolved`
    and runs nothing — no publish, no restore, no session. Any other row runs its flow's runner in
    `_ROW_RUNNERS`, a flow with none being a `ValueError`. A `handed_off` row starts the table again
@@ -28,8 +32,8 @@ The rule: one drive, in this order —
 8. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
    id a row owns being the step-7 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
 Nothing passes between phases in memory: each row opens its own walker and re-reads the records.
-`consumed` and `session_rows` are the setup rows', then the gate's, then each row's, in order,
-`consumed` without duplicates.
+`consumed` and `session_rows` follow the order the steps ran — the gate's and the setup rows' in
+whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
 
 Deliberately not covered:
 - Pins, the boundary time check and rows for later phases: each its own item.
@@ -66,6 +70,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     LedgerEntry,
+    ledger_path,
     read_ledger_entries,
     require_ledger,
 )
@@ -108,6 +113,7 @@ class EngineRequest:
     graphs: Mapping[str, FlowGraph]
     graph_files: tuple[tuple[str, Path], ...]
     narrator: Callable[[str], Callable[[str], None]]
+    remote_skipped: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -146,6 +152,13 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
 
     consumed: list[int] = []
     rows: list[str] = []
+    drive = request.narrator(DRIVE_NARRATION)
+    gated = ledger_path(worktree, state_dir, branch).is_file()
+    if gated:
+        stopped = await _gate(request, state_dir, drive, consumed, rows)
+        if stopped is not None:
+            return stopped
+
     for phase in request.setup:
         setup = await run_setup(
             SetupRequest(
@@ -166,6 +179,8 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
                 scratch=request.scratch,
                 plugin_dir_added=request.plugin_dir_added,
                 engine=request.engine,
+                graph_files=request.graph_files,
+                remote_skipped=request.remote_skipped,
             )
         )
         _extend(consumed, setup.consumed)
@@ -177,23 +192,10 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
         require_ledger(worktree, state_dir, branch)
     except RecordError as error:
         raise RecordError(f"{error}; {SETUP_CREATES_LEDGER}") from None
-
-    drive = request.narrator(DRIVE_NARRATION)
-    gate = await check_graphs(
-        worktree=worktree,
-        state_dir=state_dir,
-        branch=branch,
-        graphs=request.graph_files,
-        wrapper=commit_wrapper_path(request.main_repo),
-        narrate=drive,
-    )
-    _extend(consumed, gate.consumed)
-    if gate.kind == "parked":
-        return EngineOutcome("park", consumed=tuple(consumed), session_rows=tuple(rows))
-    if gate.kind == "stop":
-        return EngineOutcome(
-            "graph_stop", consumed=tuple(consumed), session_rows=tuple(rows), detail=gate.detail
-        )
+    if not gated:
+        stopped = await _gate(request, state_dir, drive, consumed, rows)
+        if stopped is not None:
+            return stopped
 
     ended: set[str] = set()
     index = 0
@@ -228,6 +230,31 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
     return EngineOutcome(
         "handed_off", consumed=tuple(consumed), next_entry=next_entry, session_rows=tuple(rows)
     )
+
+
+async def _gate(
+    request: EngineRequest,
+    state_dir: str,
+    narrate: Callable[[str], None],
+    consumed: list[int],
+    rows: list[str],
+) -> EngineOutcome | None:
+    gate = await check_graphs(
+        worktree=request.worktree,
+        state_dir=state_dir,
+        branch=request.branch,
+        graphs=request.graph_files,
+        wrapper=commit_wrapper_path(request.main_repo),
+        narrate=narrate,
+    )
+    _extend(consumed, gate.consumed)
+    if gate.kind == "parked":
+        return EngineOutcome("park", consumed=tuple(consumed), session_rows=tuple(rows))
+    if gate.kind == "stop":
+        return EngineOutcome(
+            "graph_stop", consumed=tuple(consumed), session_rows=tuple(rows), detail=gate.detail
+        )
+    return None
 
 
 async def _act_before_rows(request: EngineRequest, state_dir: str, kind: PlanningKind) -> StopKind:

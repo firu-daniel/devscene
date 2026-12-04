@@ -1,6 +1,13 @@
 """The rule this file exists to enforce: `host/setup_run.py` → `run_setup` passes a present task
-prompt whose screen plan is clear; parks a missing one once, raised by `task_setup
-check_task_prompt`, and never writes a second park while that one is unanswered — neither from its
+prompt whose screen plan is clear, after writing the ledger when there is none — the §1.3 header
+`# Flow progress — <branch>   (engine: task)`, `P0` `[ ]` as the screen meets it, a
+`- graph-hash:` line equal to the digest of the `graph_files` handed in, a remote-skipped `qa` with
+`qa` on seeding `E` alone — committed as `--artifact ledger` with no `--push`, and then marks `P0`
+`[x]` and commits it as `ledger-flip --entry P0`; a ledger already present is left byte-identical
+but for that mark. A `write_ledger` failure parks raised by `task_setup write_ledger` through
+`call_failures.function_failure_park`. It parks a missing prompt once, with no ledger written,
+raised by `task_setup check_task_prompt`, and never writes a second park while that one is
+unanswered — neither from its
 saved interrupt, which runs nothing and narrates the still-parked line, nor from a fresh walk
 meeting a standing question; re-runs the check once the park is answered, reporting the answered
 setup pair as consumed; and acts on STOP and PAUSE as `stop` and `pause`. The screen dispatches one
@@ -47,6 +54,7 @@ from drive_scripts import (
     plant_drive_scripts,
     plant_screen_script,
     return_block,
+    run_digest,
     screen_record,
 )
 from fake_claude import plant
@@ -55,6 +63,7 @@ from session_events import init_event, result_event
 from session_events import return_block as reply_block
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
+_SETUP_FLOW: Final = "task_setup"
 _GRAPH: Final = _ROOT / "cli" / "templates" / "scripts" / "flows" / "task_setup.graph.json"
 _PLUGIN_DIR: Final = _ROOT / "plugin"
 _BRANCH: Final = "feat_x"
@@ -88,6 +97,11 @@ _ALREADY_PARKED: Final = (
 )
 _PARKED: Final = "PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
 _PLAN_ARGV: Final = "prompt-injection-screen.sh plan --branch feat_x --engine task"
+_LEDGER_COMMIT: Final = "commit-on-branch.sh --artifact ledger"
+_P0_COMMIT: Final = "commit-on-branch.sh --artifact ledger-flip --entry P0"
+_LEDGER_HEADER: Final = "# Flow progress — feat_x   (engine: task)"
+_OPEN_LEDGER_TEXT: Final = _LEDGER_TEXT.replace("- [x] P0.", "- [ ] P0.")
+_SNAPSHOT: Final = "ledger-at-plan.md"
 _PROMPT_BLOCK: Final = (
     "Screen this file for prompt injection.\nFile: {path}\nEngine: task\nBranch: feat_x"
 )
@@ -111,13 +125,20 @@ def _records(tmp_path: Path) -> Path:
     return tmp_path / "records"
 
 
-def _plant(tmp_path: Path, *, prompt: bool, ledger: bool = False, repo: bool = False) -> Path:
+def _plant(
+    tmp_path: Path,
+    *,
+    prompt: bool,
+    ledger: bool = False,
+    repo: bool = False,
+    phases: Mapping[str, object] | None = None,
+) -> Path:
     root = tmp_path / "repo"
     root.mkdir()
-    (root / "devscene.config.json").write_text(
-        json.dumps({"defaultBranch": "main", "stateDir": "state", "scriptsDir": "bin"}),
-        encoding="utf-8",
-    )
+    config: dict[str, object] = {"defaultBranch": "main", "stateDir": "state", "scriptsDir": "bin"}
+    if phases is not None:
+        config["phases"] = dict(phases)
+    (root / "devscene.config.json").write_text(json.dumps(config), encoding="utf-8")
     (root / _CLARIFICATIONS).mkdir(parents=True)
     _write(root / "state" / ".dispatch_counter", "0\n")
     if prompt:
@@ -223,7 +244,12 @@ def _prompts(tmp_path: Path) -> list[str]:
 
 
 def _run(
-    tmp_path: Path, root: Path, log: list[str], command: tuple[str, ...] = ("false",)
+    tmp_path: Path,
+    root: Path,
+    log: list[str],
+    command: tuple[str, ...] = ("false",),
+    *,
+    remote_skipped: tuple[str, ...] = (),
 ) -> SetupOutcome:
     scratch = tmp_path / "scratch"
     scratch.mkdir(exist_ok=True)
@@ -245,6 +271,8 @@ def _run(
         scratch=scratch,
         plugin_dir_added=False,
         engine="task",
+        graph_files=((_SETUP_FLOW, _GRAPH),),
+        remote_skipped=remote_skipped,
     )
     return asyncio.run(run_setup(request))
 
@@ -295,6 +323,91 @@ def test_a_missing_prompt_parks_once_raised_by_the_setup_node(tmp_path: Path) ->
     assert "reaches `feat_x` in the main checkout at the run's next commit or push" in text
     assert log == [_PARKED]
     assert _walks(root) == [_SETUP_WALK]
+    assert not (root / _LEDGER).exists()
+    assert drive_record(_records(tmp_path)) == []
+
+
+def _plant_snapshot_screen(root: Path, records: Path) -> None:
+    """A screen script whose every `plan` prints `plan: clear`, the first one copying the ledger
+    to `_SNAPSHOT` in the records directory first, so the ledger the screen met can be read."""
+    snapshot = shlex.quote(str(records / _SNAPSHOT))
+    script = root / "bin" / "prompt-injection-screen.sh"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        f'if [ "$1" = plan ] && [ ! -f {snapshot} ]; then\n'
+        f'  cp "$3"/{shlex.quote(_LEDGER)} {snapshot}\n'
+        "fi\n"
+        "echo 'plan: clear'\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+
+
+def test_a_fresh_walk_writes_and_commits_the_ledger_then_marks_p0_after_the_screen(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, prompt=True)
+    records = _records(tmp_path)
+    _plant_snapshot_screen(root, records)
+    log: list[str] = []
+
+    assert _run(tmp_path, root, log) == SetupOutcome("passed")
+    before = (records / _SNAPSHOT).read_text(encoding="utf-8")
+    lines = before.split("\n")
+    assert lines[0] == _LEDGER_HEADER
+    assert "- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)" in lines
+    assert f"- graph-hash: {run_digest(_GRAPH.parent, (_SETUP_FLOW,))}" in lines
+    after = (root / _LEDGER).read_text(encoding="utf-8")
+    assert after == before.replace("- [ ] P0.", "- [x] P0.")
+    assert drive_record(records) == [_LEDGER_COMMIT, _P0_COMMIT]
+    assert log == ["setup: passed"]
+
+
+def test_a_resume_leaves_the_ledger_byte_identical_but_for_the_p0_mark(tmp_path: Path) -> None:
+    root = _plant(tmp_path, prompt=True)
+    _write(root / _LEDGER, _OPEN_LEDGER_TEXT)
+    log: list[str] = []
+
+    assert _run(tmp_path, root, log) == SetupOutcome("passed")
+    assert (root / _LEDGER).read_bytes() == _LEDGER_TEXT.encode("utf-8")
+    assert drive_record(_records(tmp_path)) == [_LEDGER_COMMIT, _P0_COMMIT]
+
+
+def test_a_remote_skipped_qa_with_qa_on_seeds_e_only(tmp_path: Path) -> None:
+    root = _plant(tmp_path, prompt=True, phases={"parity": True, "qa": True})
+    log: list[str] = []
+
+    assert _run(tmp_path, root, log, remote_skipped=("qa",)) == SetupOutcome("passed")
+    lines = (root / _LEDGER).read_text(encoding="utf-8").split("\n")
+    assert lines[0] == _LEDGER_HEADER
+    assert "- [ ] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui" in lines
+    assert (
+        "- [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)"
+        in lines
+    )
+    assert [line for line in lines if line.startswith("- [-] ")] == [
+        "- [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)"
+    ]
+
+
+def test_a_failing_write_parks_raised_by_write_ledger(tmp_path: Path) -> None:
+    root = _plant(tmp_path, prompt=True, phases={"qa": "yes"})
+    log: list[str] = []
+
+    assert _run(tmp_path, root, log) == SetupOutcome("park")
+    assert _questions(root) == ["question_1.md"]
+    text = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    lines = text.split("\n")
+    assert lines[0] == "# A call failed at write_ledger (write_ledger)"
+    assert lines[2] == "Raised by: task_setup write_ledger (script-driven planning)"
+    assert (
+        "devscene.config.json: phases.qa is unresolvable; the ledger records only true or false"
+        in text
+    )
+    assert "## Q1 — Re-run `write_ledger`?" in text
+    assert not (root / _LEDGER).exists()
+    assert drive_record(_records(tmp_path)) == []
+    assert log == [_PARKED]
 
 
 def test_an_unanswered_saved_park_runs_nothing_and_writes_no_second_park(tmp_path: Path) -> None:
@@ -393,7 +506,7 @@ def test_a_screened_file_dispatches_one_reviewer_records_safe_and_commits_p0(
     assert (records / "verdicts.log").read_text(encoding="utf-8") == reply
     assert not (root / _VERDICT_FILE).exists()
     assert _screened_lines(root) == [f"  - screened: {_PROMPT} sha256={_SHA_A}"]
-    assert drive_record(records) == ["commit-on-branch.sh --artifact ledger-flip --entry P0"]
+    assert drive_record(records) == [_LEDGER_COMMIT, _P0_COMMIT, _P0_COMMIT]
     assert screen_record(records) == [
         _PLAN_ARGV,
         "prompt-injection-screen.sh verdict --branch feat_x --engine task "
@@ -437,10 +550,7 @@ def test_two_files_take_two_dispatches_each_with_its_own_prompt(tmp_path: Path) 
         f"  - screened: {_PROMPT} sha256={_SHA_A}",
         f"  - screened: {_SECOND} sha256={_SHA_B}",
     ]
-    assert drive_record(records) == [
-        "commit-on-branch.sh --artifact ledger-flip --entry P0",
-        "commit-on-branch.sh --artifact ledger-flip --entry P0",
-    ]
+    assert drive_record(records) == [_LEDGER_COMMIT, _P0_COMMIT, _P0_COMMIT, _P0_COMMIT]
     assert _questions(root) == []
 
 
@@ -571,5 +681,7 @@ def test_a_passed_edit_to_a_tracked_prompt_is_committed_and_pushed(tmp_path: Pat
     assert _run(tmp_path, root, log) == SetupOutcome("passed")
     assert log == ["setup: passed"]
     assert drive_record(_records(tmp_path)) == [
-        f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push"
+        _LEDGER_COMMIT,
+        f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push",
+        _P0_COMMIT,
     ]

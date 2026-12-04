@@ -105,7 +105,7 @@ from devscene_flow_host.records.plugin_contracts import (
     read_plugin_name,
 )
 
-SETUP_CREATES_LEDGER: Final = "the setup session creates it"
+SETUP_CREATES_LEDGER: Final = "the setup graph's write_ledger node creates it"
 LOST_WALK_NARRATION: Final = (
     "walk: the saved walk could not be read ({reason}); rebuilt from the ledger"
 )
