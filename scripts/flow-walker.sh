@@ -22,8 +22,8 @@
 #
 # USAGE — each call one literal command from the repository root:
 #
-#   bash <scripts_dir>/flow-walker.sh start   --flow <flow> --branch <branch> [--entry <node>] [--skipped <ids|none>]
-#   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>] [--skipped <ids|none>]
+#   bash <scripts_dir>/flow-walker.sh start   --flow <flow> --branch <branch> [--entry <node>]
+#   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>]
 #   bash <scripts_dir>/flow-walker.sh current --flow <flow> --branch <branch>
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings <path>
 #
@@ -52,8 +52,6 @@
 #   --findings the reviewer's findings_file; it may not carry a tab. A round
 #              gate's `PASS` or `FAIL` reads it, absolute as given and relative
 #              under the repository root (ROUNDS, on a refused file).
-#   --skipped  the run mode's skipped ids; read only when no flow-progress
-#              ledger exists, and re-read on every arrival at a gated node.
 #   The graph is `<this script's dir>/flows/<flow>.graph.json`, formatVersion
 #   6; the root is a bare `git rev-parse --show-toplevel` in the working
 #   directory. Each branch keeps its own walk, so a call naming another branch
@@ -134,9 +132,9 @@
 #      valid and nothing is printed
 #   1  refusal: a usage error; a step the walk refuses (an undeclared outcome,
 #      a gate not pending, a missing `--node`, a finished walk, an `--entry`
-#      outside the flow's entries, an unresolvable phase flag, no run-mode
-#      record); `next` or `current` with no saved walk (a re-entry's "no saved
-#      walk"); no `<this script's dir>/flows/<flow>.graph.json`
+#      outside the flow's entries, an unresolvable phase flag); `next` or
+#      `current` with no saved walk (a re-entry's "no saved walk"); no
+#      `<this script's dir>/flows/<flow>.graph.json`
 #   2  a fault: not inside a git repository; a graph that does not load or
 #      declares another flow; a lock not acquired within 120 s; any other
 #      failure, `internal error: <type>: <message>` among them. This script's
@@ -192,7 +190,7 @@
 #   d=$(mktemp -d); git -C "$d" init -q -b feat_x; cd "$d"
 #   npx devscene init     # writes <scripts_dir>/ and, with uv, builds <scripts_dir>/python/.venv
 #   printf 'verdict: PASS\n' > p0.md
-#   bash <scripts_dir>/flow-walker.sh start --flow task_plan_writing --branch feat_x --skipped none
+#   bash <scripts_dir>/flow-walker.sh start --flow task_plan_writing --branch feat_x
 #     -> exit 0, action: dispatch, node: plan_writer, prompt: initial, arg.iteration: 0
 #   mv <scripts_dir>/python/.venv <scripts_dir>/python/.venv.off
 #   bash <scripts_dir>/flow-walker.sh current --flow task_plan_writing --branch feat_x
