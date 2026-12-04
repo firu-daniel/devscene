@@ -3,6 +3,7 @@
 ## Run mode
 - phases: parity=false, qa=false, docs=false   (from devscene.config.json, read at this write; an unset flag is false)
 - remote-skipped: none   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
+- graph-hash: sha256:1f7d2be292bff90bd5cb4c8ec3707af7195700540fa57e09b1887b2869c974fe
 
 ## Planning
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
