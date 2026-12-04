@@ -1,18 +1,18 @@
 """The rule this file exists to enforce: `act_on_exit` acts on each `RunExit` as the retired bash
 driver did — an `End` narrates the Done summary in `pd_handoff`'s order, its `ui_test:` line
 falling back to the ledger, the `qa` phase and the UI-test index when the `End` carries no
-`ui_test` report, and its `📌 Run mode:` line as `pd_run_mode_line` formatted it; STOP and the
-kill switch narrate their exact halt text; `parked` narrates the still-open park and writes
-none; a pause or an undelivered halt makes the
-`plan-round-partial` commit for the known round, or narrates that none is known, then writes the
-pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
-escalation committing the partial first only when it holds gates, a `cap` escalation carrying a
-`RoundPassage` committing that round as `plan-round` before its park, and listing a held gate's
-attempts when every one failed for an infrastructure reason; an `<ask>` at a function node parks
-raised by that node with the call's `Failed` reason, observed as a held push or a commit that
-landed wrong when the call completed with that outcome; an `<escalate>` at a function node parks
-raised by that node; and `QUESTION_NODES` is every dispatch node
-of the planning graph with an outcome bound to `<ask>`.
+`ui_test` report, a `P2` `[-]` with `qa` on read as seeded at ledger creation, and the summary
+ending on its dispatch-additions line however the ledger's `## Run mode` block reads; STOP and the
+kill switch narrate their exact halt text; `parked` narrates the still-open park and writes none;
+a pause or an undelivered halt makes the `plan-round-partial` commit for the known round, or
+narrates that none is known, then writes the pause files; `<ask>`, `<escalate>` and a `Refused`
+each write their exact clarification file, the escalation committing the partial first only when
+it holds gates, a `cap` escalation carrying a `RoundPassage` committing that round as `plan-round`
+before its park, and listing a held gate's attempts when every one failed for an infrastructure
+reason; an `<ask>` at a function node parks raised by that node with the call's `Failed` reason,
+observed as a held push or a commit that landed wrong when the call completed with that outcome;
+an `<escalate>` at a function node parks raised by that node; and `QUESTION_NODES` is every
+dispatch node of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only; the commit wrapper is a fake
@@ -88,6 +88,7 @@ _LEDGER = (
     "- [{p2}] P2. UI-test plan converged\n"
     "- [x] P3. Planning committed\n"
 )
+_RUN_MODE = "- phases: parity=false, qa={qa}, docs=false\n- remote-skipped: none\n"
 _CONTINUE = (
     "\n## Q1 — How should planning continue?\n\n"
     "The walker ended this walk at the escalation above and routes nowhere past it.\n"
@@ -148,7 +149,8 @@ class _Run:
         ledger = self.root / "state" / "flow_progress" / "feat_x_progress.md"
         ledger.parent.mkdir(parents=True)
         ledger.write_text(
-            _LEDGER.format(run_mode=run_mode or "- skipped: none\n", p2=p2), encoding="utf-8"
+            _LEDGER.format(run_mode=run_mode or _RUN_MODE.format(qa=str(qa).lower()), p2=p2),
+            encoding="utf-8",
         )
         self.wrapper = self.root / "bin" / "commit-on-branch.sh"
         self.wrapper.parent.mkdir()
@@ -296,7 +298,6 @@ def test_an_end_narrates_the_done_summary_in_order(tmp_path: Path) -> None:
         "state/ui_test_plans/feat_x/, tests_count: 2",
         "passed without dispatch: business_parity_review phase_parity_off;",
         "📌 Dispatch additions: none",
-        "📌 Run mode: none",
     ]
     assert run.calls() == []
     assert run.observations.added == []
@@ -316,36 +317,33 @@ def test_the_no_ui_line_carries_the_writers_reason(tmp_path: Path) -> None:
     assert run.narrated[4] == "ui_test: no-UI (QA skipped) — a command-line change"
 
 
-def test_the_run_mode_line_lists_the_skipped_ids_and_each_ignored_entry(tmp_path: Path) -> None:
+def test_a_ledger_still_carrying_skipped_and_ignored_lines_narrates_no_run_mode_line(
+    tmp_path: Path,
+) -> None:
     run = _Run(
         tmp_path,
         run_mode=(
-            "- skipped: P2   (set by the operator)\n"
+            "- skipped: qa   (set by the operator)\n"
             "- ignored: skip the docs (not a planning entry)\n"
-            "- ignored: run fast\n"
         ),
     )
     run.act(_end((("ui_test", "qa-phase-off"),)))
-    assert run.narrated[-1] == (
-        "📌 Run mode: skipped P2 — authority state/flow_progress/feat_x_progress.md ## Run mode"
-        ' | ignored: "skip the docs" (not a planning entry) | ignored: "run fast"'
-    )
-    assert run.narrated[4] == "ui_test: QA phase not enabled"
+    assert [line for line in run.narrated if line.startswith("📌 Run")] == []
+    assert run.narrated[-1] == "📌 Dispatch additions: none"
 
 
-def test_a_skipped_value_of_none_is_run_mode_none_with_its_ignored_entries(tmp_path: Path) -> None:
-    run = _Run(tmp_path, run_mode="- skipped: none\n- ignored: go faster (not a phase)\n")
-    run.act(_end((("ui_test", "run-mode-skipped"),)))
-    assert run.narrated[-1] == '📌 Run mode: none | ignored: "go faster" (not a phase)'
-    assert run.narrated[4] == "ui_test: skipped by run mode"
+def test_a_seeded_skipped_ui_test_report_narrates_the_seeded_line(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.act(_end((("ui_test", "seeded-skipped"),)))
+    assert run.narrated[4] == "ui_test: skipped — P2 was seeded [-] when the ledger was created"
 
 
-def test_the_ui_test_fallback_with_p2_skipped_and_qa_on_is_run_mode_skipped(
+def test_the_ui_test_fallback_with_p2_skipped_and_qa_on_is_seeded_skipped(
     tmp_path: Path,
 ) -> None:
     run = _Run(tmp_path, p2="-", qa=True)
     run.act(_end())
-    assert run.narrated[4] == "ui_test: skipped by run mode"
+    assert run.narrated[4] == "ui_test: skipped — P2 was seeded [-] when the ledger was created"
 
 
 def test_the_ui_test_fallback_with_p2_skipped_and_qa_off_is_qa_phase_off(tmp_path: Path) -> None:

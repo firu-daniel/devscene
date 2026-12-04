@@ -375,7 +375,6 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
         "[plan-drive] ui_test: QA phase not enabled",
         "[plan-drive] passed without dispatch: ui_writer skipped;",
         "[plan-drive] 📌 Dispatch additions: none",
-        "[plan-drive] 📌 Run mode: none",
     ], _show(drive)
     assert [line for line in drive.log if line.startswith("[setup-drive] ")] == [
         "[setup-drive] setup: passed"

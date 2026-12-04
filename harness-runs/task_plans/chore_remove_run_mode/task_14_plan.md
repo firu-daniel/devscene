@@ -42,6 +42,7 @@
     - add one case where a ledger still carrying `- skipped: qa` and `- ignored: …` lines narrates no line starting `📌 Run mode`;
     - restate the module docstring's "its `📌 Run mode:` line as `pd_run_mode_line` formatted it".
   - `test_run_driver_walk.py`: drop `"[plan-drive] 📌 Run mode: none"` from the expected log.
+  - **Deviations from plan:** The plan's docstring sentence and new test both name the literal `📌 Run mode`, which its own `git grep` verification requires to appear nowhere outside `test_ledger.py`. Implemented the `run_exits.py` docstring sentence as "carries no run-mode line", the test module docstring as "the summary ending on its dispatch-additions line however the ledger's `## Run mode` block reads", and the new case's check as no narrated line starting `📌 Run` (which `📌 Dispatch additions: none` does not match), so the grep prints only `test_ledger.py` lines.
 
 **Verification:**
 
