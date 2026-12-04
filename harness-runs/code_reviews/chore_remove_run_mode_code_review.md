@@ -42,7 +42,7 @@ The two findings below are documentation pointers left behind by the removal. No
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Point the research synthesis's answer-in-brief row and by-party list at the run-mode supersession note _(layer: general)_
+1. [x] **Finding 1** — Point the research synthesis's answer-in-brief row and by-party list at the run-mode supersession note _(layer: general)_
 2. [ ] **Finding 2** — Re-point three `## Setup` step 7 citations at step 6 _(layer: cli, general)_
 
 ---
