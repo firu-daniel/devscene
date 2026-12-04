@@ -9,7 +9,7 @@
   - screened: harness-runs/task_prompts/fix_workflow_edit_fails_unattended_runs_task_prompt.md sha256=bf5302241388f376bbef7b4129a35d99fab65a1739316366d8e490d96cf14d29
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
