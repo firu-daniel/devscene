@@ -106,17 +106,18 @@ From `04 → §6` and `03 → §5–§6`:
 
 ---
 
-## 5. Studio #28: proposed wording
+## 5. Studio #28: decided wording
 
-The forks offer three close variants (`01`, `02`, `04` → `## Proposed decision`). They differ on whether the harness carries an approval primitive. The synthesis takes fork 01's position, since it rests on traced code: **no new approval primitive now** (§6). That keeps the harness closest to #28's "no knowledge of … approvals".
+Updated after the maintainer's decisions (§11). The forks' variants differed on whether the harness carries an approval primitive; §11 D3 drops approval entirely, so the harness gains no approval vocabulary at all.
 
-> **Decision (2026-12-04):** Board columns, card placement, role names, the mapping of roles onto the harness's permission lists, approval UX, the layout per role and team views are owned by Studio. Enforcement of anything that changes a run (who may start, approve, steer or review it, and budget caps) stays in the harness as product-neutral actor lists, the trigger label and statuses, or in GitHub where GitHub has the primitive, so it holds for runs started from GitHub or the CLI with no Studio present. The harness has no knowledge of columns, role names or approval policy.
-> **Reason:** runs start from labels, `repository_dispatch`, the Run workflow form, watcher drops and local inboxes, and none of these passes through Studio; a permission held only in Studio would be advisory (DevScene `docs/team-features-research/README.md` → §1–§2).
+> **Decision (2026-12-04):** Roles come from GitHub (repository roles and teams). The DevScene harness maps its few actions (start a run, steer it, answer it) onto GitHub logins through its actor list, and enforces that on remote runs. GitHub enforces pushes and merges. Studio owns board columns, card placement, display names for roles, the layout per role and team views; it reads, and when it acts it acts as the signed-in user through the harness or `gh`. It never decides who may do what. There is no approval flow: a listed person moving an Issue to In progress (adding the trigger label) starts the run, and the only human approval is the merge. The harness has no knowledge of columns, role names or approvals.
+> **Reason:** runs start from labels, `repository_dispatch`, the Run workflow form, watcher drops and local inboxes, and none of these passes through Studio, so a permission held only in Studio would be advisory. Approving the start of work is not how teams work; the start of a run only spends the credential, which the actor list already gates, and people outside that list have no write access anyway (DevScene `docs/team-features-research/README.md` → §1, §2, §11).
 
 In #28's own scope:
-- **§2 row:** replace "Studio owns the column list, placement and all team features" with the text above.
-- **§7 row:** keep it unchanged; the layout per role is still deferred to the roles and permissions feature.
-- **§6 asks:** keep the `Run.issue` ask, and add `startedBy`, `pausedBy` and the effective lists, so Studio can grey out actions it would be refused (`01 → §5.3`). Greying out is a courtesy; the harness's refusal stays the authority.
+- **§2 row:** record the text above instead of "Studio owns the column list, placement and all team features".
+- **Background:** drop the "Pending approval" example; columns may still differ by role, but not for approvals.
+- **§7 row:** keep it, with the trigger renamed from "the roles and permissions feature" to "role-dependent views", and its example changed away from an approval column.
+- **§6 asks:** keep the `Run.issue` ask; add `startedBy` and `pausedBy`, and whether the signed-in user is on the actor list, so Studio can grey out actions it would be refused (`01 → §5.3`). Greying out is a courtesy; the harness's refusal stays the authority.
 - **#29:** unaffected.
 
 ---
@@ -125,7 +126,7 @@ In #28's own scope:
 
 | Point | Forks | Resolution |
 |---|---|---|
-| Does the harness need an approval-wait primitive? | 02 proposes one (`approve` list plus a run that waits for a signal); 04's wording allows one; 01 shows the label already splits requester from approver and that a second signal is checkable only at the `open`/`run` gate where all routes meet | **01's option (i) now**: keep requesters off the start list, so the label is the approval and "Pending approval" is an open Issue without it. Option (ii) only if teams ask for "listed starters still need approval". Fork 03 adds that no vendor sells run approval |
+| Does the harness need an approval-wait primitive? | 02 proposes one (`approve` list plus a run that waits for a signal); 04's wording allows one; 01 shows the label already splits requester from approver and that a second signal is checkable only at the `open`/`run` gate where all routes meet | **01's option (i) now**: keep requesters off the start list, so the label is the approval and "Pending approval" is an open Issue without it. Option (ii) only if teams ask for "listed starters still need approval". Fork 03 adds that no vendor sells run approval. **Superseded by §11 D3: no approval at all** |
 | Where an admin-held list lives | 01: default-branch config or repository variables; 02: an environment variable (needs no new file, but every list-reading job must name the environment) or a committed default-branch list; 03: four options | **Open** (§8 Q4). Whichever is chosen, it is stronger than `write` only behind a push ruleset |
 | GitHub environments as a native run gate | 02 lists it where plans allow; 01: approval is per job, so continuations, poller resumes and review rounds would each wait again | Fits only an approve-each-job policy. Not a default (`01 → §5.1` item 4) |
 | Is enforcement free? | SME §3 and PTL say it stays free; 03 and 04 say that is a licence choice (n8n, GitLab, Coder enforce paid features in the engine) | A licence choice, kept open (R4.1, R4.2). Under P as proposed, it is free |
@@ -149,8 +150,8 @@ Merged and de-duplicated from the four forks.
 
 1. ~~**Is `admin-devscene` your own account?**~~ **Answered (maintainer, 2026-12-04): yes.** Studio has one copyright holder, and its licence can be set or changed freely (`04 → §4.2`).
 2. ~~**Should pause and stop from the Run workflow form, and stops by branch deletion, stay open to every writer?**~~ **Answered (maintainer, 2026-12-04): yes, they stay open for now.** They spend no credential; the docs should say they are open to writers (`01 → §5.1` item 1).
-3. **Do teams want a run approved before it starts, after the plan, or only at PR review?** Do they need "listed starters still need approval" or per-action lists at all? — *Interviews with teams* (`01` OQ4, `02` OQ6, `03` OQ1).
-4. **Where should an admin-held list live** (environment variable, default-branch file, org config repository), and should the repository-variable form remain? — *Maintainer, after the gate-12 tests below* (`02` OQ5).
+3. ~~**Do teams want a run approved before it starts?**~~ **Answered (maintainer, 2026-12-04): no.** Approval is dropped entirely; the merge is the human gate (§11 D3).
+4. ~~**Where should an admin-held list live?**~~ **Answered (maintainer, 2026-12-04): not now.** Today's repository variable stays; hardening is a later option (§11 D1).
 5. **Tests on `harness-gate12`** (GitHub behaviour, all answerable by a test):
    - Does a GitHub App's `repository_dispatch` report `sender.type` `Bot`? (`01` OQ2)
    - Do variable edits reach the audit log on Free and Team? (`01` OQ1)
@@ -171,7 +172,7 @@ Inference, ordered; nothing here is scheduled by this research.
 1. **Narrow #28** with §5's wording before #29's plan reads it.
 2. **File one harness fix issue** for the dispatch gap: hold non-`User` dispatch senders to `DEVSCENE_TRIGGER_ALLOWED_BOTS`. Pause and stop stay open to writers (Q2), which the docs should state. Separately, document the list's real strength and the approval that already works (`02 → §4`). These are small and free under every placement.
 3. ~~**Answer Q1.**~~ Done: the account is the maintainer's.
-4. **Leave roles, per-action lists and approval primitives unbuilt** until Q3 and Q9 have answers from real teams. Studio's board is built with constant columns (#29) and the §7 trigger row stays deferred.
+4. **Leave per-action lists unbuilt** until Q9 has answers from real teams; approval primitives are dropped (§11 D3). Studio's board is built with constant columns (#29) and the §7 trigger row stays deferred.
 
 ---
 
@@ -190,3 +191,34 @@ During the research, after the forks were launched, the maintainer added this. I
 - **It covers less than "all of these".** GitHub has no notion of who may spend the Claude credential, of a run's budget, or of pausing a run. On Free, Pro and Team private repositories it cannot require a named reviewer before a job starts (`02 → §2`). So a thin, role-free layer in the harness is still needed for anything that acts on a run. It reads GitHub's signals rather than duplicating GitHub's user directory.
 - **It also helps on secrets.** None of the proposed primitives is a secret. They are lists, a label and a cap. The one credential stays where it is today. Reading organisation-team membership would need a new token in jobs that today read no secret (`01 → §5.1` item 2). That argues for logins first and teams later, in line with the note.
 - **"Beyond roles and permissions" is where the forks put the paid surface:** cross-repository analytics, audit export, central policy authoring and drift reports (`03 → ## What transfers` item 5; `04 → §6`).
+
+---
+
+## 11. Maintainer decisions (2026-12-04)
+
+Taken after reading this synthesis. They win over any fork proposal that reads otherwise.
+
+- **D1. The run-start guard stays at today's strength.** The actor list (`DEVSCENE_RUN_ACTORS`) and the trigger label hold for everyone without write access; a writer can get around them only by editing the variable or a workflow, which leaves a trace in git history or the audit log. That is accepted as enough, and fair, for now. Admin-held lists and push rulesets stay a later option, not a plan.
+- **D2. Local runs are outside team rules.** A local inbox run belongs to whoever owns the machine and its credential. Team control is at push and merge, under GitHub's rules.
+- **D3. No approval flow, in the harness or in Studio.** Nobody approves the start of work: a listed person adding the trigger label starts the run, and the human approval is the merge. Gating who may spend the credential is the actor list's job, and outside contributors are not on it and have no write access. This drops option (ii) of `01 → §4`, fork 02's `approve` list and approval wait, and #28's "Pending approval" column. It matches fork 03's finding that no vendor sells run approval and agent output is approved at PR review (`03 → §5`, R5, R9).
+- **D4. Roles stay on GitHub; DevScene maps onto them; Studio names and shows them.** GitHub supplies identity, repository roles and teams, and enforces push and merge. The harness maps its actions onto GitHub logins. Studio gives roles display names, decides the layout per role and shows team views. Studio only reads, and acts as the signed-in user; it never decides.
+- **D5. Pause and stop stay open to every writer** (§8 Q2), and **`admin-devscene` is the maintainer's account** (§8 Q1).
+- **Still open:** the dispatch-sender gap (§9 step 2) is a fix, not a decision; per-action lists and budget caps wait for evidence (§8 Q9); licence and revenue routes stay open as §4 describes.
+
+---
+
+## 12. Where Studio gets its role and permission data
+
+Inference, from §11 D4 and `01 → §5.2–§5.3`, for Studio's planning. Under D1 and D3 Studio writes no policy: fork 01's "Studio writes role mappings into repository variables or a policy file" falls away, since there are no per-action lists or approval signals to write.
+
+| What Studio needs | Source | Exists today? |
+|---|---|---|
+| Who the user is | The signed-in `gh` account (`gh api user`) | Yes |
+| The user's GitHub role on each repository | `gh api repos/{o}/{r}/collaborators/{login}/permission` → `role_name` (read, triage, write, maintain, admin) (`02 → §2`, [W13]) | Yes (GitHub) |
+| Team membership, for team views | `gh api orgs/{org}/teams/...`; organisations only, and the user's token needs `read:org` | Yes (GitHub) |
+| Whether the user may start or steer DevScene runs | The harness's actor list. Proposed: the harness reports it in `--json` (e.g. `actors` or `canStart`), so Studio does not read Actions variables itself | **No: a new harness ask** |
+| Who started, paused or stopped a run | Proposed `startedBy` / `pausedBy` on `runs list` / `runs show` / `runs watch --json` (`01 → §5.3`); today the actors exist only in comments, labels and git | **No: a new harness ask** |
+| A run's source Issue | `Run.issue` (#28 §6 ask) | **No: already asked** |
+| Role display names and layout per role | Studio's own mapping from `role_name` (and team) to a display role and a column layout, a constant in `src/shared/domain` first; local to the user, since it decides nothing | Studio's to build |
+
+**One example mapping** (illustrative, Studio's to choose): GitHub admin or maintain → "Lead"; write and on the actor list → "Developer"; write, not on the list → "Contributor"; read or triage → "Viewer". The harness and GitHub enforce; Studio uses the mapping only to choose a layout and grey out actions the harness would refuse.
