@@ -163,6 +163,34 @@
     {
       "test": "test/python-packages-staged.test.mjs",
       "covers": "cli/package.json"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "plugin/agents/layer-implementer.md"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "plugin/agents/task-plan-writer.md"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "plugin/agents/task-plan-reviewer.md"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "plugin/instructions/plan_orchestration_instructions_autonomous.md"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "plugin/agents/conventions-writer.md"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "plugin/agents/conventions-reviewer.md"
+    },
+    {
+      "test": "test/workflow-park-point-corpus.test.mjs",
+      "covers": "cli/templates/scripts/push-branch.sh"
     }
   ],
   "execution": {

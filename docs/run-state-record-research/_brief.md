@@ -2,7 +2,7 @@
 
 Research only. **Nothing outside `docs/run-state-record-research/` changes**, and no agent commits. Each research agent writes exactly one file in `docs/run-state-record-research/`, named by its fork below. A synthesis, `docs/run-state-record-research/README.md`, is written after the forks are reviewed and revised.
 
-The working copy is the sibling checkout `/Users/daniel/Work/devscene-chore_run_state_record_research`, on branch `chore_run_state_record_research`, cut from `dev` at `d9a6d914`. Read and write only there; never read the main checkout `/Users/daniel/Work/devscene` (it may sit on another branch). The layout follows `docs/run-phases-graph-research/` (read its `_brief.md` and `README.md` → `## How this was researched` for the shape, not for content).
+The working copy is the sibling checkout `../devscene-chore_run_state_record_research` (beside the main checkout), on branch `chore_run_state_record_research`, cut from `dev` at `d9a6d914`. Read and write only there; never read the main checkout (it may sit on another branch). The layout follows `docs/run-phases-graph-research/` (read its `_brief.md` and `README.md` → `## How this was researched` for the shape, not for content).
 
 ## The question
 
