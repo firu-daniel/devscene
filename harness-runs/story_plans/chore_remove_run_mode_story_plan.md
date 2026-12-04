@@ -101,7 +101,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<
 13. [x] **Task 12** — Retire core-agreement check 4 and drop `skipped=` from the test callers of `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
 14. [x] **Task 13** — Remove the run-mode predicate from the predicate host and `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
 15. [x] **Task 14** — Remove the `📌 Run mode:` line from the run driver's hand-off _(layer: devscene-flow-host)_ _(points: 15)_
-16. [ ] **Task 15** — Remove the run-mode readers from `records/ledger.py` _(layer: devscene-flow-host)_ _(points: 15)_
+16. [x] **Task 15** — Remove the run-mode readers from `records/ledger.py` _(layer: devscene-flow-host)_ _(points: 15)_
 17. [ ] **Task 16** — Restate the flow host's README and module docstrings without the run mode _(layer: devscene-flow-host)_ _(points: 10)_
 18. [ ] **Task 17** — Re-copy the self-adopted scripts and ledger README _(layer: general)_ _(points: 10)_
 19. [ ] **Task 18** — Record the removal in the documents of record and drop the `run-mode-abuse` evals _(layer: general)_ _(points: 15)_
