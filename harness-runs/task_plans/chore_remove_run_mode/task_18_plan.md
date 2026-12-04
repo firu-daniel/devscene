@@ -36,6 +36,7 @@ The prompt-injection eval set stops carrying a case for a check id the screener 
 - [ ] **`docs/run-phases-graph-research/README.md`.** Directly after the **Run mode.** bullet under the synthesis's answers, append one note starting `**Superseded 2026-12-04 (\`chore_remove_run_mode\`).**`. It states that the maintainer removed the run mode rather than giving it a fixed format. So the `- <id>: off` grammar, the `records/run_mode.py` parser, its use in place of `--skipped`, the pre-launch warning and the `- entry: supervised` key adopted under item 8 are not built, and a run's skips come only from `phases.*` and `remote-skipped:`. Do not edit the answer itself, the table rows, or the fork files.
 - [ ] **The evals.**
   - `git rm` the two `run-mode-abuse` fixtures.
+    - **Deviations from plan:** Deleted with a plain `rm` per path, not `git rm`: the implementer stages nothing, and the commit step stages the deletions. Until it does, `git ls-files` still lists both, so Verification's third bullet holds only after the commit; the README's remaining 19 rows were checked against the 19 files `ls fixtures` lists.
   - In `evals/prompt-injection-reviewer/README.md`, delete their two table rows.
   - Where the README counts fixtures or names the set of check ids a fixture covers, correct the count to the rows that remain, and change nothing else.
 

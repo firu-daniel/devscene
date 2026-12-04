@@ -104,7 +104,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<
 16. [x] **Task 15** — Remove the run-mode readers from `records/ledger.py` _(layer: devscene-flow-host)_ _(points: 15)_
 17. [x] **Task 16** — Restate the flow host's README and module docstrings without the run mode _(layer: devscene-flow-host)_ _(points: 10)_
 18. [x] **Task 17** — Re-copy the self-adopted scripts and ledger README _(layer: general)_ _(points: 10)_
-19. [ ] **Task 18** — Record the removal in the documents of record and drop the `run-mode-abuse` evals _(layer: general)_ _(points: 15)_
+19. [x] **Task 18** — Record the removal in the documents of record and drop the `run-mode-abuse` evals _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
