@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop. Any `[ ]` marker elsewhere in this plan or in its per-finding files is informational only.
 
-1. [ ] **Finding 1** — Re-plant `test_p2_resolved_makes_a_p2_loop_step_unusable` so the saved walk is a `ui_writer` dispatch again. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Re-plant `test_p2_resolved_makes_a_p2_loop_step_unusable` so the saved walk is a `ui_writer` dispatch again. _(layer: devscene-flow-host)_
 
 ## Must Fix
 
