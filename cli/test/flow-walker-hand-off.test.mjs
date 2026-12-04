@@ -38,7 +38,7 @@ const REFUSAL = /^flow-walker: .*bash .*flow-host-provision\.sh.*outside the san
  */
 const NEEDED_BINARIES = ['bash', 'git', 'jq', 'dirname', 'rm', 'sed', 'cat', 'tr', 'awk', 'grep', 'head', 'env', 'sh'];
 
-const startArgs = ['start', '--flow', WALKER_FLOW, '--branch', BRANCH, '--skipped', 'none'];
+const startArgs = ['start', '--flow', WALKER_FLOW, '--branch', BRANCH];
 const currentArgs = ['current', '--flow', WALKER_FLOW, '--branch', BRANCH];
 
 async function fixture(t) {
