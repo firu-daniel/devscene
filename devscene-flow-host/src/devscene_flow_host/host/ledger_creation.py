@@ -1,10 +1,12 @@
 """Renders the flow-progress ledger from its §1.3 template and writes it once per branch.
 
 The rule:
-- `LEDGER_TEMPLATES` maps an engine to its template, copied line for line from
-  `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`, placeholders and
-  parenthetical comments included, lines joined by `\\n` with one trailing `\\n`. Only the task
-  engine has a row.
+- `LEDGER_TEMPLATE_FILES` maps an engine to its template file under `ledger_templates/` beside
+  this module. Each file is the engine's block from
+  `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`, copied line for line,
+  placeholders and parenthetical comments included, with one trailing newline. The file ships as
+  package data, and `ledger_template` reads it through `importlib.resources` byte for byte, never by
+  a repository path. Only the task engine has a row.
 - `SEEDED_BY_PHASE` and `SEEDED_BY_REMOTE` are §1.3's *"Which switch reaches which entry"* items 1–3
   per engine: `phases.parity` reaches `A1.5g` and `A1.5f`, `phases.qa` reaches `P2` and `E`, and a
   remote-skipped `qa` reaches `E` only, never `P2`. `REMOTE_SKIPPABLE` is the phase ids the
@@ -15,7 +17,8 @@ The rule:
   and rewrites `- [ ] <id>.` to `- [-] <id>.` for every id a `False` phase or a remote-skipped id
   reaches. A `None` phase is a `RecordError`: the ledger records only `true` or `false`, never a
   guess. A remote-skipped id outside `REMOTE_SKIPPABLE`, or a seeded id with no `- [ ] <id>.`
-  line, is a `ValueError`; an engine with no template is a `LookupError`.
+  line, is a `ValueError`; an engine with no template is a `LookupError`, raised by
+  `ledger_template`.
 - `create_ledger` is §1.4's creation, checked before it acts: an existing ledger returns `False`
   untouched, since a resume never rewrites one. Otherwise it renders, creates the `flow_progress`
   directory if absent, writes the ledger atomically with mode `0o644` through a `.progress.`
@@ -29,9 +32,11 @@ Deliberately not covered:
 """
 
 import contextlib
+import functools
 import os
 import tempfile
 from collections.abc import Mapping, Sequence
+from importlib.resources import files
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -45,54 +50,8 @@ from devscene_flow_host.records.ledger import (
     ledger_path,
 )
 
-_TASK_TEMPLATE: Final = "\n".join(
-    (
-        "# Flow progress — <branch>   (engine: task)",
-        "",
-        "## Run mode",
-        "- phases: parity=<true|false>, qa=<true|false>, docs=<true|false>"
-        "   (from devscene.config.json, read at this write; an unset flag is false)",
-        "- remote-skipped: <phase ids this run's execution environment cannot run — today only"
-        " `qa` — comma-separated, or `none`>"
-        "   (from the launch prompt's remote-job clause, read at this write;"
-        " `none` for a local run)",
-        "",
-        "## Planning",
-        "- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)",
-        "- [ ] P1. Task plan converged"
-        " (business_parity + architecture + task-plan-reviewer all PASS)",
-        "- [ ] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui",
-        "- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)",
-        "",
-        "## Implementation",
-        "- [ ] A.      Tasks implemented (story-index readiness all [x])",
-        "- [ ] A1.5g.  Branch parity review resolved"
-        " (index committed — or PASS with no findings, no file written)",
-        "- [ ] A1.5f.  Parity findings fixed"
-        " (findings index all [x] — or no index, the review having passed clean)",
-        "- [ ] A2g.    Branch architecture review resolved"
-        " (index committed — or PASS with no findings, no file written)",
-        "- [ ] A2f.    Architecture findings fixed"
-        " (findings index all [x] — or no index, the review having passed clean)",
-        "- [ ] Bg.     Branch review generated & committed",
-        "- [ ] Bm.     Review-plan meta-review PASS (B.2)",
-        "- [ ] C.      Code-review findings fixed",
-        "- [ ] C2g.    Skeptic review resolved"
-        " (index committed — or PASS with no net-new findings, no file written)",
-        "- [ ] C2m.    Skeptic meta-review PASS"
-        " — or not owed (C2.1 returned PASS, so C2.2 never ran)",
-        "- [ ] C2f.    Skeptic findings fixed"
-        " (findings index all [x] — or no index, the review having passed clean)",
-        "- [ ] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)",
-        "- [ ] G.      Run gates passed"
-        " (the Run gates wrapper printed pass: test passed,"
-        " typecheck passed or not run for <none>)",
-        "- [ ] D.      Branch statistics committed & pushed",
-        "",
-    )
-)
-
-LEDGER_TEMPLATES: Final[Mapping[str, str]] = MappingProxyType({"task": _TASK_TEMPLATE})
+LEDGER_TEMPLATE_DIRECTORY: Final = "ledger_templates"
+LEDGER_TEMPLATE_FILES: Final[Mapping[str, str]] = MappingProxyType({"task": "task.md"})
 SEEDED_BY_PHASE: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = MappingProxyType(
     {"task": MappingProxyType({"parity": ("A1.5g", "A1.5f"), "qa": ("P2", "E")})}
 )
@@ -112,6 +71,16 @@ _NO_REMOTE_SKIP: Final = "none"
 _LEDGER_MODE: Final = 0o644
 
 
+@functools.cache
+def ledger_template(engine: str) -> str:
+    if engine not in LEDGER_TEMPLATE_FILES:
+        raise LookupError(f"no ledger template for engine '{engine}'")
+    resource = (
+        files("devscene_flow_host.host") / LEDGER_TEMPLATE_DIRECTORY / LEDGER_TEMPLATE_FILES[engine]
+    )
+    return resource.read_bytes().decode("utf-8")
+
+
 def render_ledger(
     engine: str,
     branch: str,
@@ -120,8 +89,7 @@ def render_ledger(
     remote_skipped: Sequence[str],
     digest: str,
 ) -> str:
-    if engine not in LEDGER_TEMPLATES:
-        raise LookupError(f"no ledger template for engine '{engine}'")
+    template = ledger_template(engine)
     for phase_id in remote_skipped:
         if phase_id not in REMOTE_SKIPPABLE:
             raise ValueError(
@@ -144,7 +112,7 @@ def render_ledger(
     for phase_id in remote_skipped:
         seeded.extend(SEEDED_BY_REMOTE[engine].get(phase_id, ()))
 
-    text = LEDGER_TEMPLATES[engine]
+    text = template
     for name, value in values.items():
         text = text.replace(f"{name}={_PHASE_PLACEHOLDER}", f"{name}={str(value).lower()}")
     text = text.replace(

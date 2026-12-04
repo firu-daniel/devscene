@@ -1,18 +1,19 @@
-"""The rule this file exists to enforce: `LEDGER_TEMPLATES["task"]` is byte-equal to the task-engine
-fenced block of `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`;
-`render_ledger` substitutes the branch, the `phases:` values and the `remote-skipped:` value, puts
-the `- graph-hash:` line directly after `- remote-skipped:`, and seeds `[-]` on exactly the entries
-§1.3's *"Which switch reaches which entry"* items 1–3 reach — a remote-skipped `qa` reaching `E`
-and never `P2`; a `None` phase is a `RecordError` with its exact message and an unknown
-remote-skipped id a `ValueError`; and `create_ledger` writes a mode-`0o644` ledger and returns
-`True` when none exists, and returns `False` leaving an existing one byte-identical.
+"""The rule this file exists to enforce: the template file `host/ledger_templates/task.md` is
+byte-equal to the task-engine fenced block of `plugin/instructions/autonomous_pause_and_ledger.md`
+→ `### 1.3 Templates`, and `ledger_template("task")` returns it; `render_ledger` substitutes the
+branch, the `phases:` values and the `remote-skipped:` value, puts the `- graph-hash:` line
+directly after `- remote-skipped:`, and seeds `[-]` on exactly the entries §1.3's *"Which switch
+reaches which entry"* items 1–3 reach — a remote-skipped `qa` reaching `E` and never `P2`; a `None`
+phase is a `RecordError` with its exact message, an unknown remote-skipped id a `ValueError` and an
+engine with no template a `LookupError`; and `create_ledger` writes a mode-`0o644` ledger and
+returns `True` when none exists, and returns `False` leaving an existing one byte-identical.
 
 Every ledger is planted under `tmp_path`; every expected text is a literal written from §1.3, never
 taken from the code under test. The template is read from the checkout read-only.
 
 Deliberately not covered:
-- The `LookupError` for an engine with no template and the `ValueError` for a seeded id the template
-  lacks: neither is reachable through the shipped constants.
+- The `ValueError` for a seeded id the template lacks: it is not reachable through the shipped
+  constants.
 """
 
 import re
@@ -22,8 +23,8 @@ from pathlib import Path
 import pytest
 
 from devscene_flow_host.host.ledger_creation import (
-    LEDGER_TEMPLATES,
     create_ledger,
+    ledger_template,
     render_ledger,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -33,6 +34,14 @@ _LEDGER_DOC = (
     / "plugin"
     / "instructions"
     / "autonomous_pause_and_ledger.md"
+)
+_TEMPLATE_FILE = (
+    Path(__file__).resolve().parents[1]
+    / "src"
+    / "devscene_flow_host"
+    / "host"
+    / "ledger_templates"
+    / "task.md"
 )
 _STATE_DIR = "devscene"
 _BRANCH = "feat_x"
@@ -96,8 +105,17 @@ def _marks(text: str) -> dict[str, str]:
     return {match.group(2): match.group(1) for match in found if match}
 
 
-def test_the_task_template_is_the_section_1_3_task_engine_block() -> None:
-    assert LEDGER_TEMPLATES["task"] == _task_engine_block()
+def test_the_task_template_file_is_the_section_1_3_task_engine_block() -> None:
+    assert _TEMPLATE_FILE.read_bytes().decode("utf-8") == _task_engine_block()
+
+
+def test_the_task_template_is_read_from_the_shipped_file() -> None:
+    assert ledger_template("task") == _TEMPLATE_FILE.read_bytes().decode("utf-8")
+
+
+def test_an_engine_with_no_template_is_a_lookup_error() -> None:
+    with pytest.raises(LookupError, match=re.escape("no ledger template for engine 'docs'")):
+        ledger_template("docs")
 
 
 def test_an_all_off_local_run_renders_the_section_1_3_ledger() -> None:

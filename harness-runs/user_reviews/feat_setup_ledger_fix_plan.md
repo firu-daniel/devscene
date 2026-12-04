@@ -14,7 +14,7 @@
 
 Each entry resolves to a self-contained `harness-runs/user_reviews/feat_setup_ledger_fix_plan/finding_<K>.md` file through its `**Finding K**` reference. Entries are sorted from lowest blast radius to widest refactor.
 
-1. [ ] **Finding 1** — Move the §1.3 task-ledger template out of the `_TASK_TEMPLATE` string literals into `host/ledger_templates/task.md`, shipped as package data. `render_ledger` reads it through a new `ledger_template`, and the byte-equality test compares the file. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Move the §1.3 task-ledger template out of the `_TASK_TEMPLATE` string literals into `host/ledger_templates/task.md`, shipped as package data. `render_ledger` reads it through a new `ledger_template`, and the byte-equality test compares the file. _(layer: devscene-flow-host)_
 
 ---
 
