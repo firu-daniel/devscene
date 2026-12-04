@@ -62,7 +62,6 @@ This document uses it for the global kill switch in `## Safety / reversibility` 
 | What an orchestrator may add to a dispatch prompt, and the record it owes (canonical; activated by a pointer in each orchestrating document's dispatch site) | `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` |
 | How a caller checks an agent's return object, and the route for one that fails (canonical; pointed at by each caller that routes on a return) | `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` |
 | What Must Fix, Should Fix and Nice to Have mean (canonical; pointed at by each grading agent) | `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` |
-| Run-mode contract — how a task prompt's `### Run mode` binds an orchestrator (canonical; activated by a pointer at each governed orchestrator's Setup and gating sites) | `${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md` |
 | Pause/resume protocol and the flow-progress ledger a resumed run reads back | `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` |
 | The core/fork binding vocabulary and the rules that keep a pair honest | `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` |
 | Tool-guard hooks — declared by the plugin, appended to the adopter's own, active in every session | `${CLAUDE_PLUGIN_ROOT}/hooks/hooks.json` and the guards beside it |

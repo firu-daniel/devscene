@@ -36,7 +36,7 @@ they lie inside it, else as given.
 Deliberately not covered:
 - An unanswered `graph-hash` park: the watcher runs no drive while a top-level question is
   unanswered, so this module never looks for one.
-- The run-mode skips: every graph of the table is hashed, whichever phase the run mode skips.
+- Phase skips: every graph of the table is hashed, whichever phase `phases.*` skips.
 - An `OSError` launching the wrapper, and a `RecordError` reading a record: both propagate.
 - Pushing the commit: the drive start's publish, or the engine session's next push.
 """

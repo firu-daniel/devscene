@@ -121,7 +121,7 @@ def _run(argv: list[str], cwd: Path) -> str:
         if walk_store(repo_root, state_dir, branch, graph.flow).read() is None:
             path = walk_state_path(repo_root, state_dir, branch, graph.flow)
             raise _Exit(1, f"no walk in progress at {path}: run 'start' first")
-    walker = open_walker(repo_root, branch, graph, skipped=invocation.skipped)
+    walker = open_walker(repo_root, branch, graph)
     step = _step(invocation, walker, repo_root, branch)
     if isinstance(step.action, Refused):
         host = walker.host

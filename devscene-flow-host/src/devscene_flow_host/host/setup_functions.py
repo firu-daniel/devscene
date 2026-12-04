@@ -14,7 +14,6 @@ propagates.
 Deliberately not covered:
 - The park a `missing` leads to, and the screen's reviewer dispatch and parks:
   `host/setup_run.py`'s.
-- Step 4's run-mode parse.
 """
 
 from collections.abc import Mapping

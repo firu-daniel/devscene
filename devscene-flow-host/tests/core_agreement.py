@@ -1,10 +1,9 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph and the setup graph — agrees with the plugin documents it duplicates, and its
 flow's function table binds its functions. `core_agreement_violations` returns the findings of
-eight checks, in this order:
+seven checks, in this order:
 
-- 4 `run-mode-id-known`: every skip entry whose `when` matches `RUN_MODE_PREDICATE` names an id
-  of `RUN_MODE_DOC`'s closed directive set.
+- 4 — retired; its number is not reused.
 - 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
   `### 1.3 Templates`.
 - 6 `findings-folder-in-core`: every dispatch node's `findingsFolder`, and the directory of every
@@ -96,7 +95,6 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_BRANCH,
     PUSH_HELD_OUTCOME,
 )
-from devscene_flow_host.host.predicates import RUN_MODE_PREDICATE
 from devscene_flow_host.host.setup_functions import (
     CHECK_TASK_PROMPT,
     MISSING_OUTCOME,
@@ -105,7 +103,6 @@ from devscene_flow_host.host.setup_functions import (
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 
-RUN_MODE_DOC: Final = "plugin/instructions/run_mode_instructions.md"
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -122,10 +119,6 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
     {"task_plan_writing": FUNCTIONS, "task_setup": SETUP_FUNCTIONS}
 )
 
-_CLOSED_SET_HEADING: Final = (
-    "## The closed directive set — the only four things a run mode may switch off"
-)
-_RUN_MODE_ROW: Final = re.compile(r"^\| `([^`]+)` \|")
 _TEMPLATES_HEADING: Final = "### 1.3 Templates"
 _TASK_ENGINE: Final = "**Task engine**"
 _USER_REVIEW_ENGINE: Final = "**User-review engine**"
@@ -192,34 +185,6 @@ def _written_back(template: str) -> str:
         .replace("{branch}", "<branch>")
         .replace("{round}", "<iteration>")
     )
-
-
-def _run_mode_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
-    section = _between(_read(repo_root, RUN_MODE_DOC), _CLOSED_SET_HEADING, "## ")
-    ids = {m.group(1) for line in section if (m := _RUN_MODE_ROW.match(line))}
-    if not ids:
-        return [
-            Violation(
-                "",
-                f"run-mode-id-known: {RUN_MODE_DOC} yields no closed-set ids; "
-                "refusing to pass without them",
-            )
-        ]
-    found: list[Violation] = []
-    for node_id, node in graph.nodes.items():
-        if not isinstance(node, DispatchNode):
-            continue
-        for index, entry in enumerate(node.skip or ()):
-            match = RUN_MODE_PREDICATE.match(entry.when)
-            if match and match.group(1) not in ids:
-                found.append(
-                    Violation(
-                        f"nodes.{node_id}.skip[{index}].when",
-                        f"run-mode-id-known: run-mode id '{match.group(1)}' is not in the "
-                        f"closed set of {RUN_MODE_DOC}",
-                    )
-                )
-    return found
 
 
 def _template_ids(repo_root: Path, engine: str) -> list[str]:
@@ -525,7 +490,7 @@ def _has_cap(graph: FlowGraph) -> bool:
 
 
 def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
-    found = _run_mode_violations(graph, repo_root) + _ledger_violations(graph, repo_root)
+    found = _ledger_violations(graph, repo_root)
     core = CORE_FOR_FLOW.get(graph.flow)
     if core is None:
         if _has_findings_folder(graph):

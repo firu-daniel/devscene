@@ -3,13 +3,17 @@ narration, the halts, the pauses and the parks — returning the stop kind the c
 status.
 
 The rule: each `RunExit` is acted on as the retired bash driver acted on where its walk stopped,
-reading as `pd_handoff` (with `pd_run_mode_line`), `pd_stop_halt`, `pd_partial`, `pd_ask_park`
+reading as `pd_handoff`, `pd_stop_halt`, `pd_partial`, `pd_ask_park`
 and `pd_escalate_park` in `cli/templates/scripts/lib/planning-driver-lib.sh`, retired and readable
 in that file's history:
 - `done` and an `End` are `handed_off`; an `End` first narrates the Done summary in
   `pd_handoff`'s order, its `ui_test:` line from the `End`'s `ui_test` report, else from the
   ledger's `P2` mark, the `qa` phase and the UI-test index on disk, and its skips from the
   outcome's `call_passages`, then the `End`'s `passed`.
+- The Done summary ends on `DISPATCH_ADDITIONS_LINE` and carries no run-mode line, which
+  `pd_handoff` narrated last; the task prompt removes it.
+- A `P2` `[-]` with the `qa` phase on reads as seeded at ledger creation, `UI_SEEDED_SKIPPED`,
+  never as a run-mode skip.
 - `kill_switch` and a STOP (`stop_file` or `Halt("stop")`) narrate their halt and add their
   observation. There is no `Halt("cap")` to act on: GraphScene returns one only when a dispatch cap
   is set, and `host/run_control.py` → `planning_limits` sets none.
@@ -19,8 +23,8 @@ in that file's history:
   round, else the last committed round, else narrate that none is known; then write the pause.
 - An ask park renders each `questions` item's first line as its `## Q<k>` heading and only the
   lines after it, leading blank lines dropped, as the section's body; an item of one line is a
-  heading with no body. This is the one departure from `pd_ask_park`, which wrote the whole item,
-  first line included, under the heading; the task prompt's finding 1 names it.
+  heading with no body. This departs from `pd_ask_park`, which wrote the whole item, first line
+  included, under the heading; the task prompt's finding 1 names it.
 - An `Interrupt` at a `FunctionNode` of the graph parks through `host/call_failures.py` →
   `function_failure_park`, raised by the node, its reason the node's `launch_result`, observed as
   `PUSH_HELD_PROBLEM` for a `push_held` result, `LANDED_WRONG_PROBLEM` for a `landed_wrong` one,
@@ -91,9 +95,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.ledger import (
     DONE_VALUE,
     SKIPPED_VALUE,
-    ledger_path,
     read_planning_marks,
-    read_run_mode_entries,
 )
 
 StopKind: TypeAlias = Literal["handed_off", "park", "pause", "undelivered", "stop", "kill_switch"]
@@ -129,7 +131,7 @@ UI_TEST_SLOT: Final = "ui_test"
 UI_PASSED: Final = "passed"
 UI_NO_UI: Final = "no_ui"
 UI_QA_OFF: Final = "qa-phase-off"
-UI_RUN_MODE_SKIPPED: Final = "run-mode-skipped"
+UI_SEEDED_SKIPPED: Final = "seeded-skipped"
 
 CONVERGED_LINE: Final = "CONVERGED: {branch} — planning handed off"
 TASKS_COUNT_LINE: Final = "tasks_count: {tasks}"
@@ -139,17 +141,11 @@ UI_PASSED_LINE: Final = "ui_test: {index}, per-test files {files}, tests_count: 
 UI_NO_UI_LINE: Final = "ui_test: no-UI (QA skipped)"
 UI_NO_UI_REASON: Final = " — {reason}"
 UI_QA_OFF_LINE: Final = "ui_test: QA phase not enabled"
-UI_RUN_MODE_LINE: Final = "ui_test: skipped by run mode"
+UI_SEEDED_SKIPPED_LINE: Final = "ui_test: skipped — P2 was seeded [-] when the ledger was created"
 UI_NOT_WALKED_LINE: Final = "ui_test: not walked by this walk"
 SKIPS_LINE: Final = "passed without dispatch: {skips}"
 SKIP_ITEM: Final = "{node} {status};"
 DISPATCH_ADDITIONS_LINE: Final = "📌 Dispatch additions: none"
-RUN_MODE_NONE_LINE: Final = "📌 Run mode: none{ignored}"
-RUN_MODE_SKIPPED_LINE: Final = (
-    "📌 Run mode: skipped {skipped} — authority {ledger} ## Run mode{ignored}"
-)
-IGNORED_ITEM: Final = ' | ignored: "{text}"'
-IGNORED_REASON: Final = " ({reason}"
 
 KILL_SWITCH_LINE: Final = "halted: the global kill switch {path} is present"
 STOP_LINE: Final = (
@@ -325,7 +321,6 @@ class _Actor:
         if skips:
             lines.append(SKIPS_LINE.format(skips=" ".join(skips)))
         lines.append(DISPATCH_ADDITIONS_LINE)
-        lines.append(self._run_mode_line())
         for line in lines:
             self._narrate(line)
 
@@ -336,7 +331,7 @@ class _Actor:
         marks = read_planning_marks(self._repo_root, self._state_dir, self._branch)
         if marks.p2 == SKIPPED_VALUE:
             qa = read_config(self._repo_root).phases[QA_PHASE] is True
-            return UI_RUN_MODE_SKIPPED if qa else UI_QA_OFF
+            return UI_SEEDED_SKIPPED if qa else UI_QA_OFF
         if marks.p2 == DONE_VALUE:
             index = self._path(self._graph.paths[UI_TEST_INDEX_PATH])
             return UI_PASSED if (self._repo_root / index).exists() else UI_NO_UI
@@ -354,25 +349,9 @@ class _Actor:
             return UI_NO_UI_LINE + (UI_NO_UI_REASON.format(reason=reason) if reason else "")
         if status == UI_QA_OFF:
             return UI_QA_OFF_LINE
-        if status == UI_RUN_MODE_SKIPPED:
-            return UI_RUN_MODE_LINE
+        if status == UI_SEEDED_SKIPPED:
+            return UI_SEEDED_SKIPPED_LINE
         return UI_NOT_WALKED_LINE
-
-    def _run_mode_line(self) -> str:
-        entries = read_run_mode_entries(self._repo_root, self._state_dir, self._branch)
-        ignored = "".join(
-            IGNORED_ITEM.format(text=entry.text)
-            + (IGNORED_REASON.format(reason=entry.reason) if entry.reason is not None else "")
-            for entry in entries.ignored
-        )
-        if entries.skipped in ("", NONE_TEXT):
-            return RUN_MODE_NONE_LINE.format(ignored=ignored)
-        ledger = ledger_path(self._repo_root, self._state_dir, self._branch)
-        return RUN_MODE_SKIPPED_LINE.format(
-            skipped=entries.skipped,
-            ledger=ledger.relative_to(self._repo_root).as_posix(),
-            ignored=ignored,
-        )
 
     # --- The halts -----------------------------------------------------------------------------
 

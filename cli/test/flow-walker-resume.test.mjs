@@ -372,7 +372,7 @@ test('(6) a finished walk is recognised as finished and replaced by the ledger f
   assert.deepEqual(current.action[1], ['binding', '<escalate>']);
 
   const before = readFileSync(walkerStatePath(dir, BRANCH));
-  const refused = await walk(dir, ['next', ...flags('--node', 'plan_review', '--outcome', 'PASS', '--skipped', 'none')]);
+  const refused = await walk(dir, ['next', ...flags('--node', 'plan_review', '--outcome', 'PASS')]);
   assert.equal(refused.status, 1);
   assert.deepEqual(readFileSync(walkerStatePath(dir, BRANCH)), before);
 

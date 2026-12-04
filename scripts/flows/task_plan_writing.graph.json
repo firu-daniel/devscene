@@ -25,9 +25,7 @@
     "predicates": {
       "phase_parity_off": { "records": "skipped", "inRoundCounts": false },
       "phase_qa_off": { "records": "skipped", "inRoundCounts": false },
-      "run_mode_skips_parity": { "records": "passed-by-exclusion", "inRoundCounts": true },
-      "run_mode_skips_architecture": { "records": "passed-by-exclusion", "inRoundCounts": true },
-      "run_mode_skips_qa": { "records": "passed-by-exclusion", "inRoundCounts": true }
+      "ledger_p2_skipped": { "records": "skipped", "inRoundCounts": false }
     },
     "functions": {
       "commit_plan_round": {},
@@ -71,11 +69,6 @@
       "findingsFolder": "{state_dir}/business_parity_reviews/{branch}/",
       "skip": [
         {
-          "when": "run_mode_skips_parity",
-          "to": "plan_round",
-          "report": { "business_parity_review": "passed-by-exclusion" }
-        },
-        {
           "when": "phase_parity_off",
           "to": "plan_round",
           "report": { "business_parity_review": "skipped" }
@@ -97,13 +90,6 @@
       "heartbeat": "[plan-write · arch · iter {iteration}] → architecture-reviewer",
       "promptSource": "instructions/task_plan_writing_instructions_core.md → ## Loop → ### 3. Architecture review (plan-review mode)",
       "findingsFolder": "{state_dir}/architecture_reviews/{branch}/",
-      "skip": [
-        {
-          "when": "run_mode_skips_architecture",
-          "to": "plan_round",
-          "report": { "architecture_review": "passed-by-exclusion" }
-        }
-      ],
       "outcomes": {
         "PASS": {
           "to": "plan_round",
@@ -208,9 +194,9 @@
           "report": { "ui_test": "qa-phase-off" }
         },
         {
-          "when": "run_mode_skips_qa",
+          "when": "ledger_p2_skipped",
           "to": "commit_task_plan",
-          "report": { "ui_test": "run-mode-skipped" }
+          "report": { "ui_test": "seeded-skipped" }
         }
       ],
       "outcomes": {

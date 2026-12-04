@@ -127,7 +127,7 @@ async function fixture(t, phases) {
 }
 
 /** One `next` call's argument vector, the flags the helper's `run` would pass. */
-const nextArgs = (...flags) => ['next', '--flow', WALKER_FLOW, '--branch', BRANCH, ...flags, '--skipped', 'none'];
+const nextArgs = (...flags) => ['next', '--flow', WALKER_FLOW, '--branch', BRANCH, ...flags];
 
 /**
  * `# EXIT CODES`: a refusal exits 1, prints one `flow-walker: <cause>` line and leaves the state file byte-identical.

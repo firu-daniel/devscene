@@ -1,9 +1,9 @@
 """The rule this file exists to enforce: the harness's own format-6 graph,
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, loads through every library check
-and walks through `open_walker` on records planted under `tmp_path`: phases and the run mode
-decide each skip, an unanswerable predicate refuses without writing, and each branch walks in
-its own state file. The raw `Walker` passes no function node, so each case records the commit
-node's `committed` and the push node's `pushed` at every `Call` itself.
+and walks through `open_walker` on records planted under `tmp_path`: phases decide each skip,
+an unanswerable predicate refuses without writing, and each branch walks in its own state file.
+The raw `Walker` passes no function node, so each case records the commit node's `committed` and
+the push node's `pushed` at every `Call` itself.
 
 Every expected value is hand-written from reading the graph file and the engine's rules, never
 taken from the walker's output.
@@ -44,12 +44,9 @@ _GRAPH = (
     / "task_plan_writing.graph.json"
 )
 _BRANCH = "feat_x"
-_UNANSWERED_LEDGER_REASON = (
-    "the flow-progress ledger for 'feat_x' has no '- skipped:' line under '## Run mode'"
-)
 
 
-def _plant(root: Path, phases: dict[str, bool], ledger: str | None = None) -> None:
+def _plant(root: Path, phases: dict[str, object], ledger: str | None = None) -> None:
     (root / "devscene.config.json").write_text(
         json.dumps({"defaultBranch": "main", "stateDir": "state", "phases": phases}),
         encoding="utf-8",
@@ -96,7 +93,7 @@ def test_the_harness_graph_loads_through_every_check() -> None:
 
 def test_phases_off_skip_parity_and_qa(tmp_path: Path) -> None:
     _plant(tmp_path, {"parity": False, "qa": False})
-    walker = open_walker(tmp_path, _BRANCH, _graph(), skipped="none")
+    walker = open_walker(tmp_path, _BRANCH, _graph())
 
     _assert_plan_writer(walker.start())
 
@@ -123,44 +120,67 @@ def test_phases_off_skip_parity_and_qa(tmp_path: Path) -> None:
     )
 
 
-def test_the_ledgers_run_mode_wins_over_phases_on_and_the_argument(tmp_path: Path) -> None:
+def test_a_run_mode_skipped_line_skips_nothing(tmp_path: Path) -> None:
     _plant(tmp_path, {"parity": True, "qa": True}, "## Run mode\n- skipped: parity, qa\n")
-    walker = open_walker(tmp_path, _BRANCH, _graph(), skipped="none")
+    walker = open_walker(tmp_path, _BRANCH, _graph())
 
     _assert_plan_writer(walker.start())
 
     round_step = walker.next("returned")
     assert isinstance(round_step, DispatchSet), round_step
-    assert round_step.passed == (SkipPassage("business_parity_review", "passed-by-exclusion"),)
+    assert [dispatch.node for dispatch in round_step.dispatches] == [
+        "business_parity_review",
+        "architecture_review",
+        "plan_review",
+    ]
+    assert round_step.passed == ()
 
+    assert isinstance(walker.next("PASS", node="business_parity_review"), Wait)
     assert isinstance(walker.next("PASS", node="architecture_review"), Wait)
-
-    end = _through_convergence_calls(
-        walker,
+    _assert_call(
         walker.next("PASS", node="plan_review"),
-        SkipPassage("ui_writer", "passed-by-exclusion"),
+        "commit_round_pass",
+        (RoundPassage("plan_round", 0, "pass"), LedgerPassage("P1")),
     )
+    _assert_call(walker.next("committed"), "push_round_pass", ())
+
+    ui_writer = walker.next("pushed")
+    assert isinstance(ui_writer, Dispatch), ui_writer
+    assert (ui_writer.node, ui_writer.agent, ui_writer.passed) == (
+        "ui_writer",
+        "ui-tests-plan-writer",
+        (),
+    )
+    ui_review = walker.next("returned")
+    assert isinstance(ui_review, Dispatch), ui_review
+    assert ui_review.node == "ui_review"
+
+    _assert_call(walker.next("PASS"), "commit_ui_test_plan", (LedgerPassage("P2"),))
+    _assert_call(walker.next("committed"), "push_ui_test_plan", ())
+    _assert_call(walker.next("pushed"), "commit_task_plan", ())
+    _assert_call(walker.next("committed"), "push_task_plan", ())
+    end = walker.next("pushed")
+    assert isinstance(end, End), end
     assert end.reports == (
-        ("business_parity_review", "passed-by-exclusion"),
+        ("business_parity_review", "passed"),
         ("architecture_review", "passed"),
         ("plan_review", "passed"),
-        ("ui_test", "run-mode-skipped"),
+        ("ui_test", "passed"),
     )
 
 
 def test_an_unanswerable_predicate_refuses_and_writes_nothing(tmp_path: Path) -> None:
-    _plant(tmp_path, {"parity": True, "qa": True}, "## Run mode\n- directives: none\n")
+    _plant(tmp_path, {"parity": "on", "qa": True})
     graph = _graph()
     walker = open_walker(tmp_path, _BRANCH, graph)
 
     _assert_plan_writer(walker.start())
     assert walker.next("returned") == Refused(
-        "the host cannot answer predicate 'run_mode_skips_parity' for node 'business_parity_review'"
+        "the host cannot answer predicate 'phase_parity_off' for node 'business_parity_review'"
     )
     _assert_plan_writer(open_walker(tmp_path, _BRANCH, graph).current())
-    assert (
-        HarnessPredicateHost(tmp_path, _BRANCH).refusal_reason("run_mode_skips_parity")
-        == _UNANSWERED_LEDGER_REASON
+    assert HarnessPredicateHost(tmp_path, _BRANCH).refusal_reason("phase_parity_off") == (
+        f"cannot resolve phases.parity in {tmp_path}/devscene.config.json"
     )
 
 
@@ -168,12 +188,10 @@ def test_each_branch_walks_in_its_own_state_file(tmp_path: Path) -> None:
     _plant(tmp_path, {"parity": False, "qa": False})
     graph = _graph()
 
-    _assert_plan_writer(open_walker(tmp_path, "feat/a", graph, skipped="none").start())
+    _assert_plan_writer(open_walker(tmp_path, "feat/a", graph).start())
 
-    assert open_walker(tmp_path, "feat/b", graph, skipped="none").current() == Refused(
-        "no walk has started"
-    )
-    _assert_plan_writer(open_walker(tmp_path, "feat/a", graph, skipped="none").current())
+    assert open_walker(tmp_path, "feat/b", graph).current() == Refused("no walk has started")
+    _assert_plan_writer(open_walker(tmp_path, "feat/a", graph).current())
     state_files = sorted(path.relative_to(tmp_path).as_posix() for path in tmp_path.rglob("*.json"))
     assert state_files == [
         "devscene.config.json",

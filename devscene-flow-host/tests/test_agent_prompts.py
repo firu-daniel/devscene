@@ -127,7 +127,7 @@ _WRITER_REVISION = _filled(
 
 
 def _walk_to_revision(root: Path) -> tuple[Dispatch, DispatchSet, Dispatch]:
-    walker = open_walker(root, _BRANCH, _graph(), skipped="none")
+    walker = open_walker(root, _BRANCH, _graph())
     initial = walker.start()
     assert isinstance(initial, Dispatch), initial
     gates = walker.next("returned")
@@ -171,7 +171,7 @@ def test_a_reviewer_outside_a_round_takes_its_next_review_index(tmp_path: Path) 
     folder = tmp_path / "state" / "ui_test_plan_reviews" / _BRANCH
     folder.mkdir(parents=True)
     (folder / "review_0.md").write_text("FAIL\n", encoding="utf-8")
-    walker = open_walker(tmp_path, _BRANCH, _graph(), skipped="none")
+    walker = open_walker(tmp_path, _BRANCH, _graph())
     walker.start()
     walker.next("returned")
     walker.next("PASS", node="architecture_review")
@@ -228,7 +228,7 @@ def test_an_equal_dispatch_returns_the_text_built_before(tmp_path: Path) -> None
     builder = _builder(tmp_path, plugin_dir)
     assert builder(revision) == _WRITER_REVISION
     RevisionFindingsStore(tmp_path, "state", _BRANCH).write(("state/kept.md",))
-    resumed = open_walker(tmp_path, _BRANCH, _graph(), skipped="none").current()
+    resumed = open_walker(tmp_path, _BRANCH, _graph()).current()
 
     assert resumed == revision
     assert builder(resumed) == _WRITER_REVISION

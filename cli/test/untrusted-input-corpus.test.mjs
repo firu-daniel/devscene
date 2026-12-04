@@ -82,7 +82,6 @@ export const CASES = [
       'plugin/instructions/code_review_fixes_instructions.md': 1,
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/mention_reading.md': 1,
-      'plugin/instructions/run_mode_instructions.md': 1,
       'plugin/instructions/task_plan_implementation_instructions.md': 1,
     },
     forbidden: [

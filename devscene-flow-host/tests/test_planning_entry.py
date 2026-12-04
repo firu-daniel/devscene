@@ -72,6 +72,7 @@ _GRAPH: Final = (
 _BRANCH: Final = "feat_x"
 _STATE_DIR: Final = "state"
 _STORY_INDEX: Final = "state/story_plans/feat_x_story_plan.md"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _UI_TEST_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
 _PLAN_REVIEW_0: Final = "state/task_plan_reviews/feat_x/review_0.md"
@@ -121,9 +122,7 @@ def _plant(
         ),
         encoding="utf-8",
     )
-    ledger = root / "state" / "flow_progress" / "feat_x_progress.md"
-    ledger.parent.mkdir(parents=True, exist_ok=True)
-    ledger.write_text(_LEDGER_TEMPLATE.format(p1=p1, p2=p2, p3=p3), encoding="utf-8")
+    _write(root / _LEDGER, _LEDGER_TEMPLATE.format(p1=p1, p2=p2, p3=p3))
     for wanted, relative in ((story, _STORY_INDEX), (ui_index, _UI_TEST_INDEX)):
         if wanted:
             _write(root / relative, "index\n")
@@ -597,8 +596,11 @@ def test_p1_done_makes_a_p1_loop_step_unusable(tmp_path: Path) -> None:
 
 
 def test_p2_resolved_makes_a_p2_loop_step_unusable(tmp_path: Path) -> None:
-    walker = _plant(tmp_path, p1="x", p2="-", story=True)
+    walker = _plant(tmp_path, p1="x", story=True)
     walker.start(UI_WRITER_ENTRY)
+    # P2 is resolved only after the start: planted `[-]` beforehand, `ledger_p2_skipped` skips
+    # `ui_writer` and no P2-loop step is saved.
+    _write(tmp_path / _LEDGER, _LEDGER_TEMPLATE.format(p1="x", p2="-", p3=" "))
     assert _decide(walker, tmp_path) == StartWalk(CONVERGENCE_COMMITS_ENTRY, None, ())
 
 
