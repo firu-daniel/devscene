@@ -41,3 +41,8 @@
 - `git grep -n -i -E 'run[ -]mode|run_mode_instructions|skipped ids|skipped:|📌 Run mode' -- plugin/instructions/user_review_fixes_instructions_core.md plugin/instructions/user_review_fixes_instructions_autonomous.md`: every hit names the ledger's kept `## Run mode` heading (Override K's condition), never a run mode as an input.
 - `git grep -n -F 'seeded `[-]` at ledger creation' -- plugin/instructions/user_review_fixes_instructions_core.md plugin/instructions/plan_orchestration_instructions_core.md` shows the arm worded identically in both cores.
 - `git grep -c -F 'untrusted_input.md` → `## The markers`' -- plugin/instructions/user_review_fixes_instructions_autonomous.md` prints the same count as the same command run against `HEAD`.
+
+**Deviations from plan:**
+- `## Phase QA`: of the run-mode gate's three follow-on bullets, the second ("The three skips have different provenances…") was restated as a standalone two-skip paragraph (`no_ui` vs `phases.qa`) rather than deleted, because the Done summary's QA bullet cites `## Phase QA` as where the distinction is stated; the other two bullets and the gate paragraph were deleted.
+- Autonomous fork **Resume-from-ledger**: the provenance list, after dropping the run-mode ground, names the recorded `remote-skipped:` line beside the `phases.*` flag, so it matches the `R4` flip bullet and `autonomous_pause_and_ledger.md` §1.3's `remote-skipped: qa` → `R4` seeding.
+- Tree-guard run: the six selected guards ran as one `npm test --workspace cli -- …` call whose output was piped through `grep`, against the single-file rule; the TAP counts read `# tests 89`, `# pass 89`, `# fail 0`, and the exit status was not captured.
