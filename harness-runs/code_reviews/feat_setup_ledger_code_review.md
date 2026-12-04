@@ -42,7 +42,7 @@ What remains is three findings, each a stale description or test-fidelity item. 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 3** — Drop the pre-removal `Source:` and `- skipped:` lines from the watcher suite's `uv` stub ledger _(layer: cli)_
+1. [x] **Finding 3** — Drop the pre-removal `Source:` and `- skipped:` lines from the watcher suite's `uv` stub ledger _(layer: cli)_
 2. [ ] **Finding 1** — Restate the setup rows' order against the gate in the flow host's README and `host/phases.py` _(layer: devscene-flow-host)_
 3. [ ] **Finding 2** — Correct `task_setup.graph.json`'s "before the ledger is read" description in both copies _(layer: cli, general)_
 

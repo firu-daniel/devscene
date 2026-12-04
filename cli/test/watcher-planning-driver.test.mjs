@@ -124,8 +124,6 @@ if (!existsSync(join(cwd, '${LEDGER}'))) {
     '# Flow progress — ${BRANCH}   (engine: task)',
     '',
     '## Run mode',
-    'Source: ${TASK_PROMPT} → ' + '\x60### Run mode\x60',
-    '- skipped: none',
     '- phases: parity=' + on('parity') + ', qa=' + on('qa') + ', docs=' + on('docs'),
     '- remote-skipped: ' + remote,
     '',
