@@ -40,7 +40,6 @@ _GRAPH: Final = Path(_FLOWS) / "task_plan_writing.graph.json"
 _MANIFEST: Final = _CHECKOUT / "devscene-flow-host" / "pyproject.toml"
 _BRANCH: Final = "feat_x"
 _WALK: Final = ("--flow", "task_plan_writing", "--branch", _BRANCH, "--flows", _FLOWS)
-_NONE: Final = ("--skipped", "none")
 # `flow-walker.sh` → REPRO's `bad.md`.
 _NO_CLASS_BODY: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Failure:** x\n"
 _UI_FINDINGS: Final = "devscene/ui_test_plan_reviews/feat_x/review_0.md"
@@ -121,7 +120,7 @@ def _refused(root: Path, status: int, *argv: str) -> str:
 
 
 def _next(root: Path, outcome: str, *flags: str) -> str:
-    return _ok(root, "next", *_WALK, "--outcome", outcome, *flags, *_NONE)
+    return _ok(root, "next", *_WALK, "--outcome", outcome, *flags)
 
 
 def _gate_block(node: str, agent: str, tag: str) -> tuple[str, ...]:
@@ -136,7 +135,7 @@ def _gate_block(node: str, agent: str, tag: str) -> tuple[str, ...]:
 
 
 def _through_the_gates(root: Path, verdicts: Sequence[tuple[str, str, str]]) -> str:
-    _ok(root, "start", *_WALK, *_NONE)
+    _ok(root, "start", *_WALK)
     _next(root, "returned")
     last = ""
     for node, outcome, findings in verdicts:
@@ -158,7 +157,7 @@ def _at_ui_review(root: Path) -> None:
 
 def test_the_repro_walk_end_to_end(tmp_path: Path) -> None:
     root = _repo(tmp_path)
-    assert _ok(root, "start", *_WALK, *_NONE) == _text(
+    assert _ok(root, "start", *_WALK) == _text(
         "action: dispatch",
         "node: plan_writer",
         "agent: task-plan-writer",
@@ -272,9 +271,9 @@ def test_current_at_a_saved_call_passes_it_and_runs_no_function(tmp_path: Path) 
     root = _repo(tmp_path)
     commit(root, [root / "devscene.config.json"], "config")
     head = _head(root)
-    _ok(root, "start", *_WALK, *_NONE)
+    _ok(root, "start", *_WALK)
     _next(root, "returned")
-    walker = open_walker(root, _BRANCH, load_graph_file(_GRAPH), skipped="none")
+    walker = open_walker(root, _BRANCH, load_graph_file(_GRAPH))
     walker.next("PASS", "business_parity_review", "b0.md")
     walker.next("PASS", "plan_review", "p0.md")
     call = walker.next("FAIL", "architecture_review", "f0.md")
@@ -324,7 +323,7 @@ def test_current_reprints_a_ui_reviewers_index_after_its_file_is_written(tmp_pat
 
 def _to_the_plan_cap(root: Path) -> str:
     """Writer `returned`, then each printed gate's verdict, until the first binding."""
-    _ok(root, "start", *_WALK, *_NONE)
+    _ok(root, "start", *_WALK)
     for _round in range(6):
         printed = _next(root, "returned")
         gates = [
@@ -408,15 +407,6 @@ def test_no_saved_walk_is_refused_naming_the_state_file(tmp_path: Path, verb: st
     assert not (root / "devscene" / ".flow_walker_state").exists()
 
 
-def test_an_unresolved_run_mode_is_refused_with_the_hosts_reason(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    _ok(root, "start", *_WALK, *_NONE)
-    assert _refused(root, 1, "next", *_WALK, "--outcome", "returned") == (
-        "flow-walker: no run-mode record: no flow-progress ledger for 'feat_x' and no skipped "
-        "ids given\n"
-    )
-
-
 def test_check_round_file_passes_silently_and_refuses_with_status_3(tmp_path: Path) -> None:
     root = _repo(tmp_path, config=False)
     assert _call(root, "check-round-file", "--findings", "p0.md") == (0, "", "")
@@ -450,9 +440,7 @@ def test_a_directory_outside_any_repository_is_a_fault(
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.resolve()))
     plain = tmp_path / "plain"
     plain.mkdir()
-    assert _refused(plain, 2, "start", *_WALK, *_NONE) == (
-        "flow-walker: not inside a git repository\n"
-    )
+    assert _refused(plain, 2, "start", *_WALK) == ("flow-walker: not inside a git repository\n")
 
 
 def test_a_malformed_saved_walk_is_a_fault_that_leaves_it_unchanged(tmp_path: Path) -> None:
@@ -460,7 +448,7 @@ def test_a_malformed_saved_walk_is_a_fault_that_leaves_it_unchanged(tmp_path: Pa
     state = root / "devscene" / ".flow_walker_state" / "task_plan_writing" / "feat_x.json"
     state.parent.mkdir(parents=True)
     state.write_bytes(b"{not json")
-    err = _refused(root, 2, "next", *_WALK, "--outcome", "returned", *_NONE)
+    err = _refused(root, 2, "next", *_WALK, "--outcome", "returned")
     assert err.startswith(f"flow-walker: {state}: "), err
     assert state.read_bytes() == b"{not json"
 
@@ -485,7 +473,7 @@ def test_the_manifest_declares_the_console_script() -> None:
 def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     result = subprocess.run(
-        [sys.executable, "-m", "devscene_flow_host.commands.flow_walker", "start", *_WALK, *_NONE],
+        [sys.executable, "-m", "devscene_flow_host.commands.flow_walker", "start", *_WALK],
         cwd=root,
         capture_output=True,
         text=True,

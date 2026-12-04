@@ -5,7 +5,9 @@ verbs, each verb's flags, the same value checks in the same order and the same r
 an input bash refuses is refused here with the same words. A repeated flag keeps its last value,
 and a required flag given an empty value is missing, as bash's `[ -n … ]` reads it. One flag is
 added to `start`, `next` and `current`: `--flows <dir>`, the graph directory, required because bash
-finds its graph beside itself and this command cannot.
+finds its graph beside itself and this command cannot. `--skipped`, which the retired bash walker
+took, is not a flag here, because the run mode it carried was removed; it is refused as any flag
+the verb lacks is.
 
 Deliberately not covered:
 - Resolving `--flows` or `--findings` against the repository root, finding that root, and the exit
@@ -19,8 +21,8 @@ from typing import Final, Literal, cast
 Command = Literal["start", "next", "current", "check-round-file"]
 
 FLAGS: Final[Mapping[str, tuple[str, ...]]] = {
-    "start": ("--flow", "--branch", "--flows", "--entry", "--skipped"),
-    "next": ("--flow", "--branch", "--flows", "--outcome", "--node", "--findings", "--skipped"),
+    "start": ("--flow", "--branch", "--flows", "--entry"),
+    "next": ("--flow", "--branch", "--flows", "--outcome", "--node", "--findings"),
     "current": ("--flow", "--branch", "--flows"),
     "check-round-file": ("--findings",),
 }
@@ -39,7 +41,6 @@ class Invocation:
     flow: str | None = None
     branch: str | None = None
     entry: str | None = None
-    skipped: str | None = None
     outcome: str | None = None
     findings: str | None = None
     node: str | None = None
@@ -98,7 +99,6 @@ def parse(argv: Sequence[str]) -> Invocation:
         flow=values.get("--flow"),
         branch=values.get("--branch"),
         entry=values.get("--entry"),
-        skipped=values.get("--skipped"),
         outcome=values.get("--outcome"),
         findings=values.get("--findings"),
         node=values.get("--node"),

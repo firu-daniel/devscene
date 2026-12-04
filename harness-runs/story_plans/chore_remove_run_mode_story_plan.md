@@ -97,7 +97,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<
 9. [x] **Task 8** — Remove the run mode from the user-review fixes core and its autonomous fork _(layer: plugin)_ _(points: 15)_
 10. [x] **Task 9** — Delete the run-mode contract and every remaining pointer to it, and retire `run-mode-abuse` from the screener _(layer: plugin)_ _(points: 15)_
 11. [x] **Task 10** — Drop the run-mode contract from the untrusted-input corpus test and `run-mode-abuse` from the screen script _(layer: cli)_ _(points: 10)_
-12. [ ] **Task 11** — Remove `--skipped` from `devscene-flow-walker` _(layer: devscene-flow-host)_ _(points: 15)_
+12. [x] **Task 11** — Remove `--skipped` from `devscene-flow-walker` _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 12** — Retire core-agreement check 4 and drop `skipped=` from the test callers of `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
 14. [ ] **Task 13** — Remove the run-mode predicate from the predicate host and `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
 15. [ ] **Task 14** — Remove the `📌 Run mode:` line from the run driver's hand-off _(layer: devscene-flow-host)_ _(points: 15)_
