@@ -76,3 +76,5 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_command.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_walk.py` passes, run as its own plain command.
 - Grep `devscene-flow-host/README.md` for `setup session` and find no line that still describes the watcher launching one. Grep it for `ledger --push` and find no line naming it as the driver's creation call.
+
+**Deviations from plan:** The README's `## What it reads, answers and keeps` → **The run driver.** paragraph still gave the pre-Task-5 drive order (gate after the setup rows) and a setup cycle with no `write_ledger` / `commit_ledger` / `mark_screened` / `commit_marked`; the plan's README bullets did not name it, but leaving it would contradict the gate paragraph this task rewrote, so it was brought in line too (order clause, the ledger nodes ahead of the screen, the two marking nodes before `setup_done`). The `--remote-skipped` argument also got its own row in the command-line argument table and the required-flags sentence below it, beside the usage line the plan named.

@@ -57,7 +57,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_ledger/task_<K>_p
 3. [x] **Task 3** — Add the `write_ledger` and `commit_ledger` setup functions _(layer: devscene-flow-host)_ _(points: 15)_
 4. [x] **Task 4** — Put the ledger nodes ahead of the screen and the `P0` mark after it in `task_setup.graph.json` _(layer: cli)_ _(points: 10)_
 5. [x] **Task 5** — Wire the ledger node into the drive and run the graph-change gate before the setup row on a resume _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Add `--remote-skipped` to `devscene-run-driver`, re-point the driver's end-to-end suites and update the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 6** — Add `--remote-skipped` to `devscene-run-driver`, re-point the driver's end-to-end suites and update the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Stop launching the setup session: the watcher runs the driver first _(layer: cli)_ _(points: 20)_
 8. [ ] **Task 8** — Retire step 4a and restate who creates the ledger in the plugin contracts _(layer: plugin)_ _(points: 15)_
 9. [ ] **Task 9** — Record the change in the developer documents and re-copy the self-adopted scripts _(layer: general)_ _(points: 20)_

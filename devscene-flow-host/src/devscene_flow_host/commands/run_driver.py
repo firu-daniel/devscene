@@ -3,9 +3,12 @@ launched by the watcher, answering it with a status and its stdout lines.
 
 The rule: the command line is
 `--engine <engine> --branch --worktree --main-repo --plugin-dir --flows --log --formatter
-[--plugin-dir-added] -- <agent_cli> [<shared session flag>…]`, each named flag required with a
-non-empty value, a repeated flag keeping its last value, and an `--engine` not in `ENGINES` a usage
-fault; the command answers:
+[--plugin-dir-added] [--remote-skipped <ids>] -- <agent_cli> [<shared session flag>…]`, each
+`REQUIRED_FLAGS` flag required with a non-empty value, a repeated flag keeping its last value, and
+an `--engine` not in `ENGINES` a usage fault. `--remote-skipped` is optional, with a non-empty
+value: `REMOTE_SKIPPED_NONE` is `()`, any other value is split on `,` and each id must be in
+`host/ledger_creation.py` → `REMOTE_SKIPPABLE`; the ids reach the setup row's `write_ledger` node,
+which records them on the ledger it creates. The command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
@@ -22,8 +25,9 @@ declaring its row's flow; the worktree's `stateDir` and the main checkout's comm
 scratch directory, removed file by file and then itself, never recursively; `run_engine`; then
 always the session-table observation, when any session ran, and `Observations.flush`. Narration
 is appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup
-row, `[plan-drive] ` for the planning row — and the driver's own lines, a fault's cause included,
-under `DRIVE_NARRATION`, `[run-drive] `.
+row, whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the
+planning row — and the driver's own lines, a fault's cause included, under `DRIVE_NARRATION`,
+`[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
@@ -50,6 +54,7 @@ from devscene_flow_host.host.engine_run import (
     EngineRequest,
     run_engine,
 )
+from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import (
     ENGINES,
@@ -68,6 +73,9 @@ PREFIX: Final = "run-driver: "
 ENGINE_FLAG: Final = "--engine"
 SEPARATOR: Final = "--"
 PLUGIN_DIR_ADDED: Final = "--plugin-dir-added"
+REMOTE_SKIPPED_FLAG: Final = "--remote-skipped"
+REMOTE_SKIPPED_NONE: Final = "none"
+UNKNOWN_REMOTE_SKIPPED: Final = "unknown " + REMOTE_SKIPPED_FLAG + " id '{id}' (known: {known})"
 REQUIRED_FLAGS: Final = (
     ENGINE_FLAG,
     "--branch",
@@ -118,6 +126,7 @@ class Invocation:
     log: Path
     formatter: str
     plugin_dir_added: bool
+    remote_skipped: tuple[str, ...]
     command: tuple[str, ...]
     shared_args: tuple[str, ...]
 
@@ -131,7 +140,7 @@ def parse(argv: Sequence[str]) -> Invocation:
         if flag == PLUGIN_DIR_ADDED:
             added = True
             continue
-        if flag not in REQUIRED_FLAGS:
+        if flag not in REQUIRED_FLAGS and flag != REMOTE_SKIPPED_FLAG:
             raise UsageError(f"unknown flag '{flag}'")
         if not rest or rest[0] == SEPARATOR:
             raise UsageError(f"{flag} needs a value")
@@ -149,6 +158,7 @@ def parse(argv: Sequence[str]) -> Invocation:
     engine = values[ENGINE_FLAG]
     if engine not in ENGINES:
         raise UsageError(UNKNOWN_ENGINE.format(engine=engine, known=", ".join(ENGINES)))
+    remote_skipped = _remote_skipped(values.get(REMOTE_SKIPPED_FLAG))
     return Invocation(
         engine=engine,
         branch=values["--branch"],
@@ -159,9 +169,24 @@ def parse(argv: Sequence[str]) -> Invocation:
         log=Path(values["--log"]),
         formatter=values["--formatter"],
         plugin_dir_added=added,
+        remote_skipped=remote_skipped,
         command=(rest[0],),
         shared_args=tuple(rest[1:]),
     )
+
+
+def _remote_skipped(value: str | None) -> tuple[str, ...]:
+    if value is None or value == REMOTE_SKIPPED_NONE:
+        return ()
+    if not value:
+        raise UsageError(f"{REMOTE_SKIPPED_FLAG} needs a non-empty value")
+    ids = tuple(value.split(","))
+    for phase_id in ids:
+        if phase_id not in REMOTE_SKIPPABLE:
+            raise UsageError(
+                UNKNOWN_REMOTE_SKIPPED.format(id=phase_id, known=", ".join(REMOTE_SKIPPABLE))
+            )
+    return ids
 
 
 def main(
@@ -270,6 +295,7 @@ async def _drive(
         log_path=invocation.log,
         formatter=invocation.formatter,
         plugin_dir_added=invocation.plugin_dir_added,
+        remote_skipped=invocation.remote_skipped,
         command=invocation.command,
         shared_args=invocation.shared_args,
         environ=os.environ,
