@@ -54,7 +54,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_ledger/task_<K>_p
 
 1. [x] **Task 1** — Add `host/ledger_creation.py`, the §1.3 task-ledger template and its creating write _(layer: devscene-flow-host)_ _(points: 20)_
 2. [x] **Task 2** — Add the `mark_screened` screen function that flips `P0` to `[x]` _(layer: devscene-flow-host)_ _(points: 15)_
-3. [ ] **Task 3** — Add the `write_ledger` and `commit_ledger` setup functions _(layer: devscene-flow-host)_ _(points: 15)_
+3. [x] **Task 3** — Add the `write_ledger` and `commit_ledger` setup functions _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Put the ledger nodes ahead of the screen and the `P0` mark after it in `task_setup.graph.json` _(layer: cli)_ _(points: 10)_
 5. [ ] **Task 5** — Wire the ledger node into the drive and run the graph-change gate before the setup row on a resume _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Add `--remote-skipped` to `devscene-run-driver`, re-point the driver's end-to-end suites and update the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
