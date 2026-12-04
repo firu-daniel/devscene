@@ -4,6 +4,10 @@ record lines; a line already there returns `False` with the ledger byte-identica
 no entry line first gains `- [x] <entry text>` as its first line; the written ledger has mode
 `0o644` and no temporary file is left beside it; a missing ledger and a missing section heading
 raise `RecordError` with their exact messages; and the docs engine writes nothing.
+`mark_screened_entry` flips a `[ ]` entry line to `[x]` and returns `True`; an `[x]` one returns
+`False` with the ledger byte-identical; a section with no entry line gains `- [x] <entry text>` as
+its first line; a `[-]` one raises `RecordError` with its exact message; and the docs engine
+returns `False` without reading the ledger.
 
 Every ledger is planted under `tmp_path` from `plugin/instructions/autonomous_pause_and_ledger.md`
 → `### 1.3 Templates`; every expected value is a literal written from the task plan's rules, never
@@ -18,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from devscene_flow_host.host.screen_record import append_screened_line
+from devscene_flow_host.host.screen_record import append_screened_line, mark_screened_entry
 from devscene_flow_host.records.errors import RecordError
 
 _STATE_DIR = "devscene"
@@ -146,3 +150,65 @@ def test_the_docs_engine_writes_nothing(tmp_path: Path) -> None:
     ledger = _plant_ledger(tmp_path, text)
     assert _append(tmp_path, "docs", "devscene/a.md", _SHA_A) is False
     assert ledger.read_bytes() == text.encode("utf-8")
+
+
+def _mark(tmp_path: Path, engine: str) -> bool:
+    return mark_screened_entry(tmp_path, _STATE_DIR, _BRANCH, engine)
+
+
+def test_an_open_p0_is_flipped_to_done(tmp_path: Path) -> None:
+    ledger = _plant_ledger(
+        tmp_path,
+        _TASK_HEAD
+        + "- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
+        + f"  - screened: devscene/task_prompts/feat_x_task_prompt.md sha256={_SHA_A}\n"
+        + _TASK_TAIL,
+    )
+    assert _mark(tmp_path, "task") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        _TASK_HEAD
+        + "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
+        + f"  - screened: devscene/task_prompts/feat_x_task_prompt.md sha256={_SHA_A}\n"
+        + _TASK_TAIL
+    )
+    assert stat.S_IMODE(ledger.stat().st_mode) == 0o644
+    assert sorted(entry.name for entry in ledger.parent.iterdir()) == ["feat_x_progress.md"]
+
+
+def test_a_done_p0_returns_false_and_leaves_the_bytes(tmp_path: Path) -> None:
+    text = _TASK_HEAD + _P0 + _TASK_TAIL
+    ledger = _plant_ledger(tmp_path, text)
+    ledger.chmod(0o600)
+    assert _mark(tmp_path, "task") is False
+    assert ledger.read_bytes() == text.encode("utf-8")
+    assert stat.S_IMODE(ledger.stat().st_mode) == 0o600
+
+
+def test_a_ledger_with_no_p0_gains_it_done_first(tmp_path: Path) -> None:
+    ledger = _plant_ledger(tmp_path, _TASK_HEAD + _TASK_TAIL)
+    assert _mark(tmp_path, "task") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        _TASK_HEAD
+        + "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
+        + _TASK_TAIL
+    )
+
+
+def test_a_skipped_p0_is_a_record_error(tmp_path: Path) -> None:
+    text = (
+        _TASK_HEAD
+        + "- [-] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
+        + _TASK_TAIL
+    )
+    ledger = _plant_ledger(tmp_path, text)
+    with pytest.raises(RecordError) as caught:
+        _mark(tmp_path, "task")
+    assert str(caught.value) == (
+        "the ledger 'devscene/flow_progress/feat_x_progress.md' marks its screen entry 'P0' skipped"
+    )
+    assert ledger.read_bytes() == text.encode("utf-8")
+
+
+def test_the_docs_engine_marks_nothing_and_reads_no_ledger(tmp_path: Path) -> None:
+    assert _mark(tmp_path, "docs") is False
+    assert not (tmp_path / "devscene").exists()

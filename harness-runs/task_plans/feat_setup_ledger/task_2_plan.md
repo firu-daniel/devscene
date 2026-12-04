@@ -31,3 +31,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_screen_record.py` and `bash scripts/python-service.sh --package devscene-flow-host test tests/test_screen_functions.py` pass.
 - `SCREEN_FUNCTIONS` now has seven rows, and `host/setup_functions.py` → `SETUP_FUNCTIONS` reaches `mark_screened` without being edited.
+
+**Deviations from plan:**
+- `devscene-flow-host/tests/test_setup_functions.py` edited outside the Targets list: `test_the_table_is_check_task_prompt_and_the_six_screen_functions` asserts `SETUP_FUNCTIONS` by equality and `_SCREEN_FUNCTIONS` lists the screen names, so the new row would fail it. Added `mark_screened: marked` to both, renamed the case to `…_seven_screen_functions` and changed the module docstring's "six" to "seven". `host/setup_functions.py` itself is unedited.
+- `devscene-flow-host/README.md` edited outside the Targets list: `## The layers` and **Check 11** said "the six screen functions", now "seven"; the `host/screen_record.py` description adds "and marks that entry `[x]`".
+- `append_screened_line`'s ledger read, heading search and entry-line search are moved into a private `_read_section`, which `mark_screened_entry` shares, so the entry line is found the same way. Messages are unchanged.
+- The `[-]` `RecordError` message is worded `the ledger '<rel>' marks its screen entry '<id>' skipped`; the plan names no wording.

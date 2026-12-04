@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: `check_task_prompt` has no effect, and answers
 `Completed("present")` only for a regular file at `PROMPT_PATH_TEMPLATE`'s rendered path, and
 `Completed("missing", <that path relative to the repository root>)` otherwise; `SETUP_FUNCTIONS`
-is `check_task_prompt` and the six screen functions, and `SetupFunctions` provides exactly those,
+is `check_task_prompt` and the seven screen functions, and `SetupFunctions` provides exactly those,
 delegates each screen function to its `ScreenFunctions` — over the `main_repo` it is given — and
 raises `LookupError` for any other function.
 
@@ -35,6 +35,7 @@ _SCREEN_FUNCTIONS = (
     "record_screened",
     "commit_screened",
     "commit_rescreened",
+    "mark_screened",
 )
 
 
@@ -79,7 +80,7 @@ def test_a_directory_at_the_prompt_path_is_missing(tmp_path: Path) -> None:
     assert result == Completed("missing", "state/task_prompts/feat_x_task_prompt.md")
 
 
-def test_the_table_is_check_task_prompt_and_the_six_screen_functions() -> None:
+def test_the_table_is_check_task_prompt_and_the_seven_screen_functions() -> None:
     assert dict(SETUP_FUNCTIONS) == {
         "check_task_prompt": "present",
         "screen_plan": "clear",
@@ -88,6 +89,7 @@ def test_the_table_is_check_task_prompt_and_the_six_screen_functions() -> None:
         "record_screened": "recorded",
         "commit_screened": "committed",
         "commit_rescreened": "clean",
+        "mark_screened": "marked",
     }
 
 
