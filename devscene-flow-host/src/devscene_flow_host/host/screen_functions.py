@@ -1,4 +1,4 @@
-"""The setup graph's six prompt-injection screen functions as one engine-parameterised GraphScene
+"""The setup graph's seven prompt-injection screen functions as one engine-parameterised GraphScene
 `FunctionHost`, `ScreenFunctions`, with `SCREEN_FUNCTIONS`, the table of their step-mode outcomes,
 and `ScreenState`, what one drive carries between them.
 
@@ -24,6 +24,9 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 - `commit_rescreened` runs `run_plan`, and a summary other than `clear` answers `changed`; otherwise
   `modified_tracked_paths` over the `safe` lines' paths, none answering `clean`; otherwise one
   `rescreened-input` commit with a `--path` per modified path and `--push`.
+- `mark_screened` reads no `ScreenState`, so a drive resumed with a fresh one still marks: it calls
+  `mark_screened_entry`, whose check-before-write makes a re-run a no-op, and answers `marked`
+  whichever it returns. It commits nothing; an engine with no `SCREEN_ENTRIES` row writes nothing.
 - A commit answers `landed_wrong` with a non-`None` `landed_wrong_reason`, else `committed`, an
   exit-3 nothing-to-commit included.
 - Failures: `CommitRefLockError` (wrapper exit 4) is `Failed("infra", <message>)`, left to
@@ -72,7 +75,11 @@ from devscene_flow_host.host.screen_calls import (
     screen_script_path,
     verdict_file_path,
 )
-from devscene_flow_host.host.screen_record import SCREEN_ENTRIES, append_screened_line
+from devscene_flow_host.host.screen_record import (
+    SCREEN_ENTRIES,
+    append_screened_line,
+    mark_screened_entry,
+)
 from devscene_flow_host.records.clarifications import read_open_questions
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.worktree_status import modified_tracked_paths
@@ -83,6 +90,7 @@ SCREEN_VERDICT: Final = "screen_verdict"
 RECORD_SCREENED: Final = "record_screened"
 COMMIT_SCREENED: Final = "commit_screened"
 COMMIT_RESCREENED: Final = "commit_rescreened"
+MARK_SCREENED: Final = "mark_screened"
 CLEAR_OUTCOME: Final = "clear"
 UNSAFE_SUMMARY: Final = "unsafe"
 PARKED_OUTCOME: Final = "parked"
@@ -92,6 +100,7 @@ ABSENT_OUTCOME: Final = "absent"
 RECORDED_OUTCOME: Final = "recorded"
 CLEAN_OUTCOME: Final = "clean"
 CHANGED_OUTCOME: Final = "changed"
+MARKED_OUTCOME: Final = "marked"
 SCREEN_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         SCREEN_PLAN: CLEAR_OUTCOME,
@@ -100,6 +109,7 @@ SCREEN_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         RECORD_SCREENED: RECORDED_OUTCOME,
         COMMIT_SCREENED: COMMITTED_OUTCOME,
         COMMIT_RESCREENED: CLEAN_OUTCOME,
+        MARK_SCREENED: MARKED_OUTCOME,
     }
 )
 _LEDGER_FLIP: Final = "ledger-flip"
@@ -160,6 +170,8 @@ class ScreenFunctions:
             return await self._record_screened()
         if function == COMMIT_SCREENED:
             return await self._commit_screened()
+        if function == MARK_SCREENED:
+            return await self._mark_screened()
         return await self._commit_rescreened()
 
     def _script(self) -> Path:
@@ -258,6 +270,12 @@ class ScreenFunctions:
             push=True,
         )
         return _commit_outcome(result)
+
+    async def _mark_screened(self) -> NodeResult:
+        await asyncio.to_thread(
+            mark_screened_entry, self._repo_root, self._state_dir, self._branch, self._engine
+        )
+        return Completed(MARKED_OUTCOME)
 
 
 def _commit_outcome(result: CommitResult) -> NodeResult:

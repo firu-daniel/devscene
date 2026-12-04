@@ -184,15 +184,13 @@
 #     launch (`hr_plugin_runtime_root_var`) into PLANNING_DRIVER_PLUGIN_ROOT and
 #     never configured. In a job that is the copy `Install the pinned plugin`
 #     installs from the tag clone.
-#   * THE SEQUENCE, in one launch subshell: a setup session — the engine, its
-#     prompt carrying the `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH` clause —
-#     then the flow host's run driver `devscene-run-driver --engine task`, run
-#     through `hr_flow_host_exec` from the main checkout's
-#     <scripts_dir>/python/, then, on its hand-off to a ledger entry, the engine
-#     session with the fresh-launch prompt; a hand-off of `done` launches no
-#     engine session, and classify_run_exit reads the finished ledger. The
-#     driver runs only after a zero setup exit with no PAUSE_ACK, no unanswered
-#     top-level question and a ledger on disk. On the hand-off and on a clean
+#   * THE SEQUENCE, in one launch subshell: the flow host's run driver
+#     `devscene-run-driver --engine task`, run through `hr_flow_host_exec` from
+#     the main checkout's <scripts_dir>/python/, which writes and commits the
+#     ledger on a fresh drive and parks or pauses itself; then, on its
+#     hand-off to a ledger entry, the engine session with the fresh-launch
+#     prompt. A hand-off of `done` launches no engine session, and
+#     classify_run_exit reads the finished ledger. On the hand-off and on a clean
 #     stop the watcher archives exactly the answered pairs the driver appended
 #     to a writer's prompt (its `consumed:` line) and drops them from the
 #     record's consumed set; every other pair is the engine session's, archived by
@@ -201,9 +199,12 @@
 #       devscene-run-driver --engine task --branch <branch>
 #         --worktree <worktree> --main-repo <MAIN_REPO> --plugin-dir <root>
 #         --flows <scripts_dir>/flows --log <log> --formatter <formatter>
-#         [--plugin-dir-added] -- <agent cli> <shared session flags>
+#         [--plugin-dir-added] [--remote-skipped qa]
+#         -- <agent cli> <shared session flags>
 #     `--plugin-dir-added` when the shared flags already carry
-#     `--add-dir <root>`. The shared flags are session_exec's vector without
+#     `--add-dir <root>`; `--remote-skipped qa` when job_qa_remote_skipped
+#     holds for the task engine, so the ledger records the remote job's
+#     exclusion. The shared flags are session_exec's vector without
 #     `-p`, `--output-format` and `--verbose`. It runs after session_exec's
 #     `unset` and two exports. Its statuses: `0`, handed off, stdout exactly
 #     two lines, `consumed:` then ` <i>` per consumed pair index, and
@@ -1167,18 +1168,16 @@
 #                 "$c/plugins/installed_plugins.json" whose
 #                 `plugins["devscene@devscene"]` row is
 #                 {"scope":"user","installPath":"$p"}, and a
-#                 stub that logs its argv and tells three kinds apart: a prompt
-#                 carrying `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH` writes
-#                 the task ledger with only P0 `[x]`; an argv carrying
-#                 `--agent` prints an init event with the agent's tools and a
-#                 success result whose text ends in a return block valid
+#                 stub that logs its argv and tells two kinds apart: an argv
+#                 carrying `--agent` prints an init event with the agent's
+#                 tools and a success result whose text ends in a return block valid
 #                 against its agent's `schemas/<agent>.return.json`, naming
 #                 an outcome its node declares; anything else ticks every
 #                 ledger entry. A
 #                 paused record and "$d/devscene/RESUME", then
 #                 CLAUDE_CONFIG_DIR="$c" DEVSCENE_AGENT_CLI="$s" bash \
 #                   "$d/devscene-scripts/autonomous-watcher.sh" tick
-#                 -> the stub's log shows the setup session, then node sessions
+#                 -> the stub's log shows node sessions
 #                    carrying `--agent devscene:task-plan-writer` and
 #                    `--plugin-dir "$p"`, then one engine session with neither;
 #                    the record ends `completed`. "$p" with no plugin.json ->
@@ -3534,7 +3533,7 @@ phase is unsupported: record it on the ledger's remote-skipped line, treat Phase
 
   # The pilot (SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT, in the header). With
   # the key off or absent nothing below this test runs, and the launch is today's.
-  local planning_driver="" planning_clause="" planning_key=0
+  local planning_driver="" planning_key=0
   PLANNING_DRIVER_PLUGIN_ROOT=""
   hr_script_driven_planning "$MAIN_REPO" || planning_key=$?
   if [ "$planning_key" = "2" ]; then
@@ -3542,15 +3541,13 @@ phase is unsupported: record it on the ledger's remote-skipped line, treat Phase
   elif [ "$planning_key" = "0" ]; then
     if planning_driver_ready "$branch" "$worktree" "$state_rel" "$engine"; then
       planning_driver=1
-      planning_clause="PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH: run only the task engine command's steps 1–4 and its \
-script-driven setup step, then end the session; a script runs the planning loop. "
     else
       log "planning driver off for '$branch': $PLANNING_DRIVER_OFF_REASON"
     fi
   fi
 
   # `handoff_prompt` is the pilot's engine session after the driver hands off:
-  # the fresh-launch prompt, with no resume, pause or planning clause.
+  # the fresh-launch prompt, with no resume or pause clause.
   local launch_prompt handoff_prompt=""
   if [ "$engine" = "user_review" ]; then
     # Round-agnostic ON PURPOSE — no dropped-filename variable: the dropped
@@ -3605,7 +3602,7 @@ autonomous settings/guards. ${remote_qa_clause}"
     task_prompt_tail="If a clarification answer is present under \
 ${state_rel}/clarifications/${branch}/, resume from the park point rather than restarting. The global kill switch is \
 ${GLOBAL_STOP}. End at 'branch ready for review' — never merge, never push to a protected branch, never open a PR."
-    launch_prompt="${task_prompt_head}${resume_clause}${pause_resume_clause}${planning_clause}${task_prompt_tail}"
+    launch_prompt="${task_prompt_head}${resume_clause}${pause_resume_clause}${task_prompt_tail}"
     handoff_prompt="${task_prompt_head}${task_prompt_tail}"
   fi
 
@@ -3801,14 +3798,14 @@ EOF
     # the header).
     #
     # The pipe itself is engine_pipeline, and its head's last four lines are
-    # session_exec. With the pilot on, this first session is the setup session
-    # and planning_driver_run takes over its rc.
-    engine_pipeline "$launch_prompt"
-    rc=$?
+    # session_exec. With the pilot on, planning_driver_run replaces this
+    # session: it runs the driver and, on a hand-off, the engine session.
     if [ "$planning_driver" = "1" ]; then
-      planning_driver_run "$rc"
-      rc=$?
+      planning_driver_run
+    else
+      engine_pipeline "$launch_prompt"
     fi
+    rc=$?
     log_stopped_background_tasks "$branch" "$log_path" "$log_offset"
     record_run_analytics "$branch" "$worktree" "$log_path"
     # The record above runs BEFORE the classification so it is on the branch,
@@ -3962,11 +3959,12 @@ archive_driver_consumed() {
     launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$indices")"
 }
 
-# planning_driver_run <setup_rc>
+# planning_driver_run
 #
-# Steps 2 and 3 of the pilot's sequence, after the setup session: run
-# devscene-run-driver under the argv contract in the header and map its
-# status and stdout lines. Called inside spawn_engine's launch subshell (its
+# Steps 1 and 2 of the pilot's sequence: run devscene-run-driver under the
+# argv contract in the header, map its status and stdout lines, and on a
+# hand-off to a ledger entry run the engine session. The driver writes its own
+# ledger, park and pause, so nothing is checked before it runs. Called inside spawn_engine's launch subshell (its
 # locals by dynamic scope, its cwd the worktree); returns the rc
 # classify_run_exit is handed. The driver's 3 is 0, so the park, pause or
 # ledger it wrote is read from disk as after an engine session; any other
@@ -3982,25 +3980,9 @@ archive_driver_consumed() {
 # classify_run_exit prefixes to its local `paused` notification so that the one
 # notification names the error.
 planning_driver_run() {
-  local setup_rc="$1" state_abs="$worktree/$state_rel" clar q n pd_rc pd_out consumed=""
-  local ledger="$state_abs/flow_progress/${branch}_progress.md"
+  local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
   PLANNING_DRIVER_PAUSE_DETAIL=""
-  clar="$state_abs/clarifications/$branch"
-  [ "$setup_rc" -eq 0 ] || return "$setup_rc"
-  [ ! -f "$state_abs/PAUSE_ACK" ] || return 0
-  for q in "$clar"/question_*.md; do
-    [ -e "$q" ] || continue
-    n="${q##*/}"
-    n="${n#question_}"
-    n="${n%.md}"
-    case "$n" in '' | *[!0-9]*) continue ;; esac
-    [ -f "$clar/answer_${n}.md" ] || return 0
-  done
-  if [ ! -f "$ledger" ]; then
-    log "planning driver not run for '$branch': the setup session left no ledger at $state_rel/flow_progress/${branch}_progress.md"
-    return 0
-  fi
 
   driver_args=(--engine task --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"
@@ -4008,8 +3990,11 @@ planning_driver_run() {
   if [ "$planning_root_added" = "1" ]; then
     driver_args+=(--plugin-dir-added)
   fi
+  if job_qa_remote_skipped task; then
+    driver_args+=(--remote-skipped qa)
+  fi
 
-  log "planning driver: '$branch' set up; driving its planning with $PLANNING_DRIVER_PLUGIN_ROOT"
+  log "planning driver: '$branch' driving its planning with $PLANNING_DRIVER_PLUGIN_ROOT"
   # The hold the engine head takes, taken for this subshell across the driver
   # and released after it; the engine session takes its own.
   HR_KEEP_AWAKE_PID=""

@@ -31,11 +31,12 @@ seven checks, in this order:
 - 14 `function-park-resumes`: a function node whose `function` is one of the four commit
   functions of `host/planning_functions.py` owes a `LANDED_WRONG_OUTCOME` edge, and one whose
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
-  `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge; the owed edge
-  is a binding edge to an interrupt binding resuming at the node itself, reported as check 12
-  reports, at
-  `nodes.<id>.outcomes` when it is missing. Every other outcome of a function node that is a
-  binding edge to an interrupt binding resumes at the node itself, reported at
+  `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
+  `function` is `host/setup_functions.py` → `COMMIT_LEDGER` owes a `LANDED_WRONG_OUTCOME` edge;
+  the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
+  as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
+  function node that is a binding edge to an interrupt binding resumes at the node itself,
+  reported at
   `nodes.<id>.outcomes.<outcome>`. The `FAILURE_OUTCOME` edge is check 12's alone, so a
   misrouted failure is reported once.
 
@@ -97,6 +98,7 @@ from devscene_flow_host.host.planning_functions import (
 )
 from devscene_flow_host.host.setup_functions import (
     CHECK_TASK_PROMPT,
+    COMMIT_LEDGER,
     MISSING_OUTCOME,
     SETUP_FUNCTIONS,
 )
@@ -145,6 +147,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_TASK_PLAN: LANDED_WRONG_OUTCOME,
         PUSH_BRANCH: PUSH_HELD_OUTCOME,
         CHECK_TASK_PROMPT: MISSING_OUTCOME,
+        COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
     }
 )
 

@@ -3,8 +3,11 @@ index's command-line contract — `0` with exactly `consumed:` and its indices t
 `3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
 drive consumed answered pairs, `2` with one `run-driver: <cause>` stderr line and empty stdout, a
 `graph_stop` answer included — refuses each malformed command line, an unknown `--engine` among
-them, with a cause naming the flag, makes the first drive's `graph-hash` commit, and is declared as
-the console script `[project.scripts]` names.
+them, with a cause naming the flag, reads the optional `--remote-skipped` as `()` when absent or
+`none` and as its known ids otherwise, an unknown id a usage fault, commits the first drive's
+`graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
+every drive, a `graph_stop` answer reaching no setup row, and is declared as the console script
+`[project.scripts]` names.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
 printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
@@ -32,7 +35,7 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.commands.run_driver import answer, main
+from devscene_flow_host.commands.run_driver import answer, main, parse
 from devscene_flow_host.host.engine_run import EngineOutcome
 from devscene_flow_host.host.run_exits import StopKind
 from drive_scripts import (
@@ -202,10 +205,38 @@ _FULL_FLAGS: Final = [
         ),
         ([*_FULL_FLAGS, "--log", "--", "claude"], "--log needs a value"),
         ([*_FULL_FLAGS, "--log"], "--log needs a value"),
+        (
+            [*_FULL_FLAGS, "--remote-skipped", "parity", "--", "claude"],
+            "unknown --remote-skipped id 'parity' (known: qa)",
+        ),
+        (
+            [*_FULL_FLAGS, "--remote-skipped", "qa,parity", "--", "claude"],
+            "unknown --remote-skipped id 'parity' (known: qa)",
+        ),
+        ([*_FULL_FLAGS, "--remote-skipped", "--", "claude"], "--remote-skipped needs a value"),
+        (
+            [*_FULL_FLAGS, "--remote-skipped", "", "--", "claude"],
+            "--remote-skipped needs a non-empty value",
+        ),
     ],
 )
 def test_a_malformed_command_line_is_a_usage_fault(argv: list[str], cause: str) -> None:
     assert _main(argv) == (2, "", "run-driver: " + cause + "\n")
+
+
+@pytest.mark.parametrize(
+    ("flags", "remote_skipped"),
+    [
+        ([], ()),
+        (["--remote-skipped", "qa"], ("qa",)),
+        (["--remote-skipped", "none"], ()),
+        (["--remote-skipped", "qa", "--remote-skipped", "none"], ()),
+    ],
+)
+def test_the_remote_skipped_ids_are_read_off_the_optional_flag(
+    flags: list[str], remote_skipped: tuple[str, ...]
+) -> None:
+    assert parse([*_FULL_FLAGS, *flags, "--", "claude"]).remote_skipped == remote_skipped
 
 
 def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing(
@@ -223,7 +254,10 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
         "[run-drive] phase task_plan_writing: resolved",
         "[run-drive] hand-off: next A",
     ]
-    assert drive_record(_records(root)) == []
+    assert drive_record(_records(root)) == [
+        "commit-on-branch.sh --artifact ledger",
+        "commit-on-branch.sh --artifact ledger-flip --entry P0",
+    ]
 
 
 def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> None:
@@ -232,12 +266,16 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
     log = tmp_path / "run.log"
     digest = run_digest(_FLOWS, _RUN_FLOWS)
     assert _main(_argv(root, log)) == (0, "consumed:\nnext: A\n", "")
-    assert drive_record(_records(root)) == ["commit-on-branch.sh --artifact graph-hash"]
+    assert drive_record(_records(root)) == [
+        "commit-on-branch.sh --artifact graph-hash",
+        "commit-on-branch.sh --artifact ledger",
+        "commit-on-branch.sh --artifact ledger-flip --entry P0",
+    ]
     ledger = (root / _LEDGER).read_text(encoding="utf-8")
     assert f"\n- skipped: none\n- graph-hash: {digest}\n\n## Planning\n" in ledger, ledger
     assert log.read_text(encoding="utf-8").splitlines() == [
-        _SETUP_PASSED,
         f"[run-drive] graph: recorded {digest}",
+        _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
         "[run-drive] hand-off: next A",
     ]
@@ -271,7 +309,7 @@ def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:
         "answered 'stop'"
     )
     assert _main(_argv(root, log)) == (2, "", "run-driver: " + cause + "\n")
-    assert log.read_text(encoding="utf-8") == _SETUP_PASSED + "\n[run-drive] " + cause + "\n"
+    assert log.read_text(encoding="utf-8") == "[run-drive] " + cause + "\n"
     assert drive_record(_records(root)) == []
 
 

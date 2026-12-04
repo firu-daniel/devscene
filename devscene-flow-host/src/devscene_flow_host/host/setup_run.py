@@ -52,7 +52,7 @@ The rule:
   graph's flow, whenever a walk ran; `session_rows` is the sessions' rows.
 
 Deliberately not covered:
-- The ledger and pins: the engine's, after setup.
+- Pins: the engine's, after setup. The ledger is the setup graph's own `write_ledger` node's.
 - The screen functions' own outcomes: `host/setup_functions.py` and `host/screen_functions.py`.
 - That the watcher launches no drive while a top-level question is unanswered: the watcher's.
 """
@@ -187,6 +187,8 @@ class SetupRequest:
     scratch: Path
     plugin_dir_added: bool
     engine: str
+    graph_files: tuple[tuple[str, Path], ...]
+    remote_skipped: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -256,6 +258,8 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
             main_repo=request.main_repo,
             engine=request.engine,
             screen_state=screen_state,
+            graph_files=request.graph_files,
+            remote_skipped=request.remote_skipped,
         )
         executor = _executor(request, sessions, screen_state)
         if continuing:

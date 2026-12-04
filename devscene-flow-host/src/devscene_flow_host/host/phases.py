@@ -6,8 +6,9 @@ The rule: every ledger id sits in at most one row of an engine's table; a row's 
 15 `phase-table` holds each table to `autonomous_pause_and_ledger.md` → `### 1.3 Templates` and to
 its graphs. Nothing here reads a file, runs a phase or decides an entry.
 - `SETUP_TABLES` holds each engine's setup rows, keyed as `PHASE_TABLES` is. A setup row owns no
-  ledger entry, runs on every launch before the ledger is read, and its graph file follows the
-  same `<flows>/<flow>.graph.json` rule.
+  ledger entry, runs on every launch — after the graph-change gate when the ledger exists, before
+  it on a fresh drive, whose setup row creates the ledger — and its graph file follows the same
+  `<flows>/<flow>.graph.json` rule.
 
 Deliberately not covered:
 - The engines and ledger ids with no row yet, which hand off to the engine session.

@@ -200,11 +200,13 @@ existed carries none, and a reader treats that absence as `none`. That line carr
 check compares only the `phases:` line with the live `devscene.config.json`: the `remote-skipped:` line has no
 live counterpart, so it is never a §1.8 disagreement. The block may also carry a
 `- graph-hash: sha256:<64 lowercase hex>` line, the canonical-JSON digest of every graph of the run driver's
-setup and phase tables (today `task_setup.graph.json` and `task_plan_writing.graph.json`). Only the run driver, `devscene-run-driver`, writes it —
-at its first drive of a ledger that has none, and again when a person answers `continue` to a graph-change park
-(`devscene-flow-host/src/devscene_flow_host/host/graph_change.py`) — and commits it through
-`commit-on-branch.sh --artifact graph-hash`; neither fenced template carries it, the fork's create path never
-lays it down, and a resume never rewrites it. A ledger without it has not been driven yet. Every other reader
+setup and phase tables (today `task_setup.graph.json` and `task_plan_writing.graph.json`). Only the run driver, `devscene-run-driver`, writes it.
+Under script-driven planning its `task_setup` graph writes it in the ledger's creation write (§1.4), and the
+line is committed with the ledger. Its graph-change gate
+(`devscene-flow-host/src/devscene_flow_host/host/graph_change.py`) writes it on a ledger that has none, such
+as one the engine session created, and again when a person answers `continue` to a graph-change park, and
+commits it through `commit-on-branch.sh --artifact graph-hash`. Neither fenced template carries it, the fork's
+create path never lays it down, and a resume never rewrites it. A ledger without it has not been driven yet. Every other reader
 ignores it: it carries no checkbox for §1.7's scan, the readers key on `phases:` and `remote-skipped:`, and
 §1.8 compares only the `phases:` line.
 
@@ -232,6 +234,13 @@ that one write, and a resume, which
 re-reads the recorded block rather than the prompt, keeps the `remote-skipped:` line. Because a
 resume does **not** re-read or reset the ledger (the rule just above), the block recorded at creation is what
 governs the branch from then on.
+
+**Under script-driven planning, the run driver's `task_setup` graph creates the ledger instead**, before the
+screen runs, on the same idempotent terms. It takes the `remote-skipped:` line from the driver's
+`--remote-skipped`, seeds `P0` `[ ]`, and commits with `commit-on-branch.sh --artifact ledger` and no
+`--push` — the one creation commit that departs from §1.6's creation call; the planning row's drive-start
+publish pushes it. Once the screen is clear, the graph flips `P0` `[x]`, committed as
+`chore: Flow progress P0 for <branch>`.
 
 **User-review engine — the `fix-plan fork's Setup` creates OR re-seeds the ledger per round.** Each
 user-review round is a fresh `R1–R5` + `RG` fix cycle against the same branch/run copy, and the ledger is committed,
@@ -270,9 +279,13 @@ before every creation, re-seed and resume, and hands the owning fork its `SAFE` 
   round never re-screens a file an earlier run passed.
 - **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
   flip (§1.5). On a ledger with no `P0` / `R0` line, that flip first inserts the entry `[x]` as the first
-  line of its section. Under script-driven planning, the run driver's setup graph appends its pairs under
-  `P0` the same way, one pair per commit, each committed as `chore: Flow progress P0 for <branch>`.
-- **A launch whose screen parks** writes nothing to the ledger.
+  line of its section. A task-engine launch whose screen passed and that finds `P0` `[ ]` (left so by the
+  run driver's setup graph, whose screen stopped before its `mark_screened` node) flips it to `[x]` in that
+  same edit, whether or not it appends a line. Under script-driven planning, the run driver's setup graph
+  appends its pairs under `P0` the same way, one pair per commit, each committed as
+  `chore: Flow progress P0 for <branch>`.
+- **A launch whose screen parks** writes nothing to the ledger on the engine session's path. Under the run
+  driver, the ledger is already committed with `P0` `[ ]` when its screen parks.
 
 In every create/re-seed case, commit the ledger immediately via the wrapper (§1.6) so it is tracked from step
 one; on the same-round resume path there is nothing to commit (wrapper exit 3).
@@ -283,8 +296,8 @@ The **driving fork** flips only its own entries — the **planner** flips `P1–
 ledger** (implementers and reviewers stay single-purpose). Flip points are named in each fork's thin
 override.
 
-`P0` is written by the planner fork, and its record lines are also appended by the run driver's setup
-graph; `R0` is written by the fix-plan fork; a flip of either commits under §1.6's
+`P0` is written by the planner fork or, under script-driven planning, by the run driver's setup graph, which
+also appends its record lines; `R0` is written by the fix-plan fork; a flip of either commits under §1.6's
 fixed subject `chore: Flow progress <entry-id> for <branch>`. Neither
 ever goes back to `[ ]`: a later file that parks stops the run at the screen, which gates every launch, and
 the marker is not what gates it.

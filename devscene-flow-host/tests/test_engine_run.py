@@ -2,14 +2,18 @@
 checkout's kill switch through `act_on_exit` with the planning row's narration and runs nothing
 else; then checks the worktree's branch, a worktree on another branch being a `ValueError` worded
 `the worktree is on branch '<current>', not '<branch>'` that writes nothing and runs no row, and a
-detached HEAD propagating `read_current_branch`'s `RecordError`; then runs the setup row before the
-ledger is read, a missing task prompt parking at `task_setup check_task_prompt` with no ledger
-needed and no planning walk started, a screen park the script wrote ending the drive as `park`
-before the ledger check and the gate, and a passing one narrating `[setup-drive] setup: passed`
-first; refuses a missing ledger with `run_planning`'s exact message; returns `park` on a
-graph-change park — a ledger recording the planning graph's digest alone included, since the
-digest covers the setup graph too — and `graph_stop` with the gate's detail on a `stop` answer,
-running no row either way; skips a resolved planning row with
+detached HEAD propagating `read_current_branch`'s `RecordError`; then, with a ledger present, runs
+the graph-change gate before the setup row: a changed digest is `park` — a ledger recording the
+planning graph's digest alone included, since the digest covers the setup graph too — and a `stop`
+answer `graph_stop` with the gate's detail, either with no setup narration, no screen call and no
+row run; a ledger with no `- graph-hash:` line has it recorded and committed as `graph-hash`, then
+the setup row runs. Then the setup row: a missing task prompt parks at `task_setup
+check_task_prompt` with no ledger needed and no planning walk started; a screen park the script
+wrote ends the drive as `park` before the ledger check; a passing one narrates
+`[setup-drive] setup: passed`. On a fresh drive the setup row writes the ledger, committed once as
+`ledger`, and the gate after it is `unchanged`, so the git log carries no graph-hash commit. A
+setup row that passes without writing the ledger (a planted graph without the ledger nodes) is
+refused with `run_planning`'s exact message. Then it skips a resolved planning row with
 `[run-drive] phase task_plan_writing: resolved`, running neither the push nor the restore script,
 then hands off the ledger's first open entry, or `done` when none is open, narrating
 `[run-drive] hand-off: next <entry>`; runs the planning row when a saved unanswered function-node
@@ -21,7 +25,8 @@ The graphs are `cli/templates/scripts/flows/task_setup.graph.json` and
 clarification pairs are planted under `tmp_path`, in a git repository on the run branch
 (`drive_scripts.py` → `plant_run_branch`), and the recorded `- graph-hash:` line is
 `drive_scripts.py` → `run_digest`'s, computed from the rule `records/graph_hash.py` states. The
-commit wrapper is a planted bash script logging its argv; the push and restore scripts are
+commit wrapper is a planted bash script logging its argv and committing the ledger under the real
+wrapper's subject for its kind; the push and restore scripts are
 `drive_scripts.py`'s fakes, whose record is the marker that either ran. No case starts a node
 session: the agent command is `false`, never launched. Every expected value is a literal written
 from the task plan's contract, never taken from the code under test.
@@ -36,6 +41,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
@@ -93,6 +99,37 @@ _CHANGE_QUESTION: Final = (
     "\n"
     "## Q1 — Continue on the new graphs, or stop the run?\n"
 )
+# Logs its argv to `calls.log` beside itself, commits the ledger in `--repo` under
+# `unit-commit-lib.sh` → `ucl_artifact`'s subject for the kind, and prints the return block; exit 3
+# when nothing is staged, exit 1 for any other kind.
+_WRAPPER: Final = (
+    "#!/usr/bin/env bash\n"
+    'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+    'printf \'%s\\n\' "$*" >>"$here/calls.log"\n'
+    "export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1\n"
+    'repo="$2"\n'
+    'kind=""\n'
+    'entry=""\n'
+    'previous=""\n'
+    'for word in "$@"; do\n'
+    '  if [ "$previous" = --artifact ]; then kind="$word"; fi\n'
+    '  if [ "$previous" = --entry ]; then entry="$word"; fi\n'
+    '  previous="$word"\n'
+    "done\n"
+    'case "$kind" in\n'
+    '  ledger) subject="chore: Add flow-progress ledger for feat_x" ;;\n'
+    '  ledger-flip) subject="chore: Flow progress $entry for feat_x" ;;\n'
+    '  graph-hash) subject="chore: Record graph hash for feat_x" ;;\n'
+    "  *) exit 1 ;;\n"
+    "esac\n"
+    'git -C "$repo" add -- ' + _LEDGER + "\n"
+    'if git -C "$repo" diff --cached --quiet; then exit 3; fi\n'
+    'git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false'
+    ' commit -q -m "$subject"\n'
+    'printf \'commit_sha: %s\\n\' "$(git -C "$repo" rev-parse HEAD)"\n'
+    "printf 'subject: %s\\n' \"$subject\"\n"
+    "printf 'files_committed: 1\\nplan_flipped: none\\nledger_flipped: none\\npushed: no\\n'\n"
+)
 
 
 def _digest() -> str:
@@ -135,13 +172,7 @@ def _plant(
     )
     wrapper = root / "bin" / "commit-on-branch.sh"
     wrapper.parent.mkdir()
-    wrapper.write_text(
-        "#!/usr/bin/env bash\n"
-        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
-        'printf \'%s\\n\' "$*" >>"$here/calls.log"\n'
-        "exit 1\n",
-        encoding="utf-8",
-    )
+    wrapper.write_text(_WRAPPER, encoding="utf-8")
     wrapper.chmod(0o755)
     plant_drive_scripts(wrapper.parent, _records(tmp_path), branch=_BRANCH)
     plant_run_branch(root, branch)
@@ -291,7 +322,50 @@ def test_a_setup_screen_park_is_park_before_the_ledger_check_and_the_gate(
     assert _questions(root) == []
     assert not (root / _PLANNING_WALK).exists()
     assert drive_record(_records(tmp_path)) == []
-    assert _wrapper_calls(root) == []
+    assert _wrapper_calls(root) == [f"--repo {root} --artifact ledger"]
+
+
+def test_a_fresh_drive_writes_the_ledger_once_and_the_gate_finds_it_unchanged(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path)
+    (root / _LEDGER).unlink()
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log, table=()))
+    assert outcome == EngineOutcome("handed_off", next_entry="P1")
+    assert log == [_SETUP_PASSED, "[run-drive] hand-off: next P1"]
+    text = (root / _LEDGER).read_text(encoding="utf-8")
+    assert text.split("\n")[0] == "# Flow progress — feat_x   (engine: task)"
+    assert f"- graph-hash: {_digest()}" in text.split("\n")
+    assert _wrapper_calls(root) == [
+        f"--repo {root} --artifact ledger",
+        f"--repo {root} --artifact ledger-flip --entry P0",
+    ]
+    assert git(root, "log", "--format=%s").splitlines() == [
+        "chore: Flow progress P0 for feat_x",
+        "chore: Add flow-progress ledger for feat_x",
+        "fixture: run branch",
+    ]
+    assert _questions(root) == []
+
+
+def _plant_ledgerless_setup_graph(tmp_path: Path) -> Path:
+    """The real setup graph with `write_ledger`, `commit_ledger`, `mark_screened` and
+    `commit_marked` cut out: the prompt check goes straight to the screen, and the screen's end
+    straight to `setup_done`, so a setup row can pass with no ledger written."""
+    document = json.loads((_FLOWS / (_SETUP_FLOW + ".graph.json")).read_text(encoding="utf-8"))
+    nodes = document["nodes"]
+    for node in ("write_ledger", "commit_ledger", "mark_screened", "commit_marked"):
+        del nodes[node]
+    for function in ("write_ledger", "commit_ledger", "mark_screened"):
+        del document["vocabulary"]["functions"][function]
+    nodes["check_task_prompt"]["outcomes"]["present"]["to"] = "screen_plan"
+    nodes["commit_rescreened"]["outcomes"]["committed"]["to"] = "setup_done"
+    nodes["commit_rescreened"]["outcomes"]["clean"]["to"] = "setup_done"
+    path = tmp_path / "flows" / (_SETUP_FLOW + ".graph.json")
+    path.parent.mkdir()
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path
 
 
 def test_a_missing_ledger_is_refused_with_run_plannings_message(tmp_path: Path) -> None:
@@ -299,23 +373,58 @@ def test_a_missing_ledger_is_refused_with_run_plannings_message(tmp_path: Path) 
     ledger = root / _LEDGER
     ledger.unlink()
     log: list[str] = []
+    request = _request(tmp_path, root, log)
+    setup_graph = load_graph_file(_plant_ledgerless_setup_graph(tmp_path))
+    graphs = {**request.graphs, _SETUP_FLOW: setup_graph}
     with pytest.raises(RecordError) as caught:
-        _run(_request(tmp_path, root, log))
+        _run(replace(request, graphs=graphs))
     assert str(caught.value) == (
-        f"the flow-progress ledger '{ledger}' does not exist; the setup session creates it"
+        f"the flow-progress ledger '{ledger}' does not exist;"
+        " the setup graph's write_ledger node creates it"
     )
     assert log == [_SETUP_PASSED]
 
 
-def test_a_graph_change_park_is_park_and_runs_no_row(tmp_path: Path) -> None:
+def test_a_graph_change_on_a_resume_parks_before_the_setup_row_runs(tmp_path: Path) -> None:
     root = _plant(tmp_path, p3=" ", recorded=_OLD)
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log))
     assert outcome == EngineOutcome("park")
-    assert log == [_SETUP_PASSED, f"[run-drive] graph: changed from {_OLD} to {_digest()}; parked"]
+    assert log == [f"[run-drive] graph: changed from {_OLD} to {_digest()}; parked"]
     assert (root / _CLARIFICATIONS / "question_1.md").exists()
+    assert screen_record(_records(tmp_path)) == []
     assert drive_record(_records(tmp_path)) == []
     assert _wrapper_calls(root) == []
+
+
+def test_a_resume_with_no_recorded_line_records_it_then_runs_the_setup_row(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path)
+    ledger = root / _LEDGER
+    ledger.write_text(
+        _LEDGER_TEMPLATE.format(hash_line="", p0="x", p1="x", p2="x", p3="x", a=" "),
+        encoding="utf-8",
+    )
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="A")
+    assert log == [
+        f"[run-drive] graph: recorded {_digest()}",
+        _SETUP_PASSED,
+        "[run-drive] phase task_plan_writing: resolved",
+        "[run-drive] hand-off: next A",
+    ]
+    assert f"- graph-hash: {_digest()}" in ledger.read_text(encoding="utf-8").split("\n")
+    assert _wrapper_calls(root) == [
+        f"--repo {root} --artifact graph-hash",
+        f"--repo {root} --artifact ledger",
+        f"--repo {root} --artifact ledger-flip --entry P0",
+    ]
+    assert git(root, "log", "--format=%s").splitlines() == [
+        "chore: Record graph hash for feat_x",
+        "fixture: run branch",
+    ]
 
 
 def test_a_ledger_recording_the_planning_graph_alone_parks_once_on_the_graph_change(
@@ -326,10 +435,7 @@ def test_a_ledger_recording_the_planning_graph_alone_parks_once_on_the_graph_cha
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log))
     assert outcome == EngineOutcome("park")
-    assert log == [
-        _SETUP_PASSED,
-        f"[run-drive] graph: changed from {one_graph} to {_digest()}; parked",
-    ]
+    assert log == [f"[run-drive] graph: changed from {one_graph} to {_digest()}; parked"]
     assert _questions(root) == ["question_1.md"]
     question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     assert question.startswith(
@@ -355,7 +461,8 @@ def test_a_stop_answer_is_graph_stop_with_its_detail_and_runs_no_row(tmp_path: P
             f"the run's graphs changed ({_OLD} to {_digest()}) and the park was answered 'stop'"
         ),
     )
-    assert log == [_SETUP_PASSED]
+    assert log == []
+    assert screen_record(_records(tmp_path)) == []
     assert drive_record(_records(tmp_path)) == []
 
 
@@ -372,7 +479,10 @@ def test_the_setup_row_then_a_resolved_row_run_nothing_and_hand_off_the_first_op
         "[run-drive] hand-off: next A",
     ]
     assert drive_record(_records(tmp_path)) == []
-    assert _wrapper_calls(root) == []
+    assert _wrapper_calls(root) == [
+        f"--repo {root} --artifact ledger",
+        f"--repo {root} --artifact ledger-flip --entry P0",
+    ]
 
 
 def test_every_entry_resolved_hands_off_done(tmp_path: Path) -> None:

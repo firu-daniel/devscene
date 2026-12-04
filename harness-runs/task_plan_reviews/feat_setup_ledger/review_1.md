@@ -1,0 +1,13 @@
+# Task plan review — round 1
+
+verdict: PASS
+review_mode: full
+
+## Should Fix
+1. **`task_5_plan.md` → `**Verification:**`** still asks that "one git log shows exactly one ledger-creation commit (`chore: Add flow-progress ledger for <branch>`) and no `chore: Record graph hash for <branch>` commit". The suite's commit wrapper is a planted fake (`tests/drive_scripts.py` → `return_block` logs each call and prints `subject: chore: fake planning commit`), so no git log holds those subjects. Name the wrapper-call record the fresh-drive case asserts instead: one `--artifact ledger` call and no `--artifact graph-hash` call.
+2. **`task_8_plan.md` does not say what the engine session does with a ledger the driver committed with `P0` `[ ]`.** This happens when the driver's screen parks and a later launch takes the non-pilot path (for example, `planning_driver_ready` fails because the flow host is unprovisioned). `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.4 Creation` → **The screen entry.** covers inserting `P0` `[x]` on a ledger that has no `P0` line. It does not cover flipping an existing `P0` `[ ]`, and §1.7 would then read `P0` as the first open entry. State in §1.4 / §1.5 whether the engine session's screen flips an existing `P0` `[ ]` to `[x]`.
+3. **`task_4_plan.md` and `task_5_plan.md` each land a commit that leaves suites red until a later task**: `tests/test_setup_run.py` and `tests/test_engine_run.py` until Task 5, then `tests/test_run_driver_walk.py` and `tests/test_run_driver_command.py` until Task 6. The plan says so in each file. Record the red interval (Tasks 4–6) in the story index's `Top risks:` too, so a bisect or a stop mid-run between those tasks is read correctly.
+
+## Nice to Have
+1. `task_6_plan.md` → **Where this layer stops.** says `tests/test_screen_dispatch.py` "names the flow or plants its own graph". It actually loads the real `cli/templates/scripts/flows/task_setup.graph.json` (`_GRAPH`), but only to build the `screen_review` prompt, so the new nodes do not move its assertions. The conclusion holds; only the reason is wrong.
+2. Story index → **"The ship order follows the dependency direction, not the order `layers[]` lists"**: the readiness list interleaves `devscene-flow-host` and `cli` tasks rather than following the configured `layers[]` order (`cli`, `plugin`, …, `devscene-flow-host`, `general`). This is the right call: the configured order would put Task 4's graph, which binds Tasks 2–3's functions, before them, which is a dependency ordered too late. No `**Depends on:**` points forward, and the catch-all task is last.

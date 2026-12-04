@@ -9,8 +9,10 @@ converging walk's function nodes make one commit per artifact with its flip ridi
 `--push`, one `push-branch.sh --hold-workflows` before the walk and one after each commit, and on
 the `no_ui` path a `ledger-flip --entry P2` between the round and the task plan; the hand-off
 narrates the lines the retired `PlanningHooks` narrated, its skips included, under `[plan-drive] `,
-byte for byte as the planning driver did. A first drive records and commits the graph hash before
-the walk, and the driver's own lines — the record, the resolved row, the hand-off of the next open
+byte for byte as the planning driver did. The setup row commits `ledger` and then
+`ledger-flip --entry P0`, neither carrying `--push`, before the planning row's first
+`push-branch.sh --hold-workflows`. A first drive records and commits the graph hash before the
+setup row, and the driver's own lines — the record, the resolved row, the hand-off of the next open
 entry — are the only `[run-drive] ` lines. A held session's `Launch` is paired with its usage
 record, so the log carries no `no usage record for <node> (total-run timeout)` line. A hand-off
 logs the `tasks_count` the writer's return object carries. This is the rule the retired
@@ -322,7 +324,9 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
         drive
     )
 
-    assert drive.wrapper[:3] == [
+    assert drive.wrapper[:5] == [
+        "ledger",
+        "ledger-flip --entry P0",
         "plan-round --round 0",
         "plan-round --round 1 --flip P1",
         "task-plan --flip P3",
@@ -330,7 +334,9 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
     assert drive.wrapper.count("plan-round --round 0") == 1
     assert drive.wrapper.count("plan-round --round 1 --flip P1") == 1
     assert drive.wrapper.count("task-plan --flip P3") == 1
-    assert not [call for call in drive.wrapper if call.startswith("ledger-flip")], _show(drive)
+    assert [call for call in drive.wrapper if call.startswith("ledger-flip")] == [
+        "ledger-flip --entry P0"
+    ], _show(drive)
 
     ledger = (drive.repo / _LEDGER).read_text(encoding="utf-8").splitlines()
     assert any(line.startswith("- [x] P1. ") for line in ledger), ledger
@@ -358,9 +364,12 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
         drive
     )
     # The `qa` phase is off, so the UI loop is skipped: no `ui-test-plan` commit, no `P2` flip.
-    # `graph-hash` is the gate's, before the walk; `observations` is the command's flush, after.
+    # `graph-hash` is the gate's, before the setup row; `observations` is the command's flush,
+    # after.
     assert drive.wrapper == [
         "graph-hash",
+        "ledger",
+        "ledger-flip --entry P0",
         "plan-round --round 0 --flip P1",
         "task-plan --flip P3",
         "observations --push",
@@ -398,6 +407,8 @@ def test_a_converging_drive_with_qa_makes_two_convergence_commits_each_followed_
         drive
     )
     assert drive.scripts == [
+        "commit-on-branch.sh --artifact ledger",
+        "commit-on-branch.sh --artifact ledger-flip --entry P0",
         _push(drive),
         f"restore-run-copy.sh {drive.repo}",
         "commit-on-branch.sh --artifact plan-round --round 0 --flip P1",
@@ -425,6 +436,8 @@ def test_a_no_ui_drive_commits_the_p2_flip_alone_between_the_round_and_the_task_
         drive
     )
     assert drive.scripts == [
+        "commit-on-branch.sh --artifact ledger",
+        "commit-on-branch.sh --artifact ledger-flip --entry P0",
         _push(drive),
         f"restore-run-copy.sh {drive.repo}",
         "commit-on-branch.sh --artifact plan-round --round 0 --flip P1",

@@ -255,7 +255,8 @@ def test_a_missing_ledger_is_refused(tmp_path: Path) -> None:
     with pytest.raises(RecordError) as caught:
         _run(_request(tmp_path, root))
     assert str(caught.value) == (
-        f"the flow-progress ledger '{ledger}' does not exist; the setup session creates it"
+        f"the flow-progress ledger '{ledger}' does not exist;"
+        " the setup graph's write_ledger node creates it"
     )
 
 

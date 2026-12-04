@@ -1,4 +1,4 @@
-"""The rule this file exists to enforce: `ScreenFunctions` runs the setup graph's six screen
+"""The rule this file exists to enforce: `ScreenFunctions` runs the setup graph's seven screen
 functions, one effect each, checked before it acts — `screen_plan` answers the plan's summary and
 keeps the first `screen` line as the target; `screen_park` answers `parked` with no verb run while
 a question is open, `clear` for a plan that is not `unsafe`, else `parked` with the last parked
@@ -7,9 +7,11 @@ verdict's kind; `record_screened` answers `absent` with no SAFE pair, else write
 once and answers `recorded`, committing nothing; `commit_screened` makes the engine's `ledger-flip
 --entry <id>` commit from what is on disk, with no `ScreenState`; `commit_rescreened` answers
 `changed`, `clean`, or a `rescreened-input` commit with a `--path` per modified tracked path and
-`--push`. A commit contradicted by its return block is `landed_wrong`; exit 3 is `committed`;
-wrapper exit 4 is `Failed("infra")`; another wrapper failure, a screen script failure or an
-unreadable record is `Failed("agent", <message>)`, and nothing propagates out of `run`.
+`--push`; `mark_screened` flips the engine's screen entry to `[x]` with no `ScreenState` and
+answers `marked`. A commit contradicted by its return block is `landed_wrong`; exit 3 is
+`committed`; wrapper exit 4 is `Failed("infra")`; another wrapper failure, a screen script
+failure or an unreadable record is `Failed("agent", <message>)`, and nothing propagates out of
+`run`.
 
 The screen script and the commit wrapper are the fakes `drive_scripts.py` plants under a fake main
 checkout in `tmp_path`, each recording its argv; the worktree and its ledger are planted under
@@ -156,6 +158,7 @@ def test_the_step_mode_table_names_each_function_and_its_outcome() -> None:
         "record_screened": "recorded",
         "commit_screened": "committed",
         "commit_rescreened": "clean",
+        "mark_screened": "marked",
     }
 
 
@@ -357,6 +360,36 @@ def test_record_screened_over_a_missing_ledger_is_an_agent_failure(tmp_path: Pat
 
     assert _run(tmp_path, "record_screened", state) == Failed(
         "agent", "the ledger 'devscene/flow_progress/feat_x_progress.md' does not exist"
+    )
+
+
+def test_mark_screened_over_a_fresh_state_flips_p0(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    (_worktree(tmp_path) / _LEDGER).write_text(
+        "# Flow progress\n\n## Planning\n"
+        "- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
+        "- [ ] P1. Task plan converged\n",
+        encoding="utf-8",
+    )
+
+    assert _run(tmp_path, "mark_screened", ScreenState()) == Completed("marked")
+    assert (_worktree(tmp_path) / _LEDGER).read_text(encoding="utf-8") == (
+        "# Flow progress\n\n## Planning\n"
+        "- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)\n"
+        "- [ ] P1. Task plan converged\n"
+    )
+    assert drive_record(_records(tmp_path)) == []
+
+
+def test_mark_screened_over_a_ledger_lacking_planning_is_an_agent_failure(
+    tmp_path: Path,
+) -> None:
+    _plant(tmp_path)
+    (_worktree(tmp_path) / _LEDGER).write_text("# Flow progress\n", encoding="utf-8")
+
+    assert _run(tmp_path, "mark_screened", ScreenState()) == Failed(
+        "agent",
+        "the ledger 'devscene/flow_progress/feat_x_progress.md' carries no '## Planning' heading",
     )
 
 
