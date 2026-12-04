@@ -5,6 +5,7 @@ Source: harness-runs/task_prompts/chore_remove_run_mode_task_prompt.md → `### 
 - skipped: none
 - phases: parity=false, qa=false, docs=false   (from devscene.config.json, read at this write; an unset flag is false)
 - remote-skipped: none   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
+- graph-hash: sha256:de3065743f8b0e8fce4423b83b0abe6c2021e08d9c0a8073f31ac9f4d1687067
 
 ## Planning
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
