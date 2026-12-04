@@ -51,3 +51,7 @@
   - GraphScene's execution mode (`task_plan_writing_instructions_core.md`'s "in run mode itself");
   - an unrelated sense: `mode_contract.md`'s `<repo_root>` row ("differs per run mode", meaning the execution mode), or `qa-tester.md`'s "full-run mode".
 - `git ls-files plugin/instructions/run_mode_instructions.md` prints nothing.
+
+**Deviations from plan:**
+- Plan specified `git rm` for `plugin/instructions/run_mode_instructions.md`; the implementer's contract forbids `git rm`/`git add`, so the file was removed with a plain `rm` and the commit step stages the deletion. The third verification bullet (`git ls-files … prints nothing`) therefore holds only after the commit step stages it; before that, the evidence is the absent working-tree file and `git diff --stat` reporting it deleted.
+- `prompt-injection-reviewer.md` states no check count anywhere, so the conditional count correction had nothing to change.

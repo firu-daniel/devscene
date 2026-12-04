@@ -15,7 +15,7 @@ The screen is a tripwire, not a boundary: an adaptive attacker can pass an LLM s
 
 The three autonomous engine commands run it at **every** launch, a resume included, at both entry points, before anything reads the screened set:
 
-- the task engine, before its run-mode grep;
+- the task engine, in step 4, once it has confirmed the task prompt exists;
 - the user-review engine, after it confirms a review file exists and **before its tree-state precondition** (step 5), so that an edit to a committed screened file reaches the screen, and is committed by step 4 below, rather than halting the engine as a modified tracked file;
 - the docs engine, before its loop.
 
@@ -132,7 +132,6 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/commands/branch-start-docs-autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`
