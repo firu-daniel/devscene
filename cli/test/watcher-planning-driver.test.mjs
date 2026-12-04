@@ -1,14 +1,15 @@
 /**
  * The watcher's half of the script-driven planning hand-off, end to end through the
  * `autonomous-watcher.sh` that `init` writes: the `execution.scriptDrivenPlanning` key,
- * `planning_driver_ready`, and the setup → driver → engine sequence in `spawn_engine`'s launch
- * subshell, locally and in job mode.
+ * `planning_driver_ready`, and the driver → engine sequence in `spawn_engine`'s launch subshell,
+ * locally and in job mode.
  *
  * **The rule this suite enforces: with the key off or absent a launch is one engine session; with
- * it on and the launch ready, a task launch is a setup session carrying the
- * `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH` clause, then one `uv run … devscene-run-driver
- * --engine task` call, then — only on the driver's hand-off to a ledger entry — one engine session
- * without the clause, in local and job mode alike; a hand-off is exactly a `consumed:` line then a
+ * it on and the launch ready, a task launch is one `uv run … devscene-run-driver --engine task`
+ * call, then — only on the driver's hand-off to a ledger entry — one engine session, in local and
+ * job mode alike, and no session carries the retired `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH`
+ * clause; a job launch with `phases.qa` `true` passes the driver `--remote-skipped qa`, and a local
+ * launch never does; a hand-off is exactly a `consumed:` line then a
  * `next:` line, and `next: done` launches no engine session; the hand-off archives exactly the
  * answered pairs the driver's `consumed:` line names; a clean stop archives exactly the pairs its
  * optional second `consumed:` line names, and nothing when that line is absent or unreadable; and
@@ -18,16 +19,17 @@
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
  * borrowed one: a `pyvenv.cfg` marker and an executable `bin/devscene-run-driver` that nothing
- * runs. The stub records its argv and four environment values to the calls log, then plays the
- * case's scripted answer — an exit status, a stdout line and the files the driver would have left
- * on disk. No case runs Python: the driver's own walk, parks and stops are `devscene-flow-host`'s
+ * runs. The stub records its argv and four environment values to the calls log, writes the task
+ * ledger when none exists — as the driver's setup row does on a fresh drive — then plays the case's
+ * scripted answer — an exit status, a stdout line and the files the driver would have left on
+ * disk. No case runs Python: the driver's own walk, parks and stops are `devscene-flow-host`'s
  * `pytest` suites'.
  *
  * The runtime root is planted in the agent runner's records under a `CLAUDE_CONFIG_DIR` each case
  * creates under the system temp directory: an `installed_plugins.json` `user` row by default, and a
  * `directory`-sourced marketplace — the job's own install shape — for the job case. The stub agent
- * CLI tells the setup session from the engine session by the clause and records each argv. Every
- * literal this suite asserts on is spelled in this file.
+ * CLI is the engine session and records each argv. Every literal this suite asserts on is spelled
+ * in this file.
  */
 
 import assert from 'node:assert/strict';
@@ -60,13 +62,12 @@ const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
 
-/** One pass that launches a setup session, the driver and an engine session. */
+/** One pass that launches the driver and an engine session. */
 const PASS_TIMEOUT_MS = scaleBound(180_000);
 
 /**
- * The agent CLI stub. argv[2] is its own directory; the rest is the watcher's argv. A setup session
- * (the clause in its `-p` prompt) writes the task ledger with only `P0` closed; any other session is
- * the engine, which records the channel's top level and closes every ledger entry.
+ * The agent CLI stub. argv[2] is its own directory; the rest is the watcher's argv. Every session
+ * is the engine: it records the channel's top level and closes every open ledger entry.
  */
 const AGENT_STUB_SOURCE = String.raw`
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -83,48 +84,23 @@ const names = (rel) => (existsSync(join(cwd, rel)) ? readdirSync(join(cwd, rel))
 // helpers/watcher.mjs → choice 1: a session launched in a pass stays running for the rest of it.
 const linger = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300);
 
-if (prompt.includes('${CLAUSE}')) {
-  record({ kind: 'setup', prompt });
-  linger();
-  const config = JSON.parse(readFileSync(join(cwd, 'devscene.config.json'), 'utf8'));
-  const on = (name) => ((config.phases ?? {})[name] === true ? 'true' : 'false');
-  const later = ['A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'];
-  put('${LEDGER}', [
-    '# Flow progress — ${BRANCH}   (engine: task)',
-    '',
-    '## Run mode',
-    'Source: ${TASK_PROMPT} → ' + '\x60### Run mode\x60',
-    '- skipped: none',
-    '- phases: parity=' + on('parity') + ', qa=' + on('qa') + ', docs=' + on('docs'),
-    '- remote-skipped: none',
-    '',
-    '## Planning',
-    '- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)',
-    '- [ ] P1. Task plan converged',
-    '- [ ] P2. UI-test plan converged — or no_ui',
-    '- [ ] P3. Plans committed & pushed',
-    '',
-    '## Implementation',
-    ...later.map((id) => '- [ ] ' + (id + '.').padEnd(8) + ' label for ' + id),
-    '',
-  ].join('\n'));
-} else {
-  record({ kind: 'engine', prompt, topLevel: names('${CLAR}'), answered: names('${CLAR}/answered') });
-  linger();
-  if (existsSync(join(cwd, '${LEDGER}'))) {
-    put('${LEDGER}', readFileSync(join(cwd, '${LEDGER}'), 'utf8').replaceAll('- [ ] ', '- [x] '));
-  }
+record({ kind: 'engine', prompt, topLevel: names('${CLAR}'), answered: names('${CLAR}/answered') });
+linger();
+if (existsSync(join(cwd, '${LEDGER}'))) {
+  put('${LEDGER}', readFileSync(join(cwd, '${LEDGER}'), 'utf8').replaceAll('- [ ] ', '- [x] '));
 }
 `;
 
 /**
  * The `uv` stub. argv[2] is its own directory; the rest is the watcher's argv. Every call is
- * recorded with the four environment values; a `run` call then plays `mode.json`'s `driver` answer:
+ * recorded with the four environment values; a `run` call then writes the task ledger with only
+ * `P0` closed when none exists — the driver's setup row on a fresh drive, its `- remote-skipped:`
+ * line and `E` entry following `--remote-skipped` — and plays `mode.json`'s `driver` answer:
  * `files` (paths relative to the working copy) written, `stdout` printed as one line, `status`
  * returned. Any other call exits 0.
  */
 const UV_STUB_SOURCE = String.raw`
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const dir = process.argv[2];
@@ -135,11 +111,37 @@ for (const name of ['DEVSCENE_MAIN_REPO', 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS'
 }
 appendFileSync(join(dir, 'calls.log'), JSON.stringify({ kind: 'uv', argv, env }) + '\n');
 if (argv[0] !== 'run') process.exit(0);
-const { driver } = JSON.parse(readFileSync(join(dir, 'mode.json'), 'utf8'));
-for (const [rel, text] of Object.entries(driver.files ?? {})) {
-  mkdirSync(dirname(join(process.cwd(), rel)), { recursive: true });
-  writeFileSync(join(process.cwd(), rel), text);
+const cwd = process.cwd();
+const put = (rel, text) => { mkdirSync(dirname(join(cwd, rel)), { recursive: true }); writeFileSync(join(cwd, rel), text); };
+if (!existsSync(join(cwd, '${LEDGER}'))) {
+  const config = JSON.parse(readFileSync(join(cwd, 'devscene.config.json'), 'utf8'));
+  const on = (name) => ((config.phases ?? {})[name] === true ? 'true' : 'false');
+  const flag = argv.indexOf('--remote-skipped');
+  const remote = flag === -1 ? 'none' : argv[flag + 1];
+  const later = ['A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'];
+  const mark = (id) => (id === 'E' && remote.split(',').includes('qa') ? '- [-] ' : '- [ ] ');
+  put('${LEDGER}', [
+    '# Flow progress — ${BRANCH}   (engine: task)',
+    '',
+    '## Run mode',
+    'Source: ${TASK_PROMPT} → ' + '\x60### Run mode\x60',
+    '- skipped: none',
+    '- phases: parity=' + on('parity') + ', qa=' + on('qa') + ', docs=' + on('docs'),
+    '- remote-skipped: ' + remote,
+    '',
+    '## Planning',
+    '- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)',
+    '- [ ] P1. Task plan converged',
+    '- [ ] P2. UI-test plan converged — or no_ui',
+    '- [ ] P3. Plans committed & pushed',
+    '',
+    '## Implementation',
+    ...later.map((id) => mark(id) + (id + '.').padEnd(8) + ' label for ' + id),
+    '',
+  ].join('\n'));
 }
+const { driver } = JSON.parse(readFileSync(join(dir, 'mode.json'), 'utf8'));
+for (const [rel, text] of Object.entries(driver.files ?? {})) put(rel, text);
 if (driver.stdout !== '') process.stdout.write(driver.stdout + '\n');
 process.exit(driver.status);
 `;
@@ -268,7 +270,7 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
     stateHome: join(root, 'state'),
     /** The `uv` stub's answer to a `run` call: `{ status, stdout, files? }`. */
     setDriver: (driver) => writeFile(join(stubDir, 'mode.json'), JSON.stringify({ driver }), 'utf8'),
-    /** Each call the stubs saw, in order: `{ kind: 'setup' | 'engine' | 'uv', argv, prompt?, env?, topLevel?, answered? }`. */
+    /** Each call the stubs saw, in order: `{ kind: 'engine' | 'uv', argv, prompt?, env?, topLevel?, answered? }`. */
     calls: () =>
       existsSync(callsPath)
         ? readFileSync(callsPath, 'utf8')
@@ -350,9 +352,10 @@ function sharedFlags(argv) {
 
 /**
  * The `uv` argv the watcher owes the driver, by the story index's contract, for the engine session
- * `engine` launched after it; `pluginDirAdded` when the shared flags already carry the plugin root.
+ * `engine` launched after it; `pluginDirAdded` when the shared flags already carry the plugin root,
+ * `remoteSkipped` when the launch is a job's with `phases.qa` on.
  */
-function expectedUvArgv(f, engine, { pluginDirAdded = false } = {}) {
+function expectedUvArgv(f, engine, { pluginDirAdded = false, remoteSkipped = false } = {}) {
   const py = join(f.scripts, 'python');
   return [
     'run', '--frozen', '--no-sync', '--no-cache', '--project', join(py, 'devscene-flow-host'),
@@ -366,6 +369,7 @@ function expectedUvArgv(f, engine, { pluginDirAdded = false } = {}) {
     '--log', join(f.dir, RUN_LOG),
     '--formatter', join(f.scripts, FORMATTER),
     ...(pluginDirAdded ? ['--plugin-dir-added'] : []),
+    ...(remoteSkipped ? ['--remote-skipped', 'qa'] : []),
     '--',
     f.cli,
     ...sharedFlags(engine.argv),
@@ -423,7 +427,7 @@ for (const [name, key] of [
   });
 }
 
-test('key on and ready: the setup session, one uv call on the contract argv, then the engine session; the hand-off archives only the consumed pair', async (t) => {
+test('key on and ready: one uv call on the contract argv, then the engine session; the hand-off archives only the consumed pair', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   await f.writeQuestion(
@@ -438,12 +442,11 @@ test('key on and ready: the setup session, one uv call on the contract argv, the
 
   await f.pass();
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['setup', 'uv', 'engine'], show(f));
-  const [setup, uv, engine] = calls;
-  assert.ok(setup.prompt.includes(CLAUSE), show(f));
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
+  const [uv, engine] = calls;
   assert.equal(engine.prompt.includes(CLAUSE), false);
-  assert.deepEqual(sharedFlags(setup.argv), sharedFlags(engine.argv));
   assert.deepEqual(uv.argv, expectedUvArgv(f, engine), show(f));
+  assert.equal(uv.argv.includes('--remote-skipped'), false, uv.argv.join(' '));
   assert.deepEqual(uv.env, expectedUvEnv(f));
 
   assert.deepEqual(engine.answered, ['answer_1.md', 'question_1.md'], show(f));
@@ -465,6 +468,21 @@ test('the driver is launched as the run driver on the task engine: its argv carr
   assert.deepEqual(values(uv.argv, '--engine'), ['task'], uv.argv.join(' '));
 });
 
+test('a local launch with phases.qa true: the driver is passed no --remote-skipped, and the ledger it wrote records none', async (t) => {
+  const f = await pilotFixture(t, { qa: true });
+  if (f === null) return;
+  await f.armPauseResume();
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
+  const [uv, engine] = calls;
+  assert.deepEqual(uv.argv, expectedUvArgv(f, engine), show(f));
+  assert.equal(uv.argv.includes('--remote-skipped'), false, uv.argv.join(' '));
+  assert.equal(engine.prompt.includes(CLAUSE), false);
+  assert.ok(readFileSync(join(f.dir, LEDGER), 'utf8').includes('- remote-skipped: none\n'), show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
 test('a hand-off of consumed: 2 / next: A archives pair 2 and launches the engine session', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
@@ -474,7 +492,7 @@ test('a hand-off of consumed: 2 / next: A archives pair 2 and launches the engin
 
   await f.pass();
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['setup', 'uv', 'engine'], show(f));
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
   const engine = calls.at(-1);
   assert.deepEqual(engine.answered, ['answer_2.md', 'question_2.md'], show(f));
   assert.deepEqual(engine.topLevel, ['answer_3.md', 'question_3.md'], show(f));
@@ -495,7 +513,7 @@ test('a hand-off of next: done archives the consumed pair and launches no engine
   });
 
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.ok((await f.archived()).includes('question_2.md'), show(f));
   assert.equal(recordIndices(f, 'launch_answered_set').includes('2'), false, JSON.stringify(f.record()));
   assert.equal(f.record().status, 'completed', show(f));
@@ -517,7 +535,7 @@ test('the driver stops on a park: no engine session, and the run is parked from 
   });
   await f.armPauseResume();
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.equal(f.record().status, 'parked', show(f));
 });
 
@@ -527,7 +545,7 @@ test('the driver stops undelivered: the run pauses and its one paused notificati
   await f.setDriver({ status: 3, stdout: 'stopped: undelivered', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
   await f.armPauseResume();
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.equal(f.record().status, 'paused', show(f));
   const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
   assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
@@ -563,7 +581,7 @@ test('a pause that delivered pair 2: it is archived and dropped, and the hand-of
   await f.setDriver(PAUSE_CONSUMED_2);
 
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.deepEqual(await f.archived(), ['answer_2.md', 'question_2.md'], show(f));
   assert.deepEqual(await f.topLevel(), ['answer_3.md', 'question_3.md'], show(f));
   assert.equal(f.record().status, 'paused', show(f));
@@ -575,7 +593,7 @@ test('a pause that delivered pair 2: it is archived and dropped, and the hand-of
   await f.setDriver(HANDOFF);
   await f.pass();
   const calls = f.calls();
-  assert.deepEqual(calls.slice(-3).map((c) => c.kind), ['setup', 'uv', 'engine'], show(f));
+  assert.deepEqual(calls.slice(-2).map((c) => c.kind), ['uv', 'engine'], show(f));
   const engine = calls.at(-1);
   assert.equal(engine.topLevel.includes('question_2.md'), false, show(f));
   assert.equal(engine.topLevel.includes('answer_2.md'), false, show(f));
@@ -593,7 +611,7 @@ test('a park that delivered pair 1: it is archived and the run is parked on the 
     files: { [`${CLAR}/question_2.md`]: '# Questions from task-plan-writer\n\n## Q1 — Which storage key does the feature use?\n' },
   });
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.deepEqual(await f.archived(), ['answer_1.md', 'question_1.md'], show(f));
   assert.deepEqual(await f.topLevel(), ['question_2.md'], show(f));
   assert.equal(f.record().status, 'parked', show(f));
@@ -607,7 +625,7 @@ test('a pause with an unreadable consumed line: nothing is archived, the run pau
   await f.seedRecord({ status: 'parked' });
   await f.setDriver({ status: 3, stdout: 'stopped: pause\nconsumed: 1x', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.deepEqual(await f.archived(), [], show(f));
   assert.deepEqual(await f.topLevel(), ['answer_1.md', 'question_1.md'], show(f));
   assert.equal(f.record().status, 'paused', show(f));
@@ -627,7 +645,7 @@ for (const [name, driver, code] of [
     await f.setDriver(driver);
     await f.armPauseResume();
     await f.pass();
-    assert.deepEqual(f.calls().map((c) => c.kind), ['setup', 'uv'], show(f));
+    assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
     assert.equal(f.record().status, 'failed', show(f));
     assert.equal(watcherLines(f, `planning driver failed for '${BRANCH}' (${DRIVER} exit ${code})`).length, 1, show(f));
   });
@@ -711,7 +729,7 @@ for (const [name, withPair] of [
     await f.pass();
     const kinds = f.calls().map((c) => c.kind);
     if (withPair) {
-      assert.deepEqual(kinds, ['setup', 'uv', 'engine'], show(f));
+      assert.deepEqual(kinds, ['uv', 'engine'], show(f));
       assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
     } else {
       assert.deepEqual(kinds, ['engine'], show(f));
@@ -785,7 +803,7 @@ test('key not a boolean: one engine session, no clause, and one off line naming 
   assert.ok(off[0].includes('execution.scriptDrivenPlanning is not a boolean'), off[0]);
 });
 
-test('a job with the key on: the setup session, one uv call on the contract argv, then the engine session', async (t) => {
+test('a job with the key on and phases.qa true: one uv call on the contract argv with --remote-skipped qa, then the engine session', async (t) => {
   const f = await pilotFixture(t, { layout: 'directory', qa: true });
   if (f === null) return;
   // The job's `init --plugin-root-entries` lists the runtime root in the base profile.
@@ -800,13 +818,13 @@ test('a job with the key on: the setup session, one uv call on the contract argv
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', detail);
 
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['setup', 'uv', 'engine'], detail);
-  const [setup, uv, engine] = calls;
-  assert.ok(setup.prompt.includes(CLAUSE), detail);
-  assert.match(setup.prompt, /executes in a GitHub Actions job \(execution: github-actions\), where the interactive-test phase is unsupported/);
-  assert.equal(values(setup.argv, '--add-dir').filter((d) => d === f.plugin).length, 1, setup.argv.join(' '));
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], detail);
+  const [uv, engine] = calls;
   assert.equal(engine.prompt.includes(CLAUSE), false);
-  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { pluginDirAdded: true }), detail);
+  assert.match(engine.prompt, /executes in a GitHub Actions job \(execution: github-actions\), where the interactive-test phase is unsupported/);
+  assert.equal(values(engine.argv, '--add-dir').filter((d) => d === f.plugin).length, 1, engine.argv.join(' '));
+  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { pluginDirAdded: true, remoteSkipped: true }), detail);
+  assert.deepEqual(values(uv.argv, '--remote-skipped'), ['qa'], detail);
   assert.deepEqual(uv.env, expectedUvEnv(f));
 });
 
@@ -822,7 +840,8 @@ test('a job with the key on, whose driver pauses after delivering pair 2: pair 2
 
   const result = await f.job();
   const detail = `${result.stdout}\n${show(f)}`;
-  assert.deepEqual(f.calls().slice(0, 2).map((c) => c.kind), ['setup', 'uv'], detail);
+  assert.deepEqual(f.calls().slice(0, 1).map((c) => c.kind), ['uv'], detail);
+  assert.deepEqual(values(f.calls()[0].argv, '--remote-skipped'), ['qa'], detail);
   assert.deepEqual(await f.archived(), ['answer_2.md', 'question_2.md'], detail);
   assert.equal((await f.topLevel()).includes('question_3.md'), true, detail);
   // The job auto-resumes its self-pause, and the stub stops the same way each time.
