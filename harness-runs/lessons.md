@@ -142,4 +142,8 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **When a change makes agent definitions state one rule in two places, such as a checklist and a table, the same change ships the static check that holds the two aligned.** _(taught by: feat_must_fix_definition)_
 
+## Code structure
+
+- **A text template a program renders (a markdown document, a prompt) ships as its own file of package data, read through the package's resource API. Never hold it as string literals joined in code; only the values substituted into it stay in code.** _(taught by: feat_setup_ledger)_
+
 _Written by `autonomous-sdlc-harness init`, and yours from there on: a re-run never touches a ledger that already exists._
