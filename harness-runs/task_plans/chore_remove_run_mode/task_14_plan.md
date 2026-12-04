@@ -5,7 +5,7 @@
 - The UI-test line's ledger fallback stops calling a `P2` `[-]` a run-mode skip.
 
 **Depends on:**
-- Task 1, whose graph no longer reports `ui_test` `run-mode-skipped`.
+- Task 1, whose graph no longer reports `ui_test` `run-mode-skipped`. Its `ui_writer` skip entry `ledger_p2_skipped` reports `ui_test` `seeded-skipped` when the ledger already holds `P2` `[-]` with `phases.qa` `true`, and routes to `commit_task_plan` without a P2 flip.
 - Task 3, under which a `P2` `[-]` is seeded only when `phases.qa` is `false`. With `phases.qa` `true`, a `P2` `[-]` can only come from a ledger written before this branch. It stays resolved (`plugin/instructions/autonomous_pause_and_ledger.md` §1.5), and the hand-off reports it without naming a provenance it cannot read.
 
 **Where this task stops.** `records/ledger.py` → `read_run_mode_entries`, `RunModeEntries` and `IgnoredEntry` lose their last caller here. Task 15 deletes them. The README's hand-off description is Task 16's.
@@ -26,7 +26,7 @@
 - [ ] **The UI-test fallback.**
   - Replace `UI_RUN_MODE_SKIPPED` / `UI_RUN_MODE_LINE` with `UI_SEEDED_SKIPPED: Final = "seeded-skipped"` and `UI_SEEDED_SKIPPED_LINE: Final = "ui_test: skipped — P2 was seeded [-] when the ledger was created"`.
   - `_ui_status` returns `UI_SEEDED_SKIPPED` for a `P2` `[-]` with `phases.qa` `true`, and `UI_QA_OFF` with it `false`, as now. `_ui_line` maps the new status to the new line.
-  - An `End` carrying a `ui_test` report is reported from that report, as now. The graph no longer emits `run-mode-skipped`, so no report maps to the seeded line.
+  - An `End` carrying a `ui_test` report is reported from that report, as now. `UI_SEEDED_SKIPPED`'s value `seeded-skipped` is the report Task 1's graph emits for a seeded `P2`. So a walk that skipped the UI-test loop that way, and the ledger fallback for a walk that never reached it, narrate the same line.
 - [ ] **The docstring.**
   - Drop "(with `pd_run_mode_line`)" from the rule, and add the two departures from the retired bash driver as rule sentences, in the style of the existing "This is the one departure from `pd_ask_park`" sentence:
     - the Done summary carries no `📌 Run mode:` line, because the task prompt removes it;
@@ -36,6 +36,7 @@
   - `test_run_exits.py`:
     - delete `test_the_run_mode_line_lists_the_skipped_ids_and_each_ignored_entry` and `test_a_skipped_value_of_none_is_run_mode_none_with_its_ignored_entries`;
     - rename `test_the_ui_test_fallback_with_p2_skipped_and_qa_on_is_run_mode_skipped` to `…_is_seeded_skipped`, asserting `narrated[4] == "ui_test: skipped — P2 was seeded [-] when the ledger was created"`;
+    - add one case where `run.act(_end((("ui_test", "seeded-skipped"),)))` narrates that same line at `narrated[4]`;
     - drop the closing `"📌 Run mode: none"` from every full narration list;
     - simplify `_LEDGER` and `_Run`'s `run_mode` parameter to the current block shape (`- phases: …` and `- remote-skipped: none`);
     - add one case where a ledger still carrying `- skipped: qa` and `- ignored: …` lines narrates no line starting `📌 Run mode`;

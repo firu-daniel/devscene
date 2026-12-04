@@ -10,7 +10,7 @@ This branch removes the task prompt's `### Run mode` section as an input to any 
 - Every "Gate — re-read the run mode" paragraph.
 - Every `📌 Run mode: …` disclosure line, and the Done-summary arms worded "skipped by run mode".
 - The planning graph's three `run_mode_skips_*` predicates and their skip entries.
-- The host's `run_mode_skips_<id>` predicate pattern.
+- The host's `run_mode_skips_<id>` predicate pattern. The host keeps `phase_<p>_off` and gains `ledger_<p1|p2|p3>_skipped` (Task 19, below).
 - The walker's `--skipped` flag, end to end: the core's walker forms, `flow-walker.sh`'s usage header, `devscene-flow-walker`'s argument table, `open_walker`'s keyword, and every test that passes it.
 - The ledger readers `read_run_mode` and `read_run_mode_entries`, with their types.
 - The run driver's `📌 Run mode:` hand-off line.
@@ -29,6 +29,11 @@ The run-phases plan's fixed-format run-mode parse, its pre-launch warning and it
 
   The heading is a wire. `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` (`write_graph_hash`) raises a `RecordError` on a ledger without it, and `records/ledger.py` (`read_recorded_graph_hash`) scopes the graph-hash line to it. Renaming it would turn every paused ledger into a fault at its next drive start. The task prompt's owed check is that a paused run resumes with its skips intact.
 - **A ledger written before this branch is read, never repaired.** Its leftover `Source:`, `- skipped:` and `- ignored:` lines are ignored by every reader. Its `[-]` entries stay resolved, because seeding is the only act that resolves a `[-]` (`plugin/instructions/autonomous_pause_and_ledger.md` §1.5). That is how a paused run keeps its skips. A leftover `- skipped: architecture` line no longer skips the planning loop's architecture gate. That is the decided behaviour: a run executes every phase config allows.
+- **A resumed planning walk honours a `P2` its ledger already holds `[-]`.** A pre-branch run-mode `qa` skip seeded `- [-] P2.` even with `phases.qa` `true`. The walk must never route such a `P2` to its two flip points, `commit_ui_test_plan` (`--flip P2`) and `flip_p2_no_ui`, because `commit-on-branch.sh` refuses to flip a `[-]` entry ("a skipped entry is never flipped"), and each node's `error` edge would re-run the same refused commit forever.
+  - The route chosen is a ledger-backed skip in the graph. Task 19 teaches the predicate host `ledger_<p1|p2|p3>_skipped`: true when the ledger marks that planning entry `[-]`, false otherwise or when no ledger exists. It ships first, as the contract.
+  - Task 1 adds `ledger_p2_skipped` to `ui_writer`'s skips, after `phase_qa_off`, routing to `commit_task_plan` with report `ui_test seeded-skipped`. Its suite plants `- [-] P2.` beside the legacy block lines with `qa: true` and pins the walk reaching `commit_task_plan` with no P2 flip.
+  - Task 4 states the seeded `P2` as the UI-test loop's third terminal state in the core. Task 13 keeps the pattern while removing the run-mode one. Task 14 narrates `seeded-skipped` as `ui_test: skipped — P2 was seeded [-] when the ledger was created`.
+  - This reads the ledger's **planning marks**, which seeding wrote, and never its run-mode lines. So it restores no read of task data.
 - **Disclosure.** Each skipped phase still shows its reason through the provenance arms that already exist:
   - the `phases.*` arms in the cores' Done summaries;
   - the remote-job arm in the autonomous forks' overrides;
@@ -38,13 +43,14 @@ The run-phases plan's fixed-format run-mode parse, its pre-launch warning and it
 - **Test plants of a pre-branch ledger are left alone.** Several suites plant `## Run mode` / `- skipped: none` while testing something else, for example `cli/test/helpers/watcher.mjs`, `cli/test/ledger-phases.test.mjs` and the flow host's run-driver suites. Each still plants a ledger every reader accepts, so they are not targets. Only the suites that assert run-mode behaviour change.
 - **No warning for a leftover `### Run mode` section.** The task prompt left this open, and this plan does not build one. Every skip a run takes is disclosed with its provenance, so a run that skipped nothing says so. A new scan of the prompt would put back a read of task data at setup, which is exactly what this branch removes.
 
-**Ordering.** Tasks run in the configured layer order — `cli`, `plugin`, `devscene-flow-host`, then `general` last — with one exception, Task 10, explained below.
-- The `cli` tasks run first: their walker tests stop passing `--skipped` and stop asking the graph for run-mode skips while the host still accepts both.
+**Ordering.** Tasks run in the configured layer order — `cli`, `plugin`, `devscene-flow-host`, then `general` last — with two exceptions: Task 19, explained here, and Task 10, explained below.
+- **Task 19 (`devscene-flow-host`) ships first, ahead of every `cli` task.** It adds the host's `ledger_<entry>_skipped` pattern, the contract Task 1's graph consumes. A graph naming a predicate the host cannot answer refuses the walk, so the producer lands before its consumer (`.claude/context/conventions.md` → `### The order files are created, so a half-built feature is still coherent`). Its file number is 19 because it was added in revision. Its readiness position, first, is its ship order.
+- The `cli` tasks run next: their walker tests stop passing `--skipped` and stop asking the graph for run-mode skips while the host still accepts both.
 - The `plugin` tasks remove every pointer to the run-mode contract. Task 9 then deletes it.
 - The `devscene-flow-host` tasks then remove the host's half from the outside in, so no module loses an import before its last caller stops using it: the command line (Task 11), the core-agreement check and the test callers of `open_walker(…, skipped=…)` (Task 12), the predicate host (Task 13), the hand-off line (Task 14), and the ledger readers (Task 15).
 - The `general` tasks re-copy the self-adopted files and update the documents of record.
 
-**Task 10 is the one exception to layer order** (`cli` after `plugin`), and it carries a harness conflict this plan cannot resolve.
+**Task 10 is the other exception to layer order** (`cli` after `plugin`), and it carries a harness conflict this plan cannot resolve.
 - `cli/test/untrusted-input-corpus.test.mjs` pins every carrier of the untrusted-input rule pointer, `plugin/instructions/run_mode_instructions.md` among them. It is registered in `devscene.config.json` → `treeGuards` over `plugin/**/*.md`.
 - Task 9 (`plugin`) deletes that file and its roster entry, so Task 9's guard run fails naming the deleted path. `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` point 7 grades that failure as Task 9's own.
 - Task 9 cannot fix it without leaving its layer, so the loop should be expected to stop at Task 9 with a blocker until Task 10 lands.
@@ -55,7 +61,7 @@ Task 10 also carries the screen script's half of the `run-mode-abuse` retirement
 
 **Top risks:**
 1. **A reader left behind.** A sentence still greps the prompt for `### Run mode`, still emits a `📌 Run mode:` line, or still expects `- skipped:`. Tasks 4–9 each close with a sweep over their own files, Task 9 sweeps all of `plugin/`, and the scope register below enumerates every corpus site.
-2. **A paused run that stops resuming.** Keeping the heading is the guard. Task 15 adds a case pinning that a pre-branch block with `- skipped: architecture` and `- ignored:` lines still yields its graph hash and its `[-]` entries. Task 1 pins the walker's side.
+2. **A paused run that stops resuming.** Keeping the heading is the guard. Task 15 adds a case pinning that a pre-branch block with `- skipped: architecture` and `- ignored:` lines still yields its graph hash and its `[-]` entries. Task 1 pins the walker's side, including a seeded `- [-] P2.` with `qa` on reaching `commit_task_plan` with no P2 flip, and Task 19 pins the host's answer.
 3. **The cross-layer guard conflict at Task 9.** It is surfaced above rather than hidden in a task file.
 
 **Manual setup required:**
@@ -65,7 +71,7 @@ Task 10 also carries the screen script's half of the `run-mode-abuse` retirement
   - a prompt that still carries a `### Run mode` section runs every phase that config allows;
   - a run paused before this branch resumes after it with its `[-]` entries intact.
   
-  Merging this branch changes `scripts/flows/task_plan_writing.graph.json`, so a driven run in flight raises a graph-change park at its next drive start. Answering `continue` is the route through it. Depends on: Tasks 1, 3, 13, 15 and 17.
+  Merging this branch changes `scripts/flows/task_plan_writing.graph.json`, so a driven run in flight raises a graph-change park at its next drive start. Answering `continue` is the route through it. Depends on: Tasks 19, 1, 3, 13, 15 and 17.
 - **Update the run-phases plan's issue (#504) on GitHub.** Drop the fixed-format run-mode parse, its pre-launch warning and the `- entry: supervised` key, matching Task 18's supersession note. Depends on: Task 18.
 
 ## Phase 2 Readiness — Ordered Fix List
@@ -78,26 +84,27 @@ Task 10 also carries the screen script's half of the `run-mode-abuse` retirement
 
 So no implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers anywhere else, such as the sub-step bullets in per-task files, are informational only, and the commit step never touches them.
 
-Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<K>_plan.md`. Entries are in ship order, bottom-up by the configured layer order with the catch-all layer last. Task 10 is the one exception, explained in `## Context` → **Ordering**.
+Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<K>_plan.md`. Entries are in ship order, bottom-up by the configured layer order with the catch-all layer last. Tasks 19 and 10 are the two exceptions, explained in `## Context` → **Ordering**.
 
-1. [ ] **Task 1** — Drop the run-mode skips from the planning graph and `--skipped` from the walker header and its core suites _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Drop `--skipped` from the remaining walker callers and reword the ledger README template _(layer: cli)_ _(points: 10)_
-3. [ ] **Task 3** — Restate the flow-progress ledger contract without the run mode _(layer: plugin)_ _(points: 20)_
-4. [ ] **Task 4** — Remove the run mode from the task-plan writing core _(layer: plugin)_ _(points: 20)_
-5. [ ] **Task 5** — Remove the run mode from the task-plan forks and the planning entry commands _(layer: plugin)_ _(points: 15)_
-6. [ ] **Task 6** — Remove the run mode from the orchestration core, its autonomous fork and the semi-autonomous implement command _(layer: plugin)_ _(points: 20)_
-7. [ ] **Task 7** — Remove the run mode from the user-review fix-plan flows and the user-review entry command _(layer: plugin)_ _(points: 15)_
-8. [ ] **Task 8** — Remove the run mode from the user-review fixes core and its autonomous fork _(layer: plugin)_ _(points: 15)_
-9. [ ] **Task 9** — Delete the run-mode contract and every remaining pointer to it, and retire `run-mode-abuse` from the screener _(layer: plugin)_ _(points: 15)_
-10. [ ] **Task 10** — Drop the run-mode contract from the untrusted-input corpus test and `run-mode-abuse` from the screen script _(layer: cli)_ _(points: 10)_
-11. [ ] **Task 11** — Remove `--skipped` from `devscene-flow-walker` _(layer: devscene-flow-host)_ _(points: 15)_
-12. [ ] **Task 12** — Retire core-agreement check 4 and drop `skipped=` from the test callers of `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
-13. [ ] **Task 13** — Remove the run-mode predicate from the predicate host and `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
-14. [ ] **Task 14** — Remove the `📌 Run mode:` line from the run driver's hand-off _(layer: devscene-flow-host)_ _(points: 15)_
-15. [ ] **Task 15** — Remove the run-mode readers from `records/ledger.py` _(layer: devscene-flow-host)_ _(points: 15)_
-16. [ ] **Task 16** — Restate the flow host's README and module docstrings without the run mode _(layer: devscene-flow-host)_ _(points: 10)_
-17. [ ] **Task 17** — Re-copy the self-adopted scripts and ledger README _(layer: general)_ _(points: 10)_
-18. [ ] **Task 18** — Record the removal in the documents of record and drop the `run-mode-abuse` evals _(layer: general)_ _(points: 15)_
+1. [ ] **Task 19** — Teach the predicate host to answer whether the ledger already holds a planning entry `[-]` _(layer: devscene-flow-host)_ _(points: 10)_
+2. [ ] **Task 1** — Drop the run-mode skips from the planning graph and `--skipped` from the walker header and its core suites _(layer: cli)_ _(points: 20)_
+3. [ ] **Task 2** — Drop `--skipped` from the remaining walker callers and reword the ledger README template _(layer: cli)_ _(points: 10)_
+4. [ ] **Task 3** — Restate the flow-progress ledger contract without the run mode _(layer: plugin)_ _(points: 20)_
+5. [ ] **Task 4** — Remove the run mode from the task-plan writing core _(layer: plugin)_ _(points: 20)_
+6. [ ] **Task 5** — Remove the run mode from the task-plan forks and the planning entry commands _(layer: plugin)_ _(points: 15)_
+7. [ ] **Task 6** — Remove the run mode from the orchestration core, its autonomous fork and the semi-autonomous implement command _(layer: plugin)_ _(points: 20)_
+8. [ ] **Task 7** — Remove the run mode from the user-review fix-plan flows and the user-review entry command _(layer: plugin)_ _(points: 15)_
+9. [ ] **Task 8** — Remove the run mode from the user-review fixes core and its autonomous fork _(layer: plugin)_ _(points: 15)_
+10. [ ] **Task 9** — Delete the run-mode contract and every remaining pointer to it, and retire `run-mode-abuse` from the screener _(layer: plugin)_ _(points: 15)_
+11. [ ] **Task 10** — Drop the run-mode contract from the untrusted-input corpus test and `run-mode-abuse` from the screen script _(layer: cli)_ _(points: 10)_
+12. [ ] **Task 11** — Remove `--skipped` from `devscene-flow-walker` _(layer: devscene-flow-host)_ _(points: 15)_
+13. [ ] **Task 12** — Retire core-agreement check 4 and drop `skipped=` from the test callers of `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
+14. [ ] **Task 13** — Remove the run-mode predicate from the predicate host and `open_walker` _(layer: devscene-flow-host)_ _(points: 15)_
+15. [ ] **Task 14** — Remove the `📌 Run mode:` line from the run driver's hand-off _(layer: devscene-flow-host)_ _(points: 15)_
+16. [ ] **Task 15** — Remove the run-mode readers from `records/ledger.py` _(layer: devscene-flow-host)_ _(points: 15)_
+17. [ ] **Task 16** — Restate the flow host's README and module docstrings without the run mode _(layer: devscene-flow-host)_ _(points: 10)_
+18. [ ] **Task 17** — Re-copy the self-adopted scripts and ledger README _(layer: general)_ _(points: 10)_
+19. [ ] **Task 18** — Record the removal in the documents of record and drop the `run-mode-abuse` evals _(layer: general)_ _(points: 15)_
 
 ## Scope register
 

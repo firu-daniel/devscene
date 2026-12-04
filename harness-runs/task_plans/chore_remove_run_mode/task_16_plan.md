@@ -1,7 +1,7 @@
 ### Task 16 — Restate the flow host's README and module docstrings without the run mode
 
 **Goal:** `devscene-flow-host/README.md` and the four host module docstrings that still describe the task prompt's run mode describe what the package now does:
-- the predicate host answers `phase_<p>_off` only;
+- the predicate host answers `phase_<p>_off` and `ledger_<p1|p2|p3>_skipped` only;
 - `devscene-flow-walker` takes no `--skipped`;
 - the ledger readers read the planning marks, the entries and the graph hash;
 - the hand-off carries no `📌 Run mode:` line.
@@ -10,7 +10,7 @@ GraphScene's own "run mode" (its execution mode, `graphscene/src/graphscene/engi
 
 **Depends on:**
 - Task 11: `--skipped` removed from `commands/arguments.py`, and refused as an unknown flag.
-- Task 13: `HarnessPredicateHost` answers `phase_<p>_off` only, and `open_walker(repo_root, branch, graph)` lost its keyword.
+- Task 13: `HarnessPredicateHost` answers `phase_<p>_off` and Task 19's `ledger_<p1|p2|p3>_skipped` only, and `open_walker(repo_root, branch, graph)` lost its keyword. `ledger_<entry>_skipped` is true when the ledger marks that planning entry `[-]`, and false otherwise or when no ledger exists.
 - Task 14: no `📌 Run mode:` line, and `ui_test: skipped — P2 was seeded [-] when the ledger was created` for a `P2` `[-]` with `qa` on.
 - Task 15: `read_run_mode` and `read_run_mode_entries` deleted, and `RUN_MODE_HEADING` kept.
 
@@ -30,7 +30,7 @@ This task changes no code.
   - The opening paragraph's "answers the planning graph's phase and run-mode predicates" becomes "answers the planning graph's phase predicates".
   - The `records` row of `## The layers` drops `read_run_mode` and `read_run_mode_entries` from its list.
   - The **Records.** paragraph drops the `read_run_mode` sentences and their `fw_run_mode_skipped` citation.
-  - The **Predicates.** paragraph drops `run_mode_skips_<id>` and "an unresolved run mode".
+  - The **Predicates.** paragraph replaces `run_mode_skips_<id>` with `ledger_<p1|p2|p3>_skipped`, true when the ledger already marks that planning entry `[-]` and false when no ledger exists, and drops "an unresolved run mode". Its "a ledger written mid-walk is seen at the next one" stays, now about the planning marks.
   - Drop the later `read_run_mode_entries` clause.
   - In the graph-hash paragraph, "(`table_graph_files`, whichever phase the run mode skips)" becomes "(`table_graph_files`, whichever phase `phases.*` skips)". The `## Run mode` section name stays, since the heading is kept.
 - [ ] **README: the command line and its differences.**
