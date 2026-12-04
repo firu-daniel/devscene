@@ -37,3 +37,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_ledger_creation.py` passes.
 - The expected render is a literal written from §1.3. One way to check it by eye: it matches the shape of the ledger this branch's setup session wrote, `harness-runs/flow_progress/feat_setup_ledger_progress.md`, minus `P0`'s mark and record line.
 - The module docstring names every constant above and the two *"Deliberately not covered"* items. No other module under `host/` spells a §1.3 entry text.
+
+**Deviations from plan:**
+
+- The last Verification bullet's *"No other module under `host/` spells a §1.3 entry text"* does not hold: `grep -rln "Untrusted input screened\|Task plan converged\|QA passed (UI-test" devscene-flow-host/src/devscene_flow_host/host` lists `host/screen_record.py` beside `host/ledger_creation.py`. Its `SCREEN_ENTRIES` already spelled the `P0` and `R0` entry texts before this task, and it lies outside this task's targets, so it was left unchanged.
+- The `None`-phase `RecordError` message names the file as well as the key, as `records/errors.py` → *"The rule:"* requires: `devscene.config.json: phases.<name> is unresolvable; the ledger records only true or false`.
