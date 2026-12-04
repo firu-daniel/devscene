@@ -5,7 +5,7 @@
 **Depends on:** Task 7, after which nothing launches a session carrying `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH`. The behaviour the prose describes, built by Tasks 3–6:
 - `write_ledger` lays down the §1.3 task-engine template with its `## Run mode` block. The `phases:` line comes from `devscene.config.json`; the `remote-skipped:` line from the driver's `--remote-skipped`, which the watcher passes in a job whose `phases.qa` is `true`.
 - It writes the `- graph-hash:` line in that same write, plus the seeded `[-]` entries, and `P0` `[ ]`.
-- `commit_ledger` commits it with `commit-on-branch.sh --artifact ledger --push`.
+- `commit_ledger` commits it with `commit-on-branch.sh --artifact ledger`, with no `--push`. A commit and its push stay two effects. The ledger reaches the remote through the planning row's drive-start publish (`[plan-drive] publish: pushed`).
 - After a clear screen, `mark_screened` flips `P0` to `[x]`, and the `commit_marked` node commits it as `--artifact ledger-flip --entry P0` (`chore: Flow progress P0 for <branch>`).
 - The graph-change gate still writes the line on a ledger that has none, and on a `continue` answer.
 
@@ -26,10 +26,10 @@
 - [ ] `autonomous_pause_and_ledger.md` → `### 1.3 Templates`, the `## Run mode` paragraph's graph-hash sentences:
   - **Who writes the line.** Under script-driven planning, the run driver's `task_setup` graph writes it in the ledger's creation write. The driver's graph-change gate writes it on a ledger that has none, such as one the engine session created, and again on a `continue` answer.
   - **What stays.** Keep *"neither fenced template carries it"*, *"the fork's create path never lays it down"* and *"a resume never rewrites it"*.
-  - **The commit.** Commit through the `ledger` artifact at creation; through `--artifact graph-hash` otherwise.
+  - **The commit.** At creation the line is committed with the ledger. Otherwise it is committed through `--artifact graph-hash`.
 - [ ] `autonomous_pause_and_ledger.md` → `### 1.4 Creation` and `### 1.5 Who flips`:
   - Under **Task engine**, add the script-driven creation path once:
-    - the driver's `task_setup` graph creates the ledger before the screen;
+    - the driver's `task_setup` graph creates the ledger before the screen and commits it with `--artifact ledger`, with no `--push`. This is the one creation commit that departs from §1.6's creation call `--artifact ledger --push`. The planning row's drive-start publish pushes it. Leave §1.6's own call unchanged: the engine session and the user-review fork still use it.
     - the `remote-skipped:` line is taken from the driver's `--remote-skipped`;
     - `P0` is seeded `[ ]` and flipped `[x]` once the screen is clear, committed as `chore: Flow progress P0 for <branch>`.
   - Under **The screen entry.**, qualify *"A launch whose screen parks writes nothing to the ledger"* to the engine session's path. Under the driver, the ledger is already committed with `P0` `[ ]` when its screen parks.

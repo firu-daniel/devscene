@@ -10,7 +10,7 @@ This branch moves the task engine's flow-progress ledger creation out of the set
   - the `- graph-hash:` line, the gate's digest over `table_graph_files(setup + table)`;
   - the `[-]` entries those two lines seed;
   - `P0` left `[ ]`.
-- `commit_ledger` commits it as `chore: Add flow-progress ledger for <branch>` (`--artifact ledger --push`), so a fresh run commits once.
+- `commit_ledger` commits it as `chore: Add flow-progress ledger for <branch>` (`--artifact ledger`, with no `--push`), so a fresh run commits once. A commit and its push stay two effects (the task prompt's `## Decided` → **Function nodes**). The push is the planning row's existing drive-start publish (`[plan-drive] publish: pushed`), as it already is for the screen's `ledger-flip --entry P0` commits.
 - Once the screen is clear, `mark_screened` flips `P0` to `[x]`, and `commit_marked` commits it as `ledger-flip --entry P0`.
 
 Every new node has one effect, is checked before it acts, and routes `error` to `<ask>` resuming at itself.
@@ -19,7 +19,7 @@ Every new node has one effect, is checked before it acts, and routes `error` to 
 - The ledger template and its writer are a new module, `devscene-flow-host/src/devscene_flow_host/host/ledger_creation.py` (Task 1).
 - The `P0` mark is the screen's own module pair, `host/screen_record.py` and `host/screen_functions.py` (Task 2). The engine is a parameter in both, so the user-review and docs engines can get their own rows later; neither engine's setup row is this branch's.
 - The setup function table gains the two ledger functions (Task 3), and the shipped graph gains the four nodes (Task 4).
-- The drive's plumbing and the gate's new place come next (Task 5), then the driver's command line (Task 6), then the watcher's launch (Task 7).
+- The drive's plumbing and the gate's new place come next (Task 5), then the driver's command line and its end-to-end suites (Task 6), then the watcher's launch (Task 7).
 - The plugin contracts (Task 8) and the developer documents with the self-adopted copies (Task 9) come last.
 
 The ship order follows the dependency direction, not the order `layers[]` lists:
@@ -57,7 +57,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_ledger/task_<K>_p
 3. [ ] **Task 3** — Add the `write_ledger` and `commit_ledger` setup functions _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Put the ledger nodes ahead of the screen and the `P0` mark after it in `task_setup.graph.json` _(layer: cli)_ _(points: 10)_
 5. [ ] **Task 5** — Wire the ledger node into the drive and run the graph-change gate before the setup row on a resume _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Add `--remote-skipped` to `devscene-run-driver` and update the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
+6. [ ] **Task 6** — Add `--remote-skipped` to `devscene-run-driver`, re-point the driver's end-to-end suites and update the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Stop launching the setup session: the watcher runs the driver first _(layer: cli)_ _(points: 20)_
 8. [ ] **Task 8** — Retire step 4a and restate who creates the ledger in the plugin contracts _(layer: plugin)_ _(points: 15)_
 9. [ ] **Task 9** — Record the change in the developer documents and re-copy the self-adopted scripts _(layer: general)_ _(points: 20)_

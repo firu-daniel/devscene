@@ -4,7 +4,7 @@
 
 **Depends on:** Tasks 1–8. What this task records, as built:
 - **Ledger first.** The `task_setup` graph walks `check_task_prompt → write_ledger → commit_ledger → screen … → commit_rescreened → mark_screened → commit_marked → setup_done`.
-- **What `write_ledger` writes.** The §1.3 task template, its `## Run mode` block, the `- graph-hash:` line over `table_graph_files(setup + table)`, the seeded `[-]` entries, and `P0` `[ ]`, in one write. `commit_ledger` commits it as `chore: Add flow-progress ledger for <branch>`, so a fresh run commits once.
+- **What `write_ledger` writes.** The §1.3 task template, its `## Run mode` block, the `- graph-hash:` line over `table_graph_files(setup + table)`, the seeded `[-]` entries, and `P0` `[ ]`, in one write. `commit_ledger` commits it as `chore: Add flow-progress ledger for <branch>` (`--artifact ledger`, with no `--push`), so a fresh run commits once. A commit and its push stay two effects, so the planning row's drive-start publish pushes it.
 - **`P0`.** `mark_screened` flips `P0` to `[x]` after a clear screen, committed as `chore: Flow progress P0 for <branch>`.
 - **The gate's place.** On a drive whose ledger exists, the graph-change gate runs before the setup row; on a fresh drive, after it.
 - **What stays.** The gate's "no line recorded" path stays for a ledger an engine session wrote with the pilot off.

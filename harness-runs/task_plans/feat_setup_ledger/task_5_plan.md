@@ -4,10 +4,10 @@
 
 **Depends on:**
 - **Task 4**: the shipped `cli/templates/scripts/flows/task_setup.graph.json` now walks `check_task_prompt → write_ledger → commit_ledger → screen … → commit_rescreened → mark_screened → commit_marked → setup_done`.
-- **Task 3**: `SetupFunctions(..., graph_files: Sequence[tuple[str, Path]] = (), remote_skipped: Sequence[str] = ())`. With empty `graph_files`, `write_ledger` fails with `RecordError` (`no graph files to hash for the ledger's graph-hash line`); `commit_ledger` calls `--artifact ledger --push`.
+- **Task 3**: `SetupFunctions(..., graph_files: Sequence[tuple[str, Path]] = (), remote_skipped: Sequence[str] = ())`. With empty `graph_files`, `write_ledger` fails with `RecordError` (`no graph files to hash for the ledger's graph-hash line`); `commit_ledger` calls `--artifact ledger`, with no `--push`.
 - **Task 2**: `mark_screened` flips `P0` to `[x]`, and `commit_marked` commits it with `--artifact ledger-flip --entry P0`.
 
-**Where this layer stops.** `EngineRequest.remote_skipped` gets a default of `()` here. **Task 6** fills it from the driver's new `--remote-skipped` flag and updates `devscene-flow-host/README.md`. The watcher that passes the flag is **Task 7**'s.
+**Where this layer stops.** `EngineRequest.remote_skipped` gets a default of `()` here. **Task 6** fills it from the driver's new `--remote-skipped` flag and updates `devscene-flow-host/README.md`. The driver's end-to-end suites, `tests/test_run_driver_walk.py` and `tests/test_run_driver_command.py`, are also **Task 6**'s. They run `main` over the real graph, so their wrapper-call lists and log order move with this task and Task 4. They stay red until Task 6 and are not this task's to run or fix. The watcher that passes the flag is **Task 7**'s.
 
 ### Targets
 
@@ -33,7 +33,7 @@
   - `SETUP_CREATES_LEDGER` becomes `"the setup graph's write_ledger node creates it"`.
   - The one literal `test_planning_run.py` asserts for it (*"…; the setup session creates it"*) moves with it, written as a literal.
 - [ ] `test_setup_run.py`, against the real graph, extending the suite's planted wrapper, prompt and config. Cases:
-  - **Fresh walk.** No ledger: the ledger is written with the §1.3 header line `# Flow progress — <branch>   (engine: task)`, `P0` `[ ]` before the screen, and a `- graph-hash:` line equal to the digest of the `graph_files` handed in. The wrapper log shows `--artifact ledger --push`. With the screen clear, `P0` ends `[x]` and the log shows `--artifact ledger-flip --entry P0`.
+  - **Fresh walk.** No ledger: the ledger is written with the §1.3 header line `# Flow progress — <branch>   (engine: task)`, `P0` `[ ]` before the screen, and a `- graph-hash:` line equal to the digest of the `graph_files` handed in. The wrapper log shows `--artifact ledger` with no `--push`. With the screen clear, `P0` ends `[x]` and the log shows `--artifact ledger-flip --entry P0`.
   - **Resume.** A ledger present is left byte-identical apart from the `P0` mark.
   - **Remote skip.** `remote_skipped=("qa",)` with `qa` on seeds `E` only.
   - **Missing prompt.** It still parks at `check_task_prompt` with no ledger written.

@@ -24,15 +24,15 @@
   - Otherwise an empty `graph_files` is a `RecordError` worded `no graph files to hash for the ledger's graph-hash line`.
   - Otherwise it calls `create_ledger(repo_root, state_dir, branch, engine, phases=read_config(repo_root).phases, remote_skipped=..., digest=read_graph_hash(graph_files))` and answers `Completed(WRITTEN_OUTCOME)`. The configuration is the worktree's, as the engine session reads it.
 - [ ] `setup_functions.py` — `commit_ledger` and errors:
-  - `commit_ledger` is one `commit_artifact(commit_wrapper_path(main_repo), repo_root, "ledger", push=True)` call, §1.6's creation call `--artifact ledger --push`, with subject `chore: Add flow-progress ledger for <branch>`. A non-`None` `landed_wrong_reason(result, flip=None)` answers `Completed(LANDED_WRONG_OUTCOME, reason)`. Anything else answers `Completed(COMMITTED_OUTCOME)`, including exit 3 (nothing to commit), which is what makes a re-run safe.
+  - `commit_ledger` is one `commit_artifact(commit_wrapper_path(main_repo), repo_root, "ledger", push=False)` call, the wrapper argv `--artifact ledger` with no `--push`, with subject `chore: Add flow-progress ledger for <branch>`. Its one effect is the commit. A commit and its push stay two nodes (the task prompt's `## Decided` → **Function nodes**), so the push is left to the planning row's existing drive-start publish (`[plan-drive] publish: pushed`). The precedent is `host/screen_functions.py` → `_commit_screened`, which also passes `push=False`. A non-`None` `landed_wrong_reason(result, flip=None)` answers `Completed(LANDED_WRONG_OUTCOME, reason)`. Anything else answers `Completed(COMMITTED_OUTCOME)`, including exit 3 (nothing to commit), which is what makes a re-run safe.
   - Around both new functions, `CommitRefLockError` is `Failed("infra", …)` and is caught first. Any other `CommitPointError`, and a `RecordError`, is `Failed("agent", …)`, as `host/screen_functions.py` → `ScreenFunctions.run` maps them.
-  - Update the docstring's *"The rule:"* for both functions; its *"Deliberately not covered"* names Task 4's routing and the drive's plumbing.
+  - Update the docstring's *"The rule:"* for both functions. Its *"Deliberately not covered"* names Task 4's routing, the drive's plumbing, and the ledger commit's push. That push is the planning row's drive-start publish, not this node's. A drive whose setup row parks leaves the commit local until a later drive's publish.
 - [ ] `test_setup_functions.py` — cases with records planted under `tmp_path` and the existing planted commit-wrapper pattern of this suite or `tests/test_screen_functions.py`:
   - `write_ledger` on an absent ledger writes it and answers `written`. Assert the `- graph-hash:` value equals `read_graph_hash` over the same planted graph files, as the suite's other digests are taken (`tests/drive_scripts.py` → `run_digest`).
   - `write_ledger` with a ledger present answers `present`, file byte-identical.
   - With no `graph_files` it is `Failed("agent")` carrying the exact message.
   - `remote_skipped=("qa",)` with `qa` on seeds `E` only.
-  - `commit_ledger` passes the wrapper exactly `--repo <root> --artifact ledger --push`, and maps exit 3 to `committed` and exit 4 to `Failed("infra")`.
+  - `commit_ledger` passes the wrapper exactly `--repo <root> --artifact ledger`, with no `--push`, and maps exit 3 to `committed` and exit 4 to `Failed("infra")`.
 - [ ] `core_agreement.py` — add `COMMIT_LEDGER: LANDED_WRONG_OUTCOME` to `_OWED_PARK`, so check 14 holds the graph's `commit_ledger` node to a `landed_wrong` park resuming at itself, and name it in the module docstring's check-14 paragraph.
 
 **Verification:**
