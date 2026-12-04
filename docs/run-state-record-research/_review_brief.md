@@ -1,6 +1,6 @@
 # Run state record research — review brief
 
-You review ONE research file in `docs/run-state-record-research/`, written under [`_brief.md`](_brief.md) (read the brief first, and issues #525 and #526: `gh issue view <n> --repo firu-daniel/devscene`). Read-only on everything except your own output file, `docs/run-state-record-research/reviews/<same file name>`. Do not commit, and do not run tests, drivers or wrappers. The working copy is `/Users/daniel/Work/devscene-chore_run_state_record_research`; never read the main checkout `/Users/daniel/Work/devscene`.
+You review ONE research file in `docs/run-state-record-research/`, written under [`_brief.md`](_brief.md) (read the brief first, and issues #525 and #526: `gh issue view <n> --repo firu-daniel/devscene`). Read-only on everything except your own output file, `docs/run-state-record-research/reviews/<same file name>`. Do not commit, and do not run tests, drivers or wrappers. The working copy is `../devscene-chore_run_state_record_research` (beside the main checkout); never read the main checkout.
 
 ## Check, in this order
 

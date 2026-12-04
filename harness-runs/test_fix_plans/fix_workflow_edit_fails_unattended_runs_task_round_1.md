@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop. Any `[ ]` markers elsewhere in this plan are informational only.
 
-1. [ ] **Finding 1** — Remove absolute machine paths from the run-state-record research briefs. _(layer: general)_
+1. [x] **Finding 1** — Remove absolute machine paths from the run-state-record research briefs. _(layer: general)_
 
 ## Must Fix
 
