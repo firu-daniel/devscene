@@ -20,7 +20,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Have the engine session's planner flip a driver-written `P0` `[ ]` to `[x]` once its screen passes _(layer: plugin)_
+1. [x] **Finding 1** — Have the engine session's planner flip a driver-written `P0` `[ ]` to `[x]` once its screen passes _(layer: plugin)_
 
 ---
 

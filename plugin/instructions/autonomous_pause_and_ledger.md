@@ -279,8 +279,11 @@ before every creation, re-seed and resume, and hands the owning fork its `SAFE` 
   round never re-screens a file an earlier run passed.
 - **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
   flip (§1.5). On a ledger with no `P0` / `R0` line, that flip first inserts the entry `[x]` as the first
-  line of its section. Under script-driven planning, the run driver's setup graph appends its pairs under
-  `P0` the same way, one pair per commit, each committed as `chore: Flow progress P0 for <branch>`.
+  line of its section. A task-engine launch whose screen passed and that finds `P0` `[ ]` (left so by the
+  run driver's setup graph, whose screen stopped before its `mark_screened` node) flips it to `[x]` in that
+  same edit, whether or not it appends a line. Under script-driven planning, the run driver's setup graph
+  appends its pairs under `P0` the same way, one pair per commit, each committed as
+  `chore: Flow progress P0 for <branch>`.
 - **A launch whose screen parks** writes nothing to the ledger on the engine session's path. Under the run
   driver, the ledger is already committed with `P0` `[ ]` when its screen parks.
 
