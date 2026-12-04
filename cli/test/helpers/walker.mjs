@@ -217,30 +217,43 @@ export async function plantMalformedReview(dir, folder, n, lacking) {
 }
 
 /**
- * Write a flow-progress ledger carrying only the `## Run mode` block
+ * Write a flow-progress ledger carrying the `## Run mode` block
  * `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates` fixes, its `phases:`
  * line read off the fixture's configuration as that template requires.
  *
+ * `legacySkipped` models a ledger written before the run mode was removed: its `Source:` line and
+ * `- skipped: <legacySkipped>` follow the heading. `seededP2` models that ledger's `P2`, seeded
+ * `[-]` by a run-mode `qa` skip, in a `## Planning` section.
+ *
  * @param {string} dir
  * @param {string} branch
- * @param {string} skippedCsv the `- skipped:` value: directive ids, comma-separated, or `none`.
+ * @param {{ legacySkipped?: string, seededP2?: boolean }} [options]
  */
-export async function plantLedger(dir, branch, skippedCsv) {
+export async function plantLedger(dir, branch, { legacySkipped, seededP2 } = {}) {
   const stateDir = stateDirOf(dir);
   const phases = readConfig(dir).phases ?? {};
   const flag = (name) => (phases[name] === true ? 'true' : 'false');
   const relative = `${stateDir}/flow_progress/${branch}_progress.md`;
-  const body = [
-    `# Flow progress — ${branch}   (engine: task)`,
-    '',
-    '## Run mode',
-    `Source: ${stateDir}/task_prompts/${branch}_task_prompt.md → \`### Run mode\``,
-    `- skipped: ${skippedCsv}`,
-    `- phases: parity=${flag('parity')}, qa=${flag('qa')}, docs=${flag('docs')}`,
-    '',
-  ].join('\n');
+  const lines = [`# Flow progress — ${branch}   (engine: task)`, '', '## Run mode'];
+  if (legacySkipped !== undefined) {
+    lines.push(
+      `Source: ${stateDir}/task_prompts/${branch}_task_prompt.md → \`### Run mode\``,
+      `- skipped: ${legacySkipped}`,
+    );
+  }
+  lines.push(`- phases: parity=${flag('parity')}, qa=${flag('qa')}, docs=${flag('docs')}`, '- remote-skipped: none');
+  if (seededP2) {
+    lines.push(
+      '',
+      '## Planning',
+      '- [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)',
+      '- [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui',
+      '- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)',
+    );
+  }
+  lines.push('');
   await mkdir(join(dir, dirname(relative)), { recursive: true });
-  await writeFile(join(dir, relative), body, 'utf8');
+  await writeFile(join(dir, relative), lines.join('\n'), 'utf8');
 }
 
 /**
@@ -256,9 +269,9 @@ export async function plantLedger(dir, branch, skippedCsv) {
  *
  * @param {string} dir
  * @param {WalkerStep} step
- * @param {{ branch: string, skipped: string | null }} options
+ * @param {{ branch: string }} options
  */
-async function stepArgs(dir, step, { branch, skipped }) {
+async function stepArgs(dir, step, { branch }) {
   const args = ['start'];
   if (!step.start) {
     args[0] = 'next';
@@ -271,25 +284,21 @@ async function stepArgs(dir, step, { branch, skipped }) {
     const [folder, n, verdict = step.outcome === 'PASS' ? 'PASS' : 'FAIL'] = step.review;
     args.push('--findings', await plantReview(dir, `${folder}/${branch}`, n, verdict));
   }
-  if (skipped !== null) args.push('--skipped', skipped);
   return args;
 }
 
 /**
  * Drive a scripted sequence and return every action, refusing on the first non-zero exit.
  *
- * `skipped` is passed on every call as `--skipped`, and `null` omits the flag so only a ledger can
- * answer the run-mode gates.
- *
  * @param {string} dir
  * @param {ReadonlyArray<WalkerStep>} steps
- * @param {{ branch?: string, skipped?: string | null }} [options]
+ * @param {{ branch?: string }} [options]
  * @returns {Promise<Array<Array<[string, string]>>>}
  */
-export async function run(dir, steps, { branch = 'feat_x', skipped = 'none' } = {}) {
+export async function run(dir, steps, { branch = 'feat_x' } = {}) {
   const actions = [];
   for (const step of steps) {
-    const args = await stepArgs(dir, step, { branch, skipped });
+    const args = await stepArgs(dir, step, { branch });
     const result = await walk(dir, args);
     assert.equal(result.status, 0, `\`${args.join(' ')}\` exited ${result.status}\n${result.stdout}\n${result.stderr}`);
     actions.push(result.action);
@@ -303,13 +312,13 @@ export async function run(dir, steps, { branch = 'feat_x', skipped = 'none' } = 
  *
  * @param {string} dir
  * @param {ReadonlyArray<WalkerStep>} steps
- * @param {{ branch?: string, skipped?: string | null }} [options]
+ * @param {{ branch?: string }} [options]
  * @returns {Promise<Array<{ status: number, stdout: string, stderr: string, action: Array<[string, string]> }>>}
  *   one result per step, in step order.
  */
-export async function runConcurrently(dir, steps, { branch = 'feat_x', skipped = 'none' } = {}) {
+export async function runConcurrently(dir, steps, { branch = 'feat_x' } = {}) {
   const argv = [];
-  for (const step of steps) argv.push(await stepArgs(dir, step, { branch, skipped }));
+  for (const step of steps) argv.push(await stepArgs(dir, step, { branch }));
   return Promise.all(argv.map((args) => walk(dir, args)));
 }
 

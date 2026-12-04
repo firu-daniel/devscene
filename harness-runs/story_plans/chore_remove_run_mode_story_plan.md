@@ -87,7 +87,7 @@ So no implementer changes a marker, or edits any other line of this section, in 
 Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<K>_plan.md`. Entries are in ship order, bottom-up by the configured layer order with the catch-all layer last. Tasks 19 and 10 are the two exceptions, explained in `## Context` → **Ordering**.
 
 1. [x] **Task 19** — Teach the predicate host to answer whether the ledger already holds a planning entry `[-]` _(layer: devscene-flow-host)_ _(points: 10)_
-2. [ ] **Task 1** — Drop the run-mode skips from the planning graph and `--skipped` from the walker header and its core suites _(layer: cli)_ _(points: 20)_
+2. [x] **Task 1** — Drop the run-mode skips from the planning graph and `--skipped` from the walker header and its core suites _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 2** — Drop `--skipped` from the remaining walker callers and reword the ledger README template _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 3** — Restate the flow-progress ledger contract without the run mode _(layer: plugin)_ _(points: 20)_
 5. [ ] **Task 4** — Remove the run mode from the task-plan writing core _(layer: plugin)_ _(points: 20)_
