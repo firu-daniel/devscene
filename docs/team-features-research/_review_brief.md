@@ -1,6 +1,6 @@
 # Team features research — review brief
 
-You review ONE research file in `docs/team-features-research/`, written under [`_brief.md`](_brief.md) (read the brief first). Read-only on everything except your own output file, `docs/team-features-research/reviews/<same file name>`. Do not commit. The working copy is `/Users/daniel/Work/devscene-chore_team_features_research`; the Studio repository is read-only at `/Users/daniel/Work/devscenestudio`. Never read the main checkout `/Users/daniel/Work/devscene`.
+You review ONE research file in `docs/team-features-research/`, written under [`_brief.md`](_brief.md) (read the brief first). Read-only on everything except your own output file, `docs/team-features-research/reviews/<same file name>`. Do not commit. The working copy is `../devscene-chore_team_features_research`; the Studio repository is read-only at `../devscenestudio`. Never read the main checkout.
 
 ## Check, in this order
 

@@ -6,7 +6,7 @@
 
 ## How this was researched
 
-A supervised session on 2026-12-04; every web source was retrieved that day. Route: this branch at `816b37c6` (`chore_team_features_research`, cut from `dev`), Studio read-only at `/Users/daniel/Work/devscenestudio` (`dev` = `5dd40a4`); `git log`, `gh api` GETs (collaborators, pull requests, forks), `gh issue view 28`, `npm view` and an `npm pack devscene@0.7.2` listing in the session scratchpad; primary licence texts (GitLab EE, PostHog EE, n8n `LICENSE.md`, Elastic License 2.0, BSL 1.1, PolyForm Shield, AGPL-3.0 via opensource.org, the DCO, fcl.dev); vendor announcements (Cal.com, Elastic, Grafana, n8n, the Linux Foundation on OpenTofu) and press coverage (Redis, IBM/HashiCorp).
+A supervised session on 2026-12-04; every web source was retrieved that day. Route: this branch at `816b37c6` (`chore_team_features_research`, cut from `dev`), Studio read-only at `../devscenestudio` (`dev` = `5dd40a4`); `git log`, `gh api` GETs (collaborators, pull requests, forks), `gh issue view 28`, `npm view` and an `npm pack devscene@0.7.2` listing in the session scratchpad; primary licence texts (GitLab EE, PostHog EE, n8n `LICENSE.md`, Elastic License 2.0, BSL 1.1, PolyForm Shield, AGPL-3.0 via opensource.org, the DCO, fcl.dev); vendor announcements (Cal.com, Elastic, Grafana, n8n, the Linux Foundation on OpenTofu) and press coverage (Redis, IBM/HashiCorp).
 
 Three kinds of statement, as in PTL → `## How this was researched`: **Documented** (a source states it: URL, command, or `path:line` / `path → ## heading`), **Inference** (this fork's conclusion), **Unverified** (only secondary sources, or sources disagree).
 

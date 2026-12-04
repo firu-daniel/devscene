@@ -4,7 +4,7 @@
 
 ## How this was researched
 
-- **Date.** Web pages retrieved 2026-12-04. Repository citations are from branch `chore_team_features_research` of this repository, and from `/Users/daniel/Work/devscenestudio` at commit `5dd40a4`.
+- **Date.** Web pages retrieved 2026-12-04. Repository citations are from branch `chore_team_features_research` of this repository, and from `../devscenestudio` at commit `5dd40a4`.
 - **Route.** Read this repository's run-control docs, workflow templates, `scripts/remote-run.sh`, `docs/watcher.md`, `ROADMAP.md` and the earlier research the brief names; read Studio issue #28 with `gh`; then read GitHub's own docs and pricing page for each primitive. No command beyond `grep`, `sed`, `git` and `gh issue view` was run.
 - **Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented** (a source states it), **Inference** (my conclusion), **Unverified** (no source checked states it, or only a secondary one). Unmarked sentences that carry a citation are Documented.
 - **Web sources (all retrieved 2026-12-04):**
@@ -158,7 +158,7 @@ The harness reads GitHub facts instead of, or beside, its list: the collaborator
 
 ## 5. What Studio loses if the harness stays fully generic
 
-**Inference.** Studio cannot enforce a role, approval or budget for GitHub-started runs (§3, S); it must use GitHub as its shared store, which the harness must then read anyway; it cannot show cost per repository without a repository key in the records (`docs/studio-manager-edition-research/README.md:30`); and it already asks the harness for a run's source Issue number to place cards (Studio issue #28, Scope item 3), the same kind of neutral field P supplies. It loses nothing on layout: `columnOf` already lives in Studio (`/Users/daniel/Work/devscenestudio/src/shared/domain/run.ts:31`). So "fully generic" costs Studio enforcement and data, not presentation.
+**Inference.** Studio cannot enforce a role, approval or budget for GitHub-started runs (§3, S); it must use GitHub as its shared store, which the harness must then read anyway; it cannot show cost per repository without a repository key in the records (`docs/studio-manager-edition-research/README.md:30`); and it already asks the harness for a run's source Issue number to place cards (Studio issue #28, Scope item 3), the same kind of neutral field P supplies. It loses nothing on layout: `columnOf` already lives in Studio (`devscenestudio/src/shared/domain/run.ts:31`). So "fully generic" costs Studio enforcement and data, not presentation.
 
 ---
 

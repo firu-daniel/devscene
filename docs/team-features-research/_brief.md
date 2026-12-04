@@ -2,7 +2,7 @@
 
 Research only. **Nothing outside `docs/team-features-research/` changes**, and no agent commits. Each research agent writes exactly one file in `docs/team-features-research/`, named by its fork below. A synthesis, `docs/team-features-research/README.md`, is written after the forks are reviewed and revised.
 
-The working copy is `/Users/daniel/Work/devscene-chore_team_features_research`, on branch `chore_team_features_research`, cut from `dev`. Read and write only there; never read or write the main checkout `/Users/daniel/Work/devscene` (it may sit on another branch). The Studio repository is checked out read-only at `/Users/daniel/Work/devscenestudio` (also `firu-daniel/devscenestudio` on GitHub, readable with `gh`); never write to it.
+The working copy is `../devscene-chore_team_features_research`, on branch `chore_team_features_research`, cut from `dev`. Read and write only there; never read or write the main checkout (it may sit on another branch). The Studio repository is checked out read-only at `../devscenestudio` (also `firu-daniel/devscenestudio` on GitHub, readable with `gh`); never write to it.
 
 ## The question (maintainer, 2026-12-04)
 
@@ -50,7 +50,7 @@ Forks 01 and 02 start from the two repositories and read the web only for GitHub
 
 - **Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented** (a source states it — `path:line` or `path → ## heading` for a repository, a URL for the web), **Inference** (your own conclusion), **Unverified** (no source checked states it, sources disagree, or only a secondary source says it). Mark every Unverified claim.
 - **No claim without a source or an Inference label.** A commercial claim (revenue, conversion, willingness to pay) with no source is not written. "No evidence found" is a valid finding; say what you searched.
-- **Repository citations are line-exact** and taken from this branch (Studio: from `/Users/daniel/Work/devscenestudio` as checked out). Do not cite from memory or from an issue's paraphrase when the file is there to read.
+- **Repository citations are line-exact** and taken from this branch (Studio: from `../devscenestudio` as checked out). Do not cite from memory or from an issue's paraphrase when the file is there to read.
 - Cite the web by URL, with the retrieval date (2026-12-04) stated once in the method section. Prefer primary docs, pricing pages and source code over blogs. Name pages that failed.
 - **Read, do not run.** No test suites, drivers, the watcher or any wrapper. Read-only commands (`grep`, `git log`, `git show`, `gh issue view`, `gh api` GETs) are fine.
 - Plain, short sentences; no marketing tone; tables where they compare. About 2,000–4,000 words. Dense beats long.
