@@ -1,8 +1,8 @@
 ### Task 8 — Register the workflow park point corpus check as a tree guard
 
-**Goal:** Add the `treeGuards` entries that make the unit loop run Task 7's suite on every change to a plugin file it reads, so the literals it pins are re-checked on every later branch, not only on this one.
+**Goal:** Add the `treeGuards` entries that make the unit loop run Task 7's suite on every change to a file it reads, so the literals and citations it pins are re-checked on every later branch, not only on this one.
 
-**Depends on:** Task 7, which adds `cli/test/workflow-park-point-corpus.test.mjs`. That suite reads these files as text, and no others: `plugin/agents/layer-implementer.md`, `plugin/agents/task-plan-writer.md`, `plugin/agents/task-plan-reviewer.md` and `plugin/instructions/plan_orchestration_instructions_autonomous.md`. This task registers it, per `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` point 8; it does not edit or run the suite.
+**Depends on:** Task 7, which adds `cli/test/workflow-park-point-corpus.test.mjs`. That suite reads these files as text, and no others: `plugin/agents/layer-implementer.md`, `plugin/agents/task-plan-writer.md`, `plugin/agents/task-plan-reviewer.md`, `plugin/instructions/plan_orchestration_instructions_autonomous.md`, `plugin/agents/conventions-writer.md`, `plugin/agents/conventions-reviewer.md` and `cli/templates/scripts/push-branch.sh`. This task registers it, per `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` point 8; it does not edit or run the suite.
 
 **Where this task stops.** It edits `devscene.config.json` → `treeGuards` only. The suite's content is Task 7's; the docs are Task 9's.
 
