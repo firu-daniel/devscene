@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `HarnessPredicateHost` answers `phase_<p>_off` from
-`phases.<p>` and `run_mode_skips_<id>` from the run mode, re-reading both records on every call;
-whatever it cannot answer is `None` with one exact `refusal_reason`, which `last_refusal` holds
-until the next boolean answer, and a `RecordError` propagates.
+`phases.<p>`, `ledger_<entry>_skipped` from the ledger's planning marks — true only for `[-]`,
+false when no ledger exists — and `run_mode_skips_<id>` from the run mode, re-reading the records
+on every call; whatever it cannot answer is `None` with one exact `refusal_reason`, which
+`last_refusal` holds until the next boolean answer, and a `RecordError` propagates.
 
 Every record is planted under `tmp_path`; every expected value is a literal written from the
 rules in the task plan.
@@ -40,6 +41,12 @@ def _plant_ledger(root: Path, skipped: str) -> None:
     path = root / "state" / "flow_progress" / f"{_BRANCH}_progress.md"
     path.parent.mkdir(parents=True)
     path.write_text(f"## Run mode\n- skipped: {skipped}\n", encoding="utf-8")
+
+
+def _plant_planning_ledger(root: Path, mark: str) -> None:
+    path = root / "state" / "flow_progress" / f"{_BRANCH}_progress.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"- [{mark}] P2. UI-test plan converged\n", encoding="utf-8")
 
 
 def test_it_satisfies_graphscenes_predicate_host(tmp_path: Path) -> None:
@@ -105,6 +112,42 @@ def test_an_unknown_name_is_refused(tmp_path: Path) -> None:
     assert host.answer("phase_lint_off", "node") is None
     assert host.refusal_reason("phase_lint_off") == (
         "'phase_lint_off' is not a predicate the harness answers"
+    )
+
+
+def test_with_no_ledger_a_planning_entry_is_not_skipped(tmp_path: Path) -> None:
+    _plant_config(tmp_path, {})
+    host = HarnessPredicateHost(tmp_path, _BRANCH)
+    assert host.answer("ledger_p2_skipped", "ui_writer") is False
+    assert host.refusal_reason("ledger_p2_skipped") is None
+
+
+def test_only_a_skipped_mark_answers_true(tmp_path: Path) -> None:
+    _plant_config(tmp_path, {})
+    host = HarnessPredicateHost(tmp_path, _BRANCH)
+    _plant_planning_ledger(tmp_path, "-")
+    assert host.answer("ledger_p2_skipped", "ui_writer") is True
+    _plant_planning_ledger(tmp_path, " ")
+    assert host.answer("ledger_p2_skipped", "ui_writer") is False
+    _plant_planning_ledger(tmp_path, "x")
+    assert host.answer("ledger_p2_skipped", "ui_writer") is False
+
+
+def test_the_ledger_is_re_read_for_a_planning_entry(tmp_path: Path) -> None:
+    _plant_config(tmp_path, {})
+    host = HarnessPredicateHost(tmp_path, _BRANCH)
+    _plant_planning_ledger(tmp_path, " ")
+    assert host.answer("ledger_p2_skipped", "ui_writer") is False
+    _plant_planning_ledger(tmp_path, "-")
+    assert host.answer("ledger_p2_skipped", "ui_writer") is True
+
+
+def test_a_ledger_entry_outside_the_planning_entries_is_refused(tmp_path: Path) -> None:
+    _plant_config(tmp_path, {})
+    host = HarnessPredicateHost(tmp_path, _BRANCH)
+    assert host.answer("ledger_p4_skipped", "node") is None
+    assert host.refusal_reason("ledger_p4_skipped") == (
+        "'ledger_p4_skipped' is not a predicate the harness answers"
     )
 
 

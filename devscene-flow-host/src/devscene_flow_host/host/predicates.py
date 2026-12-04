@@ -1,8 +1,10 @@
-"""Answers the harness graph's phase and run-mode predicates: the harness's `PredicateHost`.
+"""Answers the harness graph's phase, ledger and run-mode predicates: its `PredicateHost`.
 
-The rule: a predicate is answered only by two name patterns — `phase_<p>_off` from
-`phases.<p>`, as `hr_phase_enabled` / `fw_phase_on` read it, and `run_mode_skips_<id>` from the
-run mode, as `fw_run_mode_skipped` and `fw_id_in_list` read it. Every other name, an unresolvable
+The rule: a predicate is answered only by three name patterns — `phase_<p>_off` from
+`phases.<p>`, as `hr_phase_enabled` / `fw_phase_on` read it; `ledger_<entry>_skipped` from the
+ledger's planning marks, as `read_planning_marks` reads them, true only for a `[-]` mark and false
+when no ledger exists; and `run_mode_skips_<id>` from the run mode, as `fw_run_mode_skipped` and
+`fw_id_in_list` read it. Every other name, an unresolvable
 phase and an unresolved run mode are `None`, which the walk refuses rather than guesses, as
 `flow-walker.sh` → `eval_skip` does. The records are re-read on every call, so a ledger written
 mid-walk is seen at the next arrival. A `RecordError` propagates. `last_refusal` holds the
@@ -19,9 +21,20 @@ from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.records.config import CONFIG_FILENAME, PHASES, read_config
-from devscene_flow_host.records.ledger import RunModeUnresolved, read_run_mode
+from devscene_flow_host.records.ledger import (
+    PLANNING_ENTRIES,
+    SKIPPED_VALUE,
+    PlanningMark,
+    RunModeUnresolved,
+    ledger_path,
+    read_planning_marks,
+    read_run_mode,
+)
 
 PHASE_PREDICATE: Final = re.compile(rf"^phase_({'|'.join(PHASES)})_off$")
+LEDGER_SKIPPED_PREDICATE: Final = re.compile(
+    rf"^ledger_({'|'.join(entry.lower() for entry in PLANNING_ENTRIES)})_skipped$"
+)
 RUN_MODE_PREDICATE: Final = re.compile(r"^run_mode_skips_([a-z][a-z0-9_-]*)$")
 
 
@@ -57,6 +70,14 @@ class HarnessPredicateHost:
             if enabled is None:
                 return f"cannot resolve phases.{name} in {self._repo_root}/{CONFIG_FILENAME}"
             return not enabled
+        ledger_entry = LEDGER_SKIPPED_PREDICATE.match(predicate)
+        if ledger_entry:
+            state_dir = read_config(self._repo_root).state_dir
+            if not ledger_path(self._repo_root, state_dir, self._branch).is_file():
+                return False
+            marks = read_planning_marks(self._repo_root, state_dir, self._branch)
+            mark: PlanningMark = getattr(marks, ledger_entry.group(1))
+            return mark == SKIPPED_VALUE
         run_mode_id = RUN_MODE_PREDICATE.match(predicate)
         if run_mode_id:
             config = read_config(self._repo_root)
