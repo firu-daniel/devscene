@@ -6,7 +6,7 @@
  * loop and re-entry: the walker reproduces the round routing
  * `plugin/instructions/task_plan_writing_instructions_core.md` → `## The walker — routing is its,
  * judgement is yours` hands it — and, for re-entry through `--entry`, that file's `## Setup (once per
- * session)` step 7 and `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
+ * session)` step 6 and `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
  * `## Override 2 — resumability` and `## Override 5` — and every expected action is a literal
  * written here, citing its sentence by heading and quoted substring, never read out of the walker's
  * graph.**
@@ -440,7 +440,7 @@ test('(13) an answered cap park starts a fresh cap budget, and the round series 
   assert.deepEqual(firstWalk.at(-1), capEscalation(4, [0, 5], 'plan_review'));
 
   // A cap park is a finished walk, so answering it never continues the walk: `## Setup (once per
-  // session)` step 7, "**extend** gives `plan_writer`", through `start`.
+  // session)` step 6, "**extend** gives `plan_writer`", through `start`.
   const resumed = [{ start: true, entry: 'plan_writer' }, RETURNED];
   for (let n = 5; n < 10; n += 1) {
     resumed.push(...gates(n, { plan: 'FAIL' }));
