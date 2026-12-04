@@ -106,7 +106,7 @@ def _started(root: Path) -> Walker:
         ),
         encoding="utf-8",
     )
-    walker = open_walker(root, _BRANCH, load_graph_file(_GRAPH), skipped="none")
+    walker = open_walker(root, _BRANCH, load_graph_file(_GRAPH))
     walker.start()
     return walker
 
@@ -349,7 +349,7 @@ def test_two_threads_recording_two_gates_join_exactly_once(tmp_path: Path) -> No
     _walker(tmp_path)
     graph = load_graph_file(_GRAPH)
     bad = _file(tmp_path, _PLAN, _NO_CLASS_BODY)
-    first = open_walker(tmp_path, _BRANCH, graph, skipped="none")
+    first = open_walker(tmp_path, _BRANCH, graph)
     _record(first, tmp_path, "FAIL", "plan_review", bad)
     plan = _file(tmp_path, "state/pass", PASS_BODY)
     assert _record(first, tmp_path, "PASS", "plan_review", plan) == HostStep(
@@ -370,7 +370,7 @@ def test_two_threads_recording_two_gates_join_exactly_once(tmp_path: Path) -> No
 
     def record(gate: str, findings: str) -> None:
         try:
-            walker = open_walker(tmp_path, _BRANCH, graph, skipped="none")
+            walker = open_walker(tmp_path, _BRANCH, graph)
             barrier.wait()
             results.append(_record(walker, tmp_path, "PASS", gate, findings))
         except BaseException as error:

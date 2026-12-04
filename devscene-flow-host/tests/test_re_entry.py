@@ -123,7 +123,7 @@ def _plant(root: Path, n: int, reviews: Mapping[str, str]) -> Walker:
     for folder, body in reviews.items():
         planted.append(plant_review(root / folder, n, body))
     commit(root, planted, f"round {n}")
-    return open_walker(root, _BRANCH, load_graph_file(_GRAPH), skipped="none")
+    return open_walker(root, _BRANCH, load_graph_file(_GRAPH))
 
 
 def _start(walker: Walker, root: Path, entry: str | None = "plan_round") -> HostStep:

@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, and its setup graph,
 `cli/templates/scripts/flows/task_setup.graph.json`, to the plugin documents they duplicate —
-checks 4 `run-mode-id-known`, 5 `ledger-id-known`, 6 `findings-folder-in-core`,
+checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
 something to compare — and to each flow's own function table — checks 11 `function-bound`,
 12 `function-failure-resumes` and 14 `function-park-resumes`, the last requiring a commit node's
@@ -32,7 +32,6 @@ from core_agreement import (
     CORE_FOR_FLOW,
     LEDGER_DOC,
     PROMPT_SOURCE_DOCUMENTS,
-    RUN_MODE_DOC,
     core_agreement_violations,
     phase_table_violations,
 )
@@ -94,9 +93,9 @@ def _graph_without_ledgers() -> FlowGraph:
 
 
 def _plant(root: Path, *documents: str) -> None:
-    """Copy the three owner documents and `documents`, unchanged, to their repo-relative paths
+    """Copy the two owner documents and `documents`, unchanged, to their repo-relative paths
     under `root`."""
-    for relative in (RUN_MODE_DOC, LEDGER_DOC, _CORE, *documents):
+    for relative in (LEDGER_DOC, _CORE, *documents):
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text((_REPO_ROOT / relative).read_text(encoding="utf-8"), encoding="utf-8")
@@ -126,25 +125,6 @@ def test_the_real_graph_agrees_with_the_real_documents() -> None:
     ]
 
     assert core_agreement_violations(graph, _REPO_ROOT) == []
-
-
-def test_an_unknown_run_mode_id_is_found() -> None:
-    graph = _graph_json()
-    graph["vocabulary"]["predicates"]["run_mode_skips_nope"] = {
-        "records": "passed-by-exclusion",
-        "inRoundCounts": True,
-    }
-    graph["nodes"]["architecture_review"]["skip"].append(
-        {"when": "run_mode_skips_nope", "to": "plan_round"}
-    )
-
-    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
-        Violation(
-            "nodes.architecture_review.skip[1].when",
-            "run-mode-id-known: run-mode id 'nope' is not in the closed set of "
-            "plugin/instructions/run_mode_instructions.md",
-        )
-    ]
 
 
 def test_an_unknown_ledger_id_is_found() -> None:
@@ -263,13 +243,13 @@ def test_the_setup_flow_lists_the_screen_document() -> None:
 def test_a_setup_prompt_source_in_an_unlisted_document_is_found() -> None:
     graph = _setup_json()
     graph["nodes"]["screen_review"]["promptSource"] = (
-        "instructions/run_mode_instructions.md → ## The steps → ### The reviewer's dispatch block"
+        "instructions/mode_contract.md → ## The steps → ### The reviewer's dispatch block"
     )
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
             "nodes.screen_review.promptSource",
-            "prompt-source-in-core: 'instructions/run_mode_instructions.md' is not"
+            "prompt-source-in-core: 'instructions/mode_contract.md' is not"
             " plugin/commands/branch-start-plan-autonomous.md",
         )
     ]
@@ -411,13 +391,13 @@ def test_a_malformed_prompt_source_is_found() -> None:
 def test_a_prompt_source_in_another_document_is_found() -> None:
     graph = _graph_json()
     graph["nodes"]["plan_review"]["promptSource"] = (
-        "instructions/run_mode_instructions.md → ## Loop → ### 4. Spawn `task-plan-reviewer`"
+        "instructions/mode_contract.md → ## Loop → ### 4. Spawn `task-plan-reviewer`"
     )
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
             "nodes.plan_review.promptSource",
-            "prompt-source-in-core: 'instructions/run_mode_instructions.md' is not"
+            "prompt-source-in-core: 'instructions/mode_contract.md' is not"
             " plugin/instructions/task_plan_writing_instructions_core.md",
         )
     ]
@@ -658,24 +638,6 @@ def test_unchanged_planted_documents_yield_no_finding(tmp_path: Path) -> None:
     _plant(tmp_path)
 
     assert core_agreement_violations(_real_graph(), tmp_path) == []
-
-
-def test_a_renamed_closed_set_heading_refuses_to_pass(tmp_path: Path) -> None:
-    _plant(tmp_path)
-    _replace(
-        tmp_path,
-        RUN_MODE_DOC,
-        "## The closed directive set — the only four things a run mode may switch off",
-        "## The directive set",
-    )
-
-    assert core_agreement_violations(_real_graph(), tmp_path) == [
-        Violation(
-            "",
-            "run-mode-id-known: plugin/instructions/run_mode_instructions.md yields no closed-set"
-            " ids; refusing to pass without them",
-        )
-    ]
 
 
 def test_a_removed_task_engine_line_refuses_to_pass(tmp_path: Path) -> None:
