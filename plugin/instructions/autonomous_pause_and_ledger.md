@@ -61,11 +61,8 @@ writes nothing flips alone.
 # Flow progress — <branch>   (engine: task)
 
 ## Run mode
-Source: <state_dir>/task_prompts/<branch>_task_prompt.md → `### Run mode`
-- skipped: <directive ids, comma-separated, or `none`>
-- ignored: <verbatim directive> (<reason>) — one line per ignored directive; omit the line entirely when there are none
 - phases: parity=<true|false>, qa=<true|false>, docs=<true|false>   (from devscene.config.json, read at this write; an unset flag is false)
-- remote-skipped: <run-mode directive ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
+- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
 
 ## Planning
 - [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
@@ -95,11 +92,8 @@ Source: <state_dir>/task_prompts/<branch>_task_prompt.md → `### Run mode`
 # Flow progress — <branch>   (engine: user_review, round <n>)
 
 ## Run mode
-Source: <state_dir>/task_prompts/<branch>_task_prompt.md → `### Run mode`
-- skipped: <directive ids, comma-separated, or `none`>
-- ignored: <verbatim directive> (<reason>) — one line per ignored directive; omit the line entirely when there are none
 - phases: parity=<true|false>, qa=<true|false>, docs=<true|false>   (from devscene.config.json, read at this write; an unset flag is false)
-- remote-skipped: <run-mode directive ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
+- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
 
 ## Fix planning
 - [ ] R0. Untrusted input screened (prompt-injection-reviewer SAFE)
@@ -111,6 +105,12 @@ Source: <state_dir>/task_prompts/<branch>_task_prompt.md → `### Run mode`
 - [ ] RG. Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
 - [ ] R5. Post-user-review statistics committed
 ```
+
+**The `## Run mode` heading is a wire.** `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` and
+`devscene-flow-host/src/devscene_flow_host/records/ledger.py` key on it, so it keeps that text. A ledger already
+on disk may carry block lines these templates do not write — `Source:`, `- skipped:`, `- ignored:` — and no
+reader acts on them. The `[-]` entries such a ledger carries stay resolved: seeding is the only act that
+resolves a `[-]` (§1.5).
 
 **The screening record.** `P0` and `R0` each carry, under the entry, one indented line per screened file:
 `  - screened: <repo-relative path> sha256=<64 lowercase hex>`. These lines are not entries: they carry no
@@ -131,80 +131,71 @@ meaning.
   with no file, say — its `[x]` asserts that one of them was reached, **not which**: *which* is answerable from
   the branch, the artifact being there or not, whereas *whether the phase ran at all* is answerable only here,
   and that is the distinction this marker set exists to carry.
-- `[-]` — **skipped before the run began.** The phase never ran, no artifact exists, and none is owed. Three
-  provenances put an entry here and there is no fourth: an **authored run-mode directive** naming the phase,
-  a **`phases.*` flag that is `false`** in `devscene.config.json`, and an **execution-environment exclusion**
-  — the run executes where the phase cannot run, which the launch prompt's remote-job clause states. All
-  three are knowable at ledger-creation time, because the ledger is created after the configuration and the
-  launch prompt have been read. All three are also **recorded** at that moment — the run mode on the block's
-  `skipped:` line, the configuration on its `phases:` line, the execution environment on its
-  `remote-skipped:` line — so a later reader, and the Done summary's arms, read a `[-]`'s provenance off the
-  ledger rather than re-deriving it from a file or a prompt that may have changed since.
+- `[-]` — **skipped before the run began.** The phase never ran, no artifact exists, and none is owed. Two
+  provenances put an entry here and there is no third: a **`phases.*` flag that is `false`** in
+  `devscene.config.json`, and an **execution-environment exclusion** — the run executes where the phase cannot
+  run, which the launch prompt's remote-job clause states. Both are knowable at ledger-creation time, because
+  the ledger is created after the configuration and the launch prompt have been read. Both are also
+  **recorded** at that moment, each on its own line — the configuration on the block's `phases:` line, the
+  execution environment on its `remote-skipped:` line — so a later reader, and the Done summary's arms, read a
+  `[-]`'s provenance off the ledger rather than re-deriving it from a file or a prompt that may have changed
+  since.
 
-`[-]` is admissible on **exactly** the entries a run mode **or a `phases.*` flag** can switch off — `A1.5g`,
-`A1.5f`, `A2g`, `A2f`, `P2` and `E` in the task-engine template, and `R4` in the user-review-engine template
-— and on **no other entry**, because every other entry either names a step inside the **safety floor**, which
-**neither switch** can turn off (`P0`/`R0` the prompt-injection screen, `Bg`/`Bm` the branch review and its meta-review, `C`/`C2g`/`C2m`/`C2f` the
-fixes and skeptic phases, `R2`/`R3` the fix-plan commit and its fix loop, `G`/`RG` the run gates, a step no directive addresses and
-no flag gates, `D`/`R5` the statistics bookkeeping), or names something **neither switch** reaches: `P3` and `A` name steps no directive addresses
-and no flag gates, and `P1` and `R1` are the **gate-bearing** entries — each contains the two plan gates the
-`parity` / `architecture` ids and the `phases.parity` flag *do* switch off, yet each still runs and still
-flips. The **docs** phase, which the `docs` id and `phases.docs` each switch off, has **no ledger entry of
-its own**, so there is nothing to mark for it.
+`[-]` is admissible on **exactly** the entries those two reach — `A1.5g`, `A1.5f`, `P2` and `E` in the
+task-engine template, and `R4` in the user-review-engine template — and on **no other entry**, because every
+other entry either names a step inside the **safety floor**, which **neither switch** can turn off (`P0`/`R0`
+the prompt-injection screen, `Bg`/`Bm` the branch review and its meta-review, `C`/`C2g`/`C2m`/`C2f` the
+fixes and skeptic phases, `R2`/`R3` the fix-plan commit and its fix loop, `G`/`RG` the run gates, a step no
+flag gates, `D`/`R5` the statistics bookkeeping), or names something **neither switch** reaches: `A2g` and
+`A2f` name the architecture review, which no flag gates and which always runs; `P3` and `A` name steps no flag
+gates; and `P1` and `R1` are the **gate-bearing** entries — each contains the business-parity plan gate the
+`phases.parity` flag *does* switch off, yet each still runs and still flips. The **docs** phase, which
+`phases.docs` switches off, has **no ledger entry of its own**, so there is nothing to mark for it.
 
-Membership is **unchanged** by the second and third provenances: the three `phases.*` flags reach a subset of
-what the four ids reach, and the `remote-skipped:` line reaches a subset of what `qa` reaches. Which switch
-reaches which entry:
-1. `parity` / `phases.parity` → `A1.5g`, `A1.5f`.
-2. `architecture` → `A2g`, `A2f`. **Run mode only** — the configuration schema declares no `architecture`
-   flag, so this pair has one provenance where the others have two.
-3. `qa` / `phases.qa` → `P2` and `E` in the task-engine template, and `R4` in the user-review-engine one.
-   `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what the later local QA run
+The `remote-skipped:` line reaches a subset of what `phases.qa` reaches. Which switch reaches which entry:
+1. `phases.parity` → `A1.5g`, `A1.5f`.
+2. `phases.qa` → `P2` and `E` in the task-engine template, and `R4` in the user-review-engine one.
+3. `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what the later local QA run
    executes, so in a remote job the `P2` loop still runs and flips `[x]`.
-4. `docs` / `phases.docs` → nothing, the docs phase having no ledger entry of its own.
+4. `phases.docs` → nothing, the docs phase having no ledger entry of its own.
 
 Two mechanisms, so a reader never has to guess which applies:
 - **Seeded, never flipped.** The `[-]`-eligible phase entries above are written `[-]` at ledger
   creation / re-seed (§1.4), from the recorded `## Run mode` block **and** the phase configuration read at
   that same moment, and are never flipped afterwards.
-- **Passed by exclusion.** A *gate* that never ran sits **inside a phase that still runs** — whether the run
-  mode excluded its `parity` / `architecture` id, or `phases.parity` is `false` so the business-parity gate
-  does not run at all — so the gate-bearing phase entry flips `[x]` in the ordinary way and is correctly
-  **not** `[-]`-eligible **under either provenance**. `P1` flips when the task plan converges; `R1` flips
-  "when **both gates PASS** (business-parity step 7 and architecture step 8, one round)" — and a gate passed by
-  exclusion **counts as passed**, so `P1` and `R1` still flip `[x]` on a round where either exclusion
-  applies. `R4` — the QA entry the `qa` id and `phases.qa` each switch off whole — is the **one**
+- **Passed by exclusion.** A *gate* that never ran sits **inside a phase that still runs** — `phases.parity`
+  is `false`, so the business-parity plan gate does not run at all — so the gate-bearing phase entry flips
+  `[x]` in the ordinary way and is correctly **not** `[-]`-eligible. `P1` flips when the task plan converges;
+  `R1` flips "when **both gates PASS** (business-parity step 7 and architecture step 8, one round)" — and a
+  gate passed by exclusion **counts as passed**, so `P1` and `R1` still flip `[x]` on a round where
+  `phases.parity` is `false`. `R4` — the QA entry `phases.qa` switches off whole — is the **one**
   `[-]`-eligible entry in that template.
 
-`P2` is in the seeded set and **not** in the passed-by-exclusion one, under **either** the run-mode or the
-`phases.qa` provenance (the execution-environment one never reaches it, item 3 above): it names
-the UI-test-plan loop *itself*, which `qa` and `phases.qa` each switch off whole, so under either exclusion
-nothing ever flips it — and a `P2` left `[ ]` would make §1.7's first-`[ ]` rule land the resume squarely on a
-phase that cannot run, the exact defect the third marker removes.
+`P2` is in the seeded set and **not** in the passed-by-exclusion one under the `phases.qa` provenance (the
+execution-environment one never reaches it, item 3 above): it names the UI-test-plan loop *itself*, which
+`phases.qa` switches off whole, so under that exclusion nothing ever flips it — and a `P2` left `[ ]` would
+make §1.7's first-`[ ]` rule land the resume squarely on a phase that cannot run, the exact defect the third
+marker removes.
 
-**Keep the four provenances apart.** `E` and `R4` already read `[x] … / no_ui`, and `P2` `… — or no_ui`.
-`no_ui` is the **flow's own finding** that there is nothing to test; a **run mode** is an **authored**
-exclusion decided for this branch; a **`phases.*` flag** is a **repository-level** exclusion that holds for
-every branch of every run; a **remote-job exclusion** is an **execution-environment** exclusion that holds
-for the run (or, in the user-review engine, the round) whose ledger recorded it — a resume keeps it (§1.4),
-and only a fresh user-review round launched locally, or a local QA-testing run of the branch, runs the phase.
-The first is the flow's own and
-is not a `[-]`; the other three are. All four are non-re-entrant, and each owes the reader a **different
-disclosure** — which the flow's Done summary words, not this file. The remote-job exclusion's disclosure
+**Keep the three provenances apart.** `E` and `R4` already read `[x] … / no_ui`, and `P2` `… — or no_ui`.
+`no_ui` is the **flow's own finding** that there is nothing to test; a **`phases.*` flag** is a
+**repository-level** exclusion that holds for every branch of every run; a **remote-job exclusion** is an
+**execution-environment** exclusion that holds for the run (or, in the user-review engine, the round) whose
+ledger recorded it — a resume keeps it (§1.4), and only a fresh user-review round launched locally, or a local
+QA-testing run of the branch, runs the phase. The first is the flow's own and is not a `[-]`; the other two
+are. All three are non-re-entrant, and each owes the reader a **different disclosure** — which the flow's Done
+summary words, not this file. The remote-job exclusion's disclosure
 also owes the reader **a local route to close the gap**, and it is worded by the autonomous fork that drives
 the run, not by this file and not by a core.
 
-**The `## Run mode` block** carries the run mode itself **and, on its `phases:` line, the configuration the
-same write seeded from, and on its `remote-skipped:` line, the execution-environment exclusion the same write
-seeded from**. It deliberately holds **no checkboxes**, so §1.7's first-`[ ]` scan cannot mistake
-any of its lines for a phase entry. All three
-data lines — `skipped:`, `phases:`, `remote-skipped:` — are written **affirmatively even when there is nothing
-to exclude** (`skipped: none`; every `phases.*` recorded, false included; `remote-skipped: none`), which is
-what keeps *this branch has no run mode* distinguishable from *nobody read one*, and *this run executed where
-QA cannot run* distinguishable from *nobody recorded where it ran*. A ledger created before the
-`remote-skipped:` line existed carries none, and a reader treats that absence as `none`. That line carries
-**run-mode directive ids** (`${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md`'s vocabulary),
-never ledger entry ids such as `E` or `R4`, and the only id it can carry today is `qa`: every reader of it —
+**The `## Run mode` block** carries, on its `phases:` line, the configuration the same write seeded from, and
+on its `remote-skipped:` line, the execution-environment exclusion the same write seeded from. It deliberately
+holds **no checkboxes**, so §1.7's first-`[ ]` scan cannot mistake any of its lines for a phase entry. Both
+data lines are written **affirmatively even when there is nothing to exclude** (every `phases.*` recorded,
+false included; `remote-skipped: none`), which is what keeps *this run executed where QA cannot run*
+distinguishable from *nobody recorded where it ran*. A ledger created before the `remote-skipped:` line
+existed carries none, and a reader treats that absence as `none`. That line carries **phase ids, spelled as
+`devscene.config.json` → `phases` keys**, never ledger entry ids such as `E` or `R4`, and the only id it can carry today is `qa`: every reader of it —
 §1.3 item 3, §1.4's seeding, the autonomous forks' Done-summary override — keys on that literal. §1.8's completion
 check compares only the `phases:` line with the live `devscene.config.json`: the `remote-skipped:` line has no
 live counterpart, so it is never a §1.8 disagreement. The block may also carry a
@@ -214,9 +205,8 @@ at its first drive of a ledger that has none, and again when a person answers `c
 (`devscene-flow-host/src/devscene_flow_host/host/graph_change.py`) — and commits it through
 `commit-on-branch.sh --artifact graph-hash`; neither fenced template carries it, the fork's create path never
 lays it down, and a resume never rewrites it. A ledger without it has not been driven yet. Every other reader
-ignores it: it carries no checkbox for §1.7's scan, the run-mode readers key on `skipped:`, `ignored:`,
-`phases:` and `remote-skipped:`, and §1.8 compares only the `phases:` line. For what a directive id is, which ids exist, and what makes a directive ignored, see
-`${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md` — none of that is restated here.
+ignores it: it carries no checkbox for §1.7's scan, the readers key on `phases:` and `remote-skipped:`, and
+§1.8 compares only the `phases:` line.
 
 **Planning entries are coarse on purpose.** Planning converges as a unit (a revision re-runs
 the round's gates together, as one set), so there is no durable "parity passed but architecture didn't"
@@ -232,13 +222,13 @@ convergence, not the iteration count (the existing `>= 5` caps own that).
 **Task engine — the `planner fork's Setup` creates the ledger once per branch, idempotently.** If
 `<state_dir>/flow_progress/<branch>_progress.md` already exists (a resume), do NOT recreate or reset it — read
 it. The task engine has exactly one ledger per branch and it only ever grows monotonically. On the create
-path the fork writes the `## Run mode` block — the run mode it read at its own Setup, on the `phases:`
-line the flags it read from `devscene.config.json`, and on the `remote-skipped:` line the phase ids the launch
-prompt's remote-job clause excludes (`none` when it carries no such clause) — and, in that **same write**,
-seeds a `[-]`-eligible entry as `[-]` rather than `[ ]` when a `skipped:` id names it, **or** the `phases.*`
-flag gating it is `false` in `devscene.config.json`, **or** the recorded `remote-skipped:` line names `qa` and
-the entry is `E` — never `P2` (§1.3 maps switch to entry). The configuration and the launch prompt are read
-before the ledger is written, so all three provenances are known at that one write, and a resume, which
+path the fork writes the `## Run mode` block — on the `phases:` line the flags it read from
+`devscene.config.json`, and on the `remote-skipped:` line the phase ids the launch prompt's remote-job clause
+excludes (`none` when it carries no such clause) — and, in that **same write**, seeds a `[-]`-eligible entry
+as `[-]` rather than `[ ]` when the `phases.*` flag gating it is `false` in `devscene.config.json`, **or** the
+recorded `remote-skipped:` line names `qa` and the entry is `E` — never `P2` (§1.3 maps switch to entry). The
+configuration and the launch prompt are read before the ledger is written, so both provenances are known at
+that one write, and a resume, which
 re-reads the recorded block rather than the prompt, keeps the `remote-skipped:` line. Because a
 resume does **not** re-read or reset the ledger (the rule just above), the block recorded at creation is what
 governs the branch from then on.
@@ -257,20 +247,13 @@ existing ledger's header round to the **active round** (the latest `<branch>_rev
 §1.7 skips the entire fix cycle — **silently voiding the round**.
 
 On the **create** and **re-seed** paths alike the `## Run mode` block is derived for the active round from the
-run mode the fork read at its Setup, the flags it read from `devscene.config.json` and **that round's** launch
-prompt's remote-job clause, in the same write as the fresh all-`[ ]` `R1–R5` and `RG`, and `R4` is seeded `[-]` when a
-`skipped:` id names it, **or** `phases.qa` is `false` in `devscene.config.json`, **or** the recorded
-`remote-skipped:` line names `qa`. Because the re-seed re-records that line from the round's own launch
+flags the fork read from `devscene.config.json` and **that round's** launch prompt's remote-job clause, in the
+same write as the fresh all-`[ ]` `R1–R5` and `RG`, and `R4` is seeded `[-]` when `phases.qa` is `false` in
+`devscene.config.json`, **or** the recorded `remote-skipped:` line names `qa`. Because the re-seed re-records that line from the round's own launch
 prompt, a round run locally after a remote one is not excluded. On the **same-round resume** path the block
 is read, never rewritten — like every entry around it.
 
-**Tie-break.** Where the prompt's current run mode diverges from the recorded block — a prompt edited
-mid-branch — **the recorded block wins**, and the divergence is reported on the run's disclosure line.
-Changing a run mode mid-branch therefore means editing this block and the markers it seeded; editing the
-prompt alone changes nothing any running fork reads. A `phases.*` value edited mid-branch does not re-seed a
-ledger either — but it is **not** symmetric with the run mode, and the difference is load-bearing. A run-mode
-gate re-reads the **recorded block** (`${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md` →
-`## The durable record`), so a prompt edit reaches nothing a running fork reads. Each phase's
+**Tie-break.** A `phases.*` value edited mid-branch does not re-seed a ledger. Each phase's
 **`Skip this phase unless …`** configuration gate re-reads the **live `devscene.config.json`** on every entry,
 so a flag edit can run a phase whose entries were seeded `[-]`, or skip one whose entries are `[ ]` — and no
 flip repairs either state (§1.5). **Changing a `phases.*` value mid-branch therefore means editing the live
@@ -313,8 +296,9 @@ resolves it — nothing later in the run does. A driving fork that reaches a `[-
 fork flips it, in either direction. Re-running creation is idempotent exactly as §1.6 describes (no diff →
 wrapper exit 3).
 
-**No rule anywhere licenses writing `[x]` over an entry whose phase never ran** — not for a run-mode skip, not
-for a `phases.*` flag that is `false`, and not for an entry a fork finds still `[ ]` at the end of a run.
+**No rule anywhere licenses writing `[x]` over an entry whose phase never ran** — not for a `phases.*` flag
+that is `false`, not for an execution-environment exclusion, and not for an entry a fork finds still `[ ]` at
+the end of a run.
 `[x]` asserts, on §1.2's terms, that the phase ran and committed its artifact, so an `[x]` over a phase that
 was switched off destroys the one record a reader consults to tell a real completion from a false one. It is
 strictly worse than leaving the entry `[ ]`, which at least reads as unfinished. An eligible entry that
@@ -379,7 +363,7 @@ what is wrong with it.
 ### 1.7 Resume-from-ledger (every fork, on every (re-)entry)
 1. Read `<state_dir>/flow_progress/<branch>_progress.md`.
 2. The **first `[ ]` phase entry** is the resume point. A `[-]` entry is not a `[ ]` entry, so a phase
-   excluded before the run began — by a run mode, a `phases.*` flag or the execution environment — is provably never the resume point
+   excluded before the run began — by a `phases.*` flag or the execution environment — is provably never the resume point
    — not on this entry and not on any later one.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
    re-commit.
