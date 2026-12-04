@@ -38,6 +38,7 @@ This task changes no code.
   - In `## Differences from flow-walker.sh`, delete **The run-mode refusal.** entry.
   - Under **Chosen**, add one entry stating that `--skipped`, which `flow-walker.sh` took for the run mode's skipped ids, is not a flag, because the run mode was removed. It is refused as any flag the verb lacks is, and it moves `tests/test_arguments.py`.
   - Where the hand-off's narration is described, drop the `📌 Run mode:` line and add the seeded-`P2` UI-test line.
+  - **Deviations from plan:** `devscene-flow-host/README.md` describes no hand-off narration: `grep -n -E '📌|ui_test:|Done summary|Dispatch additions'` over it found no line naming the Done summary or its `📌` lines, so no `📌 Run mode:` line was there to drop and no seeded-`P2` line was added. That narration's description stays in `host/run_exits.py`'s docstring, which Task 14 already restated.
 - [ ] **The four docstrings.**
   - `host/graph_change.py`: the **Deliberately not covered** bullet "The run-mode skips: every graph of the table is hashed, whichever phase the run mode skips." becomes "Phase skips: every graph of the table is hashed, whichever phase `phases.*` skips." The rule's references to the `## Run mode` heading and block stay.
   - `host/phases.py` → `table_graph_files`: "whichever the run mode skips" becomes "whichever phase `phases.*` skips".

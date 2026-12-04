@@ -52,7 +52,7 @@ The rule:
   graph's flow, whenever a walk ran; `session_rows` is the sessions' rows.
 
 Deliberately not covered:
-- The run mode, the ledger and pins: the engine's, after setup.
+- The ledger and pins: the engine's, after setup.
 - The screen functions' own outcomes: `host/setup_functions.py` and `host/screen_functions.py`.
 - That the watcher launches no drive while a top-level question is unanswered: the watcher's.
 """

@@ -53,7 +53,7 @@ def graph_file(flows: Path, phase: Phase) -> Path:
 
 
 def table_graph_files(flows: Path, table: Sequence[Phase]) -> tuple[tuple[str, Path], ...]:
-    """Every row's graph, whichever the run mode skips, so a hash over them covers the table."""
+    """Every row's graph, whichever phase `phases.*` skips, so a hash over them covers the table."""
     return tuple((phase.flow, graph_file(flows, phase)) for phase in table)
 
 
