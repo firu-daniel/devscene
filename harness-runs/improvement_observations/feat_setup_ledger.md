@@ -52,3 +52,20 @@
 - **evidence:** `harness-runs/test_run_logs/feat_setup_ledger/task_round_1.log` failed gate `6a no machine paths` on `docs/run-state-record-research/_brief.md` and `docs/run-state-record-research/_review_brief.md`, which arrived with commit `e3d008e5` (already on `origin/dev`), not with this branch's work. The fix landed as `a561260c`, and round 2 passed.
 - **cost this run:** one extra Run gates round (round 1 ran about 59 minutes, 15:54 to 16:53 by the log timestamps), plus 3 dispatches (test-fix-plan-writer, architecture-reviewer, layer-implementer).
 - **hypothesis:** (a guess) the commit that introduced the paths reached the default branch without this gate running over it.
+
+# User-review fix round 1 — move the §1.3 task-ledger template into a shipped package-data file
+
+## The user-review engine found a task-engine ledger, which the per-round create / re-seed / resume rule does not name
+- **category:** agent-contract
+- **evidence:** at this round's start, `harness-runs/flow_progress/feat_setup_ledger_progress.md` carried the header `# Flow progress — feat_setup_ledger   (engine: task)`, with no round number. `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.4 Creation` (main checkout) decides the user-review engine's path only by comparing round numbers: same round means resume, older round means re-seed, absent means create. None of the three covers a ledger written by the other engine. The orchestrator treated it as re-seed, carrying P0's `screened:` line under R0, and committed it as `ec0936f9`.
+- **cost this run:** none measured. The choice was the orchestrator's reading of the spec, not something the spec states.
+
+## The statistics writer counted the review's three "Leads" bullets as separate user-review issues
+- **category:** agent-contract
+- **evidence:** the `statistics-plan-writer` return for this round reported `user_review_issues: 4`, `issue_cost_total: 20`, `success_rate: 87.1%`. In its own notes it said the review holds one finding followed by three unindented "Leads" bullets, and that its top-level list-item rule counted each bullet as an issue. Counted as one issue, the rate would have been 96.8%. Committed as `914753db` (`harness-runs/branch_statistics/feat_setup_ledger/statistics.md`).
+- **cost this run:** the post-user-review success rate is understated by 9.7 points.
+
+## Zero-yield: the fix plan's architecture gate and the per-unit layer reviewer passed every unit with no findings
+- **category:** optimization
+- **evidence:** the fix-plan architecture gate ran 1 round over 1 unit (the fix plan): `harness-runs/architecture_user_review_reviews/feat_setup_ledger/user_review_1/review_0.md`, PASS. The per-unit `layer-reviewer` ran over 1 of 1 fix items (Finding 1): PASS, and no `harness-runs/user_review_fix_plan_point_reviews/feat_setup_ledger_fix_plan/item_1/` folder was written. Neither caused a change this round.
+- **cost this run:** 2 of this session's dispatches (the fix-plan half's #2 and the fix half's #2).
