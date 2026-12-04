@@ -6,7 +6,7 @@
 
 **Source:** `plugin/agents/task-plan-writer.md` → `## Process` step 5 (the plan-risk checklist) and `## Revision mode`.
 
-**Where this task stops.** The reviewer's grading of the form is **Task 3**; the question the autonomous flow writes from the blocker is **Task 4**. This task is the one statement of the plan form: Task 3 cites the bullet this task adds by its label rather than restating it.
+**Where this task stops.** The reviewer's grading of the form is **Task 3**; the question the autonomous flow writes from the blocker is **Task 4**. That question reaches this agent on resume through `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 2 — resumability` case (a), and Task 4 guarantees the question file carries the per-task file's `### Workflow change (applied by hand)` section verbatim, heading line included — the literal Task 1 fixes and this task's `## Revision mode` sentence keys on, so the sentence does not wait on Task 4 for its shape. This task is the one statement of the plan form: Task 3 cites the bullet this task adds by its label rather than restating it.
 
 ### Targets
 
@@ -18,11 +18,11 @@
 - [ ] In the same item, the park point's per-task file form: a `### Workflow change (applied by hand)` section naming, per file, its repo-relative path and the exact change — the whole content of a created file, a unified diff of an edited one, or `deleted` — complete enough for the owner to apply it from the section alone; `### Targets` reading `none — this task changes no file`; one `**Work:**` bullet citing `${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **A workflow park point, in every mode.** rather than stating an outcome itself; and a `**Verification:**` bullet that the stated change is on the branch tip.
 - [ ] In the same item, the human step: each park point is one `manual_setup` entry naming it — the owner applies the change and pushes it by hand in a supervised session — and so appears in the story index's `## Context` `Manual setup required:` list.
 - [ ] In step 7(a)'s `## Context` bullet, no wording change is needed beyond what the item above already routes through `manual_setup`; confirm the `Manual setup required:` clause there still reads correctly with park points among its entries, and edit it only if it would exclude them (it names "human-performed infrastructure steps").
-- [ ] In `## Revision mode`, add one sentence: a revision dispatch carrying an answered question raised by a workflow park point changes no plan file — the park point's task re-checks the branch tip when the run resumes, so the answer is never applied as a plan change.
+- [ ] In `## Revision mode`, add one sentence: an answered question whose file carries a `### Workflow change (applied by hand)` section changes no plan file — the park point's task re-checks the branch tip when the run resumes, so the answer is never applied as a plan change. That heading line, byte-for-byte, is the one feature the sentence keys on; it names no origin line and no `## Q1` wording.
 
 **Verification:**
 
-- `grep -n 'Workflow edits:' plugin/agents/task-plan-writer.md` prints the new item inside `## Process` step 5, and `grep -n 'Workflow change (applied by hand)' plugin/agents/task-plan-writer.md` prints the section heading spelled byte-for-byte as Task 1 defines it.
+- `grep -n 'Workflow edits:' plugin/agents/task-plan-writer.md` prints the new item inside `## Process` step 5, and `grep -n 'Workflow change (applied by hand)' plugin/agents/task-plan-writer.md` prints the section heading spelled byte-for-byte as Task 1 defines it, with hits both inside `## Process` step 5 and inside `## Revision mode` (`grep -n '^## ' plugin/agents/task-plan-writer.md` brackets each).
 - `grep -n 'A workflow park point, in every mode' plugin/agents/task-plan-writer.md` prints the citation, and the same label resolves in `plugin/agents/layer-implementer.md` (Task 1).
 - The new item carries no Must Fix grading phrase (`grep -n 'Must Fix' plugin/agents/task-plan-writer.md` shows no new hit), so the `### Must Fix triggers` corpus that grades agent definitions needs no exemption for it.
 - `git diff -- plugin/schemas/task-plan-writer.return.json` is empty: `manual_setup` already carries the park point's entry, and no return field is added or renamed.
