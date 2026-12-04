@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_workflow_edit_fails_unat
 3. [x] **Task 3** — Grade a task that commits a workflow edit as a Must Fix _(layer: plugin)_ _(points: 10)_
 4. [x] **Task 4** — Park the autonomous run on a workflow park point with the exact change _(layer: plugin)_ _(points: 10)_
 5. [x] **Task 5** — Write the workflow-edit rule into the owning conventions document _(layer: plugin)_ _(points: 15)_
-6. [ ] **Task 6** — Grade the workflow-edit rule in the conventions reviewer _(layer: plugin)_ _(points: 15)_
+6. [x] **Task 6** — Grade the workflow-edit rule in the conventions reviewer _(layer: plugin)_ _(points: 15)_
 7. [ ] **Task 7** — Pin the workflow park point's wire literals with a corpus check _(layer: cli)_ _(points: 15)_
 8. [ ] **Task 8** — Register the workflow park point corpus check as a tree guard _(layer: general)_ _(points: 5)_
 9. [ ] **Task 9** — Correct the adopter docs that say a workflow-editing run fails _(layer: general)_ _(points: 10)_
