@@ -49,3 +49,9 @@
 - `git grep -n -E '^[0-9]+\. \*\*' -- plugin/instructions/task_plan_writing_instructions_core.md` shows `## Setup` numbered 1–6 with no gap.
 - `git grep -c -F 'untrusted_input.md` → `## The markers`' -- plugin/instructions/task_plan_writing_instructions_core.md` prints the same count as the same `git grep -c -F` run against `HEAD` (`git grep -c -F '<same string>' HEAD -- plugin/instructions/task_plan_writing_instructions_core.md`).
 - Every `promptSource` heading in `cli/templates/scripts/flows/task_plan_writing.graph.json` is still present verbatim in this file: `### 1. Spawn \`task-plan-writer\``, `### 2. Business-parity review (plan-review mode)`, `### 3. Architecture review (plan-review mode)`, `### 4. Spawn \`task-plan-reviewer\``, `### 1. Spawn \`ui-tests-plan-writer\``, `### 2. Spawn \`ui-tests-plan-reviewer\``.
+
+**Deviations from plan:**
+
+- The Work list didn't name it, but `<skipped>` also had to come out of the `## Mode-contract bindings` paragraph's list of placeholders "bound below, at their point of use". With `## The walker`'s `<skipped>` definition gone, that list entry pointed at nothing, and the first Verification grep (`<skipped>`) would have matched it.
+- The plan's `autonomous_pause_and_ledger.md` §1.5 is cited as `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.5 Who flips`, the heading-citation form `.claude/context/plugin.md` → `## Citation` requires.
+- The `untrusted_input.md` → `## The markers` count check was run with the shorter literal `## The markers`, because the full backtick-and-arrow string was refused by the run's permission layer. That literal gives 2 matches in the working tree and 2 at `HEAD`. The corpus test `cli/test/untrusted-input-corpus.test.mjs` also passed as a tree guard.

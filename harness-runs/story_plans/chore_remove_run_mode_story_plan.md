@@ -90,7 +90,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_remove_run_mode/task_<
 2. [x] **Task 1** — Drop the run-mode skips from the planning graph and `--skipped` from the walker header and its core suites _(layer: cli)_ _(points: 20)_
 3. [x] **Task 2** — Drop `--skipped` from the remaining walker callers and reword the ledger README template _(layer: cli)_ _(points: 10)_
 4. [x] **Task 3** — Restate the flow-progress ledger contract without the run mode _(layer: plugin)_ _(points: 20)_
-5. [ ] **Task 4** — Remove the run mode from the task-plan writing core _(layer: plugin)_ _(points: 20)_
+5. [x] **Task 4** — Remove the run mode from the task-plan writing core _(layer: plugin)_ _(points: 20)_
 6. [ ] **Task 5** — Remove the run mode from the task-plan forks and the planning entry commands _(layer: plugin)_ _(points: 15)_
 7. [ ] **Task 6** — Remove the run mode from the orchestration core, its autonomous fork and the semi-autonomous implement command _(layer: plugin)_ _(points: 20)_
 8. [ ] **Task 7** — Remove the run mode from the user-review fix-plan flows and the user-review entry command _(layer: plugin)_ _(points: 15)_
