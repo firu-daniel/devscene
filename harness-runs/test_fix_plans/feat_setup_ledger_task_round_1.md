@@ -12,7 +12,7 @@ The log also reports `13d` (Python container tests) and `14d` (zizmor) as `SKIPP
 
 This list is the **single source of truth** for the fix loop: the loop walks only the entries below, top to bottom. `[ ]` markers anywhere else, including the sub-step bullets in the per-finding files, are informational only.
 
-1. [ ] **Finding 1** — Replace the absolute checkout paths in the run-state-record research briefs. _(layer: general)_
+1. [x] **Finding 1** — Replace the absolute checkout paths in the run-state-record research briefs. _(layer: general)_
 
 ## Must Fix
 

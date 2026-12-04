@@ -27,3 +27,5 @@ Both were grep-verified in the current tree.
 - [ ] In `docs/run-state-record-research/_review_brief.md`, change the same sentence to ``The working copy is `../devscene-chore_run_state_record_research` (beside the main checkout); never read the main checkout.``
 - [ ] Do not add an exclusion to `scripts/check-machine-paths.sh` and do not weaken the gate. The finding is the content of the two docs.
 - [ ] Afterwards, check that no other file under `docs/run-state-record-research/` (including `reviews/`) names an absolute home-directory path. Use a `grep` for `/Users/` and `/home/` over that directory. Rewrite any hit the same way.
+
+**Deviations from plan:** The failing check is a gate script (`scripts/check-machine-paths.sh`, gate 6a), which a unit never runs; it is deferred to the Run gates phase, whose `commands.test` run reaches it through `scripts/run-gates.sh`. The fix rests on the fix-site fallback instead: before the edit, both sites still carried the absolute paths (read at `_brief.md` and `_review_brief.md`); after it, `grep -rnE "/Users/|/home/" docs/run-state-record-research/` printed nothing and exited 1. Its after-result is that grep, not the gate.
