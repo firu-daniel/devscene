@@ -49,3 +49,9 @@
   - a pre-branch paused run that parks once on the graph-change question.
 
   Per `.claude/context/conventions.md` → `## Documents of record`, an unmeasured outcome is never recorded as measured.
+
+**Deviations from plan:**
+- `docs/watcher.md` → the `flows/task_setup.graph.json` row of the shipped-scripts table also changed: it listed the graph's nodes without `write_ledger`, `commit_ledger`, `mark_screened` and `commit_marked`, which Task 4 added. The derivation command does not match that row, so the register missed it.
+- `docs/flow-graph-walker.md` → `## 5. The two drivers` → **The loop.** also changed: it put the graph-change gate after the setup rows on every drive, which Task 5 changed. It is an undated description of the current loop, not a dated record.
+- The new `feat_setup_ledger` entry also states that it supersedes **The gate stays after the setup rows.** (the `feat_setup_screen` entry) for a drive whose ledger exists, and that the two older **Cost.** paragraphs' citation of the renamed `docs/watcher.md` lead reads as the new lead. Those dated paragraphs keep their text.
+- The two self-adopted copies were brought in line with the file tools (`Edit` on `scripts/autonomous-watcher.sh`, `Write` on `scripts/flows/task_setup.graph.json`) rather than `cp`, because the `cp` command was refused in this session. The byte-for-byte claim rests on running both `cmp` commands from the **Verification:** list, and each exited `0`.

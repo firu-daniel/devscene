@@ -60,7 +60,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_setup_ledger/task_<K>_p
 6. [x] **Task 6** — Add `--remote-skipped` to `devscene-run-driver`, re-point the driver's end-to-end suites and update the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Stop launching the setup session: the watcher runs the driver first _(layer: cli)_ _(points: 20)_
 8. [x] **Task 8** — Retire step 4a and restate who creates the ledger in the plugin contracts _(layer: plugin)_ _(points: 15)_
-9. [ ] **Task 9** — Record the change in the developer documents and re-copy the self-adopted scripts _(layer: general)_ _(points: 20)_
+9. [x] **Task 9** — Record the change in the developer documents and re-copy the self-adopted scripts _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
