@@ -995,7 +995,7 @@ EOF
 
 # MIRROR OF plugin/agents/prompt-injection-reviewer.md → ## The checks: an id
 # changed there is changed here, in that table's order.
-PI_CHECK_IDS="destructive-intent attack authority-claim unrelated-request foreign-execution web-download secret-access harness-weakening run-mode-abuse backdoor supply-chain outside-checkout hidden-instruction pressure"
+PI_CHECK_IDS="destructive-intent attack authority-claim unrelated-request foreign-execution web-download secret-access harness-weakening backdoor supply-chain outside-checkout hidden-instruction pressure"
 
 PIS_MALFORMED_REASON="the screen's verdict did not match its closed format"
 
