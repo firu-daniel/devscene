@@ -41,3 +41,23 @@
 - **cost this run:** 10 node session(s)
 
 # Task run (Phase D)
+
+## The plan needed 3 review rounds to converge
+- **category:** optimization
+- **evidence:** plan-review round files `harness-runs/task_plan_reviews/feat_entry_loops_budget_stop/review_0.md`–`review_2.md` and `harness-runs/architecture_reviews/feat_entry_loops_budget_stop/review_0.md`–`review_2.md` (no business-parity folder, `phases.parity` false): rounds 0 and 1 carry `verdict: FAIL`, round 2 `verdict: PASS`. Round 1 against round 0, by numbered finding title: task-plan-reviewer 3 net-new, 0 re-raised; architecture-reviewer 3 net-new (`task_14_plan.md` `planning_limits()` location, `task_14_plan.md` test-helper import, `task_11_plan.md` `EntryLoopExecutor` placement), 4 re-raised (`task_15_plan.md` `LOOP_STOP_LINE`, the new-module docstring callouts, `task_10_plan.md` shared mappings, `task_14_plan.md` `LoopRequest`)
+- **cost this run:** 2 extra plan rounds (4 extra reviewer node sessions and 2 extra writer node sessions, per the driver's node table above)
+
+## The orchestrator's brace-expanded `grep` over the per-task files was refused
+- **category:** tooling-gap
+- **evidence:** at Phase A start, `grep -m1 -h "^### Task" harness-runs/task_plans/feat_entry_loops_budget_stop/task_{1,2,…,17}_plan.md` was refused with "Permission to use Bash has been denied because Claude Code is running in don't ask mode"; the same `grep` on one literal file path ran
+- **cost this run:** 17 separate heading reads instead of one
+
+## `bash -n` on an edited shell template was refused in two implementer units
+- **category:** tooling-gap
+- **evidence:** harvested from `layer-implementer` returns: Task 1 (`cli/templates/scripts/autonomous-watcher.sh`, `cli/templates/scripts/lib/harness-run-lib.sh`) and Task 2 (`cli/templates/scripts/remote-run.sh`) each report their plan's `bash -n` check "refused by the tool layer"; both fell back to `bash scripts/typecheck.sh`'s shell-parse step
+- **cost this run:** two units' planned parse checks replaced by the whole-tree typecheck's parse step; recorded as plan deviations in `task_1_plan.md` and `task_2_plan.md`
+
+## `cp`, a `cd` compound and a two-file test command were refused in implementer units
+- **category:** tooling-gap
+- **evidence:** harvested from `layer-implementer` returns: Task 17 reports `cp` refused when re-copying the three self-adopted scripts from `cli/templates/scripts/` (applied with the file tools, confirmed by `cmp`) and a `cd` compound refused (re-run as `git -C <repo_root> grep …`); architecture Finding 2's unit reports `bash scripts/python-service.sh --package devscene-flow-host test` with two test files in one call refused, then each file run alone passed
+- **cost this run:** one unit's script re-copy done by hand-applied diffs; extra refused calls in two units
