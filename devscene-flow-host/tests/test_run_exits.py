@@ -5,14 +5,15 @@ falling back to the ledger, the `qa` phase and the UI-test index when the `End` 
 ending on its dispatch-additions line however the ledger's `## Run mode` block reads; STOP and the
 kill switch narrate their exact halt text; `parked` narrates the still-open park and writes none;
 a pause or an undelivered halt makes the `plan-round-partial` commit for the known round, or
-narrates that none is known, then writes the pause files; `<ask>`, `<escalate>` and a `Refused`
-each write their exact clarification file, the escalation committing the partial first only when
-it holds gates, a `cap` escalation carrying a `RoundPassage` committing that round as `plan-round`
-before its park, and listing a held gate's attempts when every one failed for an infrastructure
-reason; an `<ask>` at a function node parks raised by that node with the call's `Failed` reason,
-observed as a held push or a commit that landed wrong when the call completed with that outcome;
-an `<escalate>` at a function node parks raised by that node; and `QUESTION_NODES` is every
-dispatch node of the planning graph with an outcome bound to `<ask>`.
+narrates that none is known, then writes the pause files, a pause carrying a `time_stop` doing so
+as the `budget` stop under its own phase, next step and observation; `<ask>`, `<escalate>` and a
+`Refused` each write their exact clarification file, the escalation committing the partial first
+only when it holds gates, a `cap` escalation carrying a `RoundPassage` committing that round as
+`plan-round` before its park, and listing a held gate's attempts when every one failed for an
+infrastructure reason; an `<ask>` at a function node parks raised by that node with the call's
+`Failed` reason, observed as a held push or a commit that landed wrong when the call completed
+with that outcome; an `<escalate>` at a function node parks raised by that node; and
+`QUESTION_NODES` is every dispatch node of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only; the commit wrapper is a fake
@@ -190,6 +191,7 @@ class _Run:
         pending_round: int | None = None,
         pending_nodes: tuple[str, ...] = (),
         dispatched_round: int | None = None,
+        time_stop: str | None = None,
     ) -> StopKind:
         outcome = PlanningOutcome(
             kind,
@@ -199,6 +201,7 @@ class _Run:
             sessions=self.sessions,
             pending_nodes=pending_nodes,
             dispatched_round=dispatched_round,
+            time_stop=time_stop,
         )
         return asyncio.run(
             act_on_exit(
@@ -437,6 +440,47 @@ def test_a_pause_commits_the_pending_round_and_writes_the_pause_files(tmp_path: 
             "planning paused",
         )
     ]
+
+
+def test_a_pause_carrying_a_time_stop_is_a_budget_stop(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    detail = "1001s needed, 1000s left before HARNESS_JOB_DEADLINE_EPOCH"
+    kind = run.act(
+        Halt("pause", "pause requested before a set of 1"),
+        pending_round=1,
+        pending_nodes=("plan_round",),
+        time_stop=detail,
+    )
+    assert kind == "budget"
+    assert run.calls() == ["--artifact plan-round-partial --round 1"]
+    assert run.state_file("PAUSE_PROGRESS.md") == (
+        "\n## 2026-11-27T10:00:00Z — feat_x paused (script-driven planning)\n"
+        "- phase: planning (job time limit)\n"
+        "- next step: dispatch plan_round; "
+        "1001s needed, 1000s left before HARNESS_JOB_DEADLINE_EPOCH\n"
+    )
+    assert run.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+    assert run.narrated == ["PAUSED: feat_x — planning (job time limit)"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "The job's remaining time stopped script-driven planning before a set that did not fit",
+            "before dispatching plan_round: "
+            "1001s needed, 1000s left before HARNESS_JOB_DEADLINE_EPOCH",
+            "planning paused",
+        )
+    ]
+
+
+def test_the_same_pause_without_a_time_stop_is_a_pause(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    kind = run.act(
+        Halt("pause", "pause requested before a set of 1"),
+        pending_round=1,
+        pending_nodes=("plan_round",),
+    )
+    assert kind == "pause"
+    assert "- phase: planning\n" in run.state_file("PAUSE_PROGRESS.md")
 
 
 def test_a_pause_with_no_known_round_makes_no_commit(tmp_path: Path) -> None:

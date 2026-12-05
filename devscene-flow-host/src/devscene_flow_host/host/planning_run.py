@@ -33,7 +33,11 @@ The rule: it does what the retired bash driver's `pd_main`, `pd_entry` and `pd_r
   `dispatch_cap` is `None`; it carries the round number of the last dispatch that carried one, as
   `dispatched_round`;
 - `consumed` is the entry's pairs only when the dispatch `CorePromptBuilder` appended them to
-  returned a `Completed` result, else `()`.
+  returned a `Completed` result, else `()`;
+- the signals carry a `TimeBudget` over `read_deadline(request.environ)` and the default
+  `EverySet` boundary, so every set is a stopping point and the first always goes out; a
+  `Halt("pause")` the budget raised carries `signals.time_stop` as `time_stop`, any other exit
+  `None`. The setup row (`host/setup_run.py`) passes no budget.
 Every value read from `devscene.config.json` and `.mcp.json` comes through `records`.
 
 Deliberately not covered:
@@ -94,6 +98,7 @@ from devscene_flow_host.host.run_control import (
     kill_switch_present,
     planning_limits,
 )
+from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
@@ -147,6 +152,7 @@ class PlanningOutcome:
     dispatched_round: int | None = None
     dispatch_cap: int | None = None
     call_passages: tuple[Passage, ...] = ()
+    time_stop: str | None = None
 
 
 class _CallPassages:
@@ -197,7 +203,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir
-    signals = FileRunSignals(worktree, state_dir)
+    signals = FileRunSignals(worktree, state_dir, budget=TimeBudget(read_deadline(request.environ)))
     if signals.stop_requested():
         return PlanningOutcome("stop_file")
     try:
@@ -318,8 +324,11 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
 
     pending_round: int | None = None
     pending_nodes: tuple[str, ...] = ()
+    time_stop: str | None = None
     if isinstance(exit_, Halt):
         pending_round, pending_nodes = await _pending(walker)
+        if exit_.reason == "pause" and signals.halted_by == "budget":
+            time_stop = signals.time_stop
     return PlanningOutcome(
         "run",
         exit=exit_,
@@ -331,6 +340,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         dispatched_round=executor.last_round,
         dispatch_cap=limits.dispatch_cap,
         call_passages=tuple(calls.passed),
+        time_stop=time_stop,
     )
 
 
