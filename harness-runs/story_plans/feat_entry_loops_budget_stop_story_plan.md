@@ -79,7 +79,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_entry_loops_budget_stop
 6. [x] **Task 6** — Stop the planning row before a set that does not fit the job's remaining time _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Print `stopped: budget` from `devscene-run-driver` _(layer: devscene-flow-host)_ _(points: 10)_
 8. [x] **Task 8** — Read the readiness index and `layers[]` into records _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Add `commit_unit`, the `--unit` commit call _(layer: devscene-flow-host)_ _(points: 10)_
+9. [x] **Task 9** — Add `commit_unit`, the `--unit` commit call _(layer: devscene-flow-host)_ _(points: 10)_
 10. [ ] **Task 10** — Add the loop row's function host, its progress guard and `UnitBoundary` _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Build the loop's implementer and reviewer prompts and its executor wrapper _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Add the canonical loop graph and walk it under GraphScene's run mode _(layer: devscene-flow-host)_ _(points: 20)_
