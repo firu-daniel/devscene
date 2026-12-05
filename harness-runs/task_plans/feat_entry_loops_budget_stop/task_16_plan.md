@@ -42,3 +42,5 @@ The README is the package's own document of record, cited by its conventions doc
 
 - Every module, function and constant the new text names exists under that name in `devscene-flow-host/src/devscene_flow_host/` or `devscene-flow-host/tests/`. `grep -n` each name and find it.
 - The README names no estimate as measured other than the dispatch figure, whose source it cites (`.claude/context/conventions.md` → `## Documents of record`).
+
+- **Deviations from plan:** The **Records.** paragraph said `read_config` reads `stateDir`, `scriptsDir` and `phases` "only", false since Task 8; it now names `layers` and states `HarnessConfig.layers` and `read_readiness` there too, beside the listings the plan named. The **The per-entry loop.** paragraph also names `loop_resolved` as the row's resolved check a phase's item wires, since `run_engine` calls `planning_resolved` for every row today (`.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`, *A new engine row*).
