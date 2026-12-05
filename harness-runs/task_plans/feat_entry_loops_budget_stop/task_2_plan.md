@@ -23,3 +23,4 @@
 
 - `remote-run.test.mjs` passes when run alone through `npm test --workspace cli -- test/remote-run.test.mjs`.
 - `bash -n cli/templates/scripts/remote-run.sh` exits `0`, and `git diff` of `remote-run.sh` touches comment lines only.
+  - **Deviations from plan:** the bare `bash -n cli/templates/scripts/remote-run.sh` call was refused by the tool layer ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"). The parse claim rests instead on the whole-tree `bash scripts/typecheck.sh` run, whose `scripts/check-shell-parse.sh` step parses every git-listed shell script (this tracked file included) and reported `check-shell-parse: 130 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed`. The comment-only claim rests on `git diff -U0 cli/templates/scripts/remote-run.sh`, whose every changed line begins with `#`.
