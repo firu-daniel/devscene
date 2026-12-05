@@ -9,7 +9,7 @@ Headline: the layering holds. GraphScene learns only the pending set: the change
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Move the loop's plan-heading read into `records` with a `RecordError` contract _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Correct `records/config.py`'s rule to count the four keys it reads _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Correct `records/config.py`'s rule to count the four keys it reads _(layer: devscene-flow-host)_
 
 ## Must Fix
 

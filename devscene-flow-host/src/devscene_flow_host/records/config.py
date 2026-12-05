@@ -1,10 +1,10 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads three keys, `stateDir`, `scriptsDir` and `phases`, and refuses a
-configuration with no `defaultBranch`, as `hr_config_load` does; each key is read as the bash
-walker's reader reads it in `cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as
-`hr_config_dir` / `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as
-`hr_phase_enabled`. It also reads `layers` into `LayerConfig` values in order; no bash reader of
+The rule: `read_config` reads four keys, `stateDir`, `scriptsDir`, `phases` and `layers`, and
+refuses a configuration with no `defaultBranch`, as `hr_config_load` does. The first three are
+read as the bash walker's reader reads them in `cli/templates/scripts/lib/harness-run-lib.sh`:
+`stateDir` as `hr_config_dir` / `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as
+`hr_phase_enabled`. `layers` is read into `LayerConfig` values in order; no bash reader of
 `layers[]` exists, so its shape is `schemas/devscene.config.schema.json`'s, and an absent or
 `null` `layers` is `()`. It reads values and decides nothing about what they mean to the walk.
 
