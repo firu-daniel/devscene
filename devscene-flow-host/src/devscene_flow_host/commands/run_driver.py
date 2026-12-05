@@ -12,8 +12,8 @@ which records them on the ledger it creates. The command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
-  one of `STOP_WORDS`' values, then, when `EngineOutcome.consumed` is non-empty, `consumed:`,
-  ` <i>` per index and a newline.
+  one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
+  then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline.
 - `2`: a fault — a `graph_stop` outcome, its cause the outcome's `detail`; a `UsageError`; a
   `RecordError`, `GraphError`, `CommitPointError` or `OSError`; a `ValueError` or `LookupError`;
   any other exception, as `internal error: <type>: <message>`. Stderr carries one
@@ -93,6 +93,7 @@ STOPPED_LINE: Final = "stopped: {kind}"
 STOP_WORDS: Final[Mapping[StopKind, str]] = {
     "park": "park",
     "pause": "pause",
+    "budget": "budget",
     "undelivered": "undelivered",
     "stop": "stop",
     "kill_switch": "kill-switch",
