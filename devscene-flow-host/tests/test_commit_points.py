@@ -6,7 +6,11 @@ reads exit `0` and exit `3` into a `CommitResult` from the return block's prefix
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
-landing or an exit-`3` result; `flip_ledger_entry` flips only an open entry's first line,
+landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
+only when given and never `--push`, maps its exits as `commit_artifact` does, reads `staged:` and
+`index_sync:`, and refuses an unknown unit before any child runs; `unit_landed_wrong_reason` names
+a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticked entry;
+`flip_ledger_entry` flips only an open entry's first line,
 leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a missing
 line with their exact messages.
 
@@ -33,9 +37,11 @@ from devscene_flow_host.host.commit_points import (
     CommitRefLockError,
     CommitResult,
     commit_artifact,
+    commit_unit,
     commit_wrapper_path,
     flip_ledger_entry,
     landed_wrong_reason,
+    unit_landed_wrong_reason,
 )
 from devscene_flow_host.records.errors import RecordError
 
@@ -171,6 +177,8 @@ def test_exit_3_is_nothing_to_commit(tmp_path: Path) -> None:
         plan_flipped=None,
         ledger_flipped=None,
         pushed="yes",
+        staged=None,
+        index_sync=None,
     )
 
 
@@ -196,6 +204,8 @@ def test_the_return_block_is_read_by_prefix_in_any_order(tmp_path: Path) -> None
         plan_flipped="none",
         ledger_flipped="- [x] P1. Story plan written",
         pushed="no",
+        staged="x",
+        index_sync=None,
     )
 
 
@@ -238,6 +248,8 @@ def _result(
         plan_flipped="none",
         ledger_flipped=ledger_flipped,
         pushed="no",
+        staged=None,
+        index_sync=None,
     )
 
 
@@ -286,6 +298,157 @@ def test_a_flip_that_did_not_land_is_landed_wrong(
 
 def test_a_missing_commit_sha_is_landed_wrong() -> None:
     assert landed_wrong_reason(_result(commit_sha=None), flip=None) == (
+        "commit_sha: not reported — no commit_sha: line"
+    )
+
+
+_PLAN = "devscene/task_plans/feat_x/feat_x_story_plan.md"
+
+
+def _unit(
+    wrapper: Path, worktree: Path, unit: str, *, unit_id: str = "3", findings: str | None = None
+) -> CommitResult:
+    return asyncio.run(
+        commit_unit(wrapper, worktree, unit, plan=_PLAN, unit_id=unit_id, findings=findings)
+    )
+
+
+def test_a_task_unit_call_passes_unit_plan_and_id_and_no_push(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _unit(wrapper, worktree, "task")
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--unit\ttask\t--plan\t{_PLAN}\t--id\t3"]
+    assert (wrapper.parent / "cwd.log").read_text(encoding="utf-8") == f"{worktree.resolve()}\n"
+
+
+def test_a_review_item_call_with_findings_ends_with_findings(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _unit(wrapper, worktree, "review_item", unit_id="2", findings="devscene/reviews/item_2")
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
+        "\t--findings\tdevscene/reviews/item_2"
+    ]
+
+
+def test_a_unit_exit_3_is_nothing_to_commit(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: nothing to commit\npushed: no\n", status=3)
+    assert _unit(wrapper, _worktree(tmp_path), "task") == CommitResult(
+        committed=False,
+        commit_sha=None,
+        subject=None,
+        files_committed=None,
+        plan_flipped=None,
+        ledger_flipped=None,
+        pushed="no",
+        staged=None,
+        index_sync=None,
+    )
+
+
+def test_a_unit_exit_4_raises_a_ref_lock_error(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: ref lock held\n", status=4)
+    with pytest.raises(CommitRefLockError) as caught:
+        _unit(wrapper, _worktree(tmp_path), "task")
+    assert str(caught.value) == "commit-on-branch.sh --unit task exited 4: ref lock held"
+
+
+def test_a_unit_exit_1_raises_a_commit_point_error(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: refused\n", status=1)
+    with pytest.raises(CommitPointError) as caught:
+        _unit(wrapper, _worktree(tmp_path), "review_item")
+    assert type(caught.value) is CommitPointError
+    assert str(caught.value) == "commit-on-branch.sh --unit review_item exited 1: refused"
+
+
+def test_a_unit_return_reads_staged_and_index_sync(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(
+        tmp_path,
+        stdout=(
+            "commit_sha: 0123abc\n"
+            "subject: feat: Task 3 — x\n"
+            "files_committed: 1\n"
+            "plan_flipped: - [x] **Task 3** — x _(layer: cli)_\n"
+            "ledger_flipped: none\n"
+            "pushed: no\n"
+            "staged: index-only — p was the whole diff; no work file was staged\n"
+            "index_sync: failed — exit 1, boom\n"
+        ),
+        status=0,
+    )
+    assert _unit(wrapper, _worktree(tmp_path), "task") == CommitResult(
+        committed=True,
+        commit_sha="0123abc",
+        subject="feat: Task 3 — x",
+        files_committed=1,
+        plan_flipped="- [x] **Task 3** — x _(layer: cli)_",
+        ledger_flipped="none",
+        pushed="no",
+        staged="index-only — p was the whole diff; no work file was staged",
+        index_sync="failed — exit 1, boom",
+    )
+
+
+def test_an_unknown_unit_raises_before_the_wrapper_runs(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    with pytest.raises(ValueError) as caught:
+        _unit(wrapper, _worktree(tmp_path), "ui_test_pass")
+    assert str(caught.value) == "commit_unit takes task or review_item, not 'ui_test_pass'"
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def _unit_result(
+    *, committed: bool = True, commit_sha: str | None = "0123abc", plan_flipped: str | None
+) -> CommitResult:
+    return CommitResult(
+        committed=committed,
+        commit_sha=commit_sha,
+        subject="feat: x",
+        files_committed=1,
+        plan_flipped=plan_flipped,
+        ledger_flipped="none",
+        pushed="no",
+        staged=None,
+        index_sync=None,
+    )
+
+
+@pytest.mark.parametrize(
+    "plan_flipped",
+    [
+        "- [x] **Task 3** — Add x _(layer: cli)_",
+        "already-[x]: - [x] **Task 3** — Add x — not flipped by this call",
+    ],
+)
+def test_a_ticked_unit_has_no_reason(plan_flipped: str) -> None:
+    result = _unit_result(plan_flipped=plan_flipped)
+    assert unit_landed_wrong_reason(result, word="Task", unit_id="3") is None
+
+
+def test_a_unit_exit_3_result_has_no_reason() -> None:
+    result = _unit_result(committed=False, commit_sha=None, plan_flipped=None)
+    assert unit_landed_wrong_reason(result, word="Task", unit_id="3") is None
+
+
+@pytest.mark.parametrize(
+    ("plan_flipped", "expected"),
+    [
+        ("none", "commit_sha: 0123abc — plan_flipped: none, not Task 3"),
+        (
+            "- [x] **Task 30** — other",
+            "commit_sha: 0123abc — plan_flipped: - [x] **Task 30** — other, not Task 3",
+        ),
+        (None, "commit_sha: 0123abc — plan_flipped: not reported, not Task 3"),
+    ],
+)
+def test_an_unticked_unit_is_landed_wrong(plan_flipped: str | None, expected: str) -> None:
+    result = _unit_result(plan_flipped=plan_flipped)
+    assert unit_landed_wrong_reason(result, word="Task", unit_id="3") == expected
+
+
+def test_a_unit_with_no_commit_sha_is_landed_wrong() -> None:
+    result = _unit_result(commit_sha=None, plan_flipped="- [x] **Task 3** — x")
+    assert unit_landed_wrong_reason(result, word="Task", unit_id="3") == (
         "commit_sha: not reported — no commit_sha: line"
     )
 

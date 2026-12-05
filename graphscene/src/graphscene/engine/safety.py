@@ -1,7 +1,8 @@
 """The per-set safety contract: `clear_set`, checked before anything of a set goes out.
 
 The rule: `clear_set` asks `stop_requested` once per member, dispatch or call, before anything
-else; then `pause_requested` once, unless `pause_exempt`; then checks the set's dispatches against
+else; then `pause_requested(members)` once, handed the set itself, unless `pause_exempt`; then
+checks the set's dispatches against
 `ExecutionLimits.dispatch_cap`, halting when `counter.total()` plus the number of `Dispatch`
 members would pass it. A `Call` is never counted against the cap, and a set with no dispatch skips
 the cap check. The first check that fails returns its `Halt`, and `None` means the set may go
@@ -42,7 +43,7 @@ def clear_set(
             stop = True
     if stop:
         return Halt("stop", f"stop requested before a set of {n}")
-    if not pause_exempt and signals.pause_requested():
+    if not pause_exempt and signals.pause_requested(members):
         return Halt("pause", f"pause requested before a set of {n}")
     dispatches = [m for m in members if isinstance(m, Dispatch)]
     cap = limits.dispatch_cap

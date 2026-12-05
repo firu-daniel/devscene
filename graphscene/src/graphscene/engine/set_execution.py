@@ -8,7 +8,8 @@ The rule:
   cleared.
 - Every pass, the first being the whole set, is cleared by `clear_set`, with `pause_exempt` as
   given, before anything of it goes out; a `Halt` from it is returned with the records settled so
-  far, and nothing of that pass is launched.
+  far, and nothing of that pass is launched. Each pass's members are what `pause_requested` is
+  handed, so a retry pass hands only its retried members.
 - Each member of a cleared pass starts in set order, at most
   `ExecutionLimits.max_concurrent_dispatches` at once; the next one starts as soon as a running one
   finishes, after the results found finished with it are handled. A dispatch takes its

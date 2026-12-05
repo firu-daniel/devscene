@@ -1,9 +1,12 @@
 """The rule this file exists to enforce: STOP and PAUSE are answered from `<stateDir>/STOP` and
-`<stateDir>/PAUSE` and re-read on every call; the kill switch is `AUTONOMOUS_STOP` under the main
-checkout's configured `stateDir`; the dispatch counter resets to `0\\n`, writes each increment
-whole as one decimal line and refuses a corrupt file with a `RecordError` naming it; and
-`planning_limits` fixes every limit, at 5 concurrent dispatches and no dispatch cap, its backoff
-read from `PD_BACKOFF_SECS` at call time with 60 seconds as default and ceiling. Both file
+`<stateDir>/PAUSE` and re-read on every call; `pause_requested` answers only at a set its
+`BoundaryRule` calls a stopping point, PAUSE before the time check, and never stops on time at the
+first stopping point it answers, recording which of the two said yes; the kill switch is
+`AUTONOMOUS_STOP` under the main checkout's configured `stateDir`; the dispatch counter resets to
+`0\\n`, writes each increment whole as one decimal line and refuses a corrupt file with a
+`RecordError` naming it; and `planning_limits` fixes every limit, at 5 concurrent dispatches and
+no dispatch cap, its backoff read from `PD_BACKOFF_SECS` at call time with 60 seconds as default
+and ceiling. Both file
 classes satisfy GraphScene's `RunSignals` and `DispatchCounter` structurally, which `mypy` `strict`
 checks on the typed assignments below.
 
@@ -16,10 +19,11 @@ Deliberately not covered:
 """
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
-from graphscene import DispatchCounter, RunSignals
+from graphscene import Call, Dispatch, DispatchCounter, RunSignals
 
 from devscene_flow_host.host.run_control import (
     FileDispatchCounter,
@@ -28,6 +32,7 @@ from devscene_flow_host.host.run_control import (
     kill_switch_present,
     planning_limits,
 )
+from devscene_flow_host.host.time_budget import TimeBudget
 from devscene_flow_host.records.errors import RecordError
 
 
@@ -41,14 +46,14 @@ def test_stop_and_pause_are_answered_from_the_planted_files(tmp_path: Path) -> N
     state = _state(tmp_path)
     signals: RunSignals = FileRunSignals(tmp_path, "state")
     assert signals.stop_requested() is False
-    assert signals.pause_requested() is False
+    assert signals.pause_requested([]) is False
 
     (state / "STOP").write_text("", encoding="utf-8")
     assert signals.stop_requested() is True
-    assert signals.pause_requested() is False
+    assert signals.pause_requested([]) is False
 
     (state / "PAUSE").write_text("", encoding="utf-8")
-    assert signals.pause_requested() is True
+    assert signals.pause_requested([]) is True
 
 
 def test_stop_and_pause_are_re_read_after_the_file_is_removed(tmp_path: Path) -> None:
@@ -57,12 +62,96 @@ def test_stop_and_pause_are_re_read_after_the_file_is_removed(tmp_path: Path) ->
     (state / "PAUSE").write_text("", encoding="utf-8")
     signals = FileRunSignals(tmp_path, "state")
     assert signals.stop_requested() is True
-    assert signals.pause_requested() is True
+    assert signals.pause_requested([]) is True
 
     (state / "STOP").unlink()
     (state / "PAUSE").unlink()
     assert signals.stop_requested() is False
-    assert signals.pause_requested() is False
+    assert signals.pause_requested([]) is False
+
+
+class _Boundary:
+    def __init__(self, seconds: float | None) -> None:
+        self.answer = seconds
+
+    def seconds(self, pending: Sequence[Dispatch | Call]) -> float | None:
+        return self.answer
+
+
+class _Clock:
+    def __init__(self, now: float) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _over_budget() -> TimeBudget:
+    return TimeBudget(1000, clock=_Clock(900.0))
+
+
+def test_a_set_that_is_no_stopping_point_never_pauses(tmp_path: Path) -> None:
+    (_state(tmp_path) / "PAUSE").write_text("", encoding="utf-8")
+    signals = FileRunSignals(tmp_path, "state", budget=_over_budget(), boundary=_Boundary(None))
+    assert signals.pause_requested([]) is False
+    assert signals.pause_requested([]) is False
+    assert signals.halted_by is None
+    assert signals.time_stop is None
+
+
+def test_pause_answers_true_and_records_pause(tmp_path: Path) -> None:
+    (_state(tmp_path) / "PAUSE").write_text("", encoding="utf-8")
+    signals = FileRunSignals(tmp_path, "state", boundary=_Boundary(960.0))
+    assert signals.halted_by is None
+    assert signals.pause_requested([]) is True
+    assert signals.halted_by == "pause"
+    assert signals.time_stop is None
+
+
+def test_a_budget_that_does_not_fit_stops_at_the_second_stopping_point_only(
+    tmp_path: Path,
+) -> None:
+    _state(tmp_path)
+    signals = FileRunSignals(tmp_path, "state", budget=_over_budget(), boundary=_Boundary(960.0))
+    assert signals.pause_requested([]) is False
+    assert signals.halted_by is None
+    assert signals.time_stop is None
+
+    assert signals.pause_requested([]) is True
+    assert signals.halted_by == "budget"
+    assert signals.time_stop == "960s needed, 100s left before HARNESS_JOB_DEADLINE_EPOCH"
+
+
+def test_a_set_that_is_no_stopping_point_does_not_consume_the_exemption(
+    tmp_path: Path,
+) -> None:
+    _state(tmp_path)
+    boundary = _Boundary(None)
+    signals = FileRunSignals(tmp_path, "state", budget=_over_budget(), boundary=boundary)
+    assert signals.pause_requested([]) is False
+    boundary.answer = 960.0
+    assert signals.pause_requested([]) is False
+    assert signals.pause_requested([]) is True
+    assert signals.halted_by == "budget"
+
+
+def test_pause_wins_over_the_budget(tmp_path: Path) -> None:
+    state = _state(tmp_path)
+    signals = FileRunSignals(tmp_path, "state", budget=_over_budget(), boundary=_Boundary(960.0))
+    assert signals.pause_requested([]) is False
+    (state / "PAUSE").write_text("", encoding="utf-8")
+    assert signals.pause_requested([]) is True
+    assert signals.halted_by == "pause"
+    assert signals.time_stop is None
+
+
+def test_no_budget_never_stops_on_time(tmp_path: Path) -> None:
+    _state(tmp_path)
+    signals = FileRunSignals(tmp_path, "state", boundary=_Boundary(1_000_000.0))
+    for _ in range(3):
+        assert signals.pause_requested([]) is False
+    assert signals.halted_by is None
+    assert signals.time_stop is None
 
 
 def test_the_kill_switch_is_read_under_the_main_checkouts_configured_state_dir(

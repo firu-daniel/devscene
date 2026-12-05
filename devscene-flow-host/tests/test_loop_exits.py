@@ -1,0 +1,515 @@
+"""The rule this file exists to enforce: `act_on_loop_exit` acts on each exit of a loop row's drive
+as `act_on_exit` does for planning, under the loop's own wording — `done` and an `End` narrate that
+no open entry is left and hand off; the kill switch and STOP narrate their halt and observe it;
+`parked` narrates the still-open park and writes none; a PAUSE writes the pause record under the
+row's loop phase and its pick next step, and a PAUSE carrying a `time_stop` writes the same record
+as the `budget` stop, differing only in phase, next step and observation; an undelivered halt
+writes its API-overload pause; an `Interrupt` at a function node parks raised by that node, any
+other `Interrupt` being a `ValueError`; a `Stop` parks raised by its node, naming the unit and
+quoting the stopped node's `blocker`, `cause` or launch reason, ending on its `## Q1` question; a
+`Refused` parks raised by `pick`; every park names a node id of the loop graph as its origin; and
+no arm calls the commit wrapper.
+
+The graph is `entry_loop_graph(review=True, already_passing_closes=False)`; the checkout is
+`loop_plants.plant_loop_repo`'s under `tmp_path`, with no commit wrapper planted, so an arm that
+called one would fail; the sessions are a `NodeSessions` fed by hand; `Observations` and the
+narration are recording stand-ins. Every expected value is a literal written from the task plan's
+contract, never taken from the code under test.
+
+Deliberately not covered:
+- Driving the loop to its exit: `tests/test_loop_run.py`.
+- The function-failure park's own texts: `tests/test_call_failures.py`.
+"""
+
+import asyncio
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from graphscene import (
+    CallRun,
+    Completed,
+    End,
+    Failed,
+    FlowGraph,
+    Halt,
+    Interrupt,
+    Launch,
+    NodeResult,
+    Refused,
+    RunExit,
+    Stop,
+)
+
+from devscene_flow_host.host.claude_executor import SessionUsage
+from devscene_flow_host.host.loop_exits import act_on_loop_exit
+from devscene_flow_host.host.loop_run import LoopKind, LoopOutcome
+from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.run_exits import StopKind
+from devscene_flow_host.records.clarifications import RAISED_BY_PREFIX
+from entry_loop_graph import entry_loop_graph
+from loop_plants import BRANCH, INDEX, TASK_ROW, plant_loop_repo
+
+_NOW = datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC)
+_INDEX = "state/story_plans/feat_x_story_plan.md"
+_PARKED = "PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
+_CONTINUE = (
+    "\n## Q1 — How should the A loop continue?\n\n"
+    "The walker ended this walk at the escalation above and routes nowhere past it.\n"
+)
+_TIME_STOP = "the job has 300 s left; the next unit needs 1020 s"
+
+
+class _RecordingObservations(Observations):
+    def __init__(self) -> None:
+        super().__init__()
+        self.added: list[tuple[str, str, str, str]] = []
+
+    def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
+        self.added.append((category, problem, evidence, cost))
+
+
+def _usage(node: str, result: NodeResult, document: dict[str, object] | None) -> SessionUsage:
+    return SessionUsage(
+        node=node,
+        agent=f"{node}-agent",
+        agent_prompt="",
+        session_id=None,
+        started_at=_NOW,
+        duration_seconds=1.0,
+        stalled=False,
+        total_cost_usd=None,
+        cache_creation_input_tokens=None,
+        cache_read_input_tokens=None,
+        model_usage={},
+        permission_denials=0,
+        withheld_tools=(),
+        stream="",
+        stderr_tail="",
+        returncode=0,
+        return_document=document,
+        result=result,
+    )
+
+
+class _Run:
+    def __init__(self, tmp_path: Path) -> None:
+        self.root = tmp_path / "repo"
+        plant_loop_repo(self.root, ("1", "2"))
+        self.graph: FlowGraph = entry_loop_graph(review=True, already_passing_closes=False)
+        self.observations = _RecordingObservations()
+        self.narrated: list[str] = []
+        self.sessions = NodeSessions(
+            log_path=tmp_path / "loop.log",
+            formatter="true",
+            observations=Observations(),
+            narrate=lambda _line: None,
+            backoff_seconds=0,
+            undelivered_limit=3,
+        )
+
+    def session(
+        self, node: str, result: NodeResult, document: dict[str, object] | None = None
+    ) -> None:
+        self.sessions.record(_usage(node, result, document))
+        self.sessions.record(Launch(1, node, f"{node}-agent", 1, 3, result))
+
+    def act(
+        self,
+        exit_: RunExit | None,
+        *,
+        kind: LoopKind = "run",
+        pending_nodes: tuple[str, ...] = (),
+        time_stop: str | None = None,
+    ) -> StopKind:
+        outcome = LoopOutcome(
+            kind,
+            exit=exit_,
+            sessions=self.sessions,
+            pending_nodes=pending_nodes,
+            time_stop=time_stop,
+        )
+        kind_ = asyncio.run(
+            act_on_loop_exit(
+                outcome,
+                row=TASK_ROW,
+                graph=self.graph,
+                repo_root=self.root,
+                main_repo=self.root,
+                state_dir="state",
+                branch=BRANCH,
+                observations=self.observations,
+                narrate=self.narrated.append,
+                now=_NOW,
+            )
+        )
+        assert not (self.root / "bin").exists(), "no loop exit calls the commit wrapper"
+        return kind_
+
+    def question(self, n: int) -> str:
+        path = self.root / "state" / "clarifications" / BRANCH / f"question_{n}.md"
+        return path.read_text(encoding="utf-8")
+
+    def origin(self, n: int) -> str:
+        for line in self.question(n).split("\n"):
+            if line.startswith(RAISED_BY_PREFIX):
+                origin = line.removeprefix(RAISED_BY_PREFIX).split(" ", 1)[0]
+                assert origin in self.graph.nodes
+                return origin
+        raise AssertionError("the park carries no Raised by line")
+
+    def no_park(self) -> bool:
+        return not (self.root / "state" / "clarifications").exists()
+
+    def state_file(self, name: str) -> str:
+        return (self.root / "state" / name).read_text(encoding="utf-8")
+
+    def pause_lines(self) -> list[str]:
+        return [
+            line
+            for line in self.state_file("PAUSE_PROGRESS.md").split("\n")
+            if line.startswith(("- phase:", "- next step:"))
+        ]
+
+
+def _stop(node: str, reason: str, summary: str | None = None) -> Stop:
+    return Stop("<escalate>", node, None, reason, summary, None, (), (), (), ())
+
+
+def test_the_plant_carries_the_index_the_exits_name() -> None:
+    assert INDEX == _INDEX
+
+
+# --- The end and the halts ---------------------------------------------------------------------
+
+
+def test_done_narrates_that_no_entry_is_open_and_hands_off(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(None, kind="done") == "handed_off"
+    assert run.narrated == ["A: no open entry left in state/story_plans/feat_x_story_plan.md"]
+    assert run.observations.added == []
+    assert run.no_park()
+
+
+def test_an_end_narrates_the_same_line(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(End("<loop_end>", "loop_end", (), ())) == "handed_off"
+    assert run.narrated == ["A: no open entry left in state/story_plans/feat_x_story_plan.md"]
+
+
+def test_the_kill_switch_narrates_and_observes(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(None, kind="kill_switch") == "kill_switch"
+    path = run.root / "state" / "AUTONOMOUS_STOP"
+    assert run.narrated == [f"halted: the global kill switch {path} is present"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "The global kill switch ended the A loop",
+            f"{path} present",
+            "no dispatch",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("kind", "exit_"),
+    [("stop_file", None), ("run", Halt("stop", "stop requested before a set of 1"))],
+)
+def test_stop_narrates_the_loop_stop_line(
+    tmp_path: Path, kind: LoopKind, exit_: RunExit | None
+) -> None:
+    run = _Run(tmp_path)
+    assert run.act(exit_, kind=kind) == "stop"
+    assert run.narrated == [
+        "Halted by STOP file at state/STOP. Delete the file and resume the run to continue."
+    ]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A STOP file ended the A loop",
+            "state/STOP present",
+            "no further dispatch",
+        )
+    ]
+    assert not (run.root / "state" / "PAUSE_ACK").exists()
+
+
+def test_parked_narrates_the_open_park_and_writes_none(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(None, kind="parked", pending_nodes=("commit",)) == "park"
+    assert run.narrated == ["PARKED: feat_x — the park at commit is still unanswered; no node ran"]
+    assert run.no_park()
+
+
+# --- The pauses --------------------------------------------------------------------------------
+
+
+def test_a_pause_writes_the_loop_pause(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    halt = Halt("pause", "pause requested before a set of 1")
+    assert run.act(halt, pending_nodes=("pick",)) == "pause"
+    assert run.pause_lines() == [
+        "- phase: A loop",
+        "- next step: pick the next open entry of state/story_plans/feat_x_story_plan.md",
+    ]
+    assert run.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+    assert run.narrated == ["PAUSED: feat_x — A loop"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A PAUSE request paused the A loop at a unit boundary",
+            "before pick",
+            "planning paused",
+        )
+    ]
+    assert run.no_park()
+
+
+def test_a_time_stop_is_the_budget_stop(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    halt = Halt("pause", "pause requested before a set of 1")
+    assert run.act(halt, pending_nodes=("pick",), time_stop=_TIME_STOP) == "budget"
+    assert run.pause_lines() == [
+        "- phase: A loop (job time limit)",
+        "- next step: pick the next open entry of state/story_plans/feat_x_story_plan.md; "
+        "the job has 300 s left; the next unit needs 1020 s",
+    ]
+    assert run.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+    assert run.narrated == ["PAUSED: feat_x — A loop (job time limit)"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "The job's remaining time stopped the A loop before a unit that did not fit",
+            "before pick: the job has 300 s left; the next unit needs 1020 s",
+            "planning paused",
+        )
+    ]
+
+
+def test_the_budget_and_pause_arms_differ_only_in_phase_next_step_and_observation(
+    tmp_path: Path,
+) -> None:
+    halt = Halt("pause", "pause requested before a set of 1")
+    pause = _Run(tmp_path / "pause")
+    budget = _Run(tmp_path / "budget")
+    pause.act(halt, pending_nodes=("pick",))
+    budget.act(halt, pending_nodes=("pick",), time_stop=_TIME_STOP)
+
+    def rest(run: _Run) -> list[str]:
+        return [
+            line
+            for line in run.state_file("PAUSE_PROGRESS.md").split("\n")
+            if not line.startswith(("- phase:", "- next step:"))
+        ]
+
+    assert rest(pause) == rest(budget)
+    assert pause.state_file("PAUSE_ACK") == budget.state_file("PAUSE_ACK")
+    assert pause.narrated == [
+        line.replace("A loop (job time limit)", "A loop") for line in budget.narrated
+    ]
+    assert [(c, cost) for c, _p, _e, cost in pause.observations.added] == [
+        (c, cost) for c, _p, _e, cost in budget.observations.added
+    ]
+    assert pause.observations.added != budget.observations.added
+    assert pause.no_park() and budget.no_park()
+
+
+def test_an_undelivered_halt_writes_the_api_overload_pause(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    detail = "implement: 529 overloaded"
+    assert run.act(Halt("undelivered", detail), pending_nodes=("implement",)) == "undelivered"
+    assert run.pause_lines() == [
+        "- phase: A loop (API overload)",
+        "- next step: pick the next open entry of state/story_plans/feat_x_story_plan.md; "
+        "three consecutive dispatches undelivered: implement: 529 overloaded",
+    ]
+    assert (run.root / "state" / "PAUSE_ACK").exists()
+    assert run.narrated == ["PAUSED: feat_x — A loop (API overload)"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "Sustained undelivered dispatches self-paused the A loop",
+            "nodes: implement",
+            "planning paused",
+        )
+    ]
+
+
+def test_a_cap_halt_is_a_value_error(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    with pytest.raises(ValueError, match="sets no dispatch cap"):
+        run.act(Halt("cap", "cap reached"))
+
+
+# --- The parks ---------------------------------------------------------------------------------
+
+
+def test_an_interrupt_at_a_function_node_parks_raised_by_that_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun("commit", "commit_entry", 1, 1, Failed("agent", "the wrapper exited 2"))
+    )
+    assert run.act(Interrupt("<ask>", "commit", None, "commit", "answered", ())) == "park"
+    assert run.origin(1) == "commit"
+    assert "\n## Q1 — Re-run `commit`?\n" in run.question(1)
+    assert "```text\nthe wrapper exited 2\n```" in run.question(1)
+    assert run.narrated == [_PARKED]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A failed function call parked the A loop",
+            "commit_entry at commit",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_held_push_is_observed_as_a_held_push(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun("push", "push_branch", 1, 1, Completed("push_held", ".github/workflows/ci.yml"))
+    )
+    assert run.act(Interrupt("<ask>", "push", None, "push", "answered", ())) == "park"
+    assert run.origin(1) == "push"
+    assert "\n## Q1 — Have the held commits been pushed by hand?\n" in run.question(1)
+    assert run.observations.added[0][1] == "A held push parked the A loop"
+
+
+def test_an_interrupt_at_a_dispatch_node_is_a_value_error(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    interrupt = Interrupt("<ask>", "implement", "layer-implementer", "implement", "answered", ())
+    with pytest.raises(ValueError, match="only at a function node"):
+        run.act(interrupt)
+
+
+def test_an_implementer_blocker_parks_quoting_its_blocker(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.session(
+        "implement",
+        Completed("blocker"),
+        {"outcome": "blocker", "blocker": "the symbol read_index is missing"},
+    )
+    assert run.act(_stop("implement", "blocker")) == "park"
+    assert run.question(1) == (
+        "# A loop escalated at implement (blocker)\n"
+        "\n"
+        "Raised by: implement (script-driven planning)\n"
+        "\n"
+        "The A loop escalated at `implement`, reason `blocker`, on Task 1.\n"
+        "\n"
+        "`implement` returned `blocker`:\n"
+        "\n"
+        "~~~~text\n"
+        "the symbol read_index is missing\n"
+        "~~~~\n" + _CONTINUE
+    )
+    assert run.origin(1) == "implement"
+    assert run.narrated == [_PARKED]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A walker escalation parked the A loop",
+            "binding <escalate> at implement, reason blocker",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_reviewer_blocker_parks_raised_by_the_reviewer_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.session(
+        "review", Completed("blocker"), {"outcome": "blocker", "blocker": "no findings folder"}
+    )
+    assert run.act(_stop("review", "blocker")) == "park"
+    assert run.origin(1) == "review"
+    assert "`review` returned `blocker`:\n\n~~~~text\nno findings folder\n~~~~\n" in run.question(1)
+    assert run.question(1).endswith(_CONTINUE)
+
+
+def test_an_already_passing_escalation_quotes_its_cause(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.session(
+        "implement",
+        Completed("already_passing"),
+        {"outcome": "already_passing", "cause": "already passing after an earlier fix"},
+    )
+    assert run.act(_stop("implement", "already_passing")) == "park"
+    assert run.question(1) == (
+        "# A loop escalated at implement (already_passing)\n"
+        "\n"
+        "Raised by: implement (script-driven planning)\n"
+        "\n"
+        "The A loop escalated at `implement`, reason `already_passing`, on Task 1.\n"
+        "\n"
+        "`implement` returned `cause`:\n"
+        "\n"
+        "~~~~text\n"
+        "already passing after an earlier fix\n"
+        "~~~~\n" + _CONTINUE
+    )
+
+
+def test_a_blocker_with_no_return_document_says_not_captured(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(_stop("implement", "blocker")) == "park"
+    assert (
+        "`implement` returned `blocker`:\n\n~~~~text\nnot captured in this session\n~~~~\n"
+        in run.question(1)
+    )
+
+
+def test_an_error_escalation_quotes_the_launch_reason(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.session("implement", Failed("agent", "no return document"))
+    assert run.act(_stop("implement", "error")) == "park"
+    assert "`implement` failed:\n\n~~~~text\nno return document\n~~~~\n" in run.question(1)
+
+
+def test_a_cap_escalation_carries_its_summary(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    stop = _stop("review", "cap", "5 layer-review iterations did not converge")
+    assert run.act(stop) == "park"
+    assert run.question(1) == (
+        "# A loop escalated at review (cap)\n"
+        "\n"
+        "Raised by: review (script-driven planning)\n"
+        "\n"
+        "The A loop escalated at `review`, reason `cap`, on Task 1.\n"
+        "\n"
+        "summary: 5 layer-review iterations did not converge\n" + _CONTINUE
+    )
+
+
+def test_an_escalation_with_no_open_entry_names_the_index(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    index = run.root / _INDEX
+    index.write_text(index.read_text(encoding="utf-8").replace("[ ]", "[x]"), encoding="utf-8")
+    assert run.act(_stop("push", "branch_gone")) == "park"
+    assert run.origin(1) == "push"
+    assert (
+        "The A loop escalated at `push`, reason `branch_gone`, on no open entry of "
+        "`state/story_plans/feat_x_story_plan.md`.\n" + _CONTINUE
+    ) in run.question(1)
+
+
+def test_a_refused_step_parks_raised_by_pick(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    reason = "the saved walk's pending action is a wait, which names no dispatch"
+    assert run.act(Refused(reason)) == "park"
+    assert run.question(1) == (
+        "# A loop walk refused a step\n"
+        "\n"
+        "Raised by: pick (script-driven planning)\n"
+        "\n"
+        "The A loop walk refused a step:\n"
+        "\n"
+        "```text\n"
+        "the saved walk's pending action is a wait, which names no dispatch\n"
+        "```\n" + _CONTINUE
+    )
+    assert run.origin(1) == "pick"
+    assert run.observations.added == [
+        ("silent-failure", "The A loop walk refused a step", reason, "the walk stopped; parked")
+    ]

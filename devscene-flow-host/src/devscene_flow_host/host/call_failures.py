@@ -11,9 +11,11 @@ The rule:
   other result is `FAILURE_TITLE` / `FAILURE_BODY`, quoting `Failed.reason`, else
   `Completed.detail`. A quote with nothing to quote is `NOT_CAPTURED`. Every body names the node
   and ends with one `## Q1 — …` question whose answer re-runs the node.
+- `raised_by_node(raised_by)` is a question's origin node as a park writes it: the text before its
+  first space, the park's line being `Raised by: <node> (script-driven planning)`; `""` for
+  `None`.
 - `function_origin(graph, pair)` is the id of the `FunctionNode` of `graph` an answered pair was
-  raised by: the text of `AnsweredPair.raised_by` before its first space, the park's line being
-  `Raised by: <node> (script-driven planning)`; else `None`.
+  raised by: `raised_by_node` of `AnsweredPair.raised_by`; else `None`.
 - `setup_origin(pair)` is the `(flow, node)` a setup park was raised by: `AnsweredPair.raised_by`
   with a trailing `run_records.RAISED_BY_SUFFIX` stripped must be exactly two space-separated
   words, `flow` in `host/phases.py` → `SETUP_FLOWS`; else `None`. A setup park's line is
@@ -104,8 +106,12 @@ def function_failure_park(node: FunctionNode, result: NodeResult | None) -> Func
     )
 
 
+def raised_by_node(raised_by: str | None) -> str:
+    return (raised_by or "").split(" ", 1)[0]
+
+
 def function_origin(graph: FlowGraph, pair: AnsweredPair) -> str | None:
-    origin = (pair.raised_by or "").split(" ", 1)[0]
+    origin = raised_by_node(pair.raised_by)
     return origin if isinstance(graph.nodes.get(origin), FunctionNode) else None
 
 

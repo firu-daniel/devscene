@@ -56,17 +56,20 @@ _FAILED = "failed"
 
 
 class Signals:
-    """Asks STOP only once `stop_requested` has been called more than `stop_after` times."""
+    """Asks STOP only once `stop_requested` has been called more than `stop_after` times, and
+    records the nodes of each `pending` set PAUSE is handed."""
 
     def __init__(self, stop_after: int | None = None) -> None:
         self._stop_after = stop_after
         self._stop_calls = 0
+        self.handed: list[tuple[str, ...]] = []
 
     def stop_requested(self) -> bool:
         self._stop_calls += 1
         return self._stop_after is not None and self._stop_calls > self._stop_after
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
+        self.handed.append(tuple(member.node for member in pending))
         return False
 
 
@@ -248,6 +251,19 @@ def test_a_run_past_its_timeout_is_cancelled_and_retried_alone_while_siblings_ru
         2, "b", "b-agent", 1, 3, Failed("infra", "timed out: no result within 0.05s")
     )
     assert sink.rows[3] == Launch(4, "b", "b-agent", 2, 3, Completed("pass"))
+
+
+def test_a_retry_pass_hands_pause_only_the_retried_member() -> None:
+    stub = _stub(
+        {
+            "a": [ScriptedOutcome("pass")],
+            "b": [ScriptedFailure("infra", "crashed"), ScriptedOutcome("pass")],
+            "c": [ScriptedOutcome("pass")],
+        }
+    )
+    signals = Signals()
+    _execute(["a", "b", "c"], stub, signals=signals)
+    assert signals.handed == [("a", "b", "c"), ("b",)]
 
 
 def test_three_infra_failures_produce_the_exhausted_detail() -> None:

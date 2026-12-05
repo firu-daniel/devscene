@@ -12,14 +12,17 @@
  * launch never does; a hand-off is exactly a `consumed:` line then a
  * `next:` line, and `next: done` launches no engine session; the hand-off archives exactly the
  * answered pairs the driver's `consumed:` line names; a clean stop archives exactly the pairs its
- * optional second `consumed:` line names, and nothing when that line is absent or unreadable; and
+ * optional second `consumed:` line names, and nothing when that line is absent or unreadable; a
+ * local `stopped: budget` pauses with one `paused` notification naming the remaining time, and a
+ * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
+ * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
  * a launch whose planning is no longer pending is ready only while an answered pair the driver
  * raised waits.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
  * borrowed one: a `pyvenv.cfg` marker and an executable `bin/devscene-run-driver` that nothing
- * runs. The stub records its argv and four environment values to the calls log, writes the task
+ * runs. The stub records its argv, four environment values and its environment's names to the calls log, writes the task
  * ledger when none exists — as the driver's setup row does on a fresh drive — then plays the case's
  * scripted answer — an exit status, a stdout line and the files the driver would have left on
  * disk. No case runs Python: the driver's own walk, parks and stops are `devscene-flow-host`'s
@@ -61,6 +64,17 @@ const TASK_PROMPT = `${STATE_DIR}/task_prompts/${BRANCH}_task_prompt.md`;
 const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
+const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
+const PAUSE_TS = '2026-12-05T00:00:00Z';
+/** The driver's budget stop, with the pause record its `write_pause` leaves. */
+const BUDGET_STOP = {
+  status: 3,
+  stdout: 'stopped: budget',
+  files: {
+    [`${STATE_DIR}/PAUSE_ACK`]: `${PAUSE_TS}\n`,
+    [`${STATE_DIR}/PAUSE_PROGRESS.md`]: `\n## ${PAUSE_TS} — ${BRANCH} paused (script-driven planning)\n- phase: P1\n- next step: P1\n`,
+  },
+};
 
 /** One pass that launches the driver and an engine session. */
 const PASS_TIMEOUT_MS = scaleBound(180_000);
@@ -93,9 +107,10 @@ if (existsSync(join(cwd, '${LEDGER}'))) {
 
 /**
  * The `uv` stub. argv[2] is its own directory; the rest is the watcher's argv. Every call is
- * recorded with the four environment values; a `run` call then writes the task ledger with only
+ * recorded with the four environment values and the names of its whole environment; a `run` call then writes the task ledger with only
  * `P0` closed when none exists — the driver's setup row on a fresh drive, its `- remote-skipped:`
  * line and `E` entry following `--remote-skipped` — and plays `mode.json`'s `driver` answer:
+ * first, with `waitFor` set, waiting up to `waitMs` for that working-copy path to exist; then
  * `files` (paths relative to the working copy) written, `stdout` printed as one line, `status`
  * returned. Any other call exits 0.
  */
@@ -109,7 +124,7 @@ const env = {};
 for (const name of ['DEVSCENE_MAIN_REPO', 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS', 'UV_PROJECT_ENVIRONMENT', 'PYTHONPATH']) {
   env[name] = process.env[name] ?? null;
 }
-appendFileSync(join(dir, 'calls.log'), JSON.stringify({ kind: 'uv', argv, env }) + '\n');
+appendFileSync(join(dir, 'calls.log'), JSON.stringify({ kind: 'uv', argv, env, envNames: Object.keys(process.env) }) + '\n');
 if (argv[0] !== 'run') process.exit(0);
 const cwd = process.cwd();
 const put = (rel, text) => { mkdirSync(dirname(join(cwd, rel)), { recursive: true }); writeFileSync(join(cwd, rel), text); };
@@ -139,6 +154,10 @@ if (!existsSync(join(cwd, '${LEDGER}'))) {
   ].join('\n'));
 }
 const { driver } = JSON.parse(readFileSync(join(dir, 'mode.json'), 'utf8'));
+const until = Date.now() + (driver.waitMs ?? 0);
+while (driver.waitFor && !existsSync(join(cwd, driver.waitFor)) && Date.now() < until) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+}
 for (const [rel, text] of Object.entries(driver.files ?? {})) put(rel, text);
 if (driver.stdout !== '') process.stdout.write(driver.stdout + '\n');
 process.exit(driver.status);
@@ -243,7 +262,11 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
   const runnerTemp = join(root, 'runner-temp');
   await mkdir(runnerTemp);
   const gh = join(stubDir, 'gh');
-  await writeFile(gh, "#!/usr/bin/env bash\nprintf '[]\\n'\n", { mode: 0o755 });
+  await writeFile(
+    gh,
+    `#!/usr/bin/env bash\nif [ "$1 $2" = 'run list' ]; then printf '%s\\n' "\${STUB_RUN_LIST:-[]}"; else printf '[]\\n'; fi\n`,
+    { mode: 0o755 },
+  );
   const sessionEnv = (env) => ({
     DEVSCENE_AGENT_CLI: cli,
     CLAUDE_CONFIG_DIR: claudeHome,
@@ -286,9 +309,9 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
     /**
      * One `job <branch> task none` run in job mode, every job input a runner would set pinned empty
      * (as `watcher-remote-job.test.mjs` pins them), `RUNNER_TEMP` a fixture directory and `gh` a stub
-     * answering `[]`.
+     * answering `[]`, or `STUB_RUN_LIST` to a `run list`; `env` overrides any of them.
      */
-    async job() {
+    async job(env = {}) {
       const result = await runBash(
         f.dir,
         [f.watcherPath, 'job', BRANCH, 'task', 'none'],
@@ -309,6 +332,7 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
             REMOTE_AUTO_RESUME_DELAY_SECS: '0',
             DEVSCENE_GH_CLI: gh,
             POLL_INTERVAL_SECS: '1',
+            ...env,
           }),
         ),
         { timeoutMs: PASS_TIMEOUT_MS, signal: t.signal },
@@ -548,6 +572,30 @@ test('the driver stops undelivered: the run pauses and its one paused notificati
   const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
   assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
   assert.ok(paused[0].detail.startsWith(UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
+});
+
+test('the driver stops on the job budget: the run pauses and its one paused notification names the remaining time', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.setDriver(BUDGET_STOP);
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+  assert.ok(paused[0].detail.startsWith(BUDGET_DETAIL), `${paused[0].detail}\n${show(f)}`);
+});
+
+test('a local launch never hands the driver HARNESS_JOB_DEADLINE_EPOCH, though the watcher has it exported', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.armPauseResume();
+  await f.pass({ env: { HARNESS_JOB_DEADLINE_EPOCH: '4102444800' } });
+  const uv = f.calls().find((c) => c.kind === 'uv');
+  assert.ok(uv, show(f));
+  assert.ok(uv.envNames.includes('DEVSCENE_MAIN_REPO'), uv.envNames.join(' '));
+  assert.equal(uv.envNames.includes('HARNESS_JOB_DEADLINE_EPOCH'), false, uv.envNames.join(' '));
 });
 
 const WRITER_QUESTION =
@@ -844,6 +892,58 @@ test('a job with the key on, whose driver pauses after delivering pair 2: pair 2
   assert.equal((await f.topLevel()).includes('question_3.md'), true, detail);
   // The job auto-resumes its self-pause, and the stub stops the same way each time.
   assert.ok(watcherLines(f, PAUSED_CONSUMED).length >= 1, detail);
+});
+
+/** A job fixture: the `directory` layout, its runtime root listed in the base profile as the job's `init` lists it. */
+async function jobPilotFixture(t) {
+  const f = await pilotFixture(t, { layout: 'directory' });
+  if (f === null) return null;
+  const profilePath = join(f.dir, '.claude', 'settings.autonomous.json');
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'));
+  profile.permissions.additionalDirectories = [...(profile.permissions.additionalDirectories ?? []), f.plugin];
+  await writeFile(profilePath, `${JSON.stringify(profile, null, 2)}\n`, 'utf8');
+  return f;
+}
+
+/** The job's `remote_status.json`. */
+function remoteStatus(f) {
+  return JSON.parse(readFileSync(join(f.dir, STATE_DIR, 'autonomous_logs', 'remote_status.json'), 'utf8'));
+}
+
+test('a job whose driver stops on the job budget: paused / deadline / continue, with no paused notification and no auto-resume', async (t) => {
+  const f = await jobPilotFixture(t);
+  if (f === null) return;
+  await f.setDriver(BUDGET_STOP);
+
+  const result = await f.job();
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: paused continue', detail);
+  assert.equal(existsSync(join(f.dir, STATE_DIR, 'PAUSE')), false, detail);
+  assert.equal(remoteStatus(f).pause_reason, 'deadline', detail);
+  assert.equal(remoteStatus(f).decision, 'continue', detail);
+  assert.equal(f.notifications().some((n) => n.event === 'paused'), false, `${JSON.stringify(f.notifications())}\n${detail}`);
+  assert.equal(watcherLines(f, 'job: auto-resume').length, 0, detail);
+  assert.equal(watcherLines(f, `run '${BRANCH}' paused (PAUSE honored, reason deadline)`).length, 1, detail);
+});
+
+test('a job whose user pause lands before the driver stops on the job budget: paused / user / stop', async (t) => {
+  const f = await jobPilotFixture(t);
+  if (f === null) return;
+  await f.setDriver({ ...BUDGET_STOP, waitFor: `${STATE_DIR}/PAUSE`, waitMs: scaleBound(30_000) });
+  const start = Math.floor(Date.now() / 1000) - 10;
+  const createdAt = new Date((start + 5) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  const result = await f.job({
+    HARNESS_JOB_STARTED_EPOCH: String(start),
+    STUB_RUN_LIST: JSON.stringify([{ databaseId: 99, displayTitle: `devscene pause ${BRANCH}`, status: 'completed', createdAt }]),
+  });
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: paused stop', detail);
+  assert.equal(watcherLines(f, `dropped PAUSE (reason user)`).length, 1, detail);
+  assert.equal(remoteStatus(f).pause_reason, 'user', detail);
+  assert.equal(remoteStatus(f).decision, 'stop', detail);
 });
 
 test('on a placeholder host the pilot launch records the plugin directory .mcp.json in the manifest, and a launch with the key absent records none', async (t) => {

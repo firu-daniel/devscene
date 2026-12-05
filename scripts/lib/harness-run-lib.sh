@@ -6360,7 +6360,10 @@ hr_send_surface_var() {
 #   schema                  a reader that does not recognise it treats the bundle as absent
 #   branch, engine          the run's branch; `task` | `user_review` | `docs`
 #   status                  `running` | `parked` | `park_loop` | `paused` | `completed` | `failed`
-#   pause_reason            `usage` | `budget` | `user` | `overload` | `unfinished` | empty.
+#   pause_reason            `usage` | `budget` | `deadline` | `user` | `overload` |
+#                           `unfinished` | empty.
+#                           `deadline` — the run driver's stop before a set or unit
+#                           that did not fit the job's remaining time.
 #                           `unfinished` — a session that exited 0 before its ledger
 #                           finished. The registry's
 #                           registry-only `killed` and `expired` are never written
@@ -6518,7 +6521,7 @@ hr_remote_status_write() {
   engine=$(hr_registry_get "$registry" "$branch" engine)
   reason=$(hr_registry_get "$registry" "$branch" pause_reason)
   case "$reason" in
-    usage|budget|user|overload|unfinished) ;;
+    usage|budget|deadline|user|overload|unfinished) ;;
     *) reason="" ;;
   esac
   chain="${HARNESS_INPUT_CHAIN-}"

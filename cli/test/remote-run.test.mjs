@@ -1334,6 +1334,34 @@ test('continue at the chain limit notifies failed and dispatches nothing; one be
   assert.ok(workflowRuns(fx)[0].endsWith('-f chain=3'), workflowRuns(fx)[0]);
 });
 
+const DEADLINE_PAUSE = { status: 'paused', pause_reason: 'deadline', decision: 'continue', engine: 'task', chain: '2' };
+
+test('continue on a deadline pause re-dispatches the task engine with the bundle chain plus one', async (t) => {
+  const fx = await loopFixture(t);
+  const notes = recordNotifications(fx);
+  const b = loopBundle(fx, 'deadline', DEADLINE_PAUSE);
+  const result = await remoteRun(fx, ['continue', 'feat_x', b], continueEnv());
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(workflowRuns(fx), [
+    'workflow run devscene-run.yml --ref feat_x -f action=run -f branch=feat_x -f engine=task -f resume=pause -f chain=3',
+  ]);
+  assert.deepEqual(notes(), []);
+});
+
+test('continue on a deadline pause past DEVSCENE_MAX_CHAIN notifies failed once and dispatches nothing', async (t) => {
+  const fx = await loopFixture(t);
+  const notes = recordNotifications(fx);
+  const b = loopBundle(fx, 'deadline', DEADLINE_PAUSE);
+  const result = await remoteRun(fx, ['continue', 'feat_x', b], continueEnv([CURRENT_RUN], { DEVSCENE_MAX_CHAIN: '2' }));
+  assert.equal(result.status, 0, result.stderr);
+  atMostOneDispatch(fx);
+  assert.deepEqual(workflowRuns(fx), []);
+  const sent = notes();
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].event, 'failed');
+  assert.ok(sent[0].detail.includes('chain limit reached (3 over DEVSCENE_MAX_CHAIN 2)'), sent[0].detail);
+});
+
 test('continue with DEVSCENE_REMOTE_STOP set sends nothing and notifies paused once', async (t) => {
   const fx = await loopFixture(t);
   const notes = recordNotifications(fx);

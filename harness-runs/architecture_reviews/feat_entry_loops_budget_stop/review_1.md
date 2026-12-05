@@ -1,0 +1,31 @@
+# Architecture review — round 1
+
+verdict: FAIL
+review_mode: full
+
+Round 0's Must Fix 1 is resolved. `task_8_plan.md` now reads entries only and says it *"exports no function that picks an entry"*. `first_open_unit` now lives in `host/entry_loop.py` (Task 10), with its two cases in `tests/test_entry_loop.py`. Tasks 11 and 13 cite it there in their `**Depends on:**` lines. The index carries no `## Rejected findings` section.
+
+## Must Fix
+1. **`task_14_plan.md` points the reuse of `planning_limits()` at `host/planning_run.py`, which does not define it.** This violates `.claude/context/devscene-flow-host.md` → `## The internal layers`: *"each imports the defining module of what it needs"*.
+   `planning_limits` is defined in `devscene-flow-host/src/devscene_flow_host/host/run_control.py` (`def planning_limits() -> ExecutionLimits`). `host/planning_run.py` only imports it, in its `from devscene_flow_host.host.run_control import (… planning_limits, )` block, and it declares no `__all__`. Task 14 tells the implementer to take the function from `planning_run`. Importing it from there takes a name from a module that does not define it. `devscene-flow-host/pyproject.toml` → `[tool.mypy]` sets `strict = true`, and strict mode includes `no_implicit_reexport`, so mypy refuses an import of a name a module only imports. `graph_contracts` *is* defined in `host/planning_run.py`, so that half of the sentence is correct.
+   **Raised against:** "Reuse `host/planning_run.py` → `graph_contracts` and `planning_limits()`; do not copy them."
+   **Must hold:** Every function or constant Task 14 tells `host/loop_run.py` to reuse is cited at the module that defines it, so the import it leads to names the defining module.
+   **Class:** Broken contract
+   **Failure:** If the implementer follows Task 14 and writes `from devscene_flow_host.host.planning_run import graph_contracts, planning_limits` in `host/loop_run.py`, then `mypy` `strict` (`no_implicit_reexport`) reports that `devscene_flow_host.host.planning_run` does not explicitly export `planning_limits`, and the unit's `commands.typecheck` run fails.
+   **Fix:** In `task_14_plan.md` → the Work bullet that opens *"Then it composes and runs."*, change the reuse sentence to cite each name at its defining module: `host/planning_run.py` → `graph_contracts`, and `host/run_control.py` → `planning_limits()`. In the same bullet, also name the defining modules of the two constants the start/continue sub-bullet uses: `host/call_failures.py` → `FAILURE_OUTCOME` and `host/run_control.py` → `UNDELIVERED_LIMIT`.
+
+## Should Fix
+1. **`task_15_plan.md` → `LOOP_STOP_LINE` still spells the STOP file's name as a literal** (repeated from round 0). `.claude/context/devscene-flow-host.md` → `## Shared code and constants` says a record's fixed file name is a `Final` in the module that owns it and is imported from there. `host/run_exits.py` → `STOP_LINE` builds its text from `host/run_control.py` → `STOP_FILE`. Build `LOOP_STOP_LINE` the same way.
+2. **Three new modules lack the full docstring callout.** `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`, row *A module under `devscene-flow-host/src/devscene_flow_host/`*, requires a docstring stating the module's rule and what it deliberately leaves out. Tasks 4, 10, 13 and 14 each call out both *"The rule:"* and *"Deliberately not covered"*. Three tasks do not:
+   - `task_8_plan.md` (`records/readiness.py`) asks only that the docstring name the three `ucl_*` functions. This was raised in round 0 and is still open; `ucl_normalise`'s character drops would be a natural *"Deliberately not covered"* entry.
+   - `task_11_plan.md` (`host/loop_prompts.py`) asks only that it state the one-clause-one-cause rule.
+   - `task_15_plan.md` (`host/loop_exits.py`) asks only for its arms listed in order.
+
+   Add *"The rule:"* and *"Deliberately not covered"* to each.
+3. **`task_14_plan.md` has the new suite import `tests/test_planning_run.py`'s helpers by module name.** Those helpers (`_plant_repo`, `_plant_wrapper`, `_request`, …) are underscore-private functions of a test module. No suite under `devscene-flow-host/tests/` imports from a `test_*` module today. `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`, row *A test-support module*, gives shared test code its own `<snake_case>.py`, with a docstring stating its rule, imported by module name. As written, `test_planning_run.py` becomes an undeclared support module. Either put the shared plants in `tests/loop_plants.py` (or a neutral support module that both suites import), or argue in the task why importing a test module is acceptable.
+4. **`task_17_plan.md` → *"If `cp` is refused in the session, bring each copy in line with the file tools"*** is still a tool-choice instruction (repeated from round 0). It traces only to another branch's run artifact (`feat_setup_ledger`'s Task 9 deviation), not to a harness contract (`plugin/instructions/untrusted_input.md` → `## The laundering check`). Following it still produces the correct files, so no failure sentence can be completed. Cite a contract for it, or drop it.
+
+## Nice to Have
+1. **`task_10_plan.md` moves the shared commit and push result mappings into `host/planning_functions.py`.** The generic loop (`host/entry_loop.py`) then imports them, along with `PUSH_BRANCH` and the outcome `Final`s, from the planning flow's own function host. A neutral `host` module beside `commit_points.py` / `push_points.py` would fit `.claude/context/devscene-flow-host.md` → `## The internal layers` (*"each flow's `FunctionHost` over its function table"*) more cleanly. Repeated from round 0.
+2. **`task_14_plan.md` → `LoopRequest` "holds `PlanningRequest`'s fields"** as a copied field list. Composing a `PlanningRequest` plus `row` would keep one home for the request shape (`.claude/context/conventions.md` → *"A responsibility that already has a home does not get a second one"*). Repeated from round 0.
+3. **`task_11_plan.md` puts `EntryLoopExecutor` and `FindingsMemory` in `host/loop_prompts.py`.** For planning, the tree keeps the prompt builder (`host/agent_prompts.py`) separate from the executor (`host/planning_executor.py`). A `host/loop_executor.py` beside `host/loop_prompts.py` would mirror that split.

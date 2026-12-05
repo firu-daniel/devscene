@@ -340,6 +340,8 @@ def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path
         ("pause", (2,), None, (3, "stopped: pause\nconsumed: 2\n")),
         ("park", (1, 3), None, (3, "stopped: park\nconsumed: 1 3\n")),
         ("undelivered", (4,), None, (3, "stopped: undelivered\nconsumed: 4\n")),
+        ("budget", (), None, (3, "stopped: budget\n")),
+        ("budget", (2,), None, (3, "stopped: budget\nconsumed: 2\n")),
     ],
 )
 def test_each_outcome_answers_its_status_and_lines(

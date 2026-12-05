@@ -8,15 +8,17 @@ after each commit, and on the `no_ui` path a `ledger-flip --entry P2` between th
 task plan; a `FAIL` round is committed and its findings handed to the writer's revision,
 `last_round` is the last committed round, a STOP planted after a commit halts with its push node
 pending, a planted PAUSE halts with the pending dispatch's round and node and no dispatch cap, a
-saved walk that cannot be read is narrated as rebuilt from the ledger before the start, the last
-dispatched round is reported, an answered pair is spent on the writer and
-reported in `consumed` only once the writer's result is taken, a failed commit parked through
-`act_on_exit` and answered re-runs only that commit and dispatches no agent; a held push parks at
-its push node naming the held path and, answered, the next drive resumes there with no restore;
-unanswered after `P3`, the next drive is `parked` at that node, running no node and writing no
-park; a restore that changed the run copy enters from the ledger rather than the saved dispatch;
-a branch the remote deleted is a fault at publish naming it; no node session inherits
-`VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node sessions run at once.
+`HARNESS_JOB_DEADLINE_EPOCH` long past dispatches the first set and halts before the second with
+its `time_stop` while the same walk with none runs on, a saved walk that cannot be read is
+narrated as rebuilt from the ledger before the start, the last dispatched round is reported, an
+answered pair is spent on the writer and reported in `consumed` only once the writer's result is
+taken, a failed commit parked through `act_on_exit` and answered re-runs only that commit and
+dispatches no agent; a held push parks at its push node naming the held path and, answered, the
+next drive resumes there with no restore; unanswered after `P3`, the next drive is `parked` at
+that node, running no node and writing no park; a restore that changed the run copy enters from
+the ledger rather than the saved dispatch; a branch the remote deleted is a fault at publish
+naming it; no node session inherits `VIRTUAL_ENV` or `PYTHONPATH`, and no more than 5 node
+sessions run at once.
 
 The graph is `cli/templates/scripts/flows/task_plan_writing.graph.json` and the plugin directory
 is this checkout's `plugin/`, both read-only. Every node session is `fake_planning_agent.py`, every
@@ -184,6 +186,7 @@ def _request(
     root: Path,
     returns: dict[str, object] | None = None,
     narrated: list[str] | None = None,
+    environ: dict[str, str] | None = None,
 ) -> PlanningRequest:
     agent_dir = tmp_path / "agent"
     agent_dir.mkdir(exist_ok=True)
@@ -209,6 +212,7 @@ def _request(
             "PATH": os.environ.get("PATH", ""),
             "VIRTUAL_ENV": str(tmp_path / "venv"),
             "PYTHONPATH": str(tmp_path / "pythonpath"),
+            **(environ or {}),
         },
         venv=None,
         scratch=scratch,
@@ -356,6 +360,37 @@ def test_a_planted_pause_halts_with_the_pending_round(tmp_path: Path) -> None:
     assert outcome.last_round is None
     assert _agent_calls(tmp_path) == []
     assert _wrapper_calls(root) == []
+
+
+def test_a_past_deadline_dispatches_the_first_set_then_halts_before_the_second(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root)
+    outcome = _run(_request(tmp_path, root, environ={"HARNESS_JOB_DEADLINE_EPOCH": "1"}))
+    assert outcome.kind == "run"
+    assert isinstance(outcome.exit, Halt), outcome.exit
+    assert outcome.exit.reason == "pause"
+    # Two review dispatches fit one concurrent batch of 960s; the deadline is long past.
+    assert outcome.time_stop == "960s needed, 0s left before HARNESS_JOB_DEADLINE_EPOCH"
+    assert outcome.pending_nodes == ("architecture_review", "plan_review")
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["task-plan-writer"]
+    assert _wrapper_calls(root) == []
+
+
+def test_no_deadline_runs_past_the_second_set(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root)
+    outcome = _run(_request(tmp_path, root))
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert outcome.time_stop is None
+    assert len(_agent_calls(tmp_path)) == 3
 
 
 def test_an_unreadable_saved_walk_is_narrated_as_rebuilt_from_the_ledger(tmp_path: Path) -> None:

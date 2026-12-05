@@ -33,7 +33,8 @@ The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-d
   none is a rebuild and takes its entry and resume from `rebuild_resume`, which carries the loop
   budget over from the round files.
 `answered_function_park` holds when the saved step is an `Interrupt` at a `FunctionNode` and
-`answered_function_interrupt` holds for it — the drive start's `keep_walk`. `planning_resolved`
+`answered_function_interrupt` holds for it — the drive start's `keep_walk`; `answered_park` is
+that `Interrupt` when it holds, else `None`, for any graph. `planning_resolved`
 holds exactly when `decide_planning_entry` would return `PlanningDone`, and writes, runs and
 publishes nothing.
 A step is unusable when the ledger contradicts its first node — `P1` `x` inside `P1`'s loop, `P2`
@@ -171,13 +172,17 @@ def _all_resolved(marks: PlanningMarks) -> bool:
     return _resolved(marks.p1) and _resolved(marks.p2) and _resolved(marks.p3)
 
 
-def answered_function_park(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:
+def answered_park(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> Interrupt | None:
     saved, _ = _saved(walker, repo_root, branch)
     action = None if saved is None else saved.action
     if not isinstance(action, Interrupt):
-        return False
+        return None
     answered = read_answered_pairs(repo_root, state_dir, branch)
-    return answered_function_interrupt(walker.graph, action, answered)
+    return action if answered_function_interrupt(walker.graph, action, answered) else None
+
+
+def answered_function_park(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:
+    return answered_park(walker, repo_root, state_dir, branch) is not None
 
 
 def planning_resolved(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:

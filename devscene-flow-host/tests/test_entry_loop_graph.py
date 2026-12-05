@@ -1,0 +1,573 @@
+"""The rule this file exists to enforce: the canonical per-entry loop graph of
+`tests/entry_loop_graph.py` loads in all four variants and routes every function node's `error`
+to `<ask>` resuming at itself; and, walked under GraphScene's run mode with the real
+`EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it walks every
+open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps review at 5,
+leaks no counter across units, takes the dispositioned and already-passing routes, stops for
+PAUSE and the time check only at `pick` after a whole unit, and parks an entry that never ticks.
+
+Each run case plants a run copy under `tmp_path`: a `devscene.config.json` with two layers, a
+readiness index carrying the `### <id>. ` headings a finding row reads, detail files, a fake
+commit wrapper that ticks the entry its `--id` names (or, given status 3, exits 3 without ticking)
+and a fake push script answering `pushed`. The inner executor returns scripted outcomes per agent
+and is wrapped in `EntryLoopExecutor`. Every case sets `PD_BACKOFF_SECS=0`. Every expected call
+order and exit is a literal written from the graph in the task plan, never taken from the output of
+the code under test.
+
+Deliberately not covered:
+- `EntryLoopExecutor`'s heartbeat wording and prompts: `tests/test_loop_prompts.py`.
+- The drive's entry, resume and the row runner's exits: their own suites.
+"""
+
+import asyncio
+import sys
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+from graphscene import (
+    BindingEdge,
+    Call,
+    Completed,
+    Dispatch,
+    End,
+    FileStateStore,
+    FunctionNode,
+    Halt,
+    Interrupt,
+    Launch,
+    NodeResult,
+    RunExit,
+    Stop,
+    Walker,
+    start_run,
+)
+
+from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
+from devscene_flow_host.host.entry_loop import EntryLoopFunctions, LoopRow, UnitBoundary, UnitNotes
+from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, FindingsMemory
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.run_control import FileRunSignals, planning_limits
+from devscene_flow_host.host.time_budget import TimeBudget
+from entry_loop_graph import entry_loop_graph
+
+_BRANCH = "feat_x"
+_STATE_DIR = "state"
+_INDEX_REL = "state/story_plans/feat_x_story_plan.md"
+_SHA = "0123456789abcdef0123456789abcdef01234567"
+_SUBJECT = "feat: Task 1 — t"
+_CONFIG = (
+    '{"defaultBranch": "main", "layers": ['
+    '{"name": "cli", "path": "cli", "conventions": "c.md"}, '
+    '{"name": "general", "path": ".", "conventions": "g.md"}]}\n'
+)
+_TASK_ROW = LoopRow(
+    row="A",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/task_plans/{branch}/task_{k}_plan.md",
+    word="Task",
+    heading_in_index=False,
+    commit_unit="task",
+    findings_folder=None,
+    review_first_line="Review the in-progress task.",
+    unit_label="Task {k}",
+)
+_REVIEWED_TASK_ROW = LoopRow(
+    row="A",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/task_plans/{branch}/task_{k}_plan.md",
+    word="Task",
+    heading_in_index=False,
+    commit_unit="task",
+    findings_folder="{state_dir}/task_reviews/{branch}/task_{k}/",
+    review_first_line="Review the in-progress task.",
+    unit_label="Task {k}",
+)
+_FINDING_ROW = LoopRow(
+    row="C",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/reviews/finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="Review the in-progress review item.",
+    unit_label="Finding {k}",
+)
+_TWO_TASKS = (
+    "1. [ ] **Task 1** — t _(layer: cli)_",
+    "2. [ ] **Task 2** — u _(layer: cli)_",
+)
+_TICK = """import pathlib, re, sys
+args = sys.argv[1:]
+value = {args[i]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
+here = pathlib.Path(sys.argv[0]).parent
+status = int((here / "status.txt").read_text())
+if status == 0:
+    plan = pathlib.Path(value["--repo"]) / value["--plan"]
+    lines = plan.read_text().split("\\n")
+    id = re.escape(value["--id"])
+    pattern = re.compile(r"([0-9]+\\. )\\[ \\]( \\*\\*[A-Za-z]+ " + id + r"\\*\\* — )")
+    for index, line in enumerate(lines):
+        if pattern.match(line):
+            lines[index] = pattern.sub(r"\\1[x]\\2", line, count=1)
+            flipped = lines[index]
+            break
+    plan.write_text("\\n".join(lines))
+    print("commit_sha: " + (here / "sha.txt").read_text())
+    print("subject: " + (here / "subject.txt").read_text())
+    print("plan_flipped: " + flipped)
+sys.exit(status)
+"""
+
+
+def _index(*entries: str) -> str:
+    return (
+        "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        + "\n".join(entries)
+        + "\n\n## Must Fix\n\n### 1. a\n\n### 2. b\n"
+    )
+
+
+@dataclass(frozen=True)
+class _Copy:
+    root: Path
+    wrapper: Path
+    push: Path
+
+    def index(self) -> str:
+        return (self.root / _INDEX_REL).read_text(encoding="utf-8")
+
+    def commits(self) -> list[str]:
+        log = self.wrapper.parent / "calls.log"
+        return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def _plant(tmp_path: Path, *entries: str, status: int = 0) -> _Copy:
+    root = tmp_path / "repo"
+    (root / "state" / "story_plans").mkdir(parents=True)
+    (root / _INDEX_REL).write_text(_index(*entries), encoding="utf-8")
+    (root / "devscene.config.json").write_text(_CONFIG, encoding="utf-8")
+    tasks = root / "state" / "task_plans" / _BRANCH
+    tasks.mkdir(parents=True)
+    reviews = root / "state" / "reviews"
+    reviews.mkdir(parents=True)
+    for k in ("1", "2"):
+        (tasks / f"task_{k}_plan.md").write_text(f"### Task {k} — t\n", encoding="utf-8")
+        (reviews / f"finding_{k}.md").write_text(f"### Finding {k}\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "tick.py").write_text(_TICK, encoding="utf-8")
+    (bin_dir / "status.txt").write_text(str(status), encoding="utf-8")
+    (bin_dir / "sha.txt").write_text(_SHA, encoding="utf-8")
+    (bin_dir / "subject.txt").write_text(_SUBJECT, encoding="utf-8")
+    wrapper = bin_dir / "commit-on-branch.sh"
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'printf \'%s\\n\' "bash $0 $*" >>"$here/calls.log"\n'
+        f'exec "{sys.executable}" "$here/tick.py" "$@"\n',
+        encoding="utf-8",
+    )
+    push = bin_dir / "push-branch.sh"
+    push.write_text(
+        "#!/usr/bin/env bash\nprintf '%s\\n' 'push-branch.sh: pushed feat_x to origin'\n",
+        encoding="utf-8",
+    )
+    return _Copy(root, wrapper, push)
+
+
+class _NoPredicates:
+    def answer(self, predicate: str, node: str) -> bool | None:
+        return None
+
+
+class _Counter:
+    def __init__(self) -> None:
+        self._total = 0
+
+    def total(self) -> int:
+        return self._total
+
+    def increment(self) -> int:
+        self._total += 1
+        return self._total
+
+
+class _Sink:
+    def record(self, launch: Launch) -> None:
+        pass
+
+
+@dataclass
+class _Scripted:
+    """Answers each agent's dispatches from its script, in order, logging each node to `trail`;
+    `during` runs inside each dispatch before it answers."""
+
+    script: Mapping[str, Sequence[NodeResult]]
+    trail: list[str]
+    during: Callable[[Dispatch], None] = lambda dispatch: None
+    dispatched: list[Dispatch] = field(default_factory=list)
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        self.trail.append(dispatch.node)
+        self.dispatched.append(dispatch)
+        self.during(dispatch)
+        answered = sum(1 for d in self.dispatched if d.agent == dispatch.agent)
+        return self.script[dispatch.agent][answered - 1]
+
+
+class _Logged:
+    def __init__(self, inner: EntryLoopFunctions, trail: list[str]) -> None:
+        self._inner = inner
+        self._trail = trail
+
+    def provides(self, function: str) -> bool:
+        return self._inner.provides(function)
+
+    async def run(self, call: Call) -> NodeResult:
+        self._trail.append(call.node)
+        return await self._inner.run(call)
+
+
+@dataclass
+class _Walked:
+    exit: RunExit
+    trail: list[str]
+    dispatched: list[Dispatch]
+    signals: FileRunSignals
+    walker: Walker
+    narrated: list[str]
+
+
+def _walk(
+    tmp_path: Path,
+    copy: _Copy,
+    row: LoopRow,
+    script: Mapping[str, Sequence[NodeResult]],
+    *,
+    review: bool,
+    already_passing_closes: bool = False,
+    budget: TimeBudget | None = None,
+    during: Callable[[Dispatch], None] = lambda dispatch: None,
+    documents: Mapping[str, Mapping[str, object]] | None = None,
+) -> _Walked:
+    trail: list[str] = []
+    narrated: list[str] = []
+    notes = UnitNotes()
+    graph = entry_loop_graph(review=review, already_passing_closes=already_passing_closes)
+    walker = Walker(graph, FileStateStore(tmp_path / "walk.json"), _NoPredicates())
+    inner = _Scripted(script, trail, during)
+    executor = EntryLoopExecutor(
+        inner,
+        row=row,
+        repo_root=copy.root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        notes=notes,
+        findings=FindingsMemory(),
+        documents=lambda node: (documents or {}).get(node),
+        narrate=narrated.append,
+    )
+    functions = EntryLoopFunctions(
+        row,
+        repo_root=copy.root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        commit_wrapper=copy.wrapper,
+        push_script=copy.push,
+        observations=Observations(),
+        narrate=narrated.append,
+        notes=notes,
+    )
+    signals = FileRunSignals(
+        copy.root,
+        _STATE_DIR,
+        budget=budget,
+        boundary=UnitBoundary(row, repo_root=copy.root, state_dir=_STATE_DIR, branch=_BRANCH),
+    )
+    exit_ = asyncio.run(
+        start_run(
+            walker,
+            executor,
+            signals=signals,
+            counter=_Counter(),
+            sink=_Sink(),
+            limits=planning_limits(),
+            failure_outcome=FAILURE_OUTCOME,
+            functions=_Logged(functions, trail),
+        )
+    )
+    return _Walked(exit_, trail, inner.dispatched, signals, walker, narrated)
+
+
+@pytest.fixture(autouse=True)
+def _no_backoff(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+
+
+def _done(result: RunExit) -> None:
+    assert isinstance(result, End), result
+    assert result.node == "loop_end"
+
+
+_ONE_UNIT = ["pick", "implement", "advance", "commit", "push"]
+
+
+# --- loading ------------------------------------------------------------------------------------
+
+_VARIANTS = [(False, False), (False, True), (True, False), (True, True)]
+
+
+@pytest.mark.parametrize(("review", "closes"), _VARIANTS)
+def test_every_variant_loads(review: bool, closes: bool) -> None:
+    graph = entry_loop_graph(review=review, already_passing_closes=closes)
+
+    assert graph.start == "pick"
+    assert ("review" in graph.nodes) is review
+
+
+@pytest.mark.parametrize(("review", "closes"), _VARIANTS)
+def test_every_function_node_parks_its_error_at_itself(review: bool, closes: bool) -> None:
+    graph = entry_loop_graph(review=review, already_passing_closes=closes)
+    functions = {i: n for i, n in graph.nodes.items() if isinstance(n, FunctionNode)}
+
+    assert sorted(functions) == ["advance", "commit", "pick", "push"]
+    for node_id, node in functions.items():
+        edge = node.outcomes["error"]
+        assert isinstance(edge, BindingEdge), node_id
+        assert (edge.binding, edge.resume) == ("<ask>", node_id)
+
+
+# --- run mode -----------------------------------------------------------------------------------
+
+
+def test_two_single_layer_tasks_each_commit_and_the_loop_ends(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, *_TWO_TASKS)
+    implemented = [Completed("implemented"), Completed("implemented")]
+
+    walked = _walk(tmp_path, copy, _TASK_ROW, {"layer-implementer": implemented}, review=False)
+
+    _done(walked.exit)
+    assert walked.trail == [*_ONE_UNIT, *_ONE_UNIT, "pick"]
+    assert copy.index() == _index(
+        "1. [x] **Task 1** — t _(layer: cli)_", "2. [x] **Task 2** — u _(layer: cli)_"
+    )
+    assert len(copy.commits()) == 2
+
+
+def test_a_two_layer_finding_runs_each_layer_and_commits_once(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Finding 1** — a _(layer: cli, general)_")
+    implemented = [Completed("implemented"), Completed("implemented")]
+
+    walked = _walk(tmp_path, copy, _FINDING_ROW, {"layer-implementer": implemented}, review=False)
+
+    _done(walked.exit)
+    assert walked.trail == [
+        "pick",
+        "implement",
+        "advance",
+        "implement",
+        "advance",
+        "commit",
+        "push",
+        "pick",
+    ]
+    assert [d.counters["layer"] for d in walked.dispatched] == [0, 1]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --unit review_item --plan {_INDEX_REL} --id 1"
+    ]
+
+
+def test_a_review_fail_then_pass_redispatches_implement_once(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented"), Completed("implemented")],
+        "layer-reviewer": [Completed("FAIL", "state/r1.md"), Completed("PASS")],
+    }
+
+    walked = _walk(tmp_path, copy, _REVIEWED_TASK_ROW, script, review=True)
+
+    _done(walked.exit)
+    assert walked.trail == [
+        "pick",
+        "implement",
+        "review",
+        "implement",
+        "review",
+        "advance",
+        "commit",
+        "push",
+        "pick",
+    ]
+
+
+def test_five_review_fails_stop_at_the_cap(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented")] * 5,
+        "layer-reviewer": [Completed("FAIL", "state/r.md")] * 5,
+    }
+
+    walked = _walk(tmp_path, copy, _REVIEWED_TASK_ROW, script, review=True)
+
+    assert isinstance(walked.exit, Stop), walked.exit
+    assert (walked.exit.node, walked.exit.reason) == ("review", "cap")
+    assert walked.trail == ["pick", *["implement", "review"] * 5]
+    assert copy.commits() == []
+
+
+def test_no_counter_leaks_into_the_next_unit(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, *_TWO_TASKS)
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented")] * 3,
+        "layer-reviewer": [Completed("FAIL", "state/r1.md"), Completed("PASS"), Completed("PASS")],
+    }
+
+    walked = _walk(tmp_path, copy, _REVIEWED_TASK_ROW, script, review=True)
+
+    _done(walked.exit)
+    implements = [d for d in walked.dispatched if d.node == "implement"]
+    assert [dict(d.counters) for d in implements] == [
+        {"layer": 0, "iteration": 0},
+        {"layer": 0, "iteration": 1},
+        {"layer": 0, "iteration": 0},
+    ]
+
+
+def test_prohibited_skips_review_and_still_commits(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _REVIEWED_TASK_ROW,
+        {"layer-implementer": [Completed("prohibited")], "layer-reviewer": []},
+        review=True,
+        documents={"implement": {"cause": "refused"}},
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [*_ONE_UNIT, "pick"]
+    assert walked.narrated == [
+        "[A · Task 1 · cli · iter 0] → layer-implementer",
+        f"Task 1 committed: {_SHA} {_SUBJECT}; dispositioned: refused",
+    ]
+
+
+def test_already_passing_escalates_on_the_default_variant(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Finding 1** — a _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _FINDING_ROW,
+        {"layer-implementer": [Completed("already_passing")]},
+        review=False,
+    )
+
+    assert isinstance(walked.exit, Stop), walked.exit
+    assert (walked.exit.node, walked.exit.reason) == ("implement", "already_passing")
+    assert copy.commits() == []
+
+
+def test_already_passing_commits_on_the_closing_variant(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Finding 1** — a _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _FINDING_ROW,
+        {"layer-implementer": [Completed("already_passing")]},
+        review=False,
+        already_passing_closes=True,
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [*_ONE_UNIT, "pick"]
+    assert copy.index() == _index("1. [x] **Finding 1** — a _(layer: cli)_")
+
+
+# --- stops --------------------------------------------------------------------------------------
+
+
+def test_a_pause_mid_unit_waits_for_the_commit_and_halts_at_pick(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, *_TWO_TASKS)
+    pause = copy.root / _STATE_DIR / "PAUSE"
+
+    def write_pause(dispatch: Dispatch) -> None:
+        pause.write_text("", encoding="utf-8")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _TASK_ROW,
+        {"layer-implementer": [Completed("implemented")]},
+        review=False,
+        during=write_pause,
+    )
+
+    assert isinstance(walked.exit, Halt), walked.exit
+    assert walked.exit.reason == "pause"
+    assert walked.signals.halted_by == "pause"
+    assert walked.trail == _ONE_UNIT
+    pending = walked.walker.current()
+    assert isinstance(pending, Call) and pending.node == "pick", pending
+    assert copy.index() == _index(
+        "1. [x] **Task 1** — t _(layer: cli)_", "2. [ ] **Task 2** — u _(layer: cli)_"
+    )
+    assert len(copy.commits()) == 1
+
+
+def test_a_short_deadline_runs_the_first_unit_then_halts_at_pick(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, *_TWO_TASKS)
+    budget = TimeBudget(1500, clock=lambda: 1000.0)
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _TASK_ROW,
+        {"layer-implementer": [Completed("implemented")]},
+        review=False,
+        budget=budget,
+    )
+
+    assert isinstance(walked.exit, Halt), walked.exit
+    assert walked.signals.halted_by == "budget"
+    assert walked.trail == _ONE_UNIT
+    pending = walked.walker.current()
+    assert isinstance(pending, Call) and pending.node == "pick", pending
+    assert copy.index() == _index(
+        "1. [x] **Task 1** — t _(layer: cli)_", "2. [ ] **Task 2** — u _(layer: cli)_"
+    )
+
+
+def test_no_deadline_runs_every_unit(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, *_TWO_TASKS)
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _TASK_ROW,
+        {"layer-implementer": [Completed("implemented")] * 2},
+        review=False,
+        budget=TimeBudget(None, clock=lambda: 1000.0),
+    )
+
+    _done(walked.exit)
+    assert walked.signals.halted_by is None
+    assert walked.trail == [*_ONE_UNIT, *_ONE_UNIT, "pick"]
+
+
+def test_an_entry_that_never_ticks_parks_at_pick(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_", status=3)
+
+    walked = _walk(
+        tmp_path, copy, _TASK_ROW, {"layer-implementer": [Completed("implemented")]}, review=False
+    )
+
+    assert isinstance(walked.exit, Interrupt), walked.exit
+    assert (walked.exit.node, walked.exit.binding, walked.exit.resume) == ("pick", "<ask>", "pick")
+    assert walked.trail == [*_ONE_UNIT, "pick"]
+    assert copy.index() == _index("1. [ ] **Task 1** — t _(layer: cli)_")
