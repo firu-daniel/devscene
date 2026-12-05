@@ -10,6 +10,7 @@ local it is assigned to; at run time they show the calls return what the class a
 
 import dataclasses
 import typing
+from collections.abc import Sequence
 
 import pytest
 
@@ -30,7 +31,7 @@ from graphscene.model.run_control import (
     RunSignals,
     SetResult,
 )
-from graphscene.model.walk_actions import End, Interrupt, Refused, Stop
+from graphscene.model.walk_actions import Call, Dispatch, End, Interrupt, Refused, Stop
 
 _RECORD = NodeRecord("draft", "written", "plan.md")
 
@@ -119,7 +120,7 @@ class _Signals:
     def stop_requested(self) -> bool:
         return False
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         return True
 
 
@@ -146,7 +147,7 @@ class _Rows:
 def test_a_plain_class_answering_both_signals_is_run_signals() -> None:
     signals: RunSignals = _Signals()
     assert signals.stop_requested() is False
-    assert signals.pause_requested() is True
+    assert signals.pause_requested(()) is True
 
 
 def test_a_plain_class_with_total_and_increment_is_a_dispatch_counter() -> None:
