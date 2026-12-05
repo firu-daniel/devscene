@@ -9,10 +9,11 @@ The rule:
   that name. The text is a `loop_templates/` file beside this module, read through
   `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
   `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
-  `<findings_file>` the `FindingsMemory` entry for that layer. A fix iteration with no recorded
-  findings file, a reviewer dispatch on a row with no findings folder, no open entry, a layer
-  counter past the entry's layers, a layer the configuration lacks, and any other agent are each a
-  `ValueError`; a `RecordError` propagates.
+  `<findings_file>` the `FindingsMemory` entry for that layer. `act_on_loop_exit`'s two park
+  bodies are `escalation_park.md` and `refused_park.md`, rendered the same way. A fix iteration
+  with no recorded findings file, a reviewer dispatch on a row with no findings folder, no open
+  entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
+  agent are each a `ValueError`; a `RecordError` propagates.
 - `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
   detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
   without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
@@ -70,6 +71,8 @@ LOOP_TEMPLATE_DIRECTORY: Final = "loop_templates"
 IMPLEMENT_TEMPLATE: Final = "implement.md"
 FIX_TEMPLATE: Final = "fix.md"
 REVIEW_TEMPLATE: Final = "review.md"
+ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
+REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
 FAIL_OUTCOME: Final = "FAIL"
@@ -131,7 +134,7 @@ def loop_unit(
     return LoopUnit(entry, layer, read_unit_heading(repo_root / source, prefix))
 
 
-def _render(template: str, values: Mapping[str, str]) -> str:
+def render_loop_template(template: str, values: Mapping[str, str]) -> str:
     pattern = re.compile("<(" + "|".join(re.escape(token) for token in values) + ")>")
     return pattern.sub(lambda match: values[match.group(1)], template)
 
@@ -176,11 +179,11 @@ class LoopPromptBuilder:
             values["review_first_line"] = row.review_first_line
             values["findings_folder"] = folder
             values["review_index"] = str(next_review_index(self._repo_root / folder))
-            return _render(loop_template(REVIEW_TEMPLATE), values)
+            return render_loop_template(loop_template(REVIEW_TEMPLATE), values)
         if dispatch.counters.get(ITERATION_COUNTER, 0) == 0:
             extras = row.implementer_extras
             values["extras"] = "\n" + self._path(extras, k, n) if extras else ""
-            return _render(loop_template(IMPLEMENT_TEMPLATE), values)
+            return render_loop_template(loop_template(IMPLEMENT_TEMPLATE), values)
         findings = self._findings.last(layer.name)
         if findings is None:
             raise ValueError(
@@ -188,7 +191,7 @@ class LoopPromptBuilder:
                 "recorded findings file"
             )
         values["findings_file"] = findings
-        return _render(loop_template(FIX_TEMPLATE), values)
+        return render_loop_template(loop_template(FIX_TEMPLATE), values)
 
     def _path(self, template: str, k: str, n: str) -> str:
         return loop_path(template, state_dir=self._state_dir, branch=self._branch, k=k, n=n)

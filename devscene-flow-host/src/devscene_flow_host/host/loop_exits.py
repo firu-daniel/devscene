@@ -18,7 +18,7 @@ status:
 - A `Stop` parks raised by `stop.node`, titled `LOOP_ESCALATION_TITLE`, naming the index's first
   open entry by the row's `unit_label` and the reason, quoting the stopped node's return-document
   `blocker` for `blocker`, its `cause` for `already_passing` and its launch reason for `error`, and
-  ending on `LOOP_CONTINUE_SECTION`; it is `park`.
+  ending on the `## Q1` section of `loop_templates/escalation_park.md`; it is `park`.
 - A `Refused` parks raised by `PICK_NODE`, quoting the reason, observes `SILENT_FAILURE`, and is
   `park`.
 - Every park is raised by a node id of the loop graph, so `host/loop_entry.py` →
@@ -60,7 +60,14 @@ from devscene_flow_host.host.entry_loop import (
     loop_path,
     unit_label,
 )
-from devscene_flow_host.host.loop_prompts import ALREADY_PASSING_OUTCOME, CAUSE_FIELD
+from devscene_flow_host.host.loop_prompts import (
+    ALREADY_PASSING_OUTCOME,
+    CAUSE_FIELD,
+    ESCALATION_PARK_TEMPLATE,
+    REFUSED_PARK_TEMPLATE,
+    loop_template,
+    render_loop_template,
+)
 from devscene_flow_host.host.loop_run import LoopOutcome
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import LANDED_WRONG_OUTCOME, PUSH_HELD_OUTCOME
@@ -110,20 +117,12 @@ LOOP_UNDELIVERED_NEXT_STEP: Final = (
 
 LOOP_ESCALATION_TITLE: Final = "{row} loop escalated at {node} ({reason})"
 LOOP_REFUSED_TITLE: Final = "{row} loop walk refused a step"
-LOOP_ESCALATION_OPENING: Final = (
-    "The {row} loop escalated at `{node}`, reason `{reason}`, on {unit}.\n"
-)
 LOOP_NO_OPEN_UNIT: Final = "no open entry of `{index}`"
 LOOP_SUMMARY: Final = "\nsummary: {summary}\n"
 LOOP_QUOTE: Final = "\n`{node}` {what}:\n\n~~~~text\n{text}\n~~~~\n"
 LOOP_BLOCKER_QUOTE: Final = "returned `blocker`"
 LOOP_CAUSE_QUOTE: Final = "returned `cause`"
 LOOP_FAILURE_QUOTE: Final = "failed"
-LOOP_REFUSED_OPENING: Final = "The {row} loop walk refused a step:\n\n```text\n{reason}\n```\n"
-LOOP_CONTINUE_SECTION: Final = (
-    "\n## Q1 — How should the {row} loop continue?\n\n"
-    "The walker ended this walk at the escalation above and routes nowhere past it.\n"
-)
 
 LOOP_KILL_SWITCH_PROBLEM: Final = "The global kill switch ended the {row} loop"
 LOOP_STOP_PROBLEM: Final = "A STOP file ended the {row} loop"
@@ -336,16 +335,26 @@ class _Actor:
             if entry is None
             else unit_label(self._row, entry)
         )
-        body = LOOP_ESCALATION_OPENING.format(
-            row=row, node=stop.node, reason=stop.reason, unit=unit
-        )
-        if stop.summary is not None:
-            body += LOOP_SUMMARY.format(summary=stop.summary)
         quoted = self._quote(stop)
+        quote = ""
         if quoted is not None:
             what, text = quoted
-            body += LOOP_QUOTE.format(node=stop.node, what=what, text=text or NOT_CAPTURED)
-        body += LOOP_CONTINUE_SECTION.format(row=row)
+            quote = LOOP_QUOTE.format(node=stop.node, what=what, text=text or NOT_CAPTURED)
+        summary = "" if stop.summary is None else LOOP_SUMMARY.format(summary=stop.summary)
+        body = (
+            render_loop_template(
+                loop_template(ESCALATION_PARK_TEMPLATE),
+                {
+                    "row": row,
+                    "node": stop.node,
+                    "reason": stop.reason,
+                    "unit": unit,
+                    "summary": summary,
+                    "quote": quote,
+                },
+            )
+            + "\n"
+        )
         await self._park(
             stop.node,
             LOOP_ESCALATION_TITLE.format(row=row, node=stop.node, reason=stop.reason),
@@ -382,9 +391,12 @@ class _Actor:
 
     async def _refused(self, refused: Refused) -> StopKind:
         row = self._row.row
-        body = LOOP_REFUSED_OPENING.format(
-            row=row, reason=refused.reason
-        ) + LOOP_CONTINUE_SECTION.format(row=row)
+        body = (
+            render_loop_template(
+                loop_template(REFUSED_PARK_TEMPLATE), {"row": row, "reason": refused.reason}
+            )
+            + "\n"
+        )
         await self._park(PICK_NODE, LOOP_REFUSED_TITLE.format(row=row), body)
         self._observe(SILENT_FAILURE, LOOP_REFUSED_PROBLEM, refused.reason, REFUSED_COST)
         return "park"
