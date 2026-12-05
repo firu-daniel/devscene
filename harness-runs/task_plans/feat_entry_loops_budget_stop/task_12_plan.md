@@ -55,3 +55,4 @@ GraphScene has no include or subgraph construct, and the task prompt decided the
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_entry_loop_graph.py` passes.
 - The PAUSE case's second entry is still `[ ]` while the first is `[x]`, with nothing staged in between. This is the story index's third `Top risks:` entry, observed.
+- **Deviations from plan:** The PAUSE case's "nothing staged in between" rests on the fake wrapper's call log holding exactly one `--unit` call and on the index text, not on a git index: the planted run copy is not a git repository and the fake wrapper stages nothing, so there is no staging to observe.

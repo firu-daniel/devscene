@@ -1,0 +1,242 @@
+"""The canonical per-entry loop block: each phase's item copies `entry_loop_document(…)`'s output
+into its own `cli/templates/scripts/flows/<flow>.graph.json`, and GraphScene has no include
+construct, so this generator and the host classes of `host/entry_loop.py` and
+`host/loop_prompts.py` are the one place the loop is built.
+
+The rule:
+- `entry_loop_document(review=, already_passing_closes=)` is a format-6 graph, flow
+  `entry_loop`, starting at `pick`: `pick` → `implement` → [`review`] → `advance` → `commit` →
+  `push` → `pick`, `pick`'s `done` ending at the terminal.
+- Counters `layer` (cap 20) and `iteration` (cap 5). An edge resets at most one counter, so
+  `layer` is reset on `pick`'s `next` and `iteration` on every edge into `advance`; every unit
+  therefore reaches its first `implement` with both at 0.
+- `implement` routes `implemented` to `review` when `review`, else to `advance`; `prohibited` to
+  `advance`; `already_passing` to `advance` when `already_passing_closes`, else `<escalate>`
+  reason `already_passing`; `blocker` and `error` to `<escalate>`. `review`'s `FAIL` returns to
+  `implement` incrementing `iteration`, `onCap` `<escalate>` reason `cap`.
+- `commit` is `atomicWithPredecessor`. `commit` and `push` route `landed_wrong`, `push_held` and
+  `branch_gone` as `task_plan_writing.graph.json` routes them, and every function node routes
+  `error` to `<ask>` resuming at itself.
+- `entry_loop_graph(**kwargs)` loads the document through `graphscene.load_graph`.
+
+Deliberately not covered:
+- A row's findings folder, prompt sources and heartbeat wording beyond `{iteration}`: the phase's
+  own graph file and its row.
+"""
+
+from typing import Final
+
+from graphscene import FlowGraph, load_graph
+
+from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
+from devscene_flow_host.host.entry_loop import (
+    ADVANCE_LAYER,
+    COMMIT_ENTRY,
+    DONE_OUTCOME,
+    ITERATION_COUNTER,
+    LAST_LAYER_OUTCOME,
+    LAYER_COUNTER,
+    MORE_LAYERS_OUTCOME,
+    NEXT_OUTCOME,
+    PICK_ENTRY,
+    PICK_NODE,
+)
+from devscene_flow_host.host.loop_prompts import (
+    ALREADY_PASSING_OUTCOME,
+    FAIL_OUTCOME,
+    IMPLEMENTER_AGENT,
+    PROHIBITED_OUTCOME,
+    REVIEWER_AGENT,
+)
+from devscene_flow_host.host.planning_functions import (
+    BRANCH_GONE_OUTCOME,
+    COMMITTED_OUTCOME,
+    LANDED_WRONG_OUTCOME,
+    PUSH_BRANCH,
+    PUSH_HELD_OUTCOME,
+    PUSHED_OUTCOME,
+)
+
+FLOW: Final = "entry_loop"
+IMPLEMENT_NODE: Final = "implement"
+REVIEW_NODE: Final = "review"
+ADVANCE_NODE: Final = "advance"
+COMMIT_NODE: Final = "commit"
+PUSH_NODE: Final = "push"
+END_NODE: Final = "loop_end"
+ASK: Final = "<ask>"
+ESCALATE: Final = "<escalate>"
+END: Final = "<loop_end>"
+IMPLEMENTED_OUTCOME: Final = "implemented"
+PASS_OUTCOME: Final = "PASS"
+BLOCKER_OUTCOME: Final = "blocker"
+ANSWERED_OUTCOME: Final = "answered"
+CAP_REASON: Final = "cap"
+LAYER_CAP: Final = 20
+ITERATION_CAP: Final = 5
+
+
+def _escalate(reason: str) -> dict[str, object]:
+    return {"binding": ESCALATE, "reason": reason}
+
+
+def _ask(node: str) -> dict[str, object]:
+    return {"binding": ASK, "resume": node}
+
+
+def _into_advance() -> dict[str, object]:
+    return {"to": ADVANCE_NODE, "reset": ITERATION_COUNTER}
+
+
+def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[str, object]:
+    outcomes: dict[str, object] = {
+        NEXT_OUTCOME: {},
+        DONE_OUTCOME: {},
+        IMPLEMENTED_OUTCOME: {},
+        PROHIBITED_OUTCOME: {},
+        ALREADY_PASSING_OUTCOME: {},
+        MORE_LAYERS_OUTCOME: {},
+        LAST_LAYER_OUTCOME: {},
+        COMMITTED_OUTCOME: {},
+        LANDED_WRONG_OUTCOME: {},
+        PUSHED_OUTCOME: {},
+        PUSH_HELD_OUTCOME: {},
+        BRANCH_GONE_OUTCOME: {},
+        FAILURE_OUTCOME: {"held": True},
+        BLOCKER_OUTCOME: {"held": True},
+    }
+    if review:
+        outcomes[PASS_OUTCOME] = {"verdict": "pass"}
+        outcomes[FAIL_OUTCOME] = {"verdict": "fail"}
+    already_passing: dict[str, object] = (
+        _into_advance() if already_passing_closes else _escalate(ALREADY_PASSING_OUTCOME)
+    )
+    nodes: dict[str, object] = {
+        PICK_NODE: {
+            "kind": "function",
+            "function": PICK_ENTRY,
+            "outcomes": {
+                NEXT_OUTCOME: {"to": IMPLEMENT_NODE, "reset": LAYER_COUNTER},
+                DONE_OUTCOME: {"to": END_NODE},
+                FAILURE_OUTCOME: _ask(PICK_NODE),
+            },
+        },
+        IMPLEMENT_NODE: {
+            "kind": "dispatch",
+            "agent": IMPLEMENTER_AGENT,
+            "heartbeat": f"[entry-loop · iter {{iteration}}] → {IMPLEMENTER_AGENT}",
+            "outcomes": {
+                IMPLEMENTED_OUTCOME: {"to": REVIEW_NODE} if review else _into_advance(),
+                PROHIBITED_OUTCOME: _into_advance(),
+                ALREADY_PASSING_OUTCOME: already_passing,
+                BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
+                FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
+            },
+        },
+    }
+    if review:
+        nodes[REVIEW_NODE] = {
+            "kind": "dispatch",
+            "agent": REVIEWER_AGENT,
+            "heartbeat": f"[entry-loop · iter {{iteration}}] → {REVIEWER_AGENT}",
+            "outcomes": {
+                PASS_OUTCOME: _into_advance(),
+                FAIL_OUTCOME: {
+                    "to": IMPLEMENT_NODE,
+                    "increment": ITERATION_COUNTER,
+                    "onCap": {
+                        "binding": ESCALATE,
+                        "reason": CAP_REASON,
+                        "summary": "{cap} layer-review iterations did not converge",
+                    },
+                },
+                BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
+                FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
+            },
+        }
+    nodes[ADVANCE_NODE] = {
+        "kind": "function",
+        "function": ADVANCE_LAYER,
+        "outcomes": {
+            MORE_LAYERS_OUTCOME: {
+                "to": IMPLEMENT_NODE,
+                "increment": LAYER_COUNTER,
+                "onCap": {
+                    "binding": ESCALATE,
+                    "reason": CAP_REASON,
+                    "summary": "the unit names more layers than the {cap}-layer cap",
+                },
+            },
+            LAST_LAYER_OUTCOME: {"to": COMMIT_NODE},
+            FAILURE_OUTCOME: _ask(ADVANCE_NODE),
+        },
+    }
+    nodes[COMMIT_NODE] = {
+        "kind": "function",
+        "function": COMMIT_ENTRY,
+        "atomicWithPredecessor": True,
+        "outcomes": {
+            COMMITTED_OUTCOME: {"to": PUSH_NODE},
+            LANDED_WRONG_OUTCOME: _ask(COMMIT_NODE),
+            FAILURE_OUTCOME: _ask(COMMIT_NODE),
+        },
+    }
+    nodes[PUSH_NODE] = {
+        "kind": "function",
+        "function": PUSH_BRANCH,
+        "outcomes": {
+            PUSHED_OUTCOME: {"to": PICK_NODE},
+            PUSH_HELD_OUTCOME: _ask(PUSH_NODE),
+            BRANCH_GONE_OUTCOME: _escalate(BRANCH_GONE_OUTCOME),
+            FAILURE_OUTCOME: _ask(PUSH_NODE),
+        },
+    }
+    nodes[END_NODE] = {"kind": "terminal", "binding": END}
+    return {
+        "formatVersion": 6,
+        "flow": FLOW,
+        "description": (
+            "The per-entry loop over a readiness index's first [ ] entry: one implementer "
+            "dispatch per layer, bottom-up from the layer counter, an optional per-unit review, "
+            "then one unit commit and a push, repeated until no entry is open."
+        ),
+        "vocabulary": {
+            "outcomes": outcomes,
+            "bindings": {
+                ASK: {"primitive": "interrupt", "resumeOutcome": ANSWERED_OUTCOME},
+                ESCALATE: {
+                    "primitive": "stop",
+                    "reasons": [
+                        CAP_REASON,
+                        FAILURE_OUTCOME,
+                        BLOCKER_OUTCOME,
+                        ALREADY_PASSING_OUTCOME,
+                        BRANCH_GONE_OUTCOME,
+                    ],
+                },
+                END: {"primitive": "end"},
+            },
+            "predicates": {},
+            "functions": {
+                PICK_ENTRY: {},
+                ADVANCE_LAYER: {},
+                COMMIT_ENTRY: {},
+                PUSH_BRANCH: {},
+            },
+        },
+        "start": PICK_NODE,
+        "entries": [PICK_NODE],
+        "counters": {
+            LAYER_COUNTER: {"cap": LAYER_CAP},
+            ITERATION_COUNTER: {"cap": ITERATION_CAP},
+        },
+        "paths": {},
+        "reports": [],
+        "nodes": nodes,
+    }
+
+
+def entry_loop_graph(*, review: bool, already_passing_closes: bool) -> FlowGraph:
+    return load_graph(
+        entry_loop_document(review=review, already_passing_closes=already_passing_closes)
+    )
