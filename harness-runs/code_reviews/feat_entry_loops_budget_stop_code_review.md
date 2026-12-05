@@ -32,7 +32,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Name `read_unit_heading` in the flow host's README `records` row and **Records.** paragraph _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Correct `loop_exits.py`'s rule: a STOP or an undelivered halt can fall inside a unit _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Correct `loop_exits.py`'s rule: a STOP or an undelivered halt can fall inside a unit _(layer: devscene-flow-host)_
 3. [ ] **Finding 1** — Move the loop's escalation and refused park bodies into `loop_templates/` package data _(layer: devscene-flow-host)_
 
 ---

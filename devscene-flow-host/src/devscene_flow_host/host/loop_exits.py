@@ -26,7 +26,10 @@ status:
   rendered index path. A `RecordError` propagates.
 
 Deliberately not covered:
-- The partial commit: no loop exit makes one, every loop stop falling at `pick` after a commit.
+- The partial commit: no loop exit makes one. A PAUSE or a time stop falls at `pick`, after a
+  commit; a STOP (asked of every set, `commit` included) or an undelivered halt can fall inside a
+  unit, and the next drive's restore (`host/drive_start.py` → `prepare_drive`) removes that
+  unit's uncommitted work before the walk starts again at `pick`, so the unit re-runs whole.
 - Running the drive: `host/loop_run.py` → `run_entry_loop`.
 - The `_ROW_RUNNERS` adapter that calls this function: each phase's own item.
 """
