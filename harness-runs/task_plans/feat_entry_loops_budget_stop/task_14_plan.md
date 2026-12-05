@@ -29,13 +29,13 @@
   2. The dispatch counter is reset and the walker opened (`host/walking.py` → `open_walker`).
   3. The drive start runs: `host/drive_start.py` → `prepare_drive` over the main checkout's push and restore scripts, with `keep_walk` from `answered_function_park`.
   4. `decide_loop_entry` is asked. `LoopDone` is `kind="done"`; `LoopStillParked` is `kind="parked"` with the node as `pending_nodes`.
-- [ ] Then it composes and runs. Reuse `host/planning_run.py` → `graph_contracts` and `planning_limits()`; do not copy them.
+- [ ] Then it composes and runs. Reuse `host/planning_run.py` → `graph_contracts` and `host/run_control.py` → `planning_limits()`; do not copy them. Import each name from the module that defines it: `host/planning_run.py` only imports `planning_limits` and declares no `__all__`, so importing it from there fails `mypy` `strict` (`no_implicit_reexport`) (`.claude/context/devscene-flow-host.md` → `## The internal layers`, *"each imports the defining module of what it needs"*).
   - `NodeSessions` serves as the stream, usage, launch and call sink, closed in a `finally`.
   - The executor is `ClaudeExecutor` with `agent_prompt_builder` set to a `LoopPromptBuilder`, and its environment is `host/agent_flags.py` → `session_env(request.environ, venv=request.venv)`, so no node session inherits the flow host's Python environment.
   - `ClaudeExecutor` is wrapped in an `EntryLoopExecutor` sharing that builder's `FindingsMemory`, one `UnitNotes`, and `documents=sessions.return_document`.
   - The function host is `EntryLoopFunctions` over the main checkout's commit wrapper and push script, sharing that `UnitNotes`.
   - The signals are `FileRunSignals(worktree, state_dir, budget=TimeBudget(read_deadline(request.environ)), boundary=UnitBoundary(…))`.
-  - `StartLoop` runs `start_run(…, entry=PICK_NODE)` and `ContinueLoop` runs `continue_run(…, outcome=…)`, each with `failure_outcome=FAILURE_OUTCOME` and `undelivered_limit=UNDELIVERED_LIMIT`.
+  - `StartLoop` runs `start_run(…, entry=PICK_NODE)` and `ContinueLoop` runs `continue_run(…, outcome=…)`, each with `failure_outcome=FAILURE_OUTCOME` (from `host/call_failures.py`) and `undelivered_limit=UNDELIVERED_LIMIT` (from `host/run_control.py`).
   - A `Halt` exit carries the pending nodes, read from `walker.current()` as `run_planning`'s `_pending` reads them.
 - [ ] `tests/test_loop_run.py` opens on its rule. It uses the fake `claude` session of `tests/fake_claude.py`, the planted plugin, agent contracts and main-checkout scripts that `tests/test_planning_run.py` plants, and `entry_loop_graph(review=False, already_passing_closes=False)` from Task 12. Cases:
   - the kill switch and `STOP`, each with no session launched;

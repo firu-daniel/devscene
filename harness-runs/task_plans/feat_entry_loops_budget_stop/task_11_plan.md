@@ -42,7 +42,7 @@ The prompt texts are package data, never string literals joined in code (`harnes
 - [ ] After a `layer-implementer` `Completed`, `EntryLoopExecutor` reads `documents(dispatch.node)`.
   - It adds each string item of `flags` to `notes`.
   - For an outcome of `prohibited` it adds `dispositioned: <cause>`, and for `already_passing` it adds `already passing: <cause>`, `<cause>` being the document's `cause`. Only the first such clause per unit is kept, with `dispositioned` before `already passing`, as `unit_loop_core.md` → step 6's *"One clause, one cause"* states.
-  - The module docstring states that rule and cites that step.
+  - The module docstring opens on *"The rule:"*: each prompt is built from the index's first open entry and the `layer` and `iteration` counters the `Dispatch` carries, and the one-clause precedence above holds, citing `unit_loop_core.md` step 6. It then lists under *"Deliberately not covered"*: choosing the unit (`host/entry_loop.py` → `first_open_unit`), the commit and its progress line (`host/entry_loop.py` → `EntryLoopFunctions`'s `commit_entry` function node), and delivering an answered escalation's text to the implementer.
 - [ ] `tests/test_loop_prompts.py`, opening on its rule. It plants an index, a detail file, a config with two `layers` and a findings folder holding `review_0.md` under `tmp_path`, and hand-builds `graphscene.Dispatch` values. Every expected prompt is a literal written from the templates.
   - The implement prompt of a two-layer `Finding` at layer counter 1 names the second layer's path and conventions.
   - The fix prompt carries the recorded findings path.

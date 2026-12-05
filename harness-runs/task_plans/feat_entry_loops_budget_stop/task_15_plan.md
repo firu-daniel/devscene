@@ -17,7 +17,7 @@
 
 **Work:**
 
-- [ ] `host/loop_exits.py` → `async def act_on_loop_exit(outcome: LoopOutcome, *, row: LoopRow, graph: FlowGraph, repo_root: Path, main_repo: Path, state_dir: str, branch: str, observations: Observations, narrate: Callable[[str], None], now: datetime) -> StopKind`. It writes through `host/run_records.py` → `write_pause` and `write_park`, and imports the `Final`s it shares from `host/run_exits.py` rather than retyping them. Its docstring rule lists the arms below in order.
+- [ ] `host/loop_exits.py` → `async def act_on_loop_exit(outcome: LoopOutcome, *, row: LoopRow, graph: FlowGraph, repo_root: Path, main_repo: Path, state_dir: str, branch: str, observations: Observations, narrate: Callable[[str], None], now: datetime) -> StopKind`. It writes through `host/run_records.py` → `write_pause` and `write_park`, and imports the `Final`s it shares from `host/run_exits.py` rather than retyping them. Its docstring opens on *"The rule:"*, listing the arms below in order, then carries a *"Deliberately not covered"* list naming: the partial commit, which no loop exit makes because every loop stop falls at `pick` after a commit; running the drive (`host/loop_run.py` → `run_entry_loop`, Task 14); and the `_ROW_RUNNERS` adapter that calls this function (each phase's own item).
 - [ ] The end and the halts:
   - **The end.** `"done"` and an `End` narrate `LOOP_DONE_LINE = "{row}: no open entry left in {index}"` and return `"handed_off"`.
   - **The kill switch.** `"kill_switch"` narrates `KILL_SWITCH_LINE` and observes `FLOW_EFFICIENCY` with `LOOP_KILL_SWITCH_PROBLEM = "The global kill switch ended the {row} loop"`.
