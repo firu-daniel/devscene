@@ -74,7 +74,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_entry_loops_budget_stop
 1. [x] **Task 1** — Classify the run driver's `stopped: budget` as a `deadline` pause that chains the next job _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — State the `deadline` pause in `remote-run.sh` and pin that `continue` chains it under `DEVSCENE_MAX_CHAIN` _(layer: cli)_ _(points: 10)_
 3. [x] **Task 3** — Hand `RunSignals.pause_requested` the set about to go out _(layer: graphscene)_ _(points: 20)_
-4. [ ] **Task 4** — Add `host/time_budget.py`: the job deadline, the node estimates and the boundary rule _(layer: devscene-flow-host)_ _(points: 15)_
+4. [x] **Task 4** — Add `host/time_budget.py`: the job deadline, the node estimates and the boundary rule _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Make `FileRunSignals` answer PAUSE and the time check per pending set _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Stop the planning row before a set that does not fit the job's remaining time _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Print `stopped: budget` from `devscene-run-driver` _(layer: devscene-flow-host)_ _(points: 10)_
