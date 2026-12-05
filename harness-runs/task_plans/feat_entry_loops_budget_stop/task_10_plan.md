@@ -67,3 +67,11 @@ The unit is always the committed index's first `[ ]` entry, re-read on every cal
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_entry_loop.py` passes.
 - `grep -n "CommitRefLockError" devscene-flow-host/src/devscene_flow_host/host/entry_loop.py` prints nothing: the mapping lives once, in `planning_functions.py`.
+
+**Deviations from plan:**
+- The shared commit mapping is two module-level functions in `planning_functions.py`, `commit_failure(error)` (infra for `CommitRefLockError`, agent otherwise) and `commit_outcome(landed_wrong_reason)` (`landed_wrong` or `committed`), because `PlanningFunctions` catches errors around the whole call (the ledger flip's `RecordError` included) while the landed-wrong reason differs per caller (`landed_wrong_reason` vs `unit_landed_wrong_reason`). The push mapping is `push_outcome(pushed, observations)`. `PushPointError` is still re-raised by each caller before `commit_failure`.
+- `host/commit_points.py` (outside the targets, same layer): `_ALREADY_FLIPPED_PREFIX` renamed to the public `ALREADY_FLIPPED_PREFIX` so `entry_loop.py` imports the literal instead of restating it, per `.claude/context/devscene-flow-host.md` → `## Shared code and constants`.
+- `FUNCTIONS` step-mode outcomes: `pick_entry` → `next`, `advance_layer` → `last_layer`, `commit_entry` → `committed`, `push_branch` → `pushed`; the plan named no `advance_layer` step-mode outcome.
+- `commit_entry` narrates and drains `UnitNotes` only on a `committed` outcome; a `landed_wrong` result keeps the notes for the retried commit. An unprinted `commit_sha:` renders as `not reported`.
+- `advance_layer` and `commit_entry` with no open entry answer `Failed("agent", "<function> at '<node>': <index> has no [ ] entry")`; an entry with no layer tag fails as `"<unit label> in <index> carries no layer tag"`.
+- `tests/test_planning_functions.py` was not run: this unit edited `planning_functions.py` but not that test file (`unit_loop_core.md` → `## The test-run rule` point 1). `PlanningFunctions`' unchanged behaviour rests on reading the refactor and on the whole-tree `bash scripts/typecheck.sh` PASS; deferred to the Run gates phase, whose suite runs that file.

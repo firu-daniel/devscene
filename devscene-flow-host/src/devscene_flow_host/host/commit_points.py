@@ -91,7 +91,7 @@ _RETURN_KEYS: Final = (
     INDEX_SYNC_KEY,
 )
 UNIT_KINDS: Final = ("task", "review_item")
-_ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
+ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
 _NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
 _NO_MESSAGE: Final = "no message"
@@ -234,8 +234,7 @@ def landed_wrong_reason(result: CommitResult, *, flip: str | None) -> str | None
     if flip is not None:
         flipped = result.ledger_flipped
         if flipped is None or not (
-            flipped.startswith(DONE_MARK + f"{flip}.")
-            or flipped.startswith(_ALREADY_FLIPPED_PREFIX)
+            flipped.startswith(DONE_MARK + f"{flip}.") or flipped.startswith(ALREADY_FLIPPED_PREFIX)
         ):
             return f"{opening} — {LEDGER_FLIPPED_KEY}: {flipped or _NOT_REPORTED}, not {flip}"
     if result.commit_sha is None:
@@ -251,7 +250,7 @@ def unit_landed_wrong_reason(result: CommitResult, *, word: str, unit_id: str) -
         return f"{opening} — no {COMMIT_SHA_KEY}: line"
     flipped = result.plan_flipped
     if flipped is None or not (
-        f"[x] **{word} {unit_id}** — " in flipped or flipped.startswith(_ALREADY_FLIPPED_PREFIX)
+        f"[x] **{word} {unit_id}** — " in flipped or flipped.startswith(ALREADY_FLIPPED_PREFIX)
     ):
         return f"{opening} — {PLAN_FLIPPED_KEY}: {flipped or _NOT_REPORTED}, not {word} {unit_id}"
     return None

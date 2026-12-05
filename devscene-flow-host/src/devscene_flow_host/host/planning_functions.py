@@ -1,5 +1,7 @@
 """The planning graph's function nodes as one GraphScene `FunctionHost`, `PlanningFunctions`, with
-`FUNCTIONS`, the table of their step-mode outcomes, and `commit_round`, a round's commit.
+`FUNCTIONS`, the table of their step-mode outcomes, `commit_round`, a round's commit, and
+`commit_failure`, `commit_outcome` and `push_outcome`, the result mappings every commit and push
+function node shares.
 
 The rule:
 - Every commit goes through `commit_artifact` with `push=False`; the push is the `push_branch`
@@ -17,18 +19,20 @@ The rule:
   even when the flip changed nothing.
 - An `args.flip` or `args.entry` outside `PLANNING_ENTRIES` is `Failed("agent", …)`, before any
   effect.
-- A commit's result: the wrapper's exit 4, `CommitRefLockError`, is `Failed("infra", …)`, left to
-  GraphScene's attempt rules; another `CommitPointError` or a `RecordError` is `Failed("agent",
-  <its message>)`; a non-`None` `landed_wrong_reason` is `Completed(LANDED_WRONG_OUTCOME,
-  <reason>)`; otherwise, an exit-3 nothing-to-commit included, `Completed(COMMITTED_OUTCOME)`.
-  A `PushPointError`, though a `CommitPointError`, is never turned into a `Failed`.
-- `push_branch` runs `push_points.push_branch` over the main checkout's `push_script`: `pushed`
-  is `Completed(PUSHED_OUTCOME)`; `failed` is `Completed(PUSHED_OUTCOME)` plus one
-  `silent-failure` observation naming the line; `held` is `Completed(PUSH_HELD_OUTCOME, <the held
-  paths, one per line>)`; `gone` is `Completed(BRANCH_GONE_OUTCOME, <line>)`; `refused` raises
-  `PushPointError("push: refused: <line>")`, a driver fault that fails the run as the drive
-  start's publish does (`host/drive_start.py`), never a park: a re-run would refuse the same send
-  set again.
+- A commit's result: `commit_failure` maps the wrapper's exit 4, `CommitRefLockError`, to
+  `Failed("infra", …)`, left to GraphScene's attempt rules, and another `CommitPointError` or a
+  `RecordError` to `Failed("agent", <its message>)`; `commit_outcome` maps a non-`None`
+  landed-wrong reason to `Completed(LANDED_WRONG_OUTCOME, <reason>)` and otherwise, an exit-3
+  nothing-to-commit included, to `Completed(COMMITTED_OUTCOME)`. A `PushPointError`, though a
+  `CommitPointError`, is never turned into a `Failed`: a caller re-raises it before
+  `commit_failure`.
+- `push_branch` runs `push_points.push_branch` over the main checkout's `push_script`, and
+  `push_outcome` maps its result: `pushed` is `Completed(PUSHED_OUTCOME)`; `failed` is
+  `Completed(PUSHED_OUTCOME)` plus one `silent-failure` observation naming the line; `held` is
+  `Completed(PUSH_HELD_OUTCOME, <the held paths, one per line>)`; `gone` is
+  `Completed(BRANCH_GONE_OUTCOME, <line>)`; `refused` raises `PushPointError("push: refused:
+  <line>")`, a driver fault that fails the run as the drive start's publish does
+  (`host/drive_start.py`), never a park: a re-run would refuse the same send set again.
 - A `Failed` result routes the node to `<ask>` resuming at itself, and answering the park re-runs
   the call (`host/call_failures.py`); any exception, `OSError` and a refused push's
   `PushPointError` included, propagates, and an unknown function raises `LookupError`.
@@ -63,7 +67,7 @@ from devscene_flow_host.host.commit_points import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_executor import clear_revision_findings
-from devscene_flow_host.host.push_points import PushPointError, push_branch
+from devscene_flow_host.host.push_points import PushPointError, PushResult, push_branch
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import PLANNING_ENTRIES
 
@@ -140,12 +144,10 @@ class PlanningFunctions:
             raise LookupError(f"PlanningFunctions provides no function '{call.function}'")
         try:
             return await self._run(call)
-        except CommitRefLockError as error:
-            return Failed("infra", str(error))
         except PushPointError:
             raise
         except (CommitPointError, RecordError) as error:
-            return Failed("agent", str(error))
+            return commit_failure(error)
 
     async def _run(self, call: Call) -> NodeResult:
         if call.function == PUSH_BRANCH:
@@ -160,7 +162,7 @@ class PlanningFunctions:
             return await self._commit_plan_round(call, flip)
         kind = "ui-test-plan" if call.function == COMMIT_UI_TEST_PLAN else "task-plan"
         result = await commit_artifact(self._wrapper, self._repo_root, kind, flip=flip, push=False)
-        return _commit_outcome(result, flip)
+        return commit_outcome(landed_wrong_reason(result, flip=flip))
 
     async def _commit_plan_round(self, call: Call, flip: str | None) -> NodeResult:
         rounds = [passage for passage in call.passed if isinstance(passage, RoundPassage)]
@@ -177,7 +179,7 @@ class PlanningFunctions:
             push=False,
         )
         self.last_round = number
-        return _commit_outcome(result, flip)
+        return commit_outcome(landed_wrong_reason(result, flip=flip))
 
     async def _flip_ledger(self, call: Call) -> NodeResult:
         entry = call.args.get(ENTRY_ARG)
@@ -189,29 +191,38 @@ class PlanningFunctions:
         result = await commit_artifact(
             self._wrapper, self._repo_root, "ledger-flip", entry=entry, push=False
         )
-        return _commit_outcome(result, None)
+        return commit_outcome(landed_wrong_reason(result, flip=None))
 
     async def _push_branch(self) -> NodeResult:
         pushed = await push_branch(self._push_script, self._repo_root)
-        if pushed.kind == "pushed":
-            return Completed(PUSHED_OUTCOME)
-        if pushed.kind == "failed":
-            self._observations.add(
-                "silent-failure",
-                "A push node could not publish a landed commit",
-                pushed.line,
-                "the landed commit stays unpushed until the next push",
-            )
-            return Completed(PUSHED_OUTCOME)
-        if pushed.kind == "held":
-            return Completed(PUSH_HELD_OUTCOME, "\n".join(pushed.held_paths))
-        if pushed.kind == "gone":
-            return Completed(BRANCH_GONE_OUTCOME, pushed.line)
-        raise PushPointError(f"push: refused: {pushed.line}")
+        return push_outcome(pushed, self._observations)
 
 
-def _commit_outcome(result: CommitResult, flip: str | None) -> NodeResult:
-    reason = landed_wrong_reason(result, flip=flip)
-    if reason is not None:
-        return Completed(LANDED_WRONG_OUTCOME, reason)
+def commit_failure(error: CommitPointError | RecordError) -> Failed:
+    if isinstance(error, CommitRefLockError):
+        return Failed("infra", str(error))
+    return Failed("agent", str(error))
+
+
+def commit_outcome(landed_wrong: str | None) -> Completed:
+    if landed_wrong is not None:
+        return Completed(LANDED_WRONG_OUTCOME, landed_wrong)
     return Completed(COMMITTED_OUTCOME)
+
+
+def push_outcome(pushed: PushResult, observations: Observations) -> Completed:
+    if pushed.kind == "pushed":
+        return Completed(PUSHED_OUTCOME)
+    if pushed.kind == "failed":
+        observations.add(
+            "silent-failure",
+            "A push node could not publish a landed commit",
+            pushed.line,
+            "the landed commit stays unpushed until the next push",
+        )
+        return Completed(PUSHED_OUTCOME)
+    if pushed.kind == "held":
+        return Completed(PUSH_HELD_OUTCOME, "\n".join(pushed.held_paths))
+    if pushed.kind == "gone":
+        return Completed(BRANCH_GONE_OUTCOME, pushed.line)
+    raise PushPointError(f"push: refused: {pushed.line}")
