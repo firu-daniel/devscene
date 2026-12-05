@@ -7,11 +7,12 @@ leaks no counter across units, takes the dispositioned and already-passing route
 PAUSE and the time check only at `pick` after a whole unit, and parks an entry that never ticks.
 
 Each run case plants a run copy under `tmp_path`: a `devscene.config.json` with two layers, a
-readiness index, detail files, a fake commit wrapper that ticks the entry its `--id` names (or,
-given status 3, exits 3 without ticking) and a fake push script answering `pushed`. The inner
-executor returns scripted outcomes per agent and is wrapped in `EntryLoopExecutor`. Every case
-sets `PD_BACKOFF_SECS=0`. Every expected call order and exit is a literal written from the graph
-in the task plan, never taken from the output of the code under test.
+readiness index carrying the `### <id>. ` headings a finding row reads, detail files, a fake
+commit wrapper that ticks the entry its `--id` names (or, given status 3, exits 3 without ticking)
+and a fake push script answering `pushed`. The inner executor returns scripted outcomes per agent
+and is wrapped in `EntryLoopExecutor`. Every case sets `PD_BACKOFF_SECS=0`. Every expected call
+order and exit is a literal written from the graph in the task plan, never taken from the output of
+the code under test.
 
 Deliberately not covered:
 - `EntryLoopExecutor`'s heartbeat wording and prompts: `tests/test_loop_prompts.py`.
@@ -122,7 +123,11 @@ sys.exit(status)
 
 
 def _index(*entries: str) -> str:
-    return "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n" + "\n".join(entries) + "\n"
+    return (
+        "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        + "\n".join(entries)
+        + "\n\n## Must Fix\n\n### 1. a\n\n### 2. b\n"
+    )
 
 
 @dataclass(frozen=True)

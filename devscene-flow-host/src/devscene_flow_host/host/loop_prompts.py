@@ -13,9 +13,10 @@ The rule:
   findings file, a reviewer dispatch on a row with no findings folder, no open entry, a layer
   counter past the entry's layers, a layer the configuration lacks, and any other agent are each a
   `ValueError`; a `RecordError` propagates.
-- `<heading>` is the detail file's first `### ` line, or with `heading_in_index` the index's
-  `### <id>. ` line, without its `### `. `<extras>` is `""`, or a newline and the row's
-  `implementer_extras` rendered through `loop_path`. `<review_index>` is
+- `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
+  detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
+  without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
+  newline and the row's `implementer_extras` rendered through `loop_path`. `<review_index>` is
   `records/round_files.py` → `next_review_index` over the rendered findings folder. The tokens
   are replaced in one pass over the whole text, so a substituted value is never rescanned; every
   other `<…>` stays literal.
@@ -63,6 +64,7 @@ from devscene_flow_host.records.config import LayerConfig, read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 from devscene_flow_host.records.round_files import next_review_index
+from devscene_flow_host.records.unit_heading import HEADING_PREFIX, read_unit_heading
 
 LOOP_TEMPLATE_DIRECTORY: Final = "loop_templates"
 IMPLEMENT_TEMPLATE: Final = "implement.md"
@@ -77,8 +79,6 @@ DISPOSITIONED_PREFIX: Final = "dispositioned: "
 ALREADY_PASSING_PREFIX: Final = "already passing: "
 FLAGS_FIELD: Final = "flags"
 CAUSE_FIELD: Final = "cause"
-
-_HEADING_PREFIX: Final = "### "
 
 
 @functools.cache
@@ -103,6 +103,7 @@ class FindingsMemory:
 class LoopUnit:
     entry: ReadinessEntry
     layer: LayerConfig
+    heading: str
 
 
 def loop_unit(
@@ -117,26 +118,22 @@ def loop_unit(
     if not 0 <= position < len(entry.layers):
         raise ValueError(f"{label} has no layer at layer counter {position}")
     name = entry.layers[position]
-    for layer in read_config(repo_root).layers:
-        if layer.name == name:
-            return LoopUnit(entry, layer)
-    raise ValueError(f"{label} names layer '{name}', which devscene.config.json's layers lack")
+    layer = next((each for each in read_config(repo_root).layers if each.name == name), None)
+    if layer is None:
+        raise ValueError(f"{label} names layer '{name}', which devscene.config.json's layers lack")
+    k, n = entry.id, str(entry.position)
+    if row.heading_in_index:
+        source = loop_path(row.index, state_dir=state_dir, branch=branch, k=k, n=n)
+        prefix = f"{HEADING_PREFIX}{entry.id}. "
+    else:
+        source = loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
+        prefix = HEADING_PREFIX
+    return LoopUnit(entry, layer, read_unit_heading(repo_root / source, prefix))
 
 
 def _render(template: str, values: Mapping[str, str]) -> str:
     pattern = re.compile("<(" + "|".join(re.escape(token) for token in values) + ")>")
     return pattern.sub(lambda match: values[match.group(1)], template)
-
-
-def _heading(path: Path, relative: str, prefix: str) -> str:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        raise ValueError(f"'{relative}' does not exist") from None
-    for line in text.split("\n"):
-        if line.startswith(prefix):
-            return line.removeprefix(_HEADING_PREFIX)
-    raise ValueError(f"{relative} has no '{prefix}' line")
 
 
 class LoopPromptBuilder:
@@ -165,13 +162,8 @@ class LoopPromptBuilder:
         entry, layer = unit.entry, unit.layer
         k, n = entry.id, str(entry.position)
         detail = self._path(row.detail_file, k, n)
-        if row.heading_in_index:
-            index = self._path(row.index, k, n)
-            heading = _heading(self._repo_root / index, index, f"{_HEADING_PREFIX}{entry.id}. ")
-        else:
-            heading = _heading(self._repo_root / detail, detail, _HEADING_PREFIX)
         values = {
-            "heading": heading,
+            "heading": unit.heading,
             "detail_file": detail,
             "layer": layer.name,
             "layer_path": layer.path,

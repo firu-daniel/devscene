@@ -5,8 +5,9 @@ prompt carries that layer's recorded findings file, the review prompt's `iterati
 the highest `review_<n>.md` — and every `<…>` the templates do not name stays literal;
 `EntryLoopExecutor` narrates `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>`,
 records a reviewer `FAIL`'s absolute `detail` repo-relative, fails a `FAIL` with no `detail` as
-`infra`, and adds the implementer's flags and only one cause clause per unit to `UnitNotes`,
-`dispositioned` before `already passing`.
+`infra`, fails a unit whose heading cannot be read as `agent` with nothing dispatched, and adds the
+implementer's flags and only one cause clause per unit to `UnitNotes`, `dispositioned` before
+`already passing`.
 
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
@@ -312,6 +313,19 @@ def test_a_unit_that_cannot_be_resolved_fails_without_a_dispatch(tmp_path: Path)
     assert result == Failed("agent", "Item 1 has no layer at layer counter 2")
     assert inner.dispatched == []
     assert narrated == []
+
+
+def test_a_detail_file_with_no_heading_fails_without_a_dispatch(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+    detail = root / "state" / "task_plans" / "feat_x" / "task_2_plan.md"
+    detail.write_text("no heading here\n", encoding="utf-8")
+    inner = _Inner()
+    executor = _executor(inner, root, row=_TASK_ROW)
+
+    result = asyncio.run(executor.run(_dispatch("layer-implementer")))
+
+    assert result == Failed("agent", f"{detail}: no line opening '### '")
+    assert inner.dispatched == []
 
 
 def test_flags_and_the_first_disposition_land_and_a_second_cause_does_not(
