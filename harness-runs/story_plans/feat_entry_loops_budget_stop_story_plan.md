@@ -87,7 +87,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_entry_loops_budget_stop
 14. [x] **Task 14** — Add `run_entry_loop`, one drive of a loop row _(layer: devscene-flow-host)_ _(points: 20)_
 15. [x] **Task 15** — Act on a loop row's exit, the budget stop included _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Describe the time check and the per-entry loop in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-17. [ ] **Task 17** — Record the decisions in the developer documents and re-copy the self-adopted scripts _(layer: general)_ _(points: 20)_
+17. [x] **Task 17** — Record the decisions in the developer documents and re-copy the self-adopted scripts _(layer: general)_ _(points: 20)_
 
 ## Scope register
 

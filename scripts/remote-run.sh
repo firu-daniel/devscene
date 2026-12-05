@@ -537,8 +537,8 @@
 # no pull request, from --pr or else `forge_pr_var` (a failed lookup
 # included); the settledness read finding the
 # branch in flight — a newer run listed, or this run ending `parked`,
-# `park_loop` or `paused` (a budget chain's included), whose own end collects
-# next; `round_collect` finding no review requesting changes
+# `park_loop` or `paused` (a `budget` or `deadline` chain's included), whose
+# own end collects next; `round_collect` finding no review requesting changes
 # pending (inline comments alone start no round, as *Comment* starts none; they
 # ride along in the next), or failing, a `::warning::` line. Otherwise `review
 # <branch> --review-file <file> --allow-no-run --reviewers <logins> --source
@@ -1048,7 +1048,10 @@
 #   decision stop    nothing: job mode has already notified
 # A job killed by its step timeout re-dispatches, because job mode writes
 # `decision: continue` the moment it starts; `DEVSCENE_MAX_CHAIN` is what bounds
-# a job that is killed every time.
+# a job that is killed every time. A run the driver stopped before a unit that
+# did not fit the job's remaining time (`pause_reason: deadline`) also ends with
+# `decision: continue`, and is chained like the hosted self-pause, under the
+# same `DEVSCENE_MAX_CHAIN` bound.
 #
 # WHY RE-DISPATCH IS NOT LEFT TO `!cancelled()` ALONE. A user's `stop` cancels a
 # running job, so its `continue` step never runs — but a usage-paused run
