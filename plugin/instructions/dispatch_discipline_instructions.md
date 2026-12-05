@@ -130,10 +130,10 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 Spell every token literally, with no `$` in the command, per `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`. The literal is written out here rather than taken from a `<commit_call>` binding, because not every activating document binds one.
 
-The call prints its return block, or one `error: <line>` with exit 1 (a refusal or a git failure), 2 (protected branch) or 3 (nothing to commit). A landed exit 1 is re-synced by the wrapper itself, which exits 0. Two deltas belong to this step and to nothing else:
+The call prints its return block, or one `error: <line>` with exit 1 (a refusal or a git failure), 2 (protected branch), 3 (nothing to commit) or 4 (the branch moved or its ref could not be locked, and nothing was committed). A landed exit 1 is re-synced by the wrapper itself, which exits 0. Two deltas belong to this step and to nothing else:
 
 - **Exit 3 is the expected outcome of a re-entry that appended nothing** — every block this session would write is already in the file. Not an error, not something to retry.
-- **An exit 1 or exit 2 on a write to an already-tracked record leaves the tracked tree dirty.** Read the printed `error:` line and the exit, then revert the block you just added **with the file tool**, restoring the file to its committed content — `git restore` / `git checkout` sit in the headless profile's `ask` list, so either is refused. On a first write the file is merely untracked and there is nothing to revert. Either way, report the exit code where `## The disclosure line` says.
+- **An exit 1, 2 or 4 on a write to an already-tracked record leaves the tracked tree dirty.** Read the printed `error:` line and the exit, then revert the block you just added **with the file tool**, restoring the file to its committed content — `git restore` / `git checkout` sit in the headless profile's `ask` list, so either is refused. On a first write the file is merely untracked and there is nothing to revert. Either way, report the exit code where `## The disclosure line` says.
 
 ## Push
 

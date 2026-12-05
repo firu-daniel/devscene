@@ -21,6 +21,10 @@ Every reason is one line. The usage fields are read whenever their event exists,
 classification, and a field of the wrong JSON type is `None`. A `ValueError` from
 `return_violations` for an invalid schema propagates.
 
+`reply_text` reads the events as `judge_session` does and returns the last `result` event's
+`result` string verbatim, or `None` when there is no `result` event or its `result` is not a
+string.
+
 Departures from `PNL_REAP_JQ`:
 - An outcome the node does not declare is `Completed`: refusing it is the walk's.
 - A `FAIL`, or a round gate's `PASS`, with no findings file is not refused here: that is
@@ -95,6 +99,13 @@ def judge_session(stream: str, contract: AgentContract, cwd: Path) -> SessionRea
         withheld_tools=withheld,
         return_document=document,
     )
+
+
+def reply_text(stream: str) -> str | None:
+    result_event = next((e for e in reversed(_events(stream)) if e.get("type") == "result"), None)
+    if result_event is None:
+        return None
+    return _string(result_event.get("result"))
 
 
 def _classify(

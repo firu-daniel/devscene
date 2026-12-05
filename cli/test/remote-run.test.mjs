@@ -1139,9 +1139,9 @@ function restoreFrom(fx, out, headSha = undefined, branch = 'feat_x') {
 test('a walk paused mid-planning in one checkout continues in a fresh one on a slashed branch, its pending reviewer\'s story index on disk', { skip: WALKER_SKIP }, async (t) => {
   const a = await remoteFixture(t);
   linkWalkerEnv(a.dir);
-  const started = await runBash(a.dir, [`${INIT_SCRIPTS_DIR}/flow-walker.sh`, 'start', ...WALK, '--skipped', 'none']);
+  const started = await runBash(a.dir, [`${INIT_SCRIPTS_DIR}/flow-walker.sh`, 'start', ...WALK]);
   assert.equal(started.status, 0, started.stderr);
-  const advanced = await runBash(a.dir, [`${INIT_SCRIPTS_DIR}/flow-walker.sh`, 'next', ...WALK, '--outcome', 'returned', '--skipped', 'none']);
+  const advanced = await runBash(a.dir, [`${INIT_SCRIPTS_DIR}/flow-walker.sh`, 'next', ...WALK, '--outcome', 'returned']);
   assert.equal(advanced.status, 0, advanced.stderr);
   const pending = pendingNode(advanced.stdout);
   assert.equal(pending, 'architecture_review');
@@ -1149,7 +1149,7 @@ test('a walk paused mid-planning in one checkout continues in a fresh one on a s
   writeFileSync(join(a.dir, SLASHED_STORY_INDEX), '# feat/x story index\n');
   writeFileSync(join(a.dir, SLASHED_TASK_DRAFT), '### Task 1\n');
   const out = await saveJob(a, SLASHED);
-  assert.ok(existsSync(join(out, 'flow_walker_state', 'feat%2Fx.json')), 'the bundle does not carry the walk at its encoded name');
+  assert.ok(existsSync(join(out, 'flow_walker_state', 'task_plan_writing', 'feat%2Fx.json')), 'the bundle does not carry the walk at task_plan_writing/<encoded name>');
   const carried = readdirSync(join(out, 'flow_walker_state'), { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile());
   assert.deepEqual(carried.map((entry) => entry.name).filter((name) => name !== 'feat%2Fx.json'), [], 'the bundle carries a walker file not named for the encoded branch');
 

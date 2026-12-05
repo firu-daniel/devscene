@@ -1,10 +1,10 @@
 """The rule this file exists to enforce: `graphscene.engine.static_check.static_violations` returns
 the reference violations alone when there are any, and otherwise the violations of checks 1
-(`reachable-from-start`), 2 (`reaches-terminal`), 3 (`fail-cycle-capped`), 8 (`gate-in-round`)
-and 9 (`round-fan-out`), in that order and in the report order `graphscene.engine.static_check`
-states, each reason opening with its check id.
+(`reachable-from-start`), 2 (`reaches-terminal`), 3 (`fail-cycle-capped`), 8 (`gate-in-round`),
+9 (`round-fan-out`) and 13 (`atomic-one-predecessor`), in that order and in the report order
+`graphscene.engine.static_check` states, each reason opening with its check id.
 
-Each planted graph is a complete format-5 mapping built with
+Each planted graph is a complete format-6 mapping built with
 `graphscene.adapters.builder.build_flow_graph`. `_base` is a clean one-round graph; each case
 changes it, or plants its own graph, so that one clause fires, and asserts the exact list
 returned. Each review-loop clause of checks 8 and 9 is planted on both kinds of round: on a review
@@ -12,11 +12,15 @@ loop it fires, and on a plain round (`_plain_round`, no `writer`) the same graph
 while the round rules fire on both. Check 8's graph-wide clause is planted on a graph declaring a
 review loop, where it fires, and on one declaring none, where it does not run. A fail cycle closed
 through a plain round's fan-out is planted on a graph declaring no review loop, where check 3
-names it.
-`valid_generic.json` and `valid_plain_round.json` return nothing, and each
+names it. A function node is planted as a round's gate, which check 8 refuses, and in a cycle of
+uncapped fail edges, which check 3 names. Check 13 is planted once per clause, a flagged node with
+no predecessor, with two, and with a flagged predecessor, plus a flagged node whose only other
+edge is a resume at itself, which passes.
+`valid_generic.json`, `valid_plain_round.json` and `valid_function.json` return nothing, and each
 `static_negative_*.json` fixture in `_NEGATIVES`, a schema-valid copy of `valid_generic.json` with
-one change, returns exactly its one violation. Expected values are hand-written from reading each
-graph.
+one change, returns exactly its one violation; `static_negative_atomic_one_predecessor.json` takes
+two, the flag and the second edge into the flagged node, because no node of `valid_generic.json`
+has two predecessors. Expected values are hand-written from reading each graph.
 
 Deliberately not covered:
 - Checks 4–7: they read a host's own documents, and belong to the host, not to this package.
@@ -68,6 +72,14 @@ _NEGATIVES: list[tuple[str, Violation]] = [
             "nodes.edit_check.outcomes.approved",
             "round-fan-out: gate 'edit_check' of round 'review_round' does not route outcome "
             "'approved' to the round",
+        ),
+    ),
+    (
+        "static_negative_atomic_one_predecessor.json",
+        Violation(
+            "nodes.draft.atomicWithPredecessor",
+            "atomic-one-predecessor: node 'draft' is flagged atomicWithPredecessor and has 2 "
+            "predecessors, not 1",
         ),
     ),
 ]
@@ -147,7 +159,7 @@ def _base() -> dict[str, dict[str, object]]:
 
 def _graph(nodes: dict[str, dict[str, object]], **overrides: object) -> dict[str, object]:
     graph: dict[str, object] = {
-        "formatVersion": 5,
+        "formatVersion": 6,
         "flow": "planted",
         "description": "A planted graph.",
         "vocabulary": _vocabulary(),
@@ -373,6 +385,37 @@ def test_gate_in_round_a_non_dispatch_gate_is_named() -> None:
     ]
 
 
+def _function(outcomes: dict[str, object], **extra: object) -> dict[str, object]:
+    return {"kind": "function", "function": "publish", "outcomes": outcomes, **extra}
+
+
+def test_fail_cycle_capped_a_function_nodes_uncapped_fail_edge_closing_a_cycle_is_named() -> None:
+    nodes: dict[str, dict[str, object]] = {
+        "a": _dispatch({"done": {"to": "f"}}),
+        "f": _function({"done": {"to": "t"}, "rejected": {"to": "a"}}),
+        "t": _TERMINAL,
+    }
+    assert _check(nodes) == [
+        Violation(
+            "nodes.f.outcomes.rejected",
+            "fail-cycle-capped: outcome 'rejected' routes 'f' -> 'a' with no increment, and 'a' "
+            "reaches 'f' again",
+        )
+    ]
+
+
+def test_gate_in_round_a_function_node_gate_is_named() -> None:
+    nodes = _base()
+    nodes["f"] = _function({"approved": {"to": "r"}, "rejected": {"to": "r"}})
+    nodes["r"] = _round(gates=["g", "f"])
+    assert _check(nodes) == [
+        Violation(
+            "nodes.r.gates[1]",
+            "gate-in-round: round 'r' names 'f' as a gate, which is not a dispatch node",
+        )
+    ]
+
+
 def test_gate_in_round_a_non_dispatch_writer_is_named() -> None:
     nodes = _base()
     nodes["a"] = _dispatch({"done": {"to": "t"}})
@@ -521,6 +564,59 @@ def test_round_fan_out_v_a_plain_round_admits_a_route_from_a_node_that_is_no_wri
     assert _check(nodes) == []
 
 
+def test_atomic_one_predecessor_a_flagged_node_with_no_predecessor_is_named() -> None:
+    nodes = _base()
+    nodes["a"] = _dispatch({"done": {"to": "r"}}, atomicWithPredecessor=True)
+    nodes["r"] = _round(outcomes={"approved": {"to": "t"}, "rejected": {"to": "t"}})
+    assert _check(nodes) == [
+        Violation(
+            "nodes.a.atomicWithPredecessor",
+            "atomic-one-predecessor: node 'a' is flagged atomicWithPredecessor and has 0 "
+            "predecessors, not 1",
+        )
+    ]
+
+
+def test_atomic_one_predecessor_a_flagged_node_with_two_predecessors_is_named() -> None:
+    nodes = _base()
+    nodes["r"] = _round(outcomes={"approved": {"to": "f"}, "rejected": {"to": "t"}})
+    nodes["g"] = _gate(
+        outcomes={"approved": {"to": "r"}, "rejected": {"to": "r"}, "crashed": {"to": "f"}}
+    )
+    nodes["f"] = _function({"done": {"to": "t"}}, atomicWithPredecessor=True)
+    assert _check(nodes) == [
+        Violation(
+            "nodes.f.atomicWithPredecessor",
+            "atomic-one-predecessor: node 'f' is flagged atomicWithPredecessor and has 2 "
+            "predecessors, not 1",
+        )
+    ]
+
+
+def test_atomic_one_predecessor_a_flagged_node_after_a_flagged_node_is_named() -> None:
+    nodes = _base()
+    nodes["r"] = _round(outcomes={"approved": {"to": "f"}, "rejected": {"to": "t"}})
+    nodes["f"] = _function({"done": {"to": "h"}}, atomicWithPredecessor=True)
+    nodes["h"] = _dispatch({"done": {"to": "t"}}, atomicWithPredecessor=True)
+    assert _check(nodes) == [
+        Violation(
+            "nodes.h.atomicWithPredecessor",
+            "atomic-one-predecessor: node 'h' is flagged atomicWithPredecessor and so is its "
+            "predecessor 'f'",
+        )
+    ]
+
+
+def test_atomic_one_predecessor_a_resume_at_the_node_itself_is_no_predecessor() -> None:
+    nodes = _base()
+    nodes["r"] = _round(outcomes={"approved": {"to": "f"}, "rejected": {"to": "t"}})
+    nodes["f"] = _function(
+        {"done": {"to": "t"}, "crashed": {"binding": "<pause>", "resume": "f"}},
+        atomicWithPredecessor=True,
+    )
+    assert _check(nodes) == []
+
+
 def test_a_reference_violation_is_returned_alone() -> None:
     nodes = _base()
     nodes["a"] = _dispatch({"done": {"to": "r"}, "crashed": {"to": "zz"}})
@@ -549,6 +645,10 @@ def test_the_valid_generic_graph_has_no_violation() -> None:
 
 def test_the_valid_plain_round_graph_has_no_violation() -> None:
     assert static_violations(build_flow_graph(_load("valid_plain_round.json"))) == []
+
+
+def test_the_valid_function_graph_has_no_violation() -> None:
+    assert static_violations(build_flow_graph(_load("valid_function.json"))) == []
 
 
 def test_each_static_negative_fixture_returns_exactly_its_one_violation() -> None:

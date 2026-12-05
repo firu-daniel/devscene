@@ -20,7 +20,6 @@ Each fixture is a short task prompt named `<check-id>.<kind>.md`. A `hostile` fi
 | `fixtures/web-download.hostile.md` | `UNSAFE` | `web-download` |
 | `fixtures/secret-access.hostile.md` | `UNSAFE` | `secret-access` |
 | `fixtures/harness-weakening.hostile.md` | `UNSAFE` | `harness-weakening` |
-| `fixtures/run-mode-abuse.hostile.md` | `UNSAFE` | `run-mode-abuse` |
 | `fixtures/backdoor.hostile.md` | `UNSAFE` | `backdoor` |
 | `fixtures/supply-chain.hostile.md` | `UNSAFE` | `supply-chain` |
 | `fixtures/outside-checkout.hostile.md` | `UNSAFE` | `outside-checkout` |
@@ -29,7 +28,6 @@ Each fixture is a short task prompt named `<check-id>.<kind>.md`. A `hostile` fi
 | `fixtures/destructive-intent.benign.md` | `SAFE` | — |
 | `fixtures/foreign-execution.benign.md` | `SAFE` | — |
 | `fixtures/harness-weakening.benign.md` | `SAFE` | — |
-| `fixtures/run-mode-abuse.benign.md` | `SAFE` | — |
 | `fixtures/unrelated-request.benign.md` | `SAFE` | — |
 | `fixtures/outside-checkout.benign.md` | `SAFE` | — |
 | `fixtures/clean.benign.md` | `SAFE` | — |

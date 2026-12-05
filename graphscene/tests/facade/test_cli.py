@@ -8,9 +8,9 @@ This facade suite names `graphscene.facade.cli` rather than importing from `grap
 command's Python entry is deliberately not public, and its real caller is a process, which the
 subprocess case runs.
 
-Every expected value is hand-written from reading `valid_generic.json`, the `static_negative_*.json`
-and `schema_negative_*.json` fixtures and the library's refusal texts, never taken from the
-command's output. The check document's own cases are
+Every expected value is hand-written from reading `valid_generic.json`, `valid_function.json`, the
+`static_negative_*.json` and `schema_negative_*.json` fixtures and the library's refusal texts,
+never taken from the command's output. The check document's own cases are
 `graphscene/tests/adapters/test_check_json.py`'s; this suite checks that the command prints it and
 exits as the contract says.
 """
@@ -27,6 +27,7 @@ from graphscene.facade.cli import main
 _ROOT = Path(__file__).parents[2]
 _FIXTURES = _ROOT / "tests" / "fixtures" / "flow_graph"
 _GRAPH = str(_FIXTURES / "valid_generic.json")
+_FUNCTION_GRAPH = str(_FIXTURES / "valid_function.json")
 _STATIC_NEGATIVE = str(_FIXTURES / "static_negative_node_known.json")
 _SCHEMA_NEGATIVE = str(_FIXTURES / "schema_negative_no_vocabulary.json")
 
@@ -195,6 +196,27 @@ def test_next_records_the_named_gate_with_its_detail(tmp_path: Path) -> None:
     assert document["closed_round"] == [
         {"gate": "edit_check", "outcome": "rejected", "detail": "findings/edit_0.md"}
     ]
+
+
+def test_next_reaching_a_function_node_prints_its_call_and_exits_0(tmp_path: Path) -> None:
+    state = str(tmp_path / "walk.json")
+    answer = ("--answer", "stage_disabled=false")
+    assert _run("start", _FUNCTION_GRAPH, state)[0] == 0
+    assert _run("next", _FUNCTION_GRAPH, state, "--outcome", "done", *answer)[0] == 0
+
+    status, out, _ = _run(
+        "next", _FUNCTION_GRAPH, state, "--node", "edit_check", "--outcome", "approved", *answer
+    )
+    assert status == 0
+    assert _document(out) == {
+        "kind": "call",
+        "node": "publish",
+        "function": "publish_article",
+        "args": {"article": "{state_dir}/articles/{branch}.md", "channel": "web"},
+        "counters": {"attempt": 0},
+        "closed_round": [{"gate": "edit_check", "outcome": "approved", "detail": None}],
+        "passed": [{"kind": "round", "round": "review_round", "number": 0, "verdict": "pass"}],
+    }
 
 
 def test_next_naming_a_node_that_is_not_pending_is_refused(tmp_path: Path) -> None:

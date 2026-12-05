@@ -187,9 +187,17 @@ function nodeProjectFiles() {
  * what makes it a repository a run could actually be started in: `remote` is a failing check, so a
  * fixture without one would put every `CLEAN_SUMMARY` assertion in this file on the wrong side of
  * the exit contract. `remote: false` is how the case whose subject *is* that absence gets it.
+ *
+ * **`nameWithout` keeps a word out of the fixture's name.** The name ends in `mkdtemp`'s random
+ * suffix and reaches the report through the paths and registry key `doctor` prints, so a case that
+ * counts a word's mentions across the report draws again until the name cannot carry it.
  */
-async function wiredFixture(t, args = [], { remote = true } = {}) {
-  const fixture = await createFixture({ files: nodeProjectFiles(), remote });
+async function wiredFixture(t, args = [], { remote = true, nameWithout } = {}) {
+  let fixture = await createFixture({ files: nodeProjectFiles(), remote });
+  while (nameWithout !== undefined && basename(fixture.dir).includes(nameWithout)) {
+    await fixture.cleanup();
+    fixture = await createFixture({ files: nodeProjectFiles(), remote });
+  }
   t.after(fixture.cleanup);
 
   const result = await runCli(fixture.dir, ['init', ...args]);
@@ -2038,7 +2046,7 @@ test('a colocated repository whose HEAD is detached is told the detection condit
 });
 
 test('an ordinary wired repository passes jj-repository, and no other report line mentions jj', async (t) => {
-  const dir = await wiredFixture(t);
+  const dir = await wiredFixture(t, [], { nameWithout: 'jj' });
   const branch = await configuredBranchWithCommit(dir);
   await alignRemoteTrackingRef(dir, branch);
   assert.ok(!existsSync(join(dir, JJ_DIR)), `the fixture already carries a ${JJ_DIR}/, so this case is not the one it names`);

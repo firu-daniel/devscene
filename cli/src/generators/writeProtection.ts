@@ -17,7 +17,9 @@
  * {@link protectedPaths} and {@link fileToolDenyRules}, so they are the one statement of the set.
  *
  * The set: the main checkout's outer-loop scripts and their library, the main checkout's
- * `<scriptsDir>/python/` (its packages are built outside the sandbox when the flow walker's
+ * `<scriptsDir>/flows/` (the run driver walks and hashes its graphs from there, and a run must not
+ * change its graph and the ledger's recorded hash together; a run copy's is not, since the driver
+ * loads no graph from it), the main checkout's `<scriptsDir>/python/` (its packages are built outside the sandbox when the flow walker's
  * environment is provisioned; a run copy's is not, since no unsandboxed step builds from it) and,
  * where a package there is a symbolic link (the harness's own repository), the directory it resolves
  * to, the
@@ -251,9 +253,17 @@ function libraryDir(): string {
   return subdir;
 }
 
+/** The flows subdirectory, taken from the outer-loop row placed there: the graphs the run driver walks. */
+function flowsDir(): string {
+  const row = OUTER_LOOP_SCRIPTS.find((script) => script.subdir === 'flows');
+  if (row?.subdir === undefined) throw internal('the outer-loop script table places no file in a flows subdirectory, which the write protection names');
+  return row.subdir;
+}
+
 /**
  * The write-protected set, in a fixed order: the main checkout's copy of every top-level outer-loop
- * script (the unsandboxed wrappers first) and the wrappers' library, the shipped Python packages' directory, the hooks
+ * script (the unsandboxed wrappers first) and the wrappers' library, the flows directory whose graphs
+ * the run driver walks and hashes, the shipped Python packages' directory, the hooks
  * directories, the MCP launch surface, the profile, its local additions file and the project settings files, the plugin roots,
  * the main checkout's whole `.git`, the {@link COPY_GIT_PATHS} rows under the sibling-run-copy glob,
  * the main checkout's configuration file, the run registry by its exact path, and a `.git` at each
@@ -307,6 +317,12 @@ export function protectedPaths({
     path: outerLoopScriptPath(repoRoot, config, lib),
     kind: 'directory',
     reason: 'the unsandboxed wrappers source their run library from it',
+  });
+  paths.push({
+    path: outerLoopScriptPath(repoRoot, config, flowsDir()),
+    kind: 'directory',
+    reason:
+      "the run driver walks and hashes the main checkout's graphs from it, and a run must not change its graph and the ledger's recorded hash together",
   });
   paths.push({
     path: join(repoRoot, flowHostDir(config)),

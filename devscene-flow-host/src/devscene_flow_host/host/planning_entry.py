@@ -3,17 +3,39 @@ the drafts on disk.
 
 The rule: `decide_planning_entry` reads as `cli/templates/scripts/lib/planning-driver-lib.sh` →
 `pd_entry`, with `pd_pairs`, `pd_walk_usable` and `pd_block_usable`, in `pd_entry`'s order:
-- `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`;
-- the writer pairs are the answered pairs minus a `Phase G` origin and a prompt-injection screen
-  origin; a kept pair raised by a UI-test agent makes them UI pairs;
+- `P1`, `P2` and `P3` all resolved (`x` or `-`) is `PlanningDone`, except a saved `Interrupt`
+  at a `FunctionNode` resuming at that same node: the `P3` tick rides `commit_task_plan`'s
+  commit, so a park taken at or after it is still that node's outstanding effect. It is continued
+  with its `resume_outcome` and no pairs only when `answered_function_interrupt` holds, whatever
+  `discard_walk` says; unanswered, it is `StillParked` naming the node, and nothing is re-run;
+- a saved walk the store cannot read (its `ValueError`: a malformed state, another `version`) is
+  no saved walk, and the start carries the error's message as `lost_walk`;
+- the writer pairs are the answered pairs minus a `Phase G` origin, a prompt-injection screen
+  origin, a `GRAPH_CHANGE_RAISER` origin (`host/graph_change.py`), a function-node origin
+  (`host/call_failures.py` → `function_origin`) and a setup origin (`setup_origin`); a kept
+  pair raised by a UI-test agent makes them UI pairs;
+- with `discard_walk` — the drive start's restore changed the run copy — no saved step is
+  continued, and the walk starts as below;
+- a saved `Call` is continued with `outcome=None` and no pairs, unconditionally: a function checks
+  before it acts, so `continue_run` running it again is safe;
+- a saved `Interrupt` at a function node is continued with its `resume_outcome` and no pairs when
+  its park is answered (`answered_function_interrupt`), which re-runs that call; unanswered, it
+  falls through to the start, where the ledger decides;
 - a usable saved `Dispatch` or `DispatchSet` is continued with `outcome=None`, carrying the pairs
   only when its first node declares `prompts`; a usable saved `Interrupt` is continued with its
   `resume_outcome` only when there are writer pairs, so a parked writer keeps its saved variant;
   every other saved step, and no saved walk, falls through;
 - otherwise the walk starts at the first entry that holds: with writer pairs `ui_writer` for UI
-  pairs else `plan_writer`; `P1` `x` with `P2` resolved `convergence`; `P1` `x` with the UI-test
-  index on disk `ui_review`; `P1` `x` `ui_writer`; the story index on disk `plan_round`; else
-  `plan_writer`, with `round_resume`'s resume for that entry.
+  pairs else `plan_writer`; `P1` `x` with `P2` resolved `commit_task_plan`, whose `--flip P3`
+  closes planning; `P1` `x` with the UI-test index on disk `ui_review`; `P1` `x`
+  `ui_writer`; the story index on disk `plan_round`; else `plan_writer`. A start with writer
+  pairs is an extend and takes `round_resume`'s resume, so its counter begins at 0; a start with
+  none is a rebuild and takes its entry and resume from `rebuild_resume`, which carries the loop
+  budget over from the round files.
+`answered_function_park` holds when the saved step is an `Interrupt` at a `FunctionNode` and
+`answered_function_interrupt` holds for it — the drive start's `keep_walk`. `planning_resolved`
+holds exactly when `decide_planning_entry` would return `PlanningDone`, and writes, runs and
+publishes nothing.
 A step is unusable when the ledger contradicts its first node — `P1` `x` inside `P1`'s loop, `P2`
 resolved inside `P2`'s loop, `P1` open inside `P2`'s loop with no `LedgerPassage("P1")` in its
 `passed` — when a dispatch's required index is absent, or when a findings file a revision carries
@@ -34,10 +56,12 @@ from pathlib import Path
 from typing import Final, TypeAlias
 
 from graphscene import (
+    Call,
     Dispatch,
     DispatchNode,
     DispatchSet,
     FlowGraph,
+    FunctionNode,
     Interrupt,
     LedgerPassage,
     RoundNode,
@@ -46,8 +70,14 @@ from graphscene import (
     Walker,
 )
 
+from devscene_flow_host.host.call_failures import (
+    answered_function_interrupt,
+    function_origin,
+    setup_origin,
+)
+from devscene_flow_host.host.graph_change import GRAPH_CHANGE_RAISER
 from devscene_flow_host.host.paths import render_path
-from devscene_flow_host.host.planning_hooks import UI_TEST_INDEX_PATH
+from devscene_flow_host.host.planning_functions import UI_TEST_INDEX_PATH
 from devscene_flow_host.host.prompt_variants import (
     INITIAL_VARIANT,
     REVISION_VARIANT,
@@ -55,7 +85,9 @@ from devscene_flow_host.host.prompt_variants import (
     findings_files,
 )
 from devscene_flow_host.host.re_entry import current_step
-from devscene_flow_host.host.resume import round_resume
+from devscene_flow_host.host.resume import rebuild_resume, round_resume
+from devscene_flow_host.host.round_gates import HostStep
+from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
 from devscene_flow_host.records.ledger import (
     DONE_VALUE,
@@ -71,9 +103,9 @@ PLAN_ROUND_ENTRY: Final = "plan_round"
 UI_WRITER_ENTRY: Final = "ui_writer"
 UI_REVIEW_ENTRY: Final = "ui_review"
 CONVERGENCE_ENTRY: Final = "convergence"
+CONVERGENCE_COMMITS_ENTRY: Final = "commit_task_plan"
 STORY_INDEX_PATH: Final = "story_index"
 PHASE_G_ORIGIN: Final = "Phase G"
-SCREEN_ORIGIN: Final = "prompt-injection-reviewer (prompt-injection screen)"
 UI_WRITER_AGENT: Final = "ui-tests-plan-writer"
 UI_REVIEWER_AGENT: Final = "ui-tests-plan-reviewer"
 
@@ -87,6 +119,14 @@ class PlanningDone:
 
 
 @dataclass(frozen=True)
+class StillParked:
+    """An unanswered park at a function node, saved with `P1`–`P3` resolved: no node is run and
+    the open park stands."""
+
+    node: str
+
+
+@dataclass(frozen=True)
 class ContinueWalk:
     """`outcome` is `None` for `continue_run(outcome=None)`, else the interrupt's resume
     outcome."""
@@ -97,27 +137,84 @@ class ContinueWalk:
 
 @dataclass(frozen=True)
 class StartWalk:
+    """`lost_walk` is the one-line reason the saved walk could not be read, else `None`."""
+
     entry: str
     resume: RoundResume | None
     pairs: tuple[AnsweredPair, ...]
+    lost_walk: str | None = None
 
 
-PlanningEntry: TypeAlias = PlanningDone | ContinueWalk | StartWalk
+PlanningEntry: TypeAlias = PlanningDone | StillParked | ContinueWalk | StartWalk
+
+
+def _saved(walker: Walker, repo_root: Path, branch: str) -> tuple[HostStep | None, str | None]:
+    """The saved step, or `None` with the store's reason when the saved walk cannot be read."""
+    try:
+        return current_step(walker, repo_root, branch), None
+    except ValueError as error:
+        return None, str(error)
+
+
+def _self_park(graph: FlowGraph, saved: HostStep | None) -> Interrupt | None:
+    parked = None if saved is None else saved.action
+    if (
+        isinstance(parked, Interrupt)
+        and isinstance(graph.nodes.get(parked.node), FunctionNode)
+        and parked.resume == parked.node
+    ):
+        return parked
+    return None
+
+
+def _all_resolved(marks: PlanningMarks) -> bool:
+    return _resolved(marks.p1) and _resolved(marks.p2) and _resolved(marks.p3)
+
+
+def answered_function_park(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:
+    saved, _ = _saved(walker, repo_root, branch)
+    action = None if saved is None else saved.action
+    if not isinstance(action, Interrupt):
+        return False
+    answered = read_answered_pairs(repo_root, state_dir, branch)
+    return answered_function_interrupt(walker.graph, action, answered)
+
+
+def planning_resolved(walker: Walker, repo_root: Path, state_dir: str, branch: str) -> bool:
+    if not _all_resolved(read_planning_marks(repo_root, state_dir, branch)):
+        return False
+    saved, _ = _saved(walker, repo_root, branch)
+    return _self_park(walker.graph, saved) is None
 
 
 def decide_planning_entry(
-    walker: Walker, repo_root: Path, state_dir: str, branch: str
+    walker: Walker, repo_root: Path, state_dir: str, branch: str, *, discard_walk: bool = False
 ) -> PlanningEntry:
     graph = walker.graph
     marks = read_planning_marks(repo_root, state_dir, branch)
-    if _resolved(marks.p1) and _resolved(marks.p2) and _resolved(marks.p3):
+    saved, lost_walk = _saved(walker, repo_root, branch)
+    if _all_resolved(marks):
+        parked = _self_park(graph, saved)
+        if parked is not None:
+            if answered_function_interrupt(
+                graph, parked, read_answered_pairs(repo_root, state_dir, branch)
+            ):
+                return ContinueWalk(parked.resume_outcome, ())
+            return StillParked(parked.node)
         return PlanningDone()
-    pairs, ui_pairs = _writer_pairs(repo_root, state_dir, branch)
+    answered = read_answered_pairs(repo_root, state_dir, branch)
+    pairs, ui_pairs = _writer_pairs(graph, answered)
 
-    saved = current_step(walker, repo_root, branch)
-    action = saved.action
-    if isinstance(action, (Dispatch, DispatchSet, Interrupt)) and _usable(
-        graph, repo_root, state_dir, branch, marks, action, saved.revision_findings
+    action = None if discard_walk or saved is None else saved.action
+    if isinstance(action, Call):
+        return ContinueWalk(None, ())
+    if isinstance(action, Interrupt) and isinstance(graph.nodes.get(action.node), FunctionNode):
+        if answered_function_interrupt(graph, action, answered):
+            return ContinueWalk(action.resume_outcome, ())
+    elif (
+        saved is not None
+        and isinstance(action, (Dispatch, DispatchSet, Interrupt))
+        and _usable(graph, repo_root, state_dir, branch, marks, action, saved.revision_findings)
     ):
         if isinstance(action, Interrupt):
             if pairs:
@@ -129,9 +226,11 @@ def decide_planning_entry(
             return ContinueWalk(None, pairs if writer else ())
 
     entry = _start_entry(repo_root, state_dir, branch, graph, marks, pairs, ui_pairs)
-    return StartWalk(
-        entry, round_resume(graph, walker.host, repo_root, state_dir, branch, entry), pairs
-    )
+    if pairs:
+        resume = round_resume(graph, walker.host, repo_root, state_dir, branch, entry)
+    else:
+        entry, resume = rebuild_resume(graph, walker.host, repo_root, state_dir, branch, entry)
+    return StartWalk(entry, resume, pairs, lost_walk)
 
 
 def _resolved(mark: PlanningMark) -> bool:
@@ -139,13 +238,17 @@ def _resolved(mark: PlanningMark) -> bool:
 
 
 def _writer_pairs(
-    repo_root: Path, state_dir: str, branch: str
+    graph: FlowGraph, answered: tuple[AnsweredPair, ...]
 ) -> tuple[tuple[AnsweredPair, ...], bool]:
     kept: list[AnsweredPair] = []
     ui = False
-    for pair in read_answered_pairs(repo_root, state_dir, branch):
+    for pair in answered:
         origin = pair.raised_by or ""
         if origin.startswith(PHASE_G_ORIGIN) or origin.startswith(SCREEN_ORIGIN):
+            continue
+        if origin.split(" ", 1)[0] == GRAPH_CHANGE_RAISER or setup_origin(pair) is not None:
+            continue
+        if function_origin(graph, pair) is not None:
             continue
         if UI_WRITER_AGENT in origin or UI_REVIEWER_AGENT in origin:
             ui = True
@@ -166,7 +269,7 @@ def _start_entry(
         return UI_WRITER_ENTRY if ui_pairs else PLAN_WRITER_ENTRY
     if marks.p1 == DONE_VALUE:
         if _resolved(marks.p2):
-            return CONVERGENCE_ENTRY
+            return CONVERGENCE_COMMITS_ENTRY
         if _index(graph, repo_root, state_dir, branch, UI_TEST_INDEX_PATH).exists():
             return UI_REVIEW_ENTRY
         return UI_WRITER_ENTRY

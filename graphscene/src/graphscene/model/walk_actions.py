@@ -10,7 +10,7 @@ The rule: every class is a `@dataclass(frozen=True)`, sequences are `tuple`s, ma
 
 Field meanings:
 
-- `agent` is `None` when `node` is a round node.
+- `agent` is `None` when `node` is a round node or a function node.
 - `Dispatch.prompt_variant` is one of the node's declared `prompts`, or `None`; never prompt text.
 - `evidence` is a `paths` key, never a resolved path.
 - `round_counts` holds node ids, never counts: counting files is the host's.
@@ -20,6 +20,14 @@ Field meanings:
 - `GateRecord.detail` is the host's opaque detail, such as a findings path.
 - `Interrupt.closed_round` is the closed round the interrupted dispatch carried; the resume
   re-dispatches with it.
+- `Interrupt.passed` taken at a function node is the interrupted call's `passed`; a resume at that
+  node re-arrives with it, so the re-run `Call` carries it again.
+- `Call.args` is a `MappingProxyType` over the function node's `args`, or `{}` when it declares
+  none.
+- `Call.closed_round` is the closed round the call arrived with; its outcome passes it on to the
+  node it routes to.
+- `Call.passed` is the passages since the previous action, as `Dispatch.passed` is.
+- A `Call` is pending with `awaiting` `call`; the host records its outcome through `Walker.next`.
 
 Deliberately not covered:
 
@@ -73,6 +81,17 @@ class Dispatch:
     counters: Mapping[str, int]
     round_number: int | None
     converging: bool | None
+    closed_round: tuple[GateRecord, ...]
+    passed: tuple[Passage, ...]
+
+
+@dataclass(frozen=True)
+class Call:
+    kind: ClassVar[Literal["call"]] = "call"
+    node: str
+    function: str
+    args: Mapping[str, str]
+    counters: Mapping[str, int]
     closed_round: tuple[GateRecord, ...]
     passed: tuple[Passage, ...]
 
@@ -136,5 +155,5 @@ class Refused:
     reason: str
 
 
-Action: TypeAlias = Dispatch | DispatchSet | Wait | Interrupt | Stop | End
+Action: TypeAlias = Dispatch | DispatchSet | Wait | Interrupt | Stop | End | Call
 Step: TypeAlias = Action | Refused

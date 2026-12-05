@@ -1,19 +1,23 @@
-"""The static check: a built format-5 flow graph's references resolve, and its shape is walkable.
+"""The static check: a built format-6 flow graph's references resolve, and its shape is walkable.
 
 The rule: `static_violations` returns the reference violations
 (`graphscene.engine.references.reference_violations`) alone when there are any. Otherwise it
 returns the graph checks' violations: all of check 1 (`reachable-from-start`), then 2
-(`reaches-terminal`), 3 (`fail-cycle-capped`), 8 (`gate-in-round`) and 9 (`round-fan-out`).
+(`reaches-terminal`), 3 (`fail-cycle-capped`), 8 (`gate-in-round`), 9 (`round-fan-out`) and 13
+(`atomic-one-predecessor`).
 Checks 8 and 9 hold two kinds of rule: their round rules run on every round, and their
 review-loop rules run only on a round `graphscene.engine.review_loop` reports as a review
 loop. Check 8's graph-wide clause, that a dispatch node routing a fail verdict with no increment
-is a gate of exactly one round, runs only when the graph declares a review loop. Checks 1, 2, 3
-and 8 report nodes in key order;
+is a gate of exactly one round, runs only when the graph declares a review loop. Check 13: a
+dispatch or function node flagged `atomic_with_predecessor` has exactly one predecessor, a node
+other than itself whose W contains it, and that predecessor is not flagged, so flagged nodes never
+chain. Checks 1, 2, 3, 8 and 13 report nodes in key order;
 check 9 reports round by round, rounds in key order, and within a round each gate's clauses in
 `gates` order, then the writer, then the other edges and skips that target the round, by source
 node in key order. Every reason opens with its check id. The walked edge set W is: a
-`RouteEdge`'s `to`, a `BindingEdge`'s `resume` when it is not `None`, each `SkipEntry`'s `to`, and
-a round node's fan-out to each of its `gates`. Check 3 walks F, a node's uncapped route edges and
+`RouteEdge`'s `to`, a `BindingEdge`'s `resume` when it is not `None`, each `SkipEntry`'s `to` of a
+dispatch or function node, and a round node's fan-out to each of its `gates`; a function node
+contributes exactly what a dispatch node does. Check 3 walks F, a node's uncapped route edges and
 its skips; for a fail edge that is not a gate's edge into its own round, F also walks a round
 node's fan-out to its `gates`, since only that round's join breaks a cycle through its fan-out.
 The checks are total: targets, bindings and outcome
@@ -36,6 +40,7 @@ from graphscene.model.flow_graph import (
     DispatchNode,
     Edge,
     FlowGraph,
+    FunctionNode,
     Node,
     RoundNode,
     RouteEdge,
@@ -59,10 +64,10 @@ def _walked(node: Node) -> list[str]:
             targets.append(edge.to)
         elif edge.resume is not None:
             targets.append(edge.resume)
-    if isinstance(node, DispatchNode):
-        targets.extend(entry.to for entry in node.skip or ())
-    else:
+    if isinstance(node, RoundNode):
         targets.extend(node.gates)
+    else:
+        targets.extend(entry.to for entry in node.skip or ())
     return targets
 
 
@@ -75,7 +80,7 @@ def _uncapped(node: Node) -> list[str]:
         for edge in node.outcomes.values()
         if isinstance(edge, RouteEdge) and edge.increment is None
     ]
-    if isinstance(node, DispatchNode):
+    if not isinstance(node, RoundNode):
         targets.extend(entry.to for entry in node.skip or ())
     return targets
 
@@ -344,12 +349,36 @@ def _round_fan_out(graph: FlowGraph) -> list[Violation]:
     return found
 
 
+def _flagged(node: Node | None) -> bool:
+    return isinstance(node, DispatchNode | FunctionNode) and node.atomic_with_predecessor
+
+
+def _atomic_one_predecessor(graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not _flagged(node):
+            continue
+        sources = [
+            source
+            for source, other in graph.nodes.items()
+            if source != node_id and node_id in _walked(other)
+        ]
+        path = f"nodes.{node_id}.atomicWithPredecessor"
+        prefix = f"atomic-one-predecessor: node '{node_id}' is flagged atomicWithPredecessor and"
+        if len(sources) != 1:
+            found.append(Violation(path, f"{prefix} has {len(sources)} predecessors, not 1"))
+        elif _flagged(graph.nodes.get(sources[0])):
+            found.append(Violation(path, f"{prefix} so is its predecessor '{sources[0]}'"))
+    return found
+
+
 _CHECKS: tuple[Callable[[FlowGraph], list[Violation]], ...] = (
     _reachable_from_start,
     _reaches_terminal,
     _fail_cycle_capped,
     _gate_in_round,
     _round_fan_out,
+    _atomic_one_predecessor,
 )
 
 

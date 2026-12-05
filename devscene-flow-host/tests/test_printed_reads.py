@@ -3,11 +3,13 @@ exactly the disk reads `render` does — a non-round reviewer's next free index 
 cap's per-node FAIL counts and story-index evidence — and nothing for any other action; branch
 `b`'s record of them is kept in its own file,
 `<stateDir>/.flow_walker_state/printed_reads/<quote(b, safe="")>.json`, as
-`{"version": 1, "review_iterations": [...], "round_counts": [...], "index_evidence": ...}`; an
+`{"version": 1, "review_iterations": [...], "round_counts": [...], "index_evidence": ...,
+"carried": [...]}`, each carried passage a tagged array — `["skip", node, status]`, `["round",
+round, number, verdict]`, `["ledger", entry]`; a record with no `carried` key reads as `()`; an
 absent file reads as `None`; a document not in that shape is refused with a `ValueError` naming
 the file; and nothing the store writes lands outside `printed_reads/`.
 
-Steps are built by hand from `graphscene`'s public dataclasses over the harness's own format-5
+Steps are built by hand from `graphscene`'s public dataclasses over the harness's own format-6
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. Review folders
 and the story index are planted under `tmp_path`. Every expected value is a literal written from
 the rules, never taken from the output of the code under test. After every case,
@@ -20,7 +22,17 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Dispatch, DispatchSet, FlowGraph, GateRecord, Stop, load_graph_file
+from graphscene import (
+    Dispatch,
+    DispatchSet,
+    FlowGraph,
+    GateRecord,
+    LedgerPassage,
+    RoundPassage,
+    SkipPassage,
+    Stop,
+    load_graph_file,
+)
 
 from devscene_flow_host.host.printed_reads import (
     PrintedReads,
@@ -154,8 +166,40 @@ def test_the_written_document_has_the_stated_shape(tmp_path: Path) -> None:
         '{"version": 1, "review_iterations": [["ui_review", 1]], '
         '"round_counts": [["plan_review", 2]], '
         '"index_evidence": {"rejected_findings": false, "open_rejections": ["- a"], '
-        '"scope_register": true}}'
+        '"scope_register": true}, "carried": []}'
     )
+
+
+def test_carried_passages_read_back_in_order(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    carried = (
+        RoundPassage("plan_round", 2, "fail"),
+        LedgerPassage("P1"),
+        SkipPassage("ui_writer", "skipped"),
+    )
+    store.write(PrintedReads(review_iterations=(("ui_review", 1),)), carried)
+    written = tmp_path.joinpath(*_DIRECTORY, _FILE).read_text(encoding="utf-8")
+    assert written.endswith(
+        '"carried": [["round", "plan_round", 2, "fail"], ["ledger", "P1"], '
+        '["skip", "ui_writer", "skipped"]]}'
+    )
+    assert store.read_record() == (
+        PrintedReads(review_iterations=(("ui_review", 1),)),
+        (
+            RoundPassage("plan_round", 2, "fail"),
+            LedgerPassage("P1"),
+            SkipPassage("ui_writer", "skipped"),
+        ),
+    )
+    assert store.read() == PrintedReads(review_iterations=(("ui_review", 1),))
+
+
+def test_a_record_with_no_carried_key_reads_as_no_passages(tmp_path: Path) -> None:
+    _plant(
+        tmp_path,
+        '{"version": 1, "review_iterations": [], "round_counts": [], "index_evidence": null}',
+    )
+    assert _store(tmp_path).read_record() == (PrintedReads(), ())
 
 
 _EMPTY: Final = '"review_iterations": [], "round_counts": [], "index_evidence": null'
@@ -208,6 +252,27 @@ _MALFORMED = [
     (_document(rounds='[["a", -1]]'), "round_counts[0] is not a [node, count] pair"),
     (_document(rounds='[["a", 1, 2]]'), "round_counts[0] is not a [node, count] pair"),
     (_document(evidence="[]"), "index_evidence is not an object or null"),
+    ('{"version": 1, ' + _EMPTY + ', "carried": {}}', "carried is not a list"),
+    (
+        '{"version": 1, ' + _EMPTY + ', "carried": [["merge", "P1"]]}',
+        "carried[0] is not a skip, round or ledger passage",
+    ),
+    (
+        '{"version": 1, ' + _EMPTY + ', "carried": [["ledger", "P1"], ["ledger"]]}',
+        "carried[1] is not a skip, round or ledger passage",
+    ),
+    (
+        '{"version": 1, ' + _EMPTY + ', "carried": [["round", "plan_round", "2", "fail"]]}',
+        "carried[0] is not a skip, round or ledger passage",
+    ),
+    (
+        '{"version": 1, ' + _EMPTY + ', "carried": [["round", "plan_round", 2, "FAIL"]]}',
+        "carried[0] is not a skip, round or ledger passage",
+    ),
+    (
+        '{"version": 1, ' + _EMPTY + ', "carried": [["skip", "ui_writer", null]]}',
+        "carried[0] is not a skip, round or ledger passage",
+    ),
     (
         _document(evidence='{"rejected_findings": true, "open_rejections": []}'),
         "index_evidence has no scope_register",

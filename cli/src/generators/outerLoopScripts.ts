@@ -99,7 +99,10 @@ export interface OuterLoopScript {
    * runs could start runs about itself (the guard is `plugin/hooks/autonomous-script-allowlist-guard.sh`).
    * For the worktree scripts, the flow host's provisioner, the notifier, the stream formatter, the run-analytics script,
    * the docs-retrieval server launcher — which the agent runner starts from `.mcp.json` — and the
-   * change-request fence's opt-out check, which an interactive session runs,
+   * change-request fence's opt-out check, which an interactive session runs, and the run-copy
+   * restore, which acts only as the main checkout's copy aimed at a run copy — a session's own copy
+   * meets its not-a-run-copy line, and from a run copy the guard does not vouch for the main
+   * checkout's copy —
    * `false` is a calling convention rather than a gate: the guard auto-allows them, deliberately.
    *
    * A row is added by the change that adds its template, so this flag can only ever describe a
@@ -219,8 +222,11 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // allow entry.
   Object.freeze({ file: 'scratch-run.sh', mode: 0o755, agentInvocable: true }),
   // The graph `devscene-flow-walker` walks: `flow-walker.sh` passes this directory as `--flows`,
-  // and the watcher hands it as `--flows` to the planning driver `devscene-planning-driver`.
+  // and the watcher hands it as `--flows` to the run driver `devscene-run-driver`.
   Object.freeze({ file: 'task_plan_writing.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
+  // The setup graph the watcher's `--flows` directory carries for the run driver
+  // `devscene-run-driver`; no session walks it.
+  Object.freeze({ file: 'task_setup.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   Object.freeze({ file: 'flow-walker.sh', mode: 0o755, agentInvocable: true }),
   // Run by the orchestrating session in the Run gates phase; no `DENY_SCRIPT_BASENAMES` entry,
@@ -234,6 +240,7 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   Object.freeze({ file: 'prompt-injection-screen.sh', mode: 0o755, agentInvocable: true }),
   Object.freeze({ file: 'create-worktree.sh', mode: 0o755, agentInvocable: false }),
   Object.freeze({ file: 'setup-worktree.sh', mode: 0o755, agentInvocable: false }),
+  Object.freeze({ file: 'restore-run-copy.sh', mode: 0o755, agentInvocable: false }),
   // Run by `init`, a person and `doctor`'s remedy, outside the sandbox; `false` is a calling
   // convention, and no `DENY_SCRIPT_BASENAMES` entry is owed: it takes no argument and, sandboxed,
   // fails closed having changed nothing outside `<scriptsDir>/python/.venv`.

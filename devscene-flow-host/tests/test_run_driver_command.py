@@ -1,0 +1,373 @@
+"""The rule this file exists to enforce: `devscene-run-driver` answers the watcher by the story
+index's command-line contract — `0` with exactly `consumed:` and its indices then `next: <entry>`,
+`3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
+drive consumed answered pairs, `2` with one `run-driver: <cause>` stderr line and empty stdout, a
+`graph_stop` answer included — refuses each malformed command line, an unknown `--engine` among
+them, with a cause naming the flag, reads the optional `--remote-skipped` as `()` when absent or
+`none` and as its known ids otherwise, an unknown id a usage fault, commits the first drive's
+`graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
+every drive, a `graph_stop` answer reaching no setup row, and is declared as the console script
+`[project.scripts]` names.
+
+Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
+printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
+`tmp_path`, with `--flows` naming the checkout's own `cli/templates/scripts/flows`
+and `--plugin-dir` its `plugin/`, both read-only. Every expected text is a literal written from
+the task plan's contract, never taken from the output of the code under test; the recorded digest
+is `drive_scripts.py` → `run_digest`'s over the setup and planning graphs. Each planted repository
+is a git repository on the run branch carrying the task prompt (`drive_scripts.py` →
+`plant_run_branch`), so a drive passes its branch check and its setup row.
+
+Deliberately not covered:
+- Walks that dispatch: `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
+- That the watcher launches the declared console script: the cli layer's watcher suite pairs
+  `harness-run-lib.sh` → `HR_FLOW_HOST_DRIVER` with `[project.scripts]`.
+"""
+
+import io
+import json
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+from devscene_flow_host.commands.run_driver import answer, main, parse
+from devscene_flow_host.host.engine_run import EngineOutcome
+from devscene_flow_host.host.run_exits import StopKind
+from drive_scripts import (
+    drive_record,
+    plant_drive_scripts,
+    plant_run_branch,
+    return_block,
+    run_digest,
+)
+
+_CHECKOUT: Final = Path(__file__).resolve().parents[2]
+_FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
+_PLUGIN_DIR: Final = _CHECKOUT / "plugin"
+_MANIFEST: Final = _CHECKOUT / "devscene-flow-host" / "pyproject.toml"
+_RUN_FLOWS: Final = ("task_setup", "task_plan_writing")
+_SETUP_PASSED: Final = "[setup-drive] setup: passed"
+_BRANCH: Final = "feat_x"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+_CLARIFICATIONS: Final = "state/clarifications/feat_x"
+_OLD: Final = "sha256:" + "0" * 64
+_LEDGER_TEMPLATE: Final = (
+    "# Flow progress\n"
+    "\n"
+    "## Run mode\n"
+    "- skipped: none\n"
+    "{hash_line}"
+    "\n"
+    "## Planning\n"
+    "- [{p1}] P1. Task plan converged\n"
+    "- [{p2}] P2. UI-test plan converged\n"
+    "- [{p3}] P3. Planning committed\n"
+    "\n"
+    "## Implementation\n"
+    "- [ ] A. Units implemented\n"
+)
+_CHANGE_QUESTION: Final = (
+    "# The run's graphs changed since this run recorded them\n"
+    "\n"
+    "Raised by: graph-hash (script-driven planning)\n"
+    "\n"
+    "## Q1 — Continue on the new graphs, or stop the run?\n"
+)
+
+
+def _plant_repo(
+    root: Path,
+    *,
+    p1: str = " ",
+    p2: str = " ",
+    p3: str = " ",
+    recorded: str | None = "graphs",
+) -> None:
+    """`recorded` is the planted `- graph-hash:` value — by default the graphs' own digest, so the
+    gate is `unchanged` — or `None` for no line."""
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "devscene.config.json").write_text(
+        json.dumps(
+            {
+                "defaultBranch": "main",
+                "stateDir": "state",
+                "scriptsDir": "bin",
+                "phases": {"parity": False, "qa": False},
+            }
+        ),
+        encoding="utf-8",
+    )
+    digest = run_digest(_FLOWS, _RUN_FLOWS) if recorded == "graphs" else recorded
+    hash_line = "" if digest is None else f"- graph-hash: {digest}\n"
+    ledger = root / _LEDGER
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(
+        _LEDGER_TEMPLATE.format(hash_line=hash_line, p1=p1, p2=p2, p3=p3), encoding="utf-8"
+    )
+    wrapper = root / "bin" / "commit-on-branch.sh"
+    wrapper.parent.mkdir(parents=True, exist_ok=True)
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n" + return_block(_LEDGER, _records(root)) + "exit 0\n",
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    plant_drive_scripts(wrapper.parent, _records(root), branch=_BRANCH)
+    plant_run_branch(root, _BRANCH)
+
+
+def _records(root: Path) -> Path:
+    return root.parent / "scripts"
+
+
+def _argv(root: Path, log: Path, *, flows: Path = _FLOWS) -> list[str]:
+    return [
+        "--engine",
+        "task",
+        "--branch",
+        _BRANCH,
+        "--worktree",
+        str(root),
+        "--main-repo",
+        str(root),
+        "--plugin-dir",
+        str(_PLUGIN_DIR),
+        "--flows",
+        str(flows),
+        "--log",
+        str(log),
+        "--formatter",
+        "cat",
+        "--",
+        "claude",
+        "--model",
+        "m",
+    ]
+
+
+def _main(argv: list[str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    status = main(argv, stdout=out, stderr=err)
+    return status, out.getvalue(), err.getvalue()
+
+
+_FULL_FLAGS: Final = [
+    "--engine",
+    "task",
+    "--branch",
+    "b",
+    "--worktree",
+    "w",
+    "--main-repo",
+    "m",
+    "--plugin-dir",
+    "p",
+    "--flows",
+    "f",
+    "--log",
+    "l",
+    "--formatter",
+    "cat",
+]
+
+
+@pytest.mark.parametrize(
+    ("argv", "cause"),
+    [
+        ([], "missing '--' and the agent CLI after it"),
+        (_FULL_FLAGS, "missing '--' and the agent CLI after it"),
+        ([*_FULL_FLAGS, "--"], "missing the agent CLI after '--'"),
+        ([*_FULL_FLAGS, "--", ""], "missing the agent CLI after '--'"),
+        ([*_FULL_FLAGS[:-2], "--", "claude"], "missing --formatter"),
+        ([*_FULL_FLAGS[2:], "--", "claude"], "missing --engine"),
+        ([*_FULL_FLAGS[:2], *_FULL_FLAGS[4:], "--", "claude"], "missing --branch"),
+        (
+            ["--branch", "", *_FULL_FLAGS[:2], *_FULL_FLAGS[4:], "--", "claude"],
+            "--branch needs a non-empty value",
+        ),
+        (["--engine", "", *_FULL_FLAGS[2:], "--", "claude"], "--engine needs a non-empty value"),
+        (
+            ["--engine", "review", *_FULL_FLAGS[2:], "--", "claude"],
+            "unknown engine 'review' (known: task)",
+        ),
+        (
+            [*_FULL_FLAGS, "--engine", "bogus", "--", "claude"],
+            "unknown engine 'bogus' (known: task)",
+        ),
+        (["--bogus", "x", *_FULL_FLAGS, "--", "claude"], "unknown flag '--bogus'"),
+        (
+            ["--plugin-dir-added=1", *_FULL_FLAGS, "--", "claude"],
+            "unknown flag '--plugin-dir-added=1'",
+        ),
+        ([*_FULL_FLAGS, "--log", "--", "claude"], "--log needs a value"),
+        ([*_FULL_FLAGS, "--log"], "--log needs a value"),
+        (
+            [*_FULL_FLAGS, "--remote-skipped", "parity", "--", "claude"],
+            "unknown --remote-skipped id 'parity' (known: qa)",
+        ),
+        (
+            [*_FULL_FLAGS, "--remote-skipped", "qa,parity", "--", "claude"],
+            "unknown --remote-skipped id 'parity' (known: qa)",
+        ),
+        ([*_FULL_FLAGS, "--remote-skipped", "--", "claude"], "--remote-skipped needs a value"),
+        (
+            [*_FULL_FLAGS, "--remote-skipped", "", "--", "claude"],
+            "--remote-skipped needs a non-empty value",
+        ),
+    ],
+)
+def test_a_malformed_command_line_is_a_usage_fault(argv: list[str], cause: str) -> None:
+    assert _main(argv) == (2, "", "run-driver: " + cause + "\n")
+
+
+@pytest.mark.parametrize(
+    ("flags", "remote_skipped"),
+    [
+        ([], ()),
+        (["--remote-skipped", "qa"], ("qa",)),
+        (["--remote-skipped", "none"], ()),
+        (["--remote-skipped", "qa", "--remote-skipped", "none"], ()),
+    ],
+)
+def test_the_remote_skipped_ids_are_read_off_the_optional_flag(
+    flags: list[str], remote_skipped: tuple[str, ...]
+) -> None:
+    assert parse([*_FULL_FLAGS, *flags, "--", "claude"]).remote_skipped == remote_skipped
+
+
+def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="-", p3="x")
+    log = tmp_path / "run.log"
+    argv = _argv(root, log)
+    separator = argv.index("--")
+    argv[separator:separator] = ["--plugin-dir-added"]
+    assert _main(argv) == (0, "consumed:\nnext: A\n", "")
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        _SETUP_PASSED,
+        "[run-drive] phase task_plan_writing: resolved",
+        "[run-drive] hand-off: next A",
+    ]
+    assert drive_record(_records(root)) == [
+        "commit-on-branch.sh --artifact ledger",
+        "commit-on-branch.sh --artifact ledger-flip --entry P0",
+    ]
+
+
+def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="-", p3="x", recorded=None)
+    log = tmp_path / "run.log"
+    digest = run_digest(_FLOWS, _RUN_FLOWS)
+    assert _main(_argv(root, log)) == (0, "consumed:\nnext: A\n", "")
+    assert drive_record(_records(root)) == [
+        "commit-on-branch.sh --artifact graph-hash",
+        "commit-on-branch.sh --artifact ledger",
+        "commit-on-branch.sh --artifact ledger-flip --entry P0",
+    ]
+    ledger = (root / _LEDGER).read_text(encoding="utf-8")
+    assert f"\n- skipped: none\n- graph-hash: {digest}\n\n## Planning\n" in ledger, ledger
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        f"[run-drive] graph: recorded {digest}",
+        _SETUP_PASSED,
+        "[run-drive] phase task_plan_writing: resolved",
+        "[run-drive] hand-off: next A",
+    ]
+
+
+def test_a_planted_kill_switch_is_a_clean_stop(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    (root / "state" / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
+    log = tmp_path / "run.log"
+    assert _main(_argv(root, log)) == (3, "stopped: kill-switch\n", "")
+    assert log.read_text(encoding="utf-8").splitlines()[0] == (
+        f"[plan-drive] halted: the global kill switch {root}/state/AUTONOMOUS_STOP is present"
+    )
+    observed = (root / "state" / "improvement_observations" / "feat_x.md").read_text(
+        encoding="utf-8"
+    )
+    assert "## The global kill switch ended script-driven planning\n" in observed
+
+
+def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, recorded=_OLD)
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(_CHANGE_QUESTION, encoding="utf-8")
+    (pairs / "answer_1.md").write_text("stop\n", encoding="utf-8")
+    log = tmp_path / "run.log"
+    cause = (
+        f"the run's graphs changed ({_OLD} to {run_digest(_FLOWS, _RUN_FLOWS)}) and the park was "
+        "answered 'stop'"
+    )
+    assert _main(_argv(root, log)) == (2, "", "run-driver: " + cause + "\n")
+    assert log.read_text(encoding="utf-8") == "[run-drive] " + cause + "\n"
+    assert drive_record(_records(root)) == []
+
+
+def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    flows = tmp_path / "flows"
+    flows.mkdir()
+    # The setup graph is loaded first, so only the planning graph is left missing.
+    shutil.copyfile(_FLOWS / "task_setup.graph.json", flows / "task_setup.graph.json")
+    log = tmp_path / "run.log"
+    cause = f"no planning graph at {flows}/task_plan_writing.graph.json"
+    assert _main(_argv(root, log, flows=flows)) == (2, "", "run-driver: " + cause + "\n")
+    assert log.read_text(encoding="utf-8") == "[run-drive] " + cause + "\n"
+
+
+@pytest.mark.parametrize(
+    ("kind", "consumed", "next_entry", "expected"),
+    [
+        ("handed_off", (), "A", (0, "consumed:\nnext: A\n")),
+        ("handed_off", (2, 5), "A", (0, "consumed: 2 5\nnext: A\n")),
+        ("handed_off", (1, 3), "done", (0, "consumed: 1 3\nnext: done\n")),
+        ("park", (), None, (3, "stopped: park\n")),
+        ("pause", (), None, (3, "stopped: pause\n")),
+        ("undelivered", (), None, (3, "stopped: undelivered\n")),
+        ("stop", (), None, (3, "stopped: stop\n")),
+        ("kill_switch", (1,), None, (3, "stopped: kill-switch\nconsumed: 1\n")),
+        ("pause", (2,), None, (3, "stopped: pause\nconsumed: 2\n")),
+        ("park", (1, 3), None, (3, "stopped: park\nconsumed: 1 3\n")),
+        ("undelivered", (4,), None, (3, "stopped: undelivered\nconsumed: 4\n")),
+    ],
+)
+def test_each_outcome_answers_its_status_and_lines(
+    kind: StopKind, consumed: tuple[int, ...], next_entry: str | None, expected: tuple[int, str]
+) -> None:
+    assert answer(EngineOutcome(kind, consumed=consumed, next_entry=next_entry)) == expected
+
+
+def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="-", p3="x")
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "devscene_flow_host.commands.run_driver",
+            *_argv(root, tmp_path / "run.log"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (result.returncode, result.stdout, result.stderr) == (0, "consumed:\nnext: A\n", "")
+
+
+def test_the_manifest_declares_the_console_script() -> None:
+    manifest = tomllib.loads(_MANIFEST.read_text(encoding="utf-8"))
+    assert (
+        manifest["project"]["scripts"]["devscene-run-driver"]
+        == "devscene_flow_host.commands.run_driver:main"
+    )

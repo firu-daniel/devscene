@@ -4,7 +4,7 @@ references as ids.
 
 Every expected value is hand-written from reading `valid_generic.json`, `valid_plain_round.json`
 or `valid_hooks.json`; a planted in-test graph covers the optional keys those fixtures leave
-out.
+out, and a second one a function node.
 
 Deliberately not covered:
 - Validation: the builder runs after the schema and vocabulary checks, and is given only graphs
@@ -23,6 +23,8 @@ from graphscene.model.flow_graph import (
     BindingEdge,
     DispatchNode,
     FlowGraph,
+    FunctionDeclaration,
+    FunctionNode,
     HookDeclaration,
     InterruptBinding,
     OnCapEdge,
@@ -54,7 +56,7 @@ def _hooked() -> FlowGraph:
 
 def _planted() -> dict[str, object]:
     return {
-        "formatVersion": 5,
+        "formatVersion": 6,
         "flow": "planted",
         "description": "Every optional key present.",
         "vocabulary": {
@@ -110,9 +112,67 @@ def _planted() -> dict[str, object]:
     }
 
 
+def _planted_functions() -> dict[str, object]:
+    return {
+        "formatVersion": 6,
+        "flow": "planted_functions",
+        "description": "A function node with every optional key, and one with none.",
+        "vocabulary": {
+            "outcomes": {"done": {}, "error": {}},
+            "bindings": {
+                "<halt>": {"primitive": "stop", "reasons": ["broken"]},
+                "<finish>": {"primitive": "end"},
+            },
+            "predicates": {"nothing_to_save": {"records": "bypassed", "inRoundCounts": True}},
+            "hooks": {"announce": {}},
+            "functions": {"save": {}, "publish": {}},
+        },
+        "start": "write",
+        "entries": ["write"],
+        "counters": {},
+        "paths": {},
+        "reports": [],
+        "nodes": {
+            "write": {
+                "kind": "dispatch",
+                "agent": "writer",
+                "heartbeat": "[{iteration}]",
+                "outcomes": {"done": {"to": "save"}},
+            },
+            "save": {
+                "kind": "function",
+                "function": "save",
+                "args": {"target": "draft", "mode": "append"},
+                "heartbeat": "saving",
+                "skip": [{"when": "nothing_to_save", "to": "publish"}],
+                "outcomes": {
+                    "done": {"to": "publish"},
+                    "error": {"binding": "<halt>", "reason": "broken"},
+                },
+                "before": ["announce"],
+                "after": ["announce"],
+                "atomicWithPredecessor": True,
+            },
+            "publish": {
+                "kind": "dispatch",
+                "agent": "publisher",
+                "heartbeat": "[{iteration}]",
+                "outcomes": {"done": {"to": "finish"}},
+                "atomicWithPredecessor": True,
+            },
+            "bare": {
+                "kind": "function",
+                "function": "publish",
+                "outcomes": {"done": {"to": "finish"}},
+            },
+            "finish": {"kind": "terminal", "binding": "<finish>"},
+        },
+    }
+
+
 def test_the_top_level_keys_mirror_the_fixture() -> None:
     graph = _fixture()
-    assert graph.format_version == 5
+    assert graph.format_version == 6
     assert graph.start == "draft"
     assert graph.entries == ("draft", "review_round")
     assert list(graph.nodes) == ["draft", "edit_check", "review_round", "published"]
@@ -230,6 +290,93 @@ def test_every_hook_key_lands_on_its_snake_case_attribute() -> None:
     assert graph.nodes["published"] == TerminalNode(
         id="published", binding="<finish>", before=("announce",)
     )
+
+
+def test_every_function_node_key_lands_on_its_snake_case_attribute() -> None:
+    graph = build_flow_graph(_planted_functions())
+    functions = graph.vocabulary.functions
+    assert functions is not None
+    assert list(functions) == ["save", "publish"]
+    assert functions["save"] == FunctionDeclaration()
+    assert graph.nodes["save"] == FunctionNode(
+        id="save",
+        function="save",
+        args={"target": "draft", "mode": "append"},
+        heartbeat="saving",
+        outcomes={
+            "done": RouteEdge(
+                to="publish",
+                increment=None,
+                reset=None,
+                prompt=None,
+                ledger=None,
+                report=None,
+                on_cap=None,
+            ),
+            "error": BindingEdge(
+                binding="<halt>",
+                resume=None,
+                reason="broken",
+                summary=None,
+                round_counts=None,
+                evidence=None,
+            ),
+        },
+        skip=(SkipEntry(when="nothing_to_save", to="publish", report=None),),
+        before=("announce",),
+        after=("announce",),
+        atomic_with_predecessor=True,
+    )
+    save = graph.nodes["save"]
+    assert isinstance(save, FunctionNode)
+    assert save.args is not None
+    assert list(save.args) == ["target", "mode"]
+    with pytest.raises(TypeError):
+        save.args["target"] = "other"  # type: ignore[index]
+
+
+def test_absent_function_node_keys_build_as_none_and_the_flag_as_false() -> None:
+    bare = build_flow_graph(_planted_functions()).nodes["bare"]
+    assert bare == FunctionNode(
+        id="bare",
+        function="publish",
+        args=None,
+        heartbeat=None,
+        outcomes={
+            "done": RouteEdge(
+                to="finish",
+                increment=None,
+                reset=None,
+                prompt=None,
+                ledger=None,
+                report=None,
+                on_cap=None,
+            )
+        },
+        skip=None,
+        before=None,
+        after=None,
+        atomic_with_predecessor=False,
+    )
+
+
+def test_a_dispatch_node_flag_builds() -> None:
+    graph = build_flow_graph(_planted_functions())
+    publish = graph.nodes["publish"]
+    assert isinstance(publish, DispatchNode)
+    assert publish.atomic_with_predecessor is True
+    write = graph.nodes["write"]
+    assert isinstance(write, DispatchNode)
+    assert write.atomic_with_predecessor is False
+
+
+def test_absent_function_keys_build_as_none() -> None:
+    graph = _fixture()
+    assert graph.vocabulary.functions is None
+    for node_id in ("draft", "edit_check"):
+        node = graph.nodes[node_id]
+        assert isinstance(node, DispatchNode)
+        assert node.atomic_with_predecessor is False
 
 
 def test_absent_hook_keys_build_as_none() -> None:

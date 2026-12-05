@@ -1,7 +1,7 @@
-"""The planning driver's node-session records: `NodeSessions`, the `StreamSink`, `UsageSink` and
-`LaunchSink` in one class, writing each node's stream, the run stream, the `node-sessions.jsonl`
-manifest and the formatted log, and pairing each usage record with its `Launch` row into the
-session table.
+"""The planning driver's node-session records: `NodeSessions`, the `StreamSink`, `UsageSink`,
+`LaunchSink` and `CallSink` in one class, writing each node's stream, the run stream, the
+`node-sessions.jsonl` manifest and the formatted log, pairing each usage record with its `Launch`
+row into the session table, and keeping each function node's `CallRun` result.
 
 The rule:
 - The numbering is the retired `pd_seq_init`'s (`cli/templates/scripts/lib/planning-driver-lib.sh`,
@@ -53,10 +53,14 @@ The rule:
   logged them; a launch that ends the node's attempts keeps the log for `exhausted_attempts(node)`
   when it was the last `infra` attempt and clears it otherwise, and an undelivered launch touches
   neither.
+- `record_call(run)` keeps `run.result` under `run.node` and tracks its attempts as a `Launch`'s,
+  with `-` for the seq, so `launch_result(node)` and `exhausted_attempts(node)` answer for a
+  function node as for a dispatch node. It writes no file, no row, no observation and no
+  narration line.
 
 Deliberately not covered:
 - What the run does with a `Failed`: GraphScene's `AttemptBook` and the driver's exits.
-- Deciding an outcome or running a hook: this module writes and pairs only.
+- Deciding an outcome or running a function: this module writes and pairs only.
 """
 
 import contextlib
@@ -67,7 +71,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Final
 
-from graphscene import Completed, Failed, Launch, NodeResult
+from graphscene import CallRun, Completed, Failed, Launch, NodeResult
 
 from devscene_flow_host.host.claude_executor import LiveStream, SessionUsage
 from devscene_flow_host.host.observations import Observations
@@ -201,6 +205,10 @@ class NodeSessions:
         else:
             self._record_usage(item)
 
+    def record_call(self, run: CallRun) -> None:
+        self._results[run.node] = run.result
+        self._track_attempts(run.node, run.attempt, run.max_attempts, run.result, UNKNOWN)
+
     def _take_seq(self) -> int:
         seq = self._next_seq
         self._next_seq += 1
@@ -292,27 +300,28 @@ class NodeSessions:
             seq_text = str(seq)
             duration = f"{round(usage.duration_seconds)}s"
             cost = UNKNOWN if usage.total_cost_usd is None else str(usage.total_cost_usd)
-        self._track_attempts(launch, seq_text)
+        self._track_attempts(
+            launch.node, launch.attempt, launch.max_attempts, launch.result, seq_text
+        )
         self._rows.append(
             f"{seq_text} {launch.node} {launch.agent} {attempts} {shown} {duration} {cost}"
         )
         self._observe(launch, seq_text, paired)
 
-    def _track_attempts(self, launch: Launch, seq_text: str) -> None:
-        result = launch.result
+    def _track_attempts(
+        self, node: str, attempt: int, max_attempts: int, result: NodeResult, seq_text: str
+    ) -> None:
         if isinstance(result, Failed) and result.failure == "undelivered":
             return
-        log = self._attempt_log.setdefault(launch.node, [])
+        log = self._attempt_log.setdefault(node, [])
         if isinstance(result, Failed) and result.failure == "infra":
-            log.append(
-                f"attempt {launch.attempt} of {launch.max_attempts} (#{seq_text}): {result.reason}"
-            )
-            if launch.attempt < launch.max_attempts:
+            log.append(f"attempt {attempt} of {max_attempts} (#{seq_text}): {result.reason}")
+            if attempt < max_attempts:
                 return
-            self._exhausted[launch.node] = (launch.max_attempts, tuple(log))
+            self._exhausted[node] = (max_attempts, tuple(log))
         else:
-            self._exhausted.pop(launch.node, None)
-        self._attempt_log[launch.node] = []
+            self._exhausted.pop(node, None)
+        self._attempt_log[node] = []
 
     def _observe(
         self, launch: Launch, seq_text: str, paired: tuple[int, SessionUsage] | None

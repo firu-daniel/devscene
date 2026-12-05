@@ -316,45 +316,39 @@ test('(4) with phases.parity false the parity gate is skipped and records no pas
   );
 });
 
-/**
- * `### 2`, the run-mode gate: "If `parity` is among the skipped ids, **do not dispatch
- * `business-parity-reviewer`** … a gate a run mode excludes is *passed by exclusion*".
- */
-const PASSED_BY_EXCLUSION = [
-  writer(0),
-  // Excluded at the fan-out: a two-gate set, the skip line in its first block.
-  set(architecture(0, 0, { passed: [['skip', 'business_parity_review passed-by-exclusion']] }), planReview(0, 0)),
-  wait(['architecture_review', 'PASS'], ['plan_review']),
-  // `## Convergence`: "the `task-plan-reviewer` returned `verdict: PASS` … or were passed by
-  // exclusion, where the run mode skipped them".
-  handoff('passed-by-exclusion', 0),
-];
-
 const PASS_WITHOUT_PARITY = [
   ...OPEN,
   { node: 'architecture_review', outcome: 'PASS', review: ['architecture_reviews', 0] },
   { node: 'plan_review', outcome: 'PASS', review: ['task_plan_reviews', 0] },
 ];
 
-test('(5) a run-mode parity skip in the ledger passes the parity gate by exclusion', { skip: SKIP }, async (t) => {
-  const dir = await fixture(t, { parity: true, qa: false });
-  await plantLedger(dir, BRANCH, 'parity');
-  // No `--skipped`: the ledger is "the record `… run_mode_instructions.md` → `## The durable
-  // record` defines for this flow", so it alone answers the gate.
-  const actions = await run(dir, PASS_WITHOUT_PARITY, { skipped: null });
+/** No action carries a `passed-by-exclusion` value: the planning graph declares no run-mode skip. */
+function assertNoExclusion(actions) {
+  assert.ok(
+    !actions.flat().some(([, v]) => v.includes('passed-by-exclusion')),
+    'an action recorded passed-by-exclusion',
+  );
+}
 
-  assert.deepEqual(actions, PASSED_BY_EXCLUSION);
+test("(5) a pre-branch ledger's `- skipped: parity` line no longer skips the parity gate", { skip: SKIP }, async (t) => {
+  const dir = await fixture(t, { parity: true, qa: false });
+  await plantLedger(dir, BRANCH, { legacySkipped: 'parity' });
+  const actions = await run(dir, [...OPEN, ...gates(0)]);
+
+  // A gate is skipped only by `phases.*`: with `phases.parity` true the round dispatches all three.
+  assert.deepEqual(actions[1], fullSet(0, 0));
+  assert.equal(dispatchesOf(actions, 'business_parity_review').length, 1);
+  assertNoExclusion(actions);
 });
 
-test('(6) with both parity switches off, passed-by-exclusion wins', { skip: SKIP }, async (t) => {
+test('(6) with phases.parity false the parity gate is skipped by configuration whatever a pre-branch ledger says', { skip: SKIP }, async (t) => {
   const dir = await fixture(t, { parity: false, qa: false });
-  await plantLedger(dir, BRANCH, 'parity');
-  const actions = await run(dir, PASS_WITHOUT_PARITY, { skipped: null });
+  await plantLedger(dir, BRANCH, { legacySkipped: 'parity' });
+  const actions = await run(dir, PASS_WITHOUT_PARITY);
 
-  // `### 2` opens on the run-mode gate — "Before anything else in this step, re-read the run
-  // mode" — and only then states "Skip this gate unless `phases.parity` is `true`", so the run
-  // mode's disposition is the one reached first.
-  assert.deepEqual(actions, PASSED_BY_EXCLUSION);
+  // `phase_parity_off` records `skipped`, never a pass, in the set's first block.
+  assert.deepEqual(actions[1], set(architecture(0, 0, { passed: [['skip', 'business_parity_review skipped']] }), planReview(0, 0)));
+  assertNoExclusion(actions);
 });
 
 test('(7) writer questions route through <ask> and resume the writer on the prompt it had', { skip: SKIP }, async (t) => {
@@ -456,7 +450,7 @@ test('(10) an outcome the pending node does not declare is refused and changes n
   // pending gate of the set, so the refusal is the outcome's.
   const refused = await walk(dir, [
     'next', '--flow', WALKER_FLOW, '--branch', BRANCH,
-    '--node', 'business_parity_review', '--outcome', 'no_ui', '--skipped', 'none',
+    '--node', 'business_parity_review', '--outcome', 'no_ui',
   ]);
 
   assert.equal(refused.status, 1);
@@ -554,7 +548,7 @@ test('(16) PASS at a round gate without --findings is refused and changes no sta
   // without the file it stands for — even named by `--node` as a pending gate of the set.
   const refused = await walk(dir, [
     'next', '--flow', WALKER_FLOW, '--branch', BRANCH,
-    '--node', 'business_parity_review', '--outcome', 'PASS', '--skipped', 'none',
+    '--node', 'business_parity_review', '--outcome', 'PASS',
   ]);
 
   assert.equal(refused.status, 1);
@@ -567,8 +561,9 @@ test('(16) PASS at a round gate without --findings is refused and changes no sta
  * The task prompt's `## Tests` → **Walker / graph**, bullet by bullet:
  *
  * - the writer's return opens one set of every due gate, each outcome but the last answered with
- *   `wait` — every case from `(1)`; a set of two where parity is skipped at the fan-out — `(4)`–`(6)`
+ *   `wait` — every case from `(1)`; a set of two where parity is skipped at the fan-out — `(4)`, `(6)`
  *   and `(11)`;
+ * - a pre-branch ledger's `- skipped:` line skips no gate — `(5)` and `(6)`;
  * - a gate's `FAIL` leaves the rest of the set out and the join revises on every file of the round —
  *   `(11)`, and `(2)` for the first gate;
  * - a gate's `blocker` is held until the join, which escalates it without closing the round — `(8)`;
