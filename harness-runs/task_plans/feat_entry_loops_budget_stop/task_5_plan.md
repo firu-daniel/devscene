@@ -33,5 +33,6 @@
 
 **Verification:**
 
+- **Deviations from plan:** `tests/test_claude_executor.py` also gains `Call` in its `from graphscene import (…)` list, which the new `pending: Sequence[Dispatch | Call]` annotation needs; nothing else in that file changed. `tests/test_run_control.py` carries one case beyond the five listed: a set the rule answers `None` for does not consume the first-stopping-point exemption.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_control.py` and `… test tests/test_claude_executor.py` pass.
 - The whole-tree typecheck the unit runs (`commands.typecheck`) no longer reports the `RunSignals` mismatch the story index says lasts from Task 3 to this task.
