@@ -32,3 +32,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_readiness.py` and `… test tests/test_config.py` pass.
 - `records/readiness.py` imports nothing from `graphscene` (`.claude/context/devscene-flow-host.md` → *"`records` never imports `graphscene`"*).
+
+**Deviations from plan:**
+
+- `read_readiness(path)` takes no repo root, so the absent-file `RecordError` (`the readiness index '<path>' does not exist`, worded as `records/ledger.py`'s absent-ledger message) names the path as the caller passed it; it is repo-relative only when the caller passes a repo-relative path.
+- `title` is trimmed of spaces only, as `ucl_trim` trims, and a stripped tag leaves a space in its place as `ucl_strip_tag` does; with no `ucl_normalise`, runs of spaces inside a title are not collapsed.
+- The plan gives no message for a `layers` value that is not an array; `read_config` raises `devscene.config.json: layers is not an array` for it, and reads a `null` `layers` as `()`, as a `null` `stateDir` reads as absent. Both `layers` messages name `devscene.config.json` literally, as the plan's message does, not the full path the file's other messages carry.
