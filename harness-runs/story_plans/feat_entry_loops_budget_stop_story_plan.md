@@ -81,7 +81,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_entry_loops_budget_stop
 8. [x] **Task 8** — Read the readiness index and `layers[]` into records _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Add `commit_unit`, the `--unit` commit call _(layer: devscene-flow-host)_ _(points: 10)_
 10. [x] **Task 10** — Add the loop row's function host, its progress guard and `UnitBoundary` _(layer: devscene-flow-host)_ _(points: 20)_
-11. [ ] **Task 11** — Build the loop's implementer and reviewer prompts and its executor wrapper _(layer: devscene-flow-host)_ _(points: 20)_
+11. [x] **Task 11** — Build the loop's implementer and reviewer prompts and its executor wrapper _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Add the canonical loop graph and walk it under GraphScene's run mode _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Decide where a loop row's drive enters _(layer: devscene-flow-host)_ _(points: 15)_
 14. [ ] **Task 14** — Add `run_entry_loop`, one drive of a loop row _(layer: devscene-flow-host)_ _(points: 20)_
