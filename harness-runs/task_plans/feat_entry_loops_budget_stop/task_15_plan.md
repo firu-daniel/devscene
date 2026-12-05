@@ -39,3 +39,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_exits.py` passes.
 - Every park the suite writes names a node id of `entry_loop_graph(…)` as its origin, the property Task 13's still-parked check reads.
+  - **Deviations from plan:**
+    - The plan named no observation for STOP; it observes `LOOP_STOP_PROBLEM` ("A STOP file ended the {row} loop") as `act_on_exit` observes `STOP_PROBLEM`, with `PRESENT_EVIDENCE` and `NO_FURTHER_DISPATCH_COST` imported from `host/run_exits.py`.
+    - The plan left the undelivered next step, the `LOOP_PAUSE_PROBLEM` text and the function-park and escalation observations unstated. They follow `act_on_exit`'s shape in loop wording: `LOOP_UNDELIVERED_NEXT_STEP` is `LOOP_NEXT_STEP` + `; three consecutive dispatches undelivered: {detail}`; `LOOP_PAUSE_PROBLEM` is "A PAUSE request paused the {row} loop at a unit boundary"; the call-failure, held-push, landed-wrong and escalation problems are `LOOP_*_PROBLEM` constants naming the `{row} loop`.
+    - An escalation's body also carries the `Stop`'s `summary` when present (a `cap` escalation's only detail), and an `error` escalation quotes the stopped node's launch reason; an escalation with no open entry names `no open entry of <index>` as its unit.
+    - A `Halt("cap")` is a `ValueError`, since `planning_limits` sets no dispatch cap; `act_on_exit` would have read it as undelivered.
+    - The reused costs `PAUSED_COST` and `PARKED_COST` read "planning paused" / "planning parked", as the plan's Task 6 list names them for reuse.
