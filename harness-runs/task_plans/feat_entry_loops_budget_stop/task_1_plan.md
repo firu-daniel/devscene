@@ -35,3 +35,8 @@
 - The job case's `remote_status.json` holds `pause_reason: deadline` and `decision: continue`, and the user case's holds `pause_reason: user`. The second risk in the story index's `Top risks:` is a budget stop read as an overload pause and auto-resumed; that misreading would show here as `overload` with an `auto-resume` line.
 - The chained `deadline` resume case's notifications hold no `resumed` event.
 - `bash -n cli/templates/scripts/autonomous-watcher.sh` and `bash -n cli/templates/scripts/lib/harness-run-lib.sh` each exit `0`.
+
+**Deviations from plan:**
+
+- The two job-mode driver cases (`stopped: budget` alone -> `paused` / `deadline` / `continue`; a user PAUSE before it -> `paused` / `user` / `stop`) are in `cli/test/watcher-planning-driver.test.mjs`, not `cli/test/watcher-remote-job.test.mjs`. The remote-job suite has no planning-driver stub: its session is an agent-CLI stub, and `PLANNING_DRIVER_STOP_KIND` is set only by `planning_driver_run`, which needs the planning-driver suite's `uv` stub, planted environment and plugin records. That suite's existing `job()` harness gained an `env` override, its `gh` stub answers `run list` from `STUB_RUN_LIST`, and its `uv` stub gained a bounded `waitFor` / `waitMs` wait so the user case's driver stops only after the control poll drops PAUSE. The chained `deadline` resume case is in `cli/test/watcher-remote-job.test.mjs` as planned.
+- The two free-standing `bash -n` calls were refused by the tool layer. The evidence is the configured `bash scripts/typecheck.sh`, whose `scripts/check-shell-parse.sh` step runs `/bin/bash -n` over every listed `*.sh` (both templates included) and reported `130 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed`.
