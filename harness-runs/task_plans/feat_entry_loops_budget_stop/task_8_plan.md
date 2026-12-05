@@ -18,13 +18,12 @@
   - `read_readiness(path: Path) -> tuple[ReadinessEntry, ...]`. The section starts at the line equal to the heading and ends at the next line opening `## `. An entry line is digits, then `. [ ] **<word> <id>** — ` or `. [x] **<word> <id>** — `, where `<word>` is in `ENTRY_WORDS` and `<id>` matches `[A-Za-z0-9.]+`; every other line is skipped.
   - `title` is the text after `** — ` with each `_(layer: …)_` and `_(points: …)_` tag removed and the result trimmed, as `ucl_strip_tag` removes them, without `ucl_normalise`'s character drops.
   - `layers` is the first `_(layer: …)_` tag's value split on `,` with each part trimmed, `()` when there is no tag.
-- [ ] `read_readiness` errors: an absent file is a `RecordError` naming the repo-relative path; text that is not UTF-8 is a `RecordError`; a file with no readiness heading is a `RecordError` `"<path>: no '## Phase 2 Readiness — Ordered Fix List' section"`. `first_open_unit(entries) -> ReadinessEntry | None` returns the first entry with `open`. That name is deliberately not `first_open_entry`, which `host/phases.py` already uses for the ledger.
+- [ ] `read_readiness` errors: an absent file is a `RecordError` naming the repo-relative path; text that is not UTF-8 is a `RecordError`; a file with no readiness heading is a `RecordError` `"<path>: no '## Phase 2 Readiness — Ordered Fix List' section"`. The module exports no function that picks an entry: choosing the loop's unit is `host/entry_loop.py` → `first_open_unit` (Task 10), as the ledger's `first_open_entry` lives in `host/phases.py`.
 - [ ] `records/config.py`: `HarnessConfig` gains `layers: tuple[LayerConfig, ...]`, with `@dataclass(frozen=True) class LayerConfig: name: str; path: str; conventions: str`, read from `layers[]` in order, the serialized keys kept as attribute names. An absent `layers` key is `()`, so every configuration this suite already plants still reads. An entry that is not an object with three string values `name`, `path` and `conventions` is a `RecordError` `"devscene.config.json: layers[<i>] is not a {name, path, conventions} object"`. The docstring says no bash reader of `layers[]` exists; the shape is `schemas/devscene.config.schema.json`'s.
 - [ ] `tests/test_readiness.py` opens on its rule, and plants indexes under `tmp_path`.
   - Two `**Task K**` entries, one ticked, read with their marks, titles and single layers.
   - A `**Finding 3**` entry tagged `_(layer: devscene-flow-host, general)_` reads `layers == ("devscene-flow-host", "general")`.
   - `[ ]` lines outside the section, and sub-step `- [ ]` bullets, are ignored.
-  - `first_open_unit` returns the first open entry, and `None` when every entry is `[x]`.
   - One case per `RecordError`, asserting its exact message.
 
   `tests/test_config.py`: a planted `layers` list reads into `LayerConfig` values in order, a missing key reads `()`, and a malformed entry raises the exact message above.

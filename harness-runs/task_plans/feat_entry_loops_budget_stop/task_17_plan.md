@@ -1,6 +1,6 @@
 ### Task 17 — Record the decisions in the developer documents and re-copy the self-adopted scripts
 
-**Goal:** Record this branch's decisions in `docs/`, the only place a decision of record goes (`.claude/context/conventions.md` → `### Where a new responsibility goes`). Bring every developer document that states the driver's stop kinds or the silent budget continuation in line with the new `budget` stop and `deadline` reason. Then re-copy the two changed outer-loop scripts into this repository's self-adopted `scripts/`, byte for byte.
+**Goal:** Record this branch's decisions in `docs/`, the only place a decision of record goes (`.claude/context/conventions.md` → `### Where a new responsibility goes`). Bring every developer document that states the driver's stop kinds or the silent budget continuation in line with the new `budget` stop and `deadline` reason. Then re-copy the three changed outer-loop scripts — the watcher, `remote-run.sh` and the shared library `lib/harness-run-lib.sh` — into this repository's self-adopted `scripts/`, byte for byte.
 
 **Depends on:** Tasks 1–16. What this task records, as built:
 - **GraphScene.** `RunSignals.pause_requested(pending)` is handed the pass about to go out; a pause-exempt set is never asked (Task 3).
@@ -32,6 +32,7 @@
 - `docs/github-run-control.md`
 - `scripts/autonomous-watcher.sh`
 - `scripts/remote-run.sh`
+- `scripts/lib/harness-run-lib.sh`
 
 **Work:**
 
@@ -48,11 +49,11 @@
   - `docs/github-run-control.md` → **The budget is silent.** says a run the driver stopped before a unit that did not fit the job's remaining time continues the same way, silently.
 
   The self-pause measurement and **The pause note belongs to the run that wrote it.** keep their text: a `deadline` stop writes its own acknowledged pause note.
-- [ ] `scripts/autonomous-watcher.sh` and `scripts/remote-run.sh`: copy `cli/templates/scripts/autonomous-watcher.sh` and `cli/templates/scripts/remote-run.sh` over them byte for byte. Every other self-adopted file is untouched. If `cp` is refused in the session, bring each copy in line with the file tools and rest the byte-for-byte claim on `cmp`, as `feat_setup_ledger`'s Task 9 recorded under its **Deviations from plan:**.
+- [ ] `scripts/autonomous-watcher.sh`, `scripts/remote-run.sh` and `scripts/lib/harness-run-lib.sh`: copy `cli/templates/scripts/autonomous-watcher.sh`, `cli/templates/scripts/remote-run.sh` and `cli/templates/scripts/lib/harness-run-lib.sh` (Task 1 adds `deadline` to its `hr_remote_status_write` vocabulary) over them byte for byte. Every other self-adopted file is untouched. If `cp` is refused in the session, bring each copy in line with the file tools and rest the byte-for-byte claim on `cmp`, as `feat_setup_ledger`'s Task 9 recorded under its **Deviations from plan:**.
 - [ ] Re-run the story index's `## Scope register` command entry verbatim. Every file it prints must already be a register row. Every `change` row must be edited by Task 3, Task 16 or this task, or no longer state the old kinds or reasons.
 
 **Verification:**
 
-- `cmp cli/templates/scripts/autonomous-watcher.sh scripts/autonomous-watcher.sh` and `cmp cli/templates/scripts/remote-run.sh scripts/remote-run.sh` each exit `0`.
+- `cmp cli/templates/scripts/autonomous-watcher.sh scripts/autonomous-watcher.sh` , `cmp cli/templates/scripts/remote-run.sh scripts/remote-run.sh` and `cmp cli/templates/scripts/lib/harness-run-lib.sh scripts/lib/harness-run-lib.sh` each exit `0`.
 - The register command's output ⊆ the register's rows, with no hits outside the register.
 - The new dated subsection names the three owed real-run checks as not yet run, never as measured (`.claude/context/conventions.md` → `## Documents of record`).

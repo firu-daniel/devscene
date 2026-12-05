@@ -7,8 +7,8 @@
 Both are checked before the index is read as finished (*"A resume decision checks the saved walk for a parked step before it reads the ledger as 'all done'"*).
 
 **Depends on:** Tasks 8, 10 and 12.
-- **Task 8:** `records/readiness.py` → `read_readiness` and `first_open_unit`.
-- **Task 10:** `host/entry_loop.py` → `LoopRow`, `loop_path` and `PICK_NODE`.
+- **Task 8:** `records/readiness.py` → `read_readiness`.
+- **Task 10:** `host/entry_loop.py` → `first_open_unit(entries) -> ReadinessEntry | None`, `LoopRow`, `loop_path` and `PICK_NODE`.
 - **Task 12:** `tests/entry_loop_graph.py` → `entry_loop_graph(…)`, the graph this task's suite decides over.
 
 **What this task hands on:** Task 14 calls `decide_loop_entry` after the drive start and acts on its four results: run nothing for `LoopDone` and `LoopStillParked`, `continue_run` for `ContinueLoop`, `start_run` at `entry` for `StartLoop`. It passes `answered_function_park`'s answer as `prepare_drive`'s `keep_walk`, as `run_planning` does.

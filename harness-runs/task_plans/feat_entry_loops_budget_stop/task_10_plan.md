@@ -10,10 +10,11 @@ The unit is always the committed index's first `[ ]` entry, re-read on every cal
 
 **Depends on:** Tasks 4, 8 and 9.
 - **Task 4:** `host/time_budget.py` → `BoundaryRule` (`seconds(pending) -> float | None`), `DISPATCH_SECONDS` and `CALL_SECONDS`.
-- **Task 8:** `records/readiness.py` → `read_readiness(path) -> tuple[ReadinessEntry, ...]`, with fields `word`, `id`, `open`, `title`, `layers` and `position`, plus `first_open_unit(entries)`; and `records/config.py` → `HarnessConfig.layers`, a tuple of `LayerConfig(name, path, conventions)`.
+- **Task 8:** `records/readiness.py` → `read_readiness(path) -> tuple[ReadinessEntry, ...]`, with fields `word`, `id`, `open`, `title`, `layers` and `position`; and `records/config.py` → `HarnessConfig.layers`, a tuple of `LayerConfig(name, path, conventions)`.
 - **Task 9:** `host/commit_points.py` → `commit_unit(wrapper, worktree, unit, *, plan, unit_id, findings=None) -> CommitResult` and `unit_landed_wrong_reason(result, *, word, unit_id)`.
 
 **What this task hands on.**
+- **Tasks 11 and 13** choose the unit through `first_open_unit`, never a copy of it.
 - **Task 11** builds the dispatch prompts from `LoopRow` and `loop_path`, and appends clauses to the `UnitNotes` this module defines.
 - **Task 12's** canonical graph binds exactly the function names and outcomes below, and uses `PICK_NODE` as its `pick` node's id.
 - **Tasks 13–15** take a `LoopRow`.
@@ -40,6 +41,7 @@ The unit is always the committed index's first `[ ]` entry, re-read on every cal
     - `implementer_extras: str`, default `""`.
 
     `loop_path(template, *, state_dir, branch, k="", n="") -> str` renders a template. `k` is the entry's `id`; `n` is its `position`, the walk position the substitution table's `item_<N>` counts.
+  - `first_open_unit(entries: tuple[ReadinessEntry, ...]) -> ReadinessEntry | None` returns the first entry with `open`, `None` when every entry is `[x]`. It is the one place the loop's unit is chosen; `pick_entry`, `UnitBoundary` and Task 13's `decide_loop_entry` all call it. The name is deliberately not `first_open_entry`, which `host/phases.py` already uses for the ledger. It lives here, in `host`, because which entry the walk runs next is a decision, and a `records` reader decides nothing (`.claude/context/devscene-flow-host.md` → `## Records, and which one is the truth`).
 - [ ] `EntryLoopFunctions(row, *, repo_root, state_dir, branch, commit_wrapper, push_script, observations, narrate, notes: UnitNotes)` — `provides(name)` and `async run(call)`; `FUNCTIONS` maps each name to its step-mode outcome. Each function reads the index's first open entry; an unreadable index is `Failed("agent", <the RecordError's message>)`.
   - **`pick_entry`.** It answers `done` when no entry is open. The guard comes next: when `commit_entry` has completed since `pick_entry` last answered `next`, and the first open entry is still that same entry, it returns `Failed("agent", "<unit label> is still [ ] after its commit: the entry never ticked")`. An entry with no layer tag, or one naming a layer absent from `HarnessConfig.layers`, is `Failed("agent", …)` naming it. Otherwise it remembers the entry and answers `next`. The memory is the instance's, one drive long.
   - **`advance_layer`.** It answers `more_layers` when `call.counters[LAYER_COUNTER] + 1 < len(entry.layers)`, else `last_layer`.
@@ -52,6 +54,7 @@ The unit is always the committed index's first `[ ]` entry, re-read on every cal
   - `len(entry.layers) * DISPATCH_SECONDS * (2 if row.findings_folder is not None else 1) + CALL_SECONDS` for the first open entry;
   - `CALL_SECONDS` when none is open, or when the index cannot be read, since `pick_entry` then reports it.
 - [ ] `tests/test_entry_loop.py`, opening on its rule. It plants an index, a `devscene.config.json` with `layers` and a fake commit wrapper under `tmp_path` (the `_plant_wrapper` pattern of `tests/test_commit_points.py`; the fake ticks the entry line it is given). It calls each function with hand-built `graphscene.Call` values. Cases:
+  - `first_open_unit` returning the first open entry, and `None` when every entry is `[x]`;
   - `next` and then `done` across a tick;
   - the guard firing on a fake wrapper that exits `3` without ticking;
   - no guard after a tick;

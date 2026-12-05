@@ -11,8 +11,8 @@
 The prompt texts are package data, never string literals joined in code (`harness-runs/lessons.md` → *"A text template a program renders … ships as its own file of package data"*).
 
 **Depends on:** Tasks 8 and 10.
-- **Task 8:** `records/readiness.py` → `read_readiness` / `first_open_unit` (`ReadinessEntry.word`, `.id`, `.title`, `.layers`, `.position`), and `records/config.py` → `HarnessConfig.layers`, a tuple of `LayerConfig(name, path, conventions)`.
-- **Task 10:** `host/entry_loop.py` → `LoopRow` (`row`, `index`, `word`, `detail_file`, `heading_in_index`, `findings_folder`, `review_first_line`, `unit_label`, `implementer_extras`), `loop_path`, `LAYER_COUNTER`, `ITERATION_COUNTER` and `UnitNotes` (`add`, `drain`).
+- **Task 8:** `records/readiness.py` → `read_readiness` (`ReadinessEntry.word`, `.id`, `.title`, `.layers`, `.position`), and `records/config.py` → `HarnessConfig.layers`, a tuple of `LayerConfig(name, path, conventions)`.
+- **Task 10:** `host/entry_loop.py` → `first_open_unit(entries) -> ReadinessEntry | None`, `LoopRow` (`row`, `index`, `word`, `detail_file`, `heading_in_index`, `findings_folder`, `review_first_line`, `unit_label`, `implementer_extras`), `loop_path`, `LAYER_COUNTER`, `ITERATION_COUNTER` and `UnitNotes` (`add`, `drain`).
 
 **What this task hands on:** Task 14 constructs both classes, the builder with the same `FindingsMemory` the executor writes, and passes `NodeSessions.return_document` as `documents`.
 

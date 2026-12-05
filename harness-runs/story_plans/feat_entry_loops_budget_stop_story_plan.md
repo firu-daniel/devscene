@@ -43,7 +43,7 @@ This branch builds two things the unit-loop phases need before Phase A moves ont
   - The loop's records: the readiness index and `layers[]` (Task 8), and the `--unit` commit call (Task 9).
   - The loop's host pieces: functions and `UnitBoundary` (Task 10), prompts and executor (Task 11).
   - The canonical graph (Task 12), the drive's entry (Task 13), the row runner (Task 14) and its exits (Task 15), and the README (Task 16).
-- **general.** Task 17 records the decisions in `docs/`, brings the developer documents in line, and re-copies the two changed outer-loop scripts into the self-adopted `scripts/`.
+- **general.** Task 17 records the decisions in `docs/`, brings the developer documents in line, and re-copies the three changed outer-loop scripts (the watcher, `remote-run.sh` and `lib/harness-run-lib.sh`) into the self-adopted `scripts/`.
 
 **Not this branch's work** (the task prompt's `## Not this branch's work`):
 - Phase A's graph file, its `PHASE_TABLES` row, its `_ROW_RUNNERS` adapter over `run_entry_loop` and `act_on_loop_exit`, and every other phase's row.

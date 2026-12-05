@@ -26,13 +26,13 @@ GraphScene has no include or subgraph construct, and the task prompt decided the
 
 - [ ] `tests/entry_loop_graph.py` — docstring opening on its rule: this is the canonical per-entry loop block, and a phase's graph copies it.
   - `entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[str, object]` returns a format-6 graph document, flow `entry_loop`.
-  - It declares counters `layer` (cap 20, no `onCap`, so inert) and `iteration` (cap 5); the function vocabulary of Task 10's four names; and the bindings `<ask>` (interrupt, `resumeOutcome` `answered`), `<escalate>` (stop) and an end binding.
+  - It declares counters `layer` (cap 20) and `iteration` (cap 5); the function vocabulary of Task 10's four names; and the bindings `<ask>` (interrupt, `resumeOutcome` `answered`), `<escalate>` (stop) and an end binding.
   - `entry_loop_graph(**kwargs) -> FlowGraph` loads it through `graphscene.load_graph`, the public surface.
-- [ ] Its nodes, with `start` at `pick`:
-  - **`pick`** (`pick_entry`): `next` → `implement` with `reset` of `layer` and `iteration`; `done` → the terminal.
-  - **`implement`** (dispatch `layer-implementer`): `implemented` → `review` when `review`, else `advance`; `prohibited` → `advance`; `already_passing` → `advance` when `already_passing_closes`, else `<escalate>` reason `already_passing`; `blocker` and `error` → `<escalate>`.
-  - **`review`**, only when `review` (dispatch `layer-reviewer`): `PASS` → `advance`; `FAIL` → `implement` with `increment` `iteration` and `onCap` `<escalate>` reason `cap`; `blocker` and `error` → `<escalate>`.
-  - **`advance`** (`advance_layer`): `more_layers` → `implement` with `increment` `layer` and `reset` `iteration`; `last_layer` → `commit`.
+- [ ] Its nodes, with `start` at `pick`. **Every edge is schema-valid** (`graphscene/src/graphscene/schemas/flow-graph.schema.json` → `ordinaryEdge`): it names at most one counter in `reset`, and every edge with `increment` carries an `onCap`, which the schema's `dependencies` require. So each counter is reset on its own edges: `layer` on `pick`'s `next`, and `iteration` on **every edge into `advance`**, as `cli/templates/scripts/flows/task_plan_writing.graph.json` resets `iteration` on its `PASS` edge. Since every unit reaches `implement` again only through `pick` or `advance`, both counters are 0 at the first `implement` of every unit, and `iteration` is 0 at each layer's first `implement`.
+  - **`pick`** (`pick_entry`): `next` → `implement` with `reset` `layer`; `done` → the terminal.
+  - **`implement`** (dispatch `layer-implementer`): `implemented` → `review` when `review`, else → `advance` with `reset` `iteration`; `prohibited` → `advance` with `reset` `iteration`; `already_passing` → `advance` with `reset` `iteration` when `already_passing_closes`, else `<escalate>` reason `already_passing`; `blocker` and `error` → `<escalate>`.
+  - **`review`**, only when `review` (dispatch `layer-reviewer`): `PASS` → `advance` with `reset` `iteration`; `FAIL` → `implement` with `increment` `iteration` and `onCap` `<escalate>` reason `cap`; `blocker` and `error` → `<escalate>`.
+  - **`advance`** (`advance_layer`): `more_layers` → `implement` with `increment` `layer` and `onCap` `<escalate>` reason `cap`, its summary stating that a unit named more layers than the cap; `last_layer` → `commit`. Its edge resets nothing: `iteration` was reset on the way in.
   - **`commit`** (`commit_entry`, `atomicWithPredecessor`): `committed` → `push`.
   - **`push`** (`push_branch`): `pushed` → `pick`.
 
@@ -42,6 +42,7 @@ GraphScene has no include or subgraph construct, and the task prompt decided the
   - Two single-layer `Task` entries walk `implement → advance → commit → push` twice and end, with both entries `[x]`.
   - A two-layer `Finding` runs `implement` at layer 0 and then layer 1, with exactly one commit.
   - With review on, a `FAIL` then a `PASS` re-dispatches `implement` once. Five `FAIL`s end in a `Stop` with reason `cap` at `review`.
+  - **No counter leaks across units.** With review on and two single-layer entries, the first unit's review answers `FAIL` then `PASS`. The executor records each `Dispatch.counters` it receives, and the second unit's first `implement` dispatch carries `iteration` 0 and `layer` 0.
   - `prohibited` skips `review` and still commits.
   - `already_passing` escalates on the default variant and commits on the closing one.
 - [ ] Stop cases, in the same setup:
