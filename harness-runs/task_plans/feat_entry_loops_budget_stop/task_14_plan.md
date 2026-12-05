@@ -53,3 +53,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_run.py` passes.
 - The deadline case launches the implementer exactly once: the first unit of a drive always runs.
+- **Deviations from plan:**
+  - The node sessions run `tests/fake_planning_agent.py`, not `tests/fake_claude.py`: `fake_claude.py`'s scenario answers every launch with the same fixed stdout and records no environment, so it can neither return the `layer-implementer` `implemented` document per call nor show the `VIRTUAL_ENV` / `PYTHONPATH` case; `fake_planning_agent.py` is the fake `claude` session `tests/test_planning_run.py` uses and records both variables.
+  - `tests/test_planning_run.py`'s plants are private (`_plant_repo`, `_plant_wrapper`) and plant a planning ledger and an `--artifact` wrapper, so `tests/loop_plants.py` was added with a `--unit` wrapper that ticks the index; the push and restore fakes are imported from `tests/drive_scripts.py`.
+  - The pending nodes are read by a local `_pending_nodes` in `host/loop_run.py` that follows `run_planning`'s `_pending` without the round, since `_pending` is private to `host/planning_run.py`.
