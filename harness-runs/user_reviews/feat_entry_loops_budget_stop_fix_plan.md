@@ -14,7 +14,7 @@
 
 Each entry resolves to a self-contained `harness-runs/user_reviews/feat_entry_loops_budget_stop_fix_plan/finding_<K>.md` file through its `**Finding K**` reference. The list is sorted with the lowest blast radius first and wider refactors last.
 
-1. [ ] **Finding 1** — Make a loop unit's commit require work unless every layer is known to have closed without any, and route a `--require-work` refusal (`no_work`) back to `pick` under a capped `redo` counter. _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Make a loop unit's commit require work unless every layer is known to have closed without any, and route a `--require-work` refusal (`no_work`) back to `pick` under a capped `redo` counter. _(layer: devscene-flow-host, general)_
 
 ---
 

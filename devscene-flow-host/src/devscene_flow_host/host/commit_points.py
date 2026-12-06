@@ -14,15 +14,17 @@ The rule:
   exit `3` return a `CommitResult` read from the wrapper's return block (`commit-on-branch.sh` →
   **THE RETURN**): each `_RETURN_KEYS` line by its prefix, in any order, the first occurrence
   deciding; `committed` is `True` on exit `0`. Exit `4` (a ref lock, no commit made) is a
-  `CommitRefLockError`; any other exit a `CommitPointError`. Both name the kind, the exit and the
+  `CommitRefLockError`; exit `5` (`--require-work` found no work file, nothing ticked or committed)
+  a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
   last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
   killed and awaited, and the cancellation re-raised.
 - `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
   its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
-  [--findings <findings>]`, never `--push`, `unit` `task` or `review_item` or a `ValueError` before
-  any child runs. It shares `commit_artifact`'s child, return-block read and exit mapping, the
-  messages naming `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are
-  read from the return block like every other key, `None` when absent.
+  [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
+  never `--push`, `unit` `task` or `review_item` or a `ValueError` before any child runs. It
+  shares `commit_artifact`'s child, return-block read and exit mapping, the messages naming
+  `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are read from the
+  return block like every other key, `None` when absent.
 - `landed_wrong_reason` is `None` for an exit-`3` result and for a commit that landed as asked;
   otherwise one line opening `commit_sha: <sha or "not reported">`, then the first cause found:
   `files_committed` `0` or not reported; with `flip`, a `ledger_flipped:` value that is neither
@@ -72,6 +74,7 @@ COMMIT_WRAPPER: Final = "commit-on-branch.sh"
 COMMITTED_EXIT: Final = 0
 NOTHING_TO_COMMIT_EXIT: Final = 3
 REF_LOCK_EXIT: Final = 4
+NO_WORK_EXIT: Final = 5
 COMMIT_SHA_KEY: Final = "commit_sha"
 SUBJECT_KEY: Final = "subject"
 FILES_COMMITTED_KEY: Final = "files_committed"
@@ -104,6 +107,11 @@ class CommitPointError(Exception):
 
 class CommitRefLockError(CommitPointError):
     """The wrapper exited `4`: a ref lock was held and no commit was made."""
+
+
+class CommitNoWorkError(CommitPointError):
+    """The wrapper exited `5`: `--require-work` found no work file; nothing was ticked or
+    committed."""
 
 
 @dataclass(frozen=True)
@@ -158,6 +166,7 @@ async def commit_unit(
     plan: str,
     unit_id: str,
     findings: str | None = None,
+    require_work: bool = False,
 ) -> CommitResult:
     if unit not in UNIT_KINDS:
         raise ValueError(f"commit_unit takes task or review_item, not '{unit}'")
@@ -173,6 +182,7 @@ async def commit_unit(
         "--id",
         unit_id,
         *(["--findings", findings] if findings is not None else []),
+        *(["--require-work"] if require_work else []),
     ]
     return await _run_wrapper(argv, worktree, f"--unit {unit}")
 
@@ -199,6 +209,8 @@ async def _run_wrapper(argv: Sequence[str], worktree: Path, form: str) -> Commit
     message = f"{COMMIT_WRAPPER} {form} exited {rc}: {_last_error(text)}"
     if rc == REF_LOCK_EXIT:
         raise CommitRefLockError(message)
+    if rc == NO_WORK_EXIT:
+        raise CommitNoWorkError(message)
     raise CommitPointError(message)
 
 

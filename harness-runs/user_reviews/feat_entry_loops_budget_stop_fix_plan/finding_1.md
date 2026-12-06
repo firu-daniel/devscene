@@ -102,3 +102,9 @@ A dispositioned unit whose commit park was resumed is refused once. It goes back
 - **Carrying the unit's uncommitted work in the remote bundle.** That changes `hr_remote_planning_paths` and the bundle's trust surface in the `cli` layer. The flow-host route already makes the tick impossible without the work, in every mode.
 - **Starting at `pick` on every answered `commit` park.** That contradicts the ledger rule that an answered deterministic step re-runs alone. On a local run it would re-dispatch implementers over work already in the tree.
 - **No change to `decide_loop_entry`.** Its existing case `test_an_answered_commit_park_is_continued_with_every_entry_ticked` stays as it is.
+
+**Deviations from plan:**
+- (`devscene-flow-host` layer) `CommitNoWorkError` is caught in `EntryLoopFunctions._commit`, around the `commit_unit` call, not in `run`: the narration needs the entry's unit label, which only `_commit` holds. The generic `(CommitPointError, RecordError)` arm in `run` never sees it, so the behaviour is the one Fix 2 specifies.
+- (`devscene-flow-host` layer) `IMPLEMENTED_OUTCOME` now lives in `host/loop_prompts.py`, which needs it for `report_implemented`; `tests/entry_loop_graph.py` imports it from there instead of defining its own.
+- (`devscene-flow-host` layer) Two test files outside Fix 5's list also changed because the commit argv changed. `tests/test_loop_run.py` → `_commit` now expects ` --require-work`, because its implementer returns `implemented`. In `tests/test_entry_loop_graph.py` → `test_no_counter_leaks_into_the_next_unit`, each counter map also gains `"redo": 0`, because the graph now declares that counter. The two-layer finding case's expected argv also gains ` --require-work`.
+- (`devscene-flow-host` layer) Fix 6's `docs/flow-graph-walker.md` sentence is in the `general` layer, so this dispatch did not write it. Only `devscene-flow-host/README.md` was edited.

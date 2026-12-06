@@ -4,14 +4,18 @@ entry, re-read on every call — `first_open_unit` gives it, or `None` when ever
 its commit and a layer `devscene.config.json` does not configure, and does not fail an entry that
 ticked; `advance_layer` answers `more_layers` until the `layer` counter reaches the entry's last
 layer; `commit_entry` runs the wrapper's `--unit` call and narrates `<unit label> committed: <sha>
-<subject>` with every drained note appended after `; `; `UnitBoundary` answers only at `pick`,
-with the unit's layer count times the dispatch estimate plus one call allowance, and the call
-allowance alone when nothing is open.
+<subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
+saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
+`no_work` without tripping `pick`'s guard; `UnitNotes.require_work` is true on a fresh instance,
+false after `begin_unit` and true again after `report_implemented`; `UnitBoundary` answers only
+at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
+the call allowance alone when nothing is open.
 
 Every wrapper is a fake planted under `tmp_path`, as `tests/test_commit_points.py` plants one,
 that logs its argv and, on exit 0, ticks the entry its `--id` names in the `--plan` file and
-prints a return block. Every index and configuration is planted under `tmp_path`. Every expected
-value is a literal written from the task plan's rules, never taken from the code under test.
+prints a return block; on exit 5 it prints the wrapper's `--require-work` error line. Every index
+and configuration is planted under `tmp_path`. Every expected value is a literal written from the
+task plan's rules, never taken from the code under test.
 
 Deliberately not covered:
 - `push_branch`, and the commit result mapping's exits: `tests/test_planning_functions.py`, whose
@@ -88,6 +92,9 @@ if status == 0:
     print("commit_sha: " + (here / "sha.txt").read_text())
     print("subject: " + (here / "subject.txt").read_text())
     print("plan_flipped: " + flipped)
+if status == 5:
+    print("error: --require-work: no work file in the stage set — " + value["--plan"]
+          + " was the whole diff")
 sys.exit(status)
 """
 
@@ -256,6 +263,60 @@ def test_the_progress_line_carries_a_drained_note(tmp_path: Path) -> None:
     assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
     assert narrated == [f"Task 1 committed: {_SHA} feat: Task 1 — t; dispositioned: refused"]
     assert notes.drain() == ()
+
+
+def test_a_wrapper_exit_5_is_no_work_and_the_next_pick_redoes_the_unit(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"), status=5)
+    narrated: list[str] = []
+    notes = UnitNotes()
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=narrated, notes=notes)
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    notes.report_implemented()
+    notes.add("a flag")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed(
+        "no_work",
+        "commit-on-branch.sh --unit task exited 5: --require-work: no work file in the stage set"
+        " — state/story_plans/feat_x_story_plan.md was the whole diff",
+    )
+    assert narrated == [
+        "Task 1 not committed: no work file in the tree — redoing the unit from pick"
+    ]
+    assert notes.drain() == ()
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
+    ]
+
+
+def test_a_commit_with_no_pick_in_this_drive_requires_work(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
+    ]
+
+
+# --- UnitNotes ----------------------------------------------------------------------------------
+
+
+def test_a_fresh_unit_notes_requires_work() -> None:
+    assert UnitNotes().require_work is True
+
+
+def test_begin_unit_drops_the_requirement_and_an_implemented_layer_restores_it() -> None:
+    notes = UnitNotes()
+    notes.add("stale")
+
+    notes.begin_unit()
+    assert notes.require_work is False
+    assert notes.drain() == ()
+    notes.report_implemented()
+    assert notes.require_work is True
+    notes.begin_unit()
+    assert notes.require_work is False
 
 
 # --- UnitBoundary -------------------------------------------------------------------------------

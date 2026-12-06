@@ -33,6 +33,9 @@ The rule:
   `## The unit loop` step 6's *"One clause, one cause"*: the first `dispositioned` clause wins,
   and an `already passing` clause stands only while no layer of the unit was dispositioned — a
   later `dispositioned` clause replaces it.
+- A `layer-implementer` `Completed("implemented")` calls `UnitNotes.report_implemented`, whether
+  or not the return carries a document. The one-clause memory is dropped when
+  `UnitNotes.generation` moved since it was recorded, so a redo of the same unit starts clean.
 
 Deliberately not covered:
 - Choosing the unit: `host/entry_loop.py` → `first_open_unit`.
@@ -76,6 +79,7 @@ REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
 FAIL_OUTCOME: Final = "FAIL"
+IMPLEMENTED_OUTCOME: Final = "implemented"
 PROHIBITED_OUTCOME: Final = "prohibited"
 ALREADY_PASSING_OUTCOME: Final = "already_passing"
 DISPOSITIONED_PREFIX: Final = "dispositioned: "
@@ -220,7 +224,7 @@ class EntryLoopExecutor:
         self._findings = findings
         self._documents = documents
         self._narrate = narrate
-        self._clause_unit: tuple[str, str] | None = None
+        self._clause_unit: tuple[str, str, int] | None = None
         self._clause: tuple[str, str] | None = None
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
@@ -250,6 +254,8 @@ class EntryLoopExecutor:
                 return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
             self._findings.record(layer.name, self._repo_relative(detail))
         elif dispatch.agent == IMPLEMENTER_AGENT:
+            if result.outcome == IMPLEMENTED_OUTCOME:
+                self._notes.report_implemented()
             self._note(entry, result.outcome, self._documents(dispatch.node))
         return result
 
@@ -274,7 +280,7 @@ class EntryLoopExecutor:
             cause, str
         ):
             return
-        unit = (entry.word, entry.id)
+        unit = (entry.word, entry.id, self._notes.generation)
         if self._clause_unit != unit:
             self._clause_unit, self._clause = unit, None
         prefix = DISPOSITIONED_PREFIX if outcome == PROHIBITED_OUTCOME else ALREADY_PASSING_PREFIX

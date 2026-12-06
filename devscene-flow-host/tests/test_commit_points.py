@@ -7,7 +7,8 @@ order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPo
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
-only when given and never `--push`, maps its exits as `commit_artifact` does, reads `staged:` and
+only when given, `--require-work` last and only when asked, and never `--push`, maps its exits as
+`commit_artifact` does and exit `5` to a `CommitNoWorkError`, reads `staged:` and
 `index_sync:`, and refuses an unknown unit before any child runs; `unit_landed_wrong_reason` names
 a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticked entry;
 `flip_ledger_entry` flips only an open entry's first line,
@@ -33,6 +34,7 @@ from pathlib import Path
 import pytest
 
 from devscene_flow_host.host.commit_points import (
+    CommitNoWorkError,
     CommitPointError,
     CommitRefLockError,
     CommitResult,
@@ -306,10 +308,24 @@ _PLAN = "devscene/task_plans/feat_x/feat_x_story_plan.md"
 
 
 def _unit(
-    wrapper: Path, worktree: Path, unit: str, *, unit_id: str = "3", findings: str | None = None
+    wrapper: Path,
+    worktree: Path,
+    unit: str,
+    *,
+    unit_id: str = "3",
+    findings: str | None = None,
+    require_work: bool = False,
 ) -> CommitResult:
     return asyncio.run(
-        commit_unit(wrapper, worktree, unit, plan=_PLAN, unit_id=unit_id, findings=findings)
+        commit_unit(
+            wrapper,
+            worktree,
+            unit,
+            plan=_PLAN,
+            unit_id=unit_id,
+            findings=findings,
+            require_work=require_work,
+        )
     )
 
 
@@ -329,6 +345,42 @@ def test_a_review_item_call_with_findings_ends_with_findings(tmp_path: Path) -> 
         f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
         "\t--findings\tdevscene/reviews/item_2"
     ]
+
+
+def test_require_work_is_passed_last_after_findings(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _unit(wrapper, worktree, "review_item", unit_id="2", findings="r/item_2", require_work=True)
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
+        "\t--findings\tr/item_2\t--require-work"
+    ]
+
+
+def test_require_work_is_passed_without_findings(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _unit(wrapper, worktree, "task", require_work=True)
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\ttask\t--plan\t{_PLAN}\t--id\t3\t--require-work"
+    ]
+
+
+def test_a_unit_exit_5_raises_a_no_work_error(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(
+        tmp_path,
+        stdout=(
+            "error: --require-work: no work file in the stage set — "
+            "devscene/task_plans/feat_x/feat_x_story_plan.md was the whole diff\n"
+        ),
+        status=5,
+    )
+    with pytest.raises(CommitNoWorkError) as caught:
+        _unit(wrapper, _worktree(tmp_path), "task", require_work=True)
+    assert str(caught.value) == (
+        "commit-on-branch.sh --unit task exited 5: --require-work: no work file in the stage set"
+        " — devscene/task_plans/feat_x/feat_x_story_plan.md was the whole diff"
+    )
 
 
 def test_a_unit_exit_3_is_nothing_to_commit(tmp_path: Path) -> None:

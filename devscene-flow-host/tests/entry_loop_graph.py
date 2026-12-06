@@ -17,6 +17,9 @@ The rule:
 - `commit` is `atomicWithPredecessor`. `commit` and `push` route `landed_wrong`, `push_held` and
   `branch_gone` as `task_plan_writing.graph.json` routes them, and every function node routes
   `error` to `<ask>` resuming at itself.
+- `commit`'s `no_work` returns to `pick` incrementing `redo` (cap 2), `onCap` `<escalate>` reason
+  `no_work`, so a second refusal in a row stops instead of looping; `push`'s `pushed` resets
+  `redo`.
 - `entry_loop_graph(**kwargs)` loads the document through `graphscene.load_graph`.
 
 Deliberately not covered:
@@ -38,12 +41,15 @@ from devscene_flow_host.host.entry_loop import (
     LAYER_COUNTER,
     MORE_LAYERS_OUTCOME,
     NEXT_OUTCOME,
+    NO_WORK_OUTCOME,
     PICK_ENTRY,
     PICK_NODE,
+    REDO_COUNTER,
 )
 from devscene_flow_host.host.loop_prompts import (
     ALREADY_PASSING_OUTCOME,
     FAIL_OUTCOME,
+    IMPLEMENTED_OUTCOME,
     IMPLEMENTER_AGENT,
     PROHIBITED_OUTCOME,
     REVIEWER_AGENT,
@@ -67,13 +73,13 @@ END_NODE: Final = "loop_end"
 ASK: Final = "<ask>"
 ESCALATE: Final = "<escalate>"
 END: Final = "<loop_end>"
-IMPLEMENTED_OUTCOME: Final = "implemented"
 PASS_OUTCOME: Final = "PASS"
 BLOCKER_OUTCOME: Final = "blocker"
 ANSWERED_OUTCOME: Final = "answered"
 CAP_REASON: Final = "cap"
 LAYER_CAP: Final = 20
 ITERATION_CAP: Final = 5
+REDO_CAP: Final = 2
 
 
 def _escalate(reason: str) -> dict[str, object]:
@@ -98,6 +104,7 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
         MORE_LAYERS_OUTCOME: {},
         LAST_LAYER_OUTCOME: {},
         COMMITTED_OUTCOME: {},
+        NO_WORK_OUTCOME: {},
         LANDED_WRONG_OUTCOME: {},
         PUSHED_OUTCOME: {},
         PUSH_HELD_OUTCOME: {},
@@ -177,6 +184,15 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
         "atomicWithPredecessor": True,
         "outcomes": {
             COMMITTED_OUTCOME: {"to": PUSH_NODE},
+            NO_WORK_OUTCOME: {
+                "to": PICK_NODE,
+                "increment": REDO_COUNTER,
+                "onCap": {
+                    "binding": ESCALATE,
+                    "reason": NO_WORK_OUTCOME,
+                    "summary": "the unit's commit found no work file {cap} times",
+                },
+            },
             LANDED_WRONG_OUTCOME: _ask(COMMIT_NODE),
             FAILURE_OUTCOME: _ask(COMMIT_NODE),
         },
@@ -185,7 +201,7 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
         "kind": "function",
         "function": PUSH_BRANCH,
         "outcomes": {
-            PUSHED_OUTCOME: {"to": PICK_NODE},
+            PUSHED_OUTCOME: {"to": PICK_NODE, "reset": REDO_COUNTER},
             PUSH_HELD_OUTCOME: _ask(PUSH_NODE),
             BRANCH_GONE_OUTCOME: _escalate(BRANCH_GONE_OUTCOME),
             FAILURE_OUTCOME: _ask(PUSH_NODE),
@@ -212,6 +228,7 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
                         BLOCKER_OUTCOME,
                         ALREADY_PASSING_OUTCOME,
                         BRANCH_GONE_OUTCOME,
+                        NO_WORK_OUTCOME,
                     ],
                 },
                 END: {"primitive": "end"},
@@ -229,6 +246,7 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
         "counters": {
             LAYER_COUNTER: {"cap": LAYER_CAP},
             ITERATION_COUNTER: {"cap": ITERATION_CAP},
+            REDO_COUNTER: {"cap": REDO_CAP},
         },
         "paths": {},
         "reports": [],

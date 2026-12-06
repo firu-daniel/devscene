@@ -4,13 +4,19 @@ to `<ask>` resuming at itself; and, walked under GraphScene's run mode with the 
 `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it walks every
 open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps review at 5,
 leaks no counter across units, takes the dispositioned and already-passing routes, stops for
-PAUSE and the time check only at `pick` after a whole unit, and parks an entry that never ticks.
+PAUSE and the time check only at `pick` after a whole unit, and parks an entry that never ticks;
+a commit park answered over a fresh host set, in a tree that lost the unit's work, is refused by
+`--require-work` with the entry still `[ ]`, redoes the unit from `pick` and lands its work and
+tick in one commit; and a second refusal in a row stops with reason `no_work`.
 
 Each run case plants a run copy under `tmp_path`: a `devscene.config.json` with two layers, a
 readiness index carrying the `### <id>. ` headings a finding row reads, detail files, a fake
-commit wrapper that ticks the entry its `--id` names (or, given status 3, exits 3 without ticking)
-and a fake push script answering `pushed`. The inner executor returns scripted outcomes per agent
-and is wrapped in `EntryLoopExecutor`. Every case sets `PD_BACKOFF_SECS=0`. Every expected call
+commit wrapper that ticks the entry its `--id` names and removes the work file it committed (or,
+given status 3, exits 3 without ticking; given `--require-work` with no work file, prints the
+wrapper's `--require-work` error line and exits 5 without ticking) and a fake push script
+answering `pushed`. The inner executor returns scripted outcomes per agent, writes the work file
+`work.txt` at the planted root on each `implemented` unless told not to, and is wrapped in
+`EntryLoopExecutor`. Every case sets `PD_BACKOFF_SECS=0`. Every expected call
 order and exit is a literal written from the graph in the task plan, never taken from the output of
 the code under test.
 
@@ -41,6 +47,7 @@ from graphscene import (
     RunExit,
     Stop,
     Walker,
+    continue_run,
     start_run,
 )
 
@@ -95,6 +102,7 @@ _FINDING_ROW = LoopRow(
     review_first_line="Review the in-progress review item.",
     unit_label="Finding {k}",
 )
+_WORK = "work.txt"
 _TWO_TASKS = (
     "1. [ ] **Task 1** — t _(layer: cli)_",
     "2. [ ] **Task 2** — u _(layer: cli)_",
@@ -104,6 +112,11 @@ args = sys.argv[1:]
 value = {args[i]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
 here = pathlib.Path(sys.argv[0]).parent
 status = int((here / "status.txt").read_text())
+work = pathlib.Path(value["--repo"]) / "work.txt"
+if "--require-work" in args and not work.exists():
+    print("error: --require-work: no work file in the stage set — " + value["--plan"]
+          + " was the whole diff")
+    sys.exit(5)
 if status == 0:
     plan = pathlib.Path(value["--repo"]) / value["--plan"]
     lines = plan.read_text().split("\\n")
@@ -118,6 +131,7 @@ if status == 0:
     print("commit_sha: " + (here / "sha.txt").read_text())
     print("subject: " + (here / "subject.txt").read_text())
     print("plan_flipped: " + flipped)
+    work.unlink(missing_ok=True)
 sys.exit(status)
 """
 
@@ -203,11 +217,13 @@ class _Sink:
 @dataclass
 class _Scripted:
     """Answers each agent's dispatches from its script, in order, logging each node to `trail`;
-    `during` runs inside each dispatch before it answers."""
+    `during` runs inside each dispatch before it answers; an `implemented` answer writes `work`
+    when it is set."""
 
     script: Mapping[str, Sequence[NodeResult]]
     trail: list[str]
     during: Callable[[Dispatch], None] = lambda dispatch: None
+    work: Path | None = None
     dispatched: list[Dispatch] = field(default_factory=list)
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
@@ -215,7 +231,10 @@ class _Scripted:
         self.dispatched.append(dispatch)
         self.during(dispatch)
         answered = sum(1 for d in self.dispatched if d.agent == dispatch.agent)
-        return self.script[dispatch.agent][answered - 1]
+        result = self.script[dispatch.agent][answered - 1]
+        if self.work is not None and result == Completed("implemented"):
+            self.work.write_text("work\n", encoding="utf-8")
+        return result
 
 
 class _Logged:
@@ -252,13 +271,15 @@ def _walk(
     budget: TimeBudget | None = None,
     during: Callable[[Dispatch], None] = lambda dispatch: None,
     documents: Mapping[str, Mapping[str, object]] | None = None,
+    writes_work: bool = True,
+    resume: str | None = None,
 ) -> _Walked:
     trail: list[str] = []
     narrated: list[str] = []
     notes = UnitNotes()
     graph = entry_loop_graph(review=review, already_passing_closes=already_passing_closes)
     walker = Walker(graph, FileStateStore(tmp_path / "walk.json"), _NoPredicates())
-    inner = _Scripted(script, trail, during)
+    inner = _Scripted(script, trail, during, copy.root / _WORK if writes_work else None)
     executor = EntryLoopExecutor(
         inner,
         row=row,
@@ -287,18 +308,34 @@ def _walk(
         budget=budget,
         boundary=UnitBoundary(row, repo_root=copy.root, state_dir=_STATE_DIR, branch=_BRANCH),
     )
-    exit_ = asyncio.run(
-        start_run(
-            walker,
-            executor,
-            signals=signals,
-            counter=_Counter(),
-            sink=_Sink(),
-            limits=planning_limits(),
-            failure_outcome=FAILURE_OUTCOME,
-            functions=_Logged(functions, trail),
+    logged = _Logged(functions, trail)
+    if resume is None:
+        exit_ = asyncio.run(
+            start_run(
+                walker,
+                executor,
+                signals=signals,
+                counter=_Counter(),
+                sink=_Sink(),
+                limits=planning_limits(),
+                failure_outcome=FAILURE_OUTCOME,
+                functions=logged,
+            )
         )
-    )
+    else:
+        exit_ = asyncio.run(
+            continue_run(
+                walker,
+                executor,
+                signals=signals,
+                counter=_Counter(),
+                sink=_Sink(),
+                limits=planning_limits(),
+                failure_outcome=FAILURE_OUTCOME,
+                outcome=resume,
+                functions=logged,
+            )
+        )
     return _Walked(exit_, trail, inner.dispatched, signals, walker, narrated)
 
 
@@ -377,6 +414,7 @@ def test_a_two_layer_finding_runs_each_layer_and_commits_once(tmp_path: Path) ->
     assert [d.counters["layer"] for d in walked.dispatched] == [0, 1]
     assert copy.commits() == [
         f"bash {copy.wrapper} --repo {copy.root} --unit review_item --plan {_INDEX_REL} --id 1"
+        " --require-work"
     ]
 
 
@@ -430,9 +468,9 @@ def test_no_counter_leaks_into_the_next_unit(tmp_path: Path) -> None:
     _done(walked.exit)
     implements = [d for d in walked.dispatched if d.node == "implement"]
     assert [dict(d.counters) for d in implements] == [
-        {"layer": 0, "iteration": 0},
-        {"layer": 0, "iteration": 1},
-        {"layer": 0, "iteration": 0},
+        {"layer": 0, "iteration": 0, "redo": 0},
+        {"layer": 0, "iteration": 1, "redo": 0},
+        {"layer": 0, "iteration": 0, "redo": 0},
     ]
 
 
@@ -453,6 +491,10 @@ def test_prohibited_skips_review_and_still_commits(tmp_path: Path) -> None:
     assert walked.narrated == [
         "[A · Task 1 · cli · iter 0] → layer-implementer",
         f"Task 1 committed: {_SHA} {_SUBJECT}; dispositioned: refused",
+    ]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL} --id 1"
+        " --findings state/task_reviews/feat_x/task_1/"
     ]
 
 
@@ -570,4 +612,59 @@ def test_an_entry_that_never_ticks_parks_at_pick(tmp_path: Path) -> None:
     assert isinstance(walked.exit, Interrupt), walked.exit
     assert (walked.exit.node, walked.exit.binding, walked.exit.resume) == ("pick", "<ask>", "pick")
     assert walked.trail == [*_ONE_UNIT, "pick"]
+    assert copy.index() == _index("1. [ ] **Task 1** — t _(layer: cli)_")
+
+
+# --- a resumed commit park in a tree without the unit's work -------------------------------------
+
+
+def test_an_answered_commit_park_without_the_work_redoes_the_unit(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_", status=1)
+    implemented: dict[str, list[NodeResult]] = {"layer-implementer": [Completed("implemented")]}
+    first = _walk(tmp_path, copy, _TASK_ROW, implemented, review=False)
+
+    assert isinstance(first.exit, Interrupt), first.exit
+    assert (first.exit.node, first.exit.binding, first.exit.resume) == ("commit", "<ask>", "commit")
+    (copy.root / _WORK).unlink()
+    (copy.wrapper.parent / "status.txt").write_text("0", encoding="utf-8")
+    seen_at_redo: list[str] = []
+
+    resumed = _walk(
+        tmp_path,
+        copy,
+        _TASK_ROW,
+        implemented,
+        review=False,
+        during=lambda dispatch: seen_at_redo.append(copy.index()),
+        resume="answered",
+    )
+
+    _done(resumed.exit)
+    assert resumed.trail == ["commit", "pick", "implement", "advance", "commit", "push", "pick"]
+    call = f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL} --id 1"
+    assert copy.commits() == [f"{call} --require-work"] * 3
+    assert seen_at_redo == [_index("1. [ ] **Task 1** — t _(layer: cli)_")]
+    assert resumed.narrated == [
+        "Task 1 not committed: no work file in the tree — redoing the unit from pick",
+        "[A · Task 1 · cli · iter 0] → layer-implementer",
+        f"Task 1 committed: {_SHA} {_SUBJECT}",
+    ]
+    assert copy.index() == _index("1. [x] **Task 1** — t _(layer: cli)_")
+
+
+def test_a_second_no_work_refusal_in_a_row_stops(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _TASK_ROW,
+        {"layer-implementer": [Completed("implemented")] * 2},
+        review=False,
+        writes_work=False,
+    )
+
+    assert isinstance(walked.exit, Stop), walked.exit
+    assert (walked.exit.node, walked.exit.reason) == ("commit", "no_work")
+    assert walked.trail == ["pick", "implement", "advance", "commit"] * 2
     assert copy.index() == _index("1. [ ] **Task 1** — t _(layer: cli)_")

@@ -12,24 +12,33 @@ The rule:
 - `LoopRow`'s fields are `plugin/instructions/unit_loop_core.md` → `## Substitution table`'s
   columns. `loop_path` renders a row template over `{state_dir}`, `{branch}`, `{k}` (the entry's
   `id`) and `{n}` (its `position`); the rendered index and findings folder are repo-relative.
-- `pick_entry` answers `DONE_OUTCOME` when no entry is open. Otherwise, when `commit_entry`
-  completed since `pick_entry` last answered `NEXT_OUTCOME` and the first open entry is still
-  that entry, it is `Failed("agent", "<unit label> is still [ ] after its commit: the entry never
-  ticked")`. An entry with no layer tag, or naming a layer `HarnessConfig.layers` lacks, is
-  `Failed("agent", …)` naming it. Otherwise it remembers the entry and answers `NEXT_OUTCOME`.
-  The memory is the instance's, one drive long.
+- `pick_entry` answers `DONE_OUTCOME` when no entry is open. Otherwise, when a `commit_entry`
+  call reached a commit or exit 3 since `pick_entry` last answered `NEXT_OUTCOME` and the first
+  open entry is still that entry, it is `Failed("agent", "<unit label> is still [ ] after its
+  commit: the entry never ticked")`. An entry with no layer tag, or naming a layer
+  `HarnessConfig.layers` lacks, is `Failed("agent", …)` naming it. Otherwise it remembers the
+  entry, calls `UnitNotes.begin_unit` and answers `NEXT_OUTCOME`. The memory is the instance's,
+  one drive long.
 - `advance_layer` answers `MORE_LAYERS_OUTCOME` when `counters[LAYER_COUNTER] + 1` is below the
   entry's layer count, else `LAST_LAYER_OUTCOME`.
 - `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
-  `id` and the rendered findings folder when the row has one. Any completed call marks the
-  guard's commit. Its result is mapped by `planning_functions.commit_failure` and
-  `commit_outcome` over `unit_landed_wrong_reason`. A `committed` outcome narrates
+  `id`, the rendered findings folder when the row has one, and `require_work` from
+  `UnitNotes.require_work`. A `CommitNoWorkError` (exit 5: nothing ticked) is
+  `Completed(NO_WORK_OUTCOME, <its message>)`: it does not mark the guard's commit, discards the
+  drained notes and narrates `<unit label> not committed: no work file in the tree — redoing the
+  unit from pick`. Any call that reached a commit or exit 3 marks the guard's commit. Its result
+  is mapped by `planning_functions.commit_failure` and `commit_outcome` over
+  `unit_landed_wrong_reason`. A `committed` outcome narrates
   `unit_loop_core.md` → `## The unit loop` step 6's line, `<unit label> committed: <sha>
   <subject>`, `<sha>` `not reported` when the call printed none, with each of an
   `already-[x]` `plan_flipped:` report, a `staged:` line, an `index_sync:` line and every
   `UnitNotes.drain()` clause appended verbatim after `; `, in that order.
 - `push_branch` runs `push_points.push_branch` mapped by `planning_functions.push_outcome`; a
   refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
+- `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
+  since: a fresh instance — a drive entered past `pick` — requires work, and only a unit every
+  layer of which closed `prohibited` or `already_passing` in this drive commits without it.
+  `begin_unit` also clears the clauses and advances `generation`.
 - `UnitBoundary.seconds` is `None` unless the pending set is exactly one `Call` at `PICK_NODE`, so
   PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's
   layer count times `DISPATCH_SECONDS`, doubled when the row has a findings folder, plus
@@ -55,6 +64,7 @@ from devscene_flow_host.host.commit_points import (
     INDEX_SYNC_KEY,
     PLAN_FLIPPED_KEY,
     STAGED_KEY,
+    CommitNoWorkError,
     CommitPointError,
     commit_unit,
     unit_landed_wrong_reason,
@@ -84,6 +94,8 @@ NEXT_OUTCOME: Final = "next"
 DONE_OUTCOME: Final = "done"
 MORE_LAYERS_OUTCOME: Final = "more_layers"
 LAST_LAYER_OUTCOME: Final = "last_layer"
+NO_WORK_OUTCOME: Final = "no_work"
+REDO_COUNTER: Final = "redo"
 FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         PICK_ENTRY: NEXT_OUTCOME,
@@ -93,6 +105,9 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     }
 )
 _CLAUSE_SEPARATOR: Final = "; "
+_NO_WORK_LINE: Final = (
+    "{label} not committed: no work file in the tree — redoing the unit from pick"
+)
 
 
 @dataclass(frozen=True)
@@ -131,6 +146,24 @@ def unit_label(row: LoopRow, entry: ReadinessEntry) -> str:
 class UnitNotes:
     def __init__(self) -> None:
         self._clauses: list[str] = []
+        self._generation = 0
+        self._without_work = False
+
+    @property
+    def generation(self) -> int:
+        return self._generation
+
+    @property
+    def require_work(self) -> bool:
+        return not self._without_work
+
+    def begin_unit(self) -> None:
+        self._clauses.clear()
+        self._generation += 1
+        self._without_work = True
+
+    def report_implemented(self) -> None:
+        self._without_work = False
 
     def add(self, clause: str) -> None:
         self._clauses.append(clause)
@@ -215,6 +248,7 @@ class EntryLoopFunctions:
             )
         self._picked = (entry.word, entry.id)
         self._committed_since_pick = False
+        self._notes.begin_unit()
         return Completed(NEXT_OUTCOME)
 
     async def _commit(self, entry: ReadinessEntry) -> NodeResult:
@@ -230,14 +264,20 @@ class EntryLoopFunctions:
                 n=str(entry.position),
             )
         )
-        result = await commit_unit(
-            self._wrapper,
-            self._repo_root,
-            row.commit_unit,
-            plan=self._index(),
-            unit_id=entry.id,
-            findings=findings,
-        )
+        try:
+            result = await commit_unit(
+                self._wrapper,
+                self._repo_root,
+                row.commit_unit,
+                plan=self._index(),
+                unit_id=entry.id,
+                findings=findings,
+                require_work=self._notes.require_work,
+            )
+        except CommitNoWorkError as error:
+            self._notes.drain()
+            self._narrate(_NO_WORK_LINE.format(label=unit_label(row, entry)))
+            return Completed(NO_WORK_OUTCOME, str(error))
         self._committed_since_pick = True
         outcome = commit_outcome(
             unit_landed_wrong_reason(result, word=entry.word, unit_id=entry.id)

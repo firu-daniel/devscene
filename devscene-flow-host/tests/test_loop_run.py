@@ -100,7 +100,7 @@ def _restore(root: Path) -> str:
 
 
 def _commit(k: str) -> str:
-    return f"--unit task --plan {INDEX} --id {k}"
+    return f"--unit task --plan {INDEX} --id {k} --require-work"
 
 
 def test_the_kill_switch_launches_no_session(tmp_path: Path) -> None:
