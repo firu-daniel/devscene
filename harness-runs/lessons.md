@@ -82,6 +82,8 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **A park is left only by its answer: a resume decision never re-runs or drops an unanswered park, whatever the ledger says; it stops as still parked and runs nothing.** _(taught by: feat_commit_push_tick)_
 
+- **A unit's tick never lands without its work: a commit requires work unless the run knows every layer of the unit closed without any, an unknown history (a resumed step in a new job) counts as work owed, and a no-work refusal redoes the unit instead of parking at the commit.** _(taught by: feat_entry_loops_budget_stop)_
+
 ## Trust checks
 
 - **When a trust check meets a file an actor outside your control creates on every run, accept only its provably inert shape (regular, empty, not a link, its enabling setting off) and keep refusing every other shape; never widen to "present is fine".** _(taught by: fix_linux_sandbox_sibling_glob_trio)_
