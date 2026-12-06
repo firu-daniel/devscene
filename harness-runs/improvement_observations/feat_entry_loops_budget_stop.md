@@ -61,3 +61,15 @@
 - **category:** tooling-gap
 - **evidence:** harvested from `layer-implementer` returns: Task 17 reports `cp` refused when re-copying the three self-adopted scripts from `cli/templates/scripts/` (applied with the file tools, confirmed by `cmp`) and a `cd` compound refused (re-run as `git -C <repo_root> grep …`); architecture Finding 2's unit reports `bash scripts/python-service.sh --package devscene-flow-host test` with two test files in one call refused, then each file run alone passed
 - **cost this run:** one unit's script re-copy done by hand-applied diffs; extra refused calls in two units
+
+# User-review fix round 1 — a resumed commit park can no longer tick a loop unit without its work
+
+## The per-unit layer-reviewer's test, lint and typecheck runs were refused
+- **category:** tooling-gap
+- **evidence:** harvested from the `layer-reviewer` return for Finding 1, layer `devscene-flow-host` (`harness-runs/user_review_fix_plan_point_reviews/feat_entry_loops_budget_stop_fix_plan/item_1/review_0.md`): "the tool layer refused my runs of the package's tests, lint and typecheck, so I ran none of them" — its PASS rests on reading alone
+- **cost this run:** one per-unit review graded without executing any check; the implementer's own runs and Phase G round 1's `pass` are the only executed evidence for the unit
+
+## Two reviewers ran on every unit and produced no change
+- **category:** optimization
+- **evidence:** `layer-reviewer` ran on 1 of 1 fix units (Finding 1, 2 layer passes: `item_1/review_0.md`, `item_1/review_1.md`), both `PASS` at iteration 0; the fix-plan `architecture-reviewer` gate ran on 1 of 1 fix plans, `PASS` at round 0 (`harness-runs/architecture_user_review_reviews/feat_entry_loops_budget_stop/user_review_1/review_0.md`, the only round file; no business-parity folder, `phases.parity` false)
+- **cost this run:** 3 reviewer dispatches that changed nothing; their Should Fix / Nice to Have findings were left unactioned by design
