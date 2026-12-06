@@ -1,13 +1,14 @@
 """The rule this file exists to enforce: `clear_set` asks STOP once per member before anything
-else, then PAUSE once unless the set is `pause_exempt`, then checks the set's dispatches against
-the dispatch cap, never counting a call; it returns the first failing check's `Halt` with its
-exact detail text, or `None`; it never calls `increment`; and it refuses an empty set
-(`graphscene.engine.safety`).
+else, then PAUSE once, handed the set's own members, unless the set is `pause_exempt`, then
+checks the set's dispatches against the dispatch cap, never counting a call; it returns the first
+failing check's `Halt` with its exact detail text, or `None`; it never calls `increment`; and it
+refuses an empty set (`graphscene.engine.safety`).
 
 `Signals` and `Counter` are in-test classes satisfying `RunSignals` and `DispatchCounter`
 structurally and recording every call, and every expected value is hand-written.
 """
 
+from collections.abc import Sequence
 from types import MappingProxyType
 
 import pytest
@@ -22,13 +23,15 @@ class Signals:
         self.stop = stop
         self.pause = pause
         self.calls: list[str] = []
+        self.pending: list[Sequence[Dispatch | Call]] = []
 
     def stop_requested(self) -> bool:
         self.calls.append("stop")
         return self.stop
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         self.calls.append("pause")
+        self.pending.append(pending)
         return self.pause
 
 
@@ -149,3 +152,26 @@ def test_a_call_beside_a_dispatch_is_not_counted_against_the_cap() -> None:
     members = (_call("f"), _dispatch("alpha"))
     halt = clear_set(members, Signals(), Counter(10), ExecutionLimits(dispatch_cap=10))
     assert halt == Halt("cap", "10 dispatched; a set of 1 (alpha) would pass the cap 10")
+
+
+def test_pause_is_handed_exactly_the_members_in_order_once() -> None:
+    members = (_dispatch("alpha"), _dispatch("beta"), _call("f"))
+    signals = Signals()
+    clear_set(members, signals, Counter(0), ExecutionLimits())
+    assert len(signals.pending) == 1
+    assert tuple(signals.pending[0]) == (_dispatch("alpha"), _dispatch("beta"), _call("f"))
+
+
+def test_a_pause_exempt_set_hands_pause_nothing() -> None:
+    signals = Signals()
+    members = (_dispatch("alpha"), _call("f"))
+    clear_set(members, signals, Counter(0), ExecutionLimits(), pause_exempt=True)
+    assert signals.pending == []
+
+
+def test_stop_is_asked_once_per_member_before_pause_is_handed_the_set() -> None:
+    members = (_dispatch("alpha"), _dispatch("beta"), _call("f"))
+    signals = Signals()
+    clear_set(members, signals, Counter(0), ExecutionLimits())
+    assert signals.calls == ["stop", "stop", "stop", "pause"]
+    assert len(signals.pending) == 1

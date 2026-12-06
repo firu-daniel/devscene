@@ -1,0 +1,300 @@
+"""`LoopPromptBuilder`, the per-entry loop's `AgentPromptBuilder`; `FindingsMemory`, each layer's
+last review `FAIL` findings file; and `EntryLoopExecutor`, the `graphscene.Executor` over the
+inner one that narrates each dispatch and carries the implementer's return into `UnitNotes`.
+
+The rule:
+- Each prompt is built from the readiness index's first open entry and the `layer` and
+  `iteration` counters the `Dispatch` carries: the unit's layer is
+  `entry.layers[counters[LAYER_COUNTER]]` and its `LayerConfig` the `devscene.config.json` row of
+  that name. The text is a `loop_templates/` file beside this module, read through
+  `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
+  `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
+  `<findings_file>` the `FindingsMemory` entry for that layer. `act_on_loop_exit`'s two park
+  bodies are `escalation_park.md` and `refused_park.md`, rendered the same way. A fix iteration
+  with no recorded findings file, a reviewer dispatch on a row with no findings folder, no open
+  entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
+  agent are each a `ValueError`; a `RecordError` propagates.
+- `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
+  detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
+  without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
+  newline and the row's `implementer_extras` rendered through `loop_path`. `<review_index>` is
+  `records/round_files.py` → `next_review_index` over the rendered findings folder. The tokens
+  are replaced in one pass over the whole text, so a substituted value is never rescanned; every
+  other `<…>` stays literal.
+- `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve is
+  `Failed("agent", <the cause>)` with nothing dispatched. Otherwise it narrates
+  `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>` and delegates. A
+  `layer-reviewer` `Completed("FAIL")` records its `detail` for the layer, repo-relative when it
+  sits under `repo_root`; one with a blank or absent `detail` becomes
+  `Failed("infra", "FAIL carries no findings_file")`, as `host/planning_executor.py` treats it.
+- After a `layer-implementer` `Completed`, each string item of the return's `flags` is added to
+  `UnitNotes`; a `prohibited` outcome adds `dispositioned: <cause>` and an `already_passing` one
+  `already passing: <cause>`. One clause per unit, `plugin/instructions/unit_loop_core.md` →
+  `## The unit loop` step 6's *"One clause, one cause"*: the first `dispositioned` clause wins,
+  and an `already passing` clause stands only while no layer of the unit was dispositioned — a
+  later `dispositioned` clause replaces it.
+- A `layer-implementer` `Completed("implemented")` calls `UnitNotes.report_implemented`, whether
+  or not the return carries a document. The one-clause memory is dropped when
+  `UnitNotes.generation` moved since it was recorded, so a redo of the same unit starts clean.
+
+Deliberately not covered:
+- Choosing the unit: `host/entry_loop.py` → `first_open_unit`.
+- The commit and its progress line: `host/entry_loop.py` → `EntryLoopFunctions`'s
+  `commit_entry` function node.
+- Delivering an answered escalation's text to the implementer.
+"""
+
+import asyncio
+import functools
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import Final
+
+from graphscene import Completed, Dispatch, Executor, Failed, NodeResult
+
+from devscene_flow_host.host.entry_loop import (
+    ITERATION_COUNTER,
+    LAYER_COUNTER,
+    LoopRow,
+    UnitNotes,
+    first_open_unit,
+    loop_path,
+    unit_label,
+)
+from devscene_flow_host.records.config import LayerConfig, read_config
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
+from devscene_flow_host.records.round_files import next_review_index
+from devscene_flow_host.records.unit_heading import HEADING_PREFIX, read_unit_heading
+
+LOOP_TEMPLATE_DIRECTORY: Final = "loop_templates"
+IMPLEMENT_TEMPLATE: Final = "implement.md"
+FIX_TEMPLATE: Final = "fix.md"
+REVIEW_TEMPLATE: Final = "review.md"
+ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
+REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
+IMPLEMENTER_AGENT: Final = "layer-implementer"
+REVIEWER_AGENT: Final = "layer-reviewer"
+FAIL_OUTCOME: Final = "FAIL"
+IMPLEMENTED_OUTCOME: Final = "implemented"
+PROHIBITED_OUTCOME: Final = "prohibited"
+ALREADY_PASSING_OUTCOME: Final = "already_passing"
+DISPOSITIONED_PREFIX: Final = "dispositioned: "
+ALREADY_PASSING_PREFIX: Final = "already passing: "
+FLAGS_FIELD: Final = "flags"
+CAUSE_FIELD: Final = "cause"
+
+
+@functools.cache
+def loop_template(name: str) -> str:
+    resource = files("devscene_flow_host.host") / LOOP_TEMPLATE_DIRECTORY / name
+    text = resource.read_bytes().decode("utf-8")
+    return text.removesuffix("\n")
+
+
+class FindingsMemory:
+    def __init__(self) -> None:
+        self._last: dict[str, str] = {}
+
+    def record(self, layer: str, path: str) -> None:
+        self._last[layer] = path
+
+    def last(self, layer: str) -> str | None:
+        return self._last.get(layer)
+
+
+@dataclass(frozen=True)
+class LoopUnit:
+    entry: ReadinessEntry
+    layer: LayerConfig
+    heading: str
+
+
+def loop_unit(
+    row: LoopRow, dispatch: Dispatch, *, repo_root: Path, state_dir: str, branch: str
+) -> LoopUnit:
+    index = loop_path(row.index, state_dir=state_dir, branch=branch)
+    entry = first_open_unit(read_readiness(repo_root / index))
+    if entry is None:
+        raise ValueError(f"{dispatch.agent} at '{dispatch.node}': {index} has no [ ] entry")
+    position = dispatch.counters.get(LAYER_COUNTER, 0)
+    label = unit_label(row, entry)
+    if not 0 <= position < len(entry.layers):
+        raise ValueError(f"{label} has no layer at layer counter {position}")
+    name = entry.layers[position]
+    layer = next((each for each in read_config(repo_root).layers if each.name == name), None)
+    if layer is None:
+        raise ValueError(f"{label} names layer '{name}', which devscene.config.json's layers lack")
+    k, n = entry.id, str(entry.position)
+    if row.heading_in_index:
+        source = loop_path(row.index, state_dir=state_dir, branch=branch, k=k, n=n)
+        prefix = f"{HEADING_PREFIX}{entry.id}. "
+    else:
+        source = loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
+        prefix = HEADING_PREFIX
+    return LoopUnit(entry, layer, read_unit_heading(repo_root / source, prefix))
+
+
+def render_loop_template(template: str, values: Mapping[str, str]) -> str:
+    pattern = re.compile("<(" + "|".join(re.escape(token) for token in values) + ")>")
+    return pattern.sub(lambda match: values[match.group(1)], template)
+
+
+class LoopPromptBuilder:
+    def __init__(
+        self,
+        row: LoopRow,
+        *,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        findings: FindingsMemory,
+    ) -> None:
+        self._row = row
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._findings = findings
+
+    def __call__(self, dispatch: Dispatch) -> str:
+        if dispatch.agent not in (IMPLEMENTER_AGENT, REVIEWER_AGENT):
+            raise ValueError(f"LoopPromptBuilder builds no prompt for agent '{dispatch.agent}'")
+        row = self._row
+        unit = loop_unit(
+            row, dispatch, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
+        )
+        entry, layer = unit.entry, unit.layer
+        k, n = entry.id, str(entry.position)
+        detail = self._path(row.detail_file, k, n)
+        values = {
+            "heading": unit.heading,
+            "detail_file": detail,
+            "layer": layer.name,
+            "layer_path": layer.path,
+            "layer_conventions": layer.conventions,
+        }
+        if dispatch.agent == REVIEWER_AGENT:
+            if row.findings_folder is None:
+                raise ValueError(f"row {row.row} has no findings folder for {REVIEWER_AGENT}")
+            folder = self._path(row.findings_folder, k, n)
+            values["review_first_line"] = row.review_first_line
+            values["findings_folder"] = folder
+            values["review_index"] = str(next_review_index(self._repo_root / folder))
+            return render_loop_template(loop_template(REVIEW_TEMPLATE), values)
+        if dispatch.counters.get(ITERATION_COUNTER, 0) == 0:
+            extras = row.implementer_extras
+            values["extras"] = "\n" + self._path(extras, k, n) if extras else ""
+            return render_loop_template(loop_template(IMPLEMENT_TEMPLATE), values)
+        findings = self._findings.last(layer.name)
+        if findings is None:
+            raise ValueError(
+                f"{unit_label(row, entry)} fix iteration on layer '{layer.name}' has no "
+                "recorded findings file"
+            )
+        values["findings_file"] = findings
+        return render_loop_template(loop_template(FIX_TEMPLATE), values)
+
+    def _path(self, template: str, k: str, n: str) -> str:
+        return loop_path(template, state_dir=self._state_dir, branch=self._branch, k=k, n=n)
+
+
+class EntryLoopExecutor:
+    def __init__(
+        self,
+        inner: Executor,
+        *,
+        row: LoopRow,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        notes: UnitNotes,
+        findings: FindingsMemory,
+        documents: Callable[[str], Mapping[str, object] | None],
+        narrate: Callable[[str], None],
+    ) -> None:
+        self._inner = inner
+        self._row = row
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._notes = notes
+        self._findings = findings
+        self._documents = documents
+        self._narrate = narrate
+        self._clause_unit: tuple[str, str, int] | None = None
+        self._clause: tuple[str, str] | None = None
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        try:
+            unit = await asyncio.to_thread(
+                loop_unit,
+                self._row,
+                dispatch,
+                repo_root=self._repo_root,
+                state_dir=self._state_dir,
+                branch=self._branch,
+            )
+        except (RecordError, ValueError) as error:
+            return Failed("agent", str(error))
+        entry, layer = unit.entry, unit.layer
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        self._narrate(
+            f"[{self._row.row} · {unit_label(self._row, entry)} · {layer.name} · iter "
+            f"{iteration}] → {dispatch.agent}"
+        )
+        result = await self._inner.run(dispatch)
+        if not isinstance(result, Completed):
+            return result
+        if dispatch.agent == REVIEWER_AGENT and result.outcome == FAIL_OUTCOME:
+            detail = result.detail
+            if detail is None or not detail.strip():
+                return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
+            self._findings.record(layer.name, self._repo_relative(detail))
+        elif dispatch.agent == IMPLEMENTER_AGENT:
+            if result.outcome == IMPLEMENTED_OUTCOME:
+                self._notes.report_implemented()
+            self._note(entry, result.outcome, self._documents(dispatch.node))
+        return result
+
+    def _repo_relative(self, detail: str) -> str:
+        path = Path(detail)
+        if path.is_absolute() and path.is_relative_to(self._repo_root):
+            return path.relative_to(self._repo_root).as_posix()
+        return detail
+
+    def _note(
+        self, entry: ReadinessEntry, outcome: str, document: Mapping[str, object] | None
+    ) -> None:
+        if document is None:
+            return
+        flags = document.get(FLAGS_FIELD)
+        if isinstance(flags, list | tuple):
+            for item in flags:
+                if isinstance(item, str):
+                    self._notes.add(item)
+        cause = document.get(CAUSE_FIELD)
+        if outcome not in (PROHIBITED_OUTCOME, ALREADY_PASSING_OUTCOME) or not isinstance(
+            cause, str
+        ):
+            return
+        unit = (entry.word, entry.id, self._notes.generation)
+        if self._clause_unit != unit:
+            self._clause_unit, self._clause = unit, None
+        prefix = DISPOSITIONED_PREFIX if outcome == PROHIBITED_OUTCOME else ALREADY_PASSING_PREFIX
+        clause = prefix + cause
+        if self._clause is None:
+            self._notes.add(clause)
+            self._clause = (outcome, clause)
+            return
+        kept_outcome, kept = self._clause
+        if kept_outcome == ALREADY_PASSING_OUTCOME and outcome == PROHIBITED_OUTCOME:
+            remaining = list(self._notes.drain())
+            if kept in remaining:
+                remaining.remove(kept)
+            for item in remaining:
+                self._notes.add(item)
+            self._notes.add(clause)
+            self._clause = (outcome, clause)

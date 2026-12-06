@@ -210,7 +210,7 @@
 #     two lines, `consumed:` then ` <i>` per consumed pair index, and
 #     `next: <entry>`, where <entry> is a ledger id (`[A-Za-z0-9.]+`) or
 #     `done`; `3`, a clean stop with its files written, stdout
-#     `stopped: <kind>` (`park`, `pause`, `undelivered`, `stop`,
+#     `stopped: <kind>` (`park`, `pause`, `undelivered`, `budget`, `stop`,
 #     `kill-switch`) and, only when it delivered answered pairs, a second line
 #     `consumed:` then ` <i>` per delivered pair index; `2`, a fault, stdout
 #     empty — a graph-change park answered `stop` among them.
@@ -678,8 +678,9 @@
 #     the `resumed` comment the job posts as it starts, never on a later
 #     automatic resume's. The budget already starts at
 #     HARNESS_JOB_STARTED_EPOCH, so a wait costs no budget.
-#   * THE DECISION, when the run leaves `running`: `paused` for `budget` ->
-#     `continue`; for `user` -> `stop`; by the usage gate (`usage`) -> a lost
+#   * THE DECISION, when the run leaves `running`: `paused` for `budget` or
+#     `deadline` (the run driver's `stopped: budget`, a stop before a unit that
+#     did not fit the job's remaining time) -> `continue`; for `user` -> `stop`; by the usage gate (`usage`) -> a lost
 #     `usage_resume_at` is first given the gate's fallback and reported as
 #     assumed, then WAIT IN THE JOB, the gate's own auto-resume and
 #     resume_paused_runs relaunching it, when the reset falls before
@@ -708,7 +709,7 @@
 #     loop's `/devscene:branch-status <branch>`, a `user`, an
 #     exhausted `overload` or an exhausted `unfinished` pause's
 #     `/devscene:branch-resume <branch>`, a usage pause's reset
-#     time. A `budget` pause sends NO `paused`,
+#     time. A `budget` or `deadline` pause sends NO `paused`,
 #     and the next job no `resumed` for it: a chained continuation is not an
 #     event the user acts on. classify_run_exit's `paused` arm notifies only a
 #     `user` pause; job mode sends the others once it has decided. Their titles
@@ -1990,13 +1991,17 @@ job_report() {
 #                       record, whose `status` it sets to `failed` in the same
 #                       pass. It means the run was stopped outright by the user,
 #                       not that it failed on its own.
-#   pause_reason        why a `paused` record paused: `usage` | `budget` | `user` |
-#                       `overload` | `unfinished` | empty — the remote state
+#   pause_reason        why a `paused` record paused: `usage` | `budget` |
+#                       `deadline` | `user` | `overload` | `unfinished` | empty —
+#                       the remote state
 #                       bundle's `status.json` vocabulary, each value written by
 #                       job mode (and copied into a local record by
 #                       `remote-run.sh sync`), and `unfinished` locally too:
 #                       `usage` the usage gate requested it; `budget` job mode
 #                       did, REMOTE_SELF_PAUSE_AFTER_SECS into a hosted job;
+#                       `deadline` the run driver stopped itself
+#                       (`stopped: budget`) before a set or unit that did not
+#                       fit the job's remaining time;
 #                       `user` job mode did, on a `devscene pause <branch>` run;
 #                       `overload` nobody requested it — the run's own
 #                       API-overload self-pause; `unfinished` the session exited
@@ -2015,7 +2020,8 @@ job_report() {
 #                       `user` and `budget` are written
 #                       before the PAUSE is dropped, while still `running`;
 #                       classify_run_exit settles the reason as the run pauses,
-#                       `user` first, then `usage`, then `budget`. A `user` still
+#                       `user` first, then `deadline`, then `usage`, then
+#                       `budget`. A `user` still
 #                       set when the run exits `parked` or `park_loop` is read by
 #                       `remote-run.sh report` for that park's comment, and
 #                       run_job clears it at the job's end. Cleared when
@@ -3978,11 +3984,15 @@ archive_driver_consumed() {
 # dropped the same way, before the stop is classified. A first line of
 # `stopped: undelivered` sets PLANNING_DRIVER_PAUSE_DETAIL, which
 # classify_run_exit prefixes to its local `paused` notification so that the one
-# notification names the error.
+# notification names the error. A first line of `stopped: budget` sets
+# PLANNING_DRIVER_PAUSE_DETAIL the same way, and PLANNING_DRIVER_STOP_KIND to
+# `budget`, which classify_run_exit's job-mode pause arm records as reason
+# `deadline`.
 planning_driver_run() {
   local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
   PLANNING_DRIVER_PAUSE_DETAIL=""
+  PLANNING_DRIVER_STOP_KIND=""
 
   driver_args=(--engine task --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"
@@ -4041,9 +4051,15 @@ planning_driver_run() {
       local stop_line="${pd_out%%$'\n'*}" consumed_line=""
       case "$pd_out" in *$'\n'*) consumed_line="${pd_out#*$'\n'}" ;; esac
       log "planning driver stopped '$branch' cleanly; classifying from its park, pause or ledger"
-      if [ "$stop_line" = "stopped: undelivered" ]; then
-        PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive planning dispatches undelivered — "
-      fi
+      case "$stop_line" in
+        "stopped: undelivered")
+          PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive planning dispatches undelivered — "
+          ;;
+        "stopped: budget")
+          PLANNING_DRIVER_STOP_KIND=budget
+          PLANNING_DRIVER_PAUSE_DETAIL="stopped before a set that did not fit the job's remaining time — "
+          ;;
+      esac
       [ -n "$consumed_line" ] || return 0
       case "$consumed_line" in
         "consumed:" | "consumed: "*)
@@ -4447,7 +4463,9 @@ classify_run_exit() {
       local reason
       reason="$(registry_get "$branch" pause_reason)"
       if [ "$reason" != "user" ]; then
-        if [ "$(registry_get "$branch" paused_by)" = "usage" ]; then
+        if [ "${PLANNING_DRIVER_STOP_KIND:-}" = "budget" ]; then
+          reason=deadline
+        elif [ "$(registry_get "$branch" paused_by)" = "usage" ]; then
           reason=usage
         elif [ "$reason" != "budget" ]; then
           reason=overload
@@ -6809,11 +6827,12 @@ run_job() {
     pause)
       log "job: resuming paused run '$branch' in $worktree"
       begin_pause_resume "$branch" "$state_abs"
-      # A chained continuation after a budget pause is not an event the user
-      # acts on, so it is not announced.
-      if [ "$prev_reason" != "budget" ]; then
-        notify resumed "$branch" "$log_path" "after pause ($(job_label))"
-      fi
+      # A chained continuation after a budget pause or a deadline stop is not
+      # an event the user acts on, so it is not announced.
+      case "$prev_reason" in
+        budget | deadline) ;;
+        *) notify resumed "$branch" "$log_path" "after pause ($(job_label))" ;;
+      esac
       spawn_engine "$branch" "$worktree" "$log_path" "" 1
       ;;
     *)
@@ -6852,6 +6871,11 @@ run_job() {
           budget)
             decision=continue
             detail="paused at the hosted time budget; the next job continues from the ledger"
+            break
+            ;;
+          deadline)
+            decision=continue
+            detail="stopped before a unit that did not fit the job's remaining time; the next job continues from the ledger"
             break
             ;;
           user)

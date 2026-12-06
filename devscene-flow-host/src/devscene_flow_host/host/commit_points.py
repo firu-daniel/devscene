@@ -14,13 +14,25 @@ The rule:
   exit `3` return a `CommitResult` read from the wrapper's return block (`commit-on-branch.sh` →
   **THE RETURN**): each `_RETURN_KEYS` line by its prefix, in any order, the first occurrence
   deciding; `committed` is `True` on exit `0`. Exit `4` (a ref lock, no commit made) is a
-  `CommitRefLockError`; any other exit a `CommitPointError`. Both name the kind, the exit and the
+  `CommitRefLockError`; exit `5` (`--require-work` found no work file, nothing ticked or committed)
+  a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
   last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
   killed and awaited, and the cancellation re-raised.
+- `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
+  its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
+  [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
+  never `--push`, `unit` `task` or `review_item` or a `ValueError` before any child runs. It
+  shares `commit_artifact`'s child, return-block read and exit mapping, the messages naming
+  `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are read from the
+  return block like every other key, `None` when absent.
 - `landed_wrong_reason` is `None` for an exit-`3` result and for a commit that landed as asked;
   otherwise one line opening `commit_sha: <sha or "not reported">`, then the first cause found:
   `files_committed` `0` or not reported; with `flip`, a `ledger_flipped:` value that is neither
   `- [x] <flip>.…` nor `already-[x]: …`; a missing `commit_sha:`.
+- `unit_landed_wrong_reason` is `None` for an exit-`3` result; otherwise one line opening
+  `commit_sha: <sha or "not reported">`, then the first cause found: a missing `commit_sha:`; a
+  `plan_flipped:` value that neither contains `[x] **<word> <unit_id>** — ` nor opens
+  `already-[x]: `.
 - `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
   riding on an artifact commit is the wrapper's, through `--flip`: the first line opening an
   entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line kept and
@@ -33,7 +45,7 @@ Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
   main checkout.
 - Which artifact a step owes, and which outcome a `CommitResult` routes to:
-  `host/planning_functions.py`'s.
+  `host/planning_functions.py`'s; for a unit commit, and the push after it, `commit_entry`'s.
 - The wrapper's own subjects and path sets (`unit-commit-lib.sh` → `ucl_artifact`), its re-sync
   of a commit that landed with exit 1, and its push; a push the caller runs apart from the commit
   is `host/push_points.py`'s.
@@ -62,12 +74,15 @@ COMMIT_WRAPPER: Final = "commit-on-branch.sh"
 COMMITTED_EXIT: Final = 0
 NOTHING_TO_COMMIT_EXIT: Final = 3
 REF_LOCK_EXIT: Final = 4
+NO_WORK_EXIT: Final = 5
 COMMIT_SHA_KEY: Final = "commit_sha"
 SUBJECT_KEY: Final = "subject"
 FILES_COMMITTED_KEY: Final = "files_committed"
 PLAN_FLIPPED_KEY: Final = "plan_flipped"
 LEDGER_FLIPPED_KEY: Final = "ledger_flipped"
 PUSHED_KEY: Final = "pushed"
+STAGED_KEY: Final = "staged"
+INDEX_SYNC_KEY: Final = "index_sync"
 _RETURN_KEYS: Final = (
     COMMIT_SHA_KEY,
     SUBJECT_KEY,
@@ -75,8 +90,11 @@ _RETURN_KEYS: Final = (
     PLAN_FLIPPED_KEY,
     LEDGER_FLIPPED_KEY,
     PUSHED_KEY,
+    STAGED_KEY,
+    INDEX_SYNC_KEY,
 )
-_ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
+UNIT_KINDS: Final = ("task", "review_item")
+ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
 _NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
 _NO_MESSAGE: Final = "no message"
@@ -91,6 +109,11 @@ class CommitRefLockError(CommitPointError):
     """The wrapper exited `4`: a ref lock was held and no commit was made."""
 
 
+class CommitNoWorkError(CommitPointError):
+    """The wrapper exited `5`: `--require-work` found no work file; nothing was ticked or
+    committed."""
+
+
 @dataclass(frozen=True)
 class CommitResult:
     committed: bool
@@ -100,6 +123,8 @@ class CommitResult:
     plan_flipped: str | None
     ledger_flipped: str | None
     pushed: str | None
+    staged: str | None
+    index_sync: str | None
 
 
 def commit_wrapper_path(main_repo: Path) -> Path:
@@ -130,6 +155,39 @@ async def commit_artifact(
         *(argument for path in paths for argument in ("--path", path)),
         *(["--push"] if push else []),
     ]
+    return await _run_wrapper(argv, worktree, f"--artifact {kind}")
+
+
+async def commit_unit(
+    wrapper: Path,
+    worktree: Path,
+    unit: str,
+    *,
+    plan: str,
+    unit_id: str,
+    findings: str | None = None,
+    require_work: bool = False,
+) -> CommitResult:
+    if unit not in UNIT_KINDS:
+        raise ValueError(f"commit_unit takes task or review_item, not '{unit}'")
+    argv = [
+        "bash",
+        str(wrapper),
+        "--repo",
+        str(worktree),
+        "--unit",
+        unit,
+        "--plan",
+        plan,
+        "--id",
+        unit_id,
+        *(["--findings", findings] if findings is not None else []),
+        *(["--require-work"] if require_work else []),
+    ]
+    return await _run_wrapper(argv, worktree, f"--unit {unit}")
+
+
+async def _run_wrapper(argv: Sequence[str], worktree: Path, form: str) -> CommitResult:
     process = await asyncio.create_subprocess_exec(
         *argv,
         cwd=worktree,
@@ -148,9 +206,11 @@ async def commit_artifact(
     text = stdout.decode("utf-8", errors="replace")
     if rc in (COMMITTED_EXIT, NOTHING_TO_COMMIT_EXIT):
         return _read_return(text, committed=rc == COMMITTED_EXIT)
-    message = f"{COMMIT_WRAPPER} --artifact {kind} exited {rc}: {_last_error(text)}"
+    message = f"{COMMIT_WRAPPER} {form} exited {rc}: {_last_error(text)}"
     if rc == REF_LOCK_EXIT:
         raise CommitRefLockError(message)
+    if rc == NO_WORK_EXIT:
+        raise CommitNoWorkError(message)
     raise CommitPointError(message)
 
 
@@ -170,6 +230,8 @@ def _read_return(stdout: str, *, committed: bool) -> CommitResult:
         plan_flipped=values.get(PLAN_FLIPPED_KEY),
         ledger_flipped=values.get(LEDGER_FLIPPED_KEY),
         pushed=values.get(PUSHED_KEY),
+        staged=values.get(STAGED_KEY),
+        index_sync=values.get(INDEX_SYNC_KEY),
     )
 
 
@@ -184,12 +246,25 @@ def landed_wrong_reason(result: CommitResult, *, flip: str | None) -> str | None
     if flip is not None:
         flipped = result.ledger_flipped
         if flipped is None or not (
-            flipped.startswith(DONE_MARK + f"{flip}.")
-            or flipped.startswith(_ALREADY_FLIPPED_PREFIX)
+            flipped.startswith(DONE_MARK + f"{flip}.") or flipped.startswith(ALREADY_FLIPPED_PREFIX)
         ):
             return f"{opening} — {LEDGER_FLIPPED_KEY}: {flipped or _NOT_REPORTED}, not {flip}"
     if result.commit_sha is None:
         return f"{opening} — no {COMMIT_SHA_KEY}: line"
+    return None
+
+
+def unit_landed_wrong_reason(result: CommitResult, *, word: str, unit_id: str) -> str | None:
+    if not result.committed:
+        return None
+    opening = f"{COMMIT_SHA_KEY}: {result.commit_sha or _NOT_REPORTED}"
+    if result.commit_sha is None:
+        return f"{opening} — no {COMMIT_SHA_KEY}: line"
+    flipped = result.plan_flipped
+    if flipped is None or not (
+        f"[x] **{word} {unit_id}** — " in flipped or flipped.startswith(ALREADY_FLIPPED_PREFIX)
+    ):
+        return f"{opening} — {PLAN_FLIPPED_KEY}: {flipped or _NOT_REPORTED}, not {word} {unit_id}"
     return None
 
 

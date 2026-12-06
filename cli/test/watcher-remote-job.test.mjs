@@ -783,6 +783,22 @@ test('control poll: the lower bound is never the job start alone', async (t) => 
     assert.equal(j.notifications().some((n) => n.event === 'resumed'), false, 'a budget continuation was announced');
   });
 
+  await t.test('chain 1: a pause resume after a deadline stop sends no resumed notification', async (t) => {
+    const j = await createJobFixture(t);
+    if (j === null) return;
+    const start = nowSecs();
+    await j.restoreStatus({ control_polled_at: String(start - 20), pause_reason: 'deadline' });
+    await j.setStub(HONOUR_PAUSE(PAUSE_WAIT_TENTHS));
+    const result = await j.job([j.branch, 'task', 'pause'], {
+      HARNESS_INPUT_CHAIN: '1',
+      HARNESS_JOB_STARTED_EPOCH: String(start),
+      STUB_RUN_LIST: pauseRunList(start - 10),
+    });
+    assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
+    assert.equal(lastLine(result.stdout), 'job: paused stop');
+    assert.equal(j.notifications().some((n) => n.event === 'resumed'), false, 'a deadline continuation was announced');
+  });
+
   await t.test('chain 1: a pause older than the restored bound is not seen again', async (t) => {
     const j = await createJobFixture(t);
     if (j === null) return;

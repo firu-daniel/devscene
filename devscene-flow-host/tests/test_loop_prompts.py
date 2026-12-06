@@ -1,0 +1,360 @@
+"""The rule this file exists to enforce: the per-entry loop's prompts are built from the readiness
+index's first open entry and the `layer` and `iteration` counters the `Dispatch` carries — the
+implement prompt names the layer the layer counter picks with its path and conventions, the fix
+prompt carries that layer's recorded findings file, the review prompt's `iteration:` is one past
+the highest `review_<n>.md` — and every `<…>` the templates do not name stays literal;
+`EntryLoopExecutor` narrates `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>`,
+records a reviewer `FAIL`'s absolute `detail` repo-relative, fails a `FAIL` with no `detail` as
+`infra`, fails a unit whose heading cannot be read as `agent` with nothing dispatched, and adds the
+implementer's flags and only one cause clause per unit to `UnitNotes`, `dispositioned` before
+`already passing`.
+
+Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
+`Dispatch` is built by hand. Every expected prompt is a literal written from the
+`loop_templates/` files and the task plan's rules, never taken from the code under test. The
+`FAIL` detail is an absolute path, the value `host/session_stream.py` emits.
+
+Deliberately not covered:
+- A walk over the canonical loop graph, and the drive that constructs these classes.
+"""
+
+import asyncio
+from collections.abc import Mapping
+from pathlib import Path
+from types import MappingProxyType
+
+import pytest
+from graphscene import Completed, Dispatch, Failed, NodeResult
+
+from devscene_flow_host.host.entry_loop import LoopRow, UnitNotes
+from devscene_flow_host.host.loop_prompts import (
+    EntryLoopExecutor,
+    FindingsMemory,
+    LoopPromptBuilder,
+)
+
+_BRANCH = "feat_x"
+_STATE_DIR = "state"
+_INDEX_REL = "state/story_plans/feat_x_story_plan.md"
+_CONFIG = (
+    '{"defaultBranch": "main", "layers": ['
+    '{"name": "cli", "path": "cli", "conventions": "c.md"}, '
+    '{"name": "plugin", "path": "plugin", "conventions": "p.md"}]}\n'
+)
+_TASK_ROW = LoopRow(
+    row="A",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/task_plans/{branch}/task_{k}_plan.md",
+    word="Task",
+    heading_in_index=False,
+    commit_unit="task",
+    findings_folder="{state_dir}/task_findings/task_{k}/",
+    review_first_line="Review the in-progress task.",
+    unit_label="Task {k}",
+    implementer_extras=(
+        "Story index (shared ## Context): {state_dir}/story_plans/{branch}_story_plan.md"
+    ),
+)
+_FINDING_ROW = LoopRow(
+    row="C",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/reviews/finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder="{state_dir}/fixes/item_{n}/",
+    review_first_line="Review the in-progress review item.",
+    unit_label="Item {n}",
+)
+_TASK_INDEX = (
+    "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [x] **Task 1** — done _(layer: plugin)_\n"
+    "2. [ ] **Task 2** — build _(layer: cli)_\n"
+)
+_FINDING_INDEX = (
+    "# Review\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [ ] **Finding 3** — fix _(layer: cli, plugin)_\n\n"
+    "## Must Fix\n\n### 3. Fix the <thing>\n"
+)
+
+
+def _plant(tmp_path: Path, index: str, *, task_heading: str = "### Task 2 — Build it") -> Path:
+    root = tmp_path / "repo"
+    (root / "state" / "story_plans").mkdir(parents=True)
+    (root / _INDEX_REL).write_text(index, encoding="utf-8")
+    (root / "devscene.config.json").write_text(_CONFIG, encoding="utf-8")
+    task_dir = root / "state" / "task_plans" / "feat_x"
+    task_dir.mkdir(parents=True)
+    (task_dir / "task_2_plan.md").write_text(
+        f"{task_heading}\n\nbody\n\n### Later heading\n", encoding="utf-8"
+    )
+    (root / "state" / "reviews").mkdir()
+    (root / "state" / "reviews" / "finding_3.md").write_text("### Not this one\n", encoding="utf-8")
+    fixes = root / "state" / "fixes" / "item_1"
+    fixes.mkdir(parents=True)
+    (fixes / "review_0.md").write_text("verdict: FAIL\n", encoding="utf-8")
+    return root
+
+
+def _dispatch(agent: str, *, layer: int = 0, iteration: int = 0) -> Dispatch:
+    counters = MappingProxyType({"layer": layer, "iteration": iteration})
+    node = "implement" if agent == "layer-implementer" else "review"
+    return Dispatch(node, agent, None, counters, None, None, (), ())
+
+
+def _builder(row: LoopRow, root: Path, findings: FindingsMemory) -> LoopPromptBuilder:
+    return LoopPromptBuilder(
+        row, repo_root=root, state_dir=_STATE_DIR, branch=_BRANCH, findings=findings
+    )
+
+
+# --- LoopPromptBuilder --------------------------------------------------------------------------
+
+
+def test_the_task_implement_prompt_carries_the_extras_and_the_layer(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+
+    prompt = _builder(_TASK_ROW, root, FindingsMemory())(_dispatch("layer-implementer"))
+
+    assert prompt == (
+        "Implement Task 2 — Build it from state/task_plans/feat_x/task_2_plan.md.\n"
+        "Story index (shared ## Context): state/story_plans/feat_x_story_plan.md\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_a_two_layer_finding_at_layer_counter_one_names_the_second_layer(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+
+    prompt = _builder(_FINDING_ROW, root, FindingsMemory())(_dispatch("layer-implementer", layer=1))
+
+    assert prompt == (
+        "Implement 3. Fix the <thing> from state/reviews/finding_3.md.\n"
+        "layer: plugin\n"
+        "layers[].path: plugin\n"
+        "layers[].conventions: p.md"
+    )
+
+
+def test_the_fix_prompt_carries_the_recorded_findings_file(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    findings = FindingsMemory()
+    findings.record("cli", "state/fixes/item_1/review_9.md")
+    findings.record("plugin", "state/fixes/item_1/review_0.md")
+
+    prompt = _builder(_FINDING_ROW, root, findings)(
+        _dispatch("layer-implementer", layer=1, iteration=1)
+    )
+
+    assert prompt == (
+        "Fix 3. Fix the <thing> per state/fixes/item_1/review_0.md from "
+        "state/reviews/finding_3.md.\n"
+        "layer: plugin\n"
+        "layers[].path: plugin\n"
+        "layers[].conventions: p.md"
+    )
+
+
+def test_a_fix_iteration_with_no_recorded_findings_file_is_a_value_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+
+    with pytest.raises(ValueError, match="has no recorded findings file"):
+        _builder(_FINDING_ROW, root, FindingsMemory())(_dispatch("layer-implementer", iteration=1))
+
+
+def test_the_review_prompt_takes_the_next_free_review_index(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+
+    prompt = _builder(_FINDING_ROW, root, FindingsMemory())(_dispatch("layer-reviewer"))
+
+    assert prompt == (
+        "Review the in-progress review item.\n"
+        "task_file: state/reviews/finding_3.md\n"
+        "task_heading: 3. Fix the <thing>\n"
+        "findings_folder: state/fixes/item_1/\n"
+        "iteration: 1\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_the_review_index_is_zero_when_the_folder_is_absent(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+
+    prompt = _builder(_TASK_ROW, root, FindingsMemory())(_dispatch("layer-reviewer"))
+
+    assert prompt == (
+        "Review the in-progress task.\n"
+        "task_file: state/task_plans/feat_x/task_2_plan.md\n"
+        "task_heading: Task 2 — Build it\n"
+        "findings_folder: state/task_findings/task_2/\n"
+        "iteration: 0\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_a_token_inside_a_substituted_value_stays_literal(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX, task_heading="### Task 2 — Keep <layer> and <x>")
+    row = LoopRow(
+        row="A",
+        index=_TASK_ROW.index,
+        detail_file=_TASK_ROW.detail_file,
+        word="Task",
+        heading_in_index=False,
+        commit_unit="task",
+        findings_folder=None,
+        review_first_line="Review the in-progress task.",
+        unit_label="Task {k}",
+    )
+
+    prompt = _builder(row, root, FindingsMemory())(_dispatch("layer-implementer"))
+
+    assert prompt == (
+        "Implement Task 2 — Keep <layer> and <x> from state/task_plans/feat_x/task_2_plan.md.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_any_other_agent_is_a_value_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+
+    with pytest.raises(ValueError, match="no prompt for agent 'story-plan-writer'"):
+        _builder(_TASK_ROW, root, FindingsMemory())(_dispatch("story-plan-writer"))
+
+
+# --- EntryLoopExecutor --------------------------------------------------------------------------
+
+
+class _Inner:
+    def __init__(self, *results: NodeResult) -> None:
+        self._results = list(results)
+        self.dispatched: list[Dispatch] = []
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        self.dispatched.append(dispatch)
+        return self._results.pop(0)
+
+
+def _executor(
+    inner: _Inner,
+    root: Path,
+    *,
+    row: LoopRow = _FINDING_ROW,
+    notes: UnitNotes | None = None,
+    findings: FindingsMemory | None = None,
+    documents: Mapping[str, Mapping[str, object]] | None = None,
+    narrated: list[str] | None = None,
+) -> EntryLoopExecutor:
+    returns = {} if documents is None else documents
+    return EntryLoopExecutor(
+        inner,
+        row=row,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        notes=notes or UnitNotes(),
+        findings=findings or FindingsMemory(),
+        documents=returns.get,
+        narrate=(narrated if narrated is not None else []).append,
+    )
+
+
+def test_the_heartbeat_line_is_exact(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    narrated: list[str] = []
+    inner = _Inner(Completed("implemented"))
+    executor = _executor(inner, root, narrated=narrated)
+
+    result = asyncio.run(executor.run(_dispatch("layer-implementer", layer=1, iteration=2)))
+
+    assert result == Completed("implemented")
+    assert narrated == ["[C · Item 1 · plugin · iter 2] → layer-implementer"]
+
+
+def test_a_reviewer_fail_records_its_absolute_detail_repo_relative(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    findings = FindingsMemory()
+    absolute = str(root / "state" / "fixes" / "item_1" / "review_0.md")
+    executor = _executor(_Inner(Completed("FAIL", absolute)), root, findings=findings)
+
+    result = asyncio.run(executor.run(_dispatch("layer-reviewer", layer=1)))
+
+    assert result == Completed("FAIL", absolute)
+    assert findings.last("plugin") == "state/fixes/item_1/review_0.md"
+    assert findings.last("cli") is None
+
+
+def test_a_reviewer_fail_with_no_detail_is_an_infra_failure(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    findings = FindingsMemory()
+    executor = _executor(_Inner(Completed("FAIL")), root, findings=findings)
+
+    result = asyncio.run(executor.run(_dispatch("layer-reviewer")))
+
+    assert result == Failed("infra", "FAIL carries no findings_file")
+    assert findings.last("cli") is None
+
+
+def test_a_unit_that_cannot_be_resolved_fails_without_a_dispatch(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    inner = _Inner()
+    narrated: list[str] = []
+    executor = _executor(inner, root, narrated=narrated)
+
+    result = asyncio.run(executor.run(_dispatch("layer-implementer", layer=2)))
+
+    assert result == Failed("agent", "Item 1 has no layer at layer counter 2")
+    assert inner.dispatched == []
+    assert narrated == []
+
+
+def test_a_detail_file_with_no_heading_fails_without_a_dispatch(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+    detail = root / "state" / "task_plans" / "feat_x" / "task_2_plan.md"
+    detail.write_text("no heading here\n", encoding="utf-8")
+    inner = _Inner()
+    executor = _executor(inner, root, row=_TASK_ROW)
+
+    result = asyncio.run(executor.run(_dispatch("layer-implementer")))
+
+    assert result == Failed("agent", f"{detail}: no line opening '### '")
+    assert inner.dispatched == []
+
+
+def test_flags_and_the_first_disposition_land_and_a_second_cause_does_not(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    returns: dict[str, Mapping[str, object]] = {}
+    inner = _Inner(Completed("prohibited"), Completed("prohibited"))
+    executor = _executor(inner, root, notes=notes, documents=returns)
+
+    returns["implement"] = {"outcome": "prohibited", "flags": ["one"], "cause": "first"}
+    asyncio.run(executor.run(_dispatch("layer-implementer")))
+    returns["implement"] = {"outcome": "prohibited", "flags": ["two"], "cause": "later"}
+    asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
+
+    assert notes.drain() == ("one", "dispositioned: first", "two")
+
+
+def test_a_disposition_replaces_an_earlier_already_passing_clause(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    returns: dict[str, Mapping[str, object]] = {}
+    inner = _Inner(Completed("already_passing"), Completed("prohibited"))
+    executor = _executor(inner, root, notes=notes, documents=returns)
+
+    returns["implement"] = {"outcome": "already_passing", "cause": "already passed"}
+    asyncio.run(executor.run(_dispatch("layer-implementer")))
+    returns["implement"] = {"outcome": "prohibited", "flags": ["a flag"], "cause": "refused"}
+    asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
+
+    assert notes.drain() == ("a flag", "dispositioned: refused")

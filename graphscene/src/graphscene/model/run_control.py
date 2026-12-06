@@ -20,16 +20,18 @@ The rule:
 Deliberately not covered:
 
 - Where STOP and PAUSE live: the host's, answered through `RunSignals`.
+- Whether a pending set is a stopping point, and what it needs: the host's.
 - What the dispatch counter counts across runs and where it is kept, and where a `Launch` row is
   written: the host's, through `DispatchCounter` and `LaunchSink`.
 - Driving a walk with these: graphscene.engine.run_loop (start_run, continue_run).
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import ClassVar, Literal, NoReturn, Protocol, TypeAlias
 
 from graphscene.model.execution import NodeResult
-from graphscene.model.walk_actions import End, Interrupt, Refused, Stop
+from graphscene.model.walk_actions import Call, Dispatch, End, Interrupt, Refused, Stop
 
 HaltReason: TypeAlias = Literal["stop", "pause", "cap", "undelivered"]
 
@@ -60,11 +62,12 @@ def _refuse(field: str, condition: str, value: object) -> NoReturn:
 
 
 class RunSignals(Protocol):
-    """Answers whether the host has asked the run to stop or to pause."""
+    """Answers whether the host has asked the run to stop, or to pause before `pending`, the
+    members of the pass about to go out."""
 
     def stop_requested(self) -> bool: ...
 
-    def pause_requested(self) -> bool: ...
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool: ...
 
 
 class DispatchCounter(Protocol):

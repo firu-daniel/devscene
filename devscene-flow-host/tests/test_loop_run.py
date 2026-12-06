@@ -1,0 +1,209 @@
+"""The rule this file exists to enforce: `run_entry_loop` launches no session when the main
+checkout's kill switch or the worktree's STOP is present; otherwise, after the drive start
+publishes and restores, it drives the loop row's walk once to its `RunExit` — one open `Task`
+whose implementer returns `implemented` ends at the loop's `End` with the entry `[x]` through the
+commit wrapper and one push after it; an open question raised by `implement` is `parked` at that
+node with no session; a `HARNESS_JOB_DEADLINE_EPOCH` long past runs the first unit whole and
+halts at `pick` before the second with its `time_stop`, while the same index with none runs both
+units; and no node session inherits `VIRTUAL_ENV` or `PYTHONPATH`.
+
+The graph is `entry_loop_graph(review=False, already_passing_closes=False)` and the plugin
+directory is this checkout's `plugin/`, read-only. Every node session is
+`fake_planning_agent.py`, the fake `claude` session that records each call's environment; the
+checkout, its commit wrapper and its push and restore scripts are `loop_plants.py`'s, planted
+under `tmp_path`. Every expected value is a literal written from the task plan's contract and the
+graph, never taken from the code under test.
+
+Deliberately not covered:
+- Acting on the exit: `act_on_loop_exit`'s suite.
+- A per-unit review and a resumed function-node park: the graph's and `decide_loop_entry`'s own
+  suites.
+"""
+
+import asyncio
+import os
+from pathlib import Path
+
+import pytest
+from graphscene import End, Halt
+
+from devscene_flow_host.host.loop_run import LoopOutcome, LoopRequest, run_entry_loop
+from devscene_flow_host.host.observations import Observations
+from drive_scripts import drive_record
+from entry_loop_graph import entry_loop_graph
+from fake_planning_agent import plant, read_calls
+from loop_plants import (
+    BRANCH,
+    INDEX,
+    TASK_ROW,
+    plant_loop_repo,
+    plant_unit_wrapper,
+    records,
+    wrapper_calls,
+)
+
+_PLUGIN_DIR = Path(__file__).resolve().parents[2] / "plugin"
+_IMPLEMENTED: dict[str, object] = {
+    "layer-implementer": [{"return": {"outcome": "implemented"}}] * 2
+}
+
+
+def _request(tmp_path: Path, root: Path, environ: dict[str, str] | None = None) -> LoopRequest:
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir(exist_ok=True)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir(exist_ok=True)
+    logs = tmp_path / "logs"
+    logs.mkdir(exist_ok=True)
+    command = plant(
+        agent_dir, {"calls_log": str(agent_dir / "calls.jsonl"), "returns": _IMPLEMENTED}
+    )
+    return LoopRequest(
+        branch=BRANCH,
+        worktree=root,
+        main_repo=root,
+        plugin_dir=_PLUGIN_DIR,
+        graph=entry_loop_graph(review=False, already_passing_closes=False),
+        log_path=logs / "loop.log",
+        formatter="true",
+        plugin_dir_added=False,
+        command=command,
+        shared_args=(),
+        environ={
+            "PATH": os.environ.get("PATH", ""),
+            "VIRTUAL_ENV": str(tmp_path / "venv"),
+            "PYTHONPATH": str(tmp_path / "pythonpath"),
+            **(environ or {}),
+        },
+        venv=None,
+        scratch=scratch,
+        observations=Observations(),
+        narrate=lambda _line: None,
+        row=TASK_ROW,
+    )
+
+
+def _agent_calls(tmp_path: Path) -> list[dict[str, object]]:
+    return read_calls(tmp_path / "agent" / "calls.jsonl")
+
+
+def _run(request: LoopRequest) -> LoopOutcome:
+    return asyncio.run(run_entry_loop(request))
+
+
+def _push(root: Path) -> str:
+    return f"push-branch.sh --hold-workflows {root}"
+
+
+def _restore(root: Path) -> str:
+    return f"restore-run-copy.sh {root}"
+
+
+def _commit(k: str) -> str:
+    return f"--unit task --plan {INDEX} --id {k} --require-work"
+
+
+def test_the_kill_switch_launches_no_session(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1"])
+    plant_unit_wrapper(root)
+    (root / "state" / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
+
+    assert _run(_request(tmp_path, root)) == LoopOutcome("kill_switch")
+    assert _agent_calls(tmp_path) == []
+    assert drive_record(records(root)) == []
+
+
+def test_stop_launches_no_session(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1"])
+    plant_unit_wrapper(root)
+    (root / "state" / "STOP").write_text("", encoding="utf-8")
+
+    assert _run(_request(tmp_path, root)) == LoopOutcome("stop_file")
+    assert _agent_calls(tmp_path) == []
+    assert drive_record(records(root)) == []
+    assert not (root / "state" / ".dispatch_counter").exists()
+
+
+def test_one_implemented_task_ends_ticked_with_one_push_after_its_commit(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1"])
+    plant_unit_wrapper(root)
+
+    outcome = _run(_request(tmp_path, root))
+
+    assert outcome.kind == "run"
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert (outcome.exit.node, outcome.exit.binding) == ("loop_end", "<loop_end>")
+    assert outcome.pending_nodes == ()
+    assert outcome.time_stop is None
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["layer-implementer"]
+    assert wrapper_calls(root) == [_commit("1")]
+    assert "1. [x] **Task 1** — t1 _(layer: general)_\n" in (root / INDEX).read_text(
+        encoding="utf-8"
+    )
+    assert drive_record(records(root)) == [_push(root), _restore(root), _push(root)]
+    assert outcome.sessions is not None
+    assert len(outcome.sessions.rows) == 1
+
+
+def test_an_open_question_raised_by_implement_is_parked_with_no_session(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1"])
+    plant_unit_wrapper(root)
+    question = root / "state" / "clarifications" / BRANCH / "question_1.md"
+    question.parent.mkdir(parents=True)
+    question.write_text(
+        "# Parked\n\nRaised by: implement (script-driven planning)\n\n## Q1 — Go on?\n",
+        encoding="utf-8",
+    )
+
+    assert _run(_request(tmp_path, root)) == LoopOutcome("parked", pending_nodes=("implement",))
+    assert _agent_calls(tmp_path) == []
+    assert wrapper_calls(root) == []
+
+
+def test_a_past_deadline_runs_the_first_unit_then_halts_at_pick(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1", "2"])
+    plant_unit_wrapper(root)
+
+    outcome = _run(_request(tmp_path, root, {"HARNESS_JOB_DEADLINE_EPOCH": "1"}))
+
+    assert outcome.kind == "run"
+    assert isinstance(outcome.exit, Halt), outcome.exit
+    assert outcome.exit.reason == "pause"
+    # Task 2's one layer at 960s plus the 60s call allowance; the deadline is long past.
+    assert outcome.time_stop == "1020s needed, 0s left before HARNESS_JOB_DEADLINE_EPOCH"
+    assert outcome.pending_nodes == ("pick",)
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["layer-implementer"]
+    assert wrapper_calls(root) == [_commit("1")]
+
+
+def test_no_deadline_runs_both_units(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1", "2"])
+    plant_unit_wrapper(root)
+
+    outcome = _run(_request(tmp_path, root))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert outcome.time_stop is None
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["layer-implementer"] * 2
+    assert wrapper_calls(root) == [_commit("1"), _commit("2")]
+
+
+def test_no_node_session_inherits_the_flow_hosts_python_environment(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    plant_loop_repo(root, ["1"])
+    plant_unit_wrapper(root)
+
+    _run(_request(tmp_path, root))
+
+    calls = _agent_calls(tmp_path)
+    assert [(call["VIRTUAL_ENV"], call["PYTHONPATH"]) for call in calls] == [(None, None)]

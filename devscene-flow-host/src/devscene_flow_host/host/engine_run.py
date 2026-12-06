@@ -36,7 +36,8 @@ Nothing passes between phases in memory: each row opens its own walker and re-re
 whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
 
 Deliberately not covered:
-- Pins, the boundary time check and rows for later phases: each its own item.
+- Pins and rows for later phases: each its own item. The boundary time check is
+  `run_planning`'s, through its signals.
 - Argv, the stdout line, exit statuses and the observation flush: the command over this module.
 """
 

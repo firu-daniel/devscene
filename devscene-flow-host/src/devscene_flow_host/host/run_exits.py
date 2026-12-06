@@ -21,6 +21,9 @@ in that file's history:
   still stands.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
   round, else the last committed round, else narrate that none is known; then write the pause.
+  A `Halt("pause")` whose outcome carries `time_stop` is the budget variant: the same commit and
+  pause files, under `BUDGET_PHASE` and `BUDGET_NEXT_STEP`, observed as `BUDGET_PROBLEM`, stop kind
+  `budget`.
 - An ask park renders each `questions` item's first line as its `## Q<k>` heading and only the
   lines after it, leading blank lines dropped, as the section's body; an item of one line is a
   heading with no body. This departs from `pd_ask_park`, which wrote the whole item, first line
@@ -98,7 +101,9 @@ from devscene_flow_host.records.ledger import (
     read_planning_marks,
 )
 
-StopKind: TypeAlias = Literal["handed_off", "park", "pause", "undelivered", "stop", "kill_switch"]
+StopKind: TypeAlias = Literal[
+    "handed_off", "park", "pause", "budget", "undelivered", "stop", "kill_switch"
+]
 
 PLAN_WRITER_NODE: Final = PLAN_WRITER_ENTRY
 UI_WRITER_NODE: Final = UI_WRITER_ENTRY
@@ -162,6 +167,8 @@ STILL_PARKED_LINE: Final = "PARKED: {branch} — the park at {nodes} is still un
 
 PAUSE_PHASE: Final = "planning"
 PAUSE_NEXT_STEP: Final = "dispatch {nodes}"
+BUDGET_PHASE: Final = "planning (job time limit)"
+BUDGET_NEXT_STEP: Final = "dispatch {nodes}; {detail}"
 UNDELIVERED_PHASE: Final = "planning (API overload)"
 UNDELIVERED_NEXT_STEP: Final = (
     "re-dispatch {nodes}; three consecutive dispatches undelivered: {detail}"
@@ -201,6 +208,9 @@ SILENT_FAILURE: Final = "silent-failure"
 KILL_SWITCH_PROBLEM: Final = "The global kill switch ended script-driven planning"
 STOP_PROBLEM: Final = "A STOP file ended script-driven planning"
 PAUSE_PROBLEM: Final = "A PAUSE request paused script-driven planning"
+BUDGET_PROBLEM: Final = (
+    "The job's remaining time stopped script-driven planning before a set that did not fit"
+)
 UNDELIVERED_PROBLEM: Final = "Sustained undelivered dispatches self-paused script-driven planning"
 ASK_PROBLEM: Final = "A writer's questions parked script-driven planning"
 ESCALATE_PROBLEM: Final = "A walker escalation parked script-driven planning"
@@ -210,6 +220,7 @@ LANDED_WRONG_PROBLEM: Final = "A commit that landed wrong parked script-driven p
 REFUSED_PROBLEM: Final = "The planning walk refused a step during script-driven planning"
 PRESENT_EVIDENCE: Final = "{path} present"
 PAUSE_EVIDENCE: Final = "before dispatching {nodes}"
+BUDGET_EVIDENCE: Final = "before dispatching {nodes}: {detail}"
 UNDELIVERED_EVIDENCE: Final = "nodes: {nodes}"
 ASK_EVIDENCE: Final = "{agent} at {node}"
 ESCALATE_EVIDENCE: Final = "binding <escalate> at {node}, reason {reason}"
@@ -383,6 +394,16 @@ class _Actor:
         nodes = " ".join(self._outcome.pending_nodes)
         pending = self._outcome.pending_round
         await self._partial(pending if pending is not None else self._outcome.last_round)
+        time_stop = self._outcome.time_stop
+        if halt.reason == "pause" and time_stop is not None:
+            await self._pause(BUDGET_PHASE, BUDGET_NEXT_STEP.format(nodes=nodes, detail=time_stop))
+            self._observe(
+                FLOW_EFFICIENCY,
+                BUDGET_PROBLEM,
+                BUDGET_EVIDENCE.format(nodes=nodes, detail=time_stop),
+                PAUSED_COST,
+            )
+            return "budget"
         if halt.reason == "pause":
             await self._pause(PAUSE_PHASE, PAUSE_NEXT_STEP.format(nodes=nodes))
             self._observe(

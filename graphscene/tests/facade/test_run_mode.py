@@ -21,6 +21,7 @@ store's thread) are `graphscene/tests/engine/test_run_loop.py`'s.
 """
 
 import asyncio
+from collections.abc import Sequence
 from pathlib import Path
 from types import MappingProxyType
 
@@ -90,7 +91,7 @@ class Signals:
         self._stop_calls += 1
         return self._stop_after is not None and self._stop_calls > self._stop_after
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         return False
 
 

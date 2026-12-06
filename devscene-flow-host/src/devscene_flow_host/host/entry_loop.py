@@ -1,0 +1,326 @@
+"""The per-entry loop's host side, built once for every unit-loop row: `LoopRow`, the row's
+parameters; `EntryLoopFunctions`, the `FunctionHost` for the loop's function nodes, with
+`FUNCTIONS`, the table of their step-mode outcomes; `UnitBoundary`, the loop's `BoundaryRule`; and
+`UnitNotes`, the clauses a unit's progress line carries.
+
+The rule:
+- The unit is the readiness index's first `[ ]` entry, chosen by `first_open_unit` alone and
+  re-read from the index on every call; nothing about it is kept in the walk. An index
+  `read_readiness` cannot read, or a `devscene.config.json` `read_config` cannot read, is
+  `Failed("agent", <the RecordError's message>)`; so is `advance_layer` or `commit_entry` with no
+  open entry.
+- `LoopRow`'s fields are `plugin/instructions/unit_loop_core.md` → `## Substitution table`'s
+  columns. `loop_path` renders a row template over `{state_dir}`, `{branch}`, `{k}` (the entry's
+  `id`) and `{n}` (its `position`); the rendered index and findings folder are repo-relative.
+- `pick_entry` answers `DONE_OUTCOME` when no entry is open. Otherwise, when a `commit_entry`
+  call reached a commit or exit 3 since `pick_entry` last answered `NEXT_OUTCOME` and the first
+  open entry is still that entry, it is `Failed("agent", "<unit label> is still [ ] after its
+  commit: the entry never ticked")`. An entry with no layer tag, or naming a layer
+  `HarnessConfig.layers` lacks, is `Failed("agent", …)` naming it. Otherwise it remembers the
+  entry, calls `UnitNotes.begin_unit` and answers `NEXT_OUTCOME`. The memory is the instance's,
+  one drive long.
+- `advance_layer` answers `MORE_LAYERS_OUTCOME` when `counters[LAYER_COUNTER] + 1` is below the
+  entry's layer count, else `LAST_LAYER_OUTCOME`.
+- `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
+  `id`, the rendered findings folder when the row has one, and `require_work` from
+  `UnitNotes.require_work`. A `CommitNoWorkError` (exit 5: nothing ticked) is
+  `Completed(NO_WORK_OUTCOME, <its message>)`: it does not mark the guard's commit, discards the
+  drained notes and narrates `<unit label> not committed: no work file in the tree — redoing the
+  unit from pick`. Any call that reached a commit or exit 3 marks the guard's commit. Its result
+  is mapped by `planning_functions.commit_failure` and `commit_outcome` over
+  `unit_landed_wrong_reason`. A `committed` outcome narrates
+  `unit_loop_core.md` → `## The unit loop` step 6's line, `<unit label> committed: <sha>
+  <subject>`, `<sha>` `not reported` when the call printed none, with each of an
+  `already-[x]` `plan_flipped:` report, a `staged:` line, an `index_sync:` line and every
+  `UnitNotes.drain()` clause appended verbatim after `; `, in that order.
+- `push_branch` runs `push_points.push_branch` mapped by `planning_functions.push_outcome`; a
+  refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
+- `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
+  since: a fresh instance — a drive entered past `pick` — requires work, and only a unit every
+  layer of which closed `prohibited` or `already_passing` in this drive commits without it.
+  `begin_unit` also clears the clauses and advances `generation`.
+- `UnitBoundary.seconds` is `None` unless the pending set is exactly one `Call` at `PICK_NODE`, so
+  PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's
+  layer count times `DISPATCH_SECONDS`, doubled when the row has a findings folder, plus
+  `CALL_SECONDS`; with no open entry, or an index that cannot be read, `CALL_SECONDS`.
+
+Deliberately not covered:
+- The dispatch prompts, the executor, and the clauses they add to `UnitNotes`.
+- Which node a walk starts or resumes at, and the loop's exits: the drive's entry and the row
+  runner.
+- The graph's nodes and edges: the canonical graph binds these names and outcomes.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final, Literal
+
+from graphscene import Call, Completed, Dispatch, Failed, NodeResult
+
+from devscene_flow_host.host.commit_points import (
+    ALREADY_FLIPPED_PREFIX,
+    INDEX_SYNC_KEY,
+    PLAN_FLIPPED_KEY,
+    STAGED_KEY,
+    CommitNoWorkError,
+    CommitPointError,
+    commit_unit,
+    unit_landed_wrong_reason,
+)
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.planning_functions import (
+    COMMITTED_OUTCOME,
+    PUSH_BRANCH,
+    PUSHED_OUTCOME,
+    commit_failure,
+    commit_outcome,
+    push_outcome,
+)
+from devscene_flow_host.host.push_points import PushPointError, push_branch
+from devscene_flow_host.host.time_budget import CALL_SECONDS, DISPATCH_SECONDS
+from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
+
+PICK_NODE: Final = "pick"
+LAYER_COUNTER: Final = "layer"
+ITERATION_COUNTER: Final = "iteration"
+PICK_ENTRY: Final = "pick_entry"
+ADVANCE_LAYER: Final = "advance_layer"
+COMMIT_ENTRY: Final = "commit_entry"
+NEXT_OUTCOME: Final = "next"
+DONE_OUTCOME: Final = "done"
+MORE_LAYERS_OUTCOME: Final = "more_layers"
+LAST_LAYER_OUTCOME: Final = "last_layer"
+NO_WORK_OUTCOME: Final = "no_work"
+REDO_COUNTER: Final = "redo"
+FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        PICK_ENTRY: NEXT_OUTCOME,
+        ADVANCE_LAYER: LAST_LAYER_OUTCOME,
+        COMMIT_ENTRY: COMMITTED_OUTCOME,
+        PUSH_BRANCH: PUSHED_OUTCOME,
+    }
+)
+_CLAUSE_SEPARATOR: Final = "; "
+_NO_WORK_LINE: Final = (
+    "{label} not committed: no work file in the tree — redoing the unit from pick"
+)
+
+
+@dataclass(frozen=True)
+class LoopRow:
+    """`index`, `detail_file` and `findings_folder` are `loop_path` templates; `findings_folder`
+    is `None` when per-unit review is off. `heading_in_index` `False` reads the detail file's
+    first `### ` line, `True` the index's `### <k>. ` line."""
+
+    row: str
+    index: str
+    detail_file: str
+    word: Literal["Task", "Finding", "Test"]
+    heading_in_index: bool
+    commit_unit: Literal["task", "review_item"]
+    findings_folder: str | None
+    review_first_line: str
+    unit_label: str
+    implementer_extras: str = ""
+
+
+def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:
+    return template.format(state_dir=state_dir, branch=branch, k=k, n=n)
+
+
+def first_open_unit(entries: tuple[ReadinessEntry, ...]) -> ReadinessEntry | None:
+    for entry in entries:
+        if entry.open:
+            return entry
+    return None
+
+
+def unit_label(row: LoopRow, entry: ReadinessEntry) -> str:
+    return row.unit_label.format(k=entry.id, n=entry.position)
+
+
+class UnitNotes:
+    def __init__(self) -> None:
+        self._clauses: list[str] = []
+        self._generation = 0
+        self._without_work = False
+
+    @property
+    def generation(self) -> int:
+        return self._generation
+
+    @property
+    def require_work(self) -> bool:
+        return not self._without_work
+
+    def begin_unit(self) -> None:
+        self._clauses.clear()
+        self._generation += 1
+        self._without_work = True
+
+    def report_implemented(self) -> None:
+        self._without_work = False
+
+    def add(self, clause: str) -> None:
+        self._clauses.append(clause)
+
+    def drain(self) -> tuple[str, ...]:
+        drained = tuple(self._clauses)
+        self._clauses.clear()
+        return drained
+
+
+class EntryLoopFunctions:
+    def __init__(
+        self,
+        row: LoopRow,
+        *,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        commit_wrapper: Path,
+        push_script: Path,
+        observations: Observations,
+        narrate: Callable[[str], None],
+        notes: UnitNotes,
+    ) -> None:
+        self._row = row
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._wrapper = commit_wrapper
+        self._push_script = push_script
+        self._observations = observations
+        self._narrate = narrate
+        self._notes = notes
+        self._picked: tuple[str, str] | None = None
+        self._committed_since_pick = False
+
+    def provides(self, function: str) -> bool:
+        return function in FUNCTIONS
+
+    async def run(self, call: Call) -> NodeResult:
+        if call.function not in FUNCTIONS:
+            raise LookupError(f"EntryLoopFunctions provides no function '{call.function}'")
+        try:
+            return await self._run(call)
+        except PushPointError:
+            raise
+        except (CommitPointError, RecordError) as error:
+            return commit_failure(error)
+
+    async def _run(self, call: Call) -> NodeResult:
+        if call.function == PUSH_BRANCH:
+            pushed = await push_branch(self._push_script, self._repo_root)
+            return push_outcome(pushed, self._observations)
+        entry = first_open_unit(read_readiness(self._repo_root / self._index()))
+        if call.function == PICK_ENTRY:
+            return self._pick(entry)
+        if entry is None:
+            return Failed(
+                "agent", f"{call.function} at '{call.node}': {self._index()} has no [ ] entry"
+            )
+        if call.function == ADVANCE_LAYER:
+            if call.counters.get(LAYER_COUNTER, 0) + 1 < len(entry.layers):
+                return Completed(MORE_LAYERS_OUTCOME)
+            return Completed(LAST_LAYER_OUTCOME)
+        return await self._commit(entry)
+
+    def _pick(self, entry: ReadinessEntry | None) -> NodeResult:
+        if entry is None:
+            return Completed(DONE_OUTCOME)
+        label = unit_label(self._row, entry)
+        if self._committed_since_pick and self._picked == (entry.word, entry.id):
+            return Failed("agent", f"{label} is still [ ] after its commit: the entry never ticked")
+        if not entry.layers:
+            return Failed("agent", f"{label} in {self._index()} carries no layer tag")
+        known = {layer.name for layer in read_config(self._repo_root).layers}
+        unknown = [layer for layer in entry.layers if layer not in known]
+        if unknown:
+            return Failed(
+                "agent",
+                f"{label} in {self._index()} names layer '{unknown[0]}', which "
+                "devscene.config.json's layers lack",
+            )
+        self._picked = (entry.word, entry.id)
+        self._committed_since_pick = False
+        self._notes.begin_unit()
+        return Completed(NEXT_OUTCOME)
+
+    async def _commit(self, entry: ReadinessEntry) -> NodeResult:
+        row = self._row
+        findings = (
+            None
+            if row.findings_folder is None
+            else loop_path(
+                row.findings_folder,
+                state_dir=self._state_dir,
+                branch=self._branch,
+                k=entry.id,
+                n=str(entry.position),
+            )
+        )
+        try:
+            result = await commit_unit(
+                self._wrapper,
+                self._repo_root,
+                row.commit_unit,
+                plan=self._index(),
+                unit_id=entry.id,
+                findings=findings,
+                require_work=self._notes.require_work,
+            )
+        except CommitNoWorkError as error:
+            self._notes.drain()
+            self._narrate(_NO_WORK_LINE.format(label=unit_label(row, entry)))
+            return Completed(NO_WORK_OUTCOME, str(error))
+        self._committed_since_pick = True
+        outcome = commit_outcome(
+            unit_landed_wrong_reason(result, word=entry.word, unit_id=entry.id)
+        )
+        if outcome.outcome == COMMITTED_OUTCOME:
+            clauses: list[str] = []
+            if result.plan_flipped is not None and result.plan_flipped.startswith(
+                ALREADY_FLIPPED_PREFIX
+            ):
+                clauses.append(f"{PLAN_FLIPPED_KEY}: {result.plan_flipped}")
+            if result.staged is not None:
+                clauses.append(f"{STAGED_KEY}: {result.staged}")
+            if result.index_sync is not None:
+                clauses.append(f"{INDEX_SYNC_KEY}: {result.index_sync}")
+            clauses.extend(self._notes.drain())
+            sha = result.commit_sha or "not reported"
+            line = f"{unit_label(row, entry)} committed: {sha} {result.subject or ''}".rstrip()
+            self._narrate(_CLAUSE_SEPARATOR.join([line, *clauses]))
+        return outcome
+
+    def _index(self) -> str:
+        return loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+
+
+class UnitBoundary:
+    def __init__(self, row: LoopRow, *, repo_root: Path, state_dir: str, branch: str) -> None:
+        self._row = row
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+
+    def seconds(self, pending: Sequence[Dispatch | Call]) -> float | None:
+        if len(pending) != 1:
+            return None
+        member = pending[0]
+        if not isinstance(member, Call) or member.node != PICK_NODE:
+            return None
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+        try:
+            entry = first_open_unit(read_readiness(self._repo_root / index))
+        except RecordError:
+            return CALL_SECONDS
+        if entry is None:
+            return CALL_SECONDS
+        review = 2 if self._row.findings_folder is not None else 1
+        return len(entry.layers) * DISPATCH_SECONDS * review + CALL_SECONDS
