@@ -30,3 +30,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_prompts.py` passes, every row-`A` case unchanged.
 - The test's expected prompt is written out literally in the test from the core's block, never read from the builder.
+
+**Deviations from plan:**
+- **Assumption:** the `<detail>` in `"<agent> FAIL names <detail>, not <index>"` is written repo-relative (the form compared against the index), not the raw absolute value the session emits; reversible by passing `detail` instead of `named` in `EntryLoopExecutor._generate`.
+- **Assumption:** a builder's `ValueError` messages for a generator row open `LoopPromptBuilder: row <row> has a review generator but …`; the plan fixes their causes, not their wording.
