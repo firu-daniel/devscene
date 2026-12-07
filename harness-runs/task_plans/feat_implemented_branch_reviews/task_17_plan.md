@@ -1,0 +1,26 @@
+### Task 17 — Validate the new graphs and restate `execution.scriptDrivenPlanning`
+
+**Goal:** Gate leg `3g` validates the two new graphs against the format-6 schema with the other three, and the configuration key's two descriptions say what the switch now covers: planning, Phase A and the implemented-branch reviews, Phases A1.5 and A2.
+
+**Depends on:** Task 1 (`cli/templates/scripts/flows/task_parity_review.graph.json`, `cli/templates/scripts/flows/task_architecture_review.graph.json`) and Task 15 (the driver's task table runs both rows after Phase A, then hands off at the next open entry).
+
+**How this task's implementer reads the conventions.** This is the catch-all `general` layer (`layers[]` row with `path` `"."`): read `.claude/context/conventions.md` and the documents of the layers it describes. A configuration key's description lives in four places — `schemas/devscene.config.schema.json`, `cli/src/config/model.ts`, `cli/src/config/check.ts`, `docs/config.md` §5 (`.claude/context/conventions.md` → `### The order files are created…`). Only the schema's description and the §5 row carry this sentence; check whether `cli/src/config/model.ts`'s one-line field comment also states the scope, and if it does, report it in your return as a site this task does not own rather than editing `cli/`.
+
+### Targets
+
+- `package.json` → `validate:graphscene-schema`
+- `docs/development.md` → `## 5. Verifying a change`, the paragraph on legs `3g` and `3h`
+- `schemas/devscene.config.schema.json` → `execution.scriptDrivenPlanning.description`
+- `docs/config.md` → §5, the `execution.scriptDrivenPlanning` row
+
+**Work:**
+
+- [ ] `package.json`: `validate:graphscene-schema` gains `-d cli/templates/scripts/flows/task_parity_review.graph.json -d cli/templates/scripts/flows/task_architecture_review.graph.json` after the `task_implementation.graph.json` argument.
+- [ ] `docs/development.md`: the `3g` sentence names the parity-review and architecture-review graphs beside the planning, setup and implementation graphs.
+- [ ] The schema description and the §5 row: *"drives the task engine's planning and Phase A by script"* becomes *"drives the task engine's planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2) by script"*, and any later clause naming where the engine session takes over says it does so at the next open ledger entry, Phase B on a run whose reviews resolved. Change nothing else in either sentence.
+
+**Verification:**
+
+- `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/task_parity_review.graph.json -d cli/templates/scripts/flows/task_architecture_review.graph.json` exits 0.
+- `node schemas/validate.mjs validate -s schemas/devscene.config.schema.json -d devscene.config.json` exits 0 — the schema still parses and accepts this repository's configuration.
+- The schema description and the §5 row state the same scope.
