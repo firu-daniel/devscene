@@ -25,6 +25,8 @@ The rule:
   those indices, in the order they were marked. A pair whose unit does not commit in this drive is
   never in it, so a pause-type stop inside the unit leaves it at the top level for the unit's
   whole re-run on the next drive.
+- `kept()` is the index of every kept pair, in index order, whether or not its unit committed;
+  `host/engine_run.py` reads it on a park to name the escalations the drive is still holding.
 
 Deliberately not covered:
 - Where the notes go in the prompt, and which dispatch takes them: `host/loop_prompts.py` →
@@ -139,3 +141,6 @@ class UnitAnswers:
 
     def consumed(self) -> tuple[int, ...]:
         return tuple(self._consumed)
+
+    def kept(self) -> tuple[int, ...]:
+        return tuple(kept.pair.index for kept in self._kept)

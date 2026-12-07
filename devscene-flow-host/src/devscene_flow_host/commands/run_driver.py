@@ -13,7 +13,9 @@ which records them on the ledger it creates. The command answers:
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
   one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
-  then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline.
+  then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
+  then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
+  newline.
 - `2`: a fault — a `graph_stop` outcome, its cause the outcome's `detail`; a `UsageError`; a
   `RecordError`, `GraphError`, `CommitPointError` or `OSError`; a `ValueError` or `LookupError`;
   any other exception, as `internal error: <type>: <message>`. Stderr carries one
@@ -88,6 +90,7 @@ REQUIRED_FLAGS: Final = (
 )
 UNKNOWN_ENGINE: Final = "unknown engine '{engine}' (known: {known})"
 CONSUMED_LINE: Final = "consumed:"
+HELD_LINE: Final = "held:"
 NEXT_LINE: Final = "next: {entry}"
 STOPPED_LINE: Final = "stopped: {kind}"
 STOP_WORDS: Final[Mapping[StopKind, str]] = {
@@ -246,6 +249,8 @@ def answer(outcome: EngineOutcome) -> tuple[int, str]:
     text = STOPPED_LINE.format(kind=STOP_WORDS[outcome.kind]) + "\n"
     if outcome.consumed:
         text += consumed
+    if outcome.held:
+        text += HELD_LINE + "".join(f" {i}" for i in outcome.held) + "\n"
     return STOPPED_STATUS, text
 
 

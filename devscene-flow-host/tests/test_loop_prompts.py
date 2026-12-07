@@ -12,7 +12,8 @@ delivered once, both texts between the untrusted-data markers on a trailing `con
 that unit's first iteration-0 implement prompt; one naming another unit, one raised by a function
 node, and a fix or review prompt deliver nothing; a pair carrying the end marker is named by path
 alone. A pair's index is in `consumed()` only once `unit_committed` names its unit; building its
-prompt marks nothing, and committing another unit consumes nothing.
+prompt marks nothing, and committing another unit consumes nothing. `kept()` names every kept
+pair's index, in index order, before and after its unit commits.
 
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
@@ -246,11 +247,11 @@ def _escalation(raised_by: str, unit: str) -> str:
     )
 
 
-def _plant_pair(root: Path, question: str, answer: str = _ANSWER) -> None:
+def _plant_pair(root: Path, question: str, answer: str = _ANSWER, *, index: int = 1) -> None:
     directory = root / "state" / "clarifications" / "feat_x"
-    directory.mkdir(parents=True)
-    (directory / "question_1.md").write_text(question, encoding="utf-8")
-    (directory / "answer_1.md").write_text(answer, encoding="utf-8")
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f"question_{index}.md").write_text(question, encoding="utf-8")
+    (directory / f"answer_{index}.md").write_text(answer, encoding="utf-8")
 
 
 def _answers(root: Path) -> UnitAnswers:
@@ -366,6 +367,17 @@ def test_committing_another_unit_consumes_nothing(tmp_path: Path) -> None:
     answers.unit_committed("Task 7")
 
     assert answers.consumed() == ()
+
+
+def test_kept_names_every_kept_pair_whether_or_not_its_unit_committed(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+    _plant_pair(root, _escalation("implement", "Task 2"))
+    _plant_pair(root, _escalation("implement", "Task 3"), index=2)
+    answers = _answers(root)
+
+    assert answers.kept() == (1, 2)
+    answers.unit_committed("Task 2")
+    assert answers.kept() == (1, 2)
 
 
 def test_a_fix_and_a_review_prompt_carry_no_notes(tmp_path: Path) -> None:

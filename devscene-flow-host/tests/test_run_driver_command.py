@@ -1,10 +1,12 @@
 """The rule this file exists to enforce: `devscene-run-driver` answers the watcher by the story
 index's command-line contract — `0` with exactly `consumed:` and its indices then `next: <entry>`,
 `3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
-drive consumed answered pairs, `2` with one `run-driver: <cause>` stderr line and empty stdout, a
-`graph_stop` answer included — refuses each malformed command line, an unknown `--engine` among
-them, with a cause naming the flag, reads the optional `--remote-skipped` as `()` when absent or
-`none` and as its known ids otherwise, an unknown id a usage fault, commits the first drive's
+drive consumed answered pairs and, on `park` only, a `held:` line after it with the indices the
+drive holds for a unit that has not committed, `2` with one `run-driver: <cause>` stderr line and
+empty stdout, a `graph_stop` answer included — refuses each malformed command line, an unknown
+`--engine` among them, with a cause naming the flag, reads the optional `--remote-skipped` as `()`
+when absent or `none` and as its known ids otherwise, an unknown id a usage fault, commits the
+first drive's
 `graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
 every drive, a `graph_stop` answer reaching no setup row, and is declared as the console script
 `[project.scripts]` names.
@@ -355,6 +357,22 @@ def test_each_outcome_answers_its_status_and_lines(
     kind: StopKind, consumed: tuple[int, ...], next_entry: str | None, expected: tuple[int, str]
 ) -> None:
     assert answer(EngineOutcome(kind, consumed=consumed, next_entry=next_entry)) == expected
+
+
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (EngineOutcome("park", held=(2,)), (3, "stopped: park\nheld: 2\n")),
+        (
+            EngineOutcome("park", consumed=(1,), held=(2, 4)),
+            (3, "stopped: park\nconsumed: 1\nheld: 2 4\n"),
+        ),
+    ],
+)
+def test_a_park_names_the_pairs_it_holds_after_any_consumed_line(
+    outcome: EngineOutcome, expected: tuple[int, str]
+) -> None:
+    assert answer(outcome) == expected
 
 
 def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path) -> None:

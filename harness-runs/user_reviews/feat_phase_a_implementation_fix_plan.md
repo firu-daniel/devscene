@@ -14,7 +14,7 @@
 
 Each entry resolves to a self-contained `harness-runs/user_reviews/feat_phase_a_implementation_fix_plan/finding_<K>.md` file through its `**Finding K**` reference, one-to-one with the `### K. <title>` pointers below. Entries are sorted from lowest blast radius first to wider refactors last.
 
-1. [ ] **Finding 1** — Have the driver name, on a park, the answered escalations it still holds for an uncommitted unit (`held:`), and have the watcher leave those at the top level instead of archiving them. _(layer: cli, devscene-flow-host, general)_
+1. [x] **Finding 1** — Have the driver name, on a park, the answered escalations it still holds for an uncommitted unit (`held:`), and have the watcher leave those at the top level instead of archiving them. _(layer: cli, devscene-flow-host, general)_
 
 ---
 

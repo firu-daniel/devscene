@@ -37,6 +37,9 @@ The rule: one drive, in this order —
 Nothing passes between phases in memory: each row opens its own walker and re-reads the records.
 `consumed` and `session_rows` follow the order the steps ran — the gate's and the setup rows' in
 whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
+On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row's `UnitAnswers`
+keeps, read from disk once the drive has stopped, less `consumed`, so the watcher leaves it for
+the unit's whole re-run whichever step parked; every other kind's `held` is `()`.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -45,7 +48,7 @@ Deliberately not covered:
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
@@ -55,6 +58,7 @@ from graphscene import FlowGraph, Walker
 
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.graph_change import check_graphs
+from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import LOOP_ROWS
@@ -73,6 +77,7 @@ from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_pres
 from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -127,10 +132,12 @@ class EngineRequest:
 @dataclass(frozen=True)
 class EngineOutcome:
     """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
-    gate's on `graph_stop`."""
+    gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
+    row keeps for a unit, less `consumed`, ascending."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
+    held: tuple[int, ...] = ()
     next_entry: str | None = None
     session_rows: tuple[str, ...] = ()
     detail: str | None = None
@@ -147,6 +154,26 @@ _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResu
 
 
 async def run_engine(request: EngineRequest) -> EngineOutcome:
+    outcome = await _drive(request)
+    if outcome.kind == "park":
+        return replace(outcome, held=_held(request, outcome.consumed))
+    return outcome
+
+
+def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
+    worktree = request.worktree
+    pairs = read_answered_pairs(worktree, read_config(worktree).state_dir, request.branch)
+    held: set[int] = set()
+    for flow, row in LOOP_ROWS.items():
+        graph = request.graphs.get(flow)
+        if graph is None:
+            continue
+        kept = UnitAnswers(pairs, graph, row.row, repo_root=worktree).kept()
+        held.update(index for index in kept if index not in consumed)
+    return tuple(sorted(held))
+
+
+async def _drive(request: EngineRequest) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir

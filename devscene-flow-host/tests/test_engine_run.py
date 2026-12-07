@@ -22,8 +22,10 @@ flow with no runner. With row `A` in the table after the planning row: an open t
 index runs both units through the fake implementer, ticks `A`, re-reads the table — narrating
 `[run-drive] phase task_implementation: resolved` — and hands off `done`; an all-`[x]` index with
 `A` `[x]` narrates that resolved line and runs no session; an implementer returning `blocker` is
-`park`, its escalation written; and an answered park raised by `implement` is in the outcome's
-`consumed`.
+`park`, its escalation written, holding nothing; an answered park raised by `implement` is in the
+outcome's `consumed`; and when that unit's implementer then returns `blocker`, the drive parks
+holding the answered pair, leaving it at the top level, and the next drive, once the new
+escalation is answered, delivers it to the unit's re-run and consumes both.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json` and `task_implementation.graph.json`, read-only. The
@@ -687,6 +689,7 @@ def test_an_implementer_blocker_parks_the_loop_row(tmp_path: Path) -> None:
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
     assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("park", None, ())
+    assert outcome.held == ()
     assert _agents_called(tmp_path) == ["layer-implementer"]
     assert _questions(root) == ["question_1.md"]
     lines = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8").split("\n")
@@ -699,8 +702,7 @@ def test_an_implementer_blocker_parks_the_loop_row(tmp_path: Path) -> None:
     ]
 
 
-def test_an_answered_implement_park_is_in_the_engines_consumed(tmp_path: Path) -> None:
-    root = _plant_loop(tmp_path, {"1": " "})
+def _plant_answered_implement_park(root: Path) -> Path:
     pairs = root / _CLARIFICATIONS
     pairs.mkdir(parents=True)
     (pairs / "question_1.md").write_text(
@@ -711,6 +713,46 @@ def test_an_answered_implement_park_is_in_the_engines_consumed(tmp_path: Path) -
         encoding="utf-8",
     )
     (pairs / "answer_1.md").write_text("Go on.\n", encoding="utf-8")
+    return pairs
+
+
+def test_a_park_holds_an_answered_escalation_and_the_next_drive_delivers_it(
+    tmp_path: Path,
+) -> None:
+    root = _plant_loop(tmp_path, {"1": " "})
+    pairs = _plant_answered_implement_park(root)
+    command = _agent(
+        tmp_path,
+        [{"return": {"outcome": "blocker", "blocker": "symbol missing"}}, _IMPLEMENTED],
+    )
+
+    first = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
+
+    assert (first.kind, first.consumed, first.held) == ("park", (), (1,))
+    assert (pairs / "question_1.md").is_file()
+    assert (pairs / "answer_1.md").is_file()
+    assert (pairs / "question_2.md").is_file()
+
+    (pairs / "answer_2.md").write_text("Use the stub.\n", encoding="utf-8")
+    second = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
+
+    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+        "handed_off",
+        "done",
+        (1, 2),
+        (),
+    )
+    implementer_calls = [
+        call
+        for call in read_calls(tmp_path / "agent" / "calls.jsonl")
+        if call["agent"] == "layer-implementer"
+    ]
+    assert "question_1.md" in str(implementer_calls[-1]["prompt"])
+
+
+def test_an_answered_implement_park_is_in_the_engines_consumed(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": " "})
+    _plant_answered_implement_park(root)
     command = _agent(tmp_path, [_IMPLEMENTED])
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))

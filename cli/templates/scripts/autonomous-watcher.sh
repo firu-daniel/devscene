@@ -194,7 +194,10 @@
 #     stop the watcher archives exactly the answered pairs the driver appended
 #     to a writer's prompt (its `consumed:` line) and drops them from the
 #     record's consumed set; every other pair is the engine session's, archived by
-#     classify_run_exit as today.
+#     classify_run_exit as today. On `stopped: park` it also drops from the
+#     consumed set, without archiving them, the pairs the driver's `held:` line
+#     names — escalations it holds for a unit that has not committed — so they
+#     stay at the top level for that unit's re-run (hold_driver_held).
 #   * THE DRIVER'S ARGV, stdout captured, stderr appended to the run log:
 #       devscene-run-driver --engine task --branch <branch>
 #         --worktree <worktree> --main-repo <MAIN_REPO> --plugin-dir <root>
@@ -212,7 +215,10 @@
 #     `done`; `3`, a clean stop with its files written, stdout
 #     `stopped: <kind>` (`park`, `pause`, `undelivered`, `budget`, `stop`,
 #     `kill-switch`) and, only when it delivered answered pairs, a second line
-#     `consumed:` then ` <i>` per delivered pair index; `2`, a fault, stdout
+#     `consumed:` then ` <i>` per delivered pair index, then, on
+#     `stopped: park` only and only when it holds answered escalations for a
+#     unit that has not committed, a line `held:` then ` <i>` per held pair
+#     index; `2`, a fault, stdout
 #     empty — a graph-change park answered `stop` among them.
 #     Any other status, or a `0` whose stdout is not those two lines, is a
 #     failed run.
@@ -1904,15 +1910,19 @@ job_report() {
 #                       because a pause mid park-resume left those answers
 #                       unconsumed. The pause resume never writes this field —
 #                       a pause is not an answer. It is not the only record of
-#                       the consumed set: `launch_answered_set` re-derives it
+#                       the consumed set: `launch_answered_set` re-derives it.
+#                       A driver park's `held:` indices are dropped from it
+#                       (hold_driver_held) before classify_run_exit reads it
 #   launch_answered_set every top-level answered pair's index when the current
 #                       session launched (`1 2`), which is the set a re-entering
 #                       engine consumes. Written by spawn_engine at every launch,
 #                       local and job mode alike, from the clarification channel
 #                       on disk; archived then cleared by classify_run_exit on a
-#                       non-pause exit, and left set by a pause exit. The remote
-#                       bundle does not carry it: the next job's launch
-#                       re-derives it from the restored channel
+#                       non-pause exit, and left set by a pause exit. A driver
+#                       park's `held:` indices are dropped from it
+#                       (hold_driver_held) before classify_run_exit reads it.
+#                       The remote bundle does not carry it: the next job's
+#                       launch re-derives it from the restored channel
 #   resume_kind         `answer` when the park resume launched the current
 #                       session, `pause` when the pause resume did, and empty
 #                       otherwise. Read and cleared by classify_run_exit on every
@@ -3965,6 +3975,38 @@ archive_driver_consumed() {
     launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$indices")"
 }
 
+# hold_driver_held <indices>
+#
+# Drop each answered pair a driver park reported holding for a unit that has
+# not committed from the record's consumed set, and archive none of them, so
+# classify_run_exit's union archive leaves them at the top level for that
+# unit's re-run on the next drive while it archives every other launch-set
+# pair. Reads $branch by dynamic scope.
+hold_driver_held() {
+  local indices="$1"
+  [ -n "$indices" ] || return 0
+  registry_set "$branch" \
+    resumed_for_index "$(indices_without "$(registry_get "$branch" resumed_for_index)" "$indices")" \
+    launch_answered_set "$(indices_without "$(registry_get "$branch" launch_answered_set)" "$indices")"
+}
+
+# driver_index_line <label> <line>
+#
+# When <line> is `<label>:` followed only by digits and spaces, print its
+# indices space-separated and return 0; otherwise print nothing and return 1.
+# Each index becomes a path under the clarification channel, so the screen
+# runs before a word is expanded.
+driver_index_line() {
+  case "$2" in
+    "$1:" | "$1: "*) ;;
+    *) return 1 ;;
+  esac
+  case "${2#"$1":}" in
+    *[!0-9\ ]*) return 1 ;;
+  esac
+  indices_without "${2#"$1":}" ""
+}
+
 # planning_driver_run
 #
 # Steps 1 and 2 of the pilot's sequence: run devscene-run-driver under the
@@ -3980,8 +4022,12 @@ archive_driver_consumed() {
 # cannot hand them to a writer again; the pairs it left out stay for that
 # session and classify_run_exit. `next: done` then returns 0 with no engine
 # session, so classify_run_exit reads the finished ledger.
-# On its 3 the pairs named on the optional second line are archived and
-# dropped the same way, before the stop is classified. A first line of
+# On its 3 the pairs named on the optional `consumed:` line are archived and
+# dropped the same way, before the stop is classified; after `stopped: park`
+# the pairs an optional `held:` line names — after any `consumed:` line — go
+# to hold_driver_held, which drops them unarchived. Any other tail, a `held:`
+# line after another stop word included, is unreadable: logged once, nothing
+# archived or held. A first line of
 # `stopped: undelivered` sets PLANNING_DRIVER_PAUSE_DETAIL, which
 # classify_run_exit prefixes to its local `paused` notification so that the one
 # notification names the error. A first line of `stopped: budget` sets
@@ -4048,8 +4094,8 @@ planning_driver_run() {
       fi
       ;;
     3:*)
-      local stop_line="${pd_out%%$'\n'*}" consumed_line=""
-      case "$pd_out" in *$'\n'*) consumed_line="${pd_out#*$'\n'}" ;; esac
+      local stop_line="${pd_out%%$'\n'*}" stop_tail="" consumed_line="" held_line="" held=""
+      case "$pd_out" in *$'\n'*) stop_tail="${pd_out#*$'\n'}" ;; esac
       log "planning driver stopped '$branch' cleanly; classifying from its park, pause or ledger"
       case "$stop_line" in
         "stopped: undelivered")
@@ -4060,23 +4106,40 @@ planning_driver_run() {
           PLANNING_DRIVER_PAUSE_DETAIL="stopped before a set that did not fit the job's remaining time — "
           ;;
       esac
-      [ -n "$consumed_line" ] || return 0
-      case "$consumed_line" in
-        "consumed:" | "consumed: "*)
-          case "${consumed_line#consumed:}" in
-            *[!0-9\ ]*) ;;
-            *)
-              consumed="$(indices_without "${consumed_line#consumed:}" "")"
-              if [ -n "$consumed" ]; then
-                archive_driver_consumed "$clar" "$consumed"
-                log "planning driver stopped '$branch' after delivering answered pair(s) to a writer; archived: $consumed"
-              fi
-              return 0
-              ;;
-          esac
+      [ -n "$stop_tail" ] || return 0
+      # The readable tails: one `consumed:` line, one `held:` line, or a
+      # `consumed:` line then a `held:` line; a `held:` line only after a park.
+      case "$stop_tail" in
+        "held:"*) held_line="$stop_tail" ;;
+        *$'\n'*)
+          consumed_line="${stop_tail%%$'\n'*}"
+          held_line="${stop_tail#*$'\n'}"
           ;;
+        *) consumed_line="$stop_tail" ;;
       esac
-      log "planning driver stopped '$branch' with an unreadable consumed line; archived no answered pair"
+      local tail_ok=1
+      if [ -n "$held_line" ]; then
+        case "$held_line" in *$'\n'*) tail_ok="" ;; esac
+        [ "$stop_line" = "stopped: park" ] || tail_ok=""
+        if [ -n "$tail_ok" ]; then
+          held="$(driver_index_line held "$held_line")" || tail_ok=""
+        fi
+      fi
+      if [ -n "$tail_ok" ] && [ -n "$consumed_line" ]; then
+        consumed="$(driver_index_line consumed "$consumed_line")" || tail_ok=""
+      fi
+      if [ -z "$tail_ok" ]; then
+        log "planning driver stopped '$branch' with an unreadable consumed line; archived no answered pair"
+        return 0
+      fi
+      if [ -n "$consumed" ]; then
+        archive_driver_consumed "$clar" "$consumed"
+        log "planning driver stopped '$branch' after delivering answered pair(s) to a writer; archived: $consumed"
+      fi
+      if [ -n "$held" ]; then
+        hold_driver_held "$held"
+        log "planning driver parked '$branch' holding answered escalation(s) for their unit's re-run: $held"
+      fi
       return 0
       ;;
   esac
@@ -4364,7 +4427,8 @@ record_run_analytics() {
 # answered set at the TOP LEVEL so the re-launched engine can self-detect and
 # consume it, and a re-entering engine consumes EVERY top-level answered pair.
 # So the archived set is every pair answered when the session launched — the
-# union of `resumed_for_index` and `launch_answered_set` — archived only AFTER
+# union of `resumed_for_index` and `launch_answered_set`, less the escalations
+# a driver park held for their unit (hold_driver_held) — archived only AFTER
 # that session exits, and never on a pause exit. That is what stops a pair the
 # engine already read from triggering another resume, without emptying the
 # paths the re-entering engine reads; a pair written mid-session is in neither
@@ -4487,7 +4551,9 @@ classify_run_exit() {
   fi
 
   # This exit was NOT a pause, handled above, so the session consumed every pair
-  # it launched with: the union of `resumed_for_index` and `launch_answered_set`.
+  # it launched with: the union of `resumed_for_index` and `launch_answered_set`,
+  # less the escalations a driver park held for their unit, which
+  # hold_driver_held already dropped from both fields.
   # Archive exactly that union before classifying, so none of it is ever
   # reprocessed; nothing else is archived. A legacy single-index value is a
   # one-element list.
@@ -4510,9 +4576,11 @@ classify_run_exit() {
   local parked=0
   if [ -n "$clar_dir" ] && [ -d "$clar_dir" ]; then
     # A question_<n>.md without a matching answer_<n>.md => parked and waiting.
-    # A pair still at the top level after the archival above => parked too: it
-    # was written during the session, never read by it, and the next resume must
-    # deliver it. The index is peeled off with parameter expansion rather than a
+    # A pair still at the top level after the archival above => parked too:
+    # either it was written during the session, never read by it, and the next
+    # resume must deliver it; or it is an escalation a driver park held for its
+    # unit's re-run, and that exit is a park anyway, since a park always leaves
+    # an open question. The index is peeled off with parameter expansion rather than a
     # regex, so there is no `sed` dialect to be portable about.
     local q n
     for q in "$clar_dir"/question_*.md; do
