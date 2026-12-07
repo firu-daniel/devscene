@@ -1,7 +1,8 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph and the setup graph — agrees with the plugin documents it duplicates, and its
-flow's function table binds its functions. `core_agreement_violations` returns the findings of
-seven checks, in this order:
+planning graph, the setup graph and the unit-loop graph — agrees with the plugin documents it
+duplicates, and its flow's function table binds its functions. `core_agreement_violations`
+returns the findings of seven checks, in this order — check 16 in check 10's place for a flow in
+`LOOP_FLOWS`:
 
 - 4 — retired; its number is not reused.
 - 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
@@ -13,13 +14,19 @@ seven checks, in this order:
   `revisionNote`, so a graph with nothing to compare is no finding.
 - 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's three cap
   phrases state. It runs only on a graph with a round node declaring `writer` (a review loop) or
-  a non-empty `counters`.
+  a non-empty `counters`. For a flow in `LOOP_FLOWS` the one phrase is every
+  `` `iteration >= <N>` `` in the core's `### Per-unit review step`, up to the next `### `.
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
-  and as many fenced blocks as the node's `prompts` (one with no `prompts`).
+  and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
+  `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s.
+- 16 `loop-dispatch`, for a flow in `LOOP_FLOWS` only: every dispatch node's `agent` is
+  `host/loop_prompts.py` → `IMPLEMENTER_AGENT` or `REVIEWER_AGENT`, reported at
+  `nodes.<id>.agent`, and it declares no `promptSource`, reported at `nodes.<id>.promptSource`.
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
-  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup` — so a
+  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
+  `host/entry_loop.py` → `FUNCTIONS` for `task_implementation` — so a
   flow with no table makes every function node a finding; and every `vocabulary.functions` name
   is bound by a function node, so no declared name escapes the first clause. Nodes come first,
   then the declared names in declaration order. GraphScene's own command line loads a graph with
@@ -32,7 +39,8 @@ seven checks, in this order:
   functions of `host/planning_functions.py` owes a `LANDED_WRONG_OUTCOME` edge, and one whose
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
-  `function` is `host/setup_functions.py` → `COMMIT_LEDGER` owes a `LANDED_WRONG_OUTCOME` edge;
+  `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
+  `COMMIT_ENTRY` or `FLIP_ROW_ENTRY`, owes a `LANDED_WRONG_OUTCOME` edge;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself,
@@ -84,7 +92,10 @@ from graphscene import (
     Violation,
 )
 
+from devscene_flow_host.host import entry_loop
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
+from devscene_flow_host.host.entry_loop import COMMIT_ENTRY, FLIP_ROW_ENTRY
+from devscene_flow_host.host.loop_prompts import IMPLEMENTER_AGENT, REVIEWER_AGENT
 from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, Phase
 from devscene_flow_host.host.planning_functions import (
     COMMIT_PLAN_ROUND,
@@ -111,14 +122,21 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
         # The setup graph moves this command's session-start steps 1–4.
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
+        "task_implementation": "plugin/instructions/unit_loop_core.md",
     }
 )
+# Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core.
+LOOP_FLOWS: Final = frozenset({"task_implementation"})
 # The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
 PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {"task_setup": ("plugin/instructions/prompt_injection_screen.md",)}
 )
 _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
-    {"task_plan_writing": FUNCTIONS, "task_setup": SETUP_FUNCTIONS}
+    {
+        "task_plan_writing": FUNCTIONS,
+        "task_setup": SETUP_FUNCTIONS,
+        "task_implementation": entry_loop.FUNCTIONS,
+    }
 )
 
 _TEMPLATES_HEADING: Final = "### 1.3 Templates"
@@ -136,6 +154,7 @@ _LOOP_HEADING: Final = "## Loop"
 _SAFETY_HEADING: Final = "## Safety contract — applies before EVERY Agent dispatch"
 _STEP4_PHRASE: Final = "MAX_TOTAL_DISPATCHES = "
 _HALT_PHRASE: Final = "Halted: exceeded MAX_TOTAL_DISPATCHES"
+_REVIEW_STEP_HEADING: Final = "### Per-unit review step"
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _PLUGIN_DIRECTORY: Final = "plugin"
@@ -148,6 +167,8 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         PUSH_BRANCH: PUSH_HELD_OUTCOME,
         CHECK_TASK_PROMPT: MISSING_OUTCOME,
         COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
+        COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
+        FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,
     }
 )
 
@@ -157,6 +178,13 @@ _ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
     ("## Setup step 4 `iteration >= <N>`", "step4", re.compile(r"`iteration >= [0-9]+`")),
     ("## Setup step 4 `caps at <N> revisions`", "step4", re.compile(r"caps at [0-9]+ revisions")),
     ("## Safety contract step 2 `<N>-revision caps`", "halt", re.compile(r"[0-9]+-revision caps")),
+)
+_LOOP_ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
+    (
+        "### Per-unit review step `iteration >= <N>`",
+        "review",
+        re.compile(r"`iteration >= [0-9]+`"),
+    ),
 )
 
 
@@ -286,14 +314,19 @@ def _cap_violations(graph: FlowGraph, core: str, core_lines: list[str]) -> list[
     counter = graph.counters.get(_COUNTER)
     if counter is None:
         return [Violation("counters", "cap-matches-core: graph has no counters.iteration")]
-    setup = _between(core_lines, _SETUP_HEADING, "## ")
-    safety = _between(core_lines, _SAFETY_HEADING, "## ")
-    sources = {
-        "step4": "\n".join(line for line in setup if _STEP4_PHRASE in line),
-        "halt": "\n".join(line for line in safety if _HALT_PHRASE in line),
-    }
+    if graph.flow in LOOP_FLOWS:
+        anchors = _LOOP_ANCHORS
+        sources = {"review": "\n".join(_between(core_lines, _REVIEW_STEP_HEADING, "### "))}
+    else:
+        anchors = _ANCHORS
+        setup = _between(core_lines, _SETUP_HEADING, "## ")
+        safety = _between(core_lines, _SAFETY_HEADING, "## ")
+        sources = {
+            "step4": "\n".join(line for line in setup if _STEP4_PHRASE in line),
+            "halt": "\n".join(line for line in safety if _HALT_PHRASE in line),
+        }
     found: list[Violation] = []
-    for label, source, pattern in _ANCHORS:
+    for label, source, pattern in anchors:
         values = [re.sub(r"[^0-9]", "", m) for m in pattern.findall(sources[source])]
         if not values:
             found.append(
@@ -354,6 +387,30 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
                     path,
                     f"prompt-source-in-core: '{source.heading}' carries {len(blocks)} fenced"
                     f" block(s) in {document}, node '{node_id}' declares {declared} prompt(s)",
+                )
+            )
+    return found
+
+
+def _loop_dispatch_violations(graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, DispatchNode):
+            continue
+        if node.agent not in (IMPLEMENTER_AGENT, REVIEWER_AGENT):
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.agent",
+                    f"loop-dispatch: dispatch node '{node_id}' dispatches '{node.agent}', which is"
+                    f" neither '{IMPLEMENTER_AGENT}' nor '{REVIEWER_AGENT}'",
+                )
+            )
+        if node.prompt_source is not None:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.promptSource",
+                    f"loop-dispatch: dispatch node '{node_id}' declares promptSource"
+                    f" '{node.prompt_source}'; a loop flow's prompts are host/loop_templates/'s",
                 )
             )
     return found
@@ -521,7 +578,10 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
             found.extend(_findings_folder_violations(graph, core, core_lines))
         if _has_cap(graph):
             found.extend(_cap_violations(graph, core, core_lines))
-        found.extend(_prompt_source_violations(graph, core, repo_root))
+        if graph.flow in LOOP_FLOWS:
+            found.extend(_loop_dispatch_violations(graph))
+        else:
+            found.extend(_prompt_source_violations(graph, core, repo_root))
     return (
         found
         + _function_bound_violations(graph)

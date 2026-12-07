@@ -1,12 +1,17 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
-graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, and its setup graph,
-`cli/templates/scripts/flows/task_setup.graph.json`, to the plugin documents they duplicate —
+graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
+`cli/templates/scripts/flows/task_setup.graph.json`, and its unit-loop graph,
+`cli/templates/scripts/flows/task_implementation.graph.json`, to the plugin documents they
+duplicate —
 checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
 something to compare — and to each flow's own function table — checks 11 `function-bound`,
 12 `function-failure-resumes` and 14 `function-park-resumes`, the last requiring a commit node's
 `landed_wrong`, a push node's `push_held` and a task-prompt check's `missing` to park at the node
-itself — and refuses to pass when an owner document, section or phrase yields nothing; and
+itself, and a unit commit's or row close's `landed_wrong` likewise — for the loop flow, check 7
+reading the core's `### Per-unit review step` and check 16 `loop-dispatch` in check 10's place,
+admitting only the implementer and reviewer agents and no `promptSource` — and refuses to pass
+when an owner document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
 
@@ -41,6 +46,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
 _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
+_LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
+_LOOP_CORE = CORE_FOR_FLOW["task_implementation"]
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
 _SOURCE_PREFIX = "instructions/task_plan_writing_instructions_core.md → "
 _SCREEN_DOC = "plugin/instructions/prompt_injection_screen.md"
@@ -72,6 +79,11 @@ def _setup_json() -> dict[str, Any]:
     return loaded
 
 
+def _loop_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_LOOP_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
 def _real_graph() -> FlowGraph:
     return load_graph_file(_GRAPH)
 
@@ -81,7 +93,15 @@ def _real_setup_graph() -> FlowGraph:
 
 
 def _real_graphs() -> dict[str, FlowGraph]:
-    return {"task_plan_writing": _real_graph(), "task_setup": _real_setup_graph()}
+    return {
+        "task_plan_writing": _real_graph(),
+        "task_setup": _real_setup_graph(),
+        "task_implementation": _real_loop_graph(),
+    }
+
+
+def _real_loop_graph() -> FlowGraph:
+    return load_graph_file(_LOOP_GRAPH)
 
 
 def _graph_without_ledgers() -> FlowGraph:
@@ -710,6 +730,82 @@ def test_a_removed_revision_caps_phrase_refuses_to_pass(tmp_path: Path) -> None:
             "cap-matches-core: ## Safety contract step 2 `<N>-revision caps` yields no value in"
             " plugin/instructions/task_plan_writing_instructions_core.md; refusing to pass"
             " without it",
+        )
+    ]
+
+
+def test_the_real_loop_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(_real_loop_graph(), _REPO_ROOT) == []
+
+
+def test_a_loop_cap_the_review_step_does_not_state_is_found() -> None:
+    graph = _loop_json()
+    graph["counters"]["iteration"]["cap"] = 4
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4, core states 5 at ### Per-unit review step"
+            " `iteration >= <N>`",
+        )
+    ]
+
+
+def test_a_removed_review_step_phrase_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE)
+    _replace(
+        tmp_path,
+        _LOOP_CORE,
+        "**If `iteration >= 5`, `<escalate>`**",
+        "**At the cap, `<escalate>`**",
+    )
+
+    assert core_agreement_violations(_real_loop_graph(), tmp_path) == [
+        Violation(
+            "",
+            "cap-matches-core: ### Per-unit review step `iteration >= <N>` yields no value in"
+            " plugin/instructions/unit_loop_core.md; refusing to pass without it",
+        )
+    ]
+
+
+def test_a_loop_dispatch_of_another_agent_is_found() -> None:
+    graph = _loop_json()
+    graph["nodes"]["implement"]["agent"] = "task-plan-writer"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.implement.agent",
+            "loop-dispatch: dispatch node 'implement' dispatches 'task-plan-writer', which is"
+            " neither 'layer-implementer' nor 'layer-reviewer'",
+        )
+    ]
+
+
+def test_a_loop_dispatch_declaring_a_prompt_source_is_found() -> None:
+    graph = _loop_json()
+    graph["nodes"]["implement"]["promptSource"] = (
+        "instructions/unit_loop_core.md → ## The unit loop → ### Per-unit review step"
+    )
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.implement.promptSource",
+            "loop-dispatch: dispatch node 'implement' declares promptSource"
+            " 'instructions/unit_loop_core.md → ## The unit loop → ### Per-unit review step';"
+            " a loop flow's prompts are host/loop_templates/'s",
+        )
+    ]
+
+
+def test_a_unit_commit_with_no_landed_wrong_edge_is_found() -> None:
+    graph = _loop_json()
+    del graph["nodes"]["commit"]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit.outcomes",
+            "function-park-resumes: function node 'commit' declares no 'landed_wrong' outcome",
         )
     ]
 
