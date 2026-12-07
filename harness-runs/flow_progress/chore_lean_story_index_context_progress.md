@@ -9,7 +9,7 @@
   - screened: harness-runs/task_prompts/chore_lean_story_index_context_task_prompt.md sha256=2335c08badaa45dd1a0db415949056c1fdb71ca52805b8ff90b07b471be7bd27
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
