@@ -4,7 +4,7 @@
 
 **Depends on:** Task 1 (`cli/templates/scripts/flows/task_parity_review.graph.json`, `cli/templates/scripts/flows/task_architecture_review.graph.json`) and Task 15 (the driver's task table runs both rows after Phase A, then hands off at the next open entry).
 
-**How this task's implementer reads the conventions.** This is the catch-all `general` layer (`layers[]` row with `path` `"."`): read `.claude/context/conventions.md` and the documents of the layers it describes. A configuration key's description lives in four places — `schemas/devscene.config.schema.json`, `cli/src/config/model.ts`, `cli/src/config/check.ts`, `docs/config.md` §5 (`.claude/context/conventions.md` → `### The order files are created…`). Only the schema's description and the §5 row carry this sentence; check whether `cli/src/config/model.ts`'s one-line field comment also states the scope, and if it does, report it in your return as a site this task does not own rather than editing `cli/`.
+**How this task's implementer reads the conventions.** This is the catch-all `general` layer (`layers[]` row with `path` `"."`): read `.claude/context/conventions.md` and the documents of the layers it describes. A configuration key's description lives in four places — `schemas/devscene.config.schema.json`, `cli/src/config/model.ts`, `cli/src/config/check.ts`, `docs/config.md` §5 (`.claude/context/conventions.md` → `### The order files are created…`). This task owns the schema's description and the §5 row. The condensed one-line copy in `cli/src/config/model.ts` → the `scriptDrivenPlanning` field's doc comment is Task 2's (layer `cli`), which changes it to the same phrase, *"drives the task engine's planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2) by script"*; this task does not edit `cli/`. `cli/src/config/check.ts` carries no scope sentence.
 
 ### Targets
 
@@ -23,4 +23,4 @@
 
 - `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/task_parity_review.graph.json -d cli/templates/scripts/flows/task_architecture_review.graph.json` exits 0.
 - `node schemas/validate.mjs validate -s schemas/devscene.config.schema.json -d devscene.config.json` exits 0 — the schema still parses and accepts this repository's configuration.
-- The schema description and the §5 row state the same scope.
+- The schema description, the §5 row and `cli/src/config/model.ts`'s field comment (Task 2) state the same scope: `git grep -n -F "planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2)" -- schemas/devscene.config.schema.json docs/config.md cli/src/config/model.ts` prints a line in each of the three files.

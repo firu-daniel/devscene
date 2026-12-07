@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_revi
 with its lead *"Core agreement … the core and `plugin/docs/AUTONOMOUS_FLOW.md` gain the same driver-path note Phase A got"*. The corpus targets are every durable text that states what the run driver covers, which rows the phase table holds, how a loop park's origin is read, and the A1.5 / A2 dispatch text the driver now cuts its prompt from.
 
 **Derivation entry D1 — driver-scope statements (command).** Re-run verbatim from the checkout root:
-`git grep -n -i -e "planning and Phase A" -e "planning or Phase A" -e "Phase A is pending" -e "Phase A pending" -- plugin docs cli/templates schemas README.md ARCHITECTURE.md ROADMAP.md devscene-flow-host/README.md ':!docs/*-research/**'`
+`git grep -n -i -e "planning and Phase A" -e "planning or Phase A" -e "Phase A is pending" -e "Phase A pending" -- plugin docs cli/templates cli/src schemas README.md ARCHITECTURE.md ROADMAP.md devscene-flow-host/README.md ':!docs/*-research/**'`
 
 **Derivation entry D2 — phase-table and loop-row statements (command).** Re-run verbatim from the checkout root:
 `git grep -n -e "task_implementation" -e "\[impl-drive\]" -e "PHASE_TABLES" -e "LOOP_ROWS" -e "LOOP_FLOWS" -- plugin docs schemas README.md ARCHITECTURE.md ROADMAP.md devscene-flow-host/README.md package.json ':!docs/*-research/**'`
@@ -104,3 +104,4 @@ with its lead *"Core agreement … the core and `plugin/docs/AUTONOMOUS_FLOW.md`
 | 37 | `harness-runs/lessons.md` → *"A text template a program renders … ships as its own file of package data"* | — | D5 | `no-change` | applied: the reviewer's prompt is cut from the core, never strings in code (Task 8) |
 | 38 | `harness-runs/lessons.md` → *"A recovery for an unattended run's failure covers every execution mode"* | — | D5 | `no-change` | applied: Task 2's readiness serves local and job launches alike |
 | 39 | `harness-runs/lessons.md` → *"A port keeps every output the original produced"* | — | D5 | `no-change` | applied: the reviewer heartbeat and the commit progress lines are narrated (Tasks 7, 8) |
+| 40 | `cli/src/config/model.ts` → the `scriptDrivenPlanning` field's doc comment (*"drives the task engine's planning and Phase A by script"*) | — | D1 | `change` | Task 2 — the condensed one-line copy of the schema description (rows 2, 3) |
