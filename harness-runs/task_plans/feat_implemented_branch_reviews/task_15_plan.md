@@ -34,3 +34,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_phases.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_command.py` passes; the same for `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
 - Each new row's `flow` is a key of `tests/core_agreement.py` → `CORE_FOR_FLOW` and its entries are ids of the task block of `### 1.3 Templates`, so check 15 holds the four-row table (read, not run, here).
+
+**Deviations from plan:**
+- The Work bullet's fresh-ledger branch (a fake `architecture-reviewer` session returning `PASS`, the `[arch-drive] ` lines) had no case to act on: every drive in `test_run_driver_command.py`, `test_run_driver_walk.py` and `test_run_driver_control.py` plants its ledger, so each took the planted-ledger branch (`A1.5g` / `A1.5f` `[-]`, `A2g` / `A2f` `[x]`, `Bg` `[ ]`, `next: Bg`). `grep -rln "next: A1.5g\|hand-off: next A1.5g"` over `devscene-flow-host/tests` found no other suite still expecting the old hand-off.
+- `tests/test_phases.py`'s planning-row literal is `("P1", "P2", "P3")`, taken from `records/ledger.py` → `PLANNING_ENTRIES` as the rule, and a new case pins `Bg` as owned by no row.
+- Verification bullet 3 was met by reading: `CORE_FOR_FLOW` keys `PARITY_REVIEW_FLOW` and `ARCHITECTURE_REVIEW_FLOW`, and `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates` lists `A1.5g`, `A1.5f`, `A2g`, `A2f` in that order before `Bg`.

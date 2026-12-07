@@ -24,7 +24,8 @@ what the fakes record.
   they never show in its tree; `drive_record` reads the record in call order.
 - `run_digest` is the `- graph-hash:` value of the named flows' graph files in the order given,
   computed here from the rule `records/graph_hash.py` states, so a ledger planted with
-  `run_digest(flows, ("task_setup", "task_plan_writing", "task_implementation"))` meets an
+  `run_digest(flows, ("task_setup", "task_plan_writing", "task_implementation",
+  "task_parity_review", "task_architecture_review"))` meets an
   `unchanged` graph-change gate and the drive commits no `graph-hash`.
 - `plant_finished_story_index` plants `<stateDir>/story_plans/<branch>_story_plan.md` holding
   `FINISHED_STORY_INDEX`, one readiness entry, `[x]`, so a drive whose ledger carries `A` `[x]`

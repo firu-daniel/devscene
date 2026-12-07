@@ -11,7 +11,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   `<flows>/<flow>.graph.json` rule.
 
 Deliberately not covered:
-- The engines and ledger ids with no row yet, which hand off to the engine session.
+- The engines and ledger ids with no row yet — the task engine's from `Bg` on — which hand off to
+  the engine session.
 """
 
 from collections.abc import Mapping, Sequence
@@ -20,10 +21,16 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from devscene_flow_host.host.loop_rows import IMPLEMENTATION_FLOW
+from devscene_flow_host.host.loop_rows import (
+    ARCHITECTURE_REVIEW_FLOW,
+    IMPLEMENTATION_FLOW,
+    PARITY_REVIEW_FLOW,
+)
 from devscene_flow_host.records.ledger import (
+    ARCHITECTURE_REVIEW_ENTRIES,
     IMPLEMENTATION_ENTRY,
     OPEN_VALUE,
+    PARITY_REVIEW_ENTRIES,
     PLANNING_ENTRIES,
     LedgerEntry,
 )
@@ -44,8 +51,21 @@ PLANNING_PHASE: Final = Phase("task_plan_writing", PLANNING_ENTRIES, "[plan-driv
 
 IMPLEMENTATION_PHASE: Final = Phase(IMPLEMENTATION_FLOW, (IMPLEMENTATION_ENTRY,), "[impl-drive] ")
 
+PARITY_REVIEW_PHASE: Final = Phase(PARITY_REVIEW_FLOW, PARITY_REVIEW_ENTRIES, "[parity-drive] ")
+
+ARCHITECTURE_REVIEW_PHASE: Final = Phase(
+    ARCHITECTURE_REVIEW_FLOW, ARCHITECTURE_REVIEW_ENTRIES, "[arch-drive] "
+)
+
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
-    {"task": (PLANNING_PHASE, IMPLEMENTATION_PHASE)}
+    {
+        "task": (
+            PLANNING_PHASE,
+            IMPLEMENTATION_PHASE,
+            PARITY_REVIEW_PHASE,
+            ARCHITECTURE_REVIEW_PHASE,
+        )
+    }
 )
 ENGINES: Final = tuple(PHASE_TABLES)
 
