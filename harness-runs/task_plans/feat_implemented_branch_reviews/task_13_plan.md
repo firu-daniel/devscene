@@ -28,3 +28,9 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes, the planning, setup and implementation graphs' cases unchanged.
+
+**Deviations from plan:**
+- `test_the_setup_flow_lists_the_screen_document` asserts the whole `PROMPT_SOURCE_DOCUMENTS` mapping, so it now also lists the two review flows' `plan_orchestration_instructions_core.md` entries. The Work item's own `PROMPT_SOURCE_DOCUMENTS` row requires this. It is the one setup-graph case that changed, and its setup-side assertion is unchanged.
+- Check 17 reads `## Setup` from a new constant `GENERATOR_CORE`, not from `CORE_FOR_FLOW` (which is `unit_loop_core.md` for the review flows). Its table starts at `2. **Establish file paths.**` (`_GENERATOR_PATHS_STEP`), because `_PATHS_STEP` is `task_plan_writing_instructions_core.md`'s `2. **Paths.**`. The existing reader was factored into `_setup_table(core_lines, step)` and check 6 uses it unchanged.
+- **Assumption:** check 17's block clause is skipped when `generate` declares no `promptSource` or the source cannot be read. Checks 16 and 10 already report those cases, so `test_a_generate_node_with_no_prompt_source_is_found` asserts one violation. This is reversible: removing the skip adds a second finding.
+- Three cases beyond the plan's four: the cut-block clause (`<code_review_path>` absent from A2.1's block), the index clause, and the `## Setup` table that yields no row and refuses to pass. This follows the layer's "one case per clause" rule.
