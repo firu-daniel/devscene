@@ -19,3 +19,7 @@
 - [ ] In `review_1.md`, on that bullet, replace the absolute path prefix in front of `plugin/instructions/finding_grades.md` with nothing. The citation then reads `` `plugin/instructions/finding_grades.md` → `## Calibration` `` and points at the tracked file at the repository root.
 - [ ] Change nothing else in the review. Its wording and verdict stay as written.
 - [ ] Confirm that a fixed-string grep for the home directory over `harness-runs/architecture_reviews/feat_implemented_branch_reviews/` prints nothing.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the finding names no test file (`none — 6a no machine paths`), so per the row-`G.4` fix-site fallback gate 6a (`scripts/check-machine-paths.sh`) was not run; it is a gate script `commands.test` reaches through `scripts/run-gates.sh`, so it is deferred to the Run gates phase. The fix rests on reading the fix site (the bullet carried the absolute prefix before the edit) and on `grep -rnF` for the home directory over `harness-runs/architecture_reviews/feat_implemented_branch_reviews/`, which printed nothing (exit 1). The rewritten citation `plugin/instructions/finding_grades.md` resolves to a tracked file.
