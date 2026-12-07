@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_revi
 9. [x] **Task 9** — A review row's drive enters at the reviewer, the fix loop or its close _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — A review row's exits: flow-qualified parks and a review-aware escalation _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — The canonical block gains a generator, and the two shipped graphs are held to it _(layer: devscene-flow-host)_ _(points: 15)_
-12. [ ] **Task 12** — Declare the parity and architecture `LoopRow`s _(layer: devscene-flow-host)_ _(points: 10)_
+12. [x] **Task 12** — Declare the parity and architecture `LoopRow`s _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Core agreement holds the review graphs and their generators _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — `run_engine` drives both review rows end to end _(layer: devscene-flow-host)_ _(points: 15)_
 15. [ ] **Task 15** — Add the two review rows to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 20)_
