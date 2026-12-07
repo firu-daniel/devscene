@@ -18,7 +18,7 @@ This branch moves the two reviews of the implemented branch — Phase A1.5, the 
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_reviews/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Ship the `task_parity_review` and `task_architecture_review` graphs and their `OUTER_LOOP_SCRIPTS` rows _(layer: cli)_ _(points: 15)_
+1. [x] **Task 1** — Ship the `task_parity_review` and `task_architecture_review` graphs and their `OUTER_LOOP_SCRIPTS` rows _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — Launch the run driver while an implemented-branch review is pending _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — State the review rows' driver path in the orchestration core and `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Read `defaultBranch` into `HarnessConfig` and name the review rows' ledger entries _(layer: devscene-flow-host)_ _(points: 10)_
