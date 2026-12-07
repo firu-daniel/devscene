@@ -929,7 +929,11 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
 
     assert phase_table_violations(
         _REPO_ROOT,
-        {"task_plan_writing": _real_graph(), "other_setup": _real_setup_graph()},
+        {
+            "task_plan_writing": _real_graph(),
+            "task_implementation": _real_loop_graph(),
+            "other_setup": _real_setup_graph(),
+        },
         setup_tables={"task": (row,)},
     ) == [
         Violation("setup.task[0]", "phase-table: flow 'other_setup' has no core in CORE_FOR_FLOW")
