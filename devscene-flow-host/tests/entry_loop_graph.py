@@ -4,9 +4,15 @@ construct, so this generator and the host classes of `host/entry_loop.py` and
 `host/loop_prompts.py` are the one place the loop is built.
 
 The rule:
-- `entry_loop_document(review=, already_passing_closes=)` is a format-6 graph, flow
+- `entry_loop_document(review=, already_passing_closes=, closes_row=)` is a format-6 graph, flow
   `entry_loop`, starting at `pick`: `pick` → `implement` → [`review`] → `advance` → `commit` →
   `push` → `pick`, `pick`'s `done` ending at the terminal.
+- With `closes_row`, `pick`'s `done` goes to `close` instead, and function `flip_row_entry` is
+  declared after `push_branch`: `close` (`flip_row_entry`) routes `committed` to `close_push`,
+  `landed_wrong` and `error` to `<ask>` resuming at `close`; `close_push` (`push_branch`) routes
+  `pushed` to the terminal, `push_held` and `error` to `<ask>` resuming at `close_push`, and
+  `branch_gone` to `<escalate>` reason `branch_gone`. A shipped graph whose row closes is this
+  variant with its own `flow` and `description`.
 - Counters `layer` (cap 20) and `iteration` (cap 5). An edge resets at most one counter, so
   `layer` is reset on `pick`'s `next` and `iteration` on every edge into `advance`; every unit
   therefore reaches its first `implement` with both at 0.
@@ -20,7 +26,8 @@ The rule:
 - `commit`'s `no_work` returns to `pick` incrementing `redo` (cap 2), `onCap` `<escalate>` reason
   `no_work`, so a second refusal in a row stops instead of looping; `push`'s `pushed` resets
   `redo`.
-- `entry_loop_graph(**kwargs)` loads the document through `graphscene.load_graph`.
+- `entry_loop_graph(**kwargs)` passes every keyword through and loads the document through
+  `graphscene.load_graph`.
 
 Deliberately not covered:
 - A row's findings folder, prompt sources and heartbeat wording beyond `{iteration}`: the phase's
@@ -36,6 +43,7 @@ from devscene_flow_host.host.entry_loop import (
     ADVANCE_LAYER,
     COMMIT_ENTRY,
     DONE_OUTCOME,
+    FLIP_ROW_ENTRY,
     ITERATION_COUNTER,
     LAST_LAYER_OUTCOME,
     LAYER_COUNTER,
@@ -69,6 +77,8 @@ REVIEW_NODE: Final = "review"
 ADVANCE_NODE: Final = "advance"
 COMMIT_NODE: Final = "commit"
 PUSH_NODE: Final = "push"
+CLOSE_NODE: Final = "close"
+CLOSE_PUSH_NODE: Final = "close_push"
 END_NODE: Final = "loop_end"
 ASK: Final = "<ask>"
 ESCALATE: Final = "<escalate>"
@@ -94,7 +104,9 @@ def _into_advance() -> dict[str, object]:
     return {"to": ADVANCE_NODE, "reset": ITERATION_COUNTER}
 
 
-def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[str, object]:
+def entry_loop_document(
+    *, review: bool, already_passing_closes: bool, closes_row: bool = False
+) -> dict[str, object]:
     outcomes: dict[str, object] = {
         NEXT_OUTCOME: {},
         DONE_OUTCOME: {},
@@ -124,7 +136,7 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
             "function": PICK_ENTRY,
             "outcomes": {
                 NEXT_OUTCOME: {"to": IMPLEMENT_NODE, "reset": LAYER_COUNTER},
-                DONE_OUTCOME: {"to": END_NODE},
+                DONE_OUTCOME: {"to": CLOSE_NODE if closes_row else END_NODE},
                 FAILURE_OUTCOME: _ask(PICK_NODE),
             },
         },
@@ -207,7 +219,35 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
             FAILURE_OUTCOME: _ask(PUSH_NODE),
         },
     }
+    if closes_row:
+        nodes[CLOSE_NODE] = {
+            "kind": "function",
+            "function": FLIP_ROW_ENTRY,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": CLOSE_PUSH_NODE},
+                LANDED_WRONG_OUTCOME: _ask(CLOSE_NODE),
+                FAILURE_OUTCOME: _ask(CLOSE_NODE),
+            },
+        }
+        nodes[CLOSE_PUSH_NODE] = {
+            "kind": "function",
+            "function": PUSH_BRANCH,
+            "outcomes": {
+                PUSHED_OUTCOME: {"to": END_NODE},
+                PUSH_HELD_OUTCOME: _ask(CLOSE_PUSH_NODE),
+                BRANCH_GONE_OUTCOME: _escalate(BRANCH_GONE_OUTCOME),
+                FAILURE_OUTCOME: _ask(CLOSE_PUSH_NODE),
+            },
+        }
     nodes[END_NODE] = {"kind": "terminal", "binding": END}
+    functions: dict[str, object] = {
+        PICK_ENTRY: {},
+        ADVANCE_LAYER: {},
+        COMMIT_ENTRY: {},
+        PUSH_BRANCH: {},
+    }
+    if closes_row:
+        functions[FLIP_ROW_ENTRY] = {}
     return {
         "formatVersion": 6,
         "flow": FLOW,
@@ -234,12 +274,7 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
                 END: {"primitive": "end"},
             },
             "predicates": {},
-            "functions": {
-                PICK_ENTRY: {},
-                ADVANCE_LAYER: {},
-                COMMIT_ENTRY: {},
-                PUSH_BRANCH: {},
-            },
+            "functions": functions,
         },
         "start": PICK_NODE,
         "entries": [PICK_NODE],
@@ -254,7 +289,11 @@ def entry_loop_document(*, review: bool, already_passing_closes: bool) -> dict[s
     }
 
 
-def entry_loop_graph(*, review: bool, already_passing_closes: bool) -> FlowGraph:
+def entry_loop_graph(
+    *, review: bool, already_passing_closes: bool, closes_row: bool = False
+) -> FlowGraph:
     return load_graph(
-        entry_loop_document(review=review, already_passing_closes=already_passing_closes)
+        entry_loop_document(
+            review=review, already_passing_closes=already_passing_closes, closes_row=closes_row
+        )
     )
