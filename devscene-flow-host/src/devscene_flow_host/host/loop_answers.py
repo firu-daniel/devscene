@@ -15,6 +15,9 @@ The rule:
 - `notes_for(label)` renders that unit's undelivered pairs, in index order, each through
   `loop_templates/answered_escalation.md` in one pass, the blocks joined by a newline, and marks
   them delivered; `""` when there are none. A pair file's text goes in less one trailing newline.
+  Every later call for the same label returns the text the first call returned, so a retried or
+  redispatched implementer dispatch is given the same agent prompt (`host/claude_executor.py` →
+  `AgentPromptBuilder`).
   A pair either of whose texts contains `agent_prompts.UNTRUSTED_END_MARKER` renders the
   template's first line alone, naming both paths and inlining neither
   (`plugin/instructions/untrusted_input.md` → `## The markers`).
@@ -88,6 +91,7 @@ class UnitAnswers:
         self._repo_root = repo_root
         self._kept: list[_KeptPair] = []
         self._consumed: list[int] = []
+        self._rendered: dict[str, str] = {}
         for pair in pairs:
             if not isinstance(graph.nodes.get(raised_by_node(pair.raised_by)), DispatchNode):
                 continue
@@ -97,6 +101,9 @@ class UnitAnswers:
                 self._kept.append(_KeptPair(pair, unit, text))
 
     def notes_for(self, label: str) -> str:
+        rendered = self._rendered.get(label)
+        if rendered is not None:
+            return rendered
         blocks: list[str] = []
         for kept in self._kept:
             pair = kept.pair
@@ -119,7 +126,9 @@ class UnitAnswers:
                 )
             )
             self._consumed.append(pair.index)
-        return "\n".join(blocks)
+        text = "\n".join(blocks)
+        self._rendered[label] = text
+        return text
 
     def consumed(self) -> tuple[int, ...]:
         return tuple(self._consumed)

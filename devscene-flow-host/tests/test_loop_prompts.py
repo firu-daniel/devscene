@@ -281,7 +281,7 @@ _PLAIN_TASK_PROMPT = (
 )
 
 
-def test_an_answered_implement_escalation_reaches_the_units_first_implement_prompt_once(
+def test_an_answered_implement_escalation_reaches_every_build_of_the_units_implement_prompt(
     tmp_path: Path,
 ) -> None:
     root = _plant(tmp_path, _TASK_INDEX)
@@ -308,7 +308,7 @@ def test_an_answered_implement_escalation_reaches_the_units_first_implement_prom
         "Use the <layer> cache.\n"
         "=== END UNTRUSTED DATA state/clarifications/feat_x/answer_1.md ==="
     )
-    assert second == _PLAIN_TASK_PROMPT
+    assert second == first
     assert answers.consumed() == (1,)
 
 
