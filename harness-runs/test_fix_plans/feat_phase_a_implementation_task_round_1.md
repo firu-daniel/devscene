@@ -14,7 +14,7 @@ This list is the **single source of truth** for the fix loop. `[ ]` markers anyw
 
 1. [x] **Finding 1** — `test_a_setup_row_whose_flow_has_no_core_is_found` misses the implementation row's graph. _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — `test_a_setup_graph_routing_a_ledger_is_found` misses the implementation row's graph. _(layer: devscene-flow-host)_
-3. [ ] **Finding 3** — `test_a_row_with_no_graph_is_found` does not expect the implementation row's violation. _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — `test_a_row_with_no_graph_is_found` does not expect the implementation row's violation. _(layer: devscene-flow-host)_
 
 ## Must Fix
 

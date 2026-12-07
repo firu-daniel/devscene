@@ -900,6 +900,9 @@ def test_an_engine_with_no_template_block_refuses_to_pass() -> None:
 def test_a_row_with_no_graph_is_found() -> None:
     assert phase_table_violations(_REPO_ROOT, {}) == [
         Violation("tables.task[0]", "phase-table: flow 'task_plan_writing' has no graph to check"),
+        Violation(
+            "tables.task[1]", "phase-table: flow 'task_implementation' has no graph to check"
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
     ]
 
