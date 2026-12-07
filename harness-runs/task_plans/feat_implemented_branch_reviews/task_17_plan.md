@@ -18,6 +18,8 @@
 - [ ] `package.json`: `validate:graphscene-schema` gains `-d cli/templates/scripts/flows/task_parity_review.graph.json -d cli/templates/scripts/flows/task_architecture_review.graph.json` after the `task_implementation.graph.json` argument.
 - [ ] `docs/development.md`: the `3g` sentence names the parity-review and architecture-review graphs beside the planning, setup and implementation graphs.
 - [ ] The schema description and the §5 row: *"drives the task engine's planning and Phase A by script"* becomes *"drives the task engine's planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2) by script"*, and any later clause naming where the engine session takes over says it does so at the next open ledger entry, Phase B on a run whose reviews resolved. Change nothing else in either sentence.
+  - **Deviations from plan:** Both descriptions also carry a scope sentence, *"Applies to the task engine's planning and Phase A; every other phase … is unchanged"*, that would have contradicted the restated first sentence by placing Phases A1.5 and A2 among the unchanged phases. In both files it now reads *"Applies to the task engine's planning, Phase A and the implemented-branch reviews; …"*. The rest of that sentence is unchanged.
+  - **Assumption:** The §5 row's *"one headless session per planning node and per Phase A unit"* and the schema's matching clause are left as they were, because the plan says to change nothing else. This can be reversed with a one-clause edit in each file.
 
 **Verification:**
 
