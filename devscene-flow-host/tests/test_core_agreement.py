@@ -945,7 +945,12 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
     graph["nodes"]["check_task_prompt"]["outcomes"]["present"]["ledger"] = "P0"
 
     assert phase_table_violations(
-        _REPO_ROOT, {"task_plan_writing": _real_graph(), "task_setup": load_graph(graph)}
+        _REPO_ROOT,
+        {
+            "task_plan_writing": _real_graph(),
+            "task_implementation": _real_loop_graph(),
+            "task_setup": load_graph(graph),
+        },
     ) == [
         Violation(
             "setup.task[0]",
