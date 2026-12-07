@@ -1,7 +1,8 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads four keys, `stateDir`, `scriptsDir`, `phases` and `layers`, and
-refuses a configuration with no `defaultBranch`, as `hr_config_load` does. The first three are
+The rule: `read_config` reads five keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases` and
+`layers`, and refuses a configuration with no `defaultBranch`, as `hr_config_load` does; a
+`defaultBranch` that is not a string is a `RecordError`. `stateDir`, `scriptsDir` and `phases` are
 read as the bash walker's reader reads them in `cli/templates/scripts/lib/harness-run-lib.sh`:
 `stateDir` as `hr_config_dir` / `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as
 `hr_phase_enabled`. `layers` is read into `LayerConfig` values in order; no bash reader of
@@ -48,6 +49,7 @@ class HarnessConfig:
 
     state_dir: str
     scripts_dir: str
+    default_branch: str
     phases: Mapping[str, bool | None]
     layers: tuple[LayerConfig, ...] = ()
 
@@ -65,11 +67,15 @@ def read_config(repo_root: Path) -> HarnessConfig:
     if not isinstance(document, dict):
         raise RecordError(f"{path}: not a JSON object")
     # The shapes `hr_config_load` does not emit; any other value passes through its `tostring`.
-    if document.get("defaultBranch") in (None, "", "null"):
+    default_branch = document.get("defaultBranch")
+    if default_branch in (None, "", "null"):
         raise RecordError(f"{path}: no defaultBranch")
+    if not isinstance(default_branch, str):
+        raise RecordError(f"{path}: defaultBranch is not a string")
     return HarnessConfig(
         state_dir=_state_dir(document, path),
         scripts_dir=_scripts_dir(document, path),
+        default_branch=default_branch,
         phases=_phases(document),
         layers=_layers(document),
     )

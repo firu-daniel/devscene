@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `read_config` reads `stateDir`, `scriptsDir` and `phases`
 from `devscene.config.json` as the bash walker's readers do (`hr_config_dir` / `hr_state_dir`,
-`hr_scripts_dir`, `hr_phase_enabled`), reads `layers` into `LayerConfig` values in order, and
+`hr_scripts_dir`, `hr_phase_enabled`), reads `defaultBranch` as a string and `layers` into
+`LayerConfig` values in order, and
 raises `RecordError` with one exact line for each record it cannot read.
 
 Every case plants its configuration under `tmp_path`; every expected value is written from the
@@ -125,6 +126,17 @@ def test_a_missing_default_branch_is_a_record_error(tmp_path: Path, text: str) -
     assert str(error.value) == f"{tmp_path / 'devscene.config.json'}: no defaultBranch"
 
 
+def test_the_default_branch_is_read(tmp_path: Path) -> None:
+    assert read_config(_plant(tmp_path, '{"defaultBranch": "main"}')).default_branch == "main"
+
+
+def test_a_default_branch_that_is_not_a_string_is_a_record_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": 5}')
+    with pytest.raises(RecordError) as error:
+        read_config(root)
+    assert str(error.value) == f"{tmp_path / 'devscene.config.json'}: defaultBranch is not a string"
+
+
 def test_a_state_dir_that_is_not_a_string_is_a_record_error(tmp_path: Path) -> None:
     root = _plant(tmp_path, '{"defaultBranch": "main", "stateDir": 3}')
     with pytest.raises(RecordError) as error:
@@ -206,5 +218,7 @@ def test_the_config_is_frozen_and_its_phases_cannot_be_assigned(tmp_path: Path) 
     config: HarnessConfig = read_config(_plant(tmp_path, '{"defaultBranch": "main"}'))
     with pytest.raises(dataclasses.FrozenInstanceError):
         config.phases = {}  # type: ignore[misc]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        config.default_branch = "other"  # type: ignore[misc]
     with pytest.raises(TypeError):
         config.phases["qa"] = True  # type: ignore[index]
