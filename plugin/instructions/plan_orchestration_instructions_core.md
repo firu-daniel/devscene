@@ -158,6 +158,8 @@ Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` �
 
 Row `A`'s readiness index is the **story index** (`<story_path>`), so Phase A runs until every `[ ]` entry inside its `## Phase 2 Readiness — Ordered Fix List` section is `[x]` — including on entry, when they already all are (a resumed run). Then proceed to **Phase A1.5**.
 
+On the opt-in script-driven planning path no session runs this phase: the watcher's run driver, `devscene-run-driver`, walks the `task_implementation` row of its phase table itself, reading `<scripts_dir>/flows/task_implementation.graph.json` — the unit loop's row `A` over the story index, with no per-unit review step and one headless `layer-implementer` session per unit — commits each unit, and ticks the flow-progress ledger's entry `A` once no readiness entry is open. The engine session therefore enters with `A` already `[x]`, and its ledger resume starts at the next open entry. An answered escalation of a unit reaches that unit's next implementer dispatch on a `context_notes:` line, verbatim between the untrusted-data markers. Off that path, this phase runs as written above.
+
 ---
 
 ## Phase A1.5 — Business-parity review of the implemented branch
