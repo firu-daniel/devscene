@@ -45,6 +45,9 @@ Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
   `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
 - Argv, the stdout line, exit statuses and the observation flush: the command over this module.
+- `held` on `stop` or `kill-switch`: neither writes a question, so a held pair at the top level
+  would read the run as parked and relaunch a run the operator stopped; the watcher archives it.
+  A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
