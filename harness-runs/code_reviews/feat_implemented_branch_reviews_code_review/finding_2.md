@@ -67,3 +67,7 @@ Nothing fails today: the four ids match. That is why this is a Should Fix and no
    Change nothing else in the paragraph. Finding 1 edits the same paragraph, earlier in the fix order, and replaces only the quoted test name near its end; the two replacements touch different substrings, so apply this one to the paragraph as Finding 1 left it.
 
 Verify with the one test file this fix edits, from the repository root: `npm test --workspace cli -- test/watcher-planning-driver.test.mjs`. Step 4 is prose only and runs no test.
+
+**Deviations from plan:**
+- Step 3: the suite header's bold rule paragraph did not mention the raised-by suffix, despite what the finding says. The `cli` dispatch added both clauses there: the review-entry list is `PARITY_REVIEW_ENTRIES` then `ARCHITECTURE_REVIEW_ENTRIES`, and the raised-by suffix is `RAISED_BY_SUFFIX`, byte for byte.
+- Step 4 (`docs/watcher.md`) is outside `cli/`. It belongs to this finding's `general` layer dispatch, so the `cli` dispatch left it alone.

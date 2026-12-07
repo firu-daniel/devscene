@@ -1500,9 +1500,10 @@ ENGINE_COMMAND_DOCS="/branch-start-docs-autonomous"
 # OPT-IN PILOT in the header).
 PLANNING_DRIVER_RAISED_BY_SUFFIX=' (script-driven planning)'
 
-# Mirrors the task_parity_review and task_architecture_review rows of
-# devscene-flow-host/src/devscene_flow_host/host/phases.py → PHASE_TABLES: the
-# ledger entries those rows own (READY, under SCRIPT-DRIVEN PLANNING IS AN
+# Mirrors devscene-flow-host/src/devscene_flow_host/records/ledger.py →
+# PARITY_REVIEW_ENTRIES then ARCHITECTURE_REVIEW_ENTRIES, in that order: the
+# ledger entries the task_parity_review and task_architecture_review rows of
+# host/phases.py → PHASE_TABLES own (READY, under SCRIPT-DRIVEN PLANNING IS AN
 # OPT-IN PILOT in the header).
 PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f"
 

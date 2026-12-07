@@ -19,7 +19,9 @@
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
  * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
  * a launch whose planning, Phase A and implemented-branch review entries (`A1.5g`, `A1.5f`, `A2g`,
- * `A2f`) are no longer pending is ready only while an answered pair the driver raised waits.**
+ * `A2f`) are no longer pending is ready only while an answered pair the driver raised waits; that
+ * review-entry list is the flow host's `PARITY_REVIEW_ENTRIES` then `ARCHITECTURE_REVIEW_ENTRIES`,
+ * and the watcher's raised-by suffix is its `RAISED_BY_SUFFIX`, byte for byte.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -61,6 +63,7 @@ const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
 const PYPROJECT = 'devscene-flow-host/pyproject.toml';
 const WATCHER = 'cli/templates/scripts/autonomous-watcher.sh';
 const RUN_RECORDS = 'devscene-flow-host/src/devscene_flow_host/host/run_records.py';
+const LEDGER_RECORDS = 'devscene-flow-host/src/devscene_flow_host/records/ledger.py';
 const GRAPH = 'cli/templates/scripts/flows/task_plan_writing.graph.json';
 const FORMATTER = 'autonomous-format-stream.sh';
 const LEDGER = `${STATE_DIR}/flow_progress/${BRANCH}_progress.md`;
@@ -782,6 +785,23 @@ test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte f
     mirrored[0],
     owned[0],
     `${WATCHER} → PLANNING_DRIVER_RAISED_BY_SUFFIX mirrors ${RUN_RECORDS} → RAISED_BY_SUFFIX; edit both together`,
+  );
+});
+
+test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES then ARCHITECTURE_REVIEW_ENTRIES", () => {
+  const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
+  const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_REVIEW_ENTRIES="([^"]*)"$/gm)].map((m) => m[1]);
+  assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_REVIEW_ENTRIES="<ids>" exactly once`);
+  const ledger = readFileSync(join(WORKSPACE_ROOT, LEDGER_RECORDS), 'utf8');
+  const owned = (name) => {
+    const found = [...ledger.matchAll(new RegExp(`^${name}: Final = \\(([^)]*)\\)$`, 'gm'))].map((m) => m[1]);
+    assert.equal(found.length, 1, `${LEDGER_RECORDS} must declare ${name}: Final = (…) exactly once`);
+    return [...found[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  };
+  assert.equal(
+    mirrored[0],
+    [...owned('PARITY_REVIEW_ENTRIES'), ...owned('ARCHITECTURE_REVIEW_ENTRIES')].join(' '),
+    `${WATCHER} → PLANNING_DRIVER_REVIEW_ENTRIES mirrors ${LEDGER_RECORDS} → PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES; edit both together`,
   );
 });
 
