@@ -51,3 +51,21 @@
 - **category:** flow-efficiency
 - **evidence:** Task 12 (`3e4fa7e8`) added the `task_implementation` row to `PHASE_TABLES`; gate round 1 (`harness-runs/test_run_logs/feat_phase_a_implementation/task_round_1.log`) failed 3 tests in `devscene-flow-host/tests/test_core_agreement.py`, which Task 12 did not edit; fixed by `harness-runs/test_fix_plans/feat_phase_a_implementation_task_round_1.md` (3 findings), round 2 passed
 - **cost this run:** one extra gate round and 5 dispatches (test-fix-plan-writer, architecture gate, 3 implementers)
+
+# User-review fix round 1 — driver park holds answered escalations for an uncommitted unit (`held:`)
+
+## Per-unit layer reviewers' own test runs were refused, so two layer reviews passed partly or wholly on reading
+- **category:** tooling-gap
+- **evidence:** Finding 1's `devscene-flow-host` layer-reviewer (dispatch #4) returned PASS stating "I couldn't run any tests: the tool layer refused the Bash call" — none of `test_loop_prompts.py`, `test_run_driver_command.py`, `test_engine_run.py`, `tests/test_boundary.py`, `tests/test_layers.py`, lint or typecheck ran (`harness-runs/user_review_fix_plan_point_reviews/feat_phase_a_implementation_fix_plan/item_1/review_0.md`). The `general` layer-reviewer (dispatch #6) put `test_loop_prompts.py` and `test_run_driver_command.py` in one chained command, which was refused, and did not retry them singly.
+- **cost this run:** the per-unit review of the flow-host layer verified nothing by execution; Run gates round 1 (`review_1_round_1`) was the first execution of those suites after the reviewer
+- **hypothesis:** (guess) the reviewers issued compound or non-allow-listed forms of the single-file test command
+
+## Layer implementers ran tree guards piped through grep, against the test-run rule's foreground rule
+- **category:** agent-contract
+- **evidence:** Finding 1's `devscene-flow-host` implementer (dispatch #3) and `general` implementer (dispatch #5) each returned that they ran the four cli tree guards (`main-anchor-isolation`, `shipped-scripts-mktemp`, `watcher-main-anchor`, `agent-return-schemas`) "in one command piped through `grep`", each naming `unit_loop_core.md` → `## The test-run rule` point 6 as forbidding it; both report TAP counts only, without the run's exit status
+- **cost this run:** two layers' guard evidence rests on grepped counts, not exit status
+
+## Per-unit layer reviewer returned no FAIL on the round's only unit
+- **category:** optimization
+- **evidence:** Zero-yield trip-wire: `layer-reviewer` ran on every unit this round (1 unit, Finding 1, 3 layer dispatches #2/#4/#6), every outcome PASS, no fix iteration; its folder `harness-runs/user_review_fix_plan_point_reviews/feat_phase_a_implementation_fix_plan/item_1/` holds `review_0.md` and `review_1.md` (non-blocking findings). The fix-plan architecture gate likewise passed on round 0 (`harness-runs/architecture_user_review_reviews/feat_phase_a_implementation/user_review_1/review_0.md`). Dispatches this session: 7 in the fix half, cap 450.
+- **cost this run:** 3 reviewer dispatches with no code change; one unit is weak evidence
