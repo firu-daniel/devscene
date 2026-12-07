@@ -225,9 +225,13 @@
 #   * READY only when the key is `true`, the engine is `task`, the flow host's
 #     environment can run `devscene-run-driver` (`hr_flow_host_missing`;
 #     `flow-host-provision.sh` builds it), the runtime root
-#     resolves, <root>/.claude-plugin/plugin.json and
-#     <root>/instructions/task_plan_writing_instructions_core.md are readable,
-#     and either the run's ledger is absent or its planning phase or Phase A is pending, or
+#     resolves, <root>/.claude-plugin/plugin.json,
+#     <root>/instructions/task_plan_writing_instructions_core.md and
+#     <root>/instructions/plan_orchestration_instructions_core.md are readable,
+#     and either the run's ledger is absent or its planning phase, Phase A or
+#     an implemented-branch review (`A1.5g`, `A1.5f`, `A2g`, `A2f` —
+#     PLANNING_DRIVER_REVIEW_ENTRIES, a mirror of the flow host's
+#     `PHASE_TABLES` review rows) is pending, or
 #     the branch's clarifications directory holds an answered top-level pair
 #     the driver raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
@@ -1495,6 +1499,12 @@ ENGINE_COMMAND_DOCS="/branch-start-docs-autonomous"
 # RAISED_BY_SUFFIX, byte for byte (READY, under SCRIPT-DRIVEN PLANNING IS AN
 # OPT-IN PILOT in the header).
 PLANNING_DRIVER_RAISED_BY_SUFFIX=' (script-driven planning)'
+
+# Mirrors the task_parity_review and task_architecture_review rows of
+# devscene-flow-host/src/devscene_flow_host/host/phases.py → PHASE_TABLES: the
+# ledger entries those rows own (READY, under SCRIPT-DRIVEN PLANNING IS AN
+# OPT-IN PILOT in the header).
+PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f"
 
 # One derivation, exported once rather than re-derived per event: it keys every
 # notification title, the daemon identity and the machine-level lane on this
@@ -3897,7 +3907,7 @@ planning_driver_ready() {
     PLANNING_DRIVER_OFF_REASON="the plugin's runtime root could not be resolved from the agent runner's records"
     return 1
   fi
-  for f in .claude-plugin/plugin.json instructions/task_plan_writing_instructions_core.md; do
+  for f in .claude-plugin/plugin.json instructions/task_plan_writing_instructions_core.md instructions/plan_orchestration_instructions_core.md; do
     if [ ! -r "$HR_PLUGIN_RUNTIME_ROOT/$f" ]; then
       PLANNING_DRIVER_OFF_REASON="'$HR_PLUGIN_RUNTIME_ROOT/$f' is not readable"
       return 1
@@ -3914,12 +3924,30 @@ planning_driver_ready() {
   fi
   set -- $phases
   if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
+    ! planning_driver_review_pending "$ledger" &&
     ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch"; then
-    PLANNING_DRIVER_OFF_REASON="the ledger's planning and Phase A are both done, so neither is pending"
+    PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A and the implemented-branch reviews are all done, so none is pending"
     return 1
   fi
   PLANNING_DRIVER_PLUGIN_ROOT="$HR_PLUGIN_RUNTIME_ROOT"
   return 0
+}
+
+# planning_driver_review_pending <ledger>
+#
+# 0 when <ledger> holds a line opening `- [ ] <id>.` for an id of
+# PLANNING_DRIVER_REVIEW_ENTRIES; otherwise 1. Reads the ledger as
+# hr_ledger_phases does.
+planning_driver_review_pending() {
+  local ledger="$1" line id
+  while IFS= read -r line || [ -n "$line" ]; do
+    for id in $PLANNING_DRIVER_REVIEW_ENTRIES; do
+      case "$line" in
+        "- [ ] $id."*) return 0 ;;
+      esac
+    done
+  done <"$ledger"
+  return 1
 }
 
 # planning_driver_answered_park <clar>
