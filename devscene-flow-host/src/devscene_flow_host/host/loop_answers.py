@@ -13,16 +13,18 @@ The rule:
   opened at construction; an answer is opened when its pair is delivered. A `RecordError`
   propagates.
 - `notes_for(label)` renders that unit's undelivered pairs, in index order, each through
-  `loop_templates/answered_escalation.md` in one pass, the blocks joined by a newline, and marks
-  them delivered; `""` when there are none. A pair file's text goes in less one trailing newline.
+  `loop_templates/answered_escalation.md` in one pass, the blocks joined by a newline; `""` when
+  there are none. A pair file's text goes in less one trailing newline.
   Every later call for the same label returns the text the first call returned, so a retried or
   redispatched implementer dispatch is given the same agent prompt (`host/claude_executor.py` →
   `AgentPromptBuilder`).
   A pair either of whose texts contains `agent_prompts.UNTRUSTED_END_MARKER` renders the
   template's first line alone, naming both paths and inlining neither
   (`plugin/instructions/untrusted_input.md` → `## The markers`).
-- `consumed()` is the delivered indices, in delivery order. A kept pair whose unit is never
-  dispatched is never in it.
+- `unit_committed(label)` marks every kept pair naming that unit consumed, once; `consumed()` is
+  those indices, in the order they were marked. A pair whose unit does not commit in this drive is
+  never in it, so a pause-type stop inside the unit leaves it at the top level for the unit's
+  whole re-run on the next drive.
 
 Deliberately not covered:
 - Where the notes go in the prompt, and which dispatch takes them: `host/loop_prompts.py` →
@@ -107,7 +109,7 @@ class UnitAnswers:
         blocks: list[str] = []
         for kept in self._kept:
             pair = kept.pair
-            if kept.unit != label or pair.index in self._consumed:
+            if kept.unit != label:
                 continue
             answer_text = read_pair_text(self._repo_root, pair.answer)
             template = loop_template(ANSWERED_ESCALATION_TEMPLATE)
@@ -125,10 +127,15 @@ class UnitAnswers:
                     },
                 )
             )
-            self._consumed.append(pair.index)
         text = "\n".join(blocks)
         self._rendered[label] = text
         return text
+
+    def unit_committed(self, label: str) -> None:
+        for kept in self._kept:
+            index = kept.pair.index
+            if kept.unit == label and index not in self._consumed:
+                self._consumed.append(index)
 
     def consumed(self) -> tuple[int, ...]:
         return tuple(self._consumed)

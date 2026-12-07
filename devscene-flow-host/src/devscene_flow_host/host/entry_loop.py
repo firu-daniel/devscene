@@ -32,7 +32,8 @@ The rule:
   `unit_loop_core.md` → `## The unit loop` step 6's line, `<unit label> committed: <sha>
   <subject>`, `<sha>` `not reported` when the call printed none, with each of an
   `already-[x]` `plan_flipped:` report, a `staged:` line, an `index_sync:` line and every
-  `UnitNotes.drain()` clause appended verbatim after `; `, in that order.
+  `UnitNotes.drain()` clause appended verbatim after `; `, in that order. A `committed` outcome
+  first calls the `on_committed` callback with the unit's label, a no-op by default.
 - `flip_row_entry` is checked before the index's first `[ ]` entry is taken: a row whose
   `ledger_entry` is `None` is `Failed("agent", "flip_row_entry at '<node>': row <row> owns no
   ledger entry")`, and an index keeping a `[ ]` entry `Failed("agent", "flip_row_entry at
@@ -206,6 +207,7 @@ class EntryLoopFunctions:
         observations: Observations,
         narrate: Callable[[str], None],
         notes: UnitNotes,
+        on_committed: Callable[[str], None] = lambda _label: None,
     ) -> None:
         self._row = row
         self._repo_root = repo_root
@@ -216,6 +218,7 @@ class EntryLoopFunctions:
         self._observations = observations
         self._narrate = narrate
         self._notes = notes
+        self._on_committed = on_committed
         self._picked: tuple[str, str] | None = None
         self._committed_since_pick = False
 
@@ -304,6 +307,7 @@ class EntryLoopFunctions:
             unit_landed_wrong_reason(result, word=entry.word, unit_id=entry.id)
         )
         if outcome.outcome == COMMITTED_OUTCOME:
+            self._on_committed(unit_label(row, entry))
             clauses: list[str] = []
             if result.plan_flipped is not None and result.plan_flipped.startswith(
                 ALREADY_FLIPPED_PREFIX

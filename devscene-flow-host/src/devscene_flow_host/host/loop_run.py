@@ -23,8 +23,9 @@ of `walker.current()`; a `Halt("pause")` the budget raised carries `signals.time
 `time_stop`, any other exit `None`.
 The builder's `notes` is `UnitAnswers.notes_for` (`host/loop_answers.py`), over
 `read_answered_pairs`, built once after `decide_loop_entry` answers `StartLoop` or `ContinueLoop`.
-The `run` outcome's `consumed` is its `consumed()` whatever the exit, so a pair delivered before
-a park or stop is still reported; every other kind's is `()`.
+`EntryLoopFunctions`' `on_committed` is `UnitAnswers.unit_committed`, so the `run` outcome's
+`consumed` is the pairs of every unit that committed in this drive, whatever the exit; every other
+kind's is `()`.
 
 Deliberately not covered:
 - Acting on the exit: `act_on_loop_exit`.
@@ -226,6 +227,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         observations=request.observations,
         narrate=request.narrate,
         notes=notes,
+        on_committed=answers.unit_committed,
     )
 
     exit_: RunExit

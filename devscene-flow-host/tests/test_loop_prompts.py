@@ -11,7 +11,8 @@ implementer's flags and only one cause clause per unit to `UnitNotes`, `disposit
 delivered once, both texts between the untrusted-data markers on a trailing `context_notes:`, on
 that unit's first iteration-0 implement prompt; one naming another unit, one raised by a function
 node, and a fix or review prompt deliver nothing; a pair carrying the end marker is named by path
-alone.
+alone. A pair's index is in `consumed()` only once `unit_committed` names its unit; building its
+prompt marks nothing, and committing another unit consumes nothing.
 
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
@@ -309,6 +310,8 @@ def test_an_answered_implement_escalation_reaches_every_build_of_the_units_imple
         "=== END UNTRUSTED DATA state/clarifications/feat_x/answer_1.md ==="
     )
     assert second == first
+    assert answers.consumed() == ()
+    answers.unit_committed("Task 2")
     assert answers.consumed() == (1,)
 
 
@@ -350,7 +353,19 @@ def test_a_pair_carrying_the_end_marker_is_named_by_path_alone(tmp_path: Path) -
         "context_notes: answered escalation of Task 2 — "
         "state/clarifications/feat_x/question_1.md, state/clarifications/feat_x/answer_1.md"
     )
+    assert answers.consumed() == ()
+    answers.unit_committed("Task 2")
     assert answers.consumed() == (1,)
+
+
+def test_committing_another_unit_consumes_nothing(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _TASK_INDEX)
+    _plant_pair(root, _escalation("implement", "Task 2"))
+    answers = _answers(root)
+
+    answers.unit_committed("Task 7")
+
+    assert answers.consumed() == ()
 
 
 def test_a_fix_and_a_review_prompt_carry_no_notes(tmp_path: Path) -> None:
