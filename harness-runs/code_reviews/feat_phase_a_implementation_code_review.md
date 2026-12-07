@@ -42,7 +42,7 @@ This review ran no suite. Whether they pass is the Run gates phase's to establis
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Credit the boundary time check to `run_entry_loop` as well in `engine_run.py`'s header _(layer: devscene-flow-host)_
+1. [x] **Finding 2** — Credit the boundary time check to `run_entry_loop` as well in `engine_run.py`'s header _(layer: devscene-flow-host)_
 2. [ ] **Finding 1** — Make `UnitAnswers.notes_for` return the same notes for every build of a unit's implementer prompt _(layer: devscene-flow-host)_
 
 ---

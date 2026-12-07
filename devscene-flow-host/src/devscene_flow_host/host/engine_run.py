@@ -40,7 +40,7 @@ whichever order steps 3–5 ran them, then each row's — `consumed` without dup
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
-  `run_planning`'s, through its signals.
+  `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
 - Argv, the stdout line, exit statuses and the observation flush: the command over this module.
 """
 
