@@ -25,3 +25,7 @@
 
 - `grep -n "Still open: delivering\|a resumed \`commit\`" devscene-flow-host/README.md` prints nothing.
 - Every symbol and path the new text names resolves: `git grep -n` finds each in `devscene-flow-host/src` or `devscene-flow-host/tests`.
+
+**Deviations from plan:**
+- Beyond the four Work items, five more README passages were brought up to the Phase A row, because the old text would otherwise be incomplete. (1) **Check 11.** now binds `task_implementation.graph.json` to `host/entry_loop.py` → `FUNCTIONS`. (2) **Check 14.** now lists `commit_ledger`, `commit_entry` and `flip_row_entry` as owing `landed_wrong`, as `tests/core_agreement.py`'s docstring states. (3) The `--log` row now names `[impl-drive] `. (4) The exit-`0` row's `consumed:` sources now include a delivered answered escalation. (5) **The run driver.** paragraph now names the implementation row, and its `host` module bullet now names `host/loop_rows.py` and `host/loop_answers.py`.
+- The plan's second Verification bullet was met by reading, with no single per-symbol `git grep` loop: a compound per-symbol loop was refused by the tool layer. What it rests on instead: one `git grep -l` over every new name the README text cites, plus targeted `git grep -n` runs for `def require_work` and `LoopOutcome.consumed` and `git ls-files` for the cited non-package paths (`cli/templates/scripts/flows/task_implementation.graph.json`, `plugin/instructions/unit_loop_core.md`). Each was also read at its defining module.
