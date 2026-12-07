@@ -33,9 +33,14 @@ The rule:
   `commit_sha: <sha or "not reported">`, then the first cause found: a missing `commit_sha:`; a
   `plan_flipped:` value that neither contains `[x] **<word> <unit_id>** — ` nor opens
   `already-[x]: `.
+- `commit_review_file` is the review index's commit carrying the generating entry's tick: `bash
+  <wrapper> --repo <worktree> --unit review_plan_file --plan <plan> --flip <flip>`, never `--push`
+  or `--id`. It shares `commit_artifact`'s child, return-block read and exit mapping, the
+  messages naming `--unit review_plan_file`.
 - `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
-  riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry or a
-  loop row's ledger entry (`IMPLEMENTATION_ENTRY`), any other a `ValueError`. The first line
+  riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
+  loop row's ledger entry (`IMPLEMENTATION_ENTRY`) or a review entry (`PARITY_REVIEW_ENTRIES`,
+  `ARCHITECTURE_REVIEW_ENTRIES`), any other a `ValueError`. The first line
   opening an entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line
   kept and returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file
   is replaced atomically, through a temporary file in its own directory and `os.replace`, with
@@ -46,7 +51,8 @@ Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
   main checkout.
 - Which artifact a step owes, and which outcome a `CommitResult` routes to:
-  `host/planning_functions.py`'s and `host/entry_loop.py` → `flip_row_entry`'s; for a unit
+  `host/planning_functions.py`'s and `host/entry_loop.py` → `flip_row_entry`'s and
+  `commit_review`'s; for a unit
   commit, and the push after it, `commit_entry`'s.
 - The wrapper's own subjects and path sets (`unit-commit-lib.sh` → `ucl_artifact`), its re-sync
   of a commit that landed with exit 1, and its push; a push the caller runs apart from the commit
@@ -65,9 +71,11 @@ from typing import Final
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
+    ARCHITECTURE_REVIEW_ENTRIES,
     DONE_MARK,
     IMPLEMENTATION_ENTRY,
     OPEN_MARK,
+    PARITY_REVIEW_ENTRIES,
     PLANNING_ENTRIES,
     SKIPPED_MARK,
     ledger_path,
@@ -102,7 +110,13 @@ _NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
 _NO_MESSAGE: Final = "no message"
 _LEDGER_MODE: Final = 0o644
-_FLIPPABLE_ENTRIES: Final = (*PLANNING_ENTRIES, IMPLEMENTATION_ENTRY)
+_FLIPPABLE_ENTRIES: Final = (
+    *PLANNING_ENTRIES,
+    IMPLEMENTATION_ENTRY,
+    *PARITY_REVIEW_ENTRIES,
+    *ARCHITECTURE_REVIEW_ENTRIES,
+)
+REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
 
 class CommitPointError(Exception):
@@ -189,6 +203,24 @@ async def commit_unit(
         *(["--require-work"] if require_work else []),
     ]
     return await _run_wrapper(argv, worktree, f"--unit {unit}")
+
+
+async def commit_review_file(
+    wrapper: Path, worktree: Path, *, plan: str, flip: str
+) -> CommitResult:
+    argv = [
+        "bash",
+        str(wrapper),
+        "--repo",
+        str(worktree),
+        "--unit",
+        REVIEW_PLAN_FILE_UNIT,
+        "--plan",
+        plan,
+        "--flip",
+        flip,
+    ]
+    return await _run_wrapper(argv, worktree, f"--unit {REVIEW_PLAN_FILE_UNIT}")
 
 
 async def _run_wrapper(argv: Sequence[str], worktree: Path, form: str) -> CommitResult:
@@ -282,7 +314,9 @@ def _last_error(stdout: str) -> str:
 
 def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) -> bool:
     if entry not in _FLIPPABLE_ENTRIES:
-        raise ValueError(f"flip_ledger_entry takes P1, P2, P3 or A, not '{entry}'")
+        raise ValueError(
+            f"flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g or A2f, not '{entry}'"
+        )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()
     try:
