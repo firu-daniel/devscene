@@ -31,7 +31,7 @@ Deliberately not covered:
   unit, and the next drive's restore (`host/drive_start.py` → `prepare_drive`) removes that
   unit's uncommitted work before the walk starts again at `pick`, so the unit re-runs whole.
 - Running the drive: `host/loop_run.py` → `run_entry_loop`.
-- The `_ROW_RUNNERS` adapter that calls this function: each phase's own item.
+- The `_ROW_RUNNERS` adapter that calls this function: `host/engine_run.py` → `_run_loop_row`.
 """
 
 import asyncio

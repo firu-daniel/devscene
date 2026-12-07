@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_a_implementation/
 7. [x] **Task 7** — A loop row owns a ledger entry: `flip_row_entry` and a ledger-aware `LoopDone` _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — The canonical block gains `closes_row`, and the shipped graph is held to it _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Deliver an answered escalation on the unit's next implementer dispatch _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — `run_engine` resolves and runs a loop row; row `A`'s `LoopRow` _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — `run_engine` resolves and runs a loop row; row `A`'s `LoopRow` _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Core agreement holds a loop flow and the new graph _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Add the implementation row to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Bring `devscene-flow-host/README.md` up to the Phase A row _(layer: devscene-flow-host)_ _(points: 10)_
