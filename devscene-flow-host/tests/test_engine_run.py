@@ -694,7 +694,7 @@ def test_an_implementer_blocker_parks_the_loop_row(tmp_path: Path) -> None:
     assert _questions(root) == ["question_1.md"]
     lines = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8").split("\n")
     assert lines[0] == "# A loop escalated at implement (blocker)"
-    assert lines[2] == "Raised by: implement (script-driven planning)"
+    assert lines[2] == "Raised by: task_implementation implement (script-driven planning)"
     assert log[-1] == "[impl-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
     assert _wrapper_calls(root) == [
         f"--repo {root} --artifact ledger",

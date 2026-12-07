@@ -29,3 +29,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_exits.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes — this task's edited file, every existing case included.
 - `escalation_unit(<the written question>, "A2") == "the architecture review"` holds in one of the new cases.
+
+**Deviations from plan:**
+- Plan expected the existing row-`A` cases in `tests/test_loop_exits.py` to read `Raised by: task_implementation <node> (script-driven planning)`. That suite runs on `entry_loop_graph(…)`, whose flow is `entry_loop` (`tests/entry_loop_graph.py` → `FLOW`), and the shipped `task_implementation.graph.json` has no `review` node, which two of those cases need. The cases now expect `Raised by: entry_loop <node> (script-driven planning)`: `<flow> <node>` of the graph actually used. The `task_implementation` expectation stands where that graph is used: `tests/test_engine_run.py` → `test_an_implementer_blocker_parks_the_loop_row`.
+- **Assumption:** the time-stop variant of the generate next step is its own constant, `LOOP_GENERATE_BUDGET_NEXT_STEP = LOOP_GENERATE_NEXT_STEP + "; {detail}"`, built the same way as `LOOP_BUDGET_NEXT_STEP`. Reversible: it is a naming choice, and the rendered text is the one the plan states.
+- **Assumption:** an undelivered halt pending `generate` keeps `LOOP_UNDELIVERED_NEXT_STEP`, because the plan names only the pause and the time stop. Reversible: it only changes the wording of one pause line.
