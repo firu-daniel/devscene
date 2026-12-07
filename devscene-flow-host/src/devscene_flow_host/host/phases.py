@@ -20,7 +20,13 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from devscene_flow_host.records.ledger import OPEN_VALUE, PLANNING_ENTRIES, LedgerEntry
+from devscene_flow_host.host.loop_rows import IMPLEMENTATION_FLOW
+from devscene_flow_host.records.ledger import (
+    IMPLEMENTATION_ENTRY,
+    OPEN_VALUE,
+    PLANNING_ENTRIES,
+    LedgerEntry,
+)
 
 
 @dataclass(frozen=True)
@@ -36,7 +42,11 @@ class Phase:
 # The prefix the planning driver already narrates with, so its log lines stay byte-identical.
 PLANNING_PHASE: Final = Phase("task_plan_writing", PLANNING_ENTRIES, "[plan-drive] ")
 
-PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType({"task": (PLANNING_PHASE,)})
+IMPLEMENTATION_PHASE: Final = Phase(IMPLEMENTATION_FLOW, (IMPLEMENTATION_ENTRY,), "[impl-drive] ")
+
+PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
+    {"task": (PLANNING_PHASE, IMPLEMENTATION_PHASE)}
+)
 ENGINES: Final = tuple(PHASE_TABLES)
 
 TASK_SETUP_PHASE: Final = Phase("task_setup", (), "[setup-drive] ")

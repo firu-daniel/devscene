@@ -1,10 +1,12 @@
 """The rule this file exists to enforce: `devscene-run-driver` answers the watcher by the story
 index's command-line contract — `0` with exactly `consumed:` and its indices then `next: <entry>`,
 `3` with exactly `stopped: <kind>`, then a second `consumed:` line with its indices only when the
-drive consumed answered pairs, `2` with one `run-driver: <cause>` stderr line and empty stdout, a
-`graph_stop` answer included — refuses each malformed command line, an unknown `--engine` among
-them, with a cause naming the flag, reads the optional `--remote-skipped` as `()` when absent or
-`none` and as its known ids otherwise, an unknown id a usage fault, commits the first drive's
+drive consumed answered pairs and, on `park` only, a `held:` line after it with the indices the
+drive holds for a unit that has not committed, `2` with one `run-driver: <cause>` stderr line and
+empty stdout, a `graph_stop` answer included — refuses each malformed command line, an unknown
+`--engine` among them, with a cause naming the flag, reads the optional `--remote-skipped` as `()`
+when absent or `none` and as its known ids otherwise, an unknown id a usage fault, commits the
+first drive's
 `graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
 every drive, a `graph_stop` answer reaching no setup row, and is declared as the console script
 `[project.scripts]` names.
@@ -14,9 +16,11 @@ printing the return block, and the `drive_scripts.py` push and restore fakes, pl
 `tmp_path`, with `--flows` naming the checkout's own `cli/templates/scripts/flows`
 and `--plugin-dir` its `plugin/`, both read-only. Every expected text is a literal written from
 the task plan's contract, never taken from the output of the code under test; the recorded digest
-is `drive_scripts.py` → `run_digest`'s over the setup and planning graphs. Each planted repository
-is a git repository on the run branch carrying the task prompt (`drive_scripts.py` →
-`plant_run_branch`), so a drive passes its branch check and its setup row.
+is `drive_scripts.py` → `run_digest`'s over the setup, planning and implementation graphs. Each
+planted repository is a git repository on the run branch carrying the task prompt
+(`drive_scripts.py` → `plant_run_branch`), so a drive passes its branch check and its setup row,
+and a finished story index under a ledger whose `A` is `[x]` (`plant_finished_story_index`), so
+the implementation row is resolved and the hand-off is the entry after it, `A1.5g`.
 
 Deliberately not covered:
 - Walks that dispatch: `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
@@ -41,6 +45,7 @@ from devscene_flow_host.host.run_exits import StopKind
 from drive_scripts import (
     drive_record,
     plant_drive_scripts,
+    plant_finished_story_index,
     plant_run_branch,
     return_block,
     run_digest,
@@ -50,7 +55,7 @@ _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
 _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _MANIFEST: Final = _CHECKOUT / "devscene-flow-host" / "pyproject.toml"
-_RUN_FLOWS: Final = ("task_setup", "task_plan_writing")
+_RUN_FLOWS: Final = ("task_setup", "task_plan_writing", "task_implementation")
 _SETUP_PASSED: Final = "[setup-drive] setup: passed"
 _BRANCH: Final = "feat_x"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -69,7 +74,8 @@ _LEDGER_TEMPLATE: Final = (
     "- [{p3}] P3. Planning committed\n"
     "\n"
     "## Implementation\n"
-    "- [ ] A. Units implemented\n"
+    "- [x] A. Units implemented\n"
+    "- [ ] A1.5g. Branch parity review resolved\n"
 )
 _CHANGE_QUESTION: Final = (
     "# The run's graphs changed since this run recorded them\n"
@@ -118,6 +124,7 @@ def _plant_repo(
     wrapper.chmod(0o755)
     plant_drive_scripts(wrapper.parent, _records(root), branch=_BRANCH)
     plant_run_branch(root, _BRANCH)
+    plant_finished_story_index(root, _BRANCH)
 
 
 def _records(root: Path) -> Path:
@@ -248,11 +255,12 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
     argv = _argv(root, log)
     separator = argv.index("--")
     argv[separator:separator] = ["--plugin-dir-added"]
-    assert _main(argv) == (0, "consumed:\nnext: A\n", "")
+    assert _main(argv) == (0, "consumed:\nnext: A1.5g\n", "")
     assert log.read_text(encoding="utf-8").splitlines() == [
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
-        "[run-drive] hand-off: next A",
+        "[run-drive] phase task_implementation: resolved",
+        "[run-drive] hand-off: next A1.5g",
     ]
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact ledger",
@@ -265,7 +273,7 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
     _plant_repo(root, p1="x", p2="-", p3="x", recorded=None)
     log = tmp_path / "run.log"
     digest = run_digest(_FLOWS, _RUN_FLOWS)
-    assert _main(_argv(root, log)) == (0, "consumed:\nnext: A\n", "")
+    assert _main(_argv(root, log)) == (0, "consumed:\nnext: A1.5g\n", "")
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact graph-hash",
         "commit-on-branch.sh --artifact ledger",
@@ -277,7 +285,8 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
         f"[run-drive] graph: recorded {digest}",
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
-        "[run-drive] hand-off: next A",
+        "[run-drive] phase task_implementation: resolved",
+        "[run-drive] hand-off: next A1.5g",
     ]
 
 
@@ -350,6 +359,22 @@ def test_each_outcome_answers_its_status_and_lines(
     assert answer(EngineOutcome(kind, consumed=consumed, next_entry=next_entry)) == expected
 
 
+@pytest.mark.parametrize(
+    ("outcome", "expected"),
+    [
+        (EngineOutcome("park", held=(2,)), (3, "stopped: park\nheld: 2\n")),
+        (
+            EngineOutcome("park", consumed=(1,), held=(2, 4)),
+            (3, "stopped: park\nconsumed: 1\nheld: 2 4\n"),
+        ),
+    ],
+)
+def test_a_park_names_the_pairs_it_holds_after_any_consumed_line(
+    outcome: EngineOutcome, expected: tuple[int, str]
+) -> None:
+    assert answer(outcome) == expected
+
+
 def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     _plant_repo(root, p1="x", p2="-", p3="x")
@@ -364,7 +389,11 @@ def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path)
         text=True,
         check=False,
     )
-    assert (result.returncode, result.stdout, result.stderr) == (0, "consumed:\nnext: A\n", "")
+    assert (result.returncode, result.stdout, result.stderr) == (
+        0,
+        "consumed:\nnext: A1.5g\n",
+        "",
+    )
 
 
 def test_the_manifest_declares_the_console_script() -> None:

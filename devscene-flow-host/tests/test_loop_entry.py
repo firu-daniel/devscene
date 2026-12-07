@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: a loop row's drive never continues a live walk — with an
 open entry it starts at `pick` whatever the saved walk holds, an unreadable saved walk included,
-and with none open it is `LoopDone` — except that an open question raised by a node of the graph
+and with none open it is `LoopDone` unless the row owns a ledger entry that is open or has no
+line, which starts at `pick` — except that an open question raised by a node of the graph
 is `LoopStillParked` naming that node, and an answered park at a function node resuming at itself
 is `ContinueLoop` with `answered`; both parks are checked before the index is read as finished.
 `loop_resolved` holds exactly for `LoopDone`.
@@ -12,6 +13,7 @@ plan's rules, never taken from the code under test.
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
@@ -46,6 +48,8 @@ _ROW: Final = LoopRow(
     review_first_line="Review the in-progress task.",
     unit_label="Task {k}",
 )
+_OWNING_ROW: Final = replace(_ROW, ledger_entry="A")
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 
 
 def _write(path: Path, body: str) -> None:
@@ -85,9 +89,13 @@ def _question(root: Path, n: int, node: str, *, answered: bool) -> None:
         _write(root / _CLARIFICATIONS / f"answer_{n}.md", "yes\n")
 
 
-def _decide(walker: Walker, root: Path) -> LoopEntry:
-    decision = decide_loop_entry(walker, root, _STATE_DIR, _BRANCH, _ROW)
-    assert loop_resolved(walker, root, _STATE_DIR, _BRANCH, _ROW) == isinstance(decision, LoopDone)
+def _plant_ledger(root: Path, mark: str) -> None:
+    _write(root / _LEDGER, f"# Progress\n\n- [x] P3. Plan review\n- [{mark}] A. Implementation\n")
+
+
+def _decide(walker: Walker, root: Path, row: LoopRow = _ROW) -> LoopEntry:
+    decision = decide_loop_entry(walker, root, _STATE_DIR, _BRANCH, row)
+    assert loop_resolved(walker, root, _STATE_DIR, _BRANCH, row) == isinstance(decision, LoopDone)
     return decision
 
 
@@ -160,3 +168,41 @@ def test_an_unanswered_commit_park_stays_parked(tmp_path: Path) -> None:
     _parked_at_commit(walker)
     _question(tmp_path, 1, "commit", answered=False)
     assert _decide(walker, tmp_path) == LoopStillParked("commit")
+
+
+def test_every_entry_ticked_with_the_rows_ledger_entry_open_starts_at_pick(
+    tmp_path: Path,
+) -> None:
+    walker = _plant(tmp_path, done=True)
+    _plant_ledger(tmp_path, " ")
+    assert _decide(walker, tmp_path, _OWNING_ROW) == StartLoop("pick")
+    assert loop_resolved(walker, tmp_path, _STATE_DIR, _BRANCH, _OWNING_ROW) is False
+
+
+def test_every_entry_ticked_with_the_rows_ledger_entry_ticked_is_loop_done(
+    tmp_path: Path,
+) -> None:
+    walker = _plant(tmp_path, done=True)
+    _plant_ledger(tmp_path, "x")
+    assert _decide(walker, tmp_path, _OWNING_ROW) == LoopDone()
+    assert loop_resolved(walker, tmp_path, _STATE_DIR, _BRANCH, _OWNING_ROW) is True
+
+
+def test_a_row_owning_no_ledger_entry_ignores_the_ledger(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, done=True)
+    _plant_ledger(tmp_path, " ")
+    assert _decide(walker, tmp_path) == LoopDone()
+
+
+def test_a_ledger_with_no_line_for_the_entry_counts_it_open(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, done=True)
+    _write(tmp_path / _LEDGER, "# Progress\n\n- [x] P3. Plan review\n")
+    assert _decide(walker, tmp_path, _OWNING_ROW) == StartLoop("pick")
+
+
+def test_an_open_question_from_a_node_wins_over_the_open_ledger_entry(tmp_path: Path) -> None:
+    walker = _plant(tmp_path, done=True)
+    _plant_ledger(tmp_path, " ")
+    _at_implement(walker)
+    _question(tmp_path, 1, "implement", answered=False)
+    assert _decide(walker, tmp_path, _OWNING_ROW) == LoopStillParked("implement")

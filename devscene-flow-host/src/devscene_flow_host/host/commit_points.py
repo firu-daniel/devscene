@@ -34,18 +34,20 @@ The rule:
   `plan_flipped:` value that neither contains `[x] **<word> <unit_id>** — ` nor opens
   `already-[x]: `.
 - `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
-  riding on an artifact commit is the wrapper's, through `--flip`: the first line opening an
-  entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line kept and
-  returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file is
-  replaced atomically, through a temporary file in its own directory and `os.replace`, with mode
-  `0o644`. It writes the file only; the `ledger-flip` commit is the caller's next
+  riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry or a
+  loop row's ledger entry (`IMPLEMENTATION_ENTRY`), any other a `ValueError`. The first line
+  opening an entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line
+  kept and returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file
+  is replaced atomically, through a temporary file in its own directory and `os.replace`, with
+  mode `0o644`. It writes the file only; the `ledger-flip` commit is the caller's next
   `commit_artifact` call.
 
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
   main checkout.
 - Which artifact a step owes, and which outcome a `CommitResult` routes to:
-  `host/planning_functions.py`'s; for a unit commit, and the push after it, `commit_entry`'s.
+  `host/planning_functions.py`'s and `host/entry_loop.py` → `flip_row_entry`'s; for a unit
+  commit, and the push after it, `commit_entry`'s.
 - The wrapper's own subjects and path sets (`unit-commit-lib.sh` → `ucl_artifact`), its re-sync
   of a commit that landed with exit 1, and its push; a push the caller runs apart from the commit
   is `host/push_points.py`'s.
@@ -64,6 +66,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     DONE_MARK,
+    IMPLEMENTATION_ENTRY,
     OPEN_MARK,
     PLANNING_ENTRIES,
     SKIPPED_MARK,
@@ -99,6 +102,7 @@ _NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
 _NO_MESSAGE: Final = "no message"
 _LEDGER_MODE: Final = 0o644
+_FLIPPABLE_ENTRIES: Final = (*PLANNING_ENTRIES, IMPLEMENTATION_ENTRY)
 
 
 class CommitPointError(Exception):
@@ -277,8 +281,8 @@ def _last_error(stdout: str) -> str:
 
 
 def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) -> bool:
-    if entry not in PLANNING_ENTRIES:
-        raise ValueError(f"flip_ledger_entry takes P1, P2 or P3, not '{entry}'")
+    if entry not in _FLIPPABLE_ENTRIES:
+        raise ValueError(f"flip_ledger_entry takes P1, P2, P3 or A, not '{entry}'")
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()
     try:

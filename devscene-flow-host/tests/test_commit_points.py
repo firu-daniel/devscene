@@ -11,9 +11,9 @@ only when given, `--require-work` last and only when asked, and never `--push`, 
 `commit_artifact` does and exit `5` to a `CommitNoWorkError`, reads `staged:` and
 `index_sync:`, and refuses an unknown unit before any child runs; `unit_landed_wrong_reason` names
 a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticked entry;
-`flip_ledger_entry` flips only an open entry's first line,
-leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a missing
-line with their exact messages.
+`flip_ledger_entry` flips only an open entry's first line, a loop row's `A` as well as a planning
+entry, leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a
+missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -595,4 +595,10 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
     _plant_ledger(tmp_path, "- [ ] P4. x\n")
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
-    assert str(caught.value) == "flip_ledger_entry takes P1, P2 or P3, not 'P4'"
+    assert str(caught.value) == "flip_ledger_entry takes P1, P2, P3 or A, not 'P4'"
+
+
+def test_a_loop_rows_entry_is_flipped(tmp_path: Path) -> None:
+    ledger = _plant_ledger(tmp_path, "- [ ] A. x\n")
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "A") is True
+    assert ledger.read_text(encoding="utf-8") == "- [x] A. x\n"

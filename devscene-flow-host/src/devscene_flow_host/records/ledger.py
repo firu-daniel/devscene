@@ -34,6 +34,7 @@ LEDGER_DIRECTORY: Final = "flow_progress"
 RUN_MODE_HEADING: Final = "## Run mode"
 
 PLANNING_ENTRIES: Final = ("P1", "P2", "P3")
+IMPLEMENTATION_ENTRY: Final = "A"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

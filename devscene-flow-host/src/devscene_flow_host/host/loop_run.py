@@ -21,12 +21,16 @@ is `EntryLoopFunctions` over the main checkout's commit wrapper and push script,
 `UnitBoundary`, so the first unit of a drive always runs. A `Halt` exit carries the pending nodes
 of `walker.current()`; a `Halt("pause")` the budget raised carries `signals.time_stop` as
 `time_stop`, any other exit `None`.
+The builder's `notes` is `UnitAnswers.notes_for` (`host/loop_answers.py`), over
+`read_answered_pairs`, built once after `decide_loop_entry` answers `StartLoop` or `ContinueLoop`.
+`EntryLoopFunctions`' `on_committed` is `UnitAnswers.unit_committed`, so the `run` outcome's
+`consumed` is the pairs of every unit that committed in this drive, whatever the exit; every other
+kind's is `()`.
 
 Deliberately not covered:
 - Acting on the exit: `act_on_loop_exit`.
-- The row's `host/engine_run.py` → `_ROW_RUNNERS` adapter and its phase-table row: each phase's
-  own item.
-- Archiving answered pairs: no loop row consumes one here.
+- Running the row inside a drive: `host/engine_run.py`'s row adapter.
+- Archiving the consumed pairs: the watcher's, from the command's `consumed:` line.
 """
 
 import asyncio
@@ -60,6 +64,7 @@ from devscene_flow_host.host.entry_loop import (
     UnitBoundary,
     UnitNotes,
 )
+from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import (
     ContinueLoop,
     LoopDone,
@@ -85,6 +90,7 @@ from devscene_flow_host.host.run_control import (
 )
 from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
@@ -122,6 +128,7 @@ class LoopOutcome:
     sessions: NodeSessions | None = None
     pending_nodes: tuple[str, ...] = ()
     time_stop: str | None = None
+    consumed: tuple[int, ...] = ()
 
 
 async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
@@ -162,8 +169,16 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     plugin_dir = request.plugin_dir
     findings = FindingsMemory()
     notes = UnitNotes()
+    answers = UnitAnswers(
+        read_answered_pairs(worktree, state_dir, branch), graph, row.row, repo_root=worktree
+    )
     builder = LoopPromptBuilder(
-        row, repo_root=worktree, state_dir=state_dir, branch=branch, findings=findings
+        row,
+        repo_root=worktree,
+        state_dir=state_dir,
+        branch=branch,
+        findings=findings,
+        notes=answers.notes_for,
     )
     contracts = graph_contracts(graph, plugin_dir)
     limits = planning_limits()
@@ -212,6 +227,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         observations=request.observations,
         narrate=request.narrate,
         notes=notes,
+        on_committed=answers.unit_committed,
     )
 
     exit_: RunExit
@@ -259,6 +275,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         sessions=sessions,
         pending_nodes=pending_nodes,
         time_stop=time_stop,
+        consumed=answers.consumed(),
     )
 
 

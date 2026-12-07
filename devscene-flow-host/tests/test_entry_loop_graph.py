@@ -1,19 +1,25 @@
 """The rule this file exists to enforce: the canonical per-entry loop graph of
-`tests/entry_loop_graph.py` loads in all four variants and routes every function node's `error`
-to `<ask>` resuming at itself; and, walked under GraphScene's run mode with the real
+`tests/entry_loop_graph.py` loads in all eight variants and routes every function node's `error`
+to `<ask>` resuming at itself; the shipped
+`cli/templates/scripts/flows/task_implementation.graph.json` is its `closes_row` variant with its
+own `flow` and `description`; and, walked under GraphScene's run mode with the real
 `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it walks every
 open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps review at 5,
 leaks no counter across units, takes the dispositioned and already-passing routes, stops for
 PAUSE and the time check only at `pick` after a whole unit, and parks an entry that never ticks;
 a commit park answered over a fresh host set, in a tree that lost the unit's work, is refused by
 `--require-work` with the entry still `[ ]`, redoes the unit from `pick` and lands its work and
-tick in one commit; and a second refusal in a row stops with reason `no_work`.
+tick in one commit; a redo whose implementer returns `prohibited` commits with its
+`dispositioned:` clause; a second refusal in a row stops with reason `no_work`; and the
+`closes_row` variant ticks the row's ledger entry `A` once no entry is open, then pushes and ends.
 
 Each run case plants a run copy under `tmp_path`: a `devscene.config.json` with two layers, a
 readiness index carrying the `### <id>. ` headings a finding row reads, detail files, a fake
 commit wrapper that ticks the entry its `--id` names and removes the work file it committed (or,
 given status 3, exits 3 without ticking; given `--require-work` with no work file, prints the
-wrapper's `--require-work` error line and exits 5 without ticking) and a fake push script
+wrapper's `--require-work` error line and exits 5 without ticking; given `--artifact`, prints
+only `commit_sha:`, `subject:` and `files_committed: 1`), a flow-progress ledger with `A` open
+and a fake push script
 answering `pushed`. The inner executor returns scripted outcomes per agent, writes the work file
 `work.txt` at the planted root on each `implemented` unless told not to, and is wrapped in
 `EntryLoopExecutor`. Every case sets `PD_BACKOFF_SECS=0`. Every expected call
@@ -26,9 +32,10 @@ Deliberately not covered:
 """
 
 import asyncio
+import json
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pytest
@@ -57,7 +64,7 @@ from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, FindingsMemo
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import FileRunSignals, planning_limits
 from devscene_flow_host.host.time_budget import TimeBudget
-from entry_loop_graph import entry_loop_graph
+from entry_loop_graph import entry_loop_document, entry_loop_graph
 
 _BRANCH = "feat_x"
 _STATE_DIR = "state"
@@ -102,6 +109,11 @@ _FINDING_ROW = LoopRow(
     review_first_line="Review the in-progress review item.",
     unit_label="Finding {k}",
 )
+_OWNING_TASK_ROW = replace(_TASK_ROW, ledger_entry="A")
+_LEDGER_REL = "state/flow_progress/feat_x_progress.md"
+_SHIPPED = Path(__file__).resolve().parents[2] / (
+    "cli/templates/scripts/flows/task_implementation.graph.json"
+)
 _WORK = "work.txt"
 _TWO_TASKS = (
     "1. [ ] **Task 1** — t _(layer: cli)_",
@@ -112,6 +124,11 @@ args = sys.argv[1:]
 value = {args[i]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
 here = pathlib.Path(sys.argv[0]).parent
 status = int((here / "status.txt").read_text())
+if "--artifact" in value:
+    print("commit_sha: " + (here / "sha.txt").read_text())
+    print("subject: " + (here / "subject.txt").read_text())
+    print("files_committed: 1")
+    sys.exit(0)
 work = pathlib.Path(value["--repo"]) / "work.txt"
 if "--require-work" in args and not work.exists():
     print("error: --require-work: no work file in the stage set — " + value["--plan"]
@@ -153,6 +170,9 @@ class _Copy:
     def index(self) -> str:
         return (self.root / _INDEX_REL).read_text(encoding="utf-8")
 
+    def ledger(self) -> str:
+        return (self.root / _LEDGER_REL).read_text(encoding="utf-8")
+
     def commits(self) -> list[str]:
         log = self.wrapper.parent / "calls.log"
         return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
@@ -163,6 +183,9 @@ def _plant(tmp_path: Path, *entries: str, status: int = 0) -> _Copy:
     (root / "state" / "story_plans").mkdir(parents=True)
     (root / _INDEX_REL).write_text(_index(*entries), encoding="utf-8")
     (root / "devscene.config.json").write_text(_CONFIG, encoding="utf-8")
+    ledger = root / _LEDGER_REL
+    ledger.parent.mkdir(parents=True)
+    ledger.write_text("# Progress\n\n- [ ] A. Implementation\n", encoding="utf-8")
     tasks = root / "state" / "task_plans" / _BRANCH
     tasks.mkdir(parents=True)
     reviews = root / "state" / "reviews"
@@ -268,6 +291,7 @@ def _walk(
     *,
     review: bool,
     already_passing_closes: bool = False,
+    closes_row: bool = False,
     budget: TimeBudget | None = None,
     during: Callable[[Dispatch], None] = lambda dispatch: None,
     documents: Mapping[str, Mapping[str, object]] | None = None,
@@ -277,7 +301,9 @@ def _walk(
     trail: list[str] = []
     narrated: list[str] = []
     notes = UnitNotes()
-    graph = entry_loop_graph(review=review, already_passing_closes=already_passing_closes)
+    graph = entry_loop_graph(
+        review=review, already_passing_closes=already_passing_closes, closes_row=closes_row
+    )
     walker = Walker(graph, FileStateStore(tmp_path / "walk.json"), _NoPredicates())
     inner = _Scripted(script, trail, during, copy.root / _WORK if writes_work else None)
     executor = EntryLoopExecutor(
@@ -354,27 +380,47 @@ _ONE_UNIT = ["pick", "implement", "advance", "commit", "push"]
 
 # --- loading ------------------------------------------------------------------------------------
 
-_VARIANTS = [(False, False), (False, True), (True, False), (True, True)]
+_VARIANTS = [
+    (review, closes, closes_row)
+    for review in (False, True)
+    for closes in (False, True)
+    for closes_row in (False, True)
+]
 
 
-@pytest.mark.parametrize(("review", "closes"), _VARIANTS)
-def test_every_variant_loads(review: bool, closes: bool) -> None:
-    graph = entry_loop_graph(review=review, already_passing_closes=closes)
+@pytest.mark.parametrize(("review", "closes", "closes_row"), _VARIANTS)
+def test_every_variant_loads(review: bool, closes: bool, closes_row: bool) -> None:
+    graph = entry_loop_graph(review=review, already_passing_closes=closes, closes_row=closes_row)
 
     assert graph.start == "pick"
     assert ("review" in graph.nodes) is review
+    assert ("close" in graph.nodes) is closes_row
+    assert ("close_push" in graph.nodes) is closes_row
 
 
-@pytest.mark.parametrize(("review", "closes"), _VARIANTS)
-def test_every_function_node_parks_its_error_at_itself(review: bool, closes: bool) -> None:
-    graph = entry_loop_graph(review=review, already_passing_closes=closes)
+@pytest.mark.parametrize(("review", "closes", "closes_row"), _VARIANTS)
+def test_every_function_node_parks_its_error_at_itself(
+    review: bool, closes: bool, closes_row: bool
+) -> None:
+    graph = entry_loop_graph(review=review, already_passing_closes=closes, closes_row=closes_row)
     functions = {i: n for i, n in graph.nodes.items() if isinstance(n, FunctionNode)}
 
-    assert sorted(functions) == ["advance", "commit", "pick", "push"]
+    closing = ["close", "close_push"] if closes_row else []
+    assert sorted(functions) == sorted(["advance", "commit", "pick", "push", *closing])
     for node_id, node in functions.items():
         edge = node.outcomes["error"]
         assert isinstance(edge, BindingEdge), node_id
         assert (edge.binding, edge.resume) == ("<ask>", node_id)
+
+
+def test_the_shipped_task_implementation_graph_is_the_closing_variant() -> None:
+    shipped = json.loads(_SHIPPED.read_text(encoding="utf-8"))
+    expected = entry_loop_document(review=False, already_passing_closes=False, closes_row=True)
+    expected["flow"] = shipped["flow"]
+    expected["description"] = shipped["description"]
+
+    assert shipped["flow"] == "task_implementation"
+    assert shipped == expected
 
 
 # --- run mode -----------------------------------------------------------------------------------
@@ -531,6 +577,49 @@ def test_already_passing_commits_on_the_closing_variant(tmp_path: Path) -> None:
     assert copy.index() == _index("1. [x] **Finding 1** — a _(layer: cli)_")
 
 
+def test_a_closing_walk_over_a_ticked_index_flips_the_ledger_and_ends(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [x] **Task 1** — t _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path, copy, _OWNING_TASK_ROW, {"layer-implementer": []}, review=False, closes_row=True
+    )
+
+    _done(walked.exit)
+    assert walked.trail == ["pick", "close", "close_push"]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --artifact ledger-flip --entry A"
+    ]
+    assert copy.ledger() == "# Progress\n\n- [x] A. Implementation\n"
+    assert walked.narrated == [f"A: ledger entry A ticked: {_SHA} {_SUBJECT}"]
+
+
+def test_a_closing_walk_runs_both_tasks_then_the_flip(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, *_TWO_TASKS)
+    implemented = [Completed("implemented"), Completed("implemented")]
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _OWNING_TASK_ROW,
+        {"layer-implementer": implemented},
+        review=False,
+        closes_row=True,
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [*_ONE_UNIT, *_ONE_UNIT, "pick", "close", "close_push"]
+    call = f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL}"
+    assert copy.commits() == [
+        f"{call} --id 1 --require-work",
+        f"{call} --id 2 --require-work",
+        f"bash {copy.wrapper} --repo {copy.root} --artifact ledger-flip --entry A",
+    ]
+    assert copy.index() == _index(
+        "1. [x] **Task 1** — t _(layer: cli)_", "2. [x] **Task 2** — u _(layer: cli)_"
+    )
+    assert copy.ledger() == "# Progress\n\n- [x] A. Implementation\n"
+
+
 # --- stops --------------------------------------------------------------------------------------
 
 
@@ -668,3 +757,32 @@ def test_a_second_no_work_refusal_in_a_row_stops(tmp_path: Path) -> None:
     assert (walked.exit.node, walked.exit.reason) == ("commit", "no_work")
     assert walked.trail == ["pick", "implement", "advance", "commit"] * 2
     assert copy.index() == _index("1. [ ] **Task 1** — t _(layer: cli)_")
+
+
+def test_a_redo_after_no_work_keeps_its_dispositioned_clause(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented"), Completed("prohibited")]
+    }
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _TASK_ROW,
+        script,
+        review=False,
+        documents={"implement": {"cause": "tool-layer guard refused the write"}},
+        writes_work=False,
+    )
+
+    _done(walked.exit)
+    assert walked.trail == ["pick", "implement", "advance", "commit", *_ONE_UNIT, "pick"]
+    call = f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL} --id 1"
+    assert copy.commits() == [f"{call} --require-work", call]
+    assert walked.narrated == [
+        "[A · Task 1 · cli · iter 0] → layer-implementer",
+        "Task 1 not committed: no work file in the tree — redoing the unit from pick",
+        "[A · Task 1 · cli · iter 0] → layer-implementer",
+        f"Task 1 committed: {_SHA} {_SUBJECT}; dispositioned: tool-layer guard refused the write",
+    ]
+    assert copy.index() == _index("1. [x] **Task 1** — t _(layer: cli)_")

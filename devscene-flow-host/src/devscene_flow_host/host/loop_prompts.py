@@ -10,14 +10,17 @@ The rule:
   `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
   `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
   `<findings_file>` the `FindingsMemory` entry for that layer. `act_on_loop_exit`'s two park
-  bodies are `escalation_park.md` and `refused_park.md`, rendered the same way. A fix iteration
+  bodies are `escalation_park.md` and `refused_park.md`, and `host/loop_answers.py`'s notes are
+  `answered_escalation.md`, each rendered the same way. A fix iteration
   with no recorded findings file, a reviewer dispatch on a row with no findings folder, no open
   entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
   agent are each a `ValueError`; a `RecordError` propagates.
 - `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
   detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
   without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
-  newline and the row's `implementer_extras` rendered through `loop_path`. `<review_index>` is
+  newline and the row's `implementer_extras` rendered through `loop_path`. `<context_notes>`, on
+  an iteration-0 `layer-implementer` dispatch alone, is `""`, or a newline and what the builder's
+  `notes` returns for the unit's label; `notes` defaults to always `""`. `<review_index>` is
   `records/round_files.py` → `next_review_index` over the rendered findings folder. The tokens
   are replaced in one pass over the whole text, so a substituted value is never rescanned; every
   other `<…>` stays literal.
@@ -41,7 +44,7 @@ Deliberately not covered:
 - Choosing the unit: `host/entry_loop.py` → `first_open_unit`.
 - The commit and its progress line: `host/entry_loop.py` → `EntryLoopFunctions`'s
   `commit_entry` function node.
-- Delivering an answered escalation's text to the implementer.
+- Which answered escalations reach a unit, and their rendering: `host/loop_answers.py`.
 """
 
 import asyncio
@@ -75,6 +78,7 @@ IMPLEMENT_TEMPLATE: Final = "implement.md"
 FIX_TEMPLATE: Final = "fix.md"
 REVIEW_TEMPLATE: Final = "review.md"
 ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
+ANSWERED_ESCALATION_TEMPLATE: Final = "answered_escalation.md"
 REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
@@ -152,12 +156,14 @@ class LoopPromptBuilder:
         state_dir: str,
         branch: str,
         findings: FindingsMemory,
+        notes: Callable[[str], str] = lambda _label: "",
     ) -> None:
         self._row = row
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
         self._findings = findings
+        self._notes = notes
 
     def __call__(self, dispatch: Dispatch) -> str:
         if dispatch.agent not in (IMPLEMENTER_AGENT, REVIEWER_AGENT):
@@ -187,6 +193,8 @@ class LoopPromptBuilder:
         if dispatch.counters.get(ITERATION_COUNTER, 0) == 0:
             extras = row.implementer_extras
             values["extras"] = "\n" + self._path(extras, k, n) if extras else ""
+            notes = self._notes(unit_label(row, entry))
+            values["context_notes"] = "\n" + notes if notes else ""
             return render_loop_template(loop_template(IMPLEMENT_TEMPLATE), values)
         findings = self._findings.last(layer.name)
         if findings is None:

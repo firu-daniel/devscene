@@ -13,6 +13,8 @@
  * `next:` line, and `next: done` launches no engine session; the hand-off archives exactly the
  * answered pairs the driver's `consumed:` line names; a clean stop archives exactly the pairs its
  * optional second `consumed:` line names, and nothing when that line is absent or unreadable; a
+ * `stopped: park` leaves at the top level, for their unit's re-run, the pairs an optional `held:`
+ * line names, and a `held:` line after any other stop is unreadable; a
  * local `stopped: budget` pauses with one `paused` notification naming the remaining time, and a
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
  * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
@@ -107,7 +109,8 @@ if (existsSync(join(cwd, '${LEDGER}'))) {
 
 /**
  * The `uv` stub. argv[2] is its own directory; the rest is the watcher's argv. Every call is
- * recorded with the four environment values and the names of its whole environment; a `run` call then writes the task ledger with only
+ * recorded with the four environment values, the names of its whole environment and, as the engine
+ * stub does, the clarification channel's top level; a `run` call then writes the task ledger with only
  * `P0` closed when none exists — the driver's setup row on a fresh drive, its `- remote-skipped:`
  * line and `E` entry following `--remote-skipped` — and plays `mode.json`'s `driver` answer:
  * first, with `waitFor` set, waiting up to `waitMs` for that working-copy path to exist; then
@@ -115,18 +118,19 @@ if (existsSync(join(cwd, '${LEDGER}'))) {
  * returned. Any other call exits 0.
  */
 const UV_STUB_SOURCE = String.raw`
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const dir = process.argv[2];
 const argv = process.argv.slice(3);
+const cwd = process.cwd();
+const names = (rel) => (existsSync(join(cwd, rel)) ? readdirSync(join(cwd, rel)).filter((n) => n !== 'answered').sort() : []);
 const env = {};
 for (const name of ['DEVSCENE_MAIN_REPO', 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS', 'UV_PROJECT_ENVIRONMENT', 'PYTHONPATH']) {
   env[name] = process.env[name] ?? null;
 }
-appendFileSync(join(dir, 'calls.log'), JSON.stringify({ kind: 'uv', argv, env, envNames: Object.keys(process.env) }) + '\n');
+appendFileSync(join(dir, 'calls.log'), JSON.stringify({ kind: 'uv', argv, env, envNames: Object.keys(process.env), topLevel: names('${CLAR}') }) + '\n');
 if (argv[0] !== 'run') process.exit(0);
-const cwd = process.cwd();
 const put = (rel, text) => { mkdirSync(dirname(join(cwd, rel)), { recursive: true }); writeFileSync(join(cwd, rel), text); };
 if (!existsSync(join(cwd, '${LEDGER}'))) {
   const config = JSON.parse(readFileSync(join(cwd, 'devscene.config.json'), 'utf8'));
@@ -663,6 +667,54 @@ test('a park that delivered pair 1: it is archived and the run is parked on the 
   assert.equal(f.record().status, 'parked', show(f));
 });
 
+const HELD_1 = `planning driver parked '${BRANCH}' holding answered escalation(s) for their unit's re-run: 1`;
+const IMPLEMENT_QUESTION =
+  '# Questions from layer-implementer\n\nRaised by: implement (script-driven planning)\n\n## Q1 — Task 1\n\nWhich symbol does Task 1 use?\n';
+
+test('a park that held escalation 1: it stays at the top level, the other answered pair is archived, and the resumed drive sees it', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.writeQuestion(1, IMPLEMENT_QUESTION);
+  await f.writeAnswer(1, 'Use `fixture.symbol`.\n');
+  await f.writeQuestion(3, WRITER_QUESTION);
+  await f.writeAnswer(3, 'Use `fixture.storage`.\n');
+  await f.seedRecord({ status: 'parked' });
+  await f.setDriver({
+    status: 3,
+    stdout: 'stopped: park\nheld: 1',
+    files: { [`${CLAR}/question_2.md`]: '# Questions from layer-implementer\n\nRaised by: implement (script-driven planning)\n\n## Q1 — Task 1\n\nStill blocked?\n' },
+  });
+
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.deepEqual(await f.archived(), ['answer_3.md', 'question_3.md'], show(f));
+  assert.deepEqual(await f.topLevel(), ['answer_1.md', 'question_1.md', 'question_2.md'], show(f));
+  assert.equal(f.record().status, 'parked', show(f));
+  assert.equal(watcherLines(f, HELD_1).length, 1, show(f));
+
+  await f.writeAnswer(2, 'Yes — use `fixture.symbol`.\n');
+  await f.setDriver(HANDOFF);
+  await f.pass();
+  const uv = f.calls().filter((c) => c.kind === 'uv');
+  assert.equal(uv.length, 2, show(f));
+  assert.ok(uv[1].topLevel.includes('question_1.md'), show(f));
+  assert.ok(uv[1].topLevel.includes('answer_1.md'), show(f));
+});
+
+test('a held line after a stop other than park is unreadable: nothing is held or archived by the driver, and the log says so once', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.writeQuestion(1, IMPLEMENT_QUESTION);
+  await f.writeAnswer(1, 'Use `fixture.symbol`.\n');
+  await f.seedRecord({ status: 'parked' });
+  await f.setDriver({ status: 3, stdout: 'stopped: pause\nheld: 1', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(watcherLines(f, UNREADABLE_CONSUMED).length, 1, show(f));
+  assert.equal(watcherLines(f, HELD_1).length, 0, show(f));
+});
+
 test('a pause with an unreadable consumed line: nothing is archived, the run pauses, and the log says so once', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
@@ -747,6 +799,24 @@ const PLANNED_LEDGER = [
   '',
 ].join('\n');
 
+/** A task ledger whose planning (P0–P3) and Phase A (A) are done and every later entry open. */
+const PHASE_A_DONE_LEDGER = [
+  `# Flow progress — ${BRANCH}   (engine: task)`,
+  '',
+  '## Planning',
+  '- [x] P0. Untrusted input screened',
+  '- [x] P1. Task plan converged',
+  '- [x] P2. UI-test plan converged — or no_ui',
+  '- [x] P3. Plans committed & pushed',
+  '',
+  '## Implementation',
+  `- [x] ${'A.'.padEnd(8)} label for A`,
+  ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'].map(
+    (id) => `- [ ] ${`${id}.`.padEnd(8)} label for ${id}`,
+  ),
+  '',
+].join('\n');
+
 /** The id of the first `function` node in the shipped planning graph. */
 function functionNodeId() {
   const graph = JSON.parse(readFileSync(join(WORKSPACE_ROOT, GRAPH), 'utf8'));
@@ -763,7 +833,7 @@ for (const [name, withPair] of [
     const f = await pilotFixture(t);
     if (f === null) return;
     await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
-    await writeFile(join(f.dir, LEDGER), PLANNED_LEDGER, 'utf8');
+    await writeFile(join(f.dir, LEDGER), PHASE_A_DONE_LEDGER, 'utf8');
     if (withPair) {
       await f.writeQuestion(
         1,
@@ -781,10 +851,21 @@ for (const [name, withPair] of [
       assert.deepEqual(kinds, ['engine'], show(f));
       const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
       assert.equal(off.length, 1, show(f));
-      assert.ok(off[0].endsWith(`the ledger's first phase is 'done', so planning is not pending`), off[0]);
+      assert.ok(off[0].endsWith(`the ledger's planning and Phase A are both done, so neither is pending`), off[0]);
     }
   });
 }
+
+test('planning done and Phase A pending on the ledger, no answered pair waits: the driver is launched', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), PLANNED_LEDGER, 'utf8');
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+});
 
 test('key on, and the environment has no devscene-run-driver: no uv run, one engine session, and the off line with its cause', async (t) => {
   const f = await pilotFixture(t, { driverScript: false });

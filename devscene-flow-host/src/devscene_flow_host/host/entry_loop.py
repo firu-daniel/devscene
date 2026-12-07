@@ -32,7 +32,17 @@ The rule:
   `unit_loop_core.md` → `## The unit loop` step 6's line, `<unit label> committed: <sha>
   <subject>`, `<sha>` `not reported` when the call printed none, with each of an
   `already-[x]` `plan_flipped:` report, a `staged:` line, an `index_sync:` line and every
-  `UnitNotes.drain()` clause appended verbatim after `; `, in that order.
+  `UnitNotes.drain()` clause appended verbatim after `; `, in that order. A `committed` outcome
+  first calls the `on_committed` callback with the unit's label, a no-op by default.
+- `flip_row_entry` is checked before the index's first `[ ]` entry is taken: a row whose
+  `ledger_entry` is `None` is `Failed("agent", "flip_row_entry at '<node>': row <row> owns no
+  ledger entry")`, and an index keeping a `[ ]` entry `Failed("agent", "flip_row_entry at
+  '<node>': <index> keeps a [ ] entry")`. Otherwise it runs `commit_points.flip_ledger_entry` on
+  the row's entry, then always the `ledger-flip` `commit_artifact` call with `--entry <entry>` and
+  no push — even when the flip changed nothing, so a tick a crashed call left uncommitted still
+  lands — mapped by `commit_outcome` over `landed_wrong_reason` with no flip. A `committed`
+  outcome narrates `<row>: ledger entry <entry> ticked: <sha> <subject>`, `<sha>` `not reported`
+  when the call printed none.
 - `push_branch` runs `push_points.push_branch` mapped by `planning_functions.push_outcome`; a
   refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
 - `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
@@ -49,8 +59,10 @@ Deliberately not covered:
 - Which node a walk starts or resumes at, and the loop's exits: the drive's entry and the row
   runner.
 - The graph's nodes and edges: the canonical graph binds these names and outcomes.
+- Which ledger entry a row owns: the row table sets `LoopRow.ledger_entry`.
 """
 
+import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -66,7 +78,10 @@ from devscene_flow_host.host.commit_points import (
     STAGED_KEY,
     CommitNoWorkError,
     CommitPointError,
+    commit_artifact,
     commit_unit,
+    flip_ledger_entry,
+    landed_wrong_reason,
     unit_landed_wrong_reason,
 )
 from devscene_flow_host.host.observations import Observations
@@ -90,6 +105,7 @@ ITERATION_COUNTER: Final = "iteration"
 PICK_ENTRY: Final = "pick_entry"
 ADVANCE_LAYER: Final = "advance_layer"
 COMMIT_ENTRY: Final = "commit_entry"
+FLIP_ROW_ENTRY: Final = "flip_row_entry"
 NEXT_OUTCOME: Final = "next"
 DONE_OUTCOME: Final = "done"
 MORE_LAYERS_OUTCOME: Final = "more_layers"
@@ -101,10 +117,12 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         PICK_ENTRY: NEXT_OUTCOME,
         ADVANCE_LAYER: LAST_LAYER_OUTCOME,
         COMMIT_ENTRY: COMMITTED_OUTCOME,
+        FLIP_ROW_ENTRY: COMMITTED_OUTCOME,
         PUSH_BRANCH: PUSHED_OUTCOME,
     }
 )
 _CLAUSE_SEPARATOR: Final = "; "
+_NOT_REPORTED: Final = "not reported"
 _NO_WORK_LINE: Final = (
     "{label} not committed: no work file in the tree — redoing the unit from pick"
 )
@@ -114,7 +132,8 @@ _NO_WORK_LINE: Final = (
 class LoopRow:
     """`index`, `detail_file` and `findings_folder` are `loop_path` templates; `findings_folder`
     is `None` when per-unit review is off. `heading_in_index` `False` reads the detail file's
-    first `### ` line, `True` the index's `### <k>. ` line."""
+    first `### ` line, `True` the index's `### <k>. ` line. `ledger_entry` is the flow-progress
+    ledger entry the row owns, `None` when it owns none."""
 
     row: str
     index: str
@@ -126,6 +145,7 @@ class LoopRow:
     review_first_line: str
     unit_label: str
     implementer_extras: str = ""
+    ledger_entry: str | None = None
 
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:
@@ -187,6 +207,7 @@ class EntryLoopFunctions:
         observations: Observations,
         narrate: Callable[[str], None],
         notes: UnitNotes,
+        on_committed: Callable[[str], None] = lambda _label: None,
     ) -> None:
         self._row = row
         self._repo_root = repo_root
@@ -197,6 +218,7 @@ class EntryLoopFunctions:
         self._observations = observations
         self._narrate = narrate
         self._notes = notes
+        self._on_committed = on_committed
         self._picked: tuple[str, str] | None = None
         self._committed_since_pick = False
 
@@ -217,6 +239,8 @@ class EntryLoopFunctions:
         if call.function == PUSH_BRANCH:
             pushed = await push_branch(self._push_script, self._repo_root)
             return push_outcome(pushed, self._observations)
+        if call.function == FLIP_ROW_ENTRY:
+            return await self._flip_row_entry(call)
         entry = first_open_unit(read_readiness(self._repo_root / self._index()))
         if call.function == PICK_ENTRY:
             return self._pick(entry)
@@ -283,6 +307,7 @@ class EntryLoopFunctions:
             unit_landed_wrong_reason(result, word=entry.word, unit_id=entry.id)
         )
         if outcome.outcome == COMMITTED_OUTCOME:
+            self._on_committed(unit_label(row, entry))
             clauses: list[str] = []
             if result.plan_flipped is not None and result.plan_flipped.startswith(
                 ALREADY_FLIPPED_PREFIX
@@ -293,9 +318,30 @@ class EntryLoopFunctions:
             if result.index_sync is not None:
                 clauses.append(f"{INDEX_SYNC_KEY}: {result.index_sync}")
             clauses.extend(self._notes.drain())
-            sha = result.commit_sha or "not reported"
+            sha = result.commit_sha or _NOT_REPORTED
             line = f"{unit_label(row, entry)} committed: {sha} {result.subject or ''}".rstrip()
             self._narrate(_CLAUSE_SEPARATOR.join([line, *clauses]))
+        return outcome
+
+    async def _flip_row_entry(self, call: Call) -> NodeResult:
+        row = self._row
+        prefix = f"{FLIP_ROW_ENTRY} at '{call.node}'"
+        ledger_entry = row.ledger_entry
+        if ledger_entry is None:
+            return Failed("agent", f"{prefix}: row {row.row} owns no ledger entry")
+        if first_open_unit(read_readiness(self._repo_root / self._index())) is not None:
+            return Failed("agent", f"{prefix}: {self._index()} keeps a [ ] entry")
+        await asyncio.to_thread(
+            flip_ledger_entry, self._repo_root, self._state_dir, self._branch, ledger_entry
+        )
+        result = await commit_artifact(
+            self._wrapper, self._repo_root, "ledger-flip", entry=ledger_entry, push=False
+        )
+        outcome = commit_outcome(landed_wrong_reason(result, flip=None))
+        if outcome.outcome == COMMITTED_OUTCOME:
+            sha = result.commit_sha or _NOT_REPORTED
+            line = f"{row.row}: ledger entry {ledger_entry} ticked: {sha} {result.subject or ''}"
+            self._narrate(line.rstrip())
         return outcome
 
     def _index(self) -> str:

@@ -6,16 +6,20 @@ ticked; `advance_layer` answers `more_layers` until the `layer` counter reaches 
 layer; `commit_entry` runs the wrapper's `--unit` call and narrates `<unit label> committed: <sha>
 <subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
 saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
-`no_work` without tripping `pick`'s guard; `UnitNotes.require_work` is true on a fresh instance,
+`no_work` without tripping `pick`'s guard; `flip_row_entry` fails a row owning no ledger entry
+and an index keeping a `[ ]` entry without running the wrapper, and otherwise ticks the row's
+ledger entry and always makes one unpushed `ledger-flip` commit, mapped as every commit is;
+`UnitNotes.require_work` is true on a fresh instance,
 false after `begin_unit` and true again after `report_implemented`; `UnitBoundary` answers only
 at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
 the call allowance alone when nothing is open.
 
 Every wrapper is a fake planted under `tmp_path`, as `tests/test_commit_points.py` plants one,
 that logs its argv and, on exit 0, ticks the entry its `--id` names in the `--plan` file and
-prints a return block; on exit 5 it prints the wrapper's `--require-work` error line. Every index
-and configuration is planted under `tmp_path`. Every expected value is a literal written from the
-task plan's rules, never taken from the code under test.
+prints a return block; on exit 5 it prints the wrapper's `--require-work` error line; an
+`--artifact` call prints only `commit_sha:`, `subject:` and `files_committed:` on exit 0. Every
+index and configuration is planted under `tmp_path`. Every expected value is a literal written
+from the task plan's rules, never taken from the code under test.
 
 Deliberately not covered:
 - `push_branch`, and the commit result mapping's exits: `tests/test_planning_functions.py`, whose
@@ -26,6 +30,7 @@ Deliberately not covered:
 import asyncio
 import sys
 from collections.abc import Mapping
+from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
@@ -78,6 +83,12 @@ args = sys.argv[1:]
 value = {args[i]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
 here = pathlib.Path(sys.argv[0]).parent
 status = int((here / "status.txt").read_text())
+if "--artifact" in value:
+    if status == 0:
+        print("commit_sha: " + (here / "sha.txt").read_text())
+        print("subject: " + (here / "subject.txt").read_text())
+        print("files_committed: " + (here / "files.txt").read_text())
+    sys.exit(status)
 if status == 0:
     plan = pathlib.Path(value["--repo"]) / value["--plan"]
     lines = plan.read_text().split("\\n")
@@ -100,7 +111,12 @@ sys.exit(status)
 
 
 def _plant(
-    tmp_path: Path, index: str, *, status: int = 0, subject: str = "feat: Task 1 — t"
+    tmp_path: Path,
+    index: str,
+    *,
+    status: int = 0,
+    subject: str = "feat: Task 1 — t",
+    files: int = 1,
 ) -> tuple[Path, Path]:
     root = tmp_path / "repo"
     (root / "state" / "story_plans").mkdir(parents=True, exist_ok=True)
@@ -112,6 +128,7 @@ def _plant(
     (bin_dir / "status.txt").write_text(str(status), encoding="utf-8")
     (bin_dir / "sha.txt").write_text(_SHA, encoding="utf-8")
     (bin_dir / "subject.txt").write_text(subject, encoding="utf-8")
+    (bin_dir / "files.txt").write_text(str(files), encoding="utf-8")
     wrapper = bin_dir / "commit-on-branch.sh"
     wrapper.write_text(
         "#!/usr/bin/env bash\n"
@@ -297,6 +314,84 @@ def test_a_commit_with_no_pick_in_this_drive_requires_work(tmp_path: Path) -> No
     assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
         f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
     ]
+
+
+# --- flip_row_entry -----------------------------------------------------------------------------
+
+_LEDGER_REL = "state/flow_progress/feat_x_progress.md"
+_OWNING_ROW = replace(_TASK_ROW, ledger_entry="A")
+_ALL_TICKED = _index("1. [x] **Task 1** — t _(layer: cli)_")
+
+
+def _plant_ledger(root: Path, mark: str) -> Path:
+    ledger = root / _LEDGER_REL
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(f"# Progress\n\n- [{mark}] A. Implementation\n", encoding="utf-8")
+    return ledger
+
+
+def test_flip_fails_a_row_that_owns_no_ledger_entry(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_ledger(root, " ")
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Failed(
+        "agent", "flip_row_entry at 'flip': row A owns no ledger entry"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_flip_fails_while_the_index_keeps_an_open_entry(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    ledger = _plant_ledger(root, " ")
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Failed(
+        "agent",
+        "flip_row_entry at 'flip': state/story_plans/feat_x_story_plan.md keeps a [ ] entry",
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+    assert ledger.read_text(encoding="utf-8") == "# Progress\n\n- [ ] A. Implementation\n"
+
+
+def test_flip_ticks_the_open_entry_and_commits_it_unpushed(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger A")
+    ledger = _plant_ledger(root, " ")
+    narrated: list[str] = []
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == "# Progress\n\n- [x] A. Implementation\n"
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A"
+    ]
+    assert narrated == [f"A: ledger entry A ticked: {_SHA} chore: ledger A"]
+
+
+def test_flip_of_a_ticked_entry_still_calls_the_wrapper(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, status=3)
+    ledger = _plant_ledger(root, "x")
+    narrated: list[str] = []
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == "# Progress\n\n- [x] A. Implementation\n"
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A"
+    ]
+    assert narrated == ["A: ledger entry A ticked: not reported"]
+
+
+def test_a_flip_commit_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, files=0)
+    _plant_ledger(root, " ")
+    narrated: list[str] = []
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed(
+        "landed_wrong", f"commit_sha: {_SHA} — files_committed: 0"
+    )
+    assert narrated == []
 
 
 # --- UnitNotes ----------------------------------------------------------------------------------

@@ -18,22 +18,32 @@ refused with `run_planning`'s exact message. Then it skips a resolved planning r
 then hands off the ledger's first open entry, or `done` when none is open, narrating
 `[run-drive] hand-off: next <entry>`; runs the planning row when a saved unanswered function-node
 park keeps it unresolved, so `run_planning`'s `parked` outcome becomes `park`; and refuses a row
-flow with no runner.
+flow with no runner. With row `A` in the table after the planning row: an open two-task story
+index runs both units through the fake implementer, ticks `A`, re-reads the table — narrating
+`[run-drive] phase task_implementation: resolved` — and hands off `done`; an all-`[x]` index with
+`A` `[x]` narrates that resolved line and runs no session; an implementer returning `blocker` is
+`park`, its escalation written, holding nothing; an answered park raised by `implement` is in the
+outcome's `consumed`; and when that unit's implementer then returns `blocker`, the drive parks
+holding the answered pair, leaving it at the top level, and the next drive, once the new
+escalation is answered, delivers it to the unit's re-run and consumes both.
 
-The graphs are `cli/templates/scripts/flows/task_setup.graph.json` and
-`task_plan_writing.graph.json`, read-only. The configuration, the ledger, the task prompt and the
-clarification pairs are planted under `tmp_path`, in a git repository on the run branch
-(`drive_scripts.py` → `plant_run_branch`), and the recorded `- graph-hash:` line is
-`drive_scripts.py` → `run_digest`'s, computed from the rule `records/graph_hash.py` states. The
-commit wrapper is a planted bash script logging its argv and committing the ledger under the real
-wrapper's subject for its kind; the push and restore scripts are
-`drive_scripts.py`'s fakes, whose record is the marker that either ran. No case starts a node
-session: the agent command is `false`, never launched. Every expected value is a literal written
-from the task plan's contract, never taken from the code under test.
+The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
+`task_plan_writing.graph.json` and `task_implementation.graph.json`, read-only. The
+configuration, the ledger, the task prompt and the clarification pairs are planted under
+`tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
+and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
+rule `records/graph_hash.py` states. The commit wrapper is a planted bash script logging its argv
+and committing the ledger under the real wrapper's subject for its kind; the push and restore
+scripts are `drive_scripts.py`'s fakes, whose record is the marker that either ran; for a `--unit`
+commit the wrapper ticks the `--id` entry in the `--plan` index and commits it as
+`feat: Task <id>`. No planning node session starts: the agent command is `false`, never launched,
+except in the loop row's cases, where every node session is `fake_planning_agent.py`. Every
+expected value is a literal written from the task plan's contract, never taken from the code
+under test.
 
 Deliberately not covered:
 - Walking a whole planning row end to end, and the row-ended guard it would reach: the command
-  suites', since every case here runs without a node session.
+  suites', since every planning case here runs without a node session.
 - The setup row's own re-entry and answered-park rules: `tests/test_setup_run.py`.
 """
 
@@ -49,10 +59,12 @@ import pytest
 from graphscene import load_graph_file
 
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
+from devscene_flow_host.host.loop_rows import IMPLEMENTATION_FLOW
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
 from drive_scripts import (
     drive_record,
     plant_drive_scripts,
@@ -61,6 +73,8 @@ from drive_scripts import (
     run_digest,
     screen_record,
 )
+from fake_planning_agent import plant as plant_agent
+from fake_planning_agent import read_calls
 from round_fixtures import git
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
@@ -101,7 +115,8 @@ _CHANGE_QUESTION: Final = (
 )
 # Logs its argv to `calls.log` beside itself, commits the ledger in `--repo` under
 # `unit-commit-lib.sh` → `ucl_artifact`'s subject for the kind, and prints the return block; exit 3
-# when nothing is staged, exit 1 for any other kind.
+# when nothing is staged, exit 1 for any other kind. A `--unit` call ticks the `--id` entry in the
+# `--plan` index, commits the index and prints its `plan_flipped:` line.
 _WRAPPER: Final = (
     "#!/usr/bin/env bash\n"
     'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
@@ -110,12 +125,32 @@ _WRAPPER: Final = (
     'repo="$2"\n'
     'kind=""\n'
     'entry=""\n'
+    'unit=""\n'
+    'plan=""\n'
+    'id=""\n'
     'previous=""\n'
     'for word in "$@"; do\n'
     '  if [ "$previous" = --artifact ]; then kind="$word"; fi\n'
     '  if [ "$previous" = --entry ]; then entry="$word"; fi\n'
+    '  if [ "$previous" = --unit ]; then unit="$word"; fi\n'
+    '  if [ "$previous" = --plan ]; then plan="$word"; fi\n'
+    '  if [ "$previous" = --id ]; then id="$word"; fi\n'
     '  previous="$word"\n'
     "done\n"
+    'if [ -n "$unit" ]; then\n'
+    '  sed "s/^\\([0-9]*\\. \\)\\[ \\]\\( \\*\\*Task $id\\*\\* \\)/\\1[x]\\2/" "$repo/$plan"'
+    ' >"$repo/$plan.fake"\n'
+    '  mv "$repo/$plan.fake" "$repo/$plan"\n'
+    '  line="$(grep -m 1 "^[0-9]*\\. \\[x\\] \\*\\*Task $id\\*\\* " "$repo/$plan" || true)"\n'
+    '  git -C "$repo" add -- "$plan"\n'
+    '  git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false'
+    ' commit -q -m "feat: Task $id"\n'
+    '  printf \'commit_sha: %s\\n\' "$(git -C "$repo" rev-parse HEAD)"\n'
+    "  printf 'subject: feat: Task %s\\n' \"$id\"\n"
+    "  printf 'files_committed: 1\\nplan_flipped: %s\\nledger_flipped: none\\npushed: no\\n'"
+    ' "${line:-none}"\n'
+    "  exit 0\n"
+    "fi\n"
     'case "$kind" in\n'
     '  ledger) subject="chore: Add flow-progress ledger for feat_x" ;;\n'
     '  ledger-flip) subject="chore: Flow progress $entry for feat_x" ;;\n'
@@ -208,11 +243,15 @@ def _request(
     log: list[str],
     *,
     table: tuple[Phase, ...] = (PLANNING_PHASE,),
+    command: tuple[str, ...] = ("false",),
 ) -> EngineRequest:
+    """The loop row's graph is its own flow's; every other row's is the planning graph, as a row
+    with no runner is refused before its graph is read."""
     scratch = tmp_path / "scratch"
     scratch.mkdir(exist_ok=True)
     graph = load_graph_file(_FLOWS / (_FLOW + ".graph.json"))
     setup = SETUP_TABLES["task"]
+    loop_rows = tuple(phase for phase in table if phase.flow == IMPLEMENTATION_FLOW)
     return EngineRequest(
         branch=_BRANCH,
         worktree=root,
@@ -221,7 +260,7 @@ def _request(
         log_path=tmp_path / "planning.log",
         formatter="true",
         plugin_dir_added=False,
-        command=("false",),
+        command=command,
         shared_args=(),
         environ={"PATH": os.environ.get("PATH", "")},
         venv=None,
@@ -233,8 +272,12 @@ def _request(
         graphs={
             _SETUP_FLOW: load_graph_file(_FLOWS / (_SETUP_FLOW + ".graph.json")),
             **{phase.flow: graph for phase in table},
+            **{
+                phase.flow: load_graph_file(_FLOWS / (phase.flow + ".graph.json"))
+                for phase in loop_rows
+            },
         },
-        graph_files=table_graph_files(_FLOWS, setup + (PLANNING_PHASE,)),
+        graph_files=table_graph_files(_FLOWS, setup + (PLANNING_PHASE,) + loop_rows),
         narrator=_narrator(log),
     )
 
@@ -525,3 +568,194 @@ def test_a_row_flow_with_no_runner_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         _run(_request(tmp_path, root, [], table=(other,)))
     assert str(caught.value) == "no runner for phase 'other_flow'"
+
+
+_IMPL_PHASE: Final = Phase(IMPLEMENTATION_FLOW, (IMPLEMENTATION_ENTRY,), "[impl-drive] ")
+_LOOP_TABLE: Final = (PLANNING_PHASE, _IMPL_PHASE)
+_INDEX: Final = "state/story_plans/feat_x_story_plan.md"
+_PLANNING_RESOLVED: Final = "[run-drive] phase task_plan_writing: resolved"
+_IMPL_RESOLVED: Final = "[run-drive] phase task_implementation: resolved"
+_HANDOFF_DONE: Final = "[run-drive] hand-off: next done"
+_IMPLEMENTED: Final[dict[str, object]] = {"return": {"outcome": "implemented"}}
+
+
+def _plant_loop(tmp_path: Path, marks: dict[str, str], *, a: str = " ") -> Path:
+    """`_plant` with the three graphs' digest recorded, one `general` layer configured and a
+    story index of `Task` entries marked as `marks` gives, each with its detail file."""
+    root = _plant(tmp_path, a=a, recorded=run_digest(_FLOWS, (*_RUN_FLOWS, IMPLEMENTATION_FLOW)))
+    config_path = root / "devscene.config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["layers"] = [{"name": "general", "path": ".", "conventions": "g.md"}]
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    index = root / _INDEX
+    index.parent.mkdir(parents=True)
+    entries = [
+        f"{n}. [{mark}] **Task {k}** — t{k} _(layer: general)_"
+        for n, (k, mark) in enumerate(marks.items(), 1)
+    ]
+    index.write_text(
+        "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n" + "\n".join(entries) + "\n",
+        encoding="utf-8",
+    )
+    details = root / "state" / "task_plans" / _BRANCH
+    details.mkdir(parents=True)
+    for k in marks:
+        (details / f"task_{k}_plan.md").write_text(f"### Task {k} — t{k}\n", encoding="utf-8")
+    return root
+
+
+def _agent(tmp_path: Path, implementer: list[dict[str, object]]) -> tuple[str, ...]:
+    agent_dir = tmp_path / "agent"
+    agent_dir.mkdir()
+    return plant_agent(
+        agent_dir,
+        {
+            "calls_log": str(agent_dir / "calls.jsonl"),
+            "returns": {"layer-implementer": implementer},
+        },
+    )
+
+
+def _agents_called(tmp_path: Path) -> list[object]:
+    return [call["agent"] for call in read_calls(tmp_path / "agent" / "calls.jsonl")]
+
+
+def _unit_commit(root: Path, k: str) -> str:
+    return f"--repo {root} --unit task --plan {_INDEX} --id {k} --require-work"
+
+
+def _push(root: Path) -> str:
+    return f"push-branch.sh --hold-workflows {root}"
+
+
+def test_the_loop_row_runs_both_units_ticks_a_and_hands_off_done(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": " ", "2": " "})
+    command = _agent(tmp_path, [_IMPLEMENTED, _IMPLEMENTED])
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
+    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "done", ())
+    assert len(outcome.session_rows) == 2
+    assert _agents_called(tmp_path) == ["layer-implementer", "layer-implementer"]
+    assert log[:2] == [_SETUP_PASSED, _PLANNING_RESOLVED]
+    assert log[-4:] == [
+        f"[impl-drive] A: no open entry left in {_INDEX}",
+        _PLANNING_RESOLVED,
+        _IMPL_RESOLVED,
+        _HANDOFF_DONE,
+    ]
+    index = (root / _INDEX).read_text(encoding="utf-8").split("\n")
+    assert "1. [x] **Task 1** — t1 _(layer: general)_" in index
+    assert "2. [x] **Task 2** — t2 _(layer: general)_" in index
+    assert "- [x] A. Units implemented" in (root / _LEDGER).read_text(encoding="utf-8").split("\n")
+    assert _wrapper_calls(root) == [
+        f"--repo {root} --artifact ledger",
+        f"--repo {root} --artifact ledger-flip --entry P0",
+        _unit_commit(root, "1"),
+        _unit_commit(root, "2"),
+        f"--repo {root} --artifact ledger-flip --entry A",
+    ]
+    assert git(root, "log", "--format=%s").splitlines() == [
+        "chore: Flow progress A for feat_x",
+        "feat: Task 2",
+        "feat: Task 1",
+        "chore: Add flow-progress ledger for feat_x",
+        "fixture: run branch",
+    ]
+    assert drive_record(_records(tmp_path)) == [
+        _push(root),
+        f"restore-run-copy.sh {root}",
+        _push(root),
+        _push(root),
+        _push(root),
+    ]
+
+
+def test_a_finished_index_with_a_ticked_resolves_the_loop_row_and_runs_no_session(
+    tmp_path: Path,
+) -> None:
+    root = _plant_loop(tmp_path, {"1": "x", "2": "x"}, a="x")
+    command = _agent(tmp_path, [])
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
+    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, _IMPL_RESOLVED, _HANDOFF_DONE]
+    assert _agents_called(tmp_path) == []
+    assert drive_record(_records(tmp_path)) == []
+
+
+def test_an_implementer_blocker_parks_the_loop_row(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": " "})
+    command = _agent(tmp_path, [{"return": {"outcome": "blocker", "blocker": "symbol missing"}}])
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
+    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("park", None, ())
+    assert outcome.held == ()
+    assert _agents_called(tmp_path) == ["layer-implementer"]
+    assert _questions(root) == ["question_1.md"]
+    lines = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8").split("\n")
+    assert lines[0] == "# A loop escalated at implement (blocker)"
+    assert lines[2] == "Raised by: implement (script-driven planning)"
+    assert log[-1] == "[impl-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
+    assert _wrapper_calls(root) == [
+        f"--repo {root} --artifact ledger",
+        f"--repo {root} --artifact ledger-flip --entry P0",
+    ]
+
+
+def _plant_answered_implement_park(root: Path) -> Path:
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(
+        "# The A loop escalated at implement (agent_stop)\n\n"
+        "Raised by: implement (script-driven planning)\n\n"
+        "The A loop escalated at `implement`, reason `agent_stop`, on Task 1.\n\n"
+        "## Q1 — How should the A loop continue?\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Go on.\n", encoding="utf-8")
+    return pairs
+
+
+def test_a_park_holds_an_answered_escalation_and_the_next_drive_delivers_it(
+    tmp_path: Path,
+) -> None:
+    root = _plant_loop(tmp_path, {"1": " "})
+    pairs = _plant_answered_implement_park(root)
+    command = _agent(
+        tmp_path,
+        [{"return": {"outcome": "blocker", "blocker": "symbol missing"}}, _IMPLEMENTED],
+    )
+
+    first = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
+
+    assert (first.kind, first.consumed, first.held) == ("park", (), (1,))
+    assert (pairs / "question_1.md").is_file()
+    assert (pairs / "answer_1.md").is_file()
+    assert (pairs / "question_2.md").is_file()
+
+    (pairs / "answer_2.md").write_text("Use the stub.\n", encoding="utf-8")
+    second = _run(_request(tmp_path, root, [], table=_LOOP_TABLE, command=command))
+
+    assert (second.kind, second.next_entry, second.consumed, second.held) == (
+        "handed_off",
+        "done",
+        (1, 2),
+        (),
+    )
+    implementer_calls = [
+        call
+        for call in read_calls(tmp_path / "agent" / "calls.jsonl")
+        if call["agent"] == "layer-implementer"
+    ]
+    assert "question_1.md" in str(implementer_calls[-1]["prompt"])
+
+
+def test_an_answered_implement_park_is_in_the_engines_consumed(tmp_path: Path) -> None:
+    root = _plant_loop(tmp_path, {"1": " "})
+    _plant_answered_implement_park(root)
+    command = _agent(tmp_path, [_IMPLEMENTED])
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
+    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "done", (1,))
+    assert _agents_called(tmp_path) == ["layer-implementer"]
+    assert log[-1] == _HANDOFF_DONE

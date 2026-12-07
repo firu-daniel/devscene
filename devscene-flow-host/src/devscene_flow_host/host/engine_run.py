@@ -22,10 +22,13 @@ The rule: one drive, in this order —
 5. A missing ledger is `require_ledger`'s `RecordError`, its message followed by `; ` and
    `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it. Then, only when step 3 did
    not run, the gate as in step 3; on a fresh drive it finds the digest `write_ledger` recorded.
-6. Each row in table order: a resolved row (`planning_resolved`) narrates `phase <flow>: resolved`
-   and runs nothing — no publish, no restore, no session. Any other row runs its flow's runner in
-   `_ROW_RUNNERS`, a flow with none being a `ValueError`. A `handed_off` row starts the table again
-   from its first row, so the committed ledger is re-read; any other kind is returned at once.
+6. Each row in table order: a resolved row narrates `phase <flow>: resolved` and runs nothing — no
+   publish, no restore, no session. The planning row is resolved by `planning_resolved`; a loop
+   row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`. Any
+   other row runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
+   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. A `handed_off`
+   row starts the table again from its first row, so the committed ledger is re-read; any other
+   kind is returned at once.
 7. A row whose walk ended `handed_off` and is picked again unresolved in the same drive is a
    `ValueError` fault naming its open entries: the same entry picked twice without a tick is a
    failure, never a loop.
@@ -34,24 +37,35 @@ The rule: one drive, in this order —
 Nothing passes between phases in memory: each row opens its own walker and re-reads the records.
 `consumed` and `session_rows` follow the order the steps ran — the gate's and the setup rows' in
 whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
+On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row's `UnitAnswers`
+keeps, read from disk once the drive has stopped, less `consumed`, so the watcher leaves it for
+the unit's whole re-run whichever step parked; every other kind's `held` is `()`.
 
 Deliberately not covered:
-- Pins and rows for later phases: each its own item. The boundary time check is
-  `run_planning`'s, through its signals.
+- Pins, and rows still without a runner: each its own item. The boundary time check is
+  `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
 - Argv, the stdout line, exit statuses and the observation flush: the command over this module.
+- `held` on `stop` or `kill-switch`: neither writes a question, so a held pair at the top level
+  would read the run as parked and relaunch a run the operator stopped; the watcher archives it.
+  A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
-from graphscene import FlowGraph
+from graphscene import FlowGraph, Walker
 
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.graph_change import check_graphs
+from devscene_flow_host.host.loop_answers import UnitAnswers
+from devscene_flow_host.host.loop_entry import loop_resolved
+from devscene_flow_host.host.loop_exits import act_on_loop_exit
+from devscene_flow_host.host.loop_rows import LOOP_ROWS
+from devscene_flow_host.host.loop_run import LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import PLANNING_PHASE, Phase, first_open_entry, owning_phase
 from devscene_flow_host.host.planning_entry import planning_resolved
@@ -66,6 +80,7 @@ from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_pres
 from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -120,10 +135,12 @@ class EngineRequest:
 @dataclass(frozen=True)
 class EngineOutcome:
     """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
-    gate's on `graph_stop`."""
+    gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
+    row keeps for a unit, less `consumed`, ascending."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
+    held: tuple[int, ...] = ()
     next_entry: str | None = None
     session_rows: tuple[str, ...] = ()
     detail: str | None = None
@@ -140,6 +157,26 @@ _RowRunner: TypeAlias = Callable[[EngineRequest, Phase, str], Awaitable[_RowResu
 
 
 async def run_engine(request: EngineRequest) -> EngineOutcome:
+    outcome = await _drive(request)
+    if outcome.kind == "park":
+        return replace(outcome, held=_held(request, outcome.consumed))
+    return outcome
+
+
+def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
+    worktree = request.worktree
+    pairs = read_answered_pairs(worktree, read_config(worktree).state_dir, request.branch)
+    held: set[int] = set()
+    for flow, row in LOOP_ROWS.items():
+        graph = request.graphs.get(flow)
+        if graph is None:
+            continue
+        kept = UnitAnswers(pairs, graph, row.row, repo_root=worktree).kept()
+        held.update(index for index in kept if index not in consumed)
+    return tuple(sorted(held))
+
+
+async def _drive(request: EngineRequest) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir
@@ -206,7 +243,7 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
         if runner is None:
             raise ValueError(NO_RUNNER.format(flow=phase.flow))
         walker = open_walker(worktree, branch, request.graphs[phase.flow])
-        if planning_resolved(walker, worktree, state_dir, branch):
+        if _resolved(phase, walker, worktree, state_dir, branch):
             drive(RESOLVED_NARRATION.format(flow=phase.flow))
             index += 1
             continue
@@ -317,9 +354,61 @@ async def _run_planning_row(request: EngineRequest, phase: Phase, state_dir: str
     return _RowResult(kind, outcome.consumed, rows)
 
 
+async def _run_loop_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    graph = request.graphs[phase.flow]
+    narrate = request.narrator(phase.narration)
+    row = LOOP_ROWS[phase.flow]
+    outcome = await run_entry_loop(
+        LoopRequest(
+            branch=request.branch,
+            worktree=request.worktree,
+            main_repo=request.main_repo,
+            plugin_dir=request.plugin_dir,
+            graph=graph,
+            log_path=request.log_path,
+            formatter=request.formatter,
+            plugin_dir_added=request.plugin_dir_added,
+            command=request.command,
+            shared_args=request.shared_args,
+            environ=request.environ,
+            venv=request.venv,
+            scratch=request.scratch,
+            observations=request.observations,
+            narrate=narrate,
+            row=row,
+        )
+    )
+    kind = await act_on_loop_exit(
+        outcome,
+        row=row,
+        graph=graph,
+        repo_root=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        branch=request.branch,
+        observations=request.observations,
+        narrate=narrate,
+        now=datetime.now(UTC),
+    )
+    rows = () if outcome.sessions is None else outcome.sessions.rows
+    return _RowResult(kind, outcome.consumed, rows)
+
+
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
-    {PLANNING_PHASE.flow: _run_planning_row}
+    {
+        PLANNING_PHASE.flow: _run_planning_row,
+        **{flow: _run_loop_row for flow in LOOP_ROWS},
+    }
 )
+
+
+def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, branch: str) -> bool:
+    if phase.flow == PLANNING_PHASE.flow:
+        return planning_resolved(walker, worktree, state_dir, branch)
+    row = LOOP_ROWS.get(phase.flow)
+    if row is None:
+        raise ValueError(NO_RUNNER.format(flow=phase.flow))
+    return loop_resolved(walker, worktree, state_dir, branch, row)
 
 
 def _extend(consumed: list[int], more: Sequence[int]) -> None:
