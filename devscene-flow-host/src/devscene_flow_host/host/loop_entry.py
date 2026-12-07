@@ -19,7 +19,7 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
 nothing. A `RecordError` propagates.
 
 Deliberately not covered:
-- Delivering an answered escalation's text to the unit's implementer: the row's item.
+- Delivering an answered escalation's text to the unit's implementer: `host/loop_answers.py`.
 - Pins: no loop row continues from one.
 - The restore that removes what an interrupted unit left: `host/drive_start.py`.
 - Acting on the decision — `start_run` / `continue_run`, `keep_walk`: the row runner.

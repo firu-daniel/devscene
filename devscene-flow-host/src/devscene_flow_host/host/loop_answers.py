@@ -1,0 +1,125 @@
+"""`UnitAnswers`, the answered escalation parks a loop drive delivers to each unit's implementer,
+and `escalation_unit`, the unit an escalation park names.
+
+The rule:
+- `escalation_unit(text, row)` is the `<unit>` of the first line of `text`, a trailing CR
+  stripped, matched whole by the first line of `loop_templates/escalation_park.md` with its
+  `<row>` filled and its `<node>`, `<reason>` and `<unit>` tokens any non-empty text; else `None`.
+  The pattern is built from the template read through `loop_prompts.loop_template`, never from a
+  second copy of its wording.
+- `UnitAnswers` keeps the answered pairs whose origin (`call_failures.raised_by_node`) is a
+  `DispatchNode` of the loop graph and whose question text, read through
+  `records/clarifications.py` → `read_pair_text`, yields a unit label. Only those questions are
+  opened at construction; an answer is opened when its pair is delivered. A `RecordError`
+  propagates.
+- `notes_for(label)` renders that unit's undelivered pairs, in index order, each through
+  `loop_templates/answered_escalation.md` in one pass, the blocks joined by a newline, and marks
+  them delivered; `""` when there are none. A pair file's text goes in less one trailing newline.
+  A pair either of whose texts contains `agent_prompts.UNTRUSTED_END_MARKER` renders the
+  template's first line alone, naming both paths and inlining neither
+  (`plugin/instructions/untrusted_input.md` → `## The markers`).
+- `consumed()` is the delivered indices, in delivery order. A kept pair whose unit is never
+  dispatched is never in it.
+
+Deliberately not covered:
+- Where the notes go in the prompt, and which dispatch takes them: `host/loop_prompts.py` →
+  `LoopPromptBuilder`.
+- Archiving a consumed pair: the watcher's, from the command's `consumed:` line.
+- Screening the answer's text: the setup row's prompt-injection screen.
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+from graphscene import DispatchNode, FlowGraph
+
+from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
+from devscene_flow_host.host.call_failures import raised_by_node
+from devscene_flow_host.host.loop_prompts import (
+    ANSWERED_ESCALATION_TEMPLATE,
+    ESCALATION_PARK_TEMPLATE,
+    loop_template,
+    render_loop_template,
+)
+from devscene_flow_host.records.clarifications import AnsweredPair, read_pair_text
+
+_ROW_TOKEN: Final = "row"
+_UNIT_TOKEN: Final = "unit"
+_CAPTURED_TOKENS: Final = ("node", "reason", _UNIT_TOKEN)
+_TOKEN: Final = re.compile("<(" + "|".join((_ROW_TOKEN, *_CAPTURED_TOKENS)) + ")>")
+
+
+def _escalation_pattern(row: str) -> re.Pattern[str]:
+    first_line = loop_template(ESCALATION_PARK_TEMPLATE).split("\n", 1)[0]
+    parts: list[str] = []
+    end = 0
+    for match in _TOKEN.finditer(first_line):
+        parts.append(re.escape(first_line[end : match.start()]))
+        token = match.group(1)
+        parts.append(re.escape(row) if token == _ROW_TOKEN else f"(?P<{token}>.+?)")
+        end = match.end()
+    parts.append(re.escape(first_line[end:]))
+    return re.compile("".join(parts))
+
+
+def escalation_unit(text: str, row: str) -> str | None:
+    pattern = _escalation_pattern(row)
+    for line in text.split("\n"):
+        match = pattern.fullmatch(line.removesuffix("\r"))
+        if match is not None:
+            return match.group(_UNIT_TOKEN)
+    return None
+
+
+@dataclass(frozen=True)
+class _KeptPair:
+    pair: AnsweredPair
+    unit: str
+    question_text: str
+
+
+class UnitAnswers:
+    def __init__(
+        self, pairs: Sequence[AnsweredPair], graph: FlowGraph, row: str, *, repo_root: Path
+    ) -> None:
+        self._repo_root = repo_root
+        self._kept: list[_KeptPair] = []
+        self._consumed: list[int] = []
+        for pair in pairs:
+            if not isinstance(graph.nodes.get(raised_by_node(pair.raised_by)), DispatchNode):
+                continue
+            text = read_pair_text(repo_root, pair.question)
+            unit = escalation_unit(text, row)
+            if unit is not None:
+                self._kept.append(_KeptPair(pair, unit, text))
+
+    def notes_for(self, label: str) -> str:
+        blocks: list[str] = []
+        for kept in self._kept:
+            pair = kept.pair
+            if kept.unit != label or pair.index in self._consumed:
+                continue
+            answer_text = read_pair_text(self._repo_root, pair.answer)
+            template = loop_template(ANSWERED_ESCALATION_TEMPLATE)
+            if UNTRUSTED_END_MARKER in kept.question_text or UNTRUSTED_END_MARKER in answer_text:
+                template = template.split("\n", 1)[0]
+            blocks.append(
+                render_loop_template(
+                    template,
+                    {
+                        _UNIT_TOKEN: label,
+                        "question_path": pair.question,
+                        "answer_path": pair.answer,
+                        "question_text": kept.question_text.removesuffix("\n"),
+                        "answer_text": answer_text.removesuffix("\n"),
+                    },
+                )
+            )
+            self._consumed.append(pair.index)
+        return "\n".join(blocks)
+
+    def consumed(self) -> tuple[int, ...]:
+        return tuple(self._consumed)
