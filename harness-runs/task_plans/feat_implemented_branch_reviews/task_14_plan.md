@@ -24,3 +24,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes, the new cases included.
 - Every expected literal — narration, subjects, paths — is written in the test from the rules, never taken from the code's output.
+
+**Deviations from plan:**
+- **Assumption:** the parity-off case's "no `architecture_branch_reviews/` file" is asserted as no index on disk and nothing under `state/architecture_branch_reviews` tracked (`git ls-files`), because `tests/fake_planning_agent.py` → `_answer` writes `<findings_folder>review_0.md` for any reviewer `PASS` whose prompt carries `findings_folder:` — a fake's artifact, never committed. Reversible: tighten to "no file at all" if the fake stops writing on `PASS`.
+- `host/engine_run.py` is unchanged: no case exposed a fault.
