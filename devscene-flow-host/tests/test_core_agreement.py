@@ -1091,6 +1091,8 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
         {
             "task_plan_writing": _real_graph(),
             "task_implementation": _real_loop_graph(),
+            "task_parity_review": load_graph_file(_PARITY_GRAPH),
+            "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_setup": load_graph(graph),
         },
     ) == [
