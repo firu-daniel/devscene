@@ -13,9 +13,13 @@ The rule:
   and ends with one `## Q1 — …` question whose answer re-runs the node.
 - `raised_by_node(raised_by)` is a question's origin node as a park writes it: the text before its
   first space, the park's line being `Raised by: <node> (script-driven planning)`; `""` for
-  `None`.
+  `None`. It is the bare-node reading.
+- `origin_node(graph, raised_by)` is a question's origin node read against `graph`: the second
+  space-separated word when there are at least two, the first equals `graph.flow` and the second is
+  a node of `graph` — a loop park's line being `Raised by: <flow> <node> (script-driven planning)`,
+  since loop graphs share node ids; otherwise `raised_by_node(raised_by)`.
 - `function_origin(graph, pair)` is the id of the `FunctionNode` of `graph` an answered pair was
-  raised by: `raised_by_node` of `AnsweredPair.raised_by`; else `None`.
+  raised by: `origin_node(graph, AnsweredPair.raised_by)`; else `None`.
 - `setup_origin(pair)` is the `(flow, node)` a setup park was raised by: `AnsweredPair.raised_by`
   with a trailing `run_records.RAISED_BY_SUFFIX` stripped must be exactly two space-separated
   words, `flow` in `host/phases.py` → `SETUP_FLOWS`; else `None`. A setup park's line is
@@ -110,8 +114,15 @@ def raised_by_node(raised_by: str | None) -> str:
     return (raised_by or "").split(" ", 1)[0]
 
 
+def origin_node(graph: FlowGraph, raised_by: str | None) -> str:
+    words = (raised_by or "").split(" ")
+    if len(words) >= 2 and words[0] == graph.flow and words[1] in graph.nodes:
+        return words[1]
+    return raised_by_node(raised_by)
+
+
 def function_origin(graph: FlowGraph, pair: AnsweredPair) -> str | None:
-    origin = raised_by_node(pair.raised_by)
+    origin = origin_node(graph, pair.raised_by)
     return origin if isinstance(graph.nodes.get(origin), FunctionNode) else None
 
 

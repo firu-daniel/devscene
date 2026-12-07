@@ -23,7 +23,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_revi
 3. [x] **Task 3** — State the review rows' driver path in the orchestration core and `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 10)_
 4. [x] **Task 4** — Read `defaultBranch` into `HarnessConfig` and name the review rows' ledger entries _(layer: devscene-flow-host)_ _(points: 10)_
 5. [x] **Task 5** — `flip_ledger_entry` takes the review entries; `commit_review_file` commits an index with its tick _(layer: devscene-flow-host)_ _(points: 10)_
-6. [ ] **Task 6** — Read a park's origin against its own graph: `origin_node` _(layer: devscene-flow-host)_ _(points: 10)_
+6. [x] **Task 6** — Read a park's origin against its own graph: `origin_node` _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — A loop row with a review generator: `commit_review`, `flip_review_entry` and the absent-index rule _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Build the reviewer's prompt from the core and narrate its dispatch _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — A review row's drive enters at the reviewer, the fix loop or its close _(layer: devscene-flow-host)_ _(points: 20)_
