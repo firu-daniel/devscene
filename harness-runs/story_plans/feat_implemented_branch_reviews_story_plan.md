@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_revi
 15. [x] **Task 15** — Add the two review rows to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Bring `devscene-flow-host/README.md` up to the review rows _(layer: devscene-flow-host)_ _(points: 10)_
 17. [x] **Task 17** — Validate the new graphs and restate `execution.scriptDrivenPlanning` _(layer: general)_ _(points: 10)_
-18. [ ] **Task 18** — Record the review rows in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
+18. [x] **Task 18** — Record the review rows in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
 
 ## Scope register
 

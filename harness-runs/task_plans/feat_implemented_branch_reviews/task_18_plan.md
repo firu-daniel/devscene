@@ -24,3 +24,6 @@
 
 - `git grep -n "the ledger's planning, Phase A and the implemented-branch reviews are all done, so none is pending" -- docs/watcher.md cli/templates/scripts/autonomous-watcher.sh` finds the literal in both files.
 - `git grep -n "Decision 2026-12-07 (\`feat_implemented_branch_reviews\`)" -- docs/flow-graph-walker.md` finds the new section, and the `feat_phase_a_implementation` decision and **Changed** paragraphs are byte-identical to before (`git diff` shows only additions around them).
+
+**Deviations from plan:**
+- The `## 5. The two drivers` → **The phase table.** bullet sits inside the dated `feat_phase_driver` **Changed** paragraph, so its recorded "one row" text is kept and the four rows are stated in an indented **Changed 2026-12-07 (`feat_implemented_branch_reviews`).** paragraph under it, the form line `**Changed 2026-12-04 (`chore_remove_run_mode`).**` already uses under a bullet — per `.claude/context/conventions.md` → `## Documents of record` and this plan's own note that a dated record is never rewritten.
