@@ -1,4 +1,4 @@
-`chore_lean_story_index_context` keeps the story index's `## Context` to story-level background, so that task-level spec lives only in the per-task files.
+`chore_lean_story_index_context` keeps the story index's `## Context` to story-level background, so that task-level spec lives only in the per-task files. The bottom `## Scope register` of prose/contract plans is out of scope: it stays as it is.
 
 ## Why
 
