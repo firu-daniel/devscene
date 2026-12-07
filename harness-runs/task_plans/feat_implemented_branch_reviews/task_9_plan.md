@@ -31,3 +31,10 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_entry.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_run.py` passes.
+
+**Deviations from plan:**
+- The Targets name `tests/fake_claude.py` as the fake to extend, but `tests/test_loop_run.py` drives its sessions through `tests/fake_planning_agent.py`, which had no way to make the reviewer write its index and `finding_1.md`. I extended `fake_planning_agent.py` instead, with a `writes` key on a scripted entry (paths relative to the working directory, written before answering), and left `fake_claude.py` untouched.
+- `tests/loop_plants.py` is outside the Targets, and I edited it so the review drive could reuse the suite's wrapper. Its tick script now matches `**<Word> <id>**` for any word, not just `**Task <id>**`, so a `review_item` commit's `plan_flipped:` names `Finding 1`. I also added `plant_review_wrapper(root, ledger)`, which runs that tick for `--unit review_item` and `drive_scripts.return_block` for every other call. Row `A`'s cases pass unchanged.
+- Other suites also import the two edited fakes: `test_planning_run.py`, `test_run_driver_control.py`, `test_loop_exits.py`, `test_run_driver_walk.py` and `test_engine_run.py`. They were not run here, because this unit neither created nor edited them. The Run gates phase's `bash scripts/test.sh` runs them.
+- The `RecordError` in the `[-]`-but-not-`[-]` case gives the ledger path relative to the repo root (`state/flow_progress/feat_x_progress.md`). The plan does not say which form to use; I followed `commit_points.flip_ledger_entry`'s `the ledger '<rel>'` wording.
+  - **Assumption:** the plan's wording leaves the path form open, and the choice is reversible. The test pins the exact string.

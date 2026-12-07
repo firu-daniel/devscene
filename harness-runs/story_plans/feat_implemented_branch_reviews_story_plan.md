@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_revi
 6. [x] **Task 6** — Read a park's origin against its own graph: `origin_node` _(layer: devscene-flow-host)_ _(points: 10)_
 7. [x] **Task 7** — A loop row with a review generator: `commit_review`, `flip_review_entry` and the absent-index rule _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Build the reviewer's prompt from the core and narrate its dispatch _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — A review row's drive enters at the reviewer, the fix loop or its close _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — A review row's drive enters at the reviewer, the fix loop or its close _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — A review row's exits: flow-qualified parks and a review-aware escalation _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — The canonical block gains a generator, and the two shipped graphs are held to it _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Declare the parity and architecture `LoopRow`s _(layer: devscene-flow-host)_ _(points: 10)_

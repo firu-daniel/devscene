@@ -4,10 +4,14 @@ and with none open it is `LoopDone` unless the row owns a ledger entry that is o
 line, which starts at `pick` — except that an open question raised by a node of the graph
 is `LoopStillParked` naming that node, and an answered park at a function node resuming at itself
 is `ContinueLoop` with `answered`; both parks are checked before the index is read as finished.
-`loop_resolved` holds exactly for `LoopDone`.
+`loop_resolved` holds exactly for `LoopDone`. A row with a review generator starts at `generate`
+while its generating entry is open, never again once it is `[x]`, is `LoopDone` with both entries
+`[-]`, and is a `RecordError` with the generating entry alone `[-]`; a park is read against its own
+graph, so a question qualified with another flow's name parks nothing.
 
-The configuration, the readiness index and the clarifications are planted under `tmp_path`; the
-graph is `entry_loop_graph(review=False, already_passing_closes=False)` and every saved walk is
+The configuration, the readiness index, the ledger and the clarifications are planted under
+`tmp_path`; the graph is `entry_loop_graph(review=False, already_passing_closes=False)`, or for the
+generator row the shipped `task_architecture_review.graph.json`, read-only, and every saved walk is
 produced by driving the real `Walker`. Every expected value is a literal written from the task
 plan's rules, never taken from the code under test.
 """
@@ -17,9 +21,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call, Dispatch, Interrupt, Walker
+import pytest
+from graphscene import Call, Dispatch, Interrupt, Walker, load_graph_file
 
-from devscene_flow_host.host.entry_loop import LoopRow
+from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
 from devscene_flow_host.host.loop_entry import (
     ContinueLoop,
     LoopDone,
@@ -31,6 +36,7 @@ from devscene_flow_host.host.loop_entry import (
 )
 from devscene_flow_host.host.store import walk_state_path
 from devscene_flow_host.host.walking import open_walker
+from devscene_flow_host.records.errors import RecordError
 from entry_loop_graph import entry_loop_graph
 
 _BRANCH: Final = "feat_x"
@@ -206,3 +212,85 @@ def test_an_open_question_from_a_node_wins_over_the_open_ledger_entry(tmp_path: 
     _at_implement(walker)
     _question(tmp_path, 1, "implement", answered=False)
     assert _decide(walker, tmp_path, _OWNING_ROW) == LoopStillParked("implement")
+
+
+# --- A row with a review generator --------------------------------------------------------------
+
+_FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts" / "flows"
+_ARCH_ROW: Final = LoopRow(
+    row="A2",
+    index="{state_dir}/architecture_branch_reviews/{branch}_arch_review.md",
+    detail_file="{state_dir}/architecture_branch_reviews/{branch}_arch_review/finding_{k}.md",
+    word="Finding",
+    heading_in_index=False,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="",
+    unit_label="Finding {k}",
+    ledger_entry="A2f",
+    generator=ReviewGenerator(
+        agent="architecture-reviewer",
+        step="arch-review",
+        label="the architecture review",
+        review_entry="A2g",
+        tokens=(),
+    ),
+)
+
+
+def _plant_arch(root: Path, generate: str, close: str) -> Walker:
+    _plant(root, done=True)
+    _write(
+        root / _LEDGER,
+        f"# Progress\n\n- [x] A. Implementation\n- [{generate}] A2g. Architecture review\n"
+        f"- [{close}] A2f. Architecture fixes\n",
+    )
+    return open_walker(
+        root, _BRANCH, load_graph_file(_FLOWS / "task_architecture_review.graph.json")
+    )
+
+
+def test_an_open_generating_entry_starts_at_generate(tmp_path: Path) -> None:
+    walker = _plant_arch(tmp_path, " ", " ")
+    assert _decide(walker, tmp_path, _ARCH_ROW) == StartLoop("generate")
+
+
+def test_a_ticked_generating_entry_with_no_index_starts_at_pick(tmp_path: Path) -> None:
+    walker = _plant_arch(tmp_path, "x", " ")
+    assert _decide(walker, tmp_path, _ARCH_ROW) == StartLoop("pick")
+
+
+def test_both_entries_ticked_with_no_index_is_loop_done(tmp_path: Path) -> None:
+    walker = _plant_arch(tmp_path, "x", "x")
+    assert _decide(walker, tmp_path, _ARCH_ROW) == LoopDone()
+
+
+def test_both_entries_skipped_is_loop_done(tmp_path: Path) -> None:
+    walker = _plant_arch(tmp_path, "-", "-")
+    assert _decide(walker, tmp_path, _ARCH_ROW) == LoopDone()
+
+
+def test_a_skipped_generating_entry_with_the_rows_entry_open_is_a_record_error(
+    tmp_path: Path,
+) -> None:
+    walker = _plant_arch(tmp_path, "-", " ")
+    with pytest.raises(RecordError) as raised:
+        decide_loop_entry(walker, tmp_path, _STATE_DIR, _BRANCH, _ARCH_ROW)
+    assert str(raised.value) == (
+        "the ledger 'state/flow_progress/feat_x_progress.md' has A2g [-] but A2f not"
+    )
+
+
+def test_a_question_qualified_with_its_flow_parks_at_that_node(tmp_path: Path) -> None:
+    walker = _plant_arch(tmp_path, "x", " ")
+    _question(tmp_path, 1, "task_architecture_review implement", answered=False)
+    assert _decide(walker, tmp_path, _ARCH_ROW) == LoopStillParked("implement")
+
+
+def test_a_question_qualified_with_another_flow_parks_nothing(tmp_path: Path) -> None:
+    _plant(tmp_path, done=False)
+    walker = open_walker(
+        tmp_path, _BRANCH, load_graph_file(_FLOWS / "task_implementation.graph.json")
+    )
+    _question(tmp_path, 1, "task_architecture_review implement", answered=False)
+    assert _decide(walker, tmp_path) == StartLoop("pick")

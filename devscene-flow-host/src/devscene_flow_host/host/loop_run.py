@@ -9,10 +9,11 @@ The rule: in `run_planning`'s order —
 3. then the drive start, `host/drive_start.py` → `prepare_drive`, over the main checkout's
    `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`;
 4. then `decide_loop_entry` is asked: `LoopDone` is `kind="done"`; `LoopStillParked` is
-   `kind="parked"` with the node as `pending_nodes`; `StartLoop` runs `start_run` from
-   `PICK_NODE` and `ContinueLoop` runs `continue_run` with its outcome, each with
+   `kind="parked"` with the node as `pending_nodes`; `StartLoop` runs `start_run` from its
+   `entry` node and `ContinueLoop` runs `continue_run` with its outcome, each with
    `FAILURE_OUTCOME` and `UNDELIVERED_LIMIT`, under `planning_limits()`.
-The executor is `ClaudeExecutor`, its prompts from a `LoopPromptBuilder`, its environment
+The executor is `ClaudeExecutor`, its prompts from a `LoopPromptBuilder` given the graph and the
+plugin directory, its environment
 `session_env(request.environ, venv=request.venv)`, wrapped in an `EntryLoopExecutor` sharing the
 builder's `FindingsMemory`, one `UnitNotes` and `NodeSessions.return_document`. `NodeSessions` is
 the stream, usage, launch and call sink, closed once the run returns or raises. The function host
@@ -58,7 +59,6 @@ from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECOND
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.drive_start import prepare_drive, restore_script_path
 from devscene_flow_host.host.entry_loop import (
-    PICK_NODE,
     EntryLoopFunctions,
     LoopRow,
     UnitBoundary,
@@ -179,6 +179,8 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         branch=branch,
         findings=findings,
         notes=answers.notes_for,
+        graph=graph,
+        plugin_dir=plugin_dir,
     )
     contracts = graph_contracts(graph, plugin_dir)
     limits = planning_limits()
@@ -256,7 +258,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
                 limits=limits,
                 failure_outcome=FAILURE_OUTCOME,
                 undelivered_limit=UNDELIVERED_LIMIT,
-                entry=PICK_NODE,
+                entry=entry.entry,
                 functions=functions,
                 call_sink=sessions,
             )
