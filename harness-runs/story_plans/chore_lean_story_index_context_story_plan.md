@@ -18,7 +18,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_lean_story_index_conte
 
 1. [x] **Task 1** — Narrow the story index's Context and its word cap in the plan writer _(layer: plugin)_ _(points: 15)_
 2. [x] **Task 2** — Grade task-level detail and an over-cap Context as Must Fix in the plan reviewer _(layer: plugin)_ _(points: 10)_
-3. [ ] **Task 3** — Trim the sample story index's Context and restate self-containment in the samples _(layer: plugin)_ _(points: 15)_
+3. [x] **Task 3** — Trim the sample story index's Context and restate self-containment in the samples _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Send a one-task assumption to its task file in the autonomous planning fork _(layer: plugin)_ _(points: 5)_
 
 ## Scope register
