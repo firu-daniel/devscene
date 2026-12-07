@@ -8,7 +8,7 @@
 
 **Story-wide constraints this task acts on.** The park's first line is `loop_templates/escalation_park.md`'s, whose `<unit>` `host/loop_answers.py` → `escalation_unit` reads back: for a reviewer escalation `<unit>` is exactly `generator.label` (e.g. `the architecture review`), because Task 7's `on_committed(generator.label)` and Task 8's `notes_for(generator.label)` key on that text. `harness-runs/lessons.md` → *"A park the run cannot honour on resume is not a park"*: every park stays raised by a node of the loop graph, now qualified.
 
-**Where this task stops.** The templates under `host/loop_templates/` are unchanged. `run_engine`'s `held` read is unchanged: it goes through `UnitAnswers`.
+**Where this task stops.** The templates under `host/loop_templates/` are unchanged. `run_engine`'s `held` read is unchanged: it goes through `UnitAnswers`. This task changes the text a park writes, so `tests/test_engine_run.py` → `test_an_implementer_blocker_parks_the_loop_row` fails from this task's commit until Task 14 updates its expectation, which still asserts the bare `Raised by: implement (script-driven planning)`. Task 14 owns that file, so this task does not edit it or run it.
 
 ### Targets
 
