@@ -23,7 +23,7 @@ This branch moves Phase A — the unit loop's row `A` over the story index — o
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_a_implementation/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Ship the `task_implementation` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 15)_
-2. [ ] **Task 2** — Launch the run driver when Phase A is pending, not only planning _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Launch the run driver when Phase A is pending, not only planning _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — `layer-implementer` applies ask-vs-assume and records `**Assumption:**` lines _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — `branch-reviewer` and `skeptic-reviewer` judge every `**Assumption:**` line _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — State Phase A's driver path in the orchestration core and `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 10)_

@@ -747,6 +747,24 @@ const PLANNED_LEDGER = [
   '',
 ].join('\n');
 
+/** A task ledger whose planning (P0–P3) and Phase A (A) are done and every later entry open. */
+const PHASE_A_DONE_LEDGER = [
+  `# Flow progress — ${BRANCH}   (engine: task)`,
+  '',
+  '## Planning',
+  '- [x] P0. Untrusted input screened',
+  '- [x] P1. Task plan converged',
+  '- [x] P2. UI-test plan converged — or no_ui',
+  '- [x] P3. Plans committed & pushed',
+  '',
+  '## Implementation',
+  `- [x] ${'A.'.padEnd(8)} label for A`,
+  ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'].map(
+    (id) => `- [ ] ${`${id}.`.padEnd(8)} label for ${id}`,
+  ),
+  '',
+].join('\n');
+
 /** The id of the first `function` node in the shipped planning graph. */
 function functionNodeId() {
   const graph = JSON.parse(readFileSync(join(WORKSPACE_ROOT, GRAPH), 'utf8'));
@@ -763,7 +781,7 @@ for (const [name, withPair] of [
     const f = await pilotFixture(t);
     if (f === null) return;
     await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
-    await writeFile(join(f.dir, LEDGER), PLANNED_LEDGER, 'utf8');
+    await writeFile(join(f.dir, LEDGER), PHASE_A_DONE_LEDGER, 'utf8');
     if (withPair) {
       await f.writeQuestion(
         1,
@@ -781,10 +799,21 @@ for (const [name, withPair] of [
       assert.deepEqual(kinds, ['engine'], show(f));
       const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
       assert.equal(off.length, 1, show(f));
-      assert.ok(off[0].endsWith(`the ledger's first phase is 'done', so planning is not pending`), off[0]);
+      assert.ok(off[0].endsWith(`the ledger's planning and Phase A are both done, so neither is pending`), off[0]);
     }
   });
 }
+
+test('planning done and Phase A pending on the ledger, no answered pair waits: the driver is launched', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), PLANNED_LEDGER, 'utf8');
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+});
 
 test('key on, and the environment has no devscene-run-driver: no uv run, one engine session, and the off line with its cause', async (t) => {
   const f = await pilotFixture(t, { driverScript: false });

@@ -221,7 +221,7 @@
 #     `flow-host-provision.sh` builds it), the runtime root
 #     resolves, <root>/.claude-plugin/plugin.json and
 #     <root>/instructions/task_plan_writing_instructions_core.md are readable,
-#     and either the run's ledger is absent or its first phase is pending, or
+#     and either the run's ledger is absent or its planning phase or Phase A is pending, or
 #     the branch's clarifications directory holds an answered top-level pair
 #     the driver raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
@@ -3903,9 +3903,9 @@ planning_driver_ready() {
     return 1
   fi
   set -- $phases
-  if [ "${3-}" != "pending" ] &&
+  if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
     ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch"; then
-    PLANNING_DRIVER_OFF_REASON="the ledger's first phase is '${3-}', so planning is not pending"
+    PLANNING_DRIVER_OFF_REASON="the ledger's planning and Phase A are both done, so neither is pending"
     return 1
   fi
   PLANNING_DRIVER_PLUGIN_ROOT="$HR_PLUGIN_RUNTIME_ROOT"
