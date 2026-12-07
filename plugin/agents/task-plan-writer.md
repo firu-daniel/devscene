@@ -133,7 +133,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/samples/sample_task_plan.md` on demand only, for how
    - no task plans something `<state_dir>/lessons.md` records as a past mistake (grep the ledger against the plan's key decisions);
    - no closure, derivation or verification command anywhere in the plan carries a baked-in expected count — each states its command and the invariant its output must satisfy (`⊆ the register rows`, `no hits outside the register`);
    - no task depends on a later task;
-   - the story index's `## Context` is within step 7 (a)'s cap, measured by its command, and names no task outside the three places that bullet allows;
+   - the story index's `## Context` is within step 7 (a)'s cap, measured by its command, and names no task by number outside the three places that bullet allows;
    - **only when `phases.parity` is `true`:** every external call name, wire field name and threshold / constant is sourced from a cited `<reference_impl>` declaration — a wire field name from the serialization idiom's declaration, or noted "in-language property name = wire name, no annotation".
 
 ## Clarification questions

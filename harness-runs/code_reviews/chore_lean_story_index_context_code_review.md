@@ -14,7 +14,7 @@
 
 1. [x] **Finding 1** — Let the reviewer's Context Must Fix trim or rewrite in place when no task owns the text _(layer: plugin)_
 2. [x] **Finding 2** — Stop the reviewer's `## Read first` writer pointer from barring the other writer sections its body cites _(layer: plugin)_
-3. [ ] **Finding 3** — Align the writer's step 8 self-check with step 7 (a)'s "by number" rule _(layer: plugin)_
+3. [x] **Finding 3** — Align the writer's step 8 self-check with step 7 (a)'s "by number" rule _(layer: plugin)_
 
 ---
 
