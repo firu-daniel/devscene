@@ -21,3 +21,11 @@
 
 - `git grep -n -e "task_parity_review" -e "task_architecture_review" -- devscene-flow-host/README.md` shows the phase table, the per-entry loop and the checks.
 - No sentence in the file still says the task table has two rows or that a loop park is raised by the bare node id.
+
+**Deviations from plan:**
+
+- `## What it is` named "the run driver's two rows" (planning, implementation); not a listed target, but the second verification bullet reaches it, so it now names the three loop rows.
+- **Records.** said `read_config` reads `stateDir`, `scriptsDir`, `phases` and `layers` "only"; `records/config.py` now also keeps `defaultBranch` as `HarnessConfig.default_branch`, so the sentence was corrected. Not a listed target.
+- **Check 14.** listed `commit_entry` and `flip_row_entry` only; `tests/core_agreement.py` → check 14 also owes `landed_wrong` for `COMMIT_REVIEW` and `FLIP_REVIEW_ENTRY`, so both were added. Not a listed target.
+- Heading **Checks 7 and 16 for a loop flow.** renamed **Checks 7, 16 and 17 for a loop flow.**, since it now states check 17. The old heading is cited only by this plan's `### Targets` and the story index's row 10, both point-in-time.
+- **The per-entry loop.**'s "a later loop row adds three things" sentence gained the `tests/core_agreement.py` entries a new loop row needs (`CORE_FOR_FLOW`, `LOOP_FLOWS`, `_FUNCTION_TABLES`, and `PROMPT_SOURCE_DOCUMENTS` for a generator row), read off that module.

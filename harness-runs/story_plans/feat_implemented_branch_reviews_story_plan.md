@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_implemented_branch_revi
 13. [x] **Task 13** — Core agreement holds the review graphs and their generators _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — `run_engine` drives both review rows end to end _(layer: devscene-flow-host)_ _(points: 15)_
 15. [x] **Task 15** — Add the two review rows to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 20)_
-16. [ ] **Task 16** — Bring `devscene-flow-host/README.md` up to the review rows _(layer: devscene-flow-host)_ _(points: 10)_
+16. [x] **Task 16** — Bring `devscene-flow-host/README.md` up to the review rows _(layer: devscene-flow-host)_ _(points: 10)_
 17. [ ] **Task 17** — Validate the new graphs and restate `execution.scriptDrivenPlanning` _(layer: general)_ _(points: 10)_
 18. [ ] **Task 18** — Record the review rows in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
 
