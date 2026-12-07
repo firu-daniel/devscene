@@ -23,7 +23,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Name the implementer-delivered escalations in `docs/watcher.md`'s account of the driver's `consumed:` line _(layer: general)_
+1. [x] **Finding 2** — Name the implementer-delivered escalations in `docs/watcher.md`'s account of the driver's `consumed:` line _(layer: general)_
 2. [ ] **Finding 1** — Count a loop row's answered escalation as consumed only once its unit commits _(layer: devscene-flow-host)_
 
 ---
