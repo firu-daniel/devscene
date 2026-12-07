@@ -9,6 +9,10 @@ The rule:
   `read_readiness` cannot read, or a `devscene.config.json` `read_config` cannot read, is
   `Failed("agent", <the RecordError's message>)`; so is `advance_layer` or `commit_entry` with no
   open entry.
+- `open_unit` is every read of the index here. A row with a `generator` whose rendered index is
+  not a file, while the ledger marks `generator.review_entry` resolved, has no open entry: a
+  clean pass writes no index. Otherwise it is `first_open_unit(read_readiness(<index>))`, so an
+  absent index before the generating entry resolves is the readiness `RecordError`.
 - `LoopRow`'s fields are `plugin/instructions/unit_loop_core.md` → `## Substitution table`'s
   columns. `loop_path` renders a row template over `{state_dir}`, `{branch}`, `{k}` (the entry's
   `id`) and `{n}` (its `position`); the rendered index and findings folder are repo-relative.
@@ -43,6 +47,18 @@ The rule:
   lands — mapped by `commit_outcome` over `landed_wrong_reason` with no flip. A `committed`
   outcome narrates `<row>: ledger entry <entry> ticked: <sha> <subject>`, `<sha>` `not reported`
   when the call printed none.
+- `commit_review` and `flip_review_entry` follow the row's reviewer, on `FAIL` and `PASS`. Each is
+  `Failed("agent", "<function> at '<node>': row <row> has no review generator")` on a row without
+  one. `commit_review` is `Failed("agent", "commit_review at '<node>': the reviewer's FAIL wrote
+  no <index>")` when the index is not a file — the executor fails the reviewer's dispatch first,
+  so this is defensive — and otherwise runs `commit_review_file` with the index and
+  `generator.review_entry`, mapped by `commit_outcome` over `landed_wrong_reason` with that flip;
+  a `committed` outcome narrates `<row>: <label> committed with <review_entry> ticked: <sha>
+  <subject>`. `flip_review_entry` is `Failed("agent", "flip_review_entry at '<node>': the
+  reviewer passed yet left <index> on disk")` when the index exists, and otherwise ticks
+  `generator.review_entry` as `flip_row_entry` ticks the row's entry, with the same commit and
+  mapping and the same narrated line. A `committed` outcome of either first calls `on_committed`
+  with `generator.label`.
 - `push_branch` runs `push_points.push_branch` mapped by `planning_functions.push_outcome`; a
   refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
 - `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
@@ -52,7 +68,9 @@ The rule:
 - `UnitBoundary.seconds` is `None` unless the pending set is exactly one `Call` at `PICK_NODE`, so
   PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's
   layer count times `DISPATCH_SECONDS`, doubled when the row has a findings folder, plus
-  `CALL_SECONDS`; with no open entry, or an index that cannot be read, `CALL_SECONDS`.
+  `CALL_SECONDS`; with no open entry, or an index that cannot be read, `CALL_SECONDS`. A pending
+  set of exactly one `Dispatch` at `GENERATE_NODE` is also a stopping point, needing
+  `DISPATCH_SECONDS + CALL_SECONDS`.
 
 Deliberately not covered:
 - The dispatch prompts, the executor, and the clauses they add to `UnitNotes`.
@@ -60,6 +78,7 @@ Deliberately not covered:
   runner.
 - The graph's nodes and edges: the canonical graph binds these names and outcomes.
 - Which ledger entry a row owns: the row table sets `LoopRow.ledger_entry`.
+- The reviewer's prompt, and what `ReviewGenerator.tokens` render to in it: the prompt builder.
 """
 
 import asyncio
@@ -79,6 +98,7 @@ from devscene_flow_host.host.commit_points import (
     CommitNoWorkError,
     CommitPointError,
     commit_artifact,
+    commit_review_file,
     commit_unit,
     flip_ledger_entry,
     landed_wrong_reason,
@@ -97,15 +117,19 @@ from devscene_flow_host.host.push_points import PushPointError, push_branch
 from devscene_flow_host.host.time_budget import CALL_SECONDS, DISPATCH_SECONDS
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.ledger import RESOLVED_VALUES, read_ledger_entries
 from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 
 PICK_NODE: Final = "pick"
+GENERATE_NODE: Final = "generate"
 LAYER_COUNTER: Final = "layer"
 ITERATION_COUNTER: Final = "iteration"
 PICK_ENTRY: Final = "pick_entry"
 ADVANCE_LAYER: Final = "advance_layer"
 COMMIT_ENTRY: Final = "commit_entry"
 FLIP_ROW_ENTRY: Final = "flip_row_entry"
+COMMIT_REVIEW: Final = "commit_review"
+FLIP_REVIEW_ENTRY: Final = "flip_review_entry"
 NEXT_OUTCOME: Final = "next"
 DONE_OUTCOME: Final = "done"
 MORE_LAYERS_OUTCOME: Final = "more_layers"
@@ -118,6 +142,8 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         ADVANCE_LAYER: LAST_LAYER_OUTCOME,
         COMMIT_ENTRY: COMMITTED_OUTCOME,
         FLIP_ROW_ENTRY: COMMITTED_OUTCOME,
+        COMMIT_REVIEW: COMMITTED_OUTCOME,
+        FLIP_REVIEW_ENTRY: COMMITTED_OUTCOME,
         PUSH_BRANCH: PUSHED_OUTCOME,
     }
 )
@@ -129,11 +155,26 @@ _NO_WORK_LINE: Final = (
 
 
 @dataclass(frozen=True)
+class ReviewGenerator:
+    """The reviewer that writes a row's readiness index. `step` is the heartbeat's step, `label`
+    how a park names the review, `review_entry` the generating ledger entry, and `tokens` pairs
+    each `## Setup` path placeholder the reviewer's dispatch names, without its angle brackets,
+    with its `loop_path` template."""
+
+    agent: str
+    step: str
+    label: str
+    review_entry: str
+    tokens: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class LoopRow:
     """`index`, `detail_file` and `findings_folder` are `loop_path` templates; `findings_folder`
     is `None` when per-unit review is off. `heading_in_index` `False` reads the detail file's
     first `### ` line, `True` the index's `### <k>. ` line. `ledger_entry` is the flow-progress
-    ledger entry the row owns, `None` when it owns none."""
+    ledger entry the row owns, `None` when it owns none. `generator` is the reviewer writing the
+    index, `None` when the index exists before the loop."""
 
     row: str
     index: str
@@ -146,6 +187,7 @@ class LoopRow:
     unit_label: str
     implementer_extras: str = ""
     ledger_entry: str | None = None
+    generator: ReviewGenerator | None = None
 
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:
@@ -157,6 +199,19 @@ def first_open_unit(entries: tuple[ReadinessEntry, ...]) -> ReadinessEntry | Non
         if entry.open:
             return entry
     return None
+
+
+def open_unit(
+    row: LoopRow, *, repo_root: Path, state_dir: str, branch: str
+) -> ReadinessEntry | None:
+    index = repo_root / loop_path(row.index, state_dir=state_dir, branch=branch)
+    if row.generator is not None and not index.is_file():
+        marks = {
+            entry.id: entry.mark for entry in read_ledger_entries(repo_root, state_dir, branch)
+        }
+        if marks.get(row.generator.review_entry) in RESOLVED_VALUES:
+            return None
+    return first_open_unit(read_readiness(index))
 
 
 def unit_label(row: LoopRow, entry: ReadinessEntry) -> str:
@@ -241,7 +296,9 @@ class EntryLoopFunctions:
             return push_outcome(pushed, self._observations)
         if call.function == FLIP_ROW_ENTRY:
             return await self._flip_row_entry(call)
-        entry = first_open_unit(read_readiness(self._repo_root / self._index()))
+        if call.function in (COMMIT_REVIEW, FLIP_REVIEW_ENTRY):
+            return await self._review(call)
+        entry = self._open_unit()
         if call.function == PICK_ENTRY:
             return self._pick(entry)
         if entry is None:
@@ -329,8 +386,11 @@ class EntryLoopFunctions:
         ledger_entry = row.ledger_entry
         if ledger_entry is None:
             return Failed("agent", f"{prefix}: row {row.row} owns no ledger entry")
-        if first_open_unit(read_readiness(self._repo_root / self._index())) is not None:
+        if self._open_unit() is not None:
             return Failed("agent", f"{prefix}: {self._index()} keeps a [ ] entry")
+        return await self._flip(ledger_entry, label=None)
+
+    async def _flip(self, ledger_entry: str, *, label: str | None) -> NodeResult:
         await asyncio.to_thread(
             flip_ledger_entry, self._repo_root, self._state_dir, self._branch, ledger_entry
         )
@@ -339,10 +399,47 @@ class EntryLoopFunctions:
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=None))
         if outcome.outcome == COMMITTED_OUTCOME:
+            if label is not None:
+                self._on_committed(label)
             sha = result.commit_sha or _NOT_REPORTED
-            line = f"{row.row}: ledger entry {ledger_entry} ticked: {sha} {result.subject or ''}"
+            line = (
+                f"{self._row.row}: ledger entry {ledger_entry} ticked: {sha} {result.subject or ''}"
+            )
             self._narrate(line.rstrip())
         return outcome
+
+    async def _review(self, call: Call) -> NodeResult:
+        row = self._row
+        prefix = f"{call.function} at '{call.node}'"
+        generator = row.generator
+        if generator is None:
+            return Failed("agent", f"{prefix}: row {row.row} has no review generator")
+        index = self._index()
+        written = (self._repo_root / index).is_file()
+        if call.function == FLIP_REVIEW_ENTRY:
+            if written:
+                return Failed("agent", f"{prefix}: the reviewer passed yet left {index} on disk")
+            return await self._flip(generator.review_entry, label=generator.label)
+        if not written:
+            return Failed("agent", f"{prefix}: the reviewer's FAIL wrote no {index}")
+        result = await commit_review_file(
+            self._wrapper, self._repo_root, plan=index, flip=generator.review_entry
+        )
+        outcome = commit_outcome(landed_wrong_reason(result, flip=generator.review_entry))
+        if outcome.outcome == COMMITTED_OUTCOME:
+            self._on_committed(generator.label)
+            sha = result.commit_sha or _NOT_REPORTED
+            line = (
+                f"{row.row}: {generator.label} committed with {generator.review_entry} ticked: "
+                f"{sha} {result.subject or ''}"
+            )
+            self._narrate(line.rstrip())
+        return outcome
+
+    def _open_unit(self) -> ReadinessEntry | None:
+        return open_unit(
+            self._row, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
+        )
 
     def _index(self) -> str:
         return loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
@@ -359,11 +456,14 @@ class UnitBoundary:
         if len(pending) != 1:
             return None
         member = pending[0]
+        if isinstance(member, Dispatch) and member.node == GENERATE_NODE:
+            return DISPATCH_SECONDS + CALL_SECONDS
         if not isinstance(member, Call) or member.node != PICK_NODE:
             return None
-        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
         try:
-            entry = first_open_unit(read_readiness(self._repo_root / index))
+            entry = open_unit(
+                self._row, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
+            )
         except RecordError:
             return CALL_SECONDS
         if entry is None:
