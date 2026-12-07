@@ -40,3 +40,5 @@ This is the one test in this plan whose expected value must change. It asserts t
 
 - [ ] Keep the call `phase_table_violations(_REPO_ROOT, {})` unchanged.
 - [ ] Keep each line within ruff's 100-character limit.
+
+**Deviations from plan:** The plan wrapped the `tables.task[2]` violation over three lines. `ruff format` fits it on one line, and the wrapped form failed `devscene-flow-host lint` in `bash scripts/typecheck.sh` (`1 file would be reformatted`). It is written as one line. The five expected values and their order are unchanged.

@@ -1042,6 +1042,10 @@ def test_a_row_with_no_graph_is_found() -> None:
         Violation(
             "tables.task[1]", "phase-table: flow 'task_implementation' has no graph to check"
         ),
+        Violation("tables.task[2]", "phase-table: flow 'task_parity_review' has no graph to check"),
+        Violation(
+            "tables.task[3]", "phase-table: flow 'task_architecture_review' has no graph to check"
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
     ]
 
