@@ -39,9 +39,11 @@ The rule:
   `detail`, made repo-relative, is not the rendered `row.index` is
   `Failed("agent", "<agent> FAIL names <detail>, not <index>")`, `<detail>` repo-relative; one
   naming the index when it is not a file under `repo_root` is
-  `Failed("agent", "<agent> FAIL named <index> but wrote no file")`. Each is the `generate`
-  dispatch's own failure, routed to its `error` outcome, so `commit_review` never runs without its
-  index.
+  `Failed("agent", "<agent> FAIL named <index> but wrote no file")`. A `Completed("PASS")` while
+  the rendered `row.index` is a file under `repo_root` is
+  `Failed("agent", "<agent> PASS left <index> on disk")`, the `generate` dispatch's own failure,
+  so `flip_review_entry` never runs over a written index. Each is the `generate` dispatch's own
+  failure, routed to its `error` outcome, so `commit_review` never runs without its index.
 - Elsewhere `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve is
   `Failed("agent", <the cause>)` with nothing dispatched. Otherwise it narrates
   `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>` and delegates. A
@@ -104,6 +106,7 @@ REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
 FAIL_OUTCOME: Final = "FAIL"
+PASS_OUTCOME: Final = "PASS"
 IMPLEMENTED_OUTCOME: Final = "implemented"
 PROHIBITED_OUTCOME: Final = "prohibited"
 ALREADY_PASSING_OUTCOME: Final = "already_passing"
@@ -340,12 +343,18 @@ class EntryLoopExecutor:
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
         self._narrate(f"[{self._row.row} · {generator.step} · iter {iteration}] → {dispatch.agent}")
         result = await self._inner.run(dispatch)
-        if not isinstance(result, Completed) or result.outcome != FAIL_OUTCOME:
+        if not isinstance(result, Completed):
+            return result
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+        if result.outcome == PASS_OUTCOME:
+            if (self._repo_root / index).is_file():
+                return Failed("agent", f"{dispatch.agent} {PASS_OUTCOME} left {index} on disk")
+            return result
+        if result.outcome != FAIL_OUTCOME:
             return result
         detail = result.detail
         if detail is None or not detail.strip():
             return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
-        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
         named = self._repo_relative(detail)
         if named != index:
             return Failed("agent", f"{dispatch.agent} {FAIL_OUTCOME} names {named}, not {index}")

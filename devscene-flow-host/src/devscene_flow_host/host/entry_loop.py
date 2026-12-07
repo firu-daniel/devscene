@@ -55,7 +55,8 @@ The rule:
   `generator.review_entry`, mapped by `commit_outcome` over `landed_wrong_reason` with that flip;
   a `committed` outcome narrates `<row>: <label> committed with <review_entry> ticked: <sha>
   <subject>`. `flip_review_entry` is `Failed("agent", "flip_review_entry at '<node>': the
-  reviewer passed yet left <index> on disk")` when the index exists, and otherwise ticks
+  reviewer passed yet left <index> on disk")` when the index exists — the executor fails the
+  reviewer's dispatch first, so this is defensive — and otherwise ticks
   `generator.review_entry` as `flip_row_entry` ticks the row's entry, with the same commit and
   mapping and the same narrated line. A `committed` outcome of either first calls `on_committed`
   with `generator.label`.

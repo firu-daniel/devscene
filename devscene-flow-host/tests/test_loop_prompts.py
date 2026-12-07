@@ -19,7 +19,8 @@ A row with a review generator takes its `generate` prompt from the core's dispat
 `<default_branch>` and generator path tokens filled and `finding_<N>.md` literal, with an answered
 `<flow> generate` park of its own graph appended and one of another graph's not; the executor
 narrates `[<row> · <step> · iter <iteration>] → <agent>` and passes a `FAIL` on only when it names
-the rendered index and that index is on disk; a builder for such a row with no plugin directory
+the rendered index and that index is on disk, and a `PASS` on only when that index is not on
+disk; a builder for such a row with no plugin directory
 raises.
 
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
@@ -749,6 +750,30 @@ def test_a_generate_fail_naming_the_planted_index_passes_through(tmp_path: Path)
     result = asyncio.run(executor.run(_generate()))
 
     assert result == Completed("FAIL", index)
+
+
+def test_a_generate_pass_leaving_the_index_on_disk_fails_the_dispatch(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    (root / "state" / "architecture_branch_reviews").mkdir(parents=True)
+    (root / _ARCH_INDEX_REL).write_text("# Architecture review\n", encoding="utf-8")
+    executor = _executor(_Inner(Completed("PASS")), root, row=_ARCH_ROW)
+
+    result = asyncio.run(executor.run(_generate()))
+
+    assert result == Failed(
+        "agent",
+        "architecture-reviewer PASS left "
+        "state/architecture_branch_reviews/feat_x_arch_review.md on disk",
+    )
+
+
+def test_a_generate_pass_with_no_index_passes_through(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    executor = _executor(_Inner(Completed("PASS")), root, row=_ARCH_ROW)
+
+    result = asyncio.run(executor.run(_generate()))
+
+    assert result == Completed("PASS")
 
 
 def test_a_generate_fail_with_no_detail_is_an_infra_failure(tmp_path: Path) -> None:

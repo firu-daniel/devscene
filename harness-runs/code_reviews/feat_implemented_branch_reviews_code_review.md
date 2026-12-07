@@ -72,7 +72,7 @@ All of these hold. Three findings remain:
 
 1. [x] **Finding 1** — Cite the renamed watcher test by its current name in `docs/watcher.md` _(layer: general)_
 2. [x] **Finding 2** — Hold `PLANNING_DRIVER_REVIEW_ENTRIES` to the flow host's review-entry constants and name their owner _(layer: cli, general)_
-3. [ ] **Finding 3** — Fail a reviewer `PASS` that left the index on disk at `generate`, so its answer re-dispatches the reviewer _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — Fail a reviewer `PASS` that left the index on disk at `generate`, so its answer re-dispatches the reviewer _(layer: devscene-flow-host)_
 
 ---
 
