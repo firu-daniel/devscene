@@ -27,9 +27,12 @@ fake a second plugin copy, so the fake and the driver read different contracts; 
 is a fake logging each `--artifact` call and printing the return block, and the push and restore
 scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
 run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
-carries the setup and planning graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`);
-the repository is on the run branch and carries the task prompt, so the setup row passes. Every
-expected literal — a wrapper call, a prompt's first line, a `held:` section, a log line — is
+carries the setup, planning and implementation graphs' `- graph-hash:` line (`drive_scripts.py` →
+`run_digest`); the repository is on the run branch and carries the task prompt, so the setup row
+passes. The ledger's `A` is `[x]` and the fake wrapper writes a finished story index on its
+`task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
+implementation row is resolved and a converging walk hands off `A1.5g`. Every expected literal —
+a wrapper call, a prompt's first line, a `held:` section, a log line — is
 written here, never read from the graph or the code under test.
 
 Every case sets `PD_BACKOFF_SECS=0`, so a held case's retries go out with no backoff; the
@@ -56,13 +59,19 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.commands.run_driver import main
-from drive_scripts import drive_record, plant_drive_scripts, return_block, run_digest
+from drive_scripts import (
+    drive_record,
+    finished_index_on_task_plan,
+    plant_drive_scripts,
+    return_block,
+    run_digest,
+)
 from fake_planning_agent import plant, read_calls
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _SOURCE_PLUGIN: Final = _CHECKOUT / "plugin"
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
-_RUN_FLOWS: Final = ("task_setup", "task_plan_writing")
+_RUN_FLOWS: Final = ("task_setup", "task_plan_writing", "task_implementation")
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (
     "task-plan-writer",
@@ -82,6 +91,8 @@ _WRITER: Final = "task-plan-writer"
 _GATES: Final = ("business-parity-reviewer", "architecture-reviewer", "task-plan-reviewer")
 _LEDGER: Final = "devscene/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "devscene/task_prompts/feat_x_task_prompt.md"
+_STORY_INDEX: Final = "devscene/story_plans/feat_x_story_plan.md"
+_HANDED_OFF: Final = "consumed:\nnext: A1.5g\n"
 _QUESTION: Final = "devscene/clarifications/feat_x/question_1.md"
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -100,7 +111,9 @@ _LEDGER_TEMPLATE: Final = (
     "- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)\n"
     "\n"
     "## Implementation\n"
-    "- [ ] A.      Tasks implemented (story-index readiness all [x])\n"
+    "- [x] A.      Tasks implemented (story-index readiness all [x])\n"
+    "- [ ] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no "
+    "file written)\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
@@ -175,6 +188,7 @@ def _plant_repo(tmp_path: Path, *, qa: bool = False, recorded: bool = True) -> P
         'call="${args[*]:3}"\n'
         f"printf '%s\\n' \"$call\" >>{calls}\n"
         f'printf \'%s %s\\n\' "$({clock})" "$call" >>{stamps}\n'
+        + finished_index_on_task_plan(_STORY_INDEX)
         + return_block(_LEDGER, tmp_path / "scripts")
         + "exit 0\n",
         encoding="utf-8",
@@ -320,9 +334,7 @@ def test_a_full_walk_revises_once_and_hands_off(tmp_path: Path) -> None:
         tmp_path,
         {"architecture-reviewer": [{"return": {"outcome": "FAIL", "must_fix_count": 1}}]},
     )
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
-        drive
-    )
+    assert (drive.status, drive.stdout, drive.stderr) == (0, _HANDED_OFF, ""), _show(drive)
 
     assert drive.wrapper[:5] == [
         "ledger",
@@ -360,9 +372,7 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
     tmp_path: Path,
 ) -> None:
     drive = _drive(tmp_path, recorded=False)
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
-        drive
-    )
+    assert (drive.status, drive.stdout, drive.stderr) == (0, _HANDED_OFF, ""), _show(drive)
     # The `qa` phase is off, so the UI loop is skipped: no `ui-test-plan` commit, no `P2` flip.
     # `graph-hash` is the gate's, before the setup row; `observations` is the command's flush,
     # after.
@@ -391,7 +401,8 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
     assert [line for line in drive.log if line.startswith("[run-drive] ")] == [
         f"[run-drive] graph: recorded {run_digest(_FLOWS, _RUN_FLOWS)}",
         "[run-drive] phase task_plan_writing: resolved",
-        "[run-drive] hand-off: next A",
+        "[run-drive] phase task_implementation: resolved",
+        "[run-drive] hand-off: next A1.5g",
     ], _show(drive)
 
 
@@ -403,9 +414,7 @@ def test_a_converging_drive_with_qa_makes_two_convergence_commits_each_followed_
     tmp_path: Path,
 ) -> None:
     drive = _drive(tmp_path, qa=True)
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
-        drive
-    )
+    assert (drive.status, drive.stdout, drive.stderr) == (0, _HANDED_OFF, ""), _show(drive)
     assert drive.scripts == [
         "commit-on-branch.sh --artifact ledger",
         "commit-on-branch.sh --artifact ledger-flip --entry P0",
@@ -432,9 +441,7 @@ def test_a_no_ui_drive_commits_the_p2_flip_alone_between_the_round_and_the_task_
         {"ui-tests-plan-writer": [{"return": {"outcome": "no_ui", "reason": "no UI change"}}]},
         qa=True,
     )
-    assert (drive.status, drive.stdout, drive.stderr) == (0, "consumed:\nnext: A\n", ""), _show(
-        drive
-    )
+    assert (drive.status, drive.stdout, drive.stderr) == (0, _HANDED_OFF, ""), _show(drive)
     assert drive.scripts == [
         "commit-on-branch.sh --artifact ledger",
         "commit-on-branch.sh --artifact ledger-flip --entry P0",
@@ -461,7 +468,7 @@ def test_a_rounds_gates_run_as_one_set_that_closes_once_after_its_last_gate(
             "task-plan-reviewer": [{"sleep": 0.4}],
         },
     )
-    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: A\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, _HANDED_OFF), _show(drive)
     round_0 = [_of(drive, gate)[0] for gate in _GATES]
     assert max(_time(call, "start") for call in round_0) < min(
         _time(call, "end") for call in round_0
@@ -587,7 +594,7 @@ def test_a_hand_off_logs_the_writers_tasks_count_and_a_withheld_tool_is_logged_n
         },
         fake_plugin_edit=_withhold_glob_and_grep,
     )
-    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: A\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, _HANDED_OFF), _show(drive)
     assert "[plan-drive] tasks_count: 3" in drive.log, _show(drive)
     assert (
         "[plan-drive] #1 plan_writer (task-plan-writer): the init event lacks declared tools "

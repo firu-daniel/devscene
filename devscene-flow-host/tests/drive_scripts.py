@@ -24,8 +24,13 @@ what the fakes record.
   they never show in its tree; `drive_record` reads the record in call order.
 - `run_digest` is the `- graph-hash:` value of the named flows' graph files in the order given,
   computed here from the rule `records/graph_hash.py` states, so a ledger planted with
-  `run_digest(flows, ("task_setup", "task_plan_writing"))` meets an `unchanged` graph-change gate
-  and the drive commits no `graph-hash`.
+  `run_digest(flows, ("task_setup", "task_plan_writing", "task_implementation"))` meets an
+  `unchanged` graph-change gate and the drive commits no `graph-hash`.
+- `plant_finished_story_index` plants `<stateDir>/story_plans/<branch>_story_plan.md` holding
+  `FINISHED_STORY_INDEX`, one readiness entry, `[x]`, so a drive whose ledger carries `A` `[x]`
+  finds the implementation row resolved and runs no unit. A drive that walks planning plants it
+  from its commit wrapper's `task-plan` call instead (`finished_index_on_task_plan`), since a story
+  index present before the walk is read as a plan already written.
 - `plant_run_branch` makes the root a git repository on the run branch, with one empty commit and
   `git` isolated as `round_fixtures.py` → `git` runs it, and plants the task prompt at
   `<stateDir>/task_prompts/<branch>_task_prompt.md`, `stateDir` read from the planted
@@ -60,6 +65,9 @@ _SCREEN_RECORD: Final = "screen-script.log"
 _PUSH_OUT: Final = "push-branch.out"
 _RESTORE_OUT: Final = "restore-run-copy.out"
 _SHA: Final = "0123456789abcdef0123456789abcdef01234567"
+FINISHED_STORY_INDEX: Final = (
+    "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Task 1** — t1\n"
+)
 
 
 def pushed(branch: str) -> str:
@@ -207,6 +215,25 @@ def plant_run_branch(root: Path, branch: str) -> None:
     prompt = root / config.get("stateDir", "devscene") / "task_prompts" / f"{branch}_task_prompt.md"
     prompt.parent.mkdir(parents=True, exist_ok=True)
     prompt.write_text("# Task prompt\n", encoding="utf-8")
+
+
+def plant_finished_story_index(root: Path, branch: str) -> None:
+    config = json.loads((root / CONFIG_FILE).read_text(encoding="utf-8"))
+    index = root / config.get("stateDir", "devscene") / "story_plans" / f"{branch}_story_plan.md"
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text(FINISHED_STORY_INDEX, encoding="utf-8")
+
+
+def finished_index_on_task_plan(index: str) -> str:
+    """Bash for a fake commit wrapper, ahead of `return_block`: on `--artifact task-plan` it writes
+    `FINISHED_STORY_INDEX` at `index`, relative to the `--repo` worktree."""
+    target = '"$2"/' + shlex.quote(index)
+    return (
+        'if [ "$4" = task-plan ]; then\n'
+        f'  mkdir -p "$(dirname {target})"\n'
+        f"  printf '%s' {shlex.quote(FINISHED_STORY_INDEX)} >{target}\n"
+        "fi\n"
+    )
 
 
 def drive_record(record_dir: Path) -> list[str]:

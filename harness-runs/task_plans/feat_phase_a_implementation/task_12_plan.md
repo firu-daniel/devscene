@@ -28,3 +28,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_phases.py` passes.
 - Each test file this task edited passes when run alone through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
+
+**Deviations from plan:**
+- The plan asked that a drive test whose case is about something else keep its expected hand-off unchanged with `A` `[x]`. That cannot hold: with `A` resolved the hand-off is the next open entry, never `A`. The run-driver suites' ledgers now carry `A` `[x]` followed by `- [ ] A1.5g. …` (as `host/ledger_templates/task.md` orders them), so every hand-off asserted there is now `next: A1.5g`, and each run log gains `[run-drive] phase task_implementation: resolved`.
+- The finished story index cannot be planted before a drive that walks planning: the planning row reads an existing story index as a plan already written and skips the writer (seven `test_run_driver_walk.py` cases failed that way). `drive_scripts.py` therefore gains `FINISHED_STORY_INDEX`, `plant_finished_story_index` (used by `test_run_driver_command.py`, whose ledgers have planning resolved) and `finished_index_on_task_plan`, bash the walk and control suites' fake commit wrappers run to write the index on their `task-plan` call.
+- `test_phases.py` → `test_an_id_no_row_owns_has_no_phase` now probes `P0` (owned by no row) since `A` is now owned.
+- `test_run_driver_command.py` → `test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file` still plants only the setup graph: it pins the planning graph as the first missing one, so planting the implementation graph there would change nothing it asserts.
