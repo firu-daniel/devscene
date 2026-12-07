@@ -18,6 +18,9 @@
 - [ ] The same paragraph at the end of `## Phase A2`, for `task_architecture_review.graph.json`, `architecture-reviewer`, A2.1's block, `<arch_review_path>`, `--flip A2g`, row `A2.3`, `A2g` / `A2f`, with no `phases.parity` sentence, and ending that the engine session therefore enters at Phase B with `A2f` already resolved.
 - [ ] `AUTONOMOUS_FLOW.md`: *"That path covers planning and Phase A"* widens to planning, Phase A and the implemented-branch reviews — after `task_implementation.graph.json` the same driver walks `flows/task_parity_review.graph.json` and `flows/task_architecture_review.graph.json`, one headless reviewer session each, then their fix loops — and the hand-off is at the next open ledger entry; cite `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase A1.5 — Business-parity review of the implemented branch` and `## Phase A2 — Architecture review of the implemented branch` beside the existing `## Phase A` citation.
 
+**Deviations from plan:**
+- **Assumption:** the driver-path paragraphs spell the index commit as `<commit_call> --unit review_plan_file --plan <…> --flip <id>` rather than the bare flags, matching A1.5.2 / A2.2's own commit blocks; reversible by dropping the prefix.
+
 **Verification:**
 
 - Between `### A1.5.1 Generate the parity review` and `### A1.5.2 Commit the parity-review file` exactly one line opens with three backticks as a fence opener (one block), and the same for `### A2.1` → `### A2.2`.
