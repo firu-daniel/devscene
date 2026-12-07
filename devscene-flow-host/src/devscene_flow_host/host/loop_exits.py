@@ -19,11 +19,11 @@ status:
   `function_failure_park` with the node's `launch_result` and is `park`; any other `Interrupt` is
   a `ValueError`, the loop graph's only interrupts being function-node parks.
 - A `Stop` parks raised by `stop.node`, titled `LOOP_ESCALATION_TITLE`, naming the unit and the
-  reason — `generator.label` for a row with a `generator` whose rendered index is not a file,
-  else `entry_loop.open_unit`'s entry by the row's `unit_label` — quoting the stopped node's
-  return-document `blocker` for `blocker`, its `cause` for `already_passing` and its launch
-  reason for `error`, and ending on the `## Q1` section of `loop_templates/escalation_park.md`;
-  it is `park`.
+  reason — `generator.label` for a stop at `GENERATE_NODE` on a row with a `generator`, whether
+  or not its rendered index is a file, else `entry_loop.open_unit`'s entry by the row's
+  `unit_label` — quoting the stopped node's return-document `blocker` for `blocker`, its `cause`
+  for `already_passing` and its launch reason for `error`, and ending on the `## Q1` section of
+  `loop_templates/escalation_park.md`; it is `park`.
 - A `Refused` parks raised by `PICK_NODE`, quoting the reason, observes `SILENT_FAILURE`, and is
   `park`.
 - Every park is raised by `<flow> <node>`, the graph's `flow` then a node id of the loop graph, so
@@ -363,7 +363,7 @@ class _Actor:
 
     async def _escalate(self, stop: Stop) -> StopKind:
         row = self._row.row
-        generator = self._unwritten_generator()
+        generator = self._row.generator if stop.node == GENERATE_NODE else None
         if generator is not None:
             unit = generator.label
         else:

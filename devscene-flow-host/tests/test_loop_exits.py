@@ -11,7 +11,10 @@ quoting the stopped node's `blocker`, `cause` or launch reason, ending on its `#
 `call_failures.origin_node` reads back as a node id of the loop graph; and no arm calls the commit
 wrapper. For a row with a review generator and no index on disk, a `Stop` names the review by its
 label, which `loop_answers.escalation_unit` reads back; a PAUSE pending `generate` names the
-reviewer's dispatch as the next step; and an `End` narrates that the review passed.
+reviewer's dispatch as the next step; and an `End` narrates that the review passed. A `Stop` at
+`generate` names the review while its index is on disk too, whether or not that index carries a
+readiness section (`test_a_reviewer_error_names_the_review_while_its_index_is_on_disk`,
+`test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk`).
 
 The graph is `entry_loop_graph(review=True, already_passing_closes=False)`, flow `entry_loop`, and
 for the generator row the shipped `task_architecture_review.graph.json`, read-only; the checkout is
@@ -584,6 +587,46 @@ def test_a_reviewer_blocker_names_the_review(tmp_path: Path) -> None:
         "The walker ended this walk at the escalation above and routes nowhere past it.\n"
     )
     assert run.origin(1) == "generate"
+    assert escalation_unit(run.question(1), "A2") == "the architecture review"
+
+
+_LEFT_INDEX = "state/architecture_branch_reviews/feat_x_arch_review.md"
+
+
+def _reviewer_error_with_index_on_disk(tmp_path: Path, text: str) -> _Run:
+    run = _Run(tmp_path, generator_row=True)
+    index = run.root / _LEFT_INDEX
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text(text, encoding="utf-8")
+    run.session(
+        "generate",
+        Failed("agent", f"architecture-reviewer PASS left {_LEFT_INDEX} on disk"),
+        {"outcome": "PASS"},
+    )
+    assert run.act(_stop("generate", "error")) == "park"
+    return run
+
+
+def test_a_reviewer_error_names_the_review_while_its_index_is_on_disk(tmp_path: Path) -> None:
+    run = _reviewer_error_with_index_on_disk(
+        tmp_path,
+        "## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Finding 1** — Move x _(layer: cli)_\n",
+    )
+    assert (
+        "The A2 loop escalated at `generate`, reason `error`, on the architecture review.\n"
+        in run.question(1)
+    )
+    assert escalation_unit(run.question(1), "A2") == "the architecture review"
+
+
+def test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk(
+    tmp_path: Path,
+) -> None:
+    run = _reviewer_error_with_index_on_disk(tmp_path, "# Architecture review\n")
+    assert (
+        "The A2 loop escalated at `generate`, reason `error`, on the architecture review.\n"
+        in run.question(1)
+    )
     assert escalation_unit(run.question(1), "A2") == "the architecture review"
 
 

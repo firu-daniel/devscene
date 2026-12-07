@@ -34,7 +34,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Name the review, not a fix unit, on every `generate` escalation _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Name the review, not a fix unit, on every `generate` escalation _(layer: devscene-flow-host)_
 
 ---
 
