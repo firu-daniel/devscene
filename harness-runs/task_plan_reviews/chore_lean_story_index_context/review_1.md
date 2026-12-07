@@ -1,0 +1,11 @@
+# Task plan review — round 1
+
+verdict: PASS
+review_mode: full
+
+## Should Fix
+- **Story index (`chore_lean_story_index_context_story_plan.md`) → `## Context`, "Constraints on every task."** This is still open from round 0. The sentence "No task runs a test suite: the change creates or edits no test file." can be read as limiting each unit's test runs. Every target of this plan matches a `treeGuards` glob: `plugin/**/*.md` maps to `must-fix-triggers-corpus`, `untrusted-input-corpus`, `agent-return-schemas`, `commit-step-calls`, `diff-base-corpus` and `main-repo-resolution-corpus`, and `plugin/agents/task-plan-writer.md` / `task-plan-reviewer.md` map to `workflow-park-point-corpus`. Point 7 of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` runs those guards, and the plan's own `Top risks:` depends on the `must-fix-triggers-corpus` run. This is not graded Must Fix because no per-task file carries the sentence or sends its implementer to Context. Suggested rewording: no task creates or edits a test file, and the loop's tree-guard runs still apply.
+- **`task_2_plan.md` — the reviewer has no check for the writer's new restate-in-the-task-file rule.** Task 1 changes the writer's step 7 (b): a per-task file is self-contained on its own, and "a story-wide constraint a task acts on is restated in that task's file". Task 2 grades Context against the step 7 (a) bullet, but leaves the reviewer's `### Per-task-file structure` → **Self-contained** check as "doable without reading another per-task file". As a result, a per-task file that depends on a constraint stated only in `## Context` passes review, and the implementer never reads that constraint. Suggested fix: add a Work bullet to `task_2_plan.md` that extends the **Self-contained** bullet so it also requires the task to be doable without the index's `## Context`, citing step 7 (b) rather than restating it.
+
+## Nice to Have
+- `task_3_plan.md`, last Work bullet: the new item-1 wording for `sample_task_plan.md` lists the Context contents again ("what the story delivers, the constraints binding every task, ship-order exceptions, `Top risks:`, `Manual setup required:`"). Citing the writer's **story-level background only.** bullet instead, as the sample index's blockquote edit does, would keep the samples on the same single-owner footing.

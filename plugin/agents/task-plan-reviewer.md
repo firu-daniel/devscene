@@ -59,6 +59,7 @@ revision_note: <state_dir>/plan_revisions/<branch>/task_plan_revision_<iteration
 
 - **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them — the plan under review spans every layer. Take from them file placement and naming, each layer's shapes and idioms, what must accompany a change, the mandated `<convention_symbols>`, and the boundaries between layers. Treat their content as authoritative; do not re-derive it from memory.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
+- `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet — that bullet up front; open any other section of that file only where this file cites it.
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_story_plan.md` — the story-index template (Context + `Top risks:` + Phase 2 Readiness, no `## Tasks`).
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_story/task_<N>_plan.md` — the per-task-file templates: **three files, read all three.** `task_1_plan.md` is the lower-layer task; `task_2_plan.md` the surface task, with the cross-file `**Depends on:**` link; `task_3_plan.md` the catch-all task that wires up and documents. The samples set the **quality bar, not just the format**; they are references, not review targets.
 - `<state_dir>/lessons.md` — the recurring-escape ledger; a plan that re-plans a ledger mistake is a Must Fix; quote the entry.
@@ -69,13 +70,13 @@ Read `${CLAUDE_PLUGIN_ROOT}/samples/sample_task_plan.md` on demand only, for how
 
 **Guard carve-out.** Pointer resolution binds a cited path, symbol, heading or quoted substring that does not resolve. It never binds a line coordinate — stale, missing or present — which stays gradable however it is enumerated, a `<state_dir>/lessons.md` entry included. A path or quoted text a task is about to create is not a cited pointer under this carve-out.
 
-**A cited path you cannot read is a finding, not a fallback.** If `finding_grades.md`, a sample above, a conventions document, a plan file under review or — when the plan owes a `## Scope register` — `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` cannot be read, return the `blocker` outcome naming the path and the refusal **in place of** any verdict, and write no round file. Never substitute another document for a cited one, and never review against a remembered format.
+**A cited path you cannot read is a finding, not a fallback.** If `finding_grades.md`, a sample above, a conventions document, a plan file under review or `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` cannot be read, return the `blocker` outcome naming the path and the refusal **in place of** any verdict, and write no round file. Never substitute another document for a cited one, and never review against a remembered format.
 
 ## Process
 
 1. Read the task prompt at `prompt_path`.
 2. In `review_mode: full`, read the story index at `story_path` in full, then **every** per-task file in `task_files_dir` — you guard coherence across the whole set. In `review_mode: converging`, read per `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` instead of the whole set, and apply these converging variants of the whole-set checks below:
-   - `### Story-index structure` and `### Index↔file correspondence` run where the round's changes touch the readiness list, a heading or the task set.
+   - `### Story-index structure` and `### Index↔file correspondence` run where the round's changes touch the readiness list, a heading or the task set; `### Story-index structure` also runs where they touch `## Context`.
    - *"Every requirement in the task prompt maps to at least one per-task file"* and the required-set checks of `### Architecture` and `### Completeness` run on the requirements and units the changed text reaches.
    - The `<state_dir>/lessons.md` check runs on the changed text.
    - The Scope register derivation duty runs in the converging variant its own bullet states.
@@ -125,7 +126,7 @@ A trigger named on its own row is excluded from any group row that would otherwi
 Required in `story_path`, top to bottom:
 
 - `# Story:` heading at top.
-- `## Context` — prose only. A trailing `Top risks:` paragraph and, when a task needs human-performed infrastructure steps, a `Manual setup required:` list are expected; a missing `Top risks:` is a Should Fix. Index-level `### Sources of truth` / `### Targets` present is a Should Fix; absent is not a finding.
+- `## Context` — graded against `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet. Run that bullet's word-count command on `story_path`. A Context the bullet does not admit, by any criterion it states or by that command's count, is a Must Fix naming the story index, and its `**Fix:**` moves text about one task, or a contract between tasks, to the owning per-task file and otherwise rewrites or trims the Context in place. Two exceptions stay Should Fix: a missing `Top risks:`, and index-level `### Sources of truth` / `### Targets` present; absent is not a finding.
 - `## Phase 2 Readiness — Ordered Fix List` section **placed immediately after Context**. Heading byte-exact. Missing, mistitled, placed elsewhere, or holding no `[ ]` entries is a Must Fix.
   - Every task appears as `N. [ ] **Task K** — <short title> _(layer: <one of <layer_names>>)_ _(points: <N>)_`. Check presence and shape here; the tag values are checked in `### Architecture` and `### Granularity & tags`.
   - An entry whose `<short title>` — or a `## Scope register` `change` row whose `Site` is a `layers[].conventions` value of `<layer_path_map>` — schedules an edit to a conventions document is the same **Must Fix** as the target check in `### Architecture`, whatever its `### Targets` names; a conventions-document site always takes `no-change`.
@@ -244,7 +245,7 @@ review_mode: <full | converging>
    **Must hold:** <the property the target file must satisfy, never a text replacement>
    **Class:** <the class its `### Must Fix triggers` row names>
    **Failure:** <the completed failure sentence>
-   **Fix:** <concrete change the writer must apply to that file>
+   **Fix:** <concrete change the writer must apply to that file; a change to one task's behaviour names that task's `task_<N>_plan.md`, never the story index's `## Context`>
 
 ## Should Fix
 <optional>

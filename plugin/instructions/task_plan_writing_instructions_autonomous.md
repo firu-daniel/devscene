@@ -225,7 +225,7 @@ This section is the **one** authoritative definition of the async file-based cla
 
 So the autonomous flow does not degrade into babysitting:
 
-- **Low-stakes / reversible ambiguity:** make a reasonable **documented assumption** and proceed. Do NOT park. Record the assumption in the plan (a `> Assumption:` note in the story index `## Context` or in the relevant per-task file) and surface it in the convergence summary so the user can correct it at review.
+- **Low-stakes / reversible ambiguity:** make a reasonable **documented assumption** and proceed. Do NOT park. Record the assumption in the plan (a `> Assumption:` note in the per-task file of the task it binds, or in the story index `## Context` only when it binds every task) and surface it in the convergence summary so the user can correct it at review.
 - **Park-and-ask only for:** high-stakes / irreversible / security choices, or — when `phases.parity` is `true` — business-logic parity the writer cannot resolve from the `<parity_vocabulary>` source. These go through the headless clarification reroute above.
 
 Every assumption is recorded in the story plan and rolled up in the Done summary; nothing is silently decided.
