@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_a_implementation/
 12. [x] **Task 12** — Add the implementation row to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 15)_
 13. [x] **Task 13** — Bring `devscene-flow-host/README.md` up to the Phase A row _(layer: devscene-flow-host)_ _(points: 10)_
 14. [x] **Task 14** — Restate `execution.scriptDrivenPlanning` and validate the new graph _(layer: general)_ _(points: 10)_
-15. [ ] **Task 15** — Record the Phase A row in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
+15. [x] **Task 15** — Record the Phase A row in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
