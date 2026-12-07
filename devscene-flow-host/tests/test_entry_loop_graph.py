@@ -2,7 +2,10 @@
 `tests/entry_loop_graph.py` loads in all eight variants and routes every function node's `error`
 to `<ask>` resuming at itself; the shipped
 `cli/templates/scripts/flows/task_implementation.graph.json` is its `closes_row` variant with its
-own `flow` and `description`; and, walked under GraphScene's run mode with the real
+own `flow` and `description`; the shipped `task_parity_review.graph.json` and
+`task_architecture_review.graph.json` are its `closes_row` variant with `generator` set to their
+reviewer's agent, heartbeat and promptSource, written here as literals, and `generator` without
+`closes_row` is refused; and, walked under GraphScene's run mode with the real
 `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it walks every
 open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps review at 5,
 leaks no counter across units, takes the dispositioned and already-passing routes, stops for
@@ -111,9 +114,22 @@ _FINDING_ROW = LoopRow(
 )
 _OWNING_TASK_ROW = replace(_TASK_ROW, ledger_entry="A")
 _LEDGER_REL = "state/flow_progress/feat_x_progress.md"
-_SHIPPED = Path(__file__).resolve().parents[2] / (
-    "cli/templates/scripts/flows/task_implementation.graph.json"
-)
+_FLOWS = Path(__file__).resolve().parents[2] / "cli/templates/scripts/flows"
+_SHIPPED = _FLOWS / "task_implementation.graph.json"
+_GENERATORS = {
+    "task_parity_review": (
+        "business-parity-reviewer",
+        "[A1.5 · parity-review · iter {iteration}] → business-parity-reviewer",
+        "instructions/plan_orchestration_instructions_core.md → ## Phase A1.5 — Business-parity"
+        " review of the implemented branch → ### A1.5.1 Generate the parity review",
+    ),
+    "task_architecture_review": (
+        "architecture-reviewer",
+        "[A2 · arch-review · iter {iteration}] → architecture-reviewer",
+        "instructions/plan_orchestration_instructions_core.md → ## Phase A2 — Architecture review"
+        " of the implemented branch → ### A2.1 Generate the architecture review",
+    ),
+}
 _WORK = "work.txt"
 _TWO_TASKS = (
     "1. [ ] **Task 1** — t _(layer: cli)_",
@@ -421,6 +437,31 @@ def test_the_shipped_task_implementation_graph_is_the_closing_variant() -> None:
 
     assert shipped["flow"] == "task_implementation"
     assert shipped == expected
+
+
+@pytest.mark.parametrize("flow", sorted(_GENERATORS))
+def test_a_shipped_review_graph_is_the_generating_variant(flow: str) -> None:
+    shipped = json.loads((_FLOWS / f"{flow}.graph.json").read_text(encoding="utf-8"))
+    generator = _GENERATORS[flow]
+    expected = entry_loop_document(
+        review=False, already_passing_closes=False, closes_row=True, generator=generator
+    )
+    expected["flow"] = shipped["flow"]
+    expected["description"] = shipped["description"]
+
+    assert shipped["flow"] == flow
+    assert shipped == expected
+    graph = entry_loop_graph(
+        review=False, already_passing_closes=False, closes_row=True, generator=generator
+    )
+    assert graph.start == "generate"
+
+
+def test_a_generator_without_closes_row_is_refused() -> None:
+    with pytest.raises(ValueError, match="generator needs closes_row"):
+        entry_loop_document(
+            review=False, already_passing_closes=False, generator=_GENERATORS["task_parity_review"]
+        )
 
 
 # --- run mode -----------------------------------------------------------------------------------

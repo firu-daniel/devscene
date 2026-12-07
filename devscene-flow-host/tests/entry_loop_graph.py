@@ -4,15 +4,26 @@ construct, so this generator and the host classes of `host/entry_loop.py` and
 `host/loop_prompts.py` are the one place the loop is built.
 
 The rule:
-- `entry_loop_document(review=, already_passing_closes=, closes_row=)` is a format-6 graph, flow
-  `entry_loop`, starting at `pick`: `pick` → `implement` → [`review`] → `advance` → `commit` →
-  `push` → `pick`, `pick`'s `done` ending at the terminal.
+- `entry_loop_document(review=, already_passing_closes=, closes_row=, generator=)` is a format-6
+  graph, flow `entry_loop`, starting at `pick`: `pick` → `implement` → [`review`] → `advance` →
+  `commit` → `push` → `pick`, `pick`'s `done` ending at the terminal.
 - With `closes_row`, `pick`'s `done` goes to `close` instead, and function `flip_row_entry` is
   declared after `push_branch`: `close` (`flip_row_entry`) routes `committed` to `close_push`,
   `landed_wrong` and `error` to `<ask>` resuming at `close`; `close_push` (`push_branch`) routes
   `pushed` to the terminal, `push_held` and `error` to `<ask>` resuming at `close_push`, and
   `branch_gone` to `<escalate>` reason `branch_gone`. A shipped graph whose row closes is this
   variant with its own `flow` and `description`.
+- With `generator=(agent, heartbeat, promptSource)`, valid only with `closes_row` (a `ValueError`
+  otherwise), the document starts at `generate`, `entries` `generate` then `pick`; outcomes `PASS`
+  and `FAIL` follow `blocker`, and functions `commit_review` and `flip_review_entry` follow
+  `flip_row_entry`. Nodes `generate`, `commit_review`, `review_push` and `pass_flip` come first:
+  `generate` (a dispatch carrying the three values) routes `PASS` to `pass_flip`, `FAIL` to
+  `commit_review`, `blocker` and `error` to `<escalate>`; `commit_review` (`commit_review`) routes
+  `committed` to `review_push`, `landed_wrong` and `error` to `<ask>` resuming at itself;
+  `review_push` (`push_branch`) routes `pushed` to `pick`, `push_held` and `error` to `<ask>`
+  resuming at itself, `branch_gone` to `<escalate>`; `pass_flip` (`flip_review_entry`) routes
+  `committed` to `close`, `landed_wrong` and `error` to `<ask>` resuming at itself. A shipped
+  generating graph is this variant with its own `flow` and `description`.
 - Counters `layer` (cap 20) and `iteration` (cap 5). An edge resets at most one counter, so
   `layer` is reset on `pick`'s `next` and `iteration` on every edge into `advance`; every unit
   therefore reaches its first `implement` with both at 0.
@@ -42,8 +53,11 @@ from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.entry_loop import (
     ADVANCE_LAYER,
     COMMIT_ENTRY,
+    COMMIT_REVIEW,
     DONE_OUTCOME,
+    FLIP_REVIEW_ENTRY,
     FLIP_ROW_ENTRY,
+    GENERATE_NODE,
     ITERATION_COUNTER,
     LAST_LAYER_OUTCOME,
     LAYER_COUNTER,
@@ -79,6 +93,9 @@ COMMIT_NODE: Final = "commit"
 PUSH_NODE: Final = "push"
 CLOSE_NODE: Final = "close"
 CLOSE_PUSH_NODE: Final = "close_push"
+COMMIT_REVIEW_NODE: Final = "commit_review"
+REVIEW_PUSH_NODE: Final = "review_push"
+PASS_FLIP_NODE: Final = "pass_flip"
 END_NODE: Final = "loop_end"
 ASK: Final = "<ask>"
 ESCALATE: Final = "<escalate>"
@@ -104,9 +121,61 @@ def _into_advance() -> dict[str, object]:
     return {"to": ADVANCE_NODE, "reset": ITERATION_COUNTER}
 
 
+def _generator_nodes(generator: tuple[str, str, str]) -> dict[str, object]:
+    agent, heartbeat, prompt_source = generator
+    return {
+        GENERATE_NODE: {
+            "kind": "dispatch",
+            "agent": agent,
+            "heartbeat": heartbeat,
+            "promptSource": prompt_source,
+            "outcomes": {
+                PASS_OUTCOME: {"to": PASS_FLIP_NODE},
+                FAIL_OUTCOME: {"to": COMMIT_REVIEW_NODE},
+                BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
+                FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
+            },
+        },
+        COMMIT_REVIEW_NODE: {
+            "kind": "function",
+            "function": COMMIT_REVIEW,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": REVIEW_PUSH_NODE},
+                LANDED_WRONG_OUTCOME: _ask(COMMIT_REVIEW_NODE),
+                FAILURE_OUTCOME: _ask(COMMIT_REVIEW_NODE),
+            },
+        },
+        REVIEW_PUSH_NODE: {
+            "kind": "function",
+            "function": PUSH_BRANCH,
+            "outcomes": {
+                PUSHED_OUTCOME: {"to": PICK_NODE},
+                PUSH_HELD_OUTCOME: _ask(REVIEW_PUSH_NODE),
+                BRANCH_GONE_OUTCOME: _escalate(BRANCH_GONE_OUTCOME),
+                FAILURE_OUTCOME: _ask(REVIEW_PUSH_NODE),
+            },
+        },
+        PASS_FLIP_NODE: {
+            "kind": "function",
+            "function": FLIP_REVIEW_ENTRY,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": CLOSE_NODE},
+                LANDED_WRONG_OUTCOME: _ask(PASS_FLIP_NODE),
+                FAILURE_OUTCOME: _ask(PASS_FLIP_NODE),
+            },
+        },
+    }
+
+
 def entry_loop_document(
-    *, review: bool, already_passing_closes: bool, closes_row: bool = False
+    *,
+    review: bool,
+    already_passing_closes: bool,
+    closes_row: bool = False,
+    generator: tuple[str, str, str] | None = None,
 ) -> dict[str, object]:
+    if generator is not None and not closes_row:
+        raise ValueError("generator needs closes_row: the PASS route ends at close")
     outcomes: dict[str, object] = {
         NEXT_OUTCOME: {},
         DONE_OUTCOME: {},
@@ -124,13 +193,14 @@ def entry_loop_document(
         FAILURE_OUTCOME: {"held": True},
         BLOCKER_OUTCOME: {"held": True},
     }
-    if review:
+    if review or generator is not None:
         outcomes[PASS_OUTCOME] = {"verdict": "pass"}
         outcomes[FAIL_OUTCOME] = {"verdict": "fail"}
     already_passing: dict[str, object] = (
         _into_advance() if already_passing_closes else _escalate(ALREADY_PASSING_OUTCOME)
     )
-    nodes: dict[str, object] = {
+    nodes: dict[str, object] = _generator_nodes(generator) if generator is not None else {}
+    nodes |= {
         PICK_NODE: {
             "kind": "function",
             "function": PICK_ENTRY,
@@ -248,6 +318,9 @@ def entry_loop_document(
     }
     if closes_row:
         functions[FLIP_ROW_ENTRY] = {}
+    if generator is not None:
+        functions[COMMIT_REVIEW] = {}
+        functions[FLIP_REVIEW_ENTRY] = {}
     return {
         "formatVersion": 6,
         "flow": FLOW,
@@ -276,8 +349,8 @@ def entry_loop_document(
             "predicates": {},
             "functions": functions,
         },
-        "start": PICK_NODE,
-        "entries": [PICK_NODE],
+        "start": GENERATE_NODE if generator is not None else PICK_NODE,
+        "entries": [GENERATE_NODE, PICK_NODE] if generator is not None else [PICK_NODE],
         "counters": {
             LAYER_COUNTER: {"cap": LAYER_CAP},
             ITERATION_COUNTER: {"cap": ITERATION_CAP},
@@ -290,10 +363,17 @@ def entry_loop_document(
 
 
 def entry_loop_graph(
-    *, review: bool, already_passing_closes: bool, closes_row: bool = False
+    *,
+    review: bool,
+    already_passing_closes: bool,
+    closes_row: bool = False,
+    generator: tuple[str, str, str] | None = None,
 ) -> FlowGraph:
     return load_graph(
         entry_loop_document(
-            review=review, already_passing_closes=already_passing_closes, closes_row=closes_row
+            review=review,
+            already_passing_closes=already_passing_closes,
+            closes_row=closes_row,
+            generator=generator,
         )
     )
