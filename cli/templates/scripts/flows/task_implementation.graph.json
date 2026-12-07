@@ -1,0 +1,232 @@
+{
+  "formatVersion": 6,
+  "flow": "task_implementation",
+  "description": "Phase A: the per-entry loop over the story index's first [ ] entry with no per-unit review — one implementer dispatch per unit, then one unit commit and a push — then, once no entry is open, the A ledger flip and its push.",
+  "vocabulary": {
+    "outcomes": {
+      "next": {},
+      "done": {},
+      "implemented": {},
+      "prohibited": {},
+      "already_passing": {},
+      "more_layers": {},
+      "last_layer": {},
+      "committed": {},
+      "no_work": {},
+      "landed_wrong": {},
+      "pushed": {},
+      "push_held": {},
+      "branch_gone": {},
+      "error": {
+        "held": true
+      },
+      "blocker": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<escalate>": {
+        "primitive": "stop",
+        "reasons": [
+          "cap",
+          "error",
+          "blocker",
+          "already_passing",
+          "branch_gone",
+          "no_work"
+        ]
+      },
+      "<loop_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "pick_entry": {},
+      "advance_layer": {},
+      "commit_entry": {},
+      "push_branch": {},
+      "flip_row_entry": {}
+    }
+  },
+  "start": "pick",
+  "entries": [
+    "pick"
+  ],
+  "counters": {
+    "layer": {
+      "cap": 20
+    },
+    "iteration": {
+      "cap": 5
+    },
+    "redo": {
+      "cap": 2
+    }
+  },
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "pick": {
+      "kind": "function",
+      "function": "pick_entry",
+      "outcomes": {
+        "next": {
+          "to": "implement",
+          "reset": "layer"
+        },
+        "done": {
+          "to": "close"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "pick"
+        }
+      }
+    },
+    "implement": {
+      "kind": "dispatch",
+      "agent": "layer-implementer",
+      "heartbeat": "[entry-loop · iter {iteration}] → layer-implementer",
+      "outcomes": {
+        "implemented": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "prohibited": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "already_passing": {
+          "binding": "<escalate>",
+          "reason": "already_passing"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "advance": {
+      "kind": "function",
+      "function": "advance_layer",
+      "outcomes": {
+        "more_layers": {
+          "to": "implement",
+          "increment": "layer",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the unit names more layers than the {cap}-layer cap"
+          }
+        },
+        "last_layer": {
+          "to": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "advance"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_entry",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "push"
+        },
+        "no_work": {
+          "to": "pick",
+          "increment": "redo",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "no_work",
+            "summary": "the unit's commit found no work file {cap} times"
+          }
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "pick",
+          "reset": "redo"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "push"
+        }
+      }
+    },
+    "close": {
+      "kind": "function",
+      "function": "flip_row_entry",
+      "outcomes": {
+        "committed": {
+          "to": "close_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "close"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close"
+        }
+      }
+    },
+    "close_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "loop_end"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "close_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close_push"
+        }
+      }
+    },
+    "loop_end": {
+      "kind": "terminal",
+      "binding": "<loop_end>"
+    }
+  }
+}

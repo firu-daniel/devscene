@@ -1264,6 +1264,7 @@ const WALKER_FILES = [
   ['flow-walker.sh', 0o755],
   ['flows/task_plan_writing.graph.json', 0o644],
   ['flows/task_setup.graph.json', 0o644],
+  ['flows/task_implementation.graph.json', 0o644],
 ];
 
 test('the flow walker and its graph land verbatim under scriptsDir, and a re-run keeps them', async (t) => {
