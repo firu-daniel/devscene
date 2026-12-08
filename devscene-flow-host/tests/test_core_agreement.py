@@ -1475,6 +1475,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_parity_review": load_graph_file(_PARITY_GRAPH),
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
+            "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
             "task_setup": load_graph(graph),
         },
     ) == [

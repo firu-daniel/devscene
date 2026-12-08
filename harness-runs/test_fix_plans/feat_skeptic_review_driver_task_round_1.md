@@ -16,7 +16,7 @@ The log reports only one of the three failing cases by its assertion (`tests/tes
 
 Each entry resolves to a self-contained `harness-runs/test_fix_plans/feat_skeptic_review_driver_task_round_1/finding_<K>.md`. All three are test-only edits to one file with the same blast radius; the log-named case comes first.
 
-1. [ ] **Finding 1** — `test_a_setup_graph_routing_a_ledger_is_found` passes no `task_skeptic_review` graph, so an extra `tables.task[5]` violation appears. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — `test_a_setup_graph_routing_a_ledger_is_found` passes no `task_skeptic_review` graph, so an extra `tables.task[5]` violation appears. _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — `test_a_row_with_no_graph_is_found` expects five task-row violations; the table now has six. _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — `test_a_setup_row_whose_flow_has_no_core_is_found` passes no `task_skeptic_review` graph, so an extra `tables.task[5]` violation appears. _(layer: devscene-flow-host)_
 
