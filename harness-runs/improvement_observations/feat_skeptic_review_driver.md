@@ -143,3 +143,13 @@
 - **cost this run:** 12 node session(s)
 
 # Task run (Phase D)
+
+## The plan took 3 review rounds to converge
+- **category:** optimization
+- **evidence:** rounds 0, 1 and 2 across `harness-runs/task_plan_reviews/feat_skeptic_review_driver/`, `harness-runs/architecture_reviews/feat_skeptic_review_driver/` (no business-parity folder; `phases.parity` is false); the task-plan-reviewer's round files carry `verdict: FAIL` at rounds 0 and 1 and `verdict: PASS` at round 2, the architecture-reviewer's carry no FAIL. The net-new vs re-raised split is not measurable from headings: the round files carry their findings under `## Must Fix` / `## Should Fix` / `## Nice to Have` section headings only, with no per-finding heading to match across rounds.
+- **cost this run:** two plan-revision rounds (`harness-runs/plan_revisions/feat_skeptic_review_driver/task_plan_revision_1.md`, `task_plan_revision_2.md`)
+
+## test-fix-plan-writer was refused `printenv HOME` during its machine-path scan
+- **category:** tooling-gap
+- **evidence:** the Phase G round-1 `test-fix-plan-writer` dispatch (heartbeat `[G · test-fix-plan · iter 0] → test-fix-plan-writer  (#2)`) reported in its return: "`printenv HOME` was denied, so I took the home directory from the checkout path when scanning for machine paths"; its index is `harness-runs/test_fix_plans/feat_skeptic_review_driver_task_round_1.md`
+- **cost this run:** the writer's machine-path scan ran against a home directory it inferred rather than read
