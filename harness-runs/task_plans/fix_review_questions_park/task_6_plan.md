@@ -40,7 +40,7 @@
   - (d) the `Review park: ` line and the `<ask>` rows;
   - (e) the deleted bullet and the `retained` wording.
 - [ ] **`review-questions-park.test.mjs`: prove the suite can fail.** For each case, flip one asserted literal in a scratch copy of the text inside the test, never on disk. Assert that the case's check function rejects it, so no case passes vacuously. This follows `cli/test/agent-return-schemas.test.mjs`'s *"each is also run once on an inline bad sample it must reject"*.
-- [ ] **`run-gates-park-answer.test.mjs`, case (b).** Replace the expected string in the `assert.equal` on the line starting `- Do NOT open a park` with the rewritten bullet in **Depends on**, byte for byte. Change no other case, and no other part of its header.
+- [ ] **`run-gates-park-answer.test.mjs`, case (f).** Case `'(f) the core forbids reading a Phase G answer and quoting one into a question file'` holds the only `assert.equal` on `lineStarting(mustNot, '- Do NOT open a park')`. Replace that assertion's expected string with the rewritten bullet in **Depends on**, byte for byte. Change no other assertion, and no other part of the header; case (f)'s `byPath` assertion on G.2 stays as it is.
 
 **Verification:**
 
