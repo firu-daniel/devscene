@@ -155,3 +155,19 @@
 - **cost this run:** 7 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 plan-review rounds
+- **category:** optimization
+- **evidence:** distinct round indices 0, 1, 2 across `harness-runs/task_plan_reviews/feat_branch_review_driver/` and `harness-runs/architecture_reviews/feat_branch_review_driver/` (business-parity gate off); rounds 0 and 1 carry `verdict: FAIL`, round 2 `verdict: PASS`. Per-round split from finding titles: task-plan-reviewer root — round 0: 12 findings; round 1: 7 (2 re-raised — the `task_4_plan.md` `flip_ledger_entry` refusal message and the Scope register entries reaching sites that are not rows; 5 net-new); round 2: 1 net-new Should Fix. architecture-reviewer root — round 0: 5 findings; round 1: 3 (1 re-raised — `task_5_plan.md` condensed description placed before the schema description; 2 net-new); round 2: 0.
+- **cost this run:** two extra plan-writer revisions and two extra three-gate review rounds before convergence (commits c8cd30f7, e7f500af, b8e3ef3b)
+
+## Two plan reviewers raised the same findings on the plan in round 0
+- **category:** optimization
+- **evidence:** `harness-runs/task_plan_reviews/feat_branch_review_driver/review_0.md` and `harness-runs/architecture_reviews/feat_branch_review_driver/review_0.md` both titled a finding on `task_8_plan.md`'s `tests/test_stale_review.py` lacking its file header, and both titled a finding on `task_6_plan.md`'s `records/review_park.py` docstring missing its required layer-docstring part — 2 duplicated findings between task-plan-reviewer and architecture-reviewer on the same unit and round
+- **cost this run:** the same two defects reported and graded twice in one round
+
+## statistics-plan-writer took the default branch from the session hint instead of devscene.config.json
+- **category:** agent-contract
+- **evidence:** the D.1 `statistics-plan-writer` return (dispatch #8 of the post-resume session) states its first two commit-range attempts used `origin/main` and then `main`, "taken from the session's main-branch hint", neither of which exists in this checkout; `devscene.config.json` `defaultBranch` is `dev`, and it then used `origin/dev..HEAD`
+- **cost this run:** two failed commands before the correct range
+- **hypothesis:** (guess) the session-level git context names a main branch that differs from the configured `defaultBranch`, and the agent read that first
