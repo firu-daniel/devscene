@@ -122,4 +122,36 @@
 - **evidence:** seq node agent attempt result duration cost: 12 screen_review prompt-injection-reviewer 1/3 SAFE 7s 0.0676218; 13 implement layer-implementer 1/3 implemented 586s 0.8276602000000002; 14 implement layer-implementer 1/3 implemented 127s 0.6130094; 15 implement layer-implementer 1/3 implemented 73s 0.43097259999999993; 16 implement layer-implementer 1/3 implemented 214s 1.0334184; 17 implement layer-implementer 1/3 implemented 676s 1.1916158000000001; 18 implement layer-implementer 1/3 implemented 145s 0.8207574; 19 implement layer-implementer 1/3 implemented 201s 1.4437669999999998; 20 implement layer-implementer 1/3 implemented 83s 0.6704574; 21 implement layer-implementer 1/3 implemented 135s 1.0801247999999999; 22 implement layer-implementer 1/3 implemented 299s 2.4664844; 23 implement layer-implementer 1/3 implemented 178s 1.3030771999999997; 24 implement layer-implementer 1/3 implemented 56s 0.5918124; 25 implement layer-implementer 1/3 implemented 304s 2.8081267999999997; 26 implement layer-implementer 1/3 implemented 139s 1.3296244; 27 implement layer-implementer 1/3 implemented 54s 0.4684207999999999; 28 implement layer-implementer 1/3 implemented 398s 3.2074282; 29 implement layer-implementer 1/3 implemented 125s 0.9865834000000002; 30 implement layer-implementer 1/3 blocker 349s 3.293741800000001
 - **cost this run:** 19 node session(s)
 
+# Script-driven planning — 2026-12-08T13:10:08Z
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #32 implement (layer-implementer): 4 denial(s)
+- **cost this run:** 4 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #33 implement (layer-implementer): 2 denial(s)
+- **cost this run:** 2 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #34 implement (layer-implementer): 2 denial(s)
+- **cost this run:** 2 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #36 implement (layer-implementer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #37 generate (architecture-reviewer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## Script-driven planning node sessions (devscene-run-driver returned 0)
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 31 screen_review prompt-injection-reviewer 1/3 SAFE 8s 0.1557482; 32 implement layer-implementer 1/3 implemented 343s 3.4106908; 33 implement layer-implementer 1/3 implemented 224s 1.7581497999999998; 34 implement layer-implementer 1/3 implemented 207s 2.4304814000000006; 35 implement layer-implementer 1/3 implemented 42s 0.5572762; 36 implement layer-implementer 1/3 implemented 163s 1.6841852; 37 generate architecture-reviewer 1/3 PASS 82s 2.2481964
+- **cost this run:** 7 node session(s)
+
 # Task run (Phase D)
