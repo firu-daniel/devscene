@@ -25,3 +25,5 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_review_literals.py` passes, with a case per agreement per row.
+
+**Deviations from plan:** Agreement 2 specified `REVIEW_PARK_PREFIX` + `<skeptic_review_path>` occurring in the core's `## Review questions — every one parks`; the core states the line once for both rows as `` `Review park: <index path>` — the index's repo-relative `<code_review_path>` or `<skeptic_review_path>` ``, so that literal never occurs. Implemented as: `REVIEW_PARK_PREFIX + "<index path>"` occurs on a line of that section which also names the row's index placeholder, with a one-character mutation case for each half per row (`code-2-core`, `code-2-core-index`, `skeptic-2-core`, `skeptic-2-core-index`).
