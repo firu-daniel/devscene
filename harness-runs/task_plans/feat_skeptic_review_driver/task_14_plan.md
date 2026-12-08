@@ -29,8 +29,8 @@
 
 - [ ] `phases.py`: add **The row**, importing `SKEPTIC_REVIEW_FLOW` and `SKEPTIC_REVIEW_ENTRIES`, and append it to `PHASE_TABLES["task"]`. The docstring's *"the task engine's from `C2g` on"* becomes *"from `E` on"*.
 - [ ] `test_phases.py`: the table equals the six rows in order; `table_graph_files` lists `task_skeptic_review` last; `owning_phase` maps `C2g`, `C2m` and `C2f` to `SKEPTIC_REVIEW_PHASE`, and `E` to `None` (in place of the `C2g` → `None` case). Update its header sentence naming the first entry no row owns.
-- [ ] `test_run_driver_command.py`: its ledger plants `C2g`, `C2m`, `C2f` `[x]` and `- [ ] E. …`; every expected `next: C2g` and `hand-off: next C2g` becomes `E`; its header sentence says the skeptic row is resolved too.
-- [ ] `test_run_driver_control.py` and `test_run_driver_walk.py`: the same change to each ledger, expected hand-off and header sentence.
+- [ ] `test_run_driver_command.py`: its ledger plants `C2g`, `C2m`, `C2f` `[x]` and `- [ ] E. …`; every expected `next: C2g` and `hand-off: next C2g` becomes `E`; its header sentence says the skeptic row is resolved too. Append `"task_skeptic_review"` to its `_RUN_FLOWS` tuple after `"task_branch_review"`, so `run_digest(_FLOWS, _RUN_FLOWS)` covers the same seven graphs, in the same order, as the driver's `table_graph_files` over the new table. After each expected `"[run-drive] phase task_branch_review: resolved"` line, add `"[run-drive] phase task_skeptic_review: resolved"`.
+- [ ] `test_run_driver_control.py` and `test_run_driver_walk.py`: the same change to each ledger, expected hand-off and header sentence. Make the same two edits in each: append `"task_skeptic_review"` to its `_RUN_FLOWS` tuple after `"task_branch_review"`, and add `"[run-drive] phase task_skeptic_review: resolved"` after every expected `"[run-drive] phase task_branch_review: resolved"` line it has.
 
 **Verification:**
 

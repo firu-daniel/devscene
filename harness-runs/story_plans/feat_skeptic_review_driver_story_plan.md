@@ -10,7 +10,7 @@ This branch moves Phase C2 onto the run driver. With `execution.scriptDrivenPlan
 - The tick order copies Phase B's: `--flip C2g` rides C2.3's commit after the meta `PASS`, then `C2m` is ticked alone.
 - Every review question parks, ungraded, on `PASS` and `FAIL` alike. On `FAIL` the index is committed with C2.3's call and no tick, then pushed; on `PASS` nothing is committed. Either park opens `Phase C2 review questions` and carries `Review park: <skeptic_review_path>`.
 - The answer goes back through `skeptic-reviewer`'s own contract, advancing no meta iteration; its return is read as C2.1's. It is consumed by the review's commit, or by the `C2g` flip on the `PASS` route.
-- A `PASS` while the index is on disk escalates: the skeptic never removes a finding.
+- An answer's `PASS` over the committed index still reaches the meta-review, because those findings are still owed C2.2–C2.4. A `PASS` leaving an untracked index fails.
 - Before a generating or answer dispatch, an index and findings folder git does not track are removed.
 - Every new function node routes `error` and `landed_wrong` to `<ask>` resuming at itself.
 
@@ -133,7 +133,7 @@ The corpus targets are every durable text that states what the run driver covers
 | 52 | `harness-runs/lessons.md` → *"A failed deterministic step (a commit, a ledger flip) parks so that answering it re-runs that step alone"* | — | D6 | `no-change` | applied: Tasks 1 and 7 route `pass_flip`'s and every function node's `error` and `landed_wrong` to `<ask>` at itself |
 | 53 | `harness-runs/lessons.md` → *"A resume decision checks the saved walk for a parked step before it reads the ledger as all done"* | — | D6 | `no-change` | applied: `decide_loop_entry`'s park checks stay first; no task reorders them |
 | 54 | `harness-runs/lessons.md` → *"A park is left only by its answer"* | — | D6 | `no-change` | applied: a `PASS` question park at `generate` is found still parked by its origin node (Task 13 route 4) |
-| 55 | `harness-runs/lessons.md` → *"A park the run cannot honour on resume is not a park"* | — | D6 | `no-change` | applied: both question parks resume at `answer` through the pending-answer rule |
+| 55 | `harness-runs/lessons.md` → *"A park the run cannot honour on resume is not a park"* | — | D6 | `no-change` | applied: both question parks resume at `answer` through the pending-answer rule, and an answer's `PASS` over the committed index goes on to `meta` rather than escalating on a pair the next drive would re-dispatch (Tasks 6, 13) |
 | 56 | `harness-runs/lessons.md` → *"An answered park is archived only once the unit it rules on has landed"* | — | D6 | `no-change` | applied: a review answer is consumed only by the review commit or the `C2g` flip after its delivery (Tasks 11, 13) |
 | 57 | `harness-runs/lessons.md` → *"A unit's tick never lands without its work"* | — | D6 | `no-change` | applied: `C2g` rides the index commit; on a clean `PASS` there is no work, as on A2's |
 | 58 | `harness-runs/lessons.md` → *"A recovery for an unattended run's failure covers every execution mode"* | — | D6 | `no-change` | applied: the `FAIL` park commits and pushes the index first; the `PASS` park has nothing to push, and Task 12 clears a killed answer drive's leftover in every mode |
