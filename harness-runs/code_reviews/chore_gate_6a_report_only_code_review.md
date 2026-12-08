@@ -41,7 +41,7 @@ The new suite's header says it deliberately does not cover the closing-line asse
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Restate the 6a clause of `check-eval-artifacts.sh`'s `WHY 6a DOES NOT COVER IT.` header as report-only _(layer: general)_
+1. [x] **Finding 1** — Restate the 6a clause of `check-eval-artifacts.sh`'s `WHY 6a DOES NOT COVER IT.` header as report-only _(layer: general)_
 
 ---
 
