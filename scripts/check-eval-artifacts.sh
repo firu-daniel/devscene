@@ -15,8 +15,7 @@
 #
 # WHY 6a DOES NOT COVER IT. 6a greps for the running user's $HOME only, so a ref under /tmp,
 # /private/var or another user's home, a `..`-climbing path, or a credential passes it; and 6a is
-# red in a self-adopted checkout by design, so a new hit there is invisible to a "no new failure"
-# reading.
+# report-only and prints in a self-adopted checkout by design, so a new hit there fails no round.
 #
 # Usage: bash scripts/check-eval-artifacts.sh   (no arguments)
 # Output: one `path:line:match` per hit, repo-relative, and nothing else. Exit 0 either way — the

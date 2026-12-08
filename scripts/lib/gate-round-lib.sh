@@ -50,7 +50,9 @@
 # THE RECORDS, in `GR_LANE`:
 #   `<label>.gates.tsv` — first line `phase\tgate\tstatus\tseconds`; one row per
 #     unit run, phase `focused`|`full`, status `ok`|`FAIL`|`BLOCKED`|`SKIPPED`,
-#     seconds digits; last line `end\tcomplete` or `end\tstopped`.
+#     seconds digits; last line `end\tcomplete` or `end\tstopped`. `REPORT` is a
+#     gate-line status only, never a record status: a unit that prints a
+#     `REPORT` line records `ok`.
 #   `<label>.<phase>.tests.tsv` — owned by `scripts/lib/test-timing-reporter.mjs`
 #     (its THE RECORD paragraph).
 # A record that breaks its shape in any way, or names an id the caller did not
@@ -117,7 +119,7 @@ gr_init() {
   return 0
 }
 
-# gr_gate_line <ok|FAIL|BLOCKED|SKIPPED> <name> <seconds> [<detail>] — print the
+# gr_gate_line <ok|FAIL|BLOCKED|SKIPPED|REPORT> <name> <seconds> [<detail>] — print the
 # gate's line; 1, printing nothing, for another status.
 gr_gate_line() {
   local status="${1-}" name="${2-}" secs="${3-}" detail="${4-}"
@@ -132,6 +134,7 @@ gr_gate_line() {
       ;;
     BLOCKED) printf '  BLOCKED %s — %s (%s s)\n' "$name" "$detail" "$secs" ;;
     SKIPPED) printf '  SKIPPED %s — %s (%s s)\n' "$name" "$detail" "$secs" ;;
+    REPORT) printf '  REPORT %s — %s (%s s)\n' "$name" "$detail" "$secs" ;;
     *) return 1 ;;
   esac
 }

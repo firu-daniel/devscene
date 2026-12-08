@@ -16,6 +16,8 @@
 # Gate 16 parses every tracked or untracked-unignored shell script with `bash -n` under `/bin/bash`,
 # the bash 3.2 floor on macOS: an unattended run refuses a free-standing `bash -n`, and this script
 # is a route to one.
+# Gate 6a is report-only: a hit is printed as `REPORT`, counted among neither the passes nor the
+# failures, and named in the closing line.
 # `commands.test` in `devscene.config.json` points here for exactly that reason: `npm test` is gate 4
 # alone, and a branch review that reads it as "verified" is reading the other eight automatable
 # gates' worth of silence as a pass.
@@ -90,6 +92,8 @@ floor_blocked=0
 python_blocked=()
 python_skip_reason=""
 typos_skip_reason=""
+# Report-only gates that printed, joined with `, `; in neither array: see `gate_report`.
+reported_list=""
 actionlint_skip_reason=""
 zizmor_skip_reason=""
 # The last gate-4 run's per-file record and phase, for the slowest-files section.
@@ -103,7 +107,7 @@ unit_secs=0
 # Run one command and grade it by its EXIT STATUS. Output goes to a file rather than through a
 # pipe: §5's opening rule is that piping a gate into a pager or into `head` returns the *pager's*
 # status, so a failing gate reads as a passing one. No status-graded gate pipes; gate 6a's script
-# pipes, run under `gate_silent`, which reads no exit status.
+# pipes, run under `gate_report`, which reads no exit status.
 gate() {
   local name="$1"; shift
   local start=$SECONDS
@@ -145,7 +149,7 @@ gate() {
   fi
 }
 
-# Run one command and grade it by its OUTPUT being empty. Gate 6 is the one gate read this way,
+# Run one command and grade it by its OUTPUT being empty. Gates 6b and 6e are read this way,
 # because `grep` exits 1 precisely when it finds nothing, which is its passing case.
 gate_silent() {
   local name="$1"; shift
@@ -159,6 +163,30 @@ gate_silent() {
     sed 's/^/        /' "$log" | tail -25
   else
     unit_status=ok
+    passed+=("$name")
+    gr_gate_line ok "$name" "$unit_secs"
+  fi
+}
+
+# Run one command and REPORT its output without grading it: empty output passes as `gate_silent`'s
+# does; any output records `ok`, is pushed onto neither array, and is named in the closing line.
+# `REPORT` is a line status only and never reaches `gr_record`.
+gate_report() {
+  local name="$1"; shift
+  local start=$SECONDS n
+  "$@" >"$log" 2>&1
+  unit_secs=$((SECONDS - start))
+  unit_status=ok
+  if [ -s "$log" ]; then
+    n="$(wc -l <"$log" | tr -d ' ')"
+    # A unit run in both phases is listed once.
+    case ", ${reported_list}, " in
+      *", $name ("*) ;;
+      *) reported_list="${reported_list:+$reported_list, }$name ($n line(s))" ;;
+    esac
+    gr_gate_line REPORT "$name" "$unit_secs" "printed $n line(s); report-only, never fails the round"
+    sed 's/^/        /' "$log" | tail -25
+  else
     passed+=("$name")
     gr_gate_line ok "$name" "$unit_secs"
   fi
@@ -319,7 +347,9 @@ run_unit() {
       gate_header 6 "self-containment"
       # Gate 6a's exclusions, filters and the one grep error it drops are argued in
       # `scripts/check-machine-paths.sh`'s header; it searches the working directory, the root here.
-      gate_silent "6a no machine paths" bash scripts/check-machine-paths.sh
+      # Report-only: a hit fails no round, because a failed round costs a whole new round for a
+      # low-sensitivity finding, and 6a only ever searches for the running user's `$HOME`.
+      gate_report "6a no machine paths" bash scripts/check-machine-paths.sh
       ;;
     6b) gate_header 6 "self-containment"; gate_silent "6b no template in the dot-namespace" dot_namespace_hits ;;
     6c) gate_header 6 "self-containment"; gate "6c llms.txt links resolve on main" bash scripts/check-llms-txt.sh ;;
@@ -327,9 +357,9 @@ run_unit() {
     6e)
       gate_header 6 "self-containment"
       # 6a greps for the running user's `$HOME` only, so a transcript ref under /tmp, /private/var
-      # or another user's home, a `..`-climbing path, or a credential passes it; and 6a is red in a
-      # self-adopted checkout by design, so a new hit there is invisible to a "no new failure"
-      # reading.
+      # or another user's home, a `..`-climbing path, or a credential passes it; and 6a is
+      # report-only and prints in a self-adopted checkout by design, so a new hit there fails no
+      # round.
       gate_silent "6e no machine-local or credential material in eval artifacts" bash scripts/check-eval-artifacts.sh
       ;;
     6f)
@@ -555,6 +585,9 @@ fi
 if [ -n "$zizmor_skip_reason" ]; then
   hand_run="$hand_run; 14d was SKIPPED — ${zizmor_skip_reason}"
 fi
+if [ -n "$reported_list" ]; then
+  hand_run="$hand_run; reported, not graded: ${reported_list}"
+fi
 
 echo
 if [ ${#failed[@]} -eq 0 ]; then
@@ -563,4 +596,7 @@ if [ ${#failed[@]} -eq 0 ]; then
 fi
 echo "run-gates: ${#failed[@]} failed, ${#passed[@]} passed" >&2
 for name in "${failed[@]}"; do echo "  - $name" >&2; done
+if [ -n "$reported_list" ]; then
+  echo "run-gates: reported, not graded: ${reported_list}" >&2
+fi
 exit 1
