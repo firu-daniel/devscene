@@ -259,14 +259,13 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
 
 ## Review questions — every one parks
 
-**What parks.** Every item of `` `branch-reviewer.questions` `` on any Phase B return, and of `` `skeptic-reviewer.questions` `` on any Phase C2 return (`PASS` or `FAIL`), is routed through `<ask>` — with no grading and no subset. The rest of that return waits until the answers come back.
+**What parks.** Every item of `` `branch-reviewer.questions` `` on any Phase B return, and of `` `skeptic-reviewer.questions` `` on any Phase C2 return (`PASS` or `FAIL`), goes through `<ask>`, ungraded. The rest of that return waits for the answers.
 
 **Commit, then ask.**
 
-- When the reviewer has written its index, first issue that phase's own closing call, once, alone: B.3's `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder>`, or C2.3's `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder>`. Phase B always has an index; Phase C2 has one on `FAIL`.
-- Exit 3 is no stop. Exit 1 or 2 is the `## Stop conditions` commit entry.
+- When the reviewer wrote an index — always in Phase B, on `FAIL` in Phase C2 — first issue that phase's closing call, once, alone: B.3's `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder>`, or C2.3's `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder>`. Exit 3 is no stop; exit 1 or 2 is the `## Stop conditions` commit entry.
 - This commit does not close the phase: B.2/B.3 and C2.2/C2.3 still run.
-- Then route every item verbatim through `<ask>`, naming the origin `Phase B review questions` or `Phase C2 review questions`, and carrying the line `Review park: <index path>` — the index's repo-relative `<code_review_path>` or `<skeptic_review_path>`. Add nothing else from the review.
+- Then route every item verbatim through `<ask>`, with the origin `Phase B review questions` or `Phase C2 review questions` and the line `Review park: <index path>` — the index's repo-relative `<code_review_path>` or `<skeptic_review_path>`. Add nothing else from the review.
 
 **The answer re-dispatch.**
 
@@ -277,23 +276,25 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
   Adjust the skeptic-review index at <skeptic_review_path> and the per-finding files in <skeptic_review_findings_dir> per the answers to your questions.
   ```
 
-- **Answers that came back to this session through `<ask>`:** for each item routed through `<ask>`, append the item verbatim, then a line `live answer`, then its answer verbatim, without the untrusted-data markers.
-- **Pairs found on resume** (**A resumed session.** below): end the prompt with ` Park answer: <question_file> + <answer_file>.` Separate several pairs with `; `, and write every path repo-relative.
+- **Answers returned to this session through `<ask>`:** per item, append the item verbatim, a line `live answer`, then its answer verbatim, without the untrusted-data markers.
+- **Pairs found on resume** (**A resumed session.** below): end the prompt with ` Park answer: <question_file> + <answer_file>.`, joining several pairs with `; `, every path repo-relative.
 - Never invent an answer, and never open a pair file.
 
 **Its return.**
 
-- Read it as the phase's own dispatch: as B.1's or C2.1's when the park was raised from those, or when this session re-entered after the park; as a B.2 or C2.2 re-dispatch's when the park was raised there.
+- Read it as B.1's or C2.1's when the park was raised there or this session re-entered after the park; as a B.2 or C2.2 re-dispatch's when the park was raised there.
 - Questions on it bring the flow back to this section.
-- An answer re-dispatch advances no meta-review `iteration`, and the meta-review always runs over the adjusted index before the phase's closing commit.
-- There is no cap of its own: each round waits on a person, and `MAX_TOTAL_DISPATCHES` counts every re-dispatch.
+- An answer re-dispatch advances no meta-review `iteration`; the meta-review always runs over the adjusted index before the phase's closing commit.
+- No cap of its own; `MAX_TOTAL_DISPATCHES` counts every re-dispatch.
 
 **A resumed session.**
 
-- On entering B.1 or C2.1, before the generating dispatch, the index is **pending an answer** when `<park_answer_lookup>` is not `none` and, run for the string `Review park: <index path>`, yields at least one complete pair whose answer file's name, `answer_<n>.md`, ends no path on a `Park answer consumed:` line of the index's **committed version** — the name, because the watcher's archive moves the pair under `answered/` and its `<n>` is never reused.
-- Read that committed version exactly as `### G.0 Resolve the round` → **Pending an answer.** reads one. An index that does not exist names no answer file.
-- When the index is pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair.
-
+- On entering B.1 or C2.1, before the generating dispatch, the index is **pending an answer** when both hold:
+  - `<park_answer_lookup>` is not `none`;
+  - run for the string `Review park: <index path>`, it yields at least one complete pair whose answer file name, `answer_<n>.md`, ends no path on a `Park answer consumed:` line of the index's **committed version**.
+- Match the name, not the path: the watcher's archive moves pairs under `answered/`, and `<n>` is never reused.
+- Read the committed version as `### G.0 Resolve the round` → **Pending an answer.** reads one. A missing index names no answer file.
+- When pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair.
 ---
 
 ## Phase B — End-of-branch general review
