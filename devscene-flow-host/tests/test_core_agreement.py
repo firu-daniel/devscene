@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
-`cli/templates/scripts/flows/task_setup.graph.json`, and its unit-loop graph,
-`cli/templates/scripts/flows/task_implementation.graph.json`, to the plugin documents they
+`cli/templates/scripts/flows/task_setup.graph.json`, its unit-loop graph,
+`cli/templates/scripts/flows/task_implementation.graph.json`, and its two review graphs,
+`cli/templates/scripts/flows/task_parity_review.graph.json` and
+`cli/templates/scripts/flows/task_architecture_review.graph.json`, to the plugin documents they
 duplicate —
 checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
@@ -10,7 +12,10 @@ something to compare — and to each flow's own function table — checks 11 `fu
 `landed_wrong`, a push node's `push_held` and a task-prompt check's `missing` to park at the node
 itself, and a unit commit's or row close's `landed_wrong` likewise — for the loop flow, check 7
 reading the core's `### Per-unit review step` and check 16 `loop-dispatch` in check 10's place,
-admitting only the implementer and reviewer agents and no `promptSource` — and refuses to pass
+admitting only the implementer and reviewer agents and no `promptSource`, save a review graph's
+`generate` node, which dispatches its generator's agent from a `promptSource`; and for a review
+graph check 17 `generate-tokens`, holding its row's generator tokens to the cut block and to
+`plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` — and refuses to pass
 when an owner document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
@@ -18,7 +23,8 @@ ledger template and the graphs — check 15 `phase-table`, one planted case per 
 The suite reads the checkout's graphs and the plugin documents read-only. A graph-side case
 changes one thing in a graph's JSON and loads it through `load_graph`, so the mutant passes
 every library check; a document-side case plants every changed copy under `tmp_path`; a
-phase-table case passes a substitute table through the `tables` or `setup_tables` keyword. Every
+phase-table case passes a substitute table through the `tables` or `setup_tables` keyword; a
+check-17 case passes a substitute row through the `rows` keyword. Every
 expected path and reason is a literal written from the contract, never taken from the checker's
 output.
 
@@ -28,6 +34,7 @@ Deliberately not covered:
 """
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +47,7 @@ from core_agreement import (
     core_agreement_violations,
     phase_table_violations,
 )
+from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
 from devscene_flow_host.host.phases import PLANNING_PHASE, TASK_SETUP_PHASE, Phase
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -47,6 +55,9 @@ _FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
 _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
+_PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
+_ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
+_GENERATOR_CORE = "plugin/instructions/plan_orchestration_instructions_core.md"
 _LOOP_CORE = CORE_FOR_FLOW["task_implementation"]
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
 _SOURCE_PREFIX = "instructions/task_plan_writing_instructions_core.md → "
@@ -84,6 +95,11 @@ def _loop_json() -> dict[str, Any]:
     return loaded
 
 
+def _arch_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_ARCH_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
 def _real_graph() -> FlowGraph:
     return load_graph_file(_GRAPH)
 
@@ -97,6 +113,8 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_plan_writing": _real_graph(),
         "task_setup": _real_setup_graph(),
         "task_implementation": _real_loop_graph(),
+        "task_parity_review": load_graph_file(_PARITY_GRAPH),
+        "task_architecture_review": load_graph_file(_ARCH_GRAPH),
     }
 
 
@@ -256,7 +274,11 @@ def test_the_real_setup_graph_agrees_with_the_real_documents() -> None:
 
 
 def test_the_setup_flow_lists_the_screen_document() -> None:
-    assert PROMPT_SOURCE_DOCUMENTS == {"task_setup": (_SCREEN_DOC,)}
+    assert PROMPT_SOURCE_DOCUMENTS == {
+        "task_setup": (_SCREEN_DOC,),
+        "task_parity_review": (_GENERATOR_CORE,),
+        "task_architecture_review": (_GENERATOR_CORE,),
+    }
     assert _setup_json()["nodes"]["screen_review"]["promptSource"] == _SCREEN_SOURCE
 
 
@@ -810,6 +832,123 @@ def test_a_unit_commit_with_no_landed_wrong_edge_is_found() -> None:
     ]
 
 
+def test_the_real_parity_review_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_PARITY_GRAPH), _REPO_ROOT) == []
+
+
+def test_the_real_architecture_review_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_ARCH_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_generate_node_dispatching_another_agent_is_found() -> None:
+    graph = _arch_json()
+    graph["nodes"]["generate"]["agent"] = "task-plan-writer"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.generate.agent",
+            "loop-dispatch: dispatch node 'generate' dispatches 'task-plan-writer', not the"
+            " generator's 'architecture-reviewer'",
+        )
+    ]
+
+
+def test_a_generate_node_with_no_prompt_source_is_found() -> None:
+    graph = _arch_json()
+    del graph["nodes"]["generate"]["promptSource"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.generate.promptSource",
+            "loop-dispatch: dispatch node 'generate' declares no promptSource; a generator's"
+            " prompt is cut from its core",
+        )
+    ]
+
+
+def test_a_review_commit_with_no_landed_wrong_edge_is_found() -> None:
+    graph = _arch_json()
+    del graph["nodes"]["commit_review"]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_review.outcomes",
+            "function-park-resumes: function node 'commit_review' declares no 'landed_wrong'"
+            " outcome",
+        )
+    ]
+
+
+def test_a_generator_token_the_setup_table_does_not_state_is_found() -> None:
+    moved = "{state_dir}/arch_reviews/{branch}_arch_review.md"
+    generator = ARCHITECTURE_ROW.generator
+    assert generator is not None
+    tokens = tuple(
+        (name, moved if name == "arch_review_path" else template)
+        for name, template in generator.tokens
+    )
+    row = replace(ARCHITECTURE_ROW, index=moved, generator=replace(generator, tokens=tokens))
+
+    assert core_agreement_violations(
+        load_graph_file(_ARCH_GRAPH), _REPO_ROOT, rows={"task_architecture_review": row}
+    ) == [
+        Violation(
+            "rows.task_architecture_review.tokens.arch_review_path",
+            "generate-tokens: '<arch_review_path>' is '<state_dir>/arch_reviews/<branch>"
+            "_arch_review.md', plugin/instructions/plan_orchestration_instructions_core.md"
+            " ## Setup step 2 table states"
+            " '<state_dir>/architecture_branch_reviews/<branch>_arch_review.md'",
+        )
+    ]
+
+
+def test_a_generator_token_absent_from_the_cut_block_is_found() -> None:
+    generator = ARCHITECTURE_ROW.generator
+    assert generator is not None
+    tokens = (
+        *generator.tokens,
+        ("code_review_path", "{state_dir}/code_reviews/{branch}_code_review.md"),
+    )
+    row = replace(ARCHITECTURE_ROW, generator=replace(generator, tokens=tokens))
+
+    assert core_agreement_violations(
+        load_graph_file(_ARCH_GRAPH), _REPO_ROOT, rows={"task_architecture_review": row}
+    ) == [
+        Violation(
+            "nodes.generate.promptSource",
+            "generate-tokens: '<code_review_path>' does not occur in the block"
+            " '### A2.1 Generate the architecture review' cuts",
+        )
+    ]
+
+
+def test_a_row_index_no_generator_token_carries_is_found() -> None:
+    row = replace(ARCHITECTURE_ROW, index="{state_dir}/elsewhere/{branch}_arch_review.md")
+
+    assert core_agreement_violations(
+        load_graph_file(_ARCH_GRAPH), _REPO_ROOT, rows={"task_architecture_review": row}
+    ) == [
+        Violation(
+            "rows.task_architecture_review.index",
+            "generate-tokens: index '<state_dir>/elsewhere/<branch>_arch_review.md' is none of"
+            " the generator's token templates",
+        )
+    ]
+
+
+def test_a_setup_table_with_no_row_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _GENERATOR_CORE)
+    _replace(tmp_path, _GENERATOR_CORE, "2. **Establish file paths.**", "2. **Paths, elsewhere.**")
+
+    assert core_agreement_violations(load_graph_file(_ARCH_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "generate-tokens: plugin/instructions/plan_orchestration_instructions_core.md"
+            " ## Setup step 2 table yields no row; refusing to pass without it",
+        )
+    ]
+
+
 def test_the_real_phase_table_agrees_with_the_real_template_and_graph() -> None:
     assert phase_table_violations(_REPO_ROOT, _real_graphs()) == []
 
@@ -903,6 +1042,10 @@ def test_a_row_with_no_graph_is_found() -> None:
         Violation(
             "tables.task[1]", "phase-table: flow 'task_implementation' has no graph to check"
         ),
+        Violation("tables.task[2]", "phase-table: flow 'task_parity_review' has no graph to check"),
+        Violation(
+            "tables.task[3]", "phase-table: flow 'task_architecture_review' has no graph to check"
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
     ]
 
@@ -935,6 +1078,8 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
         {
             "task_plan_writing": _real_graph(),
             "task_implementation": _real_loop_graph(),
+            "task_parity_review": load_graph_file(_PARITY_GRAPH),
+            "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -952,6 +1097,8 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
         {
             "task_plan_writing": _real_graph(),
             "task_implementation": _real_loop_graph(),
+            "task_parity_review": load_graph_file(_PARITY_GRAPH),
+            "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_setup": load_graph(graph),
         },
     ) == [

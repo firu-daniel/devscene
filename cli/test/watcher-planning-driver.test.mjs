@@ -18,8 +18,10 @@
  * local `stopped: budget` pauses with one `paused` notification naming the remaining time, and a
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
  * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
- * a launch whose planning is no longer pending is ready only while an answered pair the driver
- * raised waits.**
+ * a launch whose planning, Phase A and implemented-branch review entries (`A1.5g`, `A1.5f`, `A2g`,
+ * `A2f`) are no longer pending is ready only while an answered pair the driver raised waits; that
+ * review-entry list is the flow host's `PARITY_REVIEW_ENTRIES` then `ARCHITECTURE_REVIEW_ENTRIES`,
+ * and the watcher's raised-by suffix is its `RAISED_BY_SUFFIX`, byte for byte.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -53,12 +55,15 @@ const STATE_DIR = 'devscene';
 const CLAUSE = 'PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH';
 const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
+const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
+const OFF_REASON = "the ledger's planning, Phase A and the implemented-branch reviews are all done, so none is pending";
 const DRIVER = 'devscene-run-driver';
 const DRIVER_ENTRY = 'devscene_flow_host.commands.run_driver:main';
 const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
 const PYPROJECT = 'devscene-flow-host/pyproject.toml';
 const WATCHER = 'cli/templates/scripts/autonomous-watcher.sh';
 const RUN_RECORDS = 'devscene-flow-host/src/devscene_flow_host/host/run_records.py';
+const LEDGER_RECORDS = 'devscene-flow-host/src/devscene_flow_host/records/ledger.py';
 const GRAPH = 'cli/templates/scripts/flows/task_plan_writing.graph.json';
 const FORMATTER = 'autonomous-format-stream.sh';
 const LEDGER = `${STATE_DIR}/flow_progress/${BRANCH}_progress.md`;
@@ -172,7 +177,7 @@ const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
 
 /**
  * A watcher fixture on `feat_x`, a plugin directory under the system temp directory holding
- * `plugin.json` and the planning core, the agent runner's records naming it under a temp
+ * `plugin.json`, the planning core and the orchestration core, the agent runner's records naming it under a temp
  * `CLAUDE_CONFIG_DIR`, the two stubs, and the flow host's environment replaced by a planted one.
  *
  * `key` is `execution.scriptDrivenPlanning`, committed with the fixture; `null` leaves it out.
@@ -248,6 +253,7 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
   await mkdir(join(plugin, 'instructions'));
   if (pluginJson) await copyFile(join(source, '.claude-plugin', 'plugin.json'), join(plugin, '.claude-plugin', 'plugin.json'));
   await copyFile(join(source, 'instructions', CORE), join(plugin, 'instructions', CORE));
+  await copyFile(join(source, 'instructions', ORCHESTRATION_CORE), join(plugin, 'instructions', ORCHESTRATION_CORE));
 
   await writeFile(join(stubDir, 'agent-stub.mjs'), AGENT_STUB_SOURCE, 'utf8');
   await writeFile(join(stubDir, 'uv-stub.mjs'), UV_STUB_SOURCE, 'utf8');
@@ -782,6 +788,23 @@ test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte f
   );
 });
 
+test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES then ARCHITECTURE_REVIEW_ENTRIES", () => {
+  const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
+  const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_REVIEW_ENTRIES="([^"]*)"$/gm)].map((m) => m[1]);
+  assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_REVIEW_ENTRIES="<ids>" exactly once`);
+  const ledger = readFileSync(join(WORKSPACE_ROOT, LEDGER_RECORDS), 'utf8');
+  const owned = (name) => {
+    const found = [...ledger.matchAll(new RegExp(`^${name}: Final = \\(([^)]*)\\)$`, 'gm'))].map((m) => m[1]);
+    assert.equal(found.length, 1, `${LEDGER_RECORDS} must declare ${name}: Final = (…) exactly once`);
+    return [...found[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  };
+  assert.equal(
+    mirrored[0],
+    [...owned('PARITY_REVIEW_ENTRIES'), ...owned('ARCHITECTURE_REVIEW_ENTRIES')].join(' '),
+    `${WATCHER} → PLANNING_DRIVER_REVIEW_ENTRIES mirrors ${LEDGER_RECORDS} → PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES; edit both together`,
+  );
+});
+
 /** A task ledger whose first phase is done (P0–P3 closed) and every later entry open. */
 const PLANNED_LEDGER = [
   `# Flow progress — ${BRANCH}   (engine: task)`,
@@ -799,23 +822,32 @@ const PLANNED_LEDGER = [
   '',
 ].join('\n');
 
-/** A task ledger whose planning (P0–P3) and Phase A (A) are done and every later entry open. */
-const PHASE_A_DONE_LEDGER = [
-  `# Flow progress — ${BRANCH}   (engine: task)`,
-  '',
-  '## Planning',
-  '- [x] P0. Untrusted input screened',
-  '- [x] P1. Task plan converged',
-  '- [x] P2. UI-test plan converged — or no_ui',
-  '- [x] P3. Plans committed & pushed',
-  '',
-  '## Implementation',
-  `- [x] ${'A.'.padEnd(8)} label for A`,
-  ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'].map(
-    (id) => `- [ ] ${`${id}.`.padEnd(8)} label for ${id}`,
-  ),
-  '',
-].join('\n');
+/**
+ * A task ledger whose planning (P0–P3) and Phase A (A) are done, whose implemented-branch review
+ * entries carry `reviews`' marks (`x`, `-` or ` `, open by default), and every entry from `Bg` on open.
+ *
+ * @param {{ 'A1.5g'?: string, 'A1.5f'?: string, A2g?: string, A2f?: string }} [reviews]
+ */
+function phaseADoneLedger(reviews = {}) {
+  return [
+    `# Flow progress — ${BRANCH}   (engine: task)`,
+    '',
+    '## Planning',
+    '- [x] P0. Untrusted input screened',
+    '- [x] P1. Task plan converged',
+    '- [x] P2. UI-test plan converged — or no_ui',
+    '- [x] P3. Plans committed & pushed',
+    '',
+    '## Implementation',
+    `- [x] ${'A.'.padEnd(8)} label for A`,
+    ...['A1.5g', 'A1.5f', 'A2g', 'A2f'].map((id) => `- [${reviews[id] ?? ' '}] ${`${id}.`.padEnd(8)} label for ${id}`),
+    ...['Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'].map((id) => `- [ ] ${`${id}.`.padEnd(8)} label for ${id}`),
+    '',
+  ].join('\n');
+}
+
+/** Planning, Phase A and all four implemented-branch review entries resolved; `Bg` onward open. */
+const REVIEWS_DONE_LEDGER = phaseADoneLedger({ 'A1.5g': '-', 'A1.5f': '-', A2g: 'x', A2f: 'x' });
 
 /** The id of the first `function` node in the shipped planning graph. */
 function functionNodeId() {
@@ -829,11 +861,11 @@ for (const [name, withPair] of [
   ['an answered pair the driver raised at a function node waits', true],
   ['no answered pair the driver raised waits', false],
 ]) {
-  test(`planning done on the ledger and ${name}: the driver is ${withPair ? '' : 'not '}launched`, async (t) => {
+  test(`planning, Phase A and the implemented-branch reviews resolved on the ledger and ${name}: the driver is ${withPair ? '' : 'not '}launched`, async (t) => {
     const f = await pilotFixture(t);
     if (f === null) return;
     await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
-    await writeFile(join(f.dir, LEDGER), PHASE_A_DONE_LEDGER, 'utf8');
+    await writeFile(join(f.dir, LEDGER), REVIEWS_DONE_LEDGER, 'utf8');
     if (withPair) {
       await f.writeQuestion(
         1,
@@ -851,10 +883,31 @@ for (const [name, withPair] of [
       assert.deepEqual(kinds, ['engine'], show(f));
       const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
       assert.equal(off.length, 1, show(f));
-      assert.ok(off[0].endsWith(`the ledger's planning and Phase A are both done, so neither is pending`), off[0]);
+      assert.ok(off[0].endsWith(OFF_REASON), off[0]);
     }
   });
 }
+
+for (const [name, reviews] of [
+  ['A2g open', {}],
+  ['A1.5g and A1.5f skipped, A2g done and A2f open', { 'A1.5g': '-', 'A1.5f': '-', A2g: 'x' }],
+]) {
+  test(`planning and Phase A done on the ledger, ${name}, no answered pair waits: the driver is launched`, async (t) => {
+    const f = await pilotFixture(t);
+    if (f === null) return;
+    await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+    await writeFile(join(f.dir, LEDGER), phaseADoneLedger(reviews), 'utf8');
+    await f.armPauseResume();
+    await f.pass();
+    assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+    assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  });
+}
+
+test("the off reason is the watcher's literal, byte for byte", () => {
+  const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
+  assert.ok(watcher.includes(`PLANNING_DRIVER_OFF_REASON="${OFF_REASON}"`), `${WATCHER} does not set the off reason this suite asserts`);
+});
 
 test('planning done and Phase A pending on the ledger, no answered pair waits: the driver is launched', async (t) => {
   const f = await pilotFixture(t);

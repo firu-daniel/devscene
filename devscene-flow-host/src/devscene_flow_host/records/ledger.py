@@ -35,6 +35,10 @@ RUN_MODE_HEADING: Final = "## Run mode"
 
 PLANNING_ENTRIES: Final = ("P1", "P2", "P3")
 IMPLEMENTATION_ENTRY: Final = "A"
+# Phase A1.5's and Phase A2's ids in `plugin/instructions/autonomous_pause_and_ledger.md` →
+# `### 1.3 Templates`, each the generating entry then the fix entry.
+PARITY_REVIEW_ENTRIES: Final = ("A1.5g", "A1.5f")
+ARCHITECTURE_REVIEW_ENTRIES: Final = ("A2g", "A2f")
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

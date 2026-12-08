@@ -172,11 +172,7 @@ Run this phase only after **every** `[ ]` entry inside the **story index**'s `##
 
 ### A1.5.1 Generate the parity review
 
-Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `business-parity-reviewer` in **implemented-solution mode**. Heartbeat:
-
-```
-[A1.5 · parity-review · iter 0] → business-parity-reviewer  (#<total_dispatches>)
-```
+Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `business-parity-reviewer` in **implemented-solution mode**. Heartbeat: `[A1.5 · parity-review · iter 0] → business-parity-reviewer  (#<total_dispatches>)`.
 
 Dispatch block:
 
@@ -211,6 +207,8 @@ Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` �
 
 When the loop ends — every `[ ]` entry inside the parity-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — proceed to **Phase A2**.
 
+On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_parity_review.graph.json` after Phase A — one headless `business-parity-reviewer` session given A1.5.1's dispatch block. On `PASS` it ticks `A1.5g` then `A1.5f` alone, with no artifact. On `FAIL` it commits the index with `<commit_call> --unit review_plan_file --plan <parity_review_path> --flip A1.5g`, runs the unit loop's row `A1.5.3` with no per-unit review step and one `review_item` commit per finding, then ticks `A1.5f`. With `phases.parity` off the ledger seeded both entries `[-]` and the driver runs nothing. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. Off that path, this phase runs as written above.
+
 ---
 
 ## Phase A2 — Architecture review of the implemented branch
@@ -219,11 +217,7 @@ Run this phase only after **every** `[ ]` entry inside the **story index**'s `##
 
 ### A2.1 Generate the architecture review
 
-Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `architecture-reviewer` in **implemented-solution mode**. Heartbeat:
-
-```
-[A2 · arch-review · iter 0] → architecture-reviewer  (#<total_dispatches>)
-```
+Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `architecture-reviewer` in **implemented-solution mode**. Heartbeat: `[A2 · arch-review · iter 0] → architecture-reviewer  (#<total_dispatches>)`.
 
 Dispatch block:
 
@@ -257,6 +251,8 @@ Issue, as **one** Bash call, alone (this stages the architecture-review index + 
 Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `A2.3`** — that row carries the architecture-review index as its readiness index and every other per-phase value the loop substitutes.
 
 When the loop ends — every `[ ]` entry inside the architecture-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — proceed to **Phase B**.
+
+On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_architecture_review.graph.json` after Phase A1.5 — one headless `architecture-reviewer` session given A2.1's dispatch block. On `PASS` it ticks `A2g` then `A2f` alone, with no artifact. On `FAIL` it commits the index with `<commit_call> --unit review_plan_file --plan <arch_review_path> --flip A2g`, runs the unit loop's row `A2.3` with no per-unit review step and one `review_item` commit per finding, then ticks `A2f`. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. The engine session therefore enters at Phase B with `A2f` already resolved. Off that path, this phase runs as written above.
 
 ---
 

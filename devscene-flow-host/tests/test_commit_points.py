@@ -11,9 +11,11 @@ only when given, `--require-work` last and only when asked, and never `--push`, 
 `commit_artifact` does and exit `5` to a `CommitNoWorkError`, reads `staged:` and
 `index_sync:`, and refuses an unknown unit before any child runs; `unit_landed_wrong_reason` names
 a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticked entry;
-`flip_ledger_entry` flips only an open entry's first line, a loop row's `A` as well as a planning
-entry, leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a
-missing line with their exact messages.
+`commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan` and `--flip`,
+never `--push` or `--id`, and maps exits `0`, `3`, `4` and `5` as `commit_unit` does;
+`flip_ledger_entry` flips only an open entry's first line, a loop row's `A` and a review entry as
+well as a planning entry, leaves a resolved one byte-identical, and refuses an unknown entry, a
+missing ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -39,6 +41,7 @@ from devscene_flow_host.host.commit_points import (
     CommitRefLockError,
     CommitResult,
     commit_artifact,
+    commit_review_file,
     commit_unit,
     commit_wrapper_path,
     flip_ledger_entry,
@@ -595,10 +598,110 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
     _plant_ledger(tmp_path, "- [ ] P4. x\n")
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
-    assert str(caught.value) == "flip_ledger_entry takes P1, P2, P3 or A, not 'P4'"
+    assert str(caught.value) == (
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g or A2f, not 'P4'"
+    )
+
+
+def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
+    _plant_ledger(tmp_path, "- [ ] B. x\n")
+    with pytest.raises(ValueError) as caught:
+        flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
+    assert str(caught.value) == (
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g or A2f, not 'B'"
+    )
+
+
+def test_a_review_entry_is_flipped_with_the_rest_of_its_line_kept(tmp_path: Path) -> None:
+    ledger = _plant_ledger(tmp_path, "- [x] A. done\n- [ ] A2g. Architecture review — generate\n")
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "A2g") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        "- [x] A. done\n- [x] A2g. Architecture review — generate\n"
+    )
+
+
+def test_a_skipped_review_entry_is_left_untouched(tmp_path: Path) -> None:
+    text = "- [-] A1.5g. Parity review — generate\n"
+    ledger = _plant_ledger(tmp_path, text)
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "A1.5g") is False
+    assert ledger.read_bytes() == text.encode("utf-8")
 
 
 def test_a_loop_rows_entry_is_flipped(tmp_path: Path) -> None:
     ledger = _plant_ledger(tmp_path, "- [ ] A. x\n")
     assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "A") is True
     assert ledger.read_text(encoding="utf-8") == "- [x] A. x\n"
+
+
+_REVIEW_INDEX = "devscene/code_reviews/feat_x_review.md"
+
+
+def _review(wrapper: Path, worktree: Path, *, flip: str = "A2g") -> CommitResult:
+    return asyncio.run(commit_review_file(wrapper, worktree, plan=_REVIEW_INDEX, flip=flip))
+
+
+def test_a_review_file_call_passes_plan_and_flip_and_no_push_or_id(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _review(wrapper, worktree, flip="A1.5g")
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_plan_file\t--plan\t{_REVIEW_INDEX}\t--flip\tA1.5g"
+    ]
+    assert (wrapper.parent / "cwd.log").read_text(encoding="utf-8") == f"{worktree.resolve()}\n"
+
+
+def test_a_review_file_exit_0_is_committed(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(
+        tmp_path,
+        stdout=(
+            "commit_sha: 0123abc\n"
+            "subject: docs: architecture review for feat_x\n"
+            "files_committed: 2\n"
+            "plan_flipped: none\n"
+            "ledger_flipped: - [x] A2g. Architecture review — generate\n"
+            "pushed: no\n"
+        ),
+        status=0,
+    )
+    assert _review(wrapper, _worktree(tmp_path)) == CommitResult(
+        committed=True,
+        commit_sha="0123abc",
+        subject="docs: architecture review for feat_x",
+        files_committed=2,
+        plan_flipped="none",
+        ledger_flipped="- [x] A2g. Architecture review — generate",
+        pushed="no",
+        staged=None,
+        index_sync=None,
+    )
+
+
+def test_a_review_file_exit_3_is_nothing_to_commit(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: nothing to commit\npushed: no\n", status=3)
+    assert _review(wrapper, _worktree(tmp_path)) == CommitResult(
+        committed=False,
+        commit_sha=None,
+        subject=None,
+        files_committed=None,
+        plan_flipped=None,
+        ledger_flipped=None,
+        pushed="no",
+        staged=None,
+        index_sync=None,
+    )
+
+
+def test_a_review_file_exit_4_raises_a_ref_lock_error(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: ref lock held\n", status=4)
+    with pytest.raises(CommitRefLockError) as caught:
+        _review(wrapper, _worktree(tmp_path))
+    assert str(caught.value) == (
+        "commit-on-branch.sh --unit review_plan_file exited 4: ref lock held"
+    )
+
+
+def test_a_review_file_exit_5_raises_a_no_work_error(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout="error: no work\n", status=5)
+    with pytest.raises(CommitNoWorkError) as caught:
+        _review(wrapper, _worktree(tmp_path))
+    assert str(caught.value) == "commit-on-branch.sh --unit review_plan_file exited 5: no work"

@@ -16,11 +16,13 @@ printing the return block, and the `drive_scripts.py` push and restore fakes, pl
 `tmp_path`, with `--flows` naming the checkout's own `cli/templates/scripts/flows`
 and `--plugin-dir` its `plugin/`, both read-only. Every expected text is a literal written from
 the task plan's contract, never taken from the output of the code under test; the recorded digest
-is `drive_scripts.py` → `run_digest`'s over the setup, planning and implementation graphs. Each
+is `drive_scripts.py` → `run_digest`'s over the setup, planning, implementation, parity-review and
+architecture-review graphs. Each
 planted repository is a git repository on the run branch carrying the task prompt
 (`drive_scripts.py` → `plant_run_branch`), so a drive passes its branch check and its setup row,
-and a finished story index under a ledger whose `A` is `[x]` (`plant_finished_story_index`), so
-the implementation row is resolved and the hand-off is the entry after it, `A1.5g`.
+and a finished story index under a ledger whose `A` is `[x]` (`plant_finished_story_index`), `A1.5g`
+and `A1.5f` `[-]` and `A2g` and `A2f` `[x]`, so the implementation and both review rows are
+resolved and the hand-off is the entry after them, `Bg`.
 
 Deliberately not covered:
 - Walks that dispatch: `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
@@ -55,7 +57,13 @@ _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
 _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _MANIFEST: Final = _CHECKOUT / "devscene-flow-host" / "pyproject.toml"
-_RUN_FLOWS: Final = ("task_setup", "task_plan_writing", "task_implementation")
+_RUN_FLOWS: Final = (
+    "task_setup",
+    "task_plan_writing",
+    "task_implementation",
+    "task_parity_review",
+    "task_architecture_review",
+)
 _SETUP_PASSED: Final = "[setup-drive] setup: passed"
 _BRANCH: Final = "feat_x"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
@@ -75,7 +83,11 @@ _LEDGER_TEMPLATE: Final = (
     "\n"
     "## Implementation\n"
     "- [x] A. Units implemented\n"
-    "- [ ] A1.5g. Branch parity review resolved\n"
+    "- [-] A1.5g. Branch parity review resolved\n"
+    "- [-] A1.5f. Parity findings fixed\n"
+    "- [x] A2g. Branch architecture review resolved\n"
+    "- [x] A2f. Architecture findings fixed\n"
+    "- [ ] Bg. Branch review generated & committed\n"
 )
 _CHANGE_QUESTION: Final = (
     "# The run's graphs changed since this run recorded them\n"
@@ -255,12 +267,14 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
     argv = _argv(root, log)
     separator = argv.index("--")
     argv[separator:separator] = ["--plugin-dir-added"]
-    assert _main(argv) == (0, "consumed:\nnext: A1.5g\n", "")
+    assert _main(argv) == (0, "consumed:\nnext: Bg\n", "")
     assert log.read_text(encoding="utf-8").splitlines() == [
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
         "[run-drive] phase task_implementation: resolved",
-        "[run-drive] hand-off: next A1.5g",
+        "[run-drive] phase task_parity_review: resolved",
+        "[run-drive] phase task_architecture_review: resolved",
+        "[run-drive] hand-off: next Bg",
     ]
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact ledger",
@@ -273,7 +287,7 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
     _plant_repo(root, p1="x", p2="-", p3="x", recorded=None)
     log = tmp_path / "run.log"
     digest = run_digest(_FLOWS, _RUN_FLOWS)
-    assert _main(_argv(root, log)) == (0, "consumed:\nnext: A1.5g\n", "")
+    assert _main(_argv(root, log)) == (0, "consumed:\nnext: Bg\n", "")
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact graph-hash",
         "commit-on-branch.sh --artifact ledger",
@@ -286,7 +300,9 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
         _SETUP_PASSED,
         "[run-drive] phase task_plan_writing: resolved",
         "[run-drive] phase task_implementation: resolved",
-        "[run-drive] hand-off: next A1.5g",
+        "[run-drive] phase task_parity_review: resolved",
+        "[run-drive] phase task_architecture_review: resolved",
+        "[run-drive] hand-off: next Bg",
     ]
 
 
@@ -391,7 +407,7 @@ def test_the_module_runs_as_a_program_writing_to_the_real_stdout(tmp_path: Path)
     )
     assert (result.returncode, result.stdout, result.stderr) == (
         0,
-        "consumed:\nnext: A1.5g\n",
+        "consumed:\nnext: Bg\n",
         "",
     )
 

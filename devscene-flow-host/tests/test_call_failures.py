@@ -5,12 +5,15 @@ with one question to re-run the node; a `push_held` and a `landed_wrong` result 
 own text, quoting the held paths and the `commit_sha:` reason, and stay answerable; an
 answered pair's origin is a function node only when the
 text of its `Raised by:` origin before the first space is a `FunctionNode` id of the graph, so a
-dispatch agent, a round and `Phase G` are not; a pair's setup origin is the `(flow, node)` of a
+dispatch agent, a round and `Phase G` are not; a `<flow> <node>` origin is read as its node
+only when the flow is the graph's own and the node one of its nodes, else as its first word; a
+pair's setup origin is the `(flow, node)` of a
 `raised_by` that, with or without the ` (script-driven planning)` suffix, is exactly two words
 whose first is a setup flow, and `None` otherwise; and a saved `Interrupt` at a function node is
 answered only when it resumes at that node and an answered pair names it.
 
-The graph is the real `cli/templates/scripts/flows/task_plan_writing.graph.json`, read only, and
+The graphs are the real `cli/templates/scripts/flows/task_plan_writing.graph.json` and
+`task_implementation.graph.json`, read only, and
 every pair and interrupt is built by hand. Every expected value is a literal written from the
 rule, never taken from the code under test.
 
@@ -37,22 +40,22 @@ from devscene_flow_host.host.call_failures import (
     answered_function_interrupt,
     function_failure_park,
     function_origin,
+    origin_node,
     setup_origin,
 )
 from devscene_flow_host.records.clarifications import AnsweredPair
 
-_GRAPH: Final = (
-    Path(__file__).resolve().parents[2]
-    / "cli"
-    / "templates"
-    / "scripts"
-    / "flows"
-    / "task_plan_writing.graph.json"
-)
+_FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts" / "flows"
+_GRAPH: Final = _FLOWS / "task_plan_writing.graph.json"
+_LOOP_GRAPH: Final = _FLOWS / "task_implementation.graph.json"
 
 
 def _graph() -> FlowGraph:
     return load_graph_file(_GRAPH)
+
+
+def _loop_graph() -> FlowGraph:
+    return load_graph_file(_LOOP_GRAPH)
 
 
 def _function(graph: FlowGraph, node_id: str) -> FunctionNode:
@@ -204,6 +207,29 @@ def test_a_pair_from_a_dispatch_node_a_round_or_phase_g_is_not_a_function_origin
         None,
     ):
         assert function_origin(graph, _pair(1, raised_by)) is None, raised_by
+
+
+def test_an_origin_qualified_by_the_graphs_own_flow_names_its_node() -> None:
+    graph = _loop_graph()
+    assert origin_node(graph, "task_implementation commit (script-driven planning)") == "commit"
+
+
+def test_an_origin_qualified_by_another_flow_reads_as_its_first_word() -> None:
+    graph = _loop_graph()
+    assert (
+        origin_node(graph, "task_parity_review commit (script-driven planning)")
+        == "task_parity_review"
+    )
+    assert "task_parity_review" not in graph.nodes
+
+
+def test_a_bare_node_origin_reads_as_its_node() -> None:
+    assert origin_node(_loop_graph(), "commit (script-driven planning)") == "commit"
+
+
+def test_a_pair_raised_by_a_qualified_loop_node_names_it() -> None:
+    pair = _pair(1, "task_implementation close")
+    assert function_origin(_loop_graph(), pair) == "close"
 
 
 def test_a_setup_park_read_back_with_its_suffix_names_its_flow_and_node() -> None:

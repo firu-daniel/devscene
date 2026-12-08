@@ -7,9 +7,12 @@ The rule:
   `<row>` filled and its `<node>`, `<reason>` and `<unit>` tokens any non-empty text; else `None`.
   The pattern is built from the template read through `loop_prompts.loop_template`, never from a
   second copy of its wording.
-- `UnitAnswers` keeps the answered pairs whose origin (`call_failures.raised_by_node`) is a
-  `DispatchNode` of the loop graph and whose question text, read through
-  `records/clarifications.py` → `read_pair_text`, yields a unit label. Only those questions are
+- `UnitAnswers` keeps the answered pairs whose origin, read against the loop graph by
+  `call_failures.origin_node` — so a `<flow> <node>` park of another loop graph is not this one's —
+  is a `DispatchNode` of that graph, `implement` or the reviewer's `generate`, and whose question
+  text, read through
+  `records/clarifications.py` → `read_pair_text`, yields a unit label — for a `generate` park,
+  `ReviewGenerator.label`. Only those questions are
   opened at construction; an answer is opened when its pair is delivered. A `RecordError`
   propagates.
 - `notes_for(label)` renders that unit's undelivered pairs, in index order, each through
@@ -44,7 +47,7 @@ from typing import Final
 from graphscene import DispatchNode, FlowGraph
 
 from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
-from devscene_flow_host.host.call_failures import raised_by_node
+from devscene_flow_host.host.call_failures import origin_node
 from devscene_flow_host.host.loop_prompts import (
     ANSWERED_ESCALATION_TEMPLATE,
     ESCALATION_PARK_TEMPLATE,
@@ -97,7 +100,7 @@ class UnitAnswers:
         self._consumed: list[int] = []
         self._rendered: dict[str, str] = {}
         for pair in pairs:
-            if not isinstance(graph.nodes.get(raised_by_node(pair.raised_by)), DispatchNode):
+            if not isinstance(graph.nodes.get(origin_node(graph, pair.raised_by)), DispatchNode):
                 continue
             text = read_pair_text(repo_root, pair.question)
             unit = escalation_unit(text, row)

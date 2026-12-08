@@ -27,11 +27,13 @@ fake a second plugin copy, so the fake and the driver read different contracts; 
 is a fake logging each `--artifact` call and printing the return block, and the push and restore
 scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
 run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
-carries the setup, planning and implementation graphs' `- graph-hash:` line (`drive_scripts.py` →
-`run_digest`); the repository is on the run branch and carries the task prompt, so the setup row
-passes. The ledger's `A` is `[x]` and the fake wrapper writes a finished story index on its
-`task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
-implementation row is resolved and a converging walk hands off `A1.5g`. Every expected literal —
+carries the setup, planning, implementation, parity-review and architecture-review graphs'
+`- graph-hash:` line (`drive_scripts.py` → `run_digest`); the repository is on the run branch and
+carries the task prompt, so the setup row passes. The ledger's `A` is `[x]`, its `A1.5g` and
+`A1.5f` `[-]` and its `A2g` and `A2f` `[x]`, and the fake wrapper writes a finished story index on
+its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
+implementation and both review rows are resolved and a converging walk hands off `Bg`. Every
+expected literal —
 a wrapper call, a prompt's first line, a `held:` section, a log line — is
 written here, never read from the graph or the code under test.
 
@@ -71,7 +73,13 @@ from fake_planning_agent import plant, read_calls
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _SOURCE_PLUGIN: Final = _CHECKOUT / "plugin"
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
-_RUN_FLOWS: Final = ("task_setup", "task_plan_writing", "task_implementation")
+_RUN_FLOWS: Final = (
+    "task_setup",
+    "task_plan_writing",
+    "task_implementation",
+    "task_parity_review",
+    "task_architecture_review",
+)
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (
     "task-plan-writer",
@@ -92,7 +100,7 @@ _GATES: Final = ("business-parity-reviewer", "architecture-reviewer", "task-plan
 _LEDGER: Final = "devscene/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "devscene/task_prompts/feat_x_task_prompt.md"
 _STORY_INDEX: Final = "devscene/story_plans/feat_x_story_plan.md"
-_HANDED_OFF: Final = "consumed:\nnext: A1.5g\n"
+_HANDED_OFF: Final = "consumed:\nnext: Bg\n"
 _QUESTION: Final = "devscene/clarifications/feat_x/question_1.md"
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -112,8 +120,15 @@ _LEDGER_TEMPLATE: Final = (
     "\n"
     "## Implementation\n"
     "- [x] A.      Tasks implemented (story-index readiness all [x])\n"
-    "- [ ] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no "
+    "- [-] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no "
     "file written)\n"
+    "- [-] A1.5f.  Parity findings fixed (findings index all [x] — or no index, the review having "
+    "passed clean)\n"
+    "- [x] A2g.    Branch architecture review resolved (index committed — or PASS with no "
+    "findings, no file written)\n"
+    "- [x] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review "
+    "having passed clean)\n"
+    "- [ ] Bg.     Branch review generated & committed\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
@@ -402,7 +417,9 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
         f"[run-drive] graph: recorded {run_digest(_FLOWS, _RUN_FLOWS)}",
         "[run-drive] phase task_plan_writing: resolved",
         "[run-drive] phase task_implementation: resolved",
-        "[run-drive] hand-off: next A1.5g",
+        "[run-drive] phase task_parity_review: resolved",
+        "[run-drive] phase task_architecture_review: resolved",
+        "[run-drive] hand-off: next Bg",
     ], _show(drive)
 
 

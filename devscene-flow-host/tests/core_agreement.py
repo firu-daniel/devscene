@@ -1,8 +1,9 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the setup graph and the unit-loop graph — agrees with the plugin documents it
-duplicates, and its flow's function table binds its functions. `core_agreement_violations`
-returns the findings of seven checks, in this order — check 16 in check 10's place for a flow in
-`LOOP_FLOWS`:
+planning graph, the setup graph, the unit-loop graph and the two review graphs — agrees with the
+plugin documents it duplicates, and its flow's function table binds its functions.
+`core_agreement_violations` returns the findings of these checks, in this order — check 16 in
+check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose `host/loop_rows.py` →
+`LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` alone and check 17:
 
 - 4 — retired; its number is not reused.
 - 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
@@ -19,14 +20,26 @@ returns the findings of seven checks, in this order — check 16 in check 10's p
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
-  `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s.
+  `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s, save on a generator row's
+  `GENERATE_NODE`.
 - 16 `loop-dispatch`, for a flow in `LOOP_FLOWS` only: every dispatch node's `agent` is
   `host/loop_prompts.py` → `IMPLEMENTER_AGENT` or `REVIEWER_AGENT`, reported at
   `nodes.<id>.agent`, and it declares no `promptSource`, reported at `nodes.<id>.promptSource`.
+  For a generator row, `host/entry_loop.py` → `GENERATE_NODE` instead dispatches the
+  generator's `agent` and declares a `promptSource`, reported at the same paths; a graph with no
+  such dispatch node is reported at `nodes`. Check 10 then runs on that node when it declares
+  one, accepting `GENERATOR_CORE` through `PROMPT_SOURCE_DOCUMENTS`.
+- 17 `generate-tokens`, for a generator row only: every `<name>` of the generator's `tokens`,
+  and `<default_branch>`, occurs in the block `GENERATE_NODE`'s `promptSource` cuts, reported at
+  `nodes.generate.promptSource` (skipped when that source is missing or unreadable, which
+  checks 16 and 10 report); each token's template, written back, equals the backticked `Path`
+  cell of its row of `GENERATOR_CORE` → `## Setup` step 2 table, reported at
+  `rows.<flow>.tokens.<name>`; and the row's `index` is one of the token templates, reported at
+  `rows.<flow>.index`. The row comes from the `rows` keyword, `LOOP_ROWS` by default.
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
-  `host/entry_loop.py` → `FUNCTIONS` for `task_implementation` — so a
+  `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS` — so a
   flow with no table makes every function node a finding; and every `vocabulary.functions` name
   is bound by a function node, so no declared name escapes the first clause. Nodes come first,
   then the declared names in declaration order. GraphScene's own command line loads a graph with
@@ -40,7 +53,8 @@ returns the findings of seven checks, in this order — check 16 in check 10's p
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
-  `COMMIT_ENTRY` or `FLIP_ROW_ENTRY`, owes a `LANDED_WRONG_OUTCOME` edge;
+  `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW` or `FLIP_REVIEW_ENTRY`, owes a
+  `LANDED_WRONG_OUTCOME` edge;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself,
@@ -94,8 +108,22 @@ from graphscene import (
 
 from devscene_flow_host.host import entry_loop
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
-from devscene_flow_host.host.entry_loop import COMMIT_ENTRY, FLIP_ROW_ENTRY
+from devscene_flow_host.host.entry_loop import (
+    COMMIT_ENTRY,
+    COMMIT_REVIEW,
+    FLIP_REVIEW_ENTRY,
+    FLIP_ROW_ENTRY,
+    GENERATE_NODE,
+    LoopRow,
+    ReviewGenerator,
+)
 from devscene_flow_host.host.loop_prompts import IMPLEMENTER_AGENT, REVIEWER_AGENT
+from devscene_flow_host.host.loop_rows import (
+    ARCHITECTURE_REVIEW_FLOW,
+    IMPLEMENTATION_FLOW,
+    LOOP_ROWS,
+    PARITY_REVIEW_FLOW,
+)
 from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, Phase
 from devscene_flow_host.host.planning_functions import (
     COMMIT_PLAN_ROUND,
@@ -122,20 +150,31 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
         # The setup graph moves this command's session-start steps 1–4.
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
-        "task_implementation": "plugin/instructions/unit_loop_core.md",
+        IMPLEMENTATION_FLOW: "plugin/instructions/unit_loop_core.md",
+        PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
     }
 )
-# Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core.
-LOOP_FLOWS: Final = frozenset({"task_implementation"})
+# Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
+# generator row's `GENERATE_NODE` excepted.
+LOOP_FLOWS: Final = frozenset({IMPLEMENTATION_FLOW, PARITY_REVIEW_FLOW, ARCHITECTURE_REVIEW_FLOW})
+# The core whose `## Setup` step 2 table a review row's generator tokens restate.
+GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_core.md"
 # The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
 PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
-    {"task_setup": ("plugin/instructions/prompt_injection_screen.md",)}
+    {
+        "task_setup": ("plugin/instructions/prompt_injection_screen.md",),
+        PARITY_REVIEW_FLOW: (GENERATOR_CORE,),
+        ARCHITECTURE_REVIEW_FLOW: (GENERATOR_CORE,),
+    }
 )
 _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
     {
         "task_plan_writing": FUNCTIONS,
         "task_setup": SETUP_FUNCTIONS,
-        "task_implementation": entry_loop.FUNCTIONS,
+        IMPLEMENTATION_FLOW: entry_loop.FUNCTIONS,
+        PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
     }
 )
 
@@ -149,7 +188,10 @@ _ENGINE_BLOCKS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
 )
 _SETUP_HEADING: Final = "## Setup (once per session)"
 _PATHS_STEP: Final = "2. **Paths.**"
+_GENERATOR_PATHS_STEP: Final = "2. **Establish file paths.**"
 _NEXT_STEP: Final = "3. "
+_SETUP_ROW: Final = re.compile(r"^\s*\| `<([a-z_]+)>` \| `([^`]*)` \|")
+_DEFAULT_BRANCH_TOKEN: Final = "default_branch"
 _LOOP_HEADING: Final = "## Loop"
 _SAFETY_HEADING: Final = "## Safety contract — applies before EVERY Agent dispatch"
 _STEP4_PHRASE: Final = "MAX_TOTAL_DISPATCHES = "
@@ -169,6 +211,8 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
         COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
         FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,
+        COMMIT_REVIEW: LANDED_WRONG_OUTCOME,
+        FLIP_REVIEW_ENTRY: LANDED_WRONG_OUTCOME,
     }
 )
 
@@ -208,6 +252,11 @@ def _between(lines: list[str], start: str, stop: str) -> list[str]:
             break
         found.append(line)
     return found
+
+
+def _setup_table(core_lines: list[str], step: str) -> list[str]:
+    """The lines of the core's `## Setup` step opening with `step`, up to step 3."""
+    return _between(_between(core_lines, _SETUP_HEADING, "## "), step, _NEXT_STEP)
 
 
 def _written_back(template: str) -> str:
@@ -259,8 +308,7 @@ def _findings_folder_violations(
 ) -> list[Violation]:
     """With no backticked path in the table, the refusal replaces every table comparison; the
     `## Loop` comparison still runs."""
-    setup = _between(core_lines, _SETUP_HEADING, "## ")
-    table = "\n".join(_between(setup, _PATHS_STEP, _NEXT_STEP))
+    table = "\n".join(_setup_table(core_lines, _PATHS_STEP))
     loop = "\n".join(_between(core_lines, _LOOP_HEADING, "## "))
     has_table = _BACKTICKED.search(table) is not None
     found: list[Violation] = []
@@ -348,12 +396,15 @@ def _cap_violations(graph: FlowGraph, core: str, core_lines: list[str]) -> list[
     return found
 
 
-def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> list[Violation]:
+def _prompt_source_violations(
+    graph: FlowGraph, core: str, repo_root: Path, *, only: str | None = None
+) -> list[Violation]:
+    """With `only`, the one node of that id is checked."""
     plugin_dir = repo_root / _PLUGIN_DIRECTORY
     accepted = {core, *PROMPT_SOURCE_DOCUMENTS.get(graph.flow, ())}
     found: list[Violation] = []
     for node_id, node in graph.nodes.items():
-        if not isinstance(node, DispatchNode):
+        if not isinstance(node, DispatchNode) or (only is not None and node_id != only):
             continue
         path = f"nodes.{node_id}.promptSource"
         if node.prompt_source is None:
@@ -392,10 +443,38 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
     return found
 
 
-def _loop_dispatch_violations(graph: FlowGraph) -> list[Violation]:
+def _loop_dispatch_violations(
+    graph: FlowGraph, generator: ReviewGenerator | None
+) -> list[Violation]:
     found: list[Violation] = []
+    if generator is not None and not isinstance(graph.nodes.get(GENERATE_NODE), DispatchNode):
+        found.append(
+            Violation(
+                "nodes",
+                f"loop-dispatch: flow '{graph.flow}' has a generator row and no"
+                f" '{GENERATE_NODE}' dispatch node",
+            )
+        )
     for node_id, node in graph.nodes.items():
         if not isinstance(node, DispatchNode):
+            continue
+        if generator is not None and node_id == GENERATE_NODE:
+            if node.agent != generator.agent:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.agent",
+                        f"loop-dispatch: dispatch node '{node_id}' dispatches '{node.agent}',"
+                        f" not the generator's '{generator.agent}'",
+                    )
+                )
+            if node.prompt_source is None:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.promptSource",
+                        f"loop-dispatch: dispatch node '{node_id}' declares no promptSource;"
+                        " a generator's prompt is cut from its core",
+                    )
+                )
             continue
         if node.agent not in (IMPLEMENTER_AGENT, REVIEWER_AGENT):
             found.append(
@@ -413,6 +492,91 @@ def _loop_dispatch_violations(graph: FlowGraph) -> list[Violation]:
                     f" '{node.prompt_source}'; a loop flow's prompts are host/loop_templates/'s",
                 )
             )
+    return found
+
+
+def _generate_block(graph: FlowGraph, repo_root: Path) -> tuple[str, str] | None:
+    """The `GENERATE_NODE` prompt source's heading and its blocks joined; `None` when the node
+    declares no readable source, which checks 16 and 10 report."""
+    node = graph.nodes.get(GENERATE_NODE)
+    if not isinstance(node, DispatchNode) or node.prompt_source is None:
+        return None
+    try:
+        source = parse_prompt_source(node.prompt_source)
+        blocks = read_prompt_blocks(repo_root / _PLUGIN_DIRECTORY, source)
+    except (ValueError, RecordError):
+        return None
+    return source.heading, "\n".join(blocks)
+
+
+def _generate_tokens_violations(
+    graph: FlowGraph, row: LoopRow, generator: ReviewGenerator, repo_root: Path
+) -> list[Violation]:
+    found: list[Violation] = []
+    at_source = f"nodes.{GENERATE_NODE}.promptSource"
+    cut = _generate_block(graph, repo_root)
+    if cut is not None:
+        heading, block = cut
+        if not block.strip():
+            found.append(
+                Violation(
+                    at_source,
+                    f"generate-tokens: '{heading}' yields no prompt text; refusing to pass"
+                    " without it",
+                )
+            )
+        else:
+            for name in (*(name for name, _ in generator.tokens), _DEFAULT_BRANCH_TOKEN):
+                if f"<{name}>" not in block:
+                    found.append(
+                        Violation(
+                            at_source,
+                            f"generate-tokens: '<{name}>' does not occur in the block"
+                            f" '{heading}' cuts",
+                        )
+                    )
+    table = {
+        m.group(1): m.group(2)
+        for line in _setup_table(_read(repo_root, GENERATOR_CORE), _GENERATOR_PATHS_STEP)
+        if (m := _SETUP_ROW.match(line))
+    }
+    if not table:
+        found.append(
+            Violation(
+                "",
+                f"generate-tokens: {GENERATOR_CORE} ## Setup step 2 table yields no row;"
+                " refusing to pass without it",
+            )
+        )
+    else:
+        for name, template in generator.tokens:
+            at = f"rows.{graph.flow}.tokens.{name}"
+            stated = table.get(name)
+            written = _written_back(template)
+            if stated is None:
+                found.append(
+                    Violation(
+                        at,
+                        f"generate-tokens: '<{name}>' is not a row of {GENERATOR_CORE}"
+                        " ## Setup step 2 table",
+                    )
+                )
+            elif written != stated:
+                found.append(
+                    Violation(
+                        at,
+                        f"generate-tokens: '<{name}>' is '{written}', {GENERATOR_CORE}"
+                        f" ## Setup step 2 table states '{stated}'",
+                    )
+                )
+    if row.index not in (template for _, template in generator.tokens):
+        found.append(
+            Violation(
+                f"rows.{graph.flow}.index",
+                f"generate-tokens: index '{_written_back(row.index)}' is none of the generator's"
+                " token templates",
+            )
+        )
     return found
 
 
@@ -549,7 +713,9 @@ def _has_cap(graph: FlowGraph) -> bool:
     )
 
 
-def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
+def core_agreement_violations(
+    graph: FlowGraph, repo_root: Path, *, rows: Mapping[str, LoopRow] = LOOP_ROWS
+) -> list[Violation]:
     found = _ledger_violations(graph, repo_root)
     core = CORE_FOR_FLOW.get(graph.flow)
     if core is None:
@@ -579,7 +745,16 @@ def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violati
         if _has_cap(graph):
             found.extend(_cap_violations(graph, core, core_lines))
         if graph.flow in LOOP_FLOWS:
-            found.extend(_loop_dispatch_violations(graph))
+            row = rows.get(graph.flow)
+            generator = row.generator if row is not None else None
+            found.extend(_loop_dispatch_violations(graph, generator))
+            if row is not None and generator is not None:
+                node = graph.nodes.get(GENERATE_NODE)
+                if isinstance(node, DispatchNode) and node.prompt_source is not None:
+                    found.extend(
+                        _prompt_source_violations(graph, core, repo_root, only=GENERATE_NODE)
+                    )
+                found.extend(_generate_tokens_violations(graph, row, generator, repo_root))
         else:
             found.extend(_prompt_source_violations(graph, core, repo_root))
     return (

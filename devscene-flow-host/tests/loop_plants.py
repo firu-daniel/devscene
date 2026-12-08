@@ -8,7 +8,11 @@ checkout's `commit-on-branch.sh`, `push-branch.sh` and `restore-run-copy.sh` und
 - `plant_unit_wrapper(root)` plants a commit wrapper that appends its argv after `--repo
   <worktree>` to `bin/calls.log`, ticks the `--id` entry in the `--plan` file, as the wrapper
   does, and prints `commit-on-branch.sh` → **THE RETURN**'s `commit_sha:`, `subject:` and
-  `plan_flipped:` lines, exiting `0`; the push and restore scripts are `drive_scripts.py`'s.
+  `plan_flipped:` lines, exiting `0`; the push and restore scripts are `drive_scripts.py`'s. The
+  tick matches the entry's `**<Word> <id>**` whatever its word.
+- `plant_review_wrapper(root, ledger)` plants `plant_unit_wrapper`'s, then replaces its commit
+  wrapper with one that runs the tick for `--unit review_item` and
+  `drive_scripts.return_block` over the repo-relative `ledger` for every other call.
 - `TASK_ROW` is row `A` with per-unit review off.
 
 Deliberately not covered:
@@ -22,7 +26,7 @@ from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.host.entry_loop import LoopRow
-from drive_scripts import plant_drive_scripts
+from drive_scripts import plant_drive_scripts, return_block
 
 BRANCH: Final = "feat_x"
 INDEX: Final = "state/story_plans/feat_x_story_plan.md"
@@ -46,7 +50,8 @@ with (here / "calls.log").open("a") as log:
     log.write(" ".join(args[2:]) + "\\n")
 plan = pathlib.Path(value["--repo"]) / value["--plan"]
 lines = plan.read_text().split("\\n")
-pattern = re.compile(r"([0-9]+\\. )\\[ \\]( \\*\\*Task " + re.escape(value["--id"]) + r"\\*\\* — )")
+entry = re.escape(value["--id"])
+pattern = re.compile(r"([0-9]+\\. )\\[ \\]( \\*\\*[A-Za-z]+ " + entry + r"\\*\\* — )")
 flipped = "none"
 for index, line in enumerate(lines):
     if pattern.match(line):
@@ -104,6 +109,19 @@ def plant_unit_wrapper(root: Path) -> Path:
     )
     wrapper.chmod(0o755)
     plant_drive_scripts(bin_dir, records(root), branch=BRANCH)
+    return wrapper
+
+
+def plant_review_wrapper(root: Path, ledger: str) -> Path:
+    wrapper = plant_unit_wrapper(root)
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'if [ "$4" = review_item ]; then\n'
+        f'  exec "{sys.executable}" "$here/tick.py" "$@"\n'
+        "fi\n" + return_block(ledger, records(root)),
+        encoding="utf-8",
+    )
     return wrapper
 
 

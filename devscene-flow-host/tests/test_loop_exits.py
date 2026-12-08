@@ -7,10 +7,17 @@ as the `budget` stop, differing only in phase, next step and observation; an und
 writes its API-overload pause; an `Interrupt` at a function node parks raised by that node, any
 other `Interrupt` being a `ValueError`; a `Stop` parks raised by its node, naming the unit and
 quoting the stopped node's `blocker`, `cause` or launch reason, ending on its `## Q1` question; a
-`Refused` parks raised by `pick`; every park names a node id of the loop graph as its origin; and
-no arm calls the commit wrapper.
+`Refused` parks raised by `pick`; every park is raised by `<flow> <node>`, which
+`call_failures.origin_node` reads back as a node id of the loop graph; and no arm calls the commit
+wrapper. For a row with a review generator and no index on disk, a `Stop` names the review by its
+label, which `loop_answers.escalation_unit` reads back; a PAUSE pending `generate` names the
+reviewer's dispatch as the next step; and an `End` narrates that the review passed. A `Stop` at
+`generate` names the review while its index is on disk too, whether or not that index carries a
+readiness section (`test_a_reviewer_error_names_the_review_while_its_index_is_on_disk`,
+`test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk`).
 
-The graph is `entry_loop_graph(review=True, already_passing_closes=False)`; the checkout is
+The graph is `entry_loop_graph(review=True, already_passing_closes=False)`, flow `entry_loop`, and
+for the generator row the shipped `task_architecture_review.graph.json`, read-only; the checkout is
 `loop_plants.plant_loop_repo`'s under `tmp_path`, with no commit wrapper planted, so an arm that
 called one would fail; the sessions are a `NodeSessions` fed by hand; `Observations` and the
 narration are recording stand-ins. Every expected value is a literal written from the task plan's
@@ -39,9 +46,13 @@ from graphscene import (
     Refused,
     RunExit,
     Stop,
+    load_graph_file,
 )
 
+from devscene_flow_host.host.call_failures import origin_node
 from devscene_flow_host.host.claude_executor import SessionUsage
+from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
+from devscene_flow_host.host.loop_answers import escalation_unit
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_run import LoopKind, LoopOutcome
 from devscene_flow_host.host.node_sessions import NodeSessions
@@ -59,6 +70,33 @@ _CONTINUE = (
     "The walker ended this walk at the escalation above and routes nowhere past it.\n"
 )
 _TIME_STOP = "the job has 300 s left; the next unit needs 1020 s"
+_ARCH_GRAPH = (
+    Path(__file__).resolve().parents[2]
+    / "cli"
+    / "templates"
+    / "scripts"
+    / "flows"
+    / "task_architecture_review.graph.json"
+)
+_ARCH_ROW = LoopRow(
+    row="A2",
+    index="{state_dir}/architecture_branch_reviews/{branch}_arch_review.md",
+    detail_file="{state_dir}/architecture_branch_reviews/{branch}_arch_review/finding_{k}.md",
+    word="Finding",
+    heading_in_index=False,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="",
+    unit_label="Finding {k}",
+    ledger_entry="A2f",
+    generator=ReviewGenerator(
+        agent="architecture-reviewer",
+        step="arch-review",
+        label="the architecture review",
+        review_entry="A2g",
+        tokens=(),
+    ),
+)
 
 
 class _RecordingObservations(Observations):
@@ -94,10 +132,15 @@ def _usage(node: str, result: NodeResult, document: dict[str, object] | None) ->
 
 
 class _Run:
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, *, generator_row: bool = False) -> None:
         self.root = tmp_path / "repo"
         plant_loop_repo(self.root, ("1", "2"))
-        self.graph: FlowGraph = entry_loop_graph(review=True, already_passing_closes=False)
+        self.row = _ARCH_ROW if generator_row else TASK_ROW
+        self.graph: FlowGraph = (
+            load_graph_file(_ARCH_GRAPH)
+            if generator_row
+            else entry_loop_graph(review=True, already_passing_closes=False)
+        )
         self.observations = _RecordingObservations()
         self.narrated: list[str] = []
         self.sessions = NodeSessions(
@@ -133,7 +176,7 @@ class _Run:
         kind_ = asyncio.run(
             act_on_loop_exit(
                 outcome,
-                row=TASK_ROW,
+                row=self.row,
                 graph=self.graph,
                 repo_root=self.root,
                 main_repo=self.root,
@@ -154,7 +197,9 @@ class _Run:
     def origin(self, n: int) -> str:
         for line in self.question(n).split("\n"):
             if line.startswith(RAISED_BY_PREFIX):
-                origin = line.removeprefix(RAISED_BY_PREFIX).split(" ", 1)[0]
+                raised_by = line.removeprefix(RAISED_BY_PREFIX)
+                assert raised_by.startswith(f"{self.graph.flow} ")
+                origin = origin_node(self.graph, raised_by)
                 assert origin in self.graph.nodes
                 return origin
         raise AssertionError("the park carries no Raised by line")
@@ -395,7 +440,7 @@ def test_an_implementer_blocker_parks_quoting_its_blocker(tmp_path: Path) -> Non
     assert run.question(1) == (
         "# A loop escalated at implement (blocker)\n"
         "\n"
-        "Raised by: implement (script-driven planning)\n"
+        "Raised by: entry_loop implement (script-driven planning)\n"
         "\n"
         "The A loop escalated at `implement`, reason `blocker`, on Task 1.\n"
         "\n"
@@ -439,7 +484,7 @@ def test_an_already_passing_escalation_quotes_its_cause(tmp_path: Path) -> None:
     assert run.question(1) == (
         "# A loop escalated at implement (already_passing)\n"
         "\n"
-        "Raised by: implement (script-driven planning)\n"
+        "Raised by: entry_loop implement (script-driven planning)\n"
         "\n"
         "The A loop escalated at `implement`, reason `already_passing`, on Task 1.\n"
         "\n"
@@ -474,7 +519,7 @@ def test_a_cap_escalation_carries_its_summary(tmp_path: Path) -> None:
     assert run.question(1) == (
         "# A loop escalated at review (cap)\n"
         "\n"
-        "Raised by: review (script-driven planning)\n"
+        "Raised by: entry_loop review (script-driven planning)\n"
         "\n"
         "The A loop escalated at `review`, reason `cap`, on Task 1.\n"
         "\n"
@@ -501,7 +546,7 @@ def test_a_refused_step_parks_raised_by_pick(tmp_path: Path) -> None:
     assert run.question(1) == (
         "# A loop walk refused a step\n"
         "\n"
-        "Raised by: pick (script-driven planning)\n"
+        "Raised by: entry_loop pick (script-driven planning)\n"
         "\n"
         "The A loop walk refused a step:\n"
         "\n"
@@ -513,3 +558,102 @@ def test_a_refused_step_parks_raised_by_pick(tmp_path: Path) -> None:
     assert run.observations.added == [
         ("silent-failure", "The A loop walk refused a step", reason, "the walk stopped; parked")
     ]
+
+
+# --- A review row before its index exists ------------------------------------------------------
+
+
+def test_a_reviewer_blocker_names_the_review(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    run.session(
+        "generate",
+        Completed("blocker"),
+        {"outcome": "blocker", "blocker": "the story index has no Context section"},
+    )
+    assert run.act(_stop("generate", "blocker")) == "park"
+    assert run.question(1) == (
+        "# A2 loop escalated at generate (blocker)\n"
+        "\n"
+        "Raised by: task_architecture_review generate (script-driven planning)\n"
+        "\n"
+        "The A2 loop escalated at `generate`, reason `blocker`, on the architecture review.\n"
+        "\n"
+        "`generate` returned `blocker`:\n"
+        "\n"
+        "~~~~text\n"
+        "the story index has no Context section\n"
+        "~~~~\n"
+        "\n## Q1 — How should the A2 loop continue?\n\n"
+        "The walker ended this walk at the escalation above and routes nowhere past it.\n"
+    )
+    assert run.origin(1) == "generate"
+    assert escalation_unit(run.question(1), "A2") == "the architecture review"
+
+
+_LEFT_INDEX = "state/architecture_branch_reviews/feat_x_arch_review.md"
+
+
+def _reviewer_error_with_index_on_disk(tmp_path: Path, text: str) -> _Run:
+    run = _Run(tmp_path, generator_row=True)
+    index = run.root / _LEFT_INDEX
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text(text, encoding="utf-8")
+    run.session(
+        "generate",
+        Failed("agent", f"architecture-reviewer PASS left {_LEFT_INDEX} on disk"),
+        {"outcome": "PASS"},
+    )
+    assert run.act(_stop("generate", "error")) == "park"
+    return run
+
+
+def test_a_reviewer_error_names_the_review_while_its_index_is_on_disk(tmp_path: Path) -> None:
+    run = _reviewer_error_with_index_on_disk(
+        tmp_path,
+        "## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Finding 1** — Move x _(layer: cli)_\n",
+    )
+    assert (
+        "The A2 loop escalated at `generate`, reason `error`, on the architecture review.\n"
+        in run.question(1)
+    )
+    assert escalation_unit(run.question(1), "A2") == "the architecture review"
+
+
+def test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk(
+    tmp_path: Path,
+) -> None:
+    run = _reviewer_error_with_index_on_disk(tmp_path, "# Architecture review\n")
+    assert (
+        "The A2 loop escalated at `generate`, reason `error`, on the architecture review.\n"
+        in run.question(1)
+    )
+    assert escalation_unit(run.question(1), "A2") == "the architecture review"
+
+
+def test_a_pause_before_the_reviewer_names_its_dispatch(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    halt = Halt("pause", "pause requested before a set of 1")
+    assert run.act(halt, pending_nodes=("generate",)) == "pause"
+    assert run.pause_lines() == [
+        "- phase: A2 loop",
+        "- next step: dispatch architecture-reviewer for the architecture review",
+    ]
+    assert run.no_park()
+
+
+def test_a_time_stop_before_the_reviewer_adds_its_detail(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    halt = Halt("pause", "pause requested before a set of 1")
+    assert run.act(halt, pending_nodes=("generate",), time_stop=_TIME_STOP) == "budget"
+    assert run.pause_lines() == [
+        "- phase: A2 loop (job time limit)",
+        "- next step: dispatch architecture-reviewer for the architecture review; "
+        "the job has 300 s left; the next unit needs 1020 s",
+    ]
+
+
+def test_an_end_with_no_index_narrates_the_clean_pass(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    assert run.act(End("<loop_end>", "loop_end", (), ())) == "handed_off"
+    assert run.narrated == ["A2: the architecture review passed with no findings; no index to walk"]
+    assert run.no_park()

@@ -1,7 +1,8 @@
 """The rule: `act_on_loop_exit` acts on a unit-loop row's stopped drive as `host/run_exits.py` →
 `act_on_exit` acts on the planning row's, returning the stop kind the command turns into its
 status:
-- `done` and an `End` narrate `LOOP_DONE_LINE` and are `handed_off`.
+- `done` and an `End` narrate `LOOP_DONE_LINE` and are `handed_off`; for a row with a `generator`
+  whose rendered index is not a file they narrate `LOOP_PASSED_LINE` instead.
 - `kill_switch` narrates `KILL_SWITCH_LINE` and observes `LOOP_KILL_SWITCH_PROBLEM`.
 - A STOP (`stop_file` or `Halt("stop")`) narrates `LOOP_STOP_LINE`, observes `LOOP_STOP_PROBLEM`
   and is `stop`.
@@ -9,21 +10,27 @@ status:
 - `Halt("pause")` with no `time_stop` writes the pause under `LOOP_PAUSE_PHASE` and
   `LOOP_NEXT_STEP`, narrates `PAUSED_LINE`, observes `LOOP_PAUSE_PROBLEM` and is `pause`. With a
   `time_stop` it is the same pause under `LOOP_BUDGET_PHASE`, `LOOP_NEXT_STEP` then `; ` and the
-  detail, observed as `LOOP_BUDGET_PROBLEM`, and is `budget`.
+  detail, observed as `LOOP_BUDGET_PROBLEM`, and is `budget`. Either one whose `pending_nodes` is
+  `(GENERATE_NODE,)` takes `LOOP_GENERATE_NEXT_STEP` over the row's `generator` in place of
+  `LOOP_NEXT_STEP`.
 - `Halt("undelivered")` writes the pause under `LOOP_UNDELIVERED_PHASE` with the halt's detail and
   is `undelivered`. A `Halt("cap")` is a `ValueError`: `planning_limits` sets no dispatch cap.
 - An `Interrupt` at a `FunctionNode` parks through `host/call_failures.py` →
   `function_failure_park` with the node's `launch_result` and is `park`; any other `Interrupt` is
   a `ValueError`, the loop graph's only interrupts being function-node parks.
-- A `Stop` parks raised by `stop.node`, titled `LOOP_ESCALATION_TITLE`, naming the index's first
-  open entry by the row's `unit_label` and the reason, quoting the stopped node's return-document
-  `blocker` for `blocker`, its `cause` for `already_passing` and its launch reason for `error`, and
-  ending on the `## Q1` section of `loop_templates/escalation_park.md`; it is `park`.
+- A `Stop` parks raised by `stop.node`, titled `LOOP_ESCALATION_TITLE`, naming the unit and the
+  reason — `generator.label` for a stop at `GENERATE_NODE` on a row with a `generator`, whether
+  or not its rendered index is a file, else `entry_loop.open_unit`'s entry by the row's
+  `unit_label` — quoting the stopped node's return-document `blocker` for `blocker`, its `cause`
+  for `already_passing` and its launch reason for `error`, and ending on the `## Q1` section of
+  `loop_templates/escalation_park.md`; it is `park`.
 - A `Refused` parks raised by `PICK_NODE`, quoting the reason, observes `SILENT_FAILURE`, and is
   `park`.
-- Every park is raised by a node id of the loop graph, so `host/loop_entry.py` →
-  `decide_loop_entry` finds it still standing. `{row}` is `LoopRow.row`; `{index}` is the row's
-  rendered index path. A `RecordError` propagates.
+- Every park is raised by `<flow> <node>`, the graph's `flow` then a node id of the loop graph, so
+  `host/loop_entry.py` → `decide_loop_entry` finds it still standing through
+  `host/call_failures.py` → `origin_node`, and a park in another loop graph is never read as
+  its. `{row}` is `LoopRow.row`; `{index}` is the row's rendered index path. A `RecordError`
+  propagates.
 
 Deliberately not covered:
 - The partial commit: no loop exit makes one. A PAUSE or a time stop falls at `pick`, after a
@@ -54,10 +61,12 @@ from graphscene import (
 
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME, function_failure_park
 from devscene_flow_host.host.entry_loop import (
+    GENERATE_NODE,
     PICK_NODE,
     LoopRow,
-    first_open_unit,
+    ReviewGenerator,
     loop_path,
+    open_unit,
     unit_label,
 )
 from devscene_flow_host.host.loop_prompts import (
@@ -94,12 +103,12 @@ from devscene_flow_host.host.run_exits import (
 from devscene_flow_host.host.run_records import write_park, write_pause
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
 from devscene_flow_host.records.config import read_config
-from devscene_flow_host.records.readiness import read_readiness
 
 BLOCKER_REASON: Final = "blocker"
 BLOCKER_FIELD: Final = "blocker"
 
 LOOP_DONE_LINE: Final = "{row}: no open entry left in {index}"
+LOOP_PASSED_LINE: Final = "{row}: {label} passed with no findings; no index to walk"
 LOOP_STOP_LINE: Final = (
     "Halted by STOP file at {state_dir}/"
     + STOP_FILE
@@ -111,6 +120,8 @@ LOOP_BUDGET_PHASE: Final = "{row} loop (job time limit)"
 LOOP_UNDELIVERED_PHASE: Final = "{row} loop (API overload)"
 LOOP_NEXT_STEP: Final = "pick the next open entry of {index}"
 LOOP_BUDGET_NEXT_STEP: Final = LOOP_NEXT_STEP + "; {detail}"
+LOOP_GENERATE_NEXT_STEP: Final = "dispatch {agent} for {label}"
+LOOP_GENERATE_BUDGET_NEXT_STEP: Final = LOOP_GENERATE_NEXT_STEP + "; {detail}"
 LOOP_UNDELIVERED_NEXT_STEP: Final = (
     LOOP_NEXT_STEP + "; three consecutive dispatches undelivered: {detail}"
 )
@@ -223,8 +234,23 @@ class _Actor:
     # --- The end and the halts -----------------------------------------------------------------
 
     def _done(self) -> StopKind:
-        self._narrate(LOOP_DONE_LINE.format(row=self._row.row, index=self._index))
+        generator = self._unwritten_generator()
+        if generator is not None:
+            self._narrate(LOOP_PASSED_LINE.format(row=self._row.row, label=generator.label))
+        else:
+            self._narrate(LOOP_DONE_LINE.format(row=self._row.row, index=self._index))
         return "handed_off"
+
+    def _unwritten_generator(self) -> ReviewGenerator | None:
+        generator = self._row.generator
+        if generator is None or (self._repo_root / self._index).is_file():
+            return None
+        return generator
+
+    def _generating(self) -> ReviewGenerator | None:
+        if self._outcome.pending_nodes != (GENERATE_NODE,):
+            return None
+        return self._row.generator
 
     def _kill_switch(self) -> StopKind:
         path = self._main_repo / read_config(self._main_repo).state_dir / KILL_SWITCH_FILE
@@ -253,11 +279,16 @@ class _Actor:
         nodes = " ".join(self._outcome.pending_nodes)
         row = self._row.row
         time_stop = self._outcome.time_stop
+        generating = self._generating()
         if halt.reason == "pause" and time_stop is not None:
-            await self._pause(
-                LOOP_BUDGET_PHASE.format(row=row),
-                LOOP_BUDGET_NEXT_STEP.format(index=self._index, detail=time_stop),
+            next_step = (
+                LOOP_BUDGET_NEXT_STEP.format(index=self._index, detail=time_stop)
+                if generating is None
+                else LOOP_GENERATE_BUDGET_NEXT_STEP.format(
+                    agent=generating.agent, label=generating.label, detail=time_stop
+                )
             )
+            await self._pause(LOOP_BUDGET_PHASE.format(row=row), next_step)
             self._observe(
                 FLOW_EFFICIENCY,
                 LOOP_BUDGET_PROBLEM,
@@ -266,9 +297,12 @@ class _Actor:
             )
             return "budget"
         if halt.reason == "pause":
-            await self._pause(
-                LOOP_PAUSE_PHASE.format(row=row), LOOP_NEXT_STEP.format(index=self._index)
+            next_step = (
+                LOOP_NEXT_STEP.format(index=self._index)
+                if generating is None
+                else LOOP_GENERATE_NEXT_STEP.format(agent=generating.agent, label=generating.label)
             )
+            await self._pause(LOOP_PAUSE_PHASE.format(row=row), next_step)
             self._observe(
                 FLOW_EFFICIENCY,
                 LOOP_PAUSE_PROBLEM,
@@ -313,7 +347,7 @@ class _Actor:
         sessions = self._outcome.sessions
         result = None if sessions is None else sessions.launch_result(function.id)
         park = function_failure_park(function, result)
-        await self._park(park.raised_by, park.title, park.body)
+        await self._park(self._raised_by(park.raised_by), park.title, park.body)
         problem = LOOP_CALL_FAILURE_PROBLEM
         if isinstance(result, Completed) and result.outcome == PUSH_HELD_OUTCOME:
             problem = LOOP_PUSH_HELD_PROBLEM
@@ -329,12 +363,21 @@ class _Actor:
 
     async def _escalate(self, stop: Stop) -> StopKind:
         row = self._row.row
-        entry = first_open_unit(read_readiness(self._repo_root / self._index))
-        unit = (
-            LOOP_NO_OPEN_UNIT.format(index=self._index)
-            if entry is None
-            else unit_label(self._row, entry)
-        )
+        generator = self._row.generator if stop.node == GENERATE_NODE else None
+        if generator is not None:
+            unit = generator.label
+        else:
+            entry = open_unit(
+                self._row,
+                repo_root=self._repo_root,
+                state_dir=self._state_dir,
+                branch=self._branch,
+            )
+            unit = (
+                LOOP_NO_OPEN_UNIT.format(index=self._index)
+                if entry is None
+                else unit_label(self._row, entry)
+            )
         quoted = self._quote(stop)
         quote = ""
         if quoted is not None:
@@ -356,7 +399,7 @@ class _Actor:
             + "\n"
         )
         await self._park(
-            stop.node,
+            self._raised_by(stop.node),
             LOOP_ESCALATION_TITLE.format(row=row, node=stop.node, reason=stop.reason),
             body,
         )
@@ -397,9 +440,12 @@ class _Actor:
             )
             + "\n"
         )
-        await self._park(PICK_NODE, LOOP_REFUSED_TITLE.format(row=row), body)
+        await self._park(self._raised_by(PICK_NODE), LOOP_REFUSED_TITLE.format(row=row), body)
         self._observe(SILENT_FAILURE, LOOP_REFUSED_PROBLEM, refused.reason, REFUSED_COST)
         return "park"
+
+    def _raised_by(self, node: str) -> str:
+        return f"{self._graph.flow} {node}"
 
     async def _park(self, raised_by: str, title: str, body: str) -> None:
         await asyncio.to_thread(

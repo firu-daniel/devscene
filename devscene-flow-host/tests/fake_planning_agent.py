@@ -11,7 +11,8 @@ Run as `python fake_planning_agent.py <script.json> <argv…>`, where `<argv…>
   that agent, in order; with none left the agent's default is used.
 An entry is an object of optional keys: `return`, the return object; `sleep`, seconds slept
 before answering; `no_init`, no `init` event; `is_error`, a result with `is_error`;
-`no_return_block`, a result text with no return block.
+`no_return_block`, a result text with no return block; `writes`, an object of paths, relative to
+the working directory, to the text written there before answering.
 
 The agent is read from `--agent <plugin>:<agent>`, and its `tools:` line from
 `<--plugin-dir>/agents/<agent>.md`; the `init` event grants exactly those tools. The default
@@ -161,6 +162,11 @@ def main(arguments: list[str]) -> int:
     sleep = entry.get("sleep")
     if isinstance(sleep, int | float):
         time.sleep(sleep)
+    writes = entry.get("writes")
+    for relative, text in writes.items() if isinstance(writes, dict) else ():
+        path = Path.cwd() / str(relative)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(str(text), encoding="utf-8")
     session_id = f"fake-{agent}-{os.getpid()}"
     if not entry.get("no_init"):
         _emit(
