@@ -39,7 +39,7 @@ The rule:
   changes nothing, and a pair never delivered is never consumed. A pair is consumed only once a
   review commit lands after its delivery (`harness-runs/lessons.md` → *"An answered park is
   archived only once the unit it rules on has landed"*). `consumed()` is those indices in the
-  order marked; `kept()` is every pair's index, ascending.
+  order marked.
 
 Deliberately not covered:
 - Where the notes go in the prompt, and which dispatch takes them: `host/loop_prompts.py` →
@@ -181,6 +181,3 @@ class ReviewAnswers:
 
     def consumed(self) -> tuple[int, ...]:
         return tuple(self._consumed)
-
-    def kept(self) -> tuple[int, ...]:
-        return tuple(sorted(pair.index for pair in self._pairs))

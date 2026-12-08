@@ -1,8 +1,7 @@
 """The rule this file exists to enforce: `ReviewAnswers` consumes a review park's pairs only once a
 review commit of its own label lands after their delivery. `review_committed` before `deliver`
 consumes nothing; after it, the right label consumes every pair in the order given, once; another
-label consumes nothing. `deliver` returns the same tuple on every call, and `kept` is every pair's
-index, ascending, whatever the input order.
+label consumes nothing. `deliver` returns the same tuple on every call.
 
 Every expected value is a literal written from the task plan's rules, never taken from the output
 of the code under test.
@@ -60,8 +59,3 @@ def test_deliver_returns_the_same_tuple_twice() -> None:
     first = answers.deliver()
     assert first == (_pair(3), _pair(5))
     assert answers.deliver() == first
-
-
-def test_kept_is_ascending_whatever_the_input_order() -> None:
-    answers = ReviewAnswers([_pair(7), _pair(2), _pair(5)], _LABEL)
-    assert answers.kept() == (2, 5, 7)
