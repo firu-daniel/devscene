@@ -50,3 +50,8 @@
 
 - `grep -n "task_branch_review\|review-drive\|meta_flip\|<review_ask>\|C2g" devscene-flow-host/README.md` finds each of the sections listed under Targets.
 - No sentence still says the `task` engine hands off at `Bg`, or that it has four rows.
+
+- **Deviations from plan:**
+  - The plan says a meta `FAIL` goes to `revise` "under the `meta` cap of 5" and lists "the counter `meta`". The shipped graph has no `meta` counter. `cli/templates/scripts/flows/task_branch_review.graph.json` → `meta`'s `FAIL` increments `iteration` (cap 5) and its `PASS` resets `iteration`. `tests/entry_loop_graph.py` says the same: *"the meta-review loop counting on `iteration`"*. `tests/core_agreement.py` → check 7 also reads the meta cap as `counters.iteration.cap`. `host/entry_loop.py` → `META_COUNTER` is declared but nothing reads it. The README says the meta loop counts on `iteration`, cap 5.
+  - I also edited `## What it is` in place (same paragraph, same line), even though it is not in Targets. It still said "the three loop rows", which the Goal makes stale. The line stays where it was, because `docs/scene-integration-layer-research/` cites `devscene-flow-host/README.md:7`.
+  - **Assumption:** `## The command line`'s exit-`3` row still says `held:` names answered escalations only. The code now also holds pending review-park pairs (`host/engine_run.py` → `_held`). That row is not in Targets, so I left it as is. The per-entry loop's new paragraph states the review-pair hold. This is reversible: a one-clause edit to that row.
