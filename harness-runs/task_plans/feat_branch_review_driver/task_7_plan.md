@@ -66,3 +66,7 @@ Existing rows keep their behaviour byte for byte: every new field defaults so th
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_entry_loop.py` passes.
 - The existing `commit_review`, `flip_review_entry` and `flip_row_entry` cases pass unchanged.
+
+**Deviations from plan:**
+- **Assumption:** `flip_meta_entry` refuses only on an open `[ ]` mark or no ledger line for `generator.review_entry`, as the plan states; a `[-]` (skipped) mark counts as resolved, as `open_unit` reads `RESOLVED_VALUES`. Reversible: one comparison in `_flip_meta_entry`.
+- The test file's fake wrapper gained a branch answering a `--unit review_plan_file` call with no `--flip` (the return block less `ledger_flipped:`), needed by the `commit_questions` cases; every existing call path is unchanged.
