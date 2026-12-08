@@ -6,6 +6,7 @@
 - Task 7, for `ReviewGenerator.phase`, `.meta`, `.questions_origin` and `.review_noun`; for `MetaReview(agent, step, entry, folder, tokens)`; for `ANSWER_NODE`, `REVISE_NODE`, `META_NODE`, `META_COUNTER`, `RETURNED_OUTCOME` and `QUESTIONS_OUTCOME`; and for `review_findings_dir`.
 - Task 6, for `records/review_park.py` → `ReviewParkPair(index, question, answer)`.
 - Task 9, for a graph with a `meta` node, through `entry_loop_graph(…, meta_review=…)`, for the tests.
+- Task 2, for `### B.2 Meta-review the review plan` step 1's dispatch block, moved to a column-0 fence. `records/prompt_blocks.py` → `read_prompt_blocks` finds exactly one block under that heading only after Task 2's edit, and the `meta` prompt is cut from it.
 
 **The core's prompts, restated** (`plugin/instructions/plan_orchestration_instructions_core.md`):
 - B.1's block, under `### B.1 Generate the review plan`, carries `<branch>`, `<story_path>`, `<task_prompt_path>`, `<per_task_findings_root>` and `<code_review_path>` / `<code_review_findings_dir>`.

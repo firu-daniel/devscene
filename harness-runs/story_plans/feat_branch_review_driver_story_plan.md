@@ -77,7 +77,7 @@ The corpus targets are every durable text that states what the run driver covers
 `git grep -n -e "Phase B review questions" -e "Review park: " -e "may legitimately be empty" -- plugin docs devscene-flow-host/README.md`
 
 **Derivation entry D5 — the Phase B and C sections (command).** Re-run verbatim from the checkout root:
-`git grep -n -e "^## Phase B " -e "^## Phase C " -e "^### B.3 " -- plugin/instructions`
+`git grep -n -e "^## Phase B " -e "^## Phase C " -e "^### B.2 " -e "^### B.3 " -- plugin/instructions`
 
 **Derivation entry D6 — standing-artifact rows (procedure).** **Artifact:** `harness-runs/lessons.md`. **Traversal:** its `##` topic headings in file order, then each one-line rule under each. **Decision rule:** a rule is reached when its text names a surface this branch changes — a loop drive's resume, commit, ledger flip or push, a park and its answer, a removal of files a run left, a static check over shipped graphs or two copies of one rule, a prompt the host renders, the watcher's launch decision, or a real-run record.
 
@@ -145,3 +145,4 @@ The corpus targets are every durable text that states what the run driver covers
 | 58 | `harness-runs/lessons.md` → *"A port keeps every output the original produced"* | — | D6 | `no-change` | applied: Task 10 narrates the heartbeats and the Pass 2 reconciliation counts; Task 7 the commit lines |
 | 59 | `harness-runs/lessons.md` → *"Register a tree guard only when its test can be run by the single-file command of every layer whose files its `covers` glob matches"* | — | D6 | `no-change` | no new tree-reading test: Task 17 reads fixed files |
 | 60 | `harness-runs/lessons.md` → *"A wall-clock figure in a document of record is never one a run measured inside its own session"* | — | D6 | `no-change` | applied: Task 22 records what a real drive showed, with no figure |
+| 61 | `plugin/instructions/plan_orchestration_instructions_core.md` → `### B.2 Meta-review the review plan` → step 1's dispatch block | — | D5 | `change` | Task 2 — the fence moves to column 0, with whitespace-only changes, so `read_prompt_blocks` finds the one block the `meta` prompt is cut from |

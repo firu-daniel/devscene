@@ -23,7 +23,7 @@
   - Return the removed repo-relative paths, index first.
   - A path git tracks is never touched, nor any path other than these two. A `RecordError` from the git read propagates.
 - [ ] Its module docstring states the rule, that it lives in the `host` layer because it writes the run copy, and what it deliberately leaves out: the meta-review files, a tracked index, and choosing when to run it.
-- [ ] `tests/test_stale_review.py`, under `tmp_path` with a real `git init` repository and a `LoopRow` planted in the test:
+- [ ] `tests/test_stale_review.py` opens with the module docstring *"The rule this file exists to enforce"* (`.claude/context/conventions.md` → `## The testing bar`; `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`, row *A test file*). It states the removal rule above and what the rule deliberately does not cover: the meta-review files under `<review_plan_review_folder>`. Its cases run under `tmp_path` with a real `git init` repository and a `LoopRow` planted in the test:
   - untracked index and folder both removed, with the narrated lines asserted literally;
   - committed index and folder both kept, with nothing narrated;
   - a committed index with untracked new files in its folder keeps the folder, since git tracks files under it;

@@ -29,9 +29,12 @@
   - `REVIEW_PARK_PREFIX: Final = "Review park: "` and `PARK_ANSWER_CONSUMED_PREFIX: Final = "Park answer consumed: "`.
   - A frozen `ReviewParkPair(index: int, question: str, answer: str)` with both paths repo-relative.
   - `review_park_pairs(repo_root, state_dir, branch, index_path)`: every complete pair at the top level and under `answered/` whose question file has a line, trailing CR stripped, equal to `REVIEW_PARK_PREFIX + index_path`. Use `records/clarifications.py` → `ANSWERED_DIRECTORY` and its directory layout rather than restating them. Ascending by `<n>`.
+  - Read each question file's text through `records/clarifications.py` → `read_pair_text(repo_root, rel)`, never a second `read_text`. A question file that is not UTF-8 is therefore that function's `RecordError(f"{path}: not UTF-8 text")`, `path` being `repo_root / rel`, and it propagates uncaught (`.claude/context/conventions.md` → **Before adding a copy of anything, grep for it.**).
   - `consumed_answer_names(text: str | None) -> frozenset[str]`: the basename of every comma-separated item on every line opening `PARK_ANSWER_CONSUMED_PREFIX`, each item stripped.
   - `pending_review_answers(repo_root, state_dir, branch, index_path)`: `review_park_pairs` less every pair whose `answer_<n>.md` basename is in `consumed_answer_names(committed_text(repo_root, index_path))`.
-  - Its docstring names the two core rules it reads as, by heading.
+  - Its module docstring opens with what the module reads: the question and answer files under `<state_dir>/clarifications/<branch>/` and its `answered/` archive, and the committed review index. It then holds:
+    - *"The rule:"* — a pair is pending exactly as stated in the Goal. It names what the rule reads as: `plugin/instructions/plan_orchestration_instructions_autonomous.md` → `<park_answer_lookup>` and `plugin/instructions/plan_orchestration_instructions_core.md` → `## Review questions — every one parks` → **A resumed session.**;
+    - *"Deliberately not covered:"* — at least these: deciding the drive's entry from the pairs (`host/loop_entry.py`, Task 11); delivering the pairs in the reviewer's prompt and consuming them (`host/loop_prompts.py`, Task 10, and `host/loop_answers.py`, Task 12); archiving the pairs, which is the watcher's job.
 - [ ] `tests/test_git_tracked.py`, under `tmp_path` with a real `git init` repository:
   - a committed file is tracked and its committed text returned;
   - an untracked file is not tracked and has no committed text;
@@ -45,9 +48,9 @@
   - a pair whose answer name is on the committed index's consumed line, under a different directory, excluded;
   - a consumed line present only in the working copy, not committed, does not exclude;
   - no committed index excludes nothing;
-  - ascending order.
-
-  Each case opens with the rule-this-file-enforces header that `.claude/context/conventions.md` → `## The testing bar` requires.
+  - ascending order;
+  - a non-UTF-8 `question_<n>.md` beside its `answer_<n>.md` is a `RecordError`, its message asserted literally as `f"{tmp_path / <rel>}: not UTF-8 text"` with `<rel>` the question file's repo-relative path.
+- [ ] Each of the two new test files, `tests/test_git_tracked.py` and `tests/test_review_park.py`, opens with the module docstring *"The rule this file exists to enforce"* that `.claude/context/conventions.md` → `## The testing bar` requires. It states the rule of the module it tests. This is one docstring per file, not one per case.
 
 **Verification:**
 

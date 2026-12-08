@@ -7,6 +7,7 @@
 - Task 9: `tests/entry_loop_graph.py` → `QUESTIONS_PUSH_NODE`, and `entry_loop_graph(…, meta_review=…)` for planted graphs.
 - Task 7: `host/entry_loop.py` → `ANSWER_NODE`, `REVISE_NODE`, `META_NODE`, `META_FLIP_NODE`, `META_COUNTER`, `REVIEW_ASK_BINDING`, `COMMIT_QUESTIONS`, `FLIP_META_ENTRY` and `MetaReview`.
 - Task 15: `host/loop_rows.py` → `BRANCH_REVIEW_FLOW` and `CODE_REVIEW_ROW`, whose generator has a `meta`.
+- Task 2: `### B.2 Meta-review the review plan` step 1's dispatch block, moved to a column-0 fence. `read_prompt_blocks` finds exactly one block there only after Task 2's edit, so check 10 on `META_NODE` and the clean case pass only once Task 2 has landed.
 
 **The core's facts the checks hold to** (`plugin/instructions/plan_orchestration_instructions_core.md`):
 - `### B.1 Generate the review plan` and `### B.2 Meta-review the review plan` each carry one fenced block.
@@ -29,10 +30,10 @@ The checks' existing behaviour on the four existing graphs is unchanged.
 **Work:**
 
 - [ ] Register the flow:
-  - `CORE_FOR_FLOW[BRANCH_REVIEW_FLOW]` is the orchestration core;
+  - `CORE_FOR_FLOW[BRANCH_REVIEW_FLOW]` is `plugin/instructions/unit_loop_core.md`, as for the other three loop flows. Check 7 reads `` `iteration >= <N>` `` from `### Per-unit review step` of `CORE_FOR_FLOW[flow]`, and only `unit_loop_core.md` carries that heading. The orchestration core has none, so mapping the flow there would fail check 7 on the shipped graph;
   - `BRANCH_REVIEW_FLOW` joins `LOOP_FLOWS`;
   - `_FUNCTION_TABLES[BRANCH_REVIEW_FLOW]` is `entry_loop.FUNCTIONS`;
-  - `PROMPT_SOURCE_DOCUMENTS` covers it as it covers the architecture flow.
+  - `PROMPT_SOURCE_DOCUMENTS[BRANCH_REVIEW_FLOW] = (GENERATOR_CORE,)`, as for the architecture flow. The orchestration core is reached through this mapping, so the `generate` and `meta` `promptSource`s naming it are accepted.
 
   `tests/test_core_agreement.py` loads the shipped graph beside the others and asserts no violation on it.
 - [ ] Check 16 `loop-dispatch`, for a generator row with a `meta`: `META_NODE` dispatches `meta.agent` and declares a `promptSource`, and check 10 then runs on it. `ANSWER_NODE` and `REVISE_NODE` dispatch the generator's agent and declare none. A missing node is reported at `nodes`, a wrong agent or source at the node's path, as `generate` is today.
@@ -40,7 +41,7 @@ The checks' existing behaviour on the four existing graphs is unchanged.
   - every `<…>` token in the block `generate` cuts is one the builder renders: `<default_branch>`, `<branch>`, or a generator token. Every generator token occurs in it. The old *"`<default_branch>` occurs"* clause becomes this two-way clause, so B.1's block, which has no `<default_branch>`, passes;
   - for a `meta`, the same two-way clause over `META_NODE`'s block with `<branch>`, `<meta_review_index>` and `meta.tokens`;
   - each `meta.tokens` template written back equals its `## Setup` cell, reported at `rows.<flow>.meta.tokens.<name>`.
-- [ ] Check 7 `cap-matches-core`: for a generator row with a `meta`, `counters.<META_COUNTER>.cap` equals every integer of `` `>= <N>` `` in the core's `### B.2 Meta-review the review plan`, up to the next `### `. No phrase found is a finding. Check 14 `function-park-resumes`:
+- [ ] Check 7 `cap-matches-core`: for a generator row with a `meta`, `counters.<META_COUNTER>.cap` equals every integer of `` `>= <N>` `` in `GENERATOR_CORE` → `### B.2 Meta-review the review plan`, up to the next `### `. The clause reads `GENERATOR_CORE` by name, never `CORE_FOR_FLOW[flow]`, which is `unit_loop_core.md` for this flow. No phrase found is a finding. The existing `counters.iteration` clause still reads `CORE_FOR_FLOW[flow]` → `### Per-unit review step`, unchanged. Check 14 `function-park-resumes`:
   - `COMMIT_QUESTIONS` and `FLIP_META_ENTRY` owe a `landed_wrong` edge;
   - a binding edge to `REVIEW_ASK_BINDING` must resume at `ANSWER_NODE`, reported at the edge's path;
   - on a row whose generator has `questions_origin`, `QUESTIONS_PUSH_NODE`'s `pushed` outcome must be that edge, reported at `nodes.questions_push.outcomes.pushed`, or at `nodes.questions_push.outcomes` when missing;
