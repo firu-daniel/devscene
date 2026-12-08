@@ -1,0 +1,472 @@
+{
+  "formatVersion": 6,
+  "flow": "task_skeptic_review",
+  "description": "Phase C2: one skeptic-reviewer dispatch over the fixed branch. A question-free PASS writes no file and ticks C2g, C2m, then C2f. A FAIL has review-plan-reviewer meta-review the skeptic-review index, a meta FAIL re-dispatching the reviewer under a 5-iteration cap. Questions on a FAIL commit the index with no tick and push it; questions on a PASS commit nothing; either parks until answered, and the answer re-dispatch is read as the first dispatch. A meta PASS commits the index and the meta-review findings with the C2g tick, ticks C2m, then walks the per-entry loop over the skeptic-review index's first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push — and, once no finding is open, the C2f ledger flip and its push.",
+  "vocabulary": {
+    "outcomes": {
+      "next": {},
+      "done": {},
+      "implemented": {},
+      "prohibited": {},
+      "already_passing": {},
+      "more_layers": {},
+      "last_layer": {},
+      "committed": {},
+      "no_work": {},
+      "landed_wrong": {},
+      "pushed": {},
+      "push_held": {},
+      "branch_gone": {},
+      "error": {
+        "held": true
+      },
+      "blocker": {
+        "held": true
+      },
+      "PASS": {
+        "verdict": "pass"
+      },
+      "FAIL": {
+        "verdict": "fail"
+      },
+      "questions": {},
+      "pass_questions": {}
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<review_ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<escalate>": {
+        "primitive": "stop",
+        "reasons": [
+          "cap",
+          "error",
+          "blocker",
+          "already_passing",
+          "branch_gone",
+          "no_work"
+        ]
+      },
+      "<loop_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "pick_entry": {},
+      "advance_layer": {},
+      "commit_entry": {},
+      "push_branch": {},
+      "flip_row_entry": {},
+      "commit_review": {},
+      "flip_review_entry": {},
+      "commit_questions": {},
+      "flip_meta_entry": {}
+    }
+  },
+  "start": "generate",
+  "entries": [
+    "generate",
+    "answer",
+    "meta_flip",
+    "pick"
+  ],
+  "counters": {
+    "layer": {
+      "cap": 20
+    },
+    "iteration": {
+      "cap": 5
+    },
+    "redo": {
+      "cap": 2
+    }
+  },
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "generate": {
+      "kind": "dispatch",
+      "agent": "skeptic-reviewer",
+      "heartbeat": "[C2 · skeptic-review · iter {iteration}] → skeptic-reviewer",
+      "promptSource": "instructions/plan_orchestration_instructions_core.md → ## Phase C2 — Adversarial skeptic review of the implemented branch → ### C2.1 Generate the skeptic review",
+      "outcomes": {
+        "PASS": {
+          "to": "pass_flip"
+        },
+        "FAIL": {
+          "to": "meta"
+        },
+        "questions": {
+          "to": "commit_questions"
+        },
+        "pass_questions": {
+          "binding": "<review_ask>",
+          "resume": "answer"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "answer": {
+      "kind": "dispatch",
+      "agent": "skeptic-reviewer",
+      "heartbeat": "[C2 · skeptic-review · answers · iter {iteration}] → skeptic-reviewer",
+      "outcomes": {
+        "PASS": {
+          "to": "pass_flip"
+        },
+        "FAIL": {
+          "to": "meta"
+        },
+        "questions": {
+          "to": "commit_questions"
+        },
+        "pass_questions": {
+          "binding": "<review_ask>",
+          "resume": "answer"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "revise": {
+      "kind": "dispatch",
+      "agent": "skeptic-reviewer",
+      "heartbeat": "[C2 · skeptic-review · iter {iteration}] → skeptic-reviewer",
+      "outcomes": {
+        "PASS": {
+          "to": "meta"
+        },
+        "FAIL": {
+          "to": "meta"
+        },
+        "questions": {
+          "to": "commit_questions"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "meta": {
+      "kind": "dispatch",
+      "agent": "review-plan-reviewer",
+      "heartbeat": "[C2 · meta-review · iter {iteration}] → review-plan-reviewer",
+      "promptSource": "instructions/plan_orchestration_instructions_core.md → ## Phase C2 — Adversarial skeptic review of the implemented branch → ### C2.2 Meta-review the skeptic review",
+      "outcomes": {
+        "PASS": {
+          "to": "commit_review",
+          "reset": "iteration"
+        },
+        "FAIL": {
+          "to": "revise",
+          "increment": "iteration",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the skeptic review did not pass its meta-review in {cap} iterations"
+          }
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "commit_questions": {
+      "kind": "function",
+      "function": "commit_questions",
+      "outcomes": {
+        "committed": {
+          "to": "questions_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit_questions"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_questions"
+        }
+      }
+    },
+    "questions_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "binding": "<review_ask>",
+          "resume": "answer"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "questions_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "questions_push"
+        }
+      }
+    },
+    "commit_review": {
+      "kind": "function",
+      "function": "commit_review",
+      "outcomes": {
+        "committed": {
+          "to": "meta_flip"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit_review"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_review"
+        }
+      }
+    },
+    "pass_flip": {
+      "kind": "function",
+      "function": "flip_review_entry",
+      "outcomes": {
+        "committed": {
+          "to": "meta_flip"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "pass_flip"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "pass_flip"
+        }
+      }
+    },
+    "meta_flip": {
+      "kind": "function",
+      "function": "flip_meta_entry",
+      "outcomes": {
+        "committed": {
+          "to": "review_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "meta_flip"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "meta_flip"
+        }
+      }
+    },
+    "review_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "pick"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "review_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "review_push"
+        }
+      }
+    },
+    "pick": {
+      "kind": "function",
+      "function": "pick_entry",
+      "outcomes": {
+        "next": {
+          "to": "implement",
+          "reset": "layer"
+        },
+        "done": {
+          "to": "close"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "pick"
+        }
+      }
+    },
+    "implement": {
+      "kind": "dispatch",
+      "agent": "layer-implementer",
+      "heartbeat": "[entry-loop · iter {iteration}] → layer-implementer",
+      "outcomes": {
+        "implemented": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "prohibited": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "already_passing": {
+          "binding": "<escalate>",
+          "reason": "already_passing"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "advance": {
+      "kind": "function",
+      "function": "advance_layer",
+      "outcomes": {
+        "more_layers": {
+          "to": "implement",
+          "increment": "layer",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the unit names more layers than the {cap}-layer cap"
+          }
+        },
+        "last_layer": {
+          "to": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "advance"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_entry",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "push"
+        },
+        "no_work": {
+          "to": "pick",
+          "increment": "redo",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "no_work",
+            "summary": "the unit's commit found no work file {cap} times"
+          }
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "pick",
+          "reset": "redo"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "push"
+        }
+      }
+    },
+    "close": {
+      "kind": "function",
+      "function": "flip_row_entry",
+      "outcomes": {
+        "committed": {
+          "to": "close_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "close"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close"
+        }
+      }
+    },
+    "close_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "loop_end"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "close_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close_push"
+        }
+      }
+    },
+    "loop_end": {
+      "kind": "terminal",
+      "binding": "<loop_end>"
+    }
+  }
+}

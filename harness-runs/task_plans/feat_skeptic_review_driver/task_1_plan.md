@@ -53,3 +53,8 @@
 - `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/task_skeptic_review.graph.json` exits 0.
 - `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes, the new row included.
 - Every function node routes `error` to `<ask>` resuming at itself, `landed_wrong` and `push_held` likewise. The edges into `<review_ask>` are `questions_push`'s `pushed` and the `pass_questions` of `generate` and `answer`, each resuming at `answer`.
+
+**Deviations from plan:**
+- The `node schemas/validate.mjs validate … -d cli/templates/scripts/flows/task_skeptic_review.graph.json` bullet was not run by the unit. It is a gate command: `commands.test` → `scripts/run-gates.sh` → gate `3g` runs `npm run validate:graphscene-schema`. It is deferred to the Run gates phase, which covers this file once Task 16 adds it to that script's `-d` list.
+- The node-routing bullet was checked by reading the written graph, not by running a command. Each of the ten function nodes routes `error` to `<ask>` resuming at itself. Every `landed_wrong` and `push_held` edge does the same. The only `<review_ask>` edges are `questions_push.pushed`, `generate.pass_questions` and `answer.pass_questions`, each resuming at `answer`.
+- The graph was written by hand with the file tools. A Node script that would have derived it from `task_branch_review.graph.json` and round-tripped its serialisation was refused under this session's don't-ask permission mode. Byte equality with the canonical generator is Task 7's test.
