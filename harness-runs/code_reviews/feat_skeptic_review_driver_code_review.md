@@ -38,7 +38,7 @@ The one finding below is what is left.
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Read a skeptic `PASS` over the committed index the same way at `generate` as at `answer` _(layer: plugin, devscene-flow-host, general)_
+1. [x] **Finding 1** — Read a skeptic `PASS` over the committed index the same way at `generate` as at `answer` _(layer: plugin, devscene-flow-host, general)_
 
 ---
 

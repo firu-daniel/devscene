@@ -51,3 +51,6 @@ bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop
 ```
 
 The full suite runs later, in the Run gates phase.
+
+- **Deviations from plan:** (devscene-flow-host layer) The widened tracked check runs `git ls-files` at `generate` too, so the three existing `generate` `PASS` tests whose planted root was no git repository — `test_a_verdicts_pass_with_no_index_passes_through_and_clears_the_questions`, `test_a_verdicts_pass_with_questions_becomes_pass_questions_and_is_recorded` and `test_a_verdicts_pass_at_generate_leaving_the_index_on_disk_fails_the_dispatch` — failed with `RecordError` (`git ls-files … exited 128 (fatal: not a git repository …)`). Each now runs `_git(root, "init", "-q")` before planting, as the `answer` untracked-index test already does; their assertions are unchanged, so the third still asserts the untracked index fails the dispatch.
+- **Deviations from plan:** (general layer) This layer did only fix step 5, the `docs/flow-graph-walker.md` sentence. The verify line's `tests/test_loop_prompts.py` run was not carried out here: this layer neither created nor edited that file, so the run is deferred to the Run gates phase, whose suite runs it. The whole-tree `bash scripts/typecheck.sh` passed, and so did the tree guards selected by the changed-path set.

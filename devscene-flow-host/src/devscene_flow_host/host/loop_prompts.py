@@ -77,13 +77,14 @@ The rule:
   questions, and:
   - `FAIL` takes the same three `index_path` checks, worded `FAIL` for `returned` and
     `FAIL carries no index_path`; questions then make it `questions`.
-  - `PASS` at `generate`, or at `answer` with `<index>` not tracked by git
+  - `PASS` at `generate` or `answer` with `<index>` not tracked by git
     (`records/git_tracked.py` → `is_tracked`; its `RecordError` is `Failed("agent", <message>)`):
     `<index>` a file is `Failed("agent", "<agent> PASS left <index> on disk")`; questions make it
     `Completed("pass_questions", <detail>)`.
-  - `PASS` at `answer` with `<index>` tracked — the committed findings of a `FAIL` with questions,
-    still owed their meta-review — is `Completed("questions", <detail>)` with questions, else
-    `Completed("FAIL", <detail>)`.
+  - `PASS` at `generate` or `answer` with `<index>` tracked — the committed findings of a `FAIL`
+    with questions, still owed their meta-review, met at `answer` once its park is answered and at
+    `generate` once an answered `commit_questions` or `questions_push` park re-enters there — is
+    `Completed("questions", <detail>)` with questions, else `Completed("FAIL", <detail>)`.
   - `PASS` at `revise` with `<index>` not a file is
     `Failed("agent", "<agent> PASS at revise left no <index> to meta-review")`; questions make it
     `questions`.
@@ -594,7 +595,7 @@ class EntryLoopExecutor:
                     "agent", f"{agent} {PASS_OUTCOME} at revise left no {index} to meta-review"
                 )
             return Completed(QUESTIONS_OUTCOME, result.detail) if questions else result
-        if dispatch.node == ANSWER_NODE:
+        if dispatch.node in (GENERATE_NODE, ANSWER_NODE):
             try:
                 tracked = await asyncio.to_thread(is_tracked, self._repo_root, index)
             except RecordError as error:

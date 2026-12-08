@@ -1287,6 +1287,7 @@ def test_a_verdicts_pass_with_no_index_passes_through_and_clears_the_questions(
     tmp_path: Path,
 ) -> None:
     root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
     review = ReviewMemory()
     review.record_questions(("Earlier?",))
 
@@ -1300,6 +1301,7 @@ def test_a_verdicts_pass_with_questions_becomes_pass_questions_and_is_recorded(
     tmp_path: Path,
 ) -> None:
     root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
     review = ReviewMemory()
     documents = {"generate": {"questions": ["Is the cap 30?"]}}
 
@@ -1313,6 +1315,7 @@ def test_a_verdicts_pass_at_generate_leaving_the_index_on_disk_fails_the_dispatc
     tmp_path: Path,
 ) -> None:
     root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
     _plant_code_index(root)
 
     result = _skeptic(root, "generate", Completed("PASS"))
@@ -1334,6 +1337,31 @@ def test_a_verdicts_pass_at_answer_over_an_untracked_index_fails_the_dispatch(
     assert result == Failed(
         "agent", "skeptic-reviewer PASS left state/code_reviews/feat_x_code_review.md on disk"
     )
+
+
+def test_a_verdicts_pass_at_generate_over_a_committed_index_reads_as_fail(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _plant_committed_index(root)
+
+    result = _skeptic(root, "generate", Completed("PASS"))
+
+    assert result == Completed("FAIL")
+
+
+def test_a_verdicts_pass_at_generate_over_a_committed_index_with_questions_is_questions(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _plant_committed_index(root)
+    review = ReviewMemory()
+    documents = {"generate": {"questions": ["Still 30?"]}}
+
+    result = _skeptic(root, "generate", Completed("PASS"), documents, review)
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Still 30?",)
 
 
 def test_a_verdicts_pass_at_answer_over_a_committed_index_reads_as_fail(tmp_path: Path) -> None:
