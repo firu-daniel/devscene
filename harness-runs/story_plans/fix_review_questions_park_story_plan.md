@@ -26,7 +26,7 @@ All targets are plugin prose except one `cli` test task. **Ship-order exception:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_review_questions_park/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Make `branch-reviewer` and `skeptic-reviewer` write each question for the user and take the answers back _(layer: plugin)_ _(points: 20)_
+1. [x] **Task 1** — Make `branch-reviewer` and `skeptic-reviewer` write each question for the user and take the answers back _(layer: plugin)_ _(points: 20)_
 2. [ ] **Task 2** — Park every Phase B and Phase C2 review question in the orchestration core, and send the answer back to the reviewer _(layer: plugin)_ _(points: 20)_
 3. [ ] **Task 3** — Bind `<ask>` for review questions in both orchestration forks, and widen their review-park lookup _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Keep the planning fork from feeding a review-question answer to `task-plan-writer` _(layer: plugin)_ _(points: 8)_
