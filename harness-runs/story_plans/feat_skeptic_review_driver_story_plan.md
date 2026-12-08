@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_skeptic_review_driver/t
 3. [x] **Task 3** — Restate Override G's `C2g` / `C2m` bullet in Phase B's tick order _(layer: plugin)_ _(points: 10)_
 4. [x] **Task 4** — Name the skeptic review row's ledger entries _(layer: devscene-flow-host)_ _(points: 5)_
 5. [x] **Task 5** — Launch the run driver while `C2g`, `C2m` or `C2f` is pending _(layer: cli)_ _(points: 15)_
-6. [ ] **Task 6** — One reader for a meta-reviewed generator's returns: `returned`, or `PASS` / `FAIL` with questions _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 6** — One reader for a meta-reviewed generator's returns: `returned`, or `PASS` / `FAIL` with questions _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — The canonical block gains the clean-pass meta-reviewed generator; hold `task_skeptic_review.graph.json` to it _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Declare `SKEPTIC_REVIEW_ROW` for the `task_skeptic_review` flow _(layer: devscene-flow-host)_ _(points: 10)_
 9. [ ] **Task 9** — Core agreement holds the skeptic review graph, its meta-review cap and its `PASS` question park _(layer: devscene-flow-host)_ _(points: 20)_

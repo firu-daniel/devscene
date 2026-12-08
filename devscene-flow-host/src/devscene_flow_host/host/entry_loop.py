@@ -167,6 +167,7 @@ LAST_LAYER_OUTCOME: Final = "last_layer"
 NO_WORK_OUTCOME: Final = "no_work"
 RETURNED_OUTCOME: Final = "returned"
 QUESTIONS_OUTCOME: Final = "questions"
+PASS_QUESTIONS_OUTCOME: Final = "pass_questions"
 REDO_COUNTER: Final = "redo"
 FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -208,7 +209,8 @@ class ReviewGenerator:
     with its `loop_path` template. `phase` is the heartbeat's phase, `""` meaning `LoopRow.row`;
     `meta` the index's meta-review, `None` when it has none; `questions_origin` the origin a
     question park opens with, `None` when the reviewer's questions never park; `review_noun` the
-    noun the revision and answer prompts name the index by."""
+    noun the revision and answer prompts name the index by; `verdicts` `True` when, with a `meta`,
+    the reviewer returns `PASS` / `FAIL` rather than `returned`."""
 
     agent: str
     step: str
@@ -219,6 +221,7 @@ class ReviewGenerator:
     meta: MetaReview | None = None
     questions_origin: str | None = None
     review_noun: str = ""
+    verdicts: bool = False
 
 
 @dataclass(frozen=True)
