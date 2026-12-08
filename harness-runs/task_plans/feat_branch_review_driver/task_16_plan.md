@@ -1,0 +1,64 @@
+### Task 16 — Core agreement holds the branch review graph and its meta-review
+
+**Goal:** `devscene-flow-host/tests/core_agreement.py` runs its checks on `task_branch_review.graph.json`, and its checks learn the meta-reviewed generator. The `meta` node's prompt is cut from the core like `generate`'s. `answer` and `revise` are template-built. The meta counter's cap is the core's. The only edge into `<review_ask>` is `questions_push`'s `pushed`, and it resumes at `answer`. It applies `harness-runs/lessons.md` → *"A static check guarding a 'must route to X' rule fails when the guarded outcome routes anywhere else or is missing"*.
+
+**Depends on:**
+- Task 1: the shipped graph, `cli/templates/scripts/flows/task_branch_review.graph.json`.
+- Task 9: `tests/entry_loop_graph.py` → `QUESTIONS_PUSH_NODE`, and `entry_loop_graph(…, meta_review=…)` for planted graphs.
+- Task 7: `host/entry_loop.py` → `ANSWER_NODE`, `REVISE_NODE`, `META_NODE`, `META_FLIP_NODE`, `META_COUNTER`, `REVIEW_ASK_BINDING`, `COMMIT_QUESTIONS`, `FLIP_META_ENTRY` and `MetaReview`.
+- Task 15: `host/loop_rows.py` → `BRANCH_REVIEW_FLOW` and `CODE_REVIEW_ROW`, whose generator has a `meta`.
+
+**The core's facts the checks hold to** (`plugin/instructions/plan_orchestration_instructions_core.md`):
+- `### B.1 Generate the review plan` and `### B.2 Meta-review the review plan` each carry one fenced block.
+- B.1's block names `<branch>`, `<story_path>`, `<task_prompt_path>`, `<per_task_findings_root>`, `<code_review_path>` and `<code_review_findings_dir>`.
+- B.2's block names `<code_review_path>`, `<code_review_findings_dir>`, `<story_path>`, `<review_plan_review_folder>` and `<meta_review_index>`.
+- B.2's loop escalates at `` `>= 5` ``.
+
+**Where this task stops.** These belong to other tasks:
+- the `## Setup` table, the core and the graph: Tasks 2 and 1, which this task never edits;
+- the literal agreement of the revision and answer templates and the park origin: Task 17's separate suite;
+- the phase table, so check 15: Task 19.
+
+The checks' existing behaviour on the four existing graphs is unchanged.
+
+### Targets
+
+- `devscene-flow-host/tests/core_agreement.py`
+- `devscene-flow-host/tests/test_core_agreement.py`
+
+**Work:**
+
+- [ ] Register the flow:
+  - `CORE_FOR_FLOW[BRANCH_REVIEW_FLOW]` is the orchestration core;
+  - `BRANCH_REVIEW_FLOW` joins `LOOP_FLOWS`;
+  - `_FUNCTION_TABLES[BRANCH_REVIEW_FLOW]` is `entry_loop.FUNCTIONS`;
+  - `PROMPT_SOURCE_DOCUMENTS` covers it as it covers the architecture flow.
+
+  `tests/test_core_agreement.py` loads the shipped graph beside the others and asserts no violation on it.
+- [ ] Check 16 `loop-dispatch`, for a generator row with a `meta`: `META_NODE` dispatches `meta.agent` and declares a `promptSource`, and check 10 then runs on it. `ANSWER_NODE` and `REVISE_NODE` dispatch the generator's agent and declare none. A missing node is reported at `nodes`, a wrong agent or source at the node's path, as `generate` is today.
+- [ ] Check 17 `generate-tokens`:
+  - every `<…>` token in the block `generate` cuts is one the builder renders: `<default_branch>`, `<branch>`, or a generator token. Every generator token occurs in it. The old *"`<default_branch>` occurs"* clause becomes this two-way clause, so B.1's block, which has no `<default_branch>`, passes;
+  - for a `meta`, the same two-way clause over `META_NODE`'s block with `<branch>`, `<meta_review_index>` and `meta.tokens`;
+  - each `meta.tokens` template written back equals its `## Setup` cell, reported at `rows.<flow>.meta.tokens.<name>`.
+- [ ] Check 7 `cap-matches-core`: for a generator row with a `meta`, `counters.<META_COUNTER>.cap` equals every integer of `` `>= <N>` `` in the core's `### B.2 Meta-review the review plan`, up to the next `### `. No phrase found is a finding. Check 14 `function-park-resumes`:
+  - `COMMIT_QUESTIONS` and `FLIP_META_ENTRY` owe a `landed_wrong` edge;
+  - a binding edge to `REVIEW_ASK_BINDING` must resume at `ANSWER_NODE`, reported at the edge's path;
+  - on a row whose generator has `questions_origin`, `QUESTIONS_PUSH_NODE`'s `pushed` outcome must be that edge, reported at `nodes.questions_push.outcomes.pushed`, or at `nodes.questions_push.outcomes` when missing;
+  - every other interrupt edge still resumes at its own node.
+
+  Restate the module docstring's check bullets.
+- [ ] `tests/test_core_agreement.py`: one planted case per new clause. Each copies the shipped graph's document with one change and asserts the exact violation path and reason:
+  - `meta` with no `promptSource`;
+  - `answer` carrying one;
+  - a token missing from a block, and a stray unrenderable token;
+  - the meta cap 4;
+  - `questions_push`'s `pushed` going to `pick`;
+  - the `<review_ask>` edge resuming at `generate`;
+  - `commit_questions` without `landed_wrong`.
+
+  Plus the clean case on the shipped graph.
+
+**Verification:**
+
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes, the existing cases unchanged.
+- The shipped `task_branch_review.graph.json` produces no violation from `core_agreement_violations`.
