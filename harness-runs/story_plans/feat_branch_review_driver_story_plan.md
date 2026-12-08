@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_branch_review_driver/ta
 5. [x] **Task 5** — Launch the run driver while `Bg`, `Bm` or `C` is pending _(layer: cli)_ _(points: 15)_
 6. [x] **Task 6** — Read what git tracks and a review index's pending park answers _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — A review generator with a meta-review and a question park: the loop's functions and boundary _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Remove a review index and findings folder git does not track _(layer: devscene-flow-host)_ _(points: 10)_
+8. [x] **Task 8** — Remove a review index and findings folder git does not track _(layer: devscene-flow-host)_ _(points: 10)_
 9. [ ] **Task 9** — The canonical block gains the meta-reviewed generator; hold `task_branch_review.graph.json` to it _(layer: devscene-flow-host)_ _(points: 15)_
 10. [ ] **Task 10** — Build the meta-review, revision and answer prompts, and read the branch reviewer's returns _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — A meta-reviewed row enters at the answer re-dispatch or the `Bm` flip _(layer: devscene-flow-host)_ _(points: 15)_
