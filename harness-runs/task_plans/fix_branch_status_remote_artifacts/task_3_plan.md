@@ -41,6 +41,6 @@ Task 2 records the command as a ledger reader in the plugin's own contract. This
 **Verification:**
 
 - `grep -n 'remote.log' docs/remote-execution.md` no longer presents the synced log as the digest's only view of the run. Any remaining hit says the log is shown when it exists.
-- `grep -nE 'fetch origin' docs/remote-execution.md` hits only inside the new fenced block, never in a table cell or a prose sentence.
+- `grep -nE 'fetch origin <branch>' docs/remote-execution.md` hits only inside the new fenced block, never in a table cell or a prose sentence. The existing bare `git fetch origin` block in the `### Upgrading` procedure does not match this pattern; it is outside this task and stays unchanged.
 - `grep -n 'on GitHub, no local record: <branch> <url>' docs/remote-execution.md` still matches the row byte-for-byte.
 - Read the rewritten row against the contract restated under **Depends on**. Every behaviour listed there appears in the row or the new paragraph, and nothing in them claims a read the command does not make.
