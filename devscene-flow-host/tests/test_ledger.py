@@ -6,7 +6,8 @@ wins, no such line is `None`, and an unreadable ledger is a `RecordError` with o
 `read_ledger_entries` reads every entry line with its mark, in order of first appearance, a repeated
 id taking its last mark; `require_ledger` passes an existing ledger and raises for a missing one
 with the message every reader gives; and the `## Run mode` section's other lines — including a
-pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer.
+pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
+`BRANCH_REVIEW_ENTRIES` and `CODE_REVIEW_ENTRY` name the task-engine template's `Bg`, `Bm` and `C`.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -23,6 +24,8 @@ import pytest
 
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
+    BRANCH_REVIEW_ENTRIES,
+    CODE_REVIEW_ENTRY,
     LedgerEntry,
     PlanningMarks,
     ledger_path,
@@ -282,3 +285,11 @@ def test_a_pre_branch_run_mode_block_reads_as_before(tmp_path: Path) -> None:
         LedgerEntry(id="A2f", mark="-"),
     )
     assert read_planning_marks(tmp_path, "state", "feat_x") == PlanningMarks(p1="x", p2="-", p3=" ")
+
+
+def test_the_branch_review_entries_are_the_generating_then_the_meta_review_entry() -> None:
+    assert BRANCH_REVIEW_ENTRIES == ("Bg", "Bm")
+
+
+def test_the_code_review_entry_is_c() -> None:
+    assert CODE_REVIEW_ENTRY == "C"

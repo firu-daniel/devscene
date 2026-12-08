@@ -3,7 +3,8 @@
 owning a ledger id or `None`, and `first_open_entry` gives the first entry whose mark is `" "`,
 skipping `x` and `-`, or `None` when every entry is resolved. The task engine's table is the
 planning row, the implementation row, which owns `A` alone, the parity-review row, owning `A1.5g`
-and `A1.5f`, then the architecture-review row, owning `A2g` and `A2f`. `SETUP_TABLES` keys the same
+and `A1.5f`, the architecture-review row, owning `A2g` and `A2f`, then the branch-review row,
+owning `Bg`, `Bm` and `C`, so `C2g` is the first entry no row owns. `SETUP_TABLES` keys the same
 engines as `PHASE_TABLES`, the task engine's one setup row being `task_setup`, and a setup row's
 graph file is listed ahead of the table's when the two are joined.
 
@@ -19,6 +20,7 @@ from pathlib import Path
 
 from devscene_flow_host.host.phases import (
     ARCHITECTURE_REVIEW_PHASE,
+    BRANCH_REVIEW_PHASE,
     IMPLEMENTATION_PHASE,
     PARITY_REVIEW_PHASE,
     PHASE_TABLES,
@@ -42,12 +44,13 @@ def test_a_rows_graph_file_is_its_flow_with_the_graph_suffix() -> None:
     )
 
 
-def test_the_task_table_is_planning_implementation_parity_then_architecture() -> None:
+def test_the_task_table_is_planning_implementation_parity_architecture_then_branch_review() -> None:
     assert PHASE_TABLES["task"] == (
         Phase("task_plan_writing", ("P1", "P2", "P3"), "[plan-drive] "),
         Phase("task_implementation", ("A",), "[impl-drive] "),
         Phase("task_parity_review", ("A1.5g", "A1.5f"), "[parity-drive] "),
         Phase("task_architecture_review", ("A2g", "A2f"), "[arch-drive] "),
+        Phase("task_branch_review", ("Bg", "Bm", "C"), "[review-drive] "),
     )
 
 
@@ -60,6 +63,7 @@ def test_the_task_tables_graph_files_are_every_row_in_order() -> None:
             "task_architecture_review",
             Path("/repo/scripts/flows/task_architecture_review.graph.json"),
         ),
+        ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
     )
 
 
@@ -85,6 +89,7 @@ def test_setup_then_table_lists_the_setup_graph_first() -> None:
             "task_architecture_review",
             Path("/repo/scripts/flows/task_architecture_review.graph.json"),
         ),
+        ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
     )
 
 
@@ -110,8 +115,15 @@ def test_the_architecture_review_row_owns_a2g_and_a2f() -> None:
     assert owning_phase(PHASE_TABLES["task"], "A2f") == ARCHITECTURE_REVIEW_PHASE
 
 
+def test_the_branch_review_row_owns_bg_bm_and_c_and_nothing_else() -> None:
+    assert BRANCH_REVIEW_PHASE == Phase("task_branch_review", ("Bg", "Bm", "C"), "[review-drive] ")
+    assert owning_phase(PHASE_TABLES["task"], "Bg") == BRANCH_REVIEW_PHASE
+    assert owning_phase(PHASE_TABLES["task"], "Bm") == BRANCH_REVIEW_PHASE
+    assert owning_phase(PHASE_TABLES["task"], "C") == BRANCH_REVIEW_PHASE
+
+
 def test_the_first_entry_after_the_table_has_no_phase() -> None:
-    assert owning_phase(PHASE_TABLES["task"], "Bg") is None
+    assert owning_phase(PHASE_TABLES["task"], "C2g") is None
 
 
 def test_an_id_no_row_owns_has_no_phase() -> None:

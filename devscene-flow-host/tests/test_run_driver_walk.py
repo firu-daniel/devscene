@@ -27,12 +27,13 @@ fake a second plugin copy, so the fake and the driver read different contracts; 
 is a fake logging each `--artifact` call and printing the return block, and the push and restore
 scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
 run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
-carries the setup, planning, implementation, parity-review and architecture-review graphs'
-`- graph-hash:` line (`drive_scripts.py` → `run_digest`); the repository is on the run branch and
-carries the task prompt, so the setup row passes. The ledger's `A` is `[x]`, its `A1.5g` and
-`A1.5f` `[-]` and its `A2g` and `A2f` `[x]`, and the fake wrapper writes a finished story index on
-its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
-implementation and both review rows are resolved and a converging walk hands off `Bg`. Every
+carries the setup, planning, implementation, parity-review, architecture-review and branch-review
+graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`); the repository is on the run
+branch and carries the task prompt, so the setup row passes. The ledger's `A` is `[x]`, its
+`A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm` and `C` `[x]`, and the fake wrapper
+writes a finished story index on its `task-plan` call (`drive_scripts.py` →
+`finished_index_on_task_plan`), so after planning the implementation, both review rows and the
+branch-review row are resolved and a converging walk hands off `C2g`. Every
 expected literal —
 a wrapper call, a prompt's first line, a `held:` section, a log line — is
 written here, never read from the graph or the code under test.
@@ -79,6 +80,7 @@ _RUN_FLOWS: Final = (
     "task_implementation",
     "task_parity_review",
     "task_architecture_review",
+    "task_branch_review",
 )
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (
@@ -100,7 +102,7 @@ _GATES: Final = ("business-parity-reviewer", "architecture-reviewer", "task-plan
 _LEDGER: Final = "devscene/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "devscene/task_prompts/feat_x_task_prompt.md"
 _STORY_INDEX: Final = "devscene/story_plans/feat_x_story_plan.md"
-_HANDED_OFF: Final = "consumed:\nnext: Bg\n"
+_HANDED_OFF: Final = "consumed:\nnext: C2g\n"
 _QUESTION: Final = "devscene/clarifications/feat_x/question_1.md"
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -128,7 +130,10 @@ _LEDGER_TEMPLATE: Final = (
     "findings, no file written)\n"
     "- [x] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review "
     "having passed clean)\n"
-    "- [ ] Bg.     Branch review generated & committed\n"
+    "- [x] Bg.     Branch review generated & committed\n"
+    "- [x] Bm.     Review-plan meta-review PASS (B.2)\n"
+    "- [x] C.      Code-review findings fixed\n"
+    "- [ ] C2g.    Skeptic review resolved\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
@@ -419,7 +424,8 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
         "[run-drive] phase task_implementation: resolved",
         "[run-drive] phase task_parity_review: resolved",
         "[run-drive] phase task_architecture_review: resolved",
-        "[run-drive] hand-off: next Bg",
+        "[run-drive] phase task_branch_review: resolved",
+        "[run-drive] hand-off: next C2g",
     ], _show(drive)
 
 

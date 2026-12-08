@@ -1,0 +1,32 @@
+# Task plan review — round 1
+
+verdict: FAIL
+review_mode: full
+
+## Must Fix
+1. **`task_19_plan.md` — adding the fifth phase row breaks `tests/test_core_agreement.py`'s phase-table cases, and no task updates them**
+   Task 19 appends `BRANCH_REVIEW_PHASE` to `PHASE_TABLES["task"]`. `devscene-flow-host/tests/core_agreement.py` → `phase_table_violations(repo_root, graphs, *, tables=PHASE_TABLES, …)` reads that table by default, and for every row whose flow has no graph in the mapping passed in it reports `tables.task[<i>]` … `has no graph to check`. Three existing cases in `devscene-flow-host/tests/test_core_agreement.py` assert an exact violation list against the default table:
+   - `test_a_row_with_no_graph_is_found` calls `phase_table_violations(_REPO_ROOT, {})` and expects exactly the four task rows `tables.task[0]`–`[3]` plus `setup.task[0]`. After Task 19 a fifth violation, `tables.task[4]` for `task_branch_review`, is reported.
+   - `test_a_setup_row_whose_flow_has_no_core_is_found` and `test_a_setup_graph_routing_a_ledger_is_found` each pass an explicit graph mapping that names `task_plan_writing`, `task_implementation`, `task_parity_review` and `task_architecture_review` only, so each gains the same extra `tables.task[4]` violation.
+
+   Task 16 owns `test_core_agreement.py` but ships before the row exists, so it cannot pin a five-row table. Task 19's `### Targets` omit the file, and its Work only redirects the `next: Bg` hand-off assertions (found with `grep -rn "Bg"`). Its Verification runs only the suites it edits, so nothing catches the breakage before Phase G. The same Work bullet also never names the `_RUN_FLOWS` tuples in `tests/test_run_driver_command.py`, `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`. Those tuples feed `run_digest(_FLOWS, _RUN_FLOWS)` and the planted flows directory, and once the table walks a fifth graph they no longer match what the driver hashes and loads.
+   **Raised against:** "It adds the row and brings the tests that pin the table's shape or its hand-off up to it."
+   **Must hold:** Every existing test whose expected result changes because `PHASE_TABLES["task"]` gains a fifth row is a target of the task that adds that row, and its Work names that test, so the suite passes once the row lands.
+   **Class:** Wrong build
+   **Failure:** If the implementer follows `task_19_plan.md` as written and appends `BRANCH_REVIEW_PHASE`, then `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` fails in `test_a_row_with_no_graph_is_found`, `test_a_setup_row_whose_flow_has_no_core_is_found` and `test_a_setup_graph_routing_a_ledger_is_found`, each with an unexpected `tables.task[4]` "phase-table: flow 'task_branch_review' has no graph to check" violation.
+   **Fix:** In `task_19_plan.md`, add `devscene-flow-host/tests/test_core_agreement.py` to `### Targets`. Add a Work bullet that:
+   - adds the fifth expected `tables.task[4]` violation to `test_a_row_with_no_graph_is_found`;
+   - adds `"task_branch_review": load_graph_file(<the shipped task_branch_review graph>)` to the explicit graph mappings in `test_a_setup_row_whose_flow_has_no_core_is_found` and `test_a_setup_graph_routing_a_ledger_is_found`, and to `_real_graphs()` if Task 16 has not already added it there;
+   - adds `"task_branch_review"` to the `_RUN_FLOWS` tuple of each of the three run-driver suites it already targets.
+
+   Add `tests/test_core_agreement.py` to Task 19's run-each-edited-suite Verification bullet.
+
+## Should Fix
+1. **Scope register (`feat_branch_review_driver_story_plan.md`) — two sites the stated derivation entries reach are not rows (disposition (i)).** Re-running D4 reaches `plugin/instructions/plan_orchestration_instructions_core.md` → `## Mode contract — bindings` / the `<park_answer_lookup>` row (it carries *"a review park's `Review park: <index path>` line"*), which is not a row of the register; rows 40 and 42 cover the autonomous fork's and `mode_contract.md`'s copies only. Re-walking D6 reaches `harness-runs/lessons.md` → *"An unattended driver retries a unit's infrastructure-class failure (a stall, a crashed or unresolved session) alone and a bounded number of times before parking"*, which names a park and its answer, and governs the three new dispatch nodes `answer`, `revise` and `meta`; it is not a row. Neither site needs to change, so each takes a `no-change` row with its reason.
+2. **`task_4_plan.md` — `flip_ledger_entry`'s refusal message goes stale.** `host/commit_points.py` → `flip_ledger_entry` raises `ValueError("flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g or A2f, not '…'")`. The Work widens `_FLIPPABLE_ENTRIES` with `Bg`, `Bm` and `C` but never updates that list, or the two `tests/test_commit_points.py` cases that assert it. The message would then misstate which entries the function takes.
+3. **`task_11_plan.md` and `task_13_plan.md` — an unlisted producer.** Both plant their meta row's graph through `tests/entry_loop_graph.py` → `entry_loop_graph(…, meta_review=…)`, which Task 9 introduces. Neither lists Task 9 under `**Depends on:**` or restates the `meta_review` keyword's shape `(agent, heartbeat, promptSource)`. The order is correct (Task 9 ships first), but the interface is stated on the producer's side only.
+4. **`task_10_plan.md` / `task_14_plan.md` — where a `meta` escalation's answer goes.** Task 14 makes a `Stop` at `META_NODE` name `generator.label`, so `UnitAnswers` keeps its answer for the reviewer's next dispatch. Task 10 appends that label's notes after `generate`'s and `answer`'s prompts only, so the answer to a `review-plan-reviewer` blocker reaches `branch-reviewer` and never the meta-reviewer that raised it. State which agent receives a B.2 blocker's answer, and why.
+
+## Nice to Have
+1. **Scope register — evidence cells.** Rows 9 and 11 give D1 as their evidence, but D1's output reaches neither `### Phase A` → **Not yet run.** nor `### Phases A1.5 and A2` → **Not yet run.** (it reaches the boundary section's, row 7). The rows are correct to carry; their evidence cell is not.
+2. **`task_2_plan.md` — B.2's fence at column 0.** Moving the dispatch block out of item 1's indentation ends the Markdown list there, so item `2.` renders as a new list. The driver needs the change; a sentence in the Work bullet noting the accepted rendering change would stop a later edit from re-indenting it.

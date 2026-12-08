@@ -57,7 +57,7 @@ Output: write the code-review **index** to <code_review_path> and one self-conta
 | `per_task_findings_root` | The root of the per-unit review folders. Its presence alone switches on two-pass mode. |
 | `Output` | Where the index and the per-finding files go — the caller's paths, never hardcoded ones. |
 
-**The `per_task_findings_root` may legitimately be empty** when per-unit review was off. Pass 2 is then a no-op — not an error, and never a reason to look for the files elsewhere.
+**The `per_task_findings_root` may legitimately be empty**, or absent, when per-unit review was off. Pass 2 is then a no-op — not an error, and never a reason to look for the files elsewhere.
 
 **Re-dispatch on a failed meta-review.** After `review-plan-reviewer` returns `FAIL`, the `## Phase B` loop re-dispatches you with `Adjust the code-review index at <code_review_path> and the per-finding files in <code_review_findings_dir> per findings at <findings_file>.` Adjust only the files the findings name: never regenerate the review, and never renumber a finding the findings file does not ask you to change.
 

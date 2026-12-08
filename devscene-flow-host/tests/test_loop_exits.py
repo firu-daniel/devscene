@@ -14,10 +14,15 @@ label, which `loop_answers.escalation_unit` reads back; a PAUSE pending `generat
 reviewer's dispatch as the next step; and an `End` narrates that the review passed. A `Stop` at
 `generate` names the review while its index is on disk too, whether or not that index carries a
 readiness section (`test_a_reviewer_error_names_the_review_while_its_index_is_on_disk`,
-`test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk`).
+`test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk`). On a row
+whose generator has a `questions_origin`, a `<review_ask>` interrupt writes one question file under
+that origin carrying the `Review park:` line and every captured question verbatim, or a
+not-captured sentence; a `Stop` at `meta` names the review; and a PAUSE pending `answer` names the
+reviewer's dispatch. The same interrupt on a row with no question park is a `ValueError`.
 
 The graph is `entry_loop_graph(review=True, already_passing_closes=False)`, flow `entry_loop`, and
-for the generator row the shipped `task_architecture_review.graph.json`, read-only; the checkout is
+for the generator rows the shipped `task_architecture_review.graph.json` and
+`task_branch_review.graph.json`, read-only, the latter's row planted here; the checkout is
 `loop_plants.plant_loop_repo`'s under `tmp_path`, with no commit wrapper planted, so an arm that
 called one would fail; the sessions are a `NodeSessions` fed by hand; `Observations` and the
 narration are recording stand-ins. Every expected value is a literal written from the task plan's
@@ -54,6 +59,7 @@ from devscene_flow_host.host.claude_executor import SessionUsage
 from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
 from devscene_flow_host.host.loop_answers import escalation_unit
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
+from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
 from devscene_flow_host.host.loop_run import LoopKind, LoopOutcome
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
@@ -99,6 +105,31 @@ _ARCH_ROW = LoopRow(
 )
 
 
+_REVIEW_GRAPH = _ARCH_GRAPH.with_name("task_branch_review.graph.json")
+_REVIEW_INDEX = "state/code_reviews/feat_x_code_review.md"
+_REVIEW_ROW = LoopRow(
+    row="B",
+    index="{state_dir}/code_reviews/{branch}_code_review.md",
+    detail_file="{state_dir}/code_reviews/{branch}_code_review/finding_{k}.md",
+    word="Finding",
+    heading_in_index=False,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="",
+    unit_label="Finding {k}",
+    ledger_entry="C",
+    generator=ReviewGenerator(
+        agent="branch-reviewer",
+        step="review-plan",
+        label="the code review",
+        review_entry="Bg",
+        tokens=(),
+        questions_origin="Phase B review questions",
+    ),
+)
+_REVIEW_ASK = Interrupt("<review_ask>", "questions_push", None, "answer", "answered", ())
+
+
 class _RecordingObservations(Observations):
     def __init__(self) -> None:
         super().__init__()
@@ -132,13 +163,21 @@ def _usage(node: str, result: NodeResult, document: dict[str, object] | None) ->
 
 
 class _Run:
-    def __init__(self, tmp_path: Path, *, generator_row: bool = False) -> None:
+    def __init__(
+        self,
+        tmp_path: Path,
+        *,
+        generator_row: bool = False,
+        row: LoopRow | None = None,
+        graph_file: Path | None = None,
+    ) -> None:
         self.root = tmp_path / "repo"
         plant_loop_repo(self.root, ("1", "2"))
-        self.row = _ARCH_ROW if generator_row else TASK_ROW
+        self.row = row or (_ARCH_ROW if generator_row else TASK_ROW)
+        graph_file = graph_file or (_ARCH_GRAPH if generator_row else None)
         self.graph: FlowGraph = (
-            load_graph_file(_ARCH_GRAPH)
-            if generator_row
+            load_graph_file(graph_file)
+            if graph_file is not None
             else entry_loop_graph(review=True, already_passing_closes=False)
         )
         self.observations = _RecordingObservations()
@@ -165,6 +204,7 @@ class _Run:
         kind: LoopKind = "run",
         pending_nodes: tuple[str, ...] = (),
         time_stop: str | None = None,
+        review_questions: tuple[str, ...] = (),
     ) -> StopKind:
         outcome = LoopOutcome(
             kind,
@@ -172,6 +212,7 @@ class _Run:
             sessions=self.sessions,
             pending_nodes=pending_nodes,
             time_stop=time_stop,
+            review_questions=review_questions,
         )
         kind_ = asyncio.run(
             act_on_loop_exit(
@@ -656,4 +697,96 @@ def test_an_end_with_no_index_narrates_the_clean_pass(tmp_path: Path) -> None:
     run = _Run(tmp_path, generator_row=True)
     assert run.act(End("<loop_end>", "loop_end", (), ())) == "handed_off"
     assert run.narrated == ["A2: the architecture review passed with no findings; no index to walk"]
+    assert run.no_park()
+
+
+# --- The review-question park ------------------------------------------------------------------
+
+
+def _review_run(tmp_path: Path) -> _Run:
+    return _Run(tmp_path, row=_REVIEW_ROW, graph_file=_REVIEW_GRAPH)
+
+
+def test_a_review_ask_parks_every_question_verbatim(tmp_path: Path) -> None:
+    run = _review_run(tmp_path)
+    questions = (
+        "Is the retry in fetch_page deliberate?\n\nIt swallows a 500 on the third attempt.",
+        "Should the CLI keep the --legacy flag?",
+    )
+    assert run.act(_REVIEW_ASK, review_questions=questions) == "park"
+    assert run.question(1) == (
+        "# Phase B review questions\n"
+        "\n"
+        "Raised by: task_branch_review questions_push (script-driven planning)\n"
+        "\n"
+        "Review park: state/code_reviews/feat_x_code_review.md\n"
+        "\n"
+        "## Q1 — Is the retry in fetch_page deliberate?\n"
+        "\n"
+        "It swallows a 500 on the third attempt.\n"
+        "\n"
+        "## Q2 — Should the CLI keep the --legacy flag?\n"
+        "\n"
+    )
+    assert run.question(1).split("\n")[0].count("Phase B review questions") == 1
+    assert run.question(1).count("Review park: ") == 1
+    assert not (run.root / "state" / "clarifications" / BRANCH / "question_2.md").exists()
+    assert run.origin(1) == "questions_push"
+    assert run.narrated == [_PARKED]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A reviewer's questions parked the run driver",
+            "branch-reviewer at questions_push",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_review_ask_with_no_captured_questions_escalates(tmp_path: Path) -> None:
+    run = _review_run(tmp_path)
+    assert run.act(_REVIEW_ASK) == "park"
+    question = run.question(1)
+    assert question.startswith("# B loop escalated at generate (error)\n")
+    assert (
+        "summary: The reviewer `branch-reviewer` returned questions, but they were not captured "
+        "in this session.\n"
+    ) in question
+    assert "Review park: " not in question
+    assert run.origin(1) == "generate"
+
+
+def test_a_meta_cap_names_the_review(tmp_path: Path) -> None:
+    run = _review_run(tmp_path)
+    stop = _stop("meta", "cap", "the review plan did not pass its meta-review in 5 iterations")
+    assert run.act(stop) == "park"
+    assert run.question(1) == (
+        "# B loop escalated at meta (cap)\n"
+        "\n"
+        "Raised by: task_branch_review meta (script-driven planning)\n"
+        "\n"
+        "The B loop escalated at `meta`, reason `cap`, on the code review.\n"
+        "\n"
+        "summary: the review plan did not pass its meta-review in 5 iterations\n"
+        "\n## Q1 — How should the B loop continue?\n\n"
+        "The walker ended this walk at the escalation above and routes nowhere past it.\n"
+    )
+    assert escalation_unit(run.question(1), "B") == "the code review"
+
+
+def test_a_pause_pending_the_answer_names_the_reviewers_dispatch(tmp_path: Path) -> None:
+    run = _review_run(tmp_path)
+    halt = Halt("pause", "pause requested before a set of 1")
+    assert run.act(halt, pending_nodes=("answer",)) == "pause"
+    assert run.pause_lines() == [
+        "- phase: B loop",
+        "- next step: dispatch branch-reviewer for the code review",
+    ]
+    assert run.no_park()
+
+
+def test_a_review_ask_on_a_row_with_no_question_park_is_a_value_error(tmp_path: Path) -> None:
+    run = _Run(tmp_path, row=ARCHITECTURE_ROW, graph_file=_ARCH_GRAPH)
+    with pytest.raises(ValueError, match="has no review question park"):
+        run.act(_REVIEW_ASK, review_questions=("Why?",))
     assert run.no_park()

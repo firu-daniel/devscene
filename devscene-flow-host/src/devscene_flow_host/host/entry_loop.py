@@ -54,12 +54,31 @@ The rule:
   so this is defensive — and otherwise runs `commit_review_file` with the index and
   `generator.review_entry`, mapped by `commit_outcome` over `landed_wrong_reason` with that flip;
   a `committed` outcome narrates `<row>: <label> committed with <review_entry> ticked: <sha>
-  <subject>`. `flip_review_entry` is `Failed("agent", "flip_review_entry at '<node>': the
-  reviewer passed yet left <index> on disk")` when the index exists — the executor fails the
+  <subject>`. On a generator with a `meta` it also passes `extra=` the rendered `meta.folder`,
+  the meta-review's folder the wrapper cannot derive from `--plan`. `flip_review_entry` is
+  `Failed("agent", "flip_review_entry at '<node>': the reviewer passed yet left <index> on
+  disk")` when the index exists — the executor fails the
   reviewer's dispatch first, so this is defensive — and otherwise ticks
   `generator.review_entry` as `flip_row_entry` ticks the row's entry, with the same commit and
   mapping and the same narrated line. A `committed` outcome of either first calls `on_committed`
   with `generator.label`.
+- `commit_questions` commits the index before a question park, with no tick, so
+  `generator.review_entry` stays `[ ]`. It is `Failed("agent", "commit_questions at '<node>': row
+  <row> has no question park")` unless the generator has a `questions_origin`, and
+  `Failed("agent", "commit_questions at '<node>': no <index> to commit")` when the index is not a
+  file. Otherwise it runs `commit_review_file` with the index, `extra=` the rendered
+  `meta.folder` or `None`, and no flip, mapped by `commit_outcome` over `landed_wrong_reason`
+  with no flip; exit 3 is `committed`, no stop. A `committed` outcome first calls `on_committed`
+  with `generator.label`, then narrates `<row>: <label> committed before its questions park:
+  <sha> <subject>`, `<sha>` `not reported` when the call printed none.
+- `flip_meta_entry` is `Failed("agent", "flip_meta_entry at '<node>': row <row> has no
+  meta-review")` on a generator with no `meta`, and `Failed("agent", "flip_meta_entry at
+  '<node>': <review_entry> is still [ ]")` unless the ledger marks `generator.review_entry`
+  resolved — an open mark or no line — since the meta entry never ticks ahead of the generating
+  one. Otherwise it ticks `meta.entry` as `flip_row_entry` ticks the row's entry, with the same
+  commit, mapping and narrated line and no `on_committed` call.
+- `review_findings_dir` is the rendered index less its `.md`, plus `/`: the folder the wrapper
+  derives from `--plan`.
 - `push_branch` runs `push_points.push_branch` mapped by `planning_functions.push_outcome`; a
   refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
 - `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
@@ -70,8 +89,9 @@ The rule:
   PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's
   layer count times `DISPATCH_SECONDS`, doubled when the row has a findings folder, plus
   `CALL_SECONDS`; with no open entry, or an index that cannot be read, `CALL_SECONDS`. A pending
-  set of exactly one `Dispatch` at `GENERATE_NODE` is also a stopping point, needing
-  `DISPATCH_SECONDS + CALL_SECONDS`.
+  set of exactly one `Dispatch` at `GENERATE_NODE` or `ANSWER_NODE` is also a stopping point,
+  needing `DISPATCH_SECONDS * 2 + CALL_SECONDS` on a generator with a `meta` — the writer, then
+  the meta-review — and `DISPATCH_SECONDS + CALL_SECONDS` otherwise.
 
 Deliberately not covered:
 - The dispatch prompts, the executor, and the clauses they add to `UnitNotes`.
@@ -79,7 +99,8 @@ Deliberately not covered:
   runner.
 - The graph's nodes and edges: the canonical graph binds these names and outcomes.
 - Which ledger entry a row owns: the row table sets `LoopRow.ledger_entry`.
-- The reviewer's prompt, and what `ReviewGenerator.tokens` render to in it: the prompt builder.
+- The reviewer's prompt, and what `ReviewGenerator.tokens` and `MetaReview.tokens` render to in
+  it: the prompt builder. Reading the reviewers' returns, and writing the question park.
 """
 
 import asyncio
@@ -123,6 +144,11 @@ from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 
 PICK_NODE: Final = "pick"
 GENERATE_NODE: Final = "generate"
+ANSWER_NODE: Final = "answer"
+REVISE_NODE: Final = "revise"
+META_NODE: Final = "meta"
+META_FLIP_NODE: Final = "meta_flip"
+REVIEW_ASK_BINDING: Final = "<review_ask>"
 LAYER_COUNTER: Final = "layer"
 ITERATION_COUNTER: Final = "iteration"
 PICK_ENTRY: Final = "pick_entry"
@@ -131,11 +157,16 @@ COMMIT_ENTRY: Final = "commit_entry"
 FLIP_ROW_ENTRY: Final = "flip_row_entry"
 COMMIT_REVIEW: Final = "commit_review"
 FLIP_REVIEW_ENTRY: Final = "flip_review_entry"
+COMMIT_QUESTIONS: Final = "commit_questions"
+QUESTIONS_PUSH_NODE: Final = "questions_push"
+FLIP_META_ENTRY: Final = "flip_meta_entry"
 NEXT_OUTCOME: Final = "next"
 DONE_OUTCOME: Final = "done"
 MORE_LAYERS_OUTCOME: Final = "more_layers"
 LAST_LAYER_OUTCOME: Final = "last_layer"
 NO_WORK_OUTCOME: Final = "no_work"
+RETURNED_OUTCOME: Final = "returned"
+QUESTIONS_OUTCOME: Final = "questions"
 REDO_COUNTER: Final = "redo"
 FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -145,6 +176,8 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         FLIP_ROW_ENTRY: COMMITTED_OUTCOME,
         COMMIT_REVIEW: COMMITTED_OUTCOME,
         FLIP_REVIEW_ENTRY: COMMITTED_OUTCOME,
+        COMMIT_QUESTIONS: COMMITTED_OUTCOME,
+        FLIP_META_ENTRY: COMMITTED_OUTCOME,
         PUSH_BRANCH: PUSHED_OUTCOME,
     }
 )
@@ -156,17 +189,36 @@ _NO_WORK_LINE: Final = (
 
 
 @dataclass(frozen=True)
+class MetaReview:
+    """The reviewer of a generator's index. `entry` is its ledger entry, `folder` the `loop_path`
+    template of the folder its findings files go in, and `tokens` as `ReviewGenerator.tokens`."""
+
+    agent: str
+    step: str
+    entry: str
+    folder: str
+    tokens: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True)
 class ReviewGenerator:
     """The reviewer that writes a row's readiness index. `step` is the heartbeat's step, `label`
     how a park names the review, `review_entry` the generating ledger entry, and `tokens` pairs
     each `## Setup` path placeholder the reviewer's dispatch names, without its angle brackets,
-    with its `loop_path` template."""
+    with its `loop_path` template. `phase` is the heartbeat's phase, `""` meaning `LoopRow.row`;
+    `meta` the index's meta-review, `None` when it has none; `questions_origin` the origin a
+    question park opens with, `None` when the reviewer's questions never park; `review_noun` the
+    noun the revision and answer prompts name the index by."""
 
     agent: str
     step: str
     label: str
     review_entry: str
     tokens: tuple[tuple[str, str], ...]
+    phase: str = ""
+    meta: MetaReview | None = None
+    questions_origin: str | None = None
+    review_noun: str = ""
 
 
 @dataclass(frozen=True)
@@ -193,6 +245,10 @@ class LoopRow:
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:
     return template.format(state_dir=state_dir, branch=branch, k=k, n=n)
+
+
+def review_findings_dir(index: str) -> str:
+    return index.removesuffix(".md") + "/"
 
 
 def first_open_unit(entries: tuple[ReadinessEntry, ...]) -> ReadinessEntry | None:
@@ -299,6 +355,10 @@ class EntryLoopFunctions:
             return await self._flip_row_entry(call)
         if call.function in (COMMIT_REVIEW, FLIP_REVIEW_ENTRY):
             return await self._review(call)
+        if call.function == COMMIT_QUESTIONS:
+            return await self._commit_questions(call)
+        if call.function == FLIP_META_ENTRY:
+            return await self._flip_meta_entry(call)
         entry = self._open_unit()
         if call.function == PICK_ENTRY:
             return self._pick(entry)
@@ -424,7 +484,11 @@ class EntryLoopFunctions:
         if not written:
             return Failed("agent", f"{prefix}: the reviewer's FAIL wrote no {index}")
         result = await commit_review_file(
-            self._wrapper, self._repo_root, plan=index, flip=generator.review_entry
+            self._wrapper,
+            self._repo_root,
+            plan=index,
+            flip=generator.review_entry,
+            extra=self._meta_folder(generator),
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=generator.review_entry))
         if outcome.outcome == COMMITTED_OUTCOME:
@@ -436,6 +500,52 @@ class EntryLoopFunctions:
             )
             self._narrate(line.rstrip())
         return outcome
+
+    async def _commit_questions(self, call: Call) -> NodeResult:
+        row = self._row
+        prefix = f"{COMMIT_QUESTIONS} at '{call.node}'"
+        generator = row.generator
+        if generator is None or generator.questions_origin is None:
+            return Failed("agent", f"{prefix}: row {row.row} has no question park")
+        index = self._index()
+        if not (self._repo_root / index).is_file():
+            return Failed("agent", f"{prefix}: no {index} to commit")
+        result = await commit_review_file(
+            self._wrapper,
+            self._repo_root,
+            plan=index,
+            flip=None,
+            extra=self._meta_folder(generator),
+        )
+        outcome = commit_outcome(landed_wrong_reason(result, flip=None))
+        if outcome.outcome == COMMITTED_OUTCOME:
+            self._on_committed(generator.label)
+            sha = result.commit_sha or _NOT_REPORTED
+            line = (
+                f"{row.row}: {generator.label} committed before its questions park: "
+                f"{sha} {result.subject or ''}"
+            )
+            self._narrate(line.rstrip())
+        return outcome
+
+    async def _flip_meta_entry(self, call: Call) -> NodeResult:
+        row = self._row
+        prefix = f"{FLIP_META_ENTRY} at '{call.node}'"
+        generator = row.generator
+        if generator is None or generator.meta is None:
+            return Failed("agent", f"{prefix}: row {row.row} has no meta-review")
+        marks = {
+            entry.id: entry.mark
+            for entry in read_ledger_entries(self._repo_root, self._state_dir, self._branch)
+        }
+        if marks.get(generator.review_entry) not in RESOLVED_VALUES:
+            return Failed("agent", f"{prefix}: {generator.review_entry} is still [ ]")
+        return await self._flip(generator.meta.entry, label=None)
+
+    def _meta_folder(self, generator: ReviewGenerator) -> str | None:
+        if generator.meta is None:
+            return None
+        return loop_path(generator.meta.folder, state_dir=self._state_dir, branch=self._branch)
 
     def _open_unit(self) -> ReadinessEntry | None:
         return open_unit(
@@ -457,7 +567,10 @@ class UnitBoundary:
         if len(pending) != 1:
             return None
         member = pending[0]
-        if isinstance(member, Dispatch) and member.node == GENERATE_NODE:
+        if isinstance(member, Dispatch) and member.node in (GENERATE_NODE, ANSWER_NODE):
+            generator = self._row.generator
+            if generator is not None and generator.meta is not None:
+                return DISPATCH_SECONDS * 2 + CALL_SECONDS
             return DISPATCH_SECONDS + CALL_SECONDS
         if not isinstance(member, Call) or member.node != PICK_NODE:
             return None

@@ -5,7 +5,10 @@ to `<ask>` resuming at itself; the shipped
 own `flow` and `description`; the shipped `task_parity_review.graph.json` and
 `task_architecture_review.graph.json` are its `closes_row` variant with `generator` set to their
 reviewer's agent, heartbeat and promptSource, written here as literals, and `generator` without
-`closes_row` is refused; and, walked under GraphScene's run mode with the real
+`closes_row` is refused; the shipped `task_branch_review.graph.json` is its `closes_row` variant
+with `generator` and `meta_review` set to its writer's and meta-reviewer's three values, written
+here as literals, loads through `graphscene.load_graph`, and `meta_review` without `generator` is
+refused; and, walked under GraphScene's run mode with the real
 `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it walks every
 open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps review at 5,
 leaks no counter across units, takes the dispositioned and already-passing routes, stops for
@@ -128,6 +131,22 @@ _GENERATORS = {
         "[A2 · arch-review · iter {iteration}] → architecture-reviewer",
         "instructions/plan_orchestration_instructions_core.md → ## Phase A2 — Architecture review"
         " of the implemented branch → ### A2.1 Generate the architecture review",
+    ),
+}
+_META_REVIEWED = {
+    "task_branch_review": (
+        (
+            "branch-reviewer",
+            "[B · review-plan · iter {iteration}] → branch-reviewer",
+            "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch"
+            " general review → ### B.1 Generate the review plan",
+        ),
+        (
+            "review-plan-reviewer",
+            "[B · meta-review · iter {iteration}] → review-plan-reviewer",
+            "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch"
+            " general review → ### B.2 Meta-review the review plan",
+        ),
     ),
 }
 _WORK = "work.txt"
@@ -461,6 +480,49 @@ def test_a_generator_without_closes_row_is_refused() -> None:
     with pytest.raises(ValueError, match="generator needs closes_row"):
         entry_loop_document(
             review=False, already_passing_closes=False, generator=_GENERATORS["task_parity_review"]
+        )
+
+
+@pytest.mark.parametrize("flow", sorted(_META_REVIEWED))
+def test_a_shipped_meta_reviewed_graph_is_the_meta_review_variant(flow: str) -> None:
+    shipped = json.loads((_FLOWS / f"{flow}.graph.json").read_text(encoding="utf-8"))
+    generator, meta_review = _META_REVIEWED[flow]
+    expected = entry_loop_document(
+        review=False,
+        already_passing_closes=False,
+        closes_row=True,
+        generator=generator,
+        meta_review=meta_review,
+    )
+    expected["flow"] = shipped["flow"]
+    expected["description"] = shipped["description"]
+
+    assert shipped["flow"] == flow
+    assert shipped == expected
+
+
+def test_the_meta_review_variant_loads() -> None:
+    generator, meta_review = _META_REVIEWED["task_branch_review"]
+
+    graph = entry_loop_graph(
+        review=False,
+        already_passing_closes=False,
+        closes_row=True,
+        generator=generator,
+        meta_review=meta_review,
+    )
+
+    assert graph.start == "generate"
+    assert "pass_flip" not in graph.nodes
+    assert "answer" in graph.nodes
+
+
+def test_a_meta_review_without_a_generator_is_refused() -> None:
+    _, meta_review = _META_REVIEWED["task_branch_review"]
+
+    with pytest.raises(ValueError, match="meta_review needs generator"):
+        entry_loop_document(
+            review=False, already_passing_closes=False, closes_row=True, meta_review=meta_review
         )
 
 

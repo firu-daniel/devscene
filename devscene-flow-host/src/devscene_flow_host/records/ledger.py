@@ -39,6 +39,10 @@ IMPLEMENTATION_ENTRY: Final = "A"
 # `### 1.3 Templates`, each the generating entry then the fix entry.
 PARITY_REVIEW_ENTRIES: Final = ("A1.5g", "A1.5f")
 ARCHITECTURE_REVIEW_ENTRIES: Final = ("A2g", "A2f")
+# The branch review's ids in the same templates, the generating entry then the meta-review entry.
+BRANCH_REVIEW_ENTRIES: Final = ("Bg", "Bm")
+# The code-review fix entry's id in the same templates.
+CODE_REVIEW_ENTRY: Final = "C"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

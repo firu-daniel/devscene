@@ -24,6 +24,27 @@ The rule:
   resuming at itself, `branch_gone` to `<escalate>`; `pass_flip` (`flip_review_entry`) routes
   `committed` to `close`, `landed_wrong` and `error` to `<ask>` resuming at itself. A shipped
   generating graph is this variant with its own `flow` and `description`.
+- With `meta_review=(agent, heartbeat, promptSource)`, valid only with `generator` (a `ValueError`
+  otherwise), outcomes `returned` then `questions` follow `FAIL`; binding `<review_ask>`
+  (`resumeOutcome` `answered`) follows `<ask>`; functions `commit_questions` then
+  `flip_meta_entry` follow `commit_review` in place of `flip_review_entry`; `entries` are
+  `generate`, `answer`, `meta_flip`, `pick`; the counters are unchanged, the meta-review loop
+  counting on `iteration`. Nodes `generate`, `answer`, `revise`, `meta`, `commit_questions`,
+  `questions_push`, `commit_review`, `meta_flip` and `review_push` come first, and there is no
+  `pass_flip`. `generate`, `answer` and `revise` dispatch the generator's agent, routing
+  `returned` to `meta`, `questions` to `commit_questions`, `blocker` and `error` to `<escalate>`;
+  only `generate` carries the `promptSource`; `revise` takes the generator's heartbeat and
+  `answer` the same with ` · answers` inserted before ` · iter ` (a `ValueError` when absent).
+  `meta` (a dispatch carrying the meta-reviewer's three values) routes `PASS` to `commit_review`
+  resetting `iteration`, so the meta-review's count never reaches the fix loop's first dispatch,
+  `FAIL` to `revise` incrementing `iteration`, `onCap` `<escalate>` reason `cap`, `blocker` and
+  `error` to `<escalate>`. `commit_questions` (`commit_questions`) routes `committed` to
+  `questions_push`; `questions_push` (`push_branch`) routes `pushed` to `<review_ask>` resuming
+  at `answer`, `push_held` to `<ask>`, `branch_gone` to `<escalate>`; `commit_review` routes
+  `committed` to `meta_flip`; `meta_flip` (`flip_meta_entry`) routes `committed` to
+  `review_push`; `review_push` is the generating variant's. Every one of these function nodes
+  routes `landed_wrong` and `error` to `<ask>` resuming at itself. A shipped meta-reviewed graph
+  is this variant with its own `flow` and `description`.
 - Counters `layer` (cap 20) and `iteration` (cap 5). An edge resets at most one counter, so
   `layer` is reset on `pick`'s `next` and `iteration` on every edge into `advance`; every unit
   therefore reaches its first `implement` with both at 0.
@@ -52,21 +73,30 @@ from graphscene import FlowGraph, load_graph
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.entry_loop import (
     ADVANCE_LAYER,
+    ANSWER_NODE,
     COMMIT_ENTRY,
+    COMMIT_QUESTIONS,
     COMMIT_REVIEW,
     DONE_OUTCOME,
+    FLIP_META_ENTRY,
     FLIP_REVIEW_ENTRY,
     FLIP_ROW_ENTRY,
     GENERATE_NODE,
     ITERATION_COUNTER,
     LAST_LAYER_OUTCOME,
     LAYER_COUNTER,
+    META_FLIP_NODE,
+    META_NODE,
     MORE_LAYERS_OUTCOME,
     NEXT_OUTCOME,
     NO_WORK_OUTCOME,
     PICK_ENTRY,
     PICK_NODE,
+    QUESTIONS_OUTCOME,
     REDO_COUNTER,
+    RETURNED_OUTCOME,
+    REVIEW_ASK_BINDING,
+    REVISE_NODE,
 )
 from devscene_flow_host.host.loop_prompts import (
     ALREADY_PASSING_OUTCOME,
@@ -94,6 +124,8 @@ PUSH_NODE: Final = "push"
 CLOSE_NODE: Final = "close"
 CLOSE_PUSH_NODE: Final = "close_push"
 COMMIT_REVIEW_NODE: Final = "commit_review"
+COMMIT_QUESTIONS_NODE: Final = "commit_questions"
+QUESTIONS_PUSH_NODE: Final = "questions_push"
 REVIEW_PUSH_NODE: Final = "review_push"
 PASS_FLIP_NODE: Final = "pass_flip"
 END_NODE: Final = "loop_end"
@@ -107,6 +139,7 @@ CAP_REASON: Final = "cap"
 LAYER_CAP: Final = 20
 ITERATION_CAP: Final = 5
 REDO_CAP: Final = 2
+_ITER_MARK: Final = " · iter "
 
 
 def _escalate(reason: str) -> dict[str, object]:
@@ -167,15 +200,129 @@ def _generator_nodes(generator: tuple[str, str, str]) -> dict[str, object]:
     }
 
 
+def _writer_outcomes() -> dict[str, object]:
+    return {
+        RETURNED_OUTCOME: {"to": META_NODE},
+        QUESTIONS_OUTCOME: {"to": COMMIT_QUESTIONS_NODE},
+        BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
+        FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
+    }
+
+
+def _meta_generator_nodes(
+    generator: tuple[str, str, str], meta_review: tuple[str, str, str]
+) -> dict[str, object]:
+    agent, heartbeat, prompt_source = generator
+    meta_agent, meta_heartbeat, meta_prompt_source = meta_review
+    if _ITER_MARK not in heartbeat:
+        raise ValueError(f"the generator's heartbeat carries no {_ITER_MARK!r} to mark answers at")
+    answers_heartbeat = heartbeat.replace(_ITER_MARK, f" · answers{_ITER_MARK}", 1)
+    return {
+        GENERATE_NODE: {
+            "kind": "dispatch",
+            "agent": agent,
+            "heartbeat": heartbeat,
+            "promptSource": prompt_source,
+            "outcomes": _writer_outcomes(),
+        },
+        ANSWER_NODE: {
+            "kind": "dispatch",
+            "agent": agent,
+            "heartbeat": answers_heartbeat,
+            "outcomes": _writer_outcomes(),
+        },
+        REVISE_NODE: {
+            "kind": "dispatch",
+            "agent": agent,
+            "heartbeat": heartbeat,
+            "outcomes": _writer_outcomes(),
+        },
+        META_NODE: {
+            "kind": "dispatch",
+            "agent": meta_agent,
+            "heartbeat": meta_heartbeat,
+            "promptSource": meta_prompt_source,
+            "outcomes": {
+                PASS_OUTCOME: {"to": COMMIT_REVIEW_NODE, "reset": ITERATION_COUNTER},
+                FAIL_OUTCOME: {
+                    "to": REVISE_NODE,
+                    "increment": ITERATION_COUNTER,
+                    "onCap": {
+                        "binding": ESCALATE,
+                        "reason": CAP_REASON,
+                        "summary": (
+                            "the review plan did not pass its meta-review in {cap} iterations"
+                        ),
+                    },
+                },
+                BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
+                FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
+            },
+        },
+        COMMIT_QUESTIONS_NODE: {
+            "kind": "function",
+            "function": COMMIT_QUESTIONS,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": QUESTIONS_PUSH_NODE},
+                LANDED_WRONG_OUTCOME: _ask(COMMIT_QUESTIONS_NODE),
+                FAILURE_OUTCOME: _ask(COMMIT_QUESTIONS_NODE),
+            },
+        },
+        QUESTIONS_PUSH_NODE: {
+            "kind": "function",
+            "function": PUSH_BRANCH,
+            "outcomes": {
+                PUSHED_OUTCOME: {"binding": REVIEW_ASK_BINDING, "resume": ANSWER_NODE},
+                PUSH_HELD_OUTCOME: _ask(QUESTIONS_PUSH_NODE),
+                BRANCH_GONE_OUTCOME: _escalate(BRANCH_GONE_OUTCOME),
+                FAILURE_OUTCOME: _ask(QUESTIONS_PUSH_NODE),
+            },
+        },
+        COMMIT_REVIEW_NODE: {
+            "kind": "function",
+            "function": COMMIT_REVIEW,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": META_FLIP_NODE},
+                LANDED_WRONG_OUTCOME: _ask(COMMIT_REVIEW_NODE),
+                FAILURE_OUTCOME: _ask(COMMIT_REVIEW_NODE),
+            },
+        },
+        META_FLIP_NODE: {
+            "kind": "function",
+            "function": FLIP_META_ENTRY,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": REVIEW_PUSH_NODE},
+                LANDED_WRONG_OUTCOME: _ask(META_FLIP_NODE),
+                FAILURE_OUTCOME: _ask(META_FLIP_NODE),
+            },
+        },
+        REVIEW_PUSH_NODE: {
+            "kind": "function",
+            "function": PUSH_BRANCH,
+            "outcomes": {
+                PUSHED_OUTCOME: {"to": PICK_NODE},
+                PUSH_HELD_OUTCOME: _ask(REVIEW_PUSH_NODE),
+                BRANCH_GONE_OUTCOME: _escalate(BRANCH_GONE_OUTCOME),
+                FAILURE_OUTCOME: _ask(REVIEW_PUSH_NODE),
+            },
+        },
+    }
+
+
 def entry_loop_document(
     *,
     review: bool,
     already_passing_closes: bool,
     closes_row: bool = False,
     generator: tuple[str, str, str] | None = None,
+    meta_review: tuple[str, str, str] | None = None,
 ) -> dict[str, object]:
     if generator is not None and not closes_row:
         raise ValueError("generator needs closes_row: the PASS route ends at close")
+    if meta_review is not None and generator is None:
+        raise ValueError(
+            "meta_review needs generator: the meta-review checks the generator's index"
+        )
     outcomes: dict[str, object] = {
         NEXT_OUTCOME: {},
         DONE_OUTCOME: {},
@@ -196,10 +343,19 @@ def entry_loop_document(
     if review or generator is not None:
         outcomes[PASS_OUTCOME] = {"verdict": "pass"}
         outcomes[FAIL_OUTCOME] = {"verdict": "fail"}
+    if meta_review is not None:
+        outcomes[RETURNED_OUTCOME] = {}
+        outcomes[QUESTIONS_OUTCOME] = {}
     already_passing: dict[str, object] = (
         _into_advance() if already_passing_closes else _escalate(ALREADY_PASSING_OUTCOME)
     )
-    nodes: dict[str, object] = _generator_nodes(generator) if generator is not None else {}
+    nodes: dict[str, object] = {}
+    if generator is not None:
+        nodes = (
+            _meta_generator_nodes(generator, meta_review)
+            if meta_review is not None
+            else _generator_nodes(generator)
+        )
     nodes |= {
         PICK_NODE: {
             "kind": "function",
@@ -320,7 +476,33 @@ def entry_loop_document(
         functions[FLIP_ROW_ENTRY] = {}
     if generator is not None:
         functions[COMMIT_REVIEW] = {}
+    if meta_review is not None:
+        functions[COMMIT_QUESTIONS] = {}
+        functions[FLIP_META_ENTRY] = {}
+    elif generator is not None:
         functions[FLIP_REVIEW_ENTRY] = {}
+    bindings: dict[str, object] = {
+        ASK: {"primitive": "interrupt", "resumeOutcome": ANSWERED_OUTCOME},
+    }
+    if meta_review is not None:
+        bindings[REVIEW_ASK_BINDING] = {"primitive": "interrupt", "resumeOutcome": ANSWERED_OUTCOME}
+    bindings[ESCALATE] = {
+        "primitive": "stop",
+        "reasons": [
+            CAP_REASON,
+            FAILURE_OUTCOME,
+            BLOCKER_OUTCOME,
+            ALREADY_PASSING_OUTCOME,
+            BRANCH_GONE_OUTCOME,
+            NO_WORK_OUTCOME,
+        ],
+    }
+    bindings[END] = {"primitive": "end"}
+    entries = [PICK_NODE]
+    if meta_review is not None:
+        entries = [GENERATE_NODE, ANSWER_NODE, META_FLIP_NODE, PICK_NODE]
+    elif generator is not None:
+        entries = [GENERATE_NODE, PICK_NODE]
     return {
         "formatVersion": 6,
         "flow": FLOW,
@@ -331,26 +513,12 @@ def entry_loop_document(
         ),
         "vocabulary": {
             "outcomes": outcomes,
-            "bindings": {
-                ASK: {"primitive": "interrupt", "resumeOutcome": ANSWERED_OUTCOME},
-                ESCALATE: {
-                    "primitive": "stop",
-                    "reasons": [
-                        CAP_REASON,
-                        FAILURE_OUTCOME,
-                        BLOCKER_OUTCOME,
-                        ALREADY_PASSING_OUTCOME,
-                        BRANCH_GONE_OUTCOME,
-                        NO_WORK_OUTCOME,
-                    ],
-                },
-                END: {"primitive": "end"},
-            },
+            "bindings": bindings,
             "predicates": {},
             "functions": functions,
         },
         "start": GENERATE_NODE if generator is not None else PICK_NODE,
-        "entries": [GENERATE_NODE, PICK_NODE] if generator is not None else [PICK_NODE],
+        "entries": entries,
         "counters": {
             LAYER_COUNTER: {"cap": LAYER_CAP},
             ITERATION_COUNTER: {"cap": ITERATION_CAP},
@@ -368,6 +536,7 @@ def entry_loop_graph(
     already_passing_closes: bool,
     closes_row: bool = False,
     generator: tuple[str, str, str] | None = None,
+    meta_review: tuple[str, str, str] | None = None,
 ) -> FlowGraph:
     return load_graph(
         entry_loop_document(
@@ -375,5 +544,6 @@ def entry_loop_graph(
             already_passing_closes=already_passing_closes,
             closes_row=closes_row,
             generator=generator,
+            meta_review=meta_review,
         )
     )

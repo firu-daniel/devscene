@@ -11,7 +11,11 @@ The rule: in `run_planning`'s order —
 4. then `decide_loop_entry` is asked: `LoopDone` is `kind="done"`; `LoopStillParked` is
    `kind="parked"` with the node as `pending_nodes`; `StartLoop` runs `start_run` from its
    `entry` node and `ContinueLoop` runs `continue_run` with its outcome, each with
-   `FAILURE_OUTCOME` and `UNDELIVERED_LIMIT`, under `planning_limits()`.
+   `FAILURE_OUTCOME` and `UNDELIVERED_LIMIT`, under `planning_limits()`;
+5. a `StartLoop(GENERATE_NODE)` on a row with a `generator` first runs `host/stale_review.py` →
+   `clear_stale_review` with the drive's narrator, before `start_run`, whatever the row — so a
+   killed drive's untracked index is never read as this drive's review. No other entry removes
+   anything: an `answer` entry's pending answer is the only copy of the user's ruling.
 The executor is `ClaudeExecutor`, its prompts from a `LoopPromptBuilder` given the graph and the
 plugin directory, its environment
 `session_env(request.environ, venv=request.venv)`, wrapped in an `EntryLoopExecutor` sharing the
@@ -24,18 +28,26 @@ of `walker.current()`; a `Halt("pause")` the budget raised carries `signals.time
 `time_stop`, any other exit `None`.
 The builder's `notes` is `UnitAnswers.notes_for` (`host/loop_answers.py`), over
 `read_answered_pairs`, built once after `decide_loop_entry` answers `StartLoop` or `ContinueLoop`.
-`EntryLoopFunctions`' `on_committed` is `UnitAnswers.unit_committed`, so the `run` outcome's
-`consumed` is the pairs of every unit that committed in this drive, whatever the exit; every other
-kind's is `()`.
+On a row with a `generator`, one `ReviewMemory` is both the builder's and the executor's
+`review`, and the `run` outcome's `review_questions` is its `questions()`, whatever the exit.
+On a generator with a `questions_origin`, a `ReviewAnswers` over `records/review_park.py` →
+`pending_review_answers` for the rendered index, labelled `generator.label`, is built beside
+`UnitAnswers`, and its `deliver` is the builder's `answer_pairs`.
+`EntryLoopFunctions`' `on_committed` calls `UnitAnswers.unit_committed`, then
+`ReviewAnswers.review_committed` when there is one, so the `run` outcome's `consumed` is the pairs
+of every unit that committed in this drive, then the review pairs a landed review commit consumed,
+without duplicates, whatever the exit. Every other kind's `consumed` and `review_questions` are
+`()`.
 
 Deliberately not covered:
-- Acting on the exit: `act_on_loop_exit`.
+- Acting on the exit, the review-question park from `review_questions` included:
+  `act_on_loop_exit`.
 - Running the row inside a drive: `host/engine_run.py`'s row adapter.
 - Archiving the consumed pairs: the watcher's, from the command's `consumed:` line.
 """
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, TypeAlias
@@ -59,22 +71,26 @@ from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECOND
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.drive_start import prepare_drive, restore_script_path
 from devscene_flow_host.host.entry_loop import (
+    GENERATE_NODE,
     EntryLoopFunctions,
     LoopRow,
     UnitBoundary,
     UnitNotes,
+    loop_path,
 )
-from devscene_flow_host.host.loop_answers import UnitAnswers
+from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
 from devscene_flow_host.host.loop_entry import (
     ContinueLoop,
     LoopDone,
     LoopStillParked,
+    StartLoop,
     decide_loop_entry,
 )
 from devscene_flow_host.host.loop_prompts import (
     EntryLoopExecutor,
     FindingsMemory,
     LoopPromptBuilder,
+    ReviewMemory,
 )
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
@@ -88,12 +104,14 @@ from devscene_flow_host.host.run_control import (
     kill_switch_present,
     planning_limits,
 )
+from devscene_flow_host.host.stale_review import clear_stale_review
 from devscene_flow_host.host.time_budget import TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
+from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
 
 LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
@@ -129,6 +147,7 @@ class LoopOutcome:
     pending_nodes: tuple[str, ...] = ()
     time_stop: str | None = None
     consumed: tuple[int, ...] = ()
+    review_questions: tuple[str, ...] = ()
 
 
 async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
@@ -166,12 +185,32 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     if isinstance(entry, LoopStillParked):
         return LoopOutcome("parked", pending_nodes=(entry.node,))
 
+    generator = row.generator
+    if generator is not None and isinstance(entry, StartLoop) and entry.entry == GENERATE_NODE:
+        clear_stale_review(
+            row, repo_root=worktree, state_dir=state_dir, branch=branch, narrate=request.narrate
+        )
     plugin_dir = request.plugin_dir
     findings = FindingsMemory()
     notes = UnitNotes()
     answers = UnitAnswers(
         read_answered_pairs(worktree, state_dir, branch), graph, row.row, repo_root=worktree
     )
+    review = ReviewMemory() if generator is not None else None
+    review_answers: ReviewAnswers | None = None
+    answer_pairs: Callable[[], Sequence[ReviewParkPair]] = _no_pairs
+    if generator is not None and generator.questions_origin is not None:
+        index = loop_path(row.index, state_dir=state_dir, branch=branch)
+        review_answers = ReviewAnswers(
+            pending_review_answers(worktree, state_dir, branch, index), generator.label
+        )
+        answer_pairs = review_answers.deliver
+
+    def on_committed(label: str) -> None:
+        answers.unit_committed(label)
+        if review_answers is not None:
+            review_answers.review_committed(label)
+
     builder = LoopPromptBuilder(
         row,
         repo_root=worktree,
@@ -181,6 +220,8 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         notes=answers.notes_for,
         graph=graph,
         plugin_dir=plugin_dir,
+        review=review,
+        answer_pairs=answer_pairs,
     )
     contracts = graph_contracts(graph, plugin_dir)
     limits = planning_limits()
@@ -218,6 +259,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         findings=findings,
         documents=sessions.return_document,
         narrate=request.narrate,
+        review=review,
     )
     functions = EntryLoopFunctions(
         row,
@@ -229,7 +271,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         observations=request.observations,
         narrate=request.narrate,
         notes=notes,
-        on_committed=answers.unit_committed,
+        on_committed=on_committed,
     )
 
     exit_: RunExit
@@ -271,14 +313,20 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         pending_nodes = await _pending_nodes(walker)
         if exit_.reason == "pause" and signals.halted_by == "budget":
             time_stop = signals.time_stop
+    review_consumed = review_answers.consumed() if review_answers is not None else ()
     return LoopOutcome(
         "run",
         exit=exit_,
         sessions=sessions,
         pending_nodes=pending_nodes,
         time_stop=time_stop,
-        consumed=answers.consumed(),
+        consumed=tuple(dict.fromkeys((*answers.consumed(), *review_consumed))),
+        review_questions=review.questions() if review is not None else (),
     )
+
+
+def _no_pairs() -> tuple[ReviewParkPair, ...]:
+    return ()
 
 
 async def _pending_nodes(walker: Walker) -> tuple[str, ...]:

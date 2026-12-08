@@ -1,11 +1,13 @@
 """Each unit-loop row's parameters, keyed by the flow that runs it.
 
 The rule: a loop row's `LoopRow` is declared once, here, from the cells of
-`plugin/instructions/unit_loop_core.md` → `## Substitution table`'s row — `A`, `A1.5.3` and
-`A2.3` — and `LOOP_ROWS` maps each loop flow to it. A review row's generator tokens carry
-`plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup`'s `<story_path>` and
-the review's index and findings-folder paths. This module imports `host/entry_loop.py` and
-`records/ledger.py` only — never `host/phases.py`, which imports it.
+`plugin/instructions/unit_loop_core.md` → `## Substitution table`'s row — `A`, `A1.5.3`,
+`A2.3` and `C` — and `LOOP_ROWS` maps each loop flow to it. A review row's generator tokens
+carry `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup`'s
+`<story_path>` and the review's index and findings-folder paths — row `C`'s also
+`<task_prompt_path>` and `<per_task_findings_root>`, and its meta-review's the index, the
+findings folder, `<story_path>` and `<review_plan_review_folder>`. This module imports
+`host/entry_loop.py` and `records/ledger.py` only — never `host/phases.py`, which imports it.
 
 Deliberately not covered:
 - A row's place in an engine's phase table: `host/phases.py`.
@@ -16,9 +18,11 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Final
 
-from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
+from devscene_flow_host.host.entry_loop import LoopRow, MetaReview, ReviewGenerator
 from devscene_flow_host.records.ledger import (
     ARCHITECTURE_REVIEW_ENTRIES,
+    BRANCH_REVIEW_ENTRIES,
+    CODE_REVIEW_ENTRY,
     IMPLEMENTATION_ENTRY,
     PARITY_REVIEW_ENTRIES,
 )
@@ -26,6 +30,7 @@ from devscene_flow_host.records.ledger import (
 IMPLEMENTATION_FLOW: Final = "task_implementation"
 PARITY_REVIEW_FLOW: Final = "task_parity_review"
 ARCHITECTURE_REVIEW_FLOW: Final = "task_architecture_review"
+BRANCH_REVIEW_FLOW: Final = "task_branch_review"
 
 _STORY_PATH: Final = "{state_dir}/story_plans/{branch}_story_plan.md"
 
@@ -97,10 +102,56 @@ ARCHITECTURE_ROW: Final = LoopRow(
     ),
 )
 
+_CODE_REVIEW_INDEX: Final = "{state_dir}/code_reviews/{branch}_code_review.md"
+_CODE_REVIEW_FINDINGS: Final = "{state_dir}/code_reviews/{branch}_code_review/"
+_REVIEW_PLAN_REVIEWS: Final = "{state_dir}/review_plan_reviews/{branch}/"
+
+CODE_REVIEW_ROW: Final = LoopRow(
+    row="C",
+    index=_CODE_REVIEW_INDEX,
+    detail_file=_CODE_REVIEW_FINDINGS + "finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="Review the in-progress review item.",
+    unit_label="Item {n}",
+    ledger_entry=CODE_REVIEW_ENTRY,
+    generator=ReviewGenerator(
+        agent="branch-reviewer",
+        step="review-plan",
+        label="the code review",
+        review_entry=BRANCH_REVIEW_ENTRIES[0],
+        tokens=(
+            ("story_path", _STORY_PATH),
+            ("task_prompt_path", "{state_dir}/task_prompts/{branch}_task_prompt.md"),
+            ("per_task_findings_root", "{state_dir}/task_plan_point_reviews/{branch}_task_plan/"),
+            ("code_review_path", _CODE_REVIEW_INDEX),
+            ("code_review_findings_dir", _CODE_REVIEW_FINDINGS),
+        ),
+        phase="B",
+        meta=MetaReview(
+            agent="review-plan-reviewer",
+            step="meta-review",
+            entry=BRANCH_REVIEW_ENTRIES[1],
+            folder=_REVIEW_PLAN_REVIEWS,
+            tokens=(
+                ("code_review_path", _CODE_REVIEW_INDEX),
+                ("code_review_findings_dir", _CODE_REVIEW_FINDINGS),
+                ("story_path", _STORY_PATH),
+                ("review_plan_review_folder", _REVIEW_PLAN_REVIEWS),
+            ),
+        ),
+        questions_origin="Phase B review questions",
+        review_noun="code-review",
+    ),
+)
+
 LOOP_ROWS: Final[Mapping[str, LoopRow]] = MappingProxyType(
     {
         IMPLEMENTATION_FLOW: TASK_ROW,
         PARITY_REVIEW_FLOW: PARITY_ROW,
         ARCHITECTURE_REVIEW_FLOW: ARCHITECTURE_ROW,
+        BRANCH_REVIEW_FLOW: CODE_REVIEW_ROW,
     }
 )

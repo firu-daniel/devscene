@@ -222,8 +222,9 @@ committed before a review-question park resolves neither `Bg` nor `C2g`, so that
 re-enters the phase, where `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
 `## Review questions — every one parks` → **A resumed session.** decides between the answer re-dispatch and a fresh generation; `Bm` = "the
 committed review passed its meta-review"; `C2m` = that, or not owed because C2.1 passed clean so C2.2 never
-ran. A meta FAIL regenerates the review (a new commit; `*g` stays `[x]`) and re-runs the meta; the ledger tracks
-convergence, not the iteration count (the existing `>= 5` caps own that).
+ran. A meta-review `FAIL` re-dispatches the writer before any review commit, so neither `*g` nor `*m` is
+`[x]` while the meta-review loop runs, and both flip after its `PASS`, `*g` first with the review's commit; the
+ledger tracks convergence, not the iteration count (the existing `>= 5` caps own that).
 
 ### 1.4 Creation
 **Task engine — the `planner fork's Setup` creates the ledger once per branch, idempotently.** If
