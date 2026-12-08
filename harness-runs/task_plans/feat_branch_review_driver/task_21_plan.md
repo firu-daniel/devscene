@@ -21,6 +21,7 @@
 - [ ] `schemas/devscene.config.schema.json`: in the description, *"drives the task engine's planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2)"* gains *"and the branch review and its fixes (Phases B and C)"*. Where the description names the graphs the driver walks, add `task_branch_review`. Where it says where the engine session takes over, that is now Phase C2.
 - [ ] `docs/config.md` §5: the same change to the row's description cell, in that table's wording.
 - [ ] `docs/development.md`: the legs `3g` / `3h` paragraph's list of graphs `3g` validates gains `task_branch_review.graph.json`.
+  - **Deviations from plan:** Both descriptions also carry a closing *"Applies to the task engine's planning, Phase A and the implemented-branch reviews; every other phase … is unchanged"* sentence, which would have contradicted the widened opening clause; it gained *"and the branch review and its fixes"* in both files. Neither description names the graphs the driver walks, so no `task_branch_review` name was added there.
 
 **Verification:**
 
