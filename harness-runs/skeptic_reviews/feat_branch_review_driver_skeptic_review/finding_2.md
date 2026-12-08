@@ -2,8 +2,7 @@
 
 **Site:** `devscene-flow-host/src/devscene_flow_host/host/loop_answers.py` → `class ReviewAnswers` → `def kept(self)` (`return tuple(sorted(pair.index for pair in self._pairs))`). Its docstring clause is in the module docstring's `ReviewAnswers` bullet: "`kept()` is every pair's index, ascending."
 
-**Class:** Wrong behaviour (check 1: new code unwired, dead or orphaned)
-**Failure:** The branch adds a public method that no production code calls. The module docstring states it as part of the class's contract. A reader extending the park's `held:` computation would expect `kept()` to feed it, as `UnitAnswers.kept()` feeds `host/engine_run.py` → `_held`. It does not.
+**Grade.** Should Fix (check 1: dead code). The behaviour is delivered: `_held` builds the review pairs' indices from `records/review_park.py` → `pending_review_answers`, so the park's `held:` list is correct and no wrong result is observable. What is wrong is a public method, stated in the module docstring as part of the class's contract, that nothing in production calls.
 
 **Problem.** `UnitAnswers.kept()` has a caller: `host/engine_run.py` → `_held` reads it on a park to name the escalations the drive still holds. The `UnitAnswers` docstring bullet says so. `ReviewAnswers.kept()` was added to mirror it but was never wired. For the review pairs, `_held` calls `records/review_park.py` → `pending_review_answers(worktree, state_dir, branch, index)` directly (`kept.extend(pair.index for pair in pending)`). No `ReviewAnswers` instance reaches `_held` at all, since `run_entry_loop` builds the only one and drops it after the drive.
 

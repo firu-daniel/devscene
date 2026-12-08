@@ -11,7 +11,9 @@
 - **Check 4.** The tick-order and the counted-within-one-drive divergences were checked against the core and the autonomous fork.
 - **Check 5.** The resume, park and answer routes were walked across drives.
 
-**Headline.** The route agrees with the core, and the stale-index removal, the pending-answer test and the answer consumption are wired. The code review's Pass 0 said no new symbol was dead. Two are: findings 1 and 2. One cross-drive route parks a review question without its questions: a `questions_push` push held, or a `commit_questions` that failed, and the park answered. The fix needs a design choice, so it is returned as a question rather than filed.
+**Headline.** The route agrees with the core, and the stale-index removal, the pending-answer test and the answer consumption are wired. The code review's Pass 0 said no new symbol was dead. Two are: findings 1 and 2. Neither changes a runtime result, so both are Should Fix. One cross-drive route parks a review question without its questions: a `questions_push` push held, or a `commit_questions` that failed, and the park answered. That was returned as a question. The user's answer (option (b)) makes it finding 3: such a drive enters B.1 again, and the empty-memory fallback becomes an escalation guard.
+
+Park answer consumed: harness-runs/clarifications/feat_branch_review_driver/answer_3.md
 
 ---
 
@@ -19,22 +21,24 @@
 
 1. [ ] **Finding 1** — Delete the unused `META_COUNTER` constant from `host/entry_loop.py` _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Delete the unused `ReviewAnswers.kept()` method, its docstring clause and its test _(layer: devscene-flow-host)_
+3. [ ] **Finding 3** — Enter B.1 instead of continuing an answered `commit_questions` / `questions_push` park, and escalate a review-question park with no captured questions _(layer: devscene-flow-host)_
 
 ---
 
 ## Must Fix
+
+### 3. An answered park at `commit_questions` or `questions_push` continues into a review-question park with no questions in it
+→ [finding_3.md](feat_branch_review_driver_skeptic_review/finding_3.md)
+
+---
+
+## Should Fix
 
 ### 1. `META_COUNTER` names a counter that no graph declares, and nothing reads it
 → [finding_1.md](feat_branch_review_driver_skeptic_review/finding_1.md)
 
 ### 2. `ReviewAnswers.kept()` has no production caller: `_held` reads the pending pairs from disk instead
 → [finding_2.md](feat_branch_review_driver_skeptic_review/finding_2.md)
-
----
-
-## Should Fix
-
-_None._
 
 ---
 

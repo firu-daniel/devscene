@@ -2,8 +2,7 @@
 
 **Site:** `devscene-flow-host/src/devscene_flow_host/host/entry_loop.py` → the module constant `META_COUNTER: Final = "meta"` (near line 151, between `META_FLIP_NODE` and `REVIEW_ASK_BINDING`).
 
-**Class:** Wrong behaviour (check 1: new code unwired, dead or orphaned)
-**Failure:** The branch adds a public constant that nothing reads. It names a `meta` counter that `task_branch_review.graph.json` does not declare: the meta-review loop counts on `iteration`. A reader who takes the constant at its word looks for, or keys a heartbeat or cap on, a counter that does not exist.
+**Grade.** Should Fix (check 1: dead code). Nothing reads the constant, so no code path runs differently and the branch produces no wrong result at runtime. What is wrong is the dead, misleading name.
 
 **Problem.** The branch adds `META_COUNTER: Final = "meta"` beside the other new node and outcome names. Nothing uses it:
 
