@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
 `cli/templates/scripts/flows/task_setup.graph.json`, its unit-loop graph,
-`cli/templates/scripts/flows/task_implementation.graph.json`, and its two review graphs,
+`cli/templates/scripts/flows/task_implementation.graph.json`, its two review graphs,
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
-`cli/templates/scripts/flows/task_architecture_review.graph.json`, to the plugin documents they
+`cli/templates/scripts/flows/task_architecture_review.graph.json`, and its branch review graph,
+`cli/templates/scripts/flows/task_branch_review.graph.json`, to the plugin documents they
 duplicate —
 checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
@@ -13,10 +14,15 @@ something to compare — and to each flow's own function table — checks 11 `fu
 itself, and a unit commit's or row close's `landed_wrong` likewise — for the loop flow, check 7
 reading the core's `### Per-unit review step` and check 16 `loop-dispatch` in check 10's place,
 admitting only the implementer and reviewer agents and no `promptSource`, save a review graph's
-`generate` node, which dispatches its generator's agent from a `promptSource`; and for a review
-graph check 17 `generate-tokens`, holding its row's generator tokens to the cut block and to
-`plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` — and refuses to pass
-when an owner document, section or phrase yields nothing; and
+`generate` node, which dispatches its generator's agent from a `promptSource`, and the branch
+review graph's `meta` node, which dispatches its meta-reviewer likewise, beside `answer` and
+`revise`, which dispatch the generator's agent with none; for a review graph check 17
+`generate-tokens`, holding its row's generator and meta-review tokens to their cut blocks both
+ways and to `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup`; for the
+branch review graph check 7 also reading that core's `### B.2 Meta-review the review plan`, and
+check 14 requiring the question commit's and meta flip's `landed_wrong`, and `questions_push`'s
+`pushed` to bind `<review_ask>` resuming at `answer` — and refuses to pass when an owner
+document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
 
@@ -24,7 +30,9 @@ The suite reads the checkout's graphs and the plugin documents read-only. A grap
 changes one thing in a graph's JSON and loads it through `load_graph`, so the mutant passes
 every library check; a document-side case plants every changed copy under `tmp_path`; a
 phase-table case passes a substitute table through the `tables` or `setup_tables` keyword; a
-check-17 case passes a substitute row through the `rows` keyword. Every
+check-17 case passes a substitute row through the `rows` keyword. A case moving
+`questions_push`'s `pushed` also routes `generate`'s `questions` to `answer`, so `answer` stays
+reachable and the mutant loads. Every
 expected path and reason is a literal written from the contract, never taken from the checker's
 output.
 
@@ -47,7 +55,7 @@ from core_agreement import (
     core_agreement_violations,
     phase_table_violations,
 )
-from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
+from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW, CODE_REVIEW_ROW
 from devscene_flow_host.host.phases import PLANNING_PHASE, TASK_SETUP_PHASE, Phase
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -57,6 +65,11 @@ _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
 _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
+_BRANCH_GRAPH = _FLOWS / "task_branch_review.graph.json"
+_BRANCH_B1_SOURCE = (
+    "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch general"
+    " review → ### B.1 Generate the review plan"
+)
 _GENERATOR_CORE = "plugin/instructions/plan_orchestration_instructions_core.md"
 _LOOP_CORE = CORE_FOR_FLOW["task_implementation"]
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
@@ -100,6 +113,24 @@ def _arch_json() -> dict[str, Any]:
     return loaded
 
 
+def _branch_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_BRANCH_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _branch_json_with_pushed(edge: dict[str, str] | None) -> dict[str, Any]:
+    """`questions_push`'s `pushed` replaced by `edge`, or removed with `None`; `generate`'s
+    `questions` routes to `answer`, a route no agreement check reads, to keep `answer` reachable."""
+    graph = _branch_json()
+    outcomes = graph["nodes"]["questions_push"]["outcomes"]
+    if edge is None:
+        del outcomes["pushed"]
+    else:
+        outcomes["pushed"] = edge
+    graph["nodes"]["generate"]["outcomes"]["questions"] = {"to": "answer"}
+    return graph
+
+
 def _real_graph() -> FlowGraph:
     return load_graph_file(_GRAPH)
 
@@ -115,6 +146,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
+        "task_branch_review": load_graph_file(_BRANCH_GRAPH),
     }
 
 
@@ -278,6 +310,7 @@ def test_the_setup_flow_lists_the_screen_document() -> None:
         "task_setup": (_SCREEN_DOC,),
         "task_parity_review": (_GENERATOR_CORE,),
         "task_architecture_review": (_GENERATOR_CORE,),
+        "task_branch_review": (_GENERATOR_CORE,),
     }
     assert _setup_json()["nodes"]["screen_review"]["promptSource"] == _SCREEN_SOURCE
 
@@ -945,6 +978,258 @@ def test_a_setup_table_with_no_row_refuses_to_pass(tmp_path: Path) -> None:
             "",
             "generate-tokens: plugin/instructions/plan_orchestration_instructions_core.md"
             " ## Setup step 2 table yields no row; refusing to pass without it",
+        )
+    ]
+
+
+def test_the_real_branch_review_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_BRANCH_GRAPH), _REPO_ROOT) == []
+
+
+def test_unchanged_planted_documents_yield_no_branch_review_finding(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _GENERATOR_CORE)
+
+    assert core_agreement_violations(load_graph_file(_BRANCH_GRAPH), tmp_path) == []
+
+
+def test_a_meta_node_with_no_prompt_source_is_found() -> None:
+    graph = _branch_json()
+    del graph["nodes"]["meta"]["promptSource"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.meta.promptSource",
+            "loop-dispatch: dispatch node 'meta' declares no promptSource; a meta-review's"
+            " prompt is cut from its core",
+        )
+    ]
+
+
+def test_a_meta_node_dispatching_another_agent_is_found() -> None:
+    graph = _branch_json()
+    graph["nodes"]["meta"]["agent"] = "branch-reviewer"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.meta.agent",
+            "loop-dispatch: dispatch node 'meta' dispatches 'branch-reviewer', not the"
+            " meta-review's 'review-plan-reviewer'",
+        )
+    ]
+
+
+def test_an_answer_node_declaring_a_prompt_source_is_found() -> None:
+    graph = _branch_json()
+    graph["nodes"]["answer"]["promptSource"] = _BRANCH_B1_SOURCE
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.answer.promptSource",
+            "loop-dispatch: dispatch node 'answer' declares promptSource"
+            f" '{_BRANCH_B1_SOURCE}'; a generator's revision and answer prompts are"
+            " host/loop_templates/'s",
+        )
+    ]
+
+
+def test_a_revise_node_dispatching_another_agent_is_found() -> None:
+    graph = _branch_json()
+    graph["nodes"]["revise"]["agent"] = "layer-implementer"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.revise.agent",
+            "loop-dispatch: dispatch node 'revise' dispatches 'layer-implementer', not the"
+            " generator's 'branch-reviewer'",
+        )
+    ]
+
+
+def test_a_meta_block_count_the_node_does_not_declare_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _GENERATOR_CORE)
+    _replace(
+        tmp_path,
+        _GENERATOR_CORE,
+        "\n2. Parse the return — read it",
+        "\n```\nsecond block\n```\n\n2. Parse the return — read it",
+    )
+
+    assert core_agreement_violations(load_graph_file(_BRANCH_GRAPH), tmp_path) == [
+        Violation(
+            "nodes.meta.promptSource",
+            "prompt-source-in-core: '### B.2 Meta-review the review plan' carries 2 fenced"
+            " block(s) in plugin/instructions/plan_orchestration_instructions_core.md, node"
+            " 'meta' declares 1 prompt(s)",
+        )
+    ]
+
+
+def test_a_meta_token_absent_from_the_meta_block_is_found() -> None:
+    generator = CODE_REVIEW_ROW.generator
+    assert generator is not None and generator.meta is not None
+    meta = replace(
+        generator.meta,
+        tokens=(
+            *generator.meta.tokens,
+            ("task_prompt_path", "{state_dir}/task_prompts/{branch}_task_prompt.md"),
+        ),
+    )
+    row = replace(CODE_REVIEW_ROW, generator=replace(generator, meta=meta))
+
+    assert core_agreement_violations(
+        load_graph_file(_BRANCH_GRAPH), _REPO_ROOT, rows={"task_branch_review": row}
+    ) == [
+        Violation(
+            "nodes.meta.promptSource",
+            "generate-tokens: '<task_prompt_path>' does not occur in the block"
+            " '### B.2 Meta-review the review plan' cuts",
+        )
+    ]
+
+
+def test_a_block_token_the_builder_does_not_render_is_found() -> None:
+    generator = CODE_REVIEW_ROW.generator
+    assert generator is not None
+    tokens = tuple(
+        (name, template) for name, template in generator.tokens if name != "per_task_findings_root"
+    )
+    row = replace(CODE_REVIEW_ROW, generator=replace(generator, tokens=tokens))
+
+    assert core_agreement_violations(
+        load_graph_file(_BRANCH_GRAPH), _REPO_ROOT, rows={"task_branch_review": row}
+    ) == [
+        Violation(
+            "nodes.generate.promptSource",
+            "generate-tokens: '<per_task_findings_root>' occurs in the block"
+            " '### B.1 Generate the review plan' cuts, and the builder renders no such token",
+        )
+    ]
+
+
+def test_a_meta_token_the_setup_table_does_not_state_is_found() -> None:
+    generator = CODE_REVIEW_ROW.generator
+    assert generator is not None and generator.meta is not None
+    moved = "{state_dir}/meta_reviews/{branch}/"
+    tokens = tuple(
+        (name, moved if name == "review_plan_review_folder" else template)
+        for name, template in generator.meta.tokens
+    )
+    meta = replace(generator.meta, tokens=tokens)
+    row = replace(CODE_REVIEW_ROW, generator=replace(generator, meta=meta))
+
+    assert core_agreement_violations(
+        load_graph_file(_BRANCH_GRAPH), _REPO_ROOT, rows={"task_branch_review": row}
+    ) == [
+        Violation(
+            "rows.task_branch_review.meta.tokens.review_plan_review_folder",
+            "generate-tokens: '<review_plan_review_folder>' is '<state_dir>/meta_reviews/"
+            "<branch>/', plugin/instructions/plan_orchestration_instructions_core.md"
+            " ## Setup step 2 table states '<state_dir>/review_plan_reviews/<branch>/'",
+        )
+    ]
+
+
+def test_a_meta_cap_the_core_does_not_state_is_found() -> None:
+    graph = _branch_json()
+    graph["counters"]["iteration"]["cap"] = 4
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4, core states 5 at ### Per-unit review step"
+            " `iteration >= <N>`",
+        ),
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4,"
+            " plugin/instructions/plan_orchestration_instructions_core.md states 5 at"
+            " ### B.2 Meta-review the review plan `>= <N>`",
+        ),
+    ]
+
+
+def test_a_removed_meta_cap_phrase_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _GENERATOR_CORE)
+    _replace(tmp_path, _GENERATOR_CORE, "If `>= 5`, `<escalate>`", "At the cap, `<escalate>`")
+
+    assert core_agreement_violations(load_graph_file(_BRANCH_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "cap-matches-core: ### B.2 Meta-review the review plan `>= <N>` yields no value in"
+            " plugin/instructions/plan_orchestration_instructions_core.md; refusing to pass"
+            " without it",
+        )
+    ]
+
+
+def test_a_question_push_routed_to_a_node_is_found() -> None:
+    graph = _branch_json_with_pushed({"to": "pick"})
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.questions_push.outcomes.pushed",
+            "function-park-resumes: node 'questions_push' routes 'pushed' to a node, not to"
+            " '<review_ask>' resuming at 'answer'",
+        )
+    ]
+
+
+def test_a_question_push_bound_to_another_interrupt_is_found() -> None:
+    graph = _branch_json_with_pushed({"binding": "<ask>", "resume": "questions_push"})
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.questions_push.outcomes.pushed",
+            "function-park-resumes: node 'questions_push' binds 'pushed' to '<ask>', not to"
+            " '<review_ask>' resuming at 'answer'",
+        )
+    ]
+
+
+def test_a_question_push_with_no_pushed_edge_is_found() -> None:
+    graph = _branch_json_with_pushed(None)
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.questions_push.outcomes",
+            "function-park-resumes: function node 'questions_push' declares no 'pushed' outcome",
+        )
+    ]
+
+
+def test_a_review_ask_park_resuming_at_generate_is_found() -> None:
+    graph = _branch_json_with_pushed({"binding": "<review_ask>", "resume": "generate"})
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.questions_push.outcomes.pushed",
+            "function-park-resumes: node 'questions_push' parks 'pushed' on '<review_ask>'"
+            " resuming at 'generate', not at 'answer'",
+        )
+    ]
+
+
+def test_a_question_commit_with_no_landed_wrong_edge_is_found() -> None:
+    graph = _branch_json()
+    del graph["nodes"]["commit_questions"]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_questions.outcomes",
+            "function-park-resumes: function node 'commit_questions' declares no 'landed_wrong'"
+            " outcome",
+        )
+    ]
+
+
+def test_a_meta_flip_with_no_landed_wrong_edge_is_found() -> None:
+    graph = _branch_json()
+    del graph["nodes"]["meta_flip"]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.meta_flip.outcomes",
+            "function-park-resumes: function node 'meta_flip' declares no 'landed_wrong' outcome",
         )
     ]
 

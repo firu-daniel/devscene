@@ -59,6 +59,11 @@ The checks' existing behaviour on the four existing graphs is unchanged.
 
   Plus the clean case on the shipped graph.
 
+  - **Deviations from plan:** Per the answered escalation `harness-runs/clarifications/feat_branch_review_driver/answer_1.md`, which Tasks 1, 9 and 10 already applied, there is no `meta` counter: the shipped graph's `meta` `FAIL` increments `iteration`. Check 7's meta clause therefore compares `counters.iteration.cap` (`ITERATION_COUNTER`), not `counters.<META_COUNTER>.cap`, with B.2's `` `>= 5` ``, and the planted "meta cap 4" case sets `counters.iteration.cap` to 4, so it is found twice: once at `### Per-unit review step`, once at `### B.2`. `META_COUNTER` is not imported.
+  - **Deviations from plan:** Check 17's "every `<…>` token" reads lower-case placeholders, `<[a-z_]+>`, only. B.1's block carries `finding_<N>.md`, which `LoopPromptBuilder` leaves literal ("every other `<…>` stays literal"), so a clause over every `<…>` would fail B.1, which the plan requires to pass.
+  - **Deviations from plan:** The four planted cases that move or remove `questions_push`'s `pushed` also route `generate`'s `questions` to `answer`. Without that second change `answer` is unreachable and `load_graph` refuses the mutant (`reachable-from-start: node 'answer' is not reached from start 'generate'`). No agreement check reads that route.
+  - **Assumption:** A graph with no `questions_push` function node on a row with `questions_origin` is reported at `nodes`, as check 16 reports a missing dispatch node. The plan names only the missing-edge and wrong-edge paths. This is reversible: it is one `Violation` path in `_question_park_violations`.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes, the existing cases unchanged.
