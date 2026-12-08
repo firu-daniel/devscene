@@ -366,7 +366,7 @@ Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` �
 
 When every `[ ]` entry inside the code-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]`, end the loop and proceed to **Phase C2**.
 
-On the opt-in script-driven planning path no session runs this phase: the same graph, `<scripts_dir>/flows/task_branch_review.graph.json`, walks the unit loop's row `C` with no per-unit review step and one `review_item` commit per finding, then ticks `C` once no readiness entry is open. The engine session therefore enters at Phase C2 with `C` resolved. Off that path, this phase runs as written above.
+On the opt-in script-driven planning path no session runs this phase: the same graph, `<scripts_dir>/flows/task_branch_review.graph.json`, walks the unit loop's row `C` with no per-unit review step and one `review_item` commit per finding, then ticks `C` once no readiness entry is open. The run driver then walks Phase C2 (`## Phase C2 — Adversarial skeptic review of the implemented branch`). Off that path, this phase runs as written above.
 
 ---
 
@@ -380,11 +380,7 @@ Running it **after** B + C (not before) is deliberate: the skeptic reviews the b
 
 First apply `## Review questions — every one parks` → **A resumed session.**; when it finds an answer pending, it replaces this dispatch.
 
-Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `skeptic-reviewer`. Heartbeat:
-
-```
-[C2 · skeptic-review · iter 0] → skeptic-reviewer  (#<total_dispatches>)
-```
+Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `skeptic-reviewer`. Heartbeat: `[C2 · skeptic-review · iter 0] → skeptic-reviewer  (#<total_dispatches>)`.
 
 Dispatch block:
 
@@ -416,13 +412,13 @@ Because the skeptic is adversarial it is the review most prone to false positive
 
 1. Spawn `review-plan-reviewer`. `<meta_review_index>` is the **next free index** in `<skeptic_review_meta_folder>`, resolved immediately before **every** dispatch: `ls <skeptic_review_meta_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the loop counter `iteration`, which only caps the loop. It is bound here, at its point of use, and is neither a Mode-contract binding nor a path placeholder. The folder is keyed by branch alone, so a later skeptic round continues the branch's series rather than restarting it at `review_0.md`.
 
-   ```
-   review_path: <skeptic_review_path>
-   findings_dir: <skeptic_review_findings_dir>
-   plan_path: <story_path>
-   findings_folder: <skeptic_review_meta_folder>
-   iteration: <meta_review_index>
-   ```
+```
+review_path: <skeptic_review_path>
+findings_dir: <skeptic_review_findings_dir>
+plan_path: <story_path>
+findings_folder: <skeptic_review_meta_folder>
+iteration: <meta_review_index>
+```
 
 2. Parse the return — read it as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
    - An `outcome` of `PASS` → break.
@@ -444,6 +440,8 @@ Issue, as **one** Bash call, alone (stages the skeptic-review index + all per-fi
 Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `C2.4`** — that row carries the skeptic-review index as its readiness index and every other per-phase value the loop substitutes.
 
 When the loop ends — every `[ ]` entry inside the skeptic-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — end C2.4 and proceed to **Phase E**.
+
+On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_skeptic_review.graph.json` after Phase C. Before the generating dispatch, and before an answer re-dispatch, it removes a `<skeptic_review_path>` and a `<skeptic_review_findings_dir>` git does not track. It then runs one headless `skeptic-reviewer` session given C2.1's dispatch block. A question-free `PASS` ticks `C2g`, then `C2m` and `C2f`, each alone, with no artifact. On `FAIL` it runs `review-plan-reviewer` given C2.2's dispatch block, each meta-review file taking `<skeptic_review_meta_folder>`'s next free index. A meta `FAIL` re-dispatches the skeptic with C2.2's revision sentence, under C2.2's `>= 5` cap counted within one drive. A meta `PASS` commits the review with `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder> --flip C2g`, ticks `C2m` alone, runs the unit loop's row `C2.4` with no per-unit review step and one `review_item` commit per finding, then ticks `C2f`. Every `` `skeptic-reviewer.questions` `` item parks, ungraded, as `## Review questions — every one parks` → **Commit, then ask.** states: on `FAIL`, C2.3's call with no `--flip` and a push first; on `PASS`, no commit. `C2g` stays `[ ]`, and the question file carries that section's origin and `Review park:` line, raised by the driver so the watcher relaunches the driver once it is answered. A resumed drive finds a pending answer as that section's **A resumed session.** does and re-dispatches `skeptic-reviewer` with that section's Phase C2 form ending in ` Park answer: <question_file> + <answer_file>.`, advancing no meta iteration. Its return is read as C2.1's, with one exception: a `PASS` from it while git tracks `<skeptic_review_path>` — the `FAIL` route's committed index — means only that the answer added no finding, so the drive goes on to C2.2 over that index as a `FAIL` would, or parks again when the return carries questions, and never reads it as a clean pass. A `PASS` that leaves an index git does not track fails. A `blocker`, or the cap, parks the run, and its answer reaches the reviewer's next dispatch on a `context_notes:` line. The engine session therefore enters at Phase E with `C2f` resolved. Off that path, this phase runs as written above.
 
 ---
 
