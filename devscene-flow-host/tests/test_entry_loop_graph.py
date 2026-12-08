@@ -8,14 +8,17 @@ reviewer's agent, heartbeat and promptSource, written here as literals, and `gen
 `closes_row` is refused; the shipped `task_branch_review.graph.json` is its `closes_row` variant
 with `generator` and `meta_review` set to its writer's and meta-reviewer's three values, written
 here as literals, loads through `graphscene.load_graph`, and `meta_review` without `generator` is
-refused; and, walked under GraphScene's run mode with the real
-`EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it walks every
-open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps review at 5,
-leaks no counter across units, takes the dispositioned and already-passing routes, stops for
-PAUSE and the time check only at `pick` after a whole unit, and parks an entry that never ticks;
-a commit park answered over a fresh host set, in a tree that lost the unit's work, is refused by
-`--require-work` with the entry still `[ ]`, redoes the unit from `pick` and lands its work and
-tick in one commit; a redo whose implementer returns `prohibited` commits with its
+refused, and still equals that variant with `verdicts` and `meta_cap_summary` at their defaults;
+the shipped `task_skeptic_review.graph.json` is that variant with `verdicts=True`, its writer's and
+meta-reviewer's three values and its `meta_cap_summary`, written here as literals, and `verdicts`
+or `meta_cap_summary` without `meta_review` is refused; and, walked under GraphScene's run mode
+with the real `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it
+walks every open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps
+review at 5, leaks no counter across units, takes the dispositioned and already-passing routes,
+stops for PAUSE and the time check only at `pick` after a whole unit, and parks an entry that
+never ticks; a commit park answered over a fresh host set, in a tree that lost the unit's work,
+is refused by `--require-work` with the entry still `[ ]`, redoes the unit from `pick` and lands
+its work and tick in one commit; a redo whose implementer returns `prohibited` commits with its
 `dispositioned:` clause; a second refusal in a row stops with reason `no_work`; and the
 `closes_row` variant ticks the row's ledger entry `A` once no entry is open, then pushes and ends.
 
@@ -149,6 +152,19 @@ _META_REVIEWED = {
         ),
     ),
 }
+_SKEPTIC_GENERATOR = (
+    "skeptic-reviewer",
+    "[C2 · skeptic-review · iter {iteration}] → skeptic-reviewer",
+    "instructions/plan_orchestration_instructions_core.md → ## Phase C2 — Adversarial skeptic"
+    " review of the implemented branch → ### C2.1 Generate the skeptic review",
+)
+_SKEPTIC_META_REVIEW = (
+    "review-plan-reviewer",
+    "[C2 · meta-review · iter {iteration}] → review-plan-reviewer",
+    "instructions/plan_orchestration_instructions_core.md → ## Phase C2 — Adversarial skeptic"
+    " review of the implemented branch → ### C2.2 Meta-review the skeptic review",
+)
+_SKEPTIC_META_CAP_SUMMARY = "the skeptic review did not pass its meta-review in {cap} iterations"
 _WORK = "work.txt"
 _TWO_TASKS = (
     "1. [ ] **Task 1** — t _(layer: cli)_",
@@ -523,6 +539,77 @@ def test_a_meta_review_without_a_generator_is_refused() -> None:
     with pytest.raises(ValueError, match="meta_review needs generator"):
         entry_loop_document(
             review=False, already_passing_closes=False, closes_row=True, meta_review=meta_review
+        )
+
+
+def test_the_branch_review_graph_is_the_variant_at_the_new_defaults() -> None:
+    shipped = json.loads((_FLOWS / "task_branch_review.graph.json").read_text(encoding="utf-8"))
+    generator, meta_review = _META_REVIEWED["task_branch_review"]
+    expected = entry_loop_document(
+        review=False,
+        already_passing_closes=False,
+        closes_row=True,
+        generator=generator,
+        meta_review=meta_review,
+        verdicts=False,
+        meta_cap_summary=None,
+    )
+    expected["flow"] = shipped["flow"]
+    expected["description"] = shipped["description"]
+
+    assert shipped == expected
+
+
+def test_the_shipped_skeptic_review_graph_is_the_clean_pass_variant() -> None:
+    path = _FLOWS / "task_skeptic_review.graph.json"
+    shipped = json.loads(path.read_text(encoding="utf-8"))
+    expected = entry_loop_document(
+        review=False,
+        already_passing_closes=False,
+        closes_row=True,
+        generator=_SKEPTIC_GENERATOR,
+        meta_review=_SKEPTIC_META_REVIEW,
+        meta_cap_summary=_SKEPTIC_META_CAP_SUMMARY,
+        verdicts=True,
+    )
+    expected["flow"] = shipped["flow"]
+    expected["description"] = shipped["description"]
+
+    assert shipped["flow"] == "task_skeptic_review"
+    assert shipped == expected
+    assert json.dumps(shipped, ensure_ascii=False) == json.dumps(expected, ensure_ascii=False)
+    graph = entry_loop_graph(
+        review=False,
+        already_passing_closes=False,
+        closes_row=True,
+        generator=_SKEPTIC_GENERATOR,
+        meta_review=_SKEPTIC_META_REVIEW,
+        meta_cap_summary=_SKEPTIC_META_CAP_SUMMARY,
+        verdicts=True,
+    )
+    assert graph.start == "generate"
+    assert "pass_flip" in graph.nodes
+
+
+def test_verdicts_without_a_meta_review_is_refused() -> None:
+    with pytest.raises(ValueError, match="verdicts needs meta_review"):
+        entry_loop_document(
+            review=False,
+            already_passing_closes=False,
+            closes_row=True,
+            generator=_SKEPTIC_GENERATOR,
+            verdicts=True,
+        )
+
+
+def test_a_meta_cap_summary_without_a_meta_review_is_refused() -> None:
+    with pytest.raises(ValueError, match="meta_cap_summary needs meta_review"):
+        entry_loop_document(
+            review=False,
+            already_passing_closes=False,
+            closes_row=True,
+            generator=_SKEPTIC_GENERATOR,
+            meta_cap_summary=_SKEPTIC_META_CAP_SUMMARY,
         )
 
 

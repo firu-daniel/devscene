@@ -45,6 +45,19 @@ The rule:
   `review_push`; `review_push` is the generating variant's. Every one of these function nodes
   routes `landed_wrong` and `error` to `<ask>` resuming at itself. A shipped meta-reviewed graph
   is this variant with its own `flow` and `description`.
+- With `verdicts=True`, valid only with `meta_review` (a `ValueError` otherwise), outcomes
+  `questions` then `pass_questions` follow `FAIL` in place of `returned` and `questions`, and
+  function `flip_review_entry` sits between `commit_review` and `commit_questions`. `generate` and
+  `answer` route `PASS` to `pass_flip`, `FAIL` to `meta`, `questions` to `commit_questions`,
+  `pass_questions` to `<review_ask>` resuming at `answer`, `blocker` and `error` to `<escalate>`;
+  `revise` routes `PASS` and `FAIL` to `meta`, `questions` to `commit_questions`, `blocker` and
+  `error` to `<escalate>`. Node `pass_flip` (`flip_review_entry`) sits after `commit_review`,
+  routing `committed` to `meta_flip`, `landed_wrong` and `error` to `<ask>` resuming at itself.
+  Everything else is the meta-reviewed variant's. A shipped clean-pass meta-reviewed graph is this
+  variant with its own `flow` and `description`.
+- With `meta_cap_summary=`, valid only with `meta_review` (a `ValueError` otherwise), `meta`'s
+  `FAIL` `onCap` `summary` is that string; left `None` it is
+  `"the review plan did not pass its meta-review in {cap} iterations"`.
 - Counters `layer` (cap 20) and `iteration` (cap 5). An edge resets at most one counter, so
   `layer` is reset on `pick`'s `next` and `iteration` on every edge into `advance`; every unit
   therefore reaches its first `implement` with both at 0.
@@ -90,6 +103,7 @@ from devscene_flow_host.host.entry_loop import (
     MORE_LAYERS_OUTCOME,
     NEXT_OUTCOME,
     NO_WORK_OUTCOME,
+    PASS_QUESTIONS_OUTCOME,
     PICK_ENTRY,
     PICK_NODE,
     QUESTIONS_OUTCOME,
@@ -200,42 +214,52 @@ def _generator_nodes(generator: tuple[str, str, str]) -> dict[str, object]:
     }
 
 
-def _writer_outcomes() -> dict[str, object]:
-    return {
-        RETURNED_OUTCOME: {"to": META_NODE},
-        QUESTIONS_OUTCOME: {"to": COMMIT_QUESTIONS_NODE},
-        BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
-        FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
-    }
+def _writer_outcomes(*, verdicts: bool, revising: bool) -> dict[str, object]:
+    if not verdicts:
+        routes: dict[str, object] = {RETURNED_OUTCOME: {"to": META_NODE}}
+    elif revising:
+        routes = {PASS_OUTCOME: {"to": META_NODE}, FAIL_OUTCOME: {"to": META_NODE}}
+    else:
+        routes = {PASS_OUTCOME: {"to": PASS_FLIP_NODE}, FAIL_OUTCOME: {"to": META_NODE}}
+    routes[QUESTIONS_OUTCOME] = {"to": COMMIT_QUESTIONS_NODE}
+    if verdicts and not revising:
+        routes[PASS_QUESTIONS_OUTCOME] = {"binding": REVIEW_ASK_BINDING, "resume": ANSWER_NODE}
+    routes[BLOCKER_OUTCOME] = _escalate(BLOCKER_OUTCOME)
+    routes[FAILURE_OUTCOME] = _escalate(FAILURE_OUTCOME)
+    return routes
 
 
 def _meta_generator_nodes(
-    generator: tuple[str, str, str], meta_review: tuple[str, str, str]
+    generator: tuple[str, str, str],
+    meta_review: tuple[str, str, str],
+    *,
+    verdicts: bool,
+    meta_cap_summary: str | None,
 ) -> dict[str, object]:
     agent, heartbeat, prompt_source = generator
     meta_agent, meta_heartbeat, meta_prompt_source = meta_review
     if _ITER_MARK not in heartbeat:
         raise ValueError(f"the generator's heartbeat carries no {_ITER_MARK!r} to mark answers at")
     answers_heartbeat = heartbeat.replace(_ITER_MARK, f" · answers{_ITER_MARK}", 1)
-    return {
+    nodes: dict[str, object] = {
         GENERATE_NODE: {
             "kind": "dispatch",
             "agent": agent,
             "heartbeat": heartbeat,
             "promptSource": prompt_source,
-            "outcomes": _writer_outcomes(),
+            "outcomes": _writer_outcomes(verdicts=verdicts, revising=False),
         },
         ANSWER_NODE: {
             "kind": "dispatch",
             "agent": agent,
             "heartbeat": answers_heartbeat,
-            "outcomes": _writer_outcomes(),
+            "outcomes": _writer_outcomes(verdicts=verdicts, revising=False),
         },
         REVISE_NODE: {
             "kind": "dispatch",
             "agent": agent,
             "heartbeat": heartbeat,
-            "outcomes": _writer_outcomes(),
+            "outcomes": _writer_outcomes(verdicts=verdicts, revising=True),
         },
         META_NODE: {
             "kind": "dispatch",
@@ -252,6 +276,8 @@ def _meta_generator_nodes(
                         "reason": CAP_REASON,
                         "summary": (
                             "the review plan did not pass its meta-review in {cap} iterations"
+                            if meta_cap_summary is None
+                            else meta_cap_summary
                         ),
                     },
                 },
@@ -287,6 +313,18 @@ def _meta_generator_nodes(
                 FAILURE_OUTCOME: _ask(COMMIT_REVIEW_NODE),
             },
         },
+    }
+    if verdicts:
+        nodes[PASS_FLIP_NODE] = {
+            "kind": "function",
+            "function": FLIP_REVIEW_ENTRY,
+            "outcomes": {
+                COMMITTED_OUTCOME: {"to": META_FLIP_NODE},
+                LANDED_WRONG_OUTCOME: _ask(PASS_FLIP_NODE),
+                FAILURE_OUTCOME: _ask(PASS_FLIP_NODE),
+            },
+        }
+    return nodes | {
         META_FLIP_NODE: {
             "kind": "function",
             "function": FLIP_META_ENTRY,
@@ -316,6 +354,8 @@ def entry_loop_document(
     closes_row: bool = False,
     generator: tuple[str, str, str] | None = None,
     meta_review: tuple[str, str, str] | None = None,
+    verdicts: bool = False,
+    meta_cap_summary: str | None = None,
 ) -> dict[str, object]:
     if generator is not None and not closes_row:
         raise ValueError("generator needs closes_row: the PASS route ends at close")
@@ -323,6 +363,10 @@ def entry_loop_document(
         raise ValueError(
             "meta_review needs generator: the meta-review checks the generator's index"
         )
+    if verdicts and meta_review is None:
+        raise ValueError("verdicts needs meta_review: the verdicts route into the meta-review")
+    if meta_cap_summary is not None and meta_review is None:
+        raise ValueError("meta_cap_summary needs meta_review: it is the meta node's cap summary")
     outcomes: dict[str, object] = {
         NEXT_OUTCOME: {},
         DONE_OUTCOME: {},
@@ -343,7 +387,10 @@ def entry_loop_document(
     if review or generator is not None:
         outcomes[PASS_OUTCOME] = {"verdict": "pass"}
         outcomes[FAIL_OUTCOME] = {"verdict": "fail"}
-    if meta_review is not None:
+    if verdicts:
+        outcomes[QUESTIONS_OUTCOME] = {}
+        outcomes[PASS_QUESTIONS_OUTCOME] = {}
+    elif meta_review is not None:
         outcomes[RETURNED_OUTCOME] = {}
         outcomes[QUESTIONS_OUTCOME] = {}
     already_passing: dict[str, object] = (
@@ -352,7 +399,9 @@ def entry_loop_document(
     nodes: dict[str, object] = {}
     if generator is not None:
         nodes = (
-            _meta_generator_nodes(generator, meta_review)
+            _meta_generator_nodes(
+                generator, meta_review, verdicts=verdicts, meta_cap_summary=meta_cap_summary
+            )
             if meta_review is not None
             else _generator_nodes(generator)
         )
@@ -476,6 +525,8 @@ def entry_loop_document(
         functions[FLIP_ROW_ENTRY] = {}
     if generator is not None:
         functions[COMMIT_REVIEW] = {}
+    if verdicts:
+        functions[FLIP_REVIEW_ENTRY] = {}
     if meta_review is not None:
         functions[COMMIT_QUESTIONS] = {}
         functions[FLIP_META_ENTRY] = {}
@@ -537,6 +588,8 @@ def entry_loop_graph(
     closes_row: bool = False,
     generator: tuple[str, str, str] | None = None,
     meta_review: tuple[str, str, str] | None = None,
+    verdicts: bool = False,
+    meta_cap_summary: str | None = None,
 ) -> FlowGraph:
     return load_graph(
         entry_loop_document(
@@ -545,5 +598,7 @@ def entry_loop_graph(
             closes_row=closes_row,
             generator=generator,
             meta_review=meta_review,
+            verdicts=verdicts,
+            meta_cap_summary=meta_cap_summary,
         )
     )
