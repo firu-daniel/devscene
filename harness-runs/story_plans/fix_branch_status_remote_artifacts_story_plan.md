@@ -23,7 +23,7 @@ The work is cut into two `plugin` tasks and one `general` task, in the configure
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_branch_status_remote_artifacts/task_<K>_plan.md`. The entries are in bottom-up ship order, with the catch-all layer last.
 
 1. [x] **Task 1** — Read a remote run's ledger, reviews and statistics from origin in branch-status _(layer: plugin)_ _(points: 20)_
-2. [ ] **Task 2** — Record branch-status as a ledger reader in the pause and ledger contract _(layer: plugin)_ _(points: 5)_
+2. [x] **Task 2** — Record branch-status as a ledger reader in the pause and ledger contract _(layer: plugin)_ _(points: 5)_
 3. [ ] **Task 3** — Describe branch-status's branch reads in the remote-execution guide _(layer: general)_ _(points: 8)_
 
 ## Scope register

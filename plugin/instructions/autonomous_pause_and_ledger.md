@@ -121,7 +121,9 @@ them back by that exact form, so the form is a wire.
 reads the entry ids and the two header forms above and maps them to the four phases a GitHub run's progress
 comment shows, so renaming, adding or removing an id here is an edit to that function in the same change.
 It counts `P0` / `R0` only where the ledger carries their line, so a ledger created before them keeps its
-meaning.
+meaning. `${CLAUDE_PLUGIN_ROOT}/commands/branch-status.md` keys on the `Bg` entry id and on the two header
+forms, so renaming or removing either is an edit to that command in the same change, as it is to
+`hr_ledger_phases`.
 
 **The three markers.** Every phase entry carries exactly one of:
 - `[ ]` — **not yet done.** The first one is the resume point (§1.7).
@@ -415,7 +417,9 @@ suffers.
 the ledger. The watcher (`<scripts_dir>/autonomous-watcher.sh`) only *names* it in the resume prose it emits
 into a relaunch prompt ("continue at the first phase entry still marked [ ] and SKIP every phase already
 marked [x]"), which stays true verbatim under `[-]`, since a `[-]` entry is neither of the two markers that
-sentence quantifies over. The branch-status command never opens the ledger at all. `/devscene:branch-resume` **does**
+sentence quantifies over. `/devscene:branch-status` reads the ledger to name its first `[ ]` entry as the run's
+phase and to see whether `Bg` is `[x]`, so a `[-]` entry, being neither marker it looks for, leaves its output
+unchanged. `/devscene:branch-resume` **does**
 state the marker set in its own resume prose ("skipping every phase already marked `[x]` or `[-]`"), so it is
 edited whenever that set changes — it already carries the third marker. To re-derive which surfaces name a
 marker at all, grep the corpus for the literal `[-]`.

@@ -26,3 +26,8 @@ This task restates that contract and changes nothing in `plugin/commands/branch-
 - `grep -n 'never opens the ledger' plugin/instructions/autonomous_pause_and_ledger.md` prints no hit.
 - `grep -n 'branch-status' plugin/instructions/autonomous_pause_and_ledger.md` shows exactly the two sentences this task writes. They name the first `[ ]` entry, `Bg` and the two header forms, which match the contract restated under **Depends on** above.
 - `grep -nE '^#' plugin/instructions/autonomous_pause_and_ledger.md` lists the same headings, with the same text, as `git show HEAD:plugin/instructions/autonomous_pause_and_ledger.md` does before the edit.
+
+**Deviations from plan:**
+
+- Kept *"Three consumers"* rather than changing it to *"Four consumers"*. The paragraph already counted the branch-status command as one of its three consumers: the watcher, the branch-status command and `/devscene:branch-resume`. This edit changes what that consumer does, not how many consumers there are, so *"Four"* would be false. The only other reader is `hr_ledger_phases`, a parser, and counting it would falsify *"none of which parses the ledger"*.
+- The heading check ran as `git diff -U0` on the file and not as a two-listing comparison, because the compound `diff <(…) <(…)` command was refused in this run's don't-ask mode. The diff changes only the two body lines the Work bullets name and no line beginning with `#`.
