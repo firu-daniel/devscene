@@ -10,7 +10,7 @@
   - screened: harness-runs/task_prompts/feat_skeptic_review_driver_task_prompt.md sha256=87b83bbae4b05e6580c7ad70bc21a50a36834c01d5ce741af289e37d37b9a8e9
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
