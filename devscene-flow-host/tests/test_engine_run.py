@@ -25,8 +25,10 @@ index runs both units through the fake implementer, ticks `A`, re-reads the tabl
 `park`, its escalation written, holding nothing; an answered park raised by `implement` is in the
 outcome's `consumed`; and when that unit's implementer then returns `blocker`, the drive parks
 holding the answered pair, leaving it at the top level, and the next drive, once the new
-escalation is answered, delivers it to the unit's re-run and consumes both. With the parity and
-architecture review rows after row `A`: parity entries `[-]` narrate `[run-drive] phase
+escalation is answered, delivers it to the unit's re-run and consumes both. With the skeptic row's
+graph in the request, an answered `Review park:` pair of its index, no index, and an implementer
+park, the outcome's `held` omits the pair while `C2g` is `[x]` and names it while `[ ]`. With the
+parity and architecture review rows after row `A`: parity entries `[-]` narrate `[run-drive] phase
 task_parity_review: resolved` and run no parity session; an architecture `PASS` ticks `A2g` then
 `A2f` in two ledger-flip commits with no review file committed; a `FAIL` commits the index with
 `A2g` ticked, fixes its finding in one `review_item` commit and ticks `A2f`; `A2g` `[x]` with no
@@ -78,6 +80,7 @@ from devscene_flow_host.host.loop_rows import (
     IMPLEMENTATION_FLOW,
     LOOP_ROWS,
     PARITY_REVIEW_FLOW,
+    SKEPTIC_REVIEW_FLOW,
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
@@ -799,6 +802,33 @@ def test_a_park_holds_an_answered_escalation_and_the_next_drive_delivers_it(
         if call["agent"] == "layer-implementer"
     ]
     assert "question_1.md" in str(implementer_calls[-1]["prompt"])
+
+
+@pytest.mark.parametrize(("c2g", "held"), [("x", ()), (" ", (1,))])
+def test_a_skeptic_review_pair_is_held_only_while_c2g_is_open(
+    tmp_path: Path, c2g: str, held: tuple[int, ...]
+) -> None:
+    root = _plant_loop(tmp_path, {"1": " "})
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write(f"- [{c2g}] C2g. Skeptic review resolved\n")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(
+        "# Phase C2 review questions\n\n"
+        "Raised by: task_skeptic_review generate (script-driven planning)\n\n"
+        "Review park: state/skeptic_reviews/feat_x_skeptic_review.md\n\n"
+        "## Q1 — Is the retry deliberate?\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Yes.\n", encoding="utf-8")
+    command = _agent(tmp_path, [{"return": {"outcome": "blocker", "blocker": "symbol missing"}}])
+    request = _request(tmp_path, root, [], table=_LOOP_TABLE, command=command)
+    skeptic = load_graph_file(_FLOWS / (SKEPTIC_REVIEW_FLOW + ".graph.json"))
+    outcome = _run(replace(request, graphs={**request.graphs, SKEPTIC_REVIEW_FLOW: skeptic}))
+    assert (outcome.kind, outcome.consumed, outcome.held) == ("park", (), held)
+    assert _questions(root) == ["question_1.md", "question_2.md"]
+    assert not (root / "state" / "skeptic_reviews" / "feat_x_skeptic_review.md").exists()
+    assert f"- [{c2g}] C2g. Skeptic review resolved" in _ledger_lines(root)
 
 
 def test_an_answered_implement_park_is_in_the_engines_consumed(tmp_path: Path) -> None:

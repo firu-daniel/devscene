@@ -39,7 +39,9 @@ Nothing passes between phases in memory: each row opens its own walker and re-re
 whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
 On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row's `UnitAnswers`
 keeps, and of every `records/review_park.py` → `pending_review_answers` pair over the rendered
-index of a row whose generator has a `questions_origin` — each only for a row whose graph is in
+index of a row whose generator has a `questions_origin` and whose `generator.review_entry` is
+open or has no line in `read_ledger_entries` — a missing ledger has none — so a pair a resolved
+generating entry consumed with no index is never held; each only for a row whose graph is in
 `graphs` — read from disk once the drive has stopped, less `consumed`, ascending. The watcher
 leaves each for the unit's or the review's whole re-run whichever step parked; every other
 kind's `held` is `()`.
@@ -89,6 +91,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
+    RESOLVED_VALUES,
     LedgerEntry,
     ledger_path,
     read_ledger_entries,
@@ -141,8 +144,8 @@ class EngineRequest:
 class EngineOutcome:
     """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
     gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
-    row keeps for a unit and the review-question pairs still pending for a row's index, less
-    `consumed`, ascending."""
+    row keeps for a unit and the review-question pairs still pending for the index of a row whose
+    generating entry is still open, less `consumed`, ascending."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -174,6 +177,11 @@ def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
     branch = request.branch
     state_dir = read_config(worktree).state_dir
     pairs = read_answered_pairs(worktree, state_dir, branch)
+    marks = (
+        {entry.id: entry.mark for entry in read_ledger_entries(worktree, state_dir, branch)}
+        if ledger_path(worktree, state_dir, branch).is_file()
+        else {}
+    )
     held: set[int] = set()
     for flow, row in LOOP_ROWS.items():
         graph = request.graphs.get(flow)
@@ -181,7 +189,11 @@ def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
             continue
         kept = list(UnitAnswers(pairs, graph, row.row, repo_root=worktree).kept())
         generator = row.generator
-        if generator is not None and generator.questions_origin is not None:
+        if (
+            generator is not None
+            and generator.questions_origin is not None
+            and marks.get(generator.review_entry) not in RESOLVED_VALUES
+        ):
             index = loop_path(row.index, state_dir=state_dir, branch=branch)
             pending = pending_review_answers(worktree, state_dir, branch, index)
             kept.extend(pair.index for pair in pending)

@@ -27,3 +27,5 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes, the new case included.
+  - **Deviations from plan:**
+    - **Assumption:** `_held` reads `read_ledger_entries` only when `ledger_path` is a file, and treats a missing ledger as having no line for the generating entry (open). A setup-row park happens before the ledger exists (`test_a_missing_prompt_parks_at_the_setup_row_before_the_ledger_is_read`), where an unguarded read would raise `RecordError` on a park. Reversible: one conditional in `_held`.
