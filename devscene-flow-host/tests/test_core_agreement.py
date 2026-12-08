@@ -1458,6 +1458,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_parity_review": load_graph_file(_PARITY_GRAPH),
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
+            "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
