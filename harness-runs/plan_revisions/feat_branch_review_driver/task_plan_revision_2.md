@@ -1,0 +1,4 @@
+# Revision note — round 2
+- architecture-reviewer 1 (harness-runs/architecture_reviews/feat_branch_review_driver/review_1.md) — files: harness-runs/task_plans/feat_branch_review_driver/task_6_plan.md — resolved
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/feat_branch_review_driver/review_1.md) — files: harness-runs/task_plans/feat_branch_review_driver/task_19_plan.md, harness-runs/story_plans/feat_branch_review_driver_story_plan.md — resolved
+Unrequested changes: harness-runs/story_plans/feat_branch_review_driver_story_plan.md — Task 19 gained a target file, so the register's derivation entries D1–D6 were re-executed; D4 reached `plan_orchestration_instructions_core.md` → `## Mode contract — bindings` → `<park_answer_lookup>` row and the D6 walk reached the lessons rule on bounded infrastructure-class retries, neither a row before; both added as `no-change` rows 62 and 63. D1, D2, D3 and D5 reach no new site.

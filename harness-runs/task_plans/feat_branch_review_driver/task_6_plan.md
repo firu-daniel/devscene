@@ -22,9 +22,9 @@
 
 - [ ] `records/git_tracked.py`, read as `records/worktree_status.py` reads git — one fixed argument vector, no shell, `git -C <repo_root>`:
   - `is_tracked(repo_root, rel) -> bool` is true when `git ls-files -- <rel>` prints any line, so a folder counts as tracked when any file under it is.
-  - `committed_text(repo_root, rel) -> str | None` is `None` when `git ls-tree --name-only HEAD -- <rel>` prints nothing, else the UTF-8 text of `git show HEAD:<rel>`.
+  - `committed_text(repo_root, rel) -> str | None` is `None` when `git ls-tree --name-only HEAD -- <rel>` prints nothing. Otherwise it reads `git show HEAD:<rel>`'s stdout as **bytes**, never `text=True`, and decodes them as UTF-8. A decode failure is `RecordError(f"{repo_root / rel}: not UTF-8 text")`, raised `from None`, as `records/index_evidence.py` and `records/clarifications.py` → `read_pair_text` do. So a committed index that is not UTF-8 reaches `review_park.pending_review_answers` and its callers (Tasks 11 and 18) as the one anticipated failure `.claude/context/devscene-flow-host.md` → `## Errors` names, never as a `UnicodeDecodeError`.
   - A non-zero exit is a `RecordError` naming the command and git's first stderr line. An `OSError` launching git propagates.
-  - The docstring states the rule and *"Deliberately not covered"*: a path outside the repository, and a `HEAD` that does not exist.
+  - The docstring states the rule, including both unreadable shapes `committed_text` can meet: a non-zero git exit, and committed bytes that are not UTF-8, each a `RecordError` with a one-line message naming the cause. It also states *"Deliberately not covered"*: a path outside the repository, and a `HEAD` that does not exist.
 - [ ] `records/review_park.py`:
   - `REVIEW_PARK_PREFIX: Final = "Review park: "` and `PARK_ANSWER_CONSUMED_PREFIX: Final = "Park answer consumed: "`.
   - A frozen `ReviewParkPair(index: int, question: str, answer: str)` with both paths repo-relative.
@@ -40,7 +40,8 @@
   - an untracked file is not tracked and has no committed text;
   - a folder holding one tracked file is tracked;
   - a modified tracked file returns the committed text, not the working copy's;
-  - a non-repository `repo_root` is a `RecordError`, with its message asserted.
+  - a non-repository `repo_root` is a `RecordError`, with its message asserted;
+  - a committed file holding non-UTF-8 bytes (e.g. `b"\xff\xfe"`) has `committed_text` raise `RecordError`, its message asserted literally as `f"{tmp_path / <rel>}: not UTF-8 text"`, `<rel>` being that file's repo-relative path.
 - [ ] `tests/test_review_park.py`, every expected value a literal written from the rules above:
   - a top-level pair and an `answered/` pair naming the index both pending;
   - a question naming another index excluded;

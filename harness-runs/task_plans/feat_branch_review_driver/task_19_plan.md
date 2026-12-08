@@ -5,7 +5,7 @@
 **Depends on:**
 - Task 15: `host/loop_rows.py` → `BRANCH_REVIEW_FLOW`. `_ROW_RUNNERS` and the resolved check already cover every flow in `LOOP_ROWS`.
 - Task 4: `records/ledger.py` → `BRANCH_REVIEW_ENTRIES` and `CODE_REVIEW_ENTRY`.
-- Task 16: check 15 holds the new row to the ledger template's ids.
+- Task 16: check 15 holds the new row to the ledger template's ids. Task 16 owns `devscene-flow-host/tests/test_core_agreement.py` and has it load the shipped `cli/templates/scripts/flows/task_branch_review.graph.json` (Task 1's file) beside the other graphs. This task edits only the phase-table cases below, which change because the row lands here.
 
 **The table rule, restated** (`host/phases.py`'s docstring): every ledger id sits in at most one row; a row's graph file is `<flows>/<flow>.graph.json`; the table is the only list of phase graphs. The template's order is `… A2g, A2f, Bg, Bm, C, C2g …` (`plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`). A new engine row changes the graph hash: a ledger's recorded digest covers every table graph, so after this branch's merge and re-render every paused or in-flight run parks once on the graph-change question. Nothing here works around that.
 
@@ -15,6 +15,7 @@
 
 - `devscene-flow-host/src/devscene_flow_host/host/phases.py`
 - `devscene-flow-host/tests/test_phases.py`
+- `devscene-flow-host/tests/test_core_agreement.py` — the phase-table cases that read the default `PHASE_TABLES`
 - `devscene-flow-host/tests/test_engine_run.py`, `devscene-flow-host/tests/test_run_driver_command.py`, `devscene-flow-host/tests/test_run_driver_walk.py`, `devscene-flow-host/tests/test_run_driver_control.py`, and `devscene-flow-host/tests/drive_scripts.py` where it plants the same ledger — the cases expecting a hand-off at `Bg`
 
 **Work:**
@@ -25,9 +26,13 @@
   - the graph-files case lists five files;
   - add a case that the branch review row owns `Bg`, `Bm` and `C` and nothing else.
 - [ ] The listed suites: every case asserting `next: Bg`, `next_entry == "Bg"` or `hand-off: next Bg` over a ledger whose `Bg` is `[ ]` now plants `Bg`, `Bm` and `C` `[x]`, and asserts `C2g` in the same place. Update each module docstring's sentence naming the `Bg` hand-off. Find them with `grep -rn "Bg" devscene-flow-host/tests/`. A case whose subject is the old hand-off itself keeps its intent, asserting the new one.
+- [ ] Every other test whose expected result changes because `PHASE_TABLES["task"]` gains a fifth row. `tests/core_agreement.py` → `phase_table_violations(repo_root, graphs, *, tables=PHASE_TABLES, …)` reports `tables.task[<i>]` … `has no graph to check` for every row whose flow is missing from `graphs`, and the run driver hashes and loads every table graph:
+  - `tests/test_core_agreement.py` → `test_a_row_with_no_graph_is_found`: add the fifth expected violation, `Violation("tables.task[4]", "phase-table: flow 'task_branch_review' has no graph to check")`, after `tables.task[3]` and before `setup.task[0]`.
+  - `tests/test_core_agreement.py` → `test_a_setup_row_whose_flow_has_no_core_is_found` and `test_a_setup_graph_routing_a_ledger_is_found`: add `"task_branch_review": load_graph_file(<shipped graph>)` to each explicit graph mapping, after `"task_architecture_review"`, so each still expects its single violation. `<shipped graph>` is the module constant Task 16 added for `_FLOWS / "task_branch_review.graph.json"`; if it added none, add `_BRANCH_REVIEW_GRAPH = _FLOWS / "task_branch_review.graph.json"` beside `_ARCH_GRAPH`. Add the same entry to `_real_graphs()` if Task 16 has not already added it there.
+  - The `_RUN_FLOWS` tuple of `tests/test_run_driver_command.py`, `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`: append `"task_branch_review"` after `"task_architecture_review"`, so `run_digest(_FLOWS, _RUN_FLOWS)` and each suite's planted flows directory match the graphs the driver now hashes and loads.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_phases.py` passes.
 - `grep -rn "next: Bg\|next Bg\|\"Bg\")" devscene-flow-host/tests/` finds no case still expecting the old hand-off.
-- Each edited suite passes when run alone with the same command form: `tests/test_engine_run.py`, `tests/test_run_driver_command.py`, `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`, each one this task edits.
+- Each edited suite passes when run alone with the same command form: `tests/test_core_agreement.py`, `tests/test_engine_run.py`, `tests/test_run_driver_command.py`, `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`, each one this task edits.
