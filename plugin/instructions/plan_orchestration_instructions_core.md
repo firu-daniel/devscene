@@ -332,13 +332,13 @@ Read every `branch-reviewer` return in this phase — this dispatch's and each B
 
 1. Spawn `review-plan-reviewer`. `<meta_review_index>` is the **next free index** in `<review_plan_review_folder>`, resolved immediately before **every** dispatch: `ls <review_plan_review_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the loop counter `iteration`, which only caps the loop. It is bound here, at its point of use, and is neither a Mode-contract binding nor a path placeholder. The folder is keyed by branch alone, so a later code-review round continues the branch's series rather than restarting it at `review_0.md`.
 
-   ```
-   review_path: <code_review_path>
-   findings_dir: <code_review_findings_dir>
-   plan_path: <story_path>
-   findings_folder: <review_plan_review_folder>
-   iteration: <meta_review_index>
-   ```
+```
+review_path: <code_review_path>
+findings_dir: <code_review_findings_dir>
+plan_path: <story_path>
+findings_folder: <review_plan_review_folder>
+iteration: <meta_review_index>
+```
 
    `review_path` is the code-review **index**; `findings_dir` is the per-finding detail folder it cross-checks for index↔finding correspondence; `plan_path` is the **story index** (read for context only — what the diff was trying to do); `findings_folder` is where the meta-reviewer writes its own findings. (The `review-plan-reviewer` creates `findings_folder` itself only when it has findings to write — do NOT `mkdir -p` here.)
 2. Parse the return — read it as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
@@ -356,6 +356,8 @@ Issue, as **one** Bash call, alone (this commits the code-review index + all per
 
 (`--extra` is what gets B.2's meta-review findings committed: the commit step derives the per-finding folder from `--plan` by stripping `.md`, and `<review_plan_review_folder>` is a different tree it cannot reach that way, so this phase passes it explicitly. Pass it **unconditionally**: the wrapper skips a path neither the branch's tip nor the working tree holds, with a warning (`<scripts_dir>/commit-on-branch.sh` → **STAGING POLICY**), and a folder still holding an earlier round's tracked files is staged as an unchanged no-op.)
 
+On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_branch_review.graph.json` after Phase A2. Before the generating dispatch it removes a `<code_review_path>` and a `<code_review_findings_dir>` git does not track. It then runs one headless `branch-reviewer` session given B.1's dispatch block, then `review-plan-reviewer` given B.2's, each meta-review file taking `<review_plan_review_folder>`'s next free index. A meta `FAIL` re-dispatches the writer with B.2's revision sentence, under B.2's `>= 5` cap counted within one drive. A meta `PASS` commits the review with `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder> --flip Bg`, then ticks `Bm` alone. Every `` `branch-reviewer.questions` `` item parks, ungraded, as `## Review questions — every one parks` → **Commit, then ask.** states: B.3's call with no `--flip`, a push, `Bg` left `[ ]`, and a question file carrying that section's origin and `Review park:` line, raised by the driver so the watcher relaunches the driver once it is answered. A resumed drive finds a pending answer as that section's **A resumed session.** does and re-dispatches `branch-reviewer` with that section's Phase B form ending in ` Park answer: <question_file> + <answer_file>.`, advancing no meta iteration, and the meta-review runs over the adjusted index. A `blocker`, or the cap, parks the run, and its answer reaches the reviewer's next dispatch on a `context_notes:` line. No node runs the review sweep: the reviewer's own Pass 0 does. Off that path, this phase runs as written above.
+
 ---
 
 ## Phase C — Review plan implementation
@@ -363,6 +365,8 @@ Issue, as **one** Bash call, alone (this commits the code-review index + all per
 Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `C`**. That file owns the loop body — pick → route → implement → \[review\] → commit — and row `C` supplies every value this phase substitutes into it. Nothing of the loop is restated here.
 
 When every `[ ]` entry inside the code-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]`, end the loop and proceed to **Phase C2**.
+
+On the opt-in script-driven planning path no session runs this phase: the same graph, `<scripts_dir>/flows/task_branch_review.graph.json`, walks the unit loop's row `C` with no per-unit review step and one `review_item` commit per finding, then ticks `C` once no readiness entry is open. The engine session therefore enters at Phase C2 with `C` resolved. Off that path, this phase runs as written above.
 
 ---
 
