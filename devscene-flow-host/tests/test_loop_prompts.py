@@ -30,8 +30,9 @@ joined by `; `, each a `ValueError` with none. The executor narrates
 `[<phase> · <step> · iter <i>]`, ` · answers` before ` · iter ` on `answer`, passes on a
 `returned` only when its `index_path` is the written index, narrates the Pass 2 counts, turns a
 return with questions into `questions` with the memory recorded, and records a meta `FAIL`'s
-findings file verbatim. The meta-row cases read this checkout's core under `plugin/`, read-only,
-through a graph built by `entry_loop_graph`.
+findings file repo-relative when it sits under the root, verbatim otherwise. The meta-row cases
+read this checkout's core under `plugin/`, read-only, through a graph built by
+`entry_loop_graph`.
 
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
@@ -1133,7 +1134,7 @@ def test_a_returned_with_no_index_path_is_an_infra_failure(tmp_path: Path) -> No
     assert result == Failed("infra", "returned carries no index_path")
 
 
-def test_a_meta_fail_records_its_findings_file_verbatim(tmp_path: Path) -> None:
+def test_a_meta_fail_records_its_findings_file_repo_relative(tmp_path: Path) -> None:
     root = _plant_config(tmp_path)
     review = ReviewMemory()
     absolute = str(root / "state" / "review_plan_reviews" / "feat_x" / "review_0.md")
@@ -1142,7 +1143,20 @@ def test_a_meta_fail_records_its_findings_file_verbatim(tmp_path: Path) -> None:
     result = asyncio.run(executor.run(_meta_dispatch("meta")))
 
     assert result == Completed("FAIL", absolute)
-    assert review.findings() == absolute
+    assert review.findings() == "state/review_plan_reviews/feat_x/review_0.md"
+
+
+def test_a_meta_fail_outside_the_repository_records_its_findings_file_verbatim(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    outside = str(tmp_path / "elsewhere" / "review_0.md")
+    executor = _meta_executor(_Inner(Completed("FAIL", outside)), root, review, {}, [])
+
+    asyncio.run(executor.run(_meta_dispatch("meta")))
+
+    assert review.findings() == outside
 
 
 def test_a_meta_fail_with_no_findings_file_is_an_infra_failure(tmp_path: Path) -> None:

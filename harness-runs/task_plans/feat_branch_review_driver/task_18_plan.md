@@ -40,3 +40,9 @@ The suite passes its own `table` on `EngineRequest`, so it does not wait for Tas
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_branch_review_drive.py` passes.
 - No case asserts a duration, and every expected text is a literal written from the routes above (`.claude/context/devscene-flow-host.md` → `## Tests — what "done" means here`).
+
+**Deviations from plan:**
+- The earlier meta FAIL blocker (a fix iteration with no findings file at the first implementer dispatch after a meta `FAIL`) was fixed by hand in commit 99566fa9: `meta`'s `PASS` edge in `cli/templates/scripts/flows/task_branch_review.graph.json` carries `"reset": "iteration"`, mirrored in `tests/entry_loop_graph.py` → `_meta_generator_nodes` (`harness-runs/clarifications/feat_branch_review_driver/answer_2.md`).
+- Per the same answer, the revise prompt's findings path is settled within this task, outside its two targets: `host/loop_prompts.py` → `EntryLoopExecutor._meta` now records a meta `FAIL`'s `findings_file` repo-relative when it sits under the root (the docstring rule restated). `tests/test_loop_prompts.py`'s `test_a_meta_fail_records_its_findings_file_verbatim` became `…_repo_relative`, with a new case keeping a path outside the root verbatim, and the header says so. `LoopPromptBuilder` is unchanged.
+- The plan's one untracked/committed-index case is two functions, `test_an_untracked_index_is_removed_before_generate` and `test_a_committed_index_is_kept_before_generate`.
+- The suite's fake commit wrapper is a Python script planted from the `_COMMIT` constant, behind a bash shim at `bin/commit-on-branch.sh` (the host runs the wrapper with `bash`), rather than `tests/test_engine_run.py`'s bash `_WRAPPER`. That module exports no helper, and its wrapper has no `--extra` and no review-park commit. The `table` `Phase` narrates `[review-drive] ` as a placeholder until Task 19 sets the row's prefix.

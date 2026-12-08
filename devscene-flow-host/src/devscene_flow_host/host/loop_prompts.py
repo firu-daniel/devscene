@@ -74,7 +74,8 @@ The rule:
   result `Completed("questions", <detail>)`.
 - A meta `Completed("FAIL")` with a blank or absent `detail` is
   `Failed("infra", "FAIL carries no findings_file")`; otherwise `ReviewMemory` records the
-  `detail` verbatim. A `None` memory records nothing.
+  `detail`, repo-relative when it sits under `repo_root`, so the revision prompt names it as
+  every other dispatch prompt names a path. A `None` memory records nothing.
 - Elsewhere `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve is
   `Failed("agent", <the cause>)` with nothing dispatched. Otherwise it narrates
   `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>` and delegates. A
@@ -565,7 +566,7 @@ class EntryLoopExecutor:
         if detail is None or not detail.strip():
             return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
         if self._review is not None:
-            self._review.record_findings(detail)
+            self._review.record_findings(self._repo_relative(detail))
         return result
 
     def _repo_relative(self, detail: str) -> str:

@@ -38,8 +38,11 @@ Nothing passes between phases in memory: each row opens its own walker and re-re
 `consumed` and `session_rows` follow the order the steps ran — the gate's and the setup rows' in
 whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
 On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row's `UnitAnswers`
-keeps, read from disk once the drive has stopped, less `consumed`, so the watcher leaves it for
-the unit's whole re-run whichever step parked; every other kind's `held` is `()`.
+keeps, and of every `records/review_park.py` → `pending_review_answers` pair over the rendered
+index of a row whose generator has a `questions_origin` — each only for a row whose graph is in
+`graphs` — read from disk once the drive has stopped, less `consumed`, ascending. The watcher
+leaves each for the unit's or the review's whole re-run whichever step parked; every other
+kind's `held` is `()`.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -60,6 +63,7 @@ from typing import Final, Literal, TypeAlias
 from graphscene import FlowGraph, Walker
 
 from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.entry_loop import loop_path
 from devscene_flow_host.host.graph_change import check_graphs
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
@@ -90,6 +94,7 @@ from devscene_flow_host.records.ledger import (
     read_ledger_entries,
     require_ledger,
 )
+from devscene_flow_host.records.review_park import pending_review_answers
 from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
@@ -136,7 +141,8 @@ class EngineRequest:
 class EngineOutcome:
     """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
     gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
-    row keeps for a unit, less `consumed`, ascending."""
+    row keeps for a unit and the review-question pairs still pending for a row's index, less
+    `consumed`, ascending."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -165,13 +171,20 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
 
 def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
     worktree = request.worktree
-    pairs = read_answered_pairs(worktree, read_config(worktree).state_dir, request.branch)
+    branch = request.branch
+    state_dir = read_config(worktree).state_dir
+    pairs = read_answered_pairs(worktree, state_dir, branch)
     held: set[int] = set()
     for flow, row in LOOP_ROWS.items():
         graph = request.graphs.get(flow)
         if graph is None:
             continue
-        kept = UnitAnswers(pairs, graph, row.row, repo_root=worktree).kept()
+        kept = list(UnitAnswers(pairs, graph, row.row, repo_root=worktree).kept())
+        generator = row.generator
+        if generator is not None and generator.questions_origin is not None:
+            index = loop_path(row.index, state_dir=state_dir, branch=branch)
+            pending = pending_review_answers(worktree, state_dir, branch, index)
+            kept.extend(pair.index for pair in pending)
         held.update(index for index in kept if index not in consumed)
     return tuple(sorted(held))
 
