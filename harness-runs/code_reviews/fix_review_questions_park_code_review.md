@@ -36,7 +36,7 @@ Two defects remain in the answer route itself:
 
 Each entry resolves to `harness-runs/code_reviews/fix_review_questions_park_code_review/finding_<K>.md` through its `**Finding K**` reference.
 
-1. [ ] **Finding 2** — Match a consumed review answer on its `answer_<n>.md` name, so an archived pair is not re-applied _(layer: plugin)_
+1. [x] **Finding 2** — Match a consumed review answer on its `answer_<n>.md` name, so an archived pair is not re-applied _(layer: plugin)_
 2. [ ] **Finding 1** — Pair each live answer with the question it answers in the review answer re-dispatch _(layer: plugin)_
 
 ---

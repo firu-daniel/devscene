@@ -290,7 +290,7 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
 
 **A resumed session.**
 
-- On entering B.1 or C2.1, before the generating dispatch, the index is **pending an answer** when `<park_answer_lookup>` is not `none` and, run for the string `Review park: <index path>`, yields at least one complete pair whose answer file is named on no `Park answer consumed:` line of the index's **committed version**.
+- On entering B.1 or C2.1, before the generating dispatch, the index is **pending an answer** when `<park_answer_lookup>` is not `none` and, run for the string `Review park: <index path>`, yields at least one complete pair whose answer file's name, `answer_<n>.md`, ends no path on a `Park answer consumed:` line of the index's **committed version** — the name, because the watcher's archive moves the pair under `answered/` and its `<n>` is never reused.
 - Read that committed version exactly as `### G.0 Resolve the round` → **Pending an answer.** reads one. An index that does not exist names no answer file.
 - When the index is pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair.
 
