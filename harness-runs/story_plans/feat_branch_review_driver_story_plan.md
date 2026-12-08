@@ -44,7 +44,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_branch_review_driver/ta
 11. [x] **Task 11** — A meta-reviewed row enters at the answer re-dispatch or the `Bm` flip _(layer: devscene-flow-host)_ _(points: 15)_
 12. [x] **Task 12** — `ReviewAnswers`: deliver a review park's answers and consume them once the review lands _(layer: devscene-flow-host)_ _(points: 10)_
 13. [x] **Task 13** — Wire the meta-reviewed row into one loop drive _(layer: devscene-flow-host)_ _(points: 15)_
-14. [ ] **Task 14** — Write the review-question park when a loop drive stops at `<review_ask>` _(layer: devscene-flow-host)_ _(points: 15)_
+14. [x] **Task 14** — Write the review-question park when a loop drive stops at `<review_ask>` _(layer: devscene-flow-host)_ _(points: 15)_
 15. [ ] **Task 15** — Declare `CODE_REVIEW_ROW` for the `task_branch_review` flow _(layer: devscene-flow-host)_ _(points: 10)_
 16. [ ] **Task 16** — Core agreement holds the branch review graph and its meta-review _(layer: devscene-flow-host)_ _(points: 20)_
 17. [ ] **Task 17** — Hold the driver's review-park literals and answer prompts to the core and `branch-reviewer` _(layer: devscene-flow-host)_ _(points: 10)_

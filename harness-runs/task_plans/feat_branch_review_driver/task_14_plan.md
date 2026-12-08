@@ -46,3 +46,7 @@ The planning fork's Override 2(a) (`plugin/instructions/task_plan_writing_instru
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_exits.py` passes, the existing cases unchanged.
 - The written question file's first line contains `Phase B review questions`, and it carries the `Review park:` line exactly once.
+
+**Deviations from plan:**
+- **Assumption:** the plan names no observation evidence; the park reuses `run_exits.ASK_EVIDENCE` (`branch-reviewer at questions_push`). Reversible: one constant.
+- **Assumption:** with no captured questions the body carries no `## Q` section, so `run_records.write_park` inserts its `## Q1 — Phase B review questions` heading ahead of the `Review park:` line; the line still appears once and `review_park_pairs` matches it anywhere in the file. Reversible: the body could open its own `## Q1` instead.
