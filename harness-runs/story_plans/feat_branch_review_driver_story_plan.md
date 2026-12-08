@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_branch_review_driver/ta
 2. [x] **Task 2** — State the branch review row's driver path in the orchestration core and `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 15)_
 3. [x] **Task 3** — Settle the `Bg` / `Bm` tick order and an absent per-task findings root _(layer: plugin)_ _(points: 10)_
 4. [x] **Task 4** — Name the branch review row's ledger entries; `commit_review_file` takes `--extra` and no tick _(layer: devscene-flow-host)_ _(points: 10)_
-5. [ ] **Task 5** — Launch the run driver while `Bg`, `Bm` or `C` is pending _(layer: cli)_ _(points: 15)_
+5. [x] **Task 5** — Launch the run driver while `Bg`, `Bm` or `C` is pending _(layer: cli)_ _(points: 15)_
 6. [ ] **Task 6** — Read what git tracks and a review index's pending park answers _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — A review generator with a meta-review and a question park: the loop's functions and boundary _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Remove a review index and findings folder git does not track _(layer: devscene-flow-host)_ _(points: 10)_
