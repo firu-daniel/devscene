@@ -9,7 +9,12 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
   naming that node: a park is left only by its answer, and nothing is run. An unanswered review
   question, raised by `<flow> questions_push`, is caught here;
 - `planning_entry.answered_park` holding — a saved `Interrupt` at a function node resuming at
-  itself, answered — is `ContinueLoop` with its `resume_outcome`, re-running that node alone. A
+  itself, answered — is `ContinueLoop` with its `resume_outcome`, re-running that node alone.
+  On a row with a `generator`, a park at `commit_questions` or `questions_push` is not continued:
+  the reviewer's questions were captured only in the drive that parked, so it reads on to the
+  `generator` branch below, which enters B.1 as the engine session's next session does
+  (`plan_orchestration_instructions_core.md` → `## Review questions — every one parks` →
+  **A resumed session.**), and the reviewer re-derives and re-returns its questions. A
   review question resumes at `answer`, not at its own node, so this never holds for one;
 - for a row with a `generator`, the ledger mark of `generator.review_entry`:
   - open, or no line, is `StartLoop(ANSWER_NODE)` when the generator has a `questions_origin`
@@ -51,9 +56,11 @@ from graphscene import Walker
 from devscene_flow_host.host.call_failures import origin_node
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
+    COMMIT_QUESTIONS,
     GENERATE_NODE,
     META_FLIP_NODE,
     PICK_NODE,
+    QUESTIONS_PUSH_NODE,
     LoopRow,
     loop_path,
     open_unit,
@@ -103,7 +110,9 @@ def decide_loop_entry(
         if node in graph.nodes:
             return LoopStillParked(node)
     parked = answered_park(walker, repo_root, state_dir, branch)
-    if parked is not None:
+    if parked is not None and not (
+        row.generator is not None and parked.node in (COMMIT_QUESTIONS, QUESTIONS_PUSH_NODE)
+    ):
         return ContinueLoop(parked.resume_outcome)
     generator = row.generator
     if generator is not None:

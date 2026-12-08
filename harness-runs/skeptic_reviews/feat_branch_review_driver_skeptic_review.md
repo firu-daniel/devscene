@@ -21,7 +21,7 @@ Park answer consumed: harness-runs/clarifications/feat_branch_review_driver/answ
 
 1. [x] **Finding 1** — Delete the unused `META_COUNTER` constant from `host/entry_loop.py` _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — Delete the unused `ReviewAnswers.kept()` method, its docstring clause and its test _(layer: devscene-flow-host)_
-3. [ ] **Finding 3** — Enter B.1 instead of continuing an answered `commit_questions` / `questions_push` park, and escalate a review-question park with no captured questions _(layer: devscene-flow-host)_
+3. [x] **Finding 3** — Enter B.1 instead of continuing an answered `commit_questions` / `questions_push` park, and escalate a review-question park with no captured questions _(layer: devscene-flow-host)_
 
 ---
 

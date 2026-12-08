@@ -18,9 +18,11 @@ status:
 - An `Interrupt` whose binding is `REVIEW_ASK_BINDING` is the review-question park: raised by its
   node, titled the generator's `questions_origin`, its body `REVIEW_PARK_PREFIX` and `{index}`, a
   blank line, then one `QUESTION_HEADING` section per `LoopOutcome.review_questions` item in
-  `host/run_exits.py`'s ask-park form — or `LOOP_REVIEW_QUESTIONS_NOT_CAPTURED` when none was
-  captured. It observes `LOOP_REVIEW_QUESTIONS_PROBLEM` and is `park`. On a row whose generator has
-  no `questions_origin` it is a `ValueError`.
+  `host/run_exits.py`'s ask-park form. When none was captured, which `host/loop_entry.py` →
+  `decide_loop_entry` keeps from happening, it writes no question park and escalates as a `Stop`
+  at `GENERATE_NODE`, reason `error`, its summary `LOOP_REVIEW_QUESTIONS_NOT_CAPTURED`. It
+  observes `LOOP_REVIEW_QUESTIONS_PROBLEM` and is `park`. On a row whose generator has no
+  `questions_origin` it is a `ValueError`.
 - Any other `Interrupt` at a `FunctionNode` parks through `host/call_failures.py` →
   `function_failure_park` with the node's `launch_result` and is `park`; any other `Interrupt` is
   a `ValueError`, the loop graph's only other interrupts being function-node parks.
@@ -168,6 +170,7 @@ LOOP_REVIEW_PARK_LINE: Final = REVIEW_PARK_PREFIX + "{index}\n\n"
 LOOP_REVIEW_QUESTIONS_NOT_CAPTURED: Final = (
     "The reviewer `{agent}` returned questions, but they were not captured in this session.\n"
 )
+ESCALATE_BINDING: Final = "<escalate>"
 GENERATOR_NODES: Final = (GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE)
 LOOP_PAUSE_EVIDENCE: Final = "before {nodes}"
 LOOP_BUDGET_EVIDENCE: Final = "before {nodes}: {detail}"
@@ -403,7 +406,21 @@ class _Actor:
             if detail:
                 sections += QUESTION_BODY.format(rest=detail)
         if not sections:
-            sections = LOOP_REVIEW_QUESTIONS_NOT_CAPTURED.format(agent=generator.agent)
+            summary = LOOP_REVIEW_QUESTIONS_NOT_CAPTURED.format(agent=generator.agent).rstrip("\n")
+            return await self._escalate(
+                Stop(
+                    ESCALATE_BINDING,
+                    GENERATE_NODE,
+                    generator.agent,
+                    FAILURE_OUTCOME,
+                    summary,
+                    None,
+                    (),
+                    (),
+                    (),
+                    (),
+                )
+            )
         body = LOOP_REVIEW_PARK_LINE.format(index=self._index) + sections
         await self._park(self._raised_by(interrupt.node), generator.questions_origin, body)
         self._observe(

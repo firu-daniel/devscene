@@ -427,6 +427,40 @@ def test_an_unanswered_review_question_stays_parked_at_questions_push(tmp_path: 
     assert _decide(walker, tmp_path, _META_ROW) == LoopStillParked("questions_push")
 
 
+def _at_commit_questions(walker: Walker) -> None:
+    assert isinstance(walker.start("generate"), Dispatch)
+    step = walker.next("questions", "generate")
+    assert isinstance(step, Call), step
+    assert step.node == "commit_questions"
+
+
+@pytest.mark.usefixtures("_isolated_git")
+def test_an_answered_commit_questions_park_starts_at_generate(tmp_path: Path) -> None:
+    walker = _plant_meta(tmp_path, " ", " ", " ")
+    _commit_index(tmp_path, _OPEN_INDEX)
+    _at_commit_questions(walker)
+    parked = walker.next("error", "commit_questions")
+    assert isinstance(parked, Interrupt), parked
+    assert (parked.node, parked.resume) == ("commit_questions", "commit_questions")
+    _question(tmp_path, 1, "commit_questions", answered=True)
+    assert _decide(walker, tmp_path, _META_ROW) == StartLoop("generate")
+
+
+@pytest.mark.usefixtures("_isolated_git")
+def test_an_answered_questions_push_park_starts_at_generate(tmp_path: Path) -> None:
+    walker = _plant_meta(tmp_path, " ", " ", " ")
+    _commit_index(tmp_path, _OPEN_INDEX)
+    _at_commit_questions(walker)
+    push = walker.next("committed", "commit_questions")
+    assert isinstance(push, Call), push
+    assert push.node == "questions_push"
+    parked = walker.next("push_held", "questions_push")
+    assert isinstance(parked, Interrupt), parked
+    assert (parked.node, parked.resume) == ("questions_push", "questions_push")
+    _question(tmp_path, 1, "questions_push", answered=True)
+    assert _decide(walker, tmp_path, _META_ROW) == StartLoop("generate")
+
+
 @pytest.mark.usefixtures("_isolated_git")
 def test_a_ticked_generating_entry_with_the_meta_entry_open_starts_at_meta_flip(
     tmp_path: Path,

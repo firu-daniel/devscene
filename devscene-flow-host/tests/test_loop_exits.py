@@ -743,21 +743,17 @@ def test_a_review_ask_parks_every_question_verbatim(tmp_path: Path) -> None:
     ]
 
 
-def test_a_review_ask_with_no_captured_questions_says_so(tmp_path: Path) -> None:
+def test_a_review_ask_with_no_captured_questions_escalates(tmp_path: Path) -> None:
     run = _review_run(tmp_path)
     assert run.act(_REVIEW_ASK) == "park"
-    assert run.question(1) == (
-        "# Phase B review questions\n"
-        "\n"
-        "Raised by: task_branch_review questions_push (script-driven planning)\n"
-        "\n"
-        "## Q1 — Phase B review questions\n"
-        "\n"
-        "Review park: state/code_reviews/feat_x_code_review.md\n"
-        "\n"
-        "The reviewer `branch-reviewer` returned questions, but they were not captured in this "
-        "session.\n"
-    )
+    question = run.question(1)
+    assert question.startswith("# B loop escalated at generate (error)\n")
+    assert (
+        "summary: The reviewer `branch-reviewer` returned questions, but they were not captured "
+        "in this session.\n"
+    ) in question
+    assert "Review park: " not in question
+    assert run.origin(1) == "generate"
 
 
 def test_a_meta_cap_names_the_review(tmp_path: Path) -> None:
