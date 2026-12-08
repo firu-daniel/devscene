@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_skeptic_review_driver/t
 11. [x] **Task 11** — Hold a review park's pairs only while its generating entry is open _(layer: devscene-flow-host)_ _(points: 10)_
 12. [x] **Task 12** — Remove an untracked review index before an answer re-dispatch too _(layer: devscene-flow-host)_ _(points: 10)_
 13. [x] **Task 13** — Drive the skeptic review row end to end along every route _(layer: devscene-flow-host)_ _(points: 20)_
-14. [ ] **Task 14** — Add the skeptic review row to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 20)_
+14. [x] **Task 14** — Add the skeptic review row to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Bring `devscene-flow-host/README.md` up to the skeptic review row _(layer: devscene-flow-host)_ _(points: 15)_
 16. [ ] **Task 16** — Validate the new graph and restate `execution.scriptDrivenPlanning` _(layer: general)_ _(points: 10)_
 17. [ ] **Task 17** — Record the skeptic review row and the first real review-question park in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
