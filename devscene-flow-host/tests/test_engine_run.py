@@ -34,7 +34,7 @@ index runs no session and ticks `A2f`; parity on runs the parity reviewer, its p
 `diff_base: origin/main` and the parity index path, before the architecture row; a reviewer
 `blocker` parks `Raised by: task_architecture_review generate`, and once answered the next
 drive's reviewer prompt ends with its `context_notes:` block and the pair is consumed. Each review
-drive hands off `Bg`.
+drive's ledger plants `Bg`, `Bm` and `C` `[x]`, so it hands off `C2g`.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
@@ -828,7 +828,7 @@ _ARCH_FINDING: Final = "state/architecture_branch_reviews/feat_x_arch_review/fin
 _PARITY_RESOLVED: Final = "[run-drive] phase task_parity_review: resolved"
 _ARCH_RESOLVED: Final = "[run-drive] phase task_architecture_review: resolved"
 _ARCH_HEARTBEAT: Final = "[arch-drive] [A2 · arch-review · iter 0] → architecture-reviewer"
-_HANDOFF_BG: Final = "[run-drive] hand-off: next Bg"
+_HANDOFF_C2G: Final = "[run-drive] hand-off: next C2g"
 _PASS: Final[dict[str, object]] = {"return": {"outcome": "PASS"}}
 _REVIEW_LEDGER: Final = (
     "# Flow progress — feat_x\n"
@@ -849,7 +849,10 @@ _REVIEW_LEDGER: Final = (
     "- [{pf}] A1.5f. Parity findings fixed\n"
     "- [{ag}] A2g. Branch architecture review resolved\n"
     "- [ ] A2f. Architecture findings fixed\n"
-    "- [ ] Bg. Branch review generated & committed\n"
+    "- [x] Bg. Branch review generated & committed\n"
+    "- [x] Bm. Review-plan meta-review PASS (B.2)\n"
+    "- [x] C. Code-review findings fixed\n"
+    "- [ ] C2g. Skeptic review resolved\n"
 )
 _FAIL_INDEX: Final = (
     "# Architecture review\n"
@@ -868,8 +871,8 @@ _TAIL_SUBJECTS: Final = ["chore: Add flow-progress ledger for feat_x", "fixture:
 def _plant_reviews(
     tmp_path: Path, *, parity: bool = False, pg: str = "-", pf: str = "-", ag: str = " "
 ) -> Path:
-    """Planning and row `A` resolved, the review entries marked as given, `A2f` open and `Bg`
-    the next entry past the table; `parity` is `phases.parity`."""
+    """Planning and row `A` resolved, the review entries marked as given, `A2f` open, `Bg`, `Bm`
+    and `C` resolved and `C2g` the next open entry past the table; `parity` is `phases.parity`."""
     root = _plant_loop(tmp_path, {"1": "x"}, a="x", flows=_REVIEW_FLOWS)
     config_path = root / "devscene.config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -895,7 +898,7 @@ def _flip_call(root: Path, entry: str) -> str:
 
 
 def _review_log_tail() -> list[str]:
-    return [_PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED, _ARCH_RESOLVED, _HANDOFF_BG]
+    return [_PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED, _ARCH_RESOLVED, _HANDOFF_C2G]
 
 
 def test_parity_off_resolves_its_row_and_an_architecture_pass_ticks_both_entries(
@@ -905,7 +908,7 @@ def test_parity_off_resolves_its_row_and_an_architecture_pass_ticks_both_entries
     command = _agents(tmp_path, {"architecture-reviewer": [_PASS]})
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "Bg", ())
+    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "C2g", ())
     assert _agents_called(tmp_path) == ["architecture-reviewer"]
     assert log[:4] == [_SETUP_PASSED, _PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED]
     assert log.count(_ARCH_HEARTBEAT) == 1
@@ -937,7 +940,7 @@ def test_an_architecture_fail_commits_its_index_with_a2g_then_fixes_the_finding(
     )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Bg")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
     assert _agents_called(tmp_path) == ["architecture-reviewer", "layer-implementer"]
     assert log[-5:] == _review_log_tail()
     assert _wrapper_calls(root)[-3:] == [
@@ -970,7 +973,7 @@ def test_a_resume_with_a2g_ticked_and_no_index_runs_no_session_and_ticks_a2f(
     command = _agents(tmp_path, {})
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Bg")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
     assert _agents_called(tmp_path) == []
     assert _ARCH_HEARTBEAT not in log
     assert log[-5:] == _review_log_tail()
@@ -986,7 +989,7 @@ def test_parity_on_runs_the_parity_reviewer_then_the_architecture_row(tmp_path: 
     )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "Bg")
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
     assert _agents_called(tmp_path) == ["business-parity-reviewer", "architecture-reviewer"]
     calls = read_calls(tmp_path / "agent" / "calls.jsonl")
     parity_prompt = str(calls[0]["prompt"]).split("\n")
@@ -1034,7 +1037,7 @@ def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewe
 
     assert (second.kind, second.next_entry, second.consumed, second.held) == (
         "handed_off",
-        "Bg",
+        "C2g",
         (1,),
         (),
     )

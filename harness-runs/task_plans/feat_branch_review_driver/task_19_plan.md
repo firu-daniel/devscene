@@ -36,3 +36,9 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_phases.py` passes.
 - `grep -rn "next: Bg\|next Bg\|\"Bg\")" devscene-flow-host/tests/` finds no case still expecting the old hand-off.
 - Each edited suite passes when run alone with the same command form: `tests/test_core_agreement.py`, `tests/test_engine_run.py`, `tests/test_run_driver_command.py`, `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`, each one this task edits.
+
+**Deviations from plan:**
+- `tests/drive_scripts.py` plants no ledger, so it has no `Bg` case to change. Its `run_digest` docstring example now names `task_branch_review` as a sixth flow, because the five-flow digest it gave no longer meets an `unchanged` gate against the default table.
+- `tests/test_engine_run.py` passes an explicit four-row `_REVIEW_TABLE` and never reads `PHASE_TABLES`. Its `_REVIEW_LEDGER` still plants `Bg`, `Bm` and `C` `[x]` plus a `C2g` `[ ]` line and asserts `C2g`, as the plan asks.
+- In the three run-driver suites, the default-table drives now resolve the fifth row, so each expected `[run-drive]` log gains a `[run-drive] phase task_branch_review: resolved` line before the hand-off.
+- The grep in `**Verification:**` still matches `tests/test_phases.py` → `test_the_branch_review_row_owns_bg_bm_and_c_and_nothing_else` (`owning_phase(…, "Bg") == BRANCH_REVIEW_PHASE`). That is the new ownership case, not an old hand-off.

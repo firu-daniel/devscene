@@ -1331,6 +1331,7 @@ def test_a_row_with_no_graph_is_found() -> None:
         Violation(
             "tables.task[3]", "phase-table: flow 'task_architecture_review' has no graph to check"
         ),
+        Violation("tables.task[4]", "phase-table: flow 'task_branch_review' has no graph to check"),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
     ]
 
@@ -1365,6 +1366,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_implementation": _real_loop_graph(),
             "task_parity_review": load_graph_file(_PARITY_GRAPH),
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
+            "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -1384,6 +1386,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_implementation": _real_loop_graph(),
             "task_parity_review": load_graph_file(_PARITY_GRAPH),
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
+            "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_setup": load_graph(graph),
         },
     ) == [

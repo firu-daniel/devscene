@@ -12,7 +12,7 @@ per item of its return object — the item's first line as the heading, only the
 the body — and the answer reaches the continued writer as untrusted data; a stop prints the
 answered pairs a writer was delivered on a second `consumed:` line, and only those. A
 resume after an escalation park re-dispatches a gate that passed in the escalated round only after
-a writer revision. A drive that hands off names the ledger's next open entry, `Bg`. This is the
+a writer revision. A drive that hands off names the ledger's next open entry, `C2g`. This is the
 rule the retired `cli/test/planning-driver-control.test.mjs` held for `pd_drive`, re-said against
 the Python driver.
 
@@ -25,13 +25,13 @@ drop a file before a scripted call or strip that call's `result` event, both of 
 cannot do; the commit wrapper is a fake logging each call's arguments after `--repo <path>` and
 printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
 recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
-carries the setup, planning, implementation, parity-review and architecture-review graphs'
-`- graph-hash:` line (`drive_scripts.py` → `run_digest`), so no case here commits one; the
+carries the setup, planning, implementation, parity-review, architecture-review and branch-review
+graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`), so no case here commits one; the
 repository is on the run branch and carries the task prompt, so every drive passes its branch
-check and its setup row. The ledger's `A` is `[x]`, its `A1.5g` and `A1.5f` `[-]` and its `A2g`
-and `A2f` `[x]`, and the fake wrapper writes a finished story index on its `task-plan` call
-(`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the implementation and
-both review rows are resolved. Every
+check and its setup row. The ledger's `A` is `[x]`, its `A1.5g` and `A1.5f` `[-]` and its `A2g`,
+`A2f`, `Bg`, `Bm` and `C` `[x]`, and the fake wrapper writes a finished story index on its
+`task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
+implementation, both review rows and the branch-review row are resolved. Every
 expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
 written here, never read from the graph or the code under test. Ordering is read from the calls
 log's `start` and `end` only.
@@ -104,6 +104,7 @@ _RUN_FLOWS: Final = (
     "task_implementation",
     "task_parity_review",
     "task_architecture_review",
+    "task_branch_review",
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -132,7 +133,10 @@ _LEDGER_TEXT: Final = (
     "findings, no file written)\n"
     "- [x] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review "
     "having passed clean)\n"
-    "- [ ] Bg.     Branch review generated & committed\n"
+    "- [x] Bg.     Branch review generated & committed\n"
+    "- [x] Bm.     Review-plan meta-review PASS (B.2)\n"
+    "- [x] C.      Code-review findings fixed\n"
+    "- [ ] C2g.    Skeptic review resolved\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
@@ -451,7 +455,7 @@ def test_questions_park_one_section_per_item_and_the_answer_resumes_the_saved_wa
     answer = "Use the key `fixture.storage`.\n"
     _write(fixture, _ANSWER, answer)
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: Bg\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: C2g\n"), _show(second)
     assert "--artifact plan-round --round 3 --flip P1" in second.wrapper, _show(second)
     assert not [call for call in second.wrapper if call.startswith(_ROUND_0)], _show(second)
     writers = _of(second.calls, _WRITER)
@@ -549,7 +553,7 @@ def test_a_pause_raised_while_a_set_runs_lets_it_commit_then_the_next_drive_revi
     (fixture.repo / "devscene" / "PAUSE").unlink()
     (fixture.repo / "devscene" / "PAUSE_ACK").unlink()
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed:\nnext: Bg\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed:\nnext: C2g\n"), _show(second)
     added = second.calls[4:]
     assert added[0]["agent"] == _WRITER, _show(second)
     assert str(added[0]["prompt"]).startswith("Revise the task plan per findings at "), added[0]
@@ -579,7 +583,7 @@ def test_three_undelivered_sets_in_a_row_self_pause(tmp_path: Path) -> None:
 def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> None:
     fixture = _fixture(tmp_path, steps={"task-plan-reviewer": [{"drop_result": True}]})
     drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: Bg\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: C2g\n"), _show(drive)
     assert len(_of(drive.calls, "task-plan-reviewer")) == 2, _show(drive)
     assert "[plan-drive] undelivered: re-dispatching plan_review at once" in drive.log, _show(drive)
 
@@ -599,7 +603,7 @@ def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> Non
 def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path: Path) -> None:
     fixture = _fixture(tmp_path, {"task-plan-reviewer": [{"is_error": True}]})
     drive = _drive(fixture)
-    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: Bg\n"), _show(drive)
+    assert (drive.status, drive.stdout) == (0, "consumed:\nnext: C2g\n"), _show(drive)
     held = _of(drive.calls, "task-plan-reviewer")
     assert len(held) == 2, _show(drive)
     for sibling in ("business-parity-reviewer", "architecture-reviewer"):
@@ -665,7 +669,7 @@ def test_an_escalation_park_commits_its_partial_round_first_and_a_resume_revises
 
     _write(fixture, _ANSWER, "Carry on with the plan as written.\n")
     second = _drive(fixture)
-    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: Bg\n"), _show(second)
+    assert (second.status, second.stdout) == (0, "consumed: 1\nnext: C2g\n"), _show(second)
     added = second.calls[len(first.calls) :]
     assert added[0]["agent"] == _WRITER, _show(second)
     for gate in _GATES:
