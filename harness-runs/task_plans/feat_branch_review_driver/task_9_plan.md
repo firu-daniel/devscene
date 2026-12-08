@@ -39,3 +39,5 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_entry_loop_graph.py` passes, the `task_branch_review` row included.
 - The three existing shipped graphs still compare equal, unchanged.
+  - **Deviations from plan:** Per the answered escalation `harness-runs/clarifications/feat_branch_review_driver/answer_1.md` ("Apply the same strings in Tasks 9 and 15"), and the shipped `task_branch_review.graph.json` Task 1 wrote from it, there is no `meta` counter and no `META_CAP`. The counters are unchanged, and `meta`'s `FAIL` increments `iteration`. `META_COUNTER` is therefore not imported. `answer`'s heartbeat is `[B · review-plan · answers · iter {iteration}] → branch-reviewer`, not `[B · review-plan · answers] → <agent>`. It is built from the generator's heartbeat by inserting ` · answers` before ` · iter ` (a `ValueError` when that mark is absent).
+  - **Deviations from plan:** The shipped file orders functions `commit_review`, `commit_questions`, `flip_meta_entry`, so `commit_review` stays and the meta variant replaces only `flip_review_entry`. Implemented as the file has it.
