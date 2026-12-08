@@ -43,3 +43,6 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_entry.py` passes, the existing cases unchanged.
 - The answered-pair arm reads the pending pairs only while `Bg` is open, so a committed review never re-runs its writer.
+
+**Deviations from plan:**
+- The meta row's graph is `entry_loop_document(…, generator=…, meta_review=…)` with its `flow` set to `task_branch_review`, then `graphscene.load_graph`, rather than `entry_loop_graph(…)`. `entry_loop_graph` fixes the flow at `entry_loop`, and `call_failures.origin_node` only resolves `task_branch_review questions_push` when `graph.flow` is `task_branch_review`. Without the rename, the `LoopStillParked("questions_push")` case could not be planted with the real origin.
