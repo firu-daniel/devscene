@@ -37,3 +37,4 @@ The suite passes its own `table`, `(Phase(SKEPTIC_REVIEW_FLOW, ("C2g", "C2m", "C
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_skeptic_review_drive.py` passes, every route a case.
+  - **Deviations from plan:** `## Where this task stops` limits this task to the new test file. Per the answered escalation (`harness-runs/clarifications/feat_skeptic_review_driver/answer_1.md`), the targets now also cover `devscene-flow-host/src/devscene_flow_host/host/commit_points.py` and `devscene-flow-host/tests/test_commit_points.py`. `_FLIPPABLE_ENTRIES` gains `*SKEPTIC_REVIEW_ENTRIES` after `*BRANCH_REVIEW_ENTRIES`. The `ValueError` message lists `Bg, Bm, C2g, C2m, C2f or C`. The two unknown-entry message checks now expect that message, and the new case `test_each_skeptic_review_entry_is_flipped` shows that `C2g`, `C2m` and `C2f` each flip. `cli/dist/python/` was not touched by hand.
