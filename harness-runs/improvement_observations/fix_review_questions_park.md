@@ -68,3 +68,8 @@
 - **cost this run:** 17 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 review rounds to converge
+- **category:** optimization
+- **evidence:** trip-wire *Convergence churn* — the plan's rounds are the distinct indices 0, 1, 2 across `harness-runs/task_plan_reviews/fix_review_questions_park/` and `harness-runs/architecture_reviews/fix_review_questions_park/` (no business-parity folder; `phases.parity` is false). `task-plan-reviewer` verdicts: round 0 FAIL, round 1 FAIL, round 2 PASS; `architecture-reviewer` PASS in all three. Matched by finding title in the task-plan-reviewer series: round 1 vs round 0: 2 net-new (1 Must Fix, 1 Should Fix), 3 re-raised (all Should Fix); round 2 vs round 1: 0 net-new, 2 re-raised (both Should Fix, on a PASS round).
+- **cost this run:** 3 plan-review rounds (2 writer revisions) before `P1`.
