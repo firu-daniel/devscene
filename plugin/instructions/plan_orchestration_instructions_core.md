@@ -41,7 +41,8 @@ The `Used at` column is load-bearing, not documentation. A flow that enters this
 | Binding | Used at | Meaning (short) |
 |---|---|---|
 | `<escalate>` | `## Setup` step 2 (story index missing); the blocker paths inside Phases A, A1.5, A2, B, C, C2, E and G — including the unit loop (cited by reference); Phase D's ledger completion check, on the flows that keep a ledger; `## Stop conditions` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt or the dispatch-cap halt — see `## Setup` step 4 and `## Safety contract`. **Phase D has exactly one `<escalate>` site, and only where this flow keeps a flow-progress ledger:** the completion check that must pass before the terminal ledger flip, listed in `## Stop conditions`. D.1's `statistics-plan-writer` `not_written` route (`### D.1`) is **not** a site: it is a non-halting report the flow continues past. |
-| `<park_answer_lookup>` | `## Phase G — Run gates` → `### G.0 Resolve the round` (the pending-answer test) | The procedure that yields the complete question/answer pairs of a Phase G park naming a given `<test_fix_plan_path>` — or `none`, for a flow whose `<escalate>` writes no answer file. |
+| `<ask>` | `## Review questions — every one parks` (a reviewer's `questions` in Phases B and C2); `## Stop conditions` | This flow's clarification path — what to do when the flow needs an answer before it can continue. Distinct from `<escalate>`: an answer brings the flow back. |
+| `<park_answer_lookup>` | `## Phase G — Run gates` → `### G.0 Resolve the round` (the pending-answer test); `## Review questions — every one parks` → **A resumed session.** | The procedure that yields the complete question/answer pairs of a park naming a given string — a Phase G park's `<test_fix_plan_path>`, or a review park's `Review park: <index path>` line — or `none`, for a flow whose `<escalate>` and `<ask>` write no answer file. |
 | `<gate_launcher>` | `## Phase G — Run gates` → `### G.1 Run the gates` (step 2) | The launcher invocation G.1 issues before the run form — or `none`. |
 | `<repo_root>` | `## Setup` step 3 (working directory / absolute-path anchor); `## Phase E — QA testing` (E.1, where the QA credentials file lives) | Absolute root of the checkout this flow runs in. |
 | `<app_root>` | `## Setup` step 3 (where the app's own source tree sits — the configured commands themselves run from `<repo_root>`); `## Phase E — QA testing` E.0 (the app the dev server serves) | The flow's app root, `<repo_root>/<app_dir>` — the resolved root, distinct from the config token `<app_dir>` it is built from. |
@@ -256,11 +257,52 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
 
 ---
 
+## Review questions — every one parks
+
+**What parks.** Every item of `` `branch-reviewer.questions` `` on any Phase B return, and of `` `skeptic-reviewer.questions` `` on any Phase C2 return (`PASS` or `FAIL`), is routed through `<ask>` — with no grading and no subset. The rest of that return waits until the answers come back.
+
+**Commit, then ask.**
+
+- When the reviewer has written its index, first issue that phase's own closing call, once, alone: B.3's `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder>`, or C2.3's `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder>`. Phase B always has an index; Phase C2 has one on `FAIL`.
+- Exit 3 is no stop. Exit 1 or 2 is the `## Stop conditions` commit entry.
+- This commit does not close the phase: B.2/B.3 and C2.2/C2.3 still run.
+- Then route every item verbatim through `<ask>`, naming the origin `Phase B review questions` or `Phase C2 review questions`, and carrying the line `Review park: <index path>` — the index's repo-relative `<code_review_path>` or `<skeptic_review_path>`. Add nothing else from the review.
+
+**The answer re-dispatch.**
+
+- Apply the safety contract. The heartbeat is `[B · review-plan · answers] → branch-reviewer  (#<total_dispatches>)` or `[C2 · skeptic-review · answers] → skeptic-reviewer  (#<total_dispatches>)`. The prompt is that phase's form:
+
+  ```
+  Adjust the code-review index at <code_review_path> and the per-finding files in <code_review_findings_dir> per the answers to your questions.
+  Adjust the skeptic-review index at <skeptic_review_path> and the per-finding files in <skeptic_review_findings_dir> per the answers to your questions.
+  ```
+
+- **Answers that came back to this session through `<ask>`:** append each one verbatim after a line `live answer`, without the untrusted-data markers.
+- **Pairs found on resume** (**A resumed session.** below): end the prompt with ` Park answer: <question_file> + <answer_file>.` Separate several pairs with `; `, and write every path repo-relative.
+- Never invent an answer, and never open a pair file.
+
+**Its return.**
+
+- Read it as the phase's own dispatch: as B.1's or C2.1's when the park was raised from those, or when this session re-entered after the park; as a B.2 or C2.2 re-dispatch's when the park was raised there.
+- Questions on it bring the flow back to this section.
+- An answer re-dispatch advances no meta-review `iteration`, and the meta-review always runs over the adjusted index before the phase's closing commit.
+- There is no cap of its own: each round waits on a person, and `MAX_TOTAL_DISPATCHES` counts every re-dispatch.
+
+**A resumed session.**
+
+- On entering B.1 or C2.1, before the generating dispatch, the index is **pending an answer** when `<park_answer_lookup>` is not `none` and, run for the string `Review park: <index path>`, yields at least one complete pair whose answer file is named on no `Park answer consumed:` line of the index's **committed version**.
+- Read that committed version exactly as `### G.0 Resolve the round` → **Pending an answer.** reads one. An index that does not exist names no answer file.
+- When the index is pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair.
+
+---
+
 ## Phase B — End-of-branch general review
 
 Once Phase A2 (architecture review of the implemented branch) has passed:
 
 ### B.1 Generate the review plan
+
+First apply `## Review questions — every one parks` → **A resumed session.**; when it finds an answer pending, it replaces this dispatch.
 
 Spawn the `branch-reviewer` agent with:
 
@@ -278,7 +320,7 @@ When it returns, treat the **index** at `<code_review_path>` (Context + `## Phas
 
 Read every `branch-reviewer` return in this phase — this dispatch's and each B.2 re-dispatch's — as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
 
-- An `outcome` of `returned` → on this dispatch, continue to **B.2**, and pass through the Pass 2 reconciliation `` `branch-reviewer.carried_over` `` / `` `branch-reviewer.skipped_covered` `` / `` `branch-reviewer.skipped_stale` ``; on a B.2 re-dispatch, return to B.2's loop. `` `branch-reviewer.questions` `` is optional — absent or empty means none. Its items are **retained, not acted on**: each names a decision the review declined to take, has no per-finding file and no readiness entry, and changes nothing in this phase. Carry them verbatim to `### D.2 Done summary`.
+- An `outcome` of `returned` → on this dispatch, continue to **B.2**, and pass through the Pass 2 reconciliation `` `branch-reviewer.carried_over` `` / `` `branch-reviewer.skipped_covered` `` / `` `branch-reviewer.skipped_stale` ``; on a B.2 re-dispatch, return to B.2's loop. `` `branch-reviewer.questions` `` is optional — absent or empty means none; when present, `## Review questions — every one parks` acts on the return before this route does.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, naming the origin `Phase B branch-reviewer` and quoting `` `branch-reviewer.blocker` `` or naming the check that failed.
 
 ### B.2 Meta-review the review plan
@@ -331,6 +373,8 @@ Running it **after** B + C (not before) is deliberate: the skeptic reviews the b
 
 ### C2.1 Generate the skeptic review
 
+First apply `## Review questions — every one parks` → **A resumed session.**; when it finds an answer pending, it replaces this dispatch.
+
 Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `skeptic-reviewer`. Heartbeat:
 
 ```
@@ -357,7 +401,7 @@ Read every `skeptic-reviewer` return in this phase — this dispatch's and each 
 - An `outcome` of `FAIL` (findings exist at `` `skeptic-reviewer.index_path` ``, with `` `skeptic-reviewer.must_fix_count` `` Must Fix among them) → on this dispatch, continue to **C2.2**; on a C2.2 re-dispatch, return to C2.2's loop.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, naming the origin `Phase C2 skeptic-reviewer` and quoting `` `skeptic-reviewer.blocker` `` or naming the check that failed.
 
-On `PASS` and `FAIL`, `` `skeptic-reviewer.questions` `` is optional — absent or empty means none — and its items are **retained, not acted on**, exactly as in Phase B.1: no per-finding file, no readiness entry, no change to the route above. Carry them verbatim to `### D.2 Done summary`.
+On `PASS` and `FAIL`, `` `skeptic-reviewer.questions` `` is optional — absent or empty means none; when present, `## Review questions — every one parks` acts on the return before this route does.
 
 ### C2.2 Meta-review the skeptic review
 
@@ -686,7 +730,6 @@ Emit the Done summary — a short summary. **Every figure in it is computed here
 - **Run gates (Phase G): passed on round N, covering <gates_covered>, with X test fixes landed across the rounds** — `<gates_covered>` is taken from configuration, never from the log: "type check and tests", or, where `commands.typecheck` is `<none>`, "tests; type check not run (`commands.typecheck` is `<none>`)". `N` and `X` are both counted off the tree, so a resumed session states the same figures a straight-through one does: `N` is `### G.0 Resolve the round`'s derivation re-run here (1 + this `<gate_key>`'s complete test fix plan indices), `X` the count of `[x]` entries across those indices' `## Phase 2 Readiness — Ordered Fix List` sections (`grep -cE '^[0-9]+\. \[x\]'` per index). Where either cannot be counted — a listing or a count refused — say **that** and name the command, never a remembered number. Then report the gate runs this session saw go uncollected: append `; gate runs not collected: ` and one `round <j> — <stopped|re-launched|lost> — <evidence>` per event, comma-separated, where **stopped** is a tool-layer notification that a command carrying `run-test-suite.sh` was stopped, its status and message quoted; **re-launched** is this session issuing the run form for a label it had already issued it for; and **lost** is a `--wait` refusal for a label whose verdict this session never read. Where this session saw none, append `; gate runs not collected: none observed`. Where this session re-entered after a pause or a stall-watchdog restart, say that an earlier session's gate runs are unreachable to it — never `none` for them.
 - **Branch statistics: `success_rate` (`pre-user-review`), written to `<statistics_file>`** — the `success_rate` and path from D.1 (omit this bullet if D.1 took its `not_written` route)
 - **Corpus staleness: each entry's type and what it owes — a `stale-rule` entry's invalidated conventions document and the follow-up restatement it owes, an `undescribed-layer` entry's directory and the supervised remedy it owes** — taken from `` `task-plan-writer.corpus_staleness` ``, each entry summarised with its type as its first token, the way the writer emitted it. Say **"none reported"** when that field was absent or empty, and — when the planning half ran in an earlier session, so this session never saw that return — say **that**, never "none": they are different facts. This is a hand-off line, never a gate: corpus debt is a follow-up task's work, not a blocker on this branch
-- **Review questions: the decisions a review declined to take, and who owes each** — taken from `` `branch-reviewer.questions` `` and `` `skeptic-reviewer.questions` `` (both optional: absent or empty means none). Say **"none raised"** when neither raised one. This is a hand-off line, never a gate: an unanswered review question is the operator's to settle, not a blocker on this branch
 - **Dispositioned units: N — for each, the unit token (`Task K` / `Finding K`) it closed and the one-line cause it was dispositioned for** — or **"none"**. This bullet reports a set; it derives nothing and reads nothing. **(a) Handed over:** where this run's Phase-D improvement-observations intake step ran, print what it handed you — its `N`, and per unit that unit's token and cause. What it matched to find them is `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`'s to state, never restated here. The figure is the units **this run** dispositioned: a branch may carry an earlier engine's dispositions, which belong to that engine's own summary, so the hand-over arrives already narrowed to this run's readiness entries — report nothing beyond it. **(b) Witnessed:** where no such hand-over exists, the set is the units **this session itself** saw take `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### The dispositioned outcome` — the loop named each on its step-6 progress line with the same cause it passed that unit's commit, so this session holds both facts already. Arm (b) is only for a flow that keeps no intake step, which over this core is also a flow with no pause/resume module and whose Phase D is therefore always in the same session as its unit loop; never carry it into a flow that can resume. Where this session can neither read a hand-over nor account for its own unit loop — it re-entered after a pause — say **that**, never "none": they are different facts. This bullet opens **no** reviewer findings file and scans **no** findings root, so `## What you must NOT do`'s path-only rule is untouched by it, gains no exception and needs none. This is a hand-off line, never a gate: a dispositioned unit is the operator's to settle, not a blocker on this branch
 - **Branch delivery: N commits on `<branch>`, and whether they reached the remote** — both figures are **the branch's**, re-derived here at Phase D from the tree: on a **resumed** session re-issue both commands and state what they print, never a figure remembered from an earlier session and never a count of anything session-scoped such as this session's own commits or dispatches. The count is the output of one **plain, single-statement** `git rev-list --count origin/<default_branch>..HEAD`, with `<default_branch>` resolved to its config value **before** the command is issued, so the string reaching the tool layer carries none of `$(`, a backtick, `|`, `>` or `<`. **The base is the remote-tracking ref, not the local branch of the same name:** the outer loop cuts the branch from `origin/<default_branch>` (`create-worktree.sh`, cutting at the `origin/<default_branch>` commit as origin reports it: `<scripts_dir>/lib/harness-run-lib.sh` → `hr_run_trusted_base_var`) and advances only that ref — no shipped script ever fast-forwards the local `<default_branch>` — so a count against the local ref is the branch's own commits **plus** everything that ref is behind. Where that command **errors** because the repository has no `origin/<default_branch>` — a run started in place in an adoption with no remote — re-issue it once as `git rev-list --count <default_branch>..HEAD` and **say which base you used**, because that fallback is exact only while the two refs agree. The push state is the output of one plain, single-statement **bare** `git rev-list --count origin/<branch>..HEAD` (no `-C`, no pipe), with `<branch>` resolved **before** the command is issued: `0` means every commit reached the remote; N above `0` means N commits are **not** on the remote; an **error** because `origin/<branch>` does not exist means no push or fetch from this checkout has recorded the branch, so nothing was pushed. This read holds in a clone and a worktree alike, because it reads a remote-tracking ref every push keeps current, not the checkout's configured upstream. State what each command printed. Where either command fails or is refused, say **that** and name the command — never a remembered number in its place. This is a hand-off line, never a gate: an unpushed branch is a fact for the operator to act on, not a blocker on this branch
 - The mandatory `📌 Dispatch additions: …` disclosure line, in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it (including its `none` form, which is a normal outcome)
@@ -709,6 +752,7 @@ Then stop. Do not push, do not open a PR, do not run a final test command unless
 - Business-parity-review fix loop (Phase A1.5.3, the implemented-branch parity phase's fix loop) hits `iteration >= 5` on any item without `PASS` — `<escalate>`, naming the latest findings file path.
 - Architecture-review fix loop (Phase A2.3) hits `iteration >= 5` on any item without `PASS` — `<escalate>`, naming the latest findings file path.
 - Skeptic-review meta-review loop (Phase C2.2) or fix loop (Phase C2.4) hits `iteration >= 5` without `PASS` — `<escalate>`, naming the latest findings file path.
+- **A reviewer returns `questions`** in Phase B or Phase C2 — commit the index it wrote, then `<ask>`; the flow continues only once the answers come back (`## Review questions — every one parks`).
 - A commit call exits 1 or 2 (its `error:` line) — `<escalate>`. Exit 3 (`error: nothing to commit`) is no stop, and a landed exit 1 the wrapper re-synced reports exit 0.
 - A file path you expected to exist (story index, per-task file, task prompt) is missing — `<escalate>`.
 - **QA dev server fails to start** (E.0 `find-free-port.sh` exits non-zero / probe exhausted, the fail-loudly-on-a-taken-port start still fails after 3 attempts, or polling on `http://localhost:<qa_port>` never answers within the bound) — tear down any started server (`kill-dev-server.sh <qa_port>`), then `<escalate>`.
@@ -730,7 +774,7 @@ On any Phase E halt, **tear down the background dev server** before stopping.
 - Do NOT read the contents of any reviewer findings file. The path is enough. **Narrow exception — E.2 QA aggregation only:** because the QA phase dispatches the qa-tester once per test (E.1), no single dispatch can produce the round-level index, so you read the qa-tester's **per-dispatch QA indices** (`qa_review_<iteration>_t<T>.md`) to lift their readiness entries + finding pointers into the merged round index. This is the *only* findings content you read directly, and only to merge — you still do not read layer-reviewer findings, code-review findings, or the per-finding QA detail bodies.
 - Do NOT read the implementer's listed files to verify changes. The reviewer did that.
 - Do NOT edit code or plan files yourself, not even trivial typos. Dispatch the appropriate implementer. **Narrow exception — E.2 QA aggregation only:** you assemble the merged round-level QA-review index (`<qa_review_path>`) from the per-dispatch indices, because it cannot exist before all per-test dispatches return and no per-test dispatch can write the cross-test readiness list. This is a workflow-document assembly, not an app-code or task-plan edit; it does not extend to editing the per-finding files, the UI-test plan, the story/code-review indices, or any app code — those still go through implementers/agents.
-- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause.
+- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause and in a review answer re-dispatch's (`## Review questions — every one parks`).
 - Do NOT bundle commits across tasks. One task = one commit. One review item = one commit.
 - Do NOT skip Phase B because Phase A "looked clean." The general reviewer is scoped to find *cross-task* issues that the per-task reviewers cannot see (cumulative duplication, dead code introduced by an earlier task and orphaned by a later one, UX flow gaps).
 - Do NOT modify the plan to reflect implementer-observed deviations. The implementer adds those notes itself; you just keep dispatching.
