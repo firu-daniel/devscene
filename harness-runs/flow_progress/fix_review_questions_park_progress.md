@@ -11,7 +11,7 @@
   - screened: harness-runs/clarifications/fix_review_questions_park/answer_1.md sha256=4af56c42091a0ef9f2a2278dff46b65354a5a8756077aa4845bec225867e9c8f
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
