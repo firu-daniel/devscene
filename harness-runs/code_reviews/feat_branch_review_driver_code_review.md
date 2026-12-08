@@ -34,7 +34,7 @@ The graph is also added to `validate:graphscene-schema` and to `cli/test/outer-l
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Drop the plan task numbers from the `records/review_park.py` docstring _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Drop the stale count from the flow host README's **Check 14.** sentence _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Drop the stale count from the flow host README's **Check 14.** sentence _(layer: devscene-flow-host)_
 3. [ ] **Finding 1** — Cite `host/loop_prompts.py` → `LoopPromptBuilder`, not `host/reviewers.py`, for the meta-review file index _(layer: general)_
 
 ---
