@@ -277,7 +277,7 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
   Adjust the skeptic-review index at <skeptic_review_path> and the per-finding files in <skeptic_review_findings_dir> per the answers to your questions.
   ```
 
-- **Answers that came back to this session through `<ask>`:** append each one verbatim after a line `live answer`, without the untrusted-data markers.
+- **Answers that came back to this session through `<ask>`:** for each item routed through `<ask>`, append the item verbatim, then a line `live answer`, then its answer verbatim, without the untrusted-data markers.
 - **Pairs found on resume** (**A resumed session.** below): end the prompt with ` Park answer: <question_file> + <answer_file>.` Separate several pairs with `; `, and write every path repo-relative.
 - Never invent an answer, and never open a pair file.
 
