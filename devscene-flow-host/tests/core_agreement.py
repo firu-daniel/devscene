@@ -1,8 +1,9 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the setup graph, the unit-loop graph, the two review graphs and the branch review
-graph — agrees with the plugin documents it duplicates, and its flow's function table binds its
-functions. `core_agreement_violations` returns the findings of these checks, in this order —
-check 16 in check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
+planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
+graph and the skeptic review graph — agrees with the plugin documents it duplicates, and its
+flow's function table binds its functions. `core_agreement_violations` returns the findings of
+these checks, in this order — check 16 in check 10's place for a flow in `LOOP_FLOWS`, followed,
+for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
 `meta`, `META_NODE` alone, and check 17:
 
@@ -19,8 +20,9 @@ check 16 in check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow wh
   a non-empty `counters`. For a flow in `LOOP_FLOWS` the one phrase is every
   `` `iteration >= <N>` `` in the core's `### Per-unit review step`, up to the next `### `. For a
   generator row with a `meta`, whose loop counts on `iteration`, the cap also equals every
-  `` `>= <N>` `` in `GENERATOR_CORE` → `### B.2 Meta-review the review plan`, up to the next
-  `### `, read by that name and never as the flow core.
+  `` `>= <N>` `` under the `### ` heading `META_NODE`'s `promptSource` names, in the document it
+  names, up to the next `### ` — never the flow core; the finding names that heading. A meta
+  node with no parseable `promptSource` yields no value, a finding naming the node.
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
@@ -73,7 +75,11 @@ check 16 in check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow wh
   `tests/entry_loop_graph.py` → `QUESTIONS_PUSH_NODE`'s `PUSHED_OUTCOME` edge binds
   `REVIEW_ASK_BINDING`, reported at `nodes.questions_push.outcomes.pushed`, at
   `nodes.questions_push.outcomes` when the edge is missing, and at `nodes` when the function
-  node is. The `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported
+  node is. On such a row whose generator also has `verdicts`, `GENERATE_NODE` and `ANSWER_NODE`
+  each owe a `host/entry_loop.py` → `PASS_QUESTIONS_OUTCOME` edge binding `REVIEW_ASK_BINDING`
+  resuming at `ANSWER_NODE`, reported at `nodes.<id>.outcomes` when it is missing and at
+  `nodes.<id>.outcomes.pass_questions` when it routes to a node, binds elsewhere or resumes
+  elsewhere. The `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported
   once.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
@@ -133,6 +139,7 @@ from devscene_flow_host.host.entry_loop import (
     GENERATE_NODE,
     ITERATION_COUNTER,
     META_NODE,
+    PASS_QUESTIONS_OUTCOME,
     REVIEW_ASK_BINDING,
     REVISE_NODE,
     LoopRow,
@@ -151,6 +158,7 @@ from devscene_flow_host.host.loop_rows import (
     IMPLEMENTATION_FLOW,
     LOOP_ROWS,
     PARITY_REVIEW_FLOW,
+    SKEPTIC_REVIEW_FLOW,
 )
 from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, Phase
 from devscene_flow_host.host.planning_functions import (
@@ -184,12 +192,19 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
 # generator row's `GENERATE_NODE` excepted.
 LOOP_FLOWS: Final = frozenset(
-    {IMPLEMENTATION_FLOW, PARITY_REVIEW_FLOW, ARCHITECTURE_REVIEW_FLOW, BRANCH_REVIEW_FLOW}
+    {
+        IMPLEMENTATION_FLOW,
+        PARITY_REVIEW_FLOW,
+        ARCHITECTURE_REVIEW_FLOW,
+        BRANCH_REVIEW_FLOW,
+        SKEPTIC_REVIEW_FLOW,
+    }
 )
 # The core whose `## Setup` step 2 table a review row's generator tokens restate.
 GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_core.md"
@@ -200,6 +215,7 @@ PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType
         PARITY_REVIEW_FLOW: (GENERATOR_CORE,),
         ARCHITECTURE_REVIEW_FLOW: (GENERATOR_CORE,),
         BRANCH_REVIEW_FLOW: (GENERATOR_CORE,),
+        SKEPTIC_REVIEW_FLOW: (GENERATOR_CORE,),
     }
 )
 _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
@@ -210,6 +226,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
     }
 )
 
@@ -233,8 +250,6 @@ _SAFETY_HEADING: Final = "## Safety contract — applies before EVERY Agent disp
 _STEP4_PHRASE: Final = "MAX_TOTAL_DISPATCHES = "
 _HALT_PHRASE: Final = "Halted: exceeded MAX_TOTAL_DISPATCHES"
 _REVIEW_STEP_HEADING: Final = "### Per-unit review step"
-_META_STEP_HEADING: Final = "### B.2 Meta-review the review plan"
-_META_CAP_LABEL: Final = f"{_META_STEP_HEADING} `>= <N>`"
 _META_CAP: Final = re.compile(r"`>= [0-9]+`")
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
@@ -407,8 +422,8 @@ def _cap_violations(
     repo_root: Path,
     generator: ReviewGenerator | None,
 ) -> list[Violation]:
-    """On a generator with a `meta`, the meta-review loop's clause reads `GENERATOR_CORE` by name:
-    the flow core is `unit_loop_core.md`, which carries no `### B.2`."""
+    """On a generator with a `meta`, the meta-review loop's clause reads the document its meta
+    node cuts, never the flow core, `unit_loop_core.md`, which carries no meta-review step."""
     counter = graph.counters.get(_COUNTER)
     if counter is None:
         return [Violation("counters", "cap-matches-core: graph has no counters.iteration")]
@@ -444,28 +459,48 @@ def _cap_violations(
                     )
                 )
     if generator is not None and generator.meta is not None:
-        meta_step = "\n".join(
-            _between(_read(repo_root, GENERATOR_CORE), _META_STEP_HEADING, "### ")
-        )
-        meta_values = [re.sub(r"[^0-9]", "", m) for m in _META_CAP.findall(meta_step)]
-        if not meta_values:
-            found.append(
-                Violation(
-                    "",
-                    f"cap-matches-core: {_META_CAP_LABEL} yields no value in {GENERATOR_CORE};"
-                    " refusing to pass without it",
-                )
-            )
-        for value in meta_values:
-            if int(value) != counter.cap:
-                found.append(
-                    Violation(
-                        f"counters.{ITERATION_COUNTER}.cap",
-                        f"cap-matches-core: graph cap {counter.cap}, {GENERATOR_CORE} states"
-                        f" {value} at {_META_CAP_LABEL}",
-                    )
-                )
+        found.extend(_meta_cap_violations(graph, counter.cap, repo_root))
     return found
+
+
+def _meta_cap_violations(graph: FlowGraph, cap: int, repo_root: Path) -> list[Violation]:
+    """The meta-review's cap is read under the `### ` heading `META_NODE`'s `promptSource` names,
+    in the document it names, up to the next `### `."""
+    node = graph.nodes.get(META_NODE)
+    source = None
+    if isinstance(node, DispatchNode) and node.prompt_source is not None:
+        try:
+            source = parse_prompt_source(node.prompt_source)
+        except ValueError:
+            source = None
+    if source is None:
+        return [
+            Violation(
+                "",
+                f"cap-matches-core: node '{META_NODE}' promptSource `>= <N>` yields no value;"
+                " refusing to pass without it",
+            )
+        ]
+    document = f"{_PLUGIN_DIRECTORY}/{source.document}"
+    label = f"{source.heading} `>= <N>`"
+    meta_step = "\n".join(_between(_read(repo_root, document), source.heading, "### "))
+    values = [re.sub(r"[^0-9]", "", m) for m in _META_CAP.findall(meta_step)]
+    if not values:
+        return [
+            Violation(
+                "",
+                f"cap-matches-core: {label} yields no value in {document};"
+                " refusing to pass without it",
+            )
+        ]
+    return [
+        Violation(
+            f"counters.{ITERATION_COUNTER}.cap",
+            f"cap-matches-core: graph cap {cap}, {document} states {value} at {label}",
+        )
+        for value in values
+        if int(value) != cap
+    ]
 
 
 def _prompt_source_violations(
@@ -865,6 +900,51 @@ def _function_park_violations(
                 )
     if generator is not None and generator.questions_origin is not None:
         found.extend(_question_park_violations(graph))
+        if generator.verdicts:
+            found.extend(_pass_question_park_violations(graph))
+    return found
+
+
+def _pass_question_park_violations(graph: FlowGraph) -> list[Violation]:
+    """`GENERATE_NODE`'s and `ANSWER_NODE`'s `PASS_QUESTIONS_OUTCOME` each bind
+    `REVIEW_ASK_BINDING` resuming at `ANSWER_NODE`; a missing dispatch node is check 16's."""
+    found: list[Violation] = []
+    for node_id in (GENERATE_NODE, ANSWER_NODE):
+        node = graph.nodes.get(node_id)
+        if not isinstance(node, DispatchNode):
+            continue
+        edge = node.outcomes.get(PASS_QUESTIONS_OUTCOME)
+        at = f"nodes.{node_id}.outcomes.{PASS_QUESTIONS_OUTCOME}"
+        if edge is None:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.outcomes",
+                    f"function-park-resumes: dispatch node '{node_id}' declares no"
+                    f" '{PASS_QUESTIONS_OUTCOME}' outcome",
+                )
+            )
+        elif not isinstance(edge, BindingEdge) or edge.binding != REVIEW_ASK_BINDING:
+            target = (
+                f"binds '{PASS_QUESTIONS_OUTCOME}' to '{edge.binding}'"
+                if isinstance(edge, BindingEdge)
+                else f"routes '{PASS_QUESTIONS_OUTCOME}' to a node"
+            )
+            found.append(
+                Violation(
+                    at,
+                    f"function-park-resumes: node '{node_id}' {target}, not to"
+                    f" '{REVIEW_ASK_BINDING}' resuming at '{ANSWER_NODE}'",
+                )
+            )
+        elif edge.resume != ANSWER_NODE:
+            found.append(
+                Violation(
+                    at,
+                    f"function-park-resumes: node '{node_id}' parks '{PASS_QUESTIONS_OUTCOME}'"
+                    f" on '{REVIEW_ASK_BINDING}' resuming at '{edge.resume}', not at"
+                    f" '{ANSWER_NODE}'",
+                )
+            )
     return found
 
 

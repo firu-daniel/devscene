@@ -33,3 +33,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes.
 - `grep -n "_META_STEP_HEADING" devscene-flow-host/tests/core_agreement.py` finds nothing, or only a use the new check still needs.
+
+**Deviations from plan:**
+- Two existing cases changed that the Work list does not name; both follow from the plan's own spec. `test_the_setup_flow_lists_the_screen_document` asserts the whole `PROMPT_SOURCE_DOCUMENTS` mapping, so it now carries the `task_skeptic_review` entry. `test_a_meta_node_with_no_prompt_source_is_found` now also expects check 7's `cap-matches-core: node 'meta' promptSource `>= <N>` yields no value; refusing to pass without it` at path `""`, before check 16's finding, because a meta node with no `promptSource` is the *"yields no value"* finding by **The two generalised checks** → check 7.
+- **Assumption:** check 14's `pass_questions` clause skips a missing `generate` or `answer` dispatch node, because check 16 already reports it at `nodes`. Reversible: one more `nodes` finding if wanted.
+- B.2's meta-cap cases (`test_a_meta_cap_the_core_does_not_state_is_found`, `test_a_removed_meta_cap_phrase_refuses_to_pass`) needed no text change: their expected text already named `### B.2 Meta-review the review plan`, the heading now read from the meta node.

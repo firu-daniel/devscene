@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_skeptic_review_driver/t
 6. [x] **Task 6** — One reader for a meta-reviewed generator's returns: `returned`, or `PASS` / `FAIL` with questions _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — The canonical block gains the clean-pass meta-reviewed generator; hold `task_skeptic_review.graph.json` to it _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Declare `SKEPTIC_REVIEW_ROW` for the `task_skeptic_review` flow _(layer: devscene-flow-host)_ _(points: 10)_
-9. [ ] **Task 9** — Core agreement holds the skeptic review graph, its meta-review cap and its `PASS` question park _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Core agreement holds the skeptic review graph, its meta-review cap and its `PASS` question park _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Hold the skeptic row's park literals and prompts to the core and `skeptic-reviewer` _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Hold a review park's pairs only while its generating entry is open _(layer: devscene-flow-host)_ _(points: 10)_
 12. [ ] **Task 12** — Remove an untracked review index before an answer re-dispatch too _(layer: devscene-flow-host)_ _(points: 10)_
