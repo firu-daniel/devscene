@@ -130,7 +130,7 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
   const mustNot = section(CORE, '## What you must NOT do');
   assert.equal(
     lineStarting(mustNot, '- Do NOT open a park'),
-    "- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause.",
+    "- Do NOT open a park's question or answer file before Phase D, and never compose a dispatch or a question file from its content. Its paths travel only in G.2's `Park answer:` clause and in a review answer re-dispatch's (`## Review questions — every one parks`).",
     `${mustNot.where}: the "- Do NOT open a park" bullet drifted`,
   );
 });
