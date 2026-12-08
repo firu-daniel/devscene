@@ -38,3 +38,7 @@ This task changes none of those files.
 - Run this task's three test files through the `cli` layer's single-file command: `cli/test/gate-round-lib.test.mjs`, `cli/test/run-gates-report-gate.test.mjs` and `cli/test/no-container-home-paths.test.mjs`. Each exits 0 with `# fail 0`.
 - `cli/test/run-gates-report-gate.test.mjs` reads exactly one repository file as text, `scripts/run-gates.sh`, plus the library copy it executes. It is not a tree-reading test, so no `treeGuards` entry is owed and no registering task is named.
 - Case (a) would fail against the pre-branch `gate_silent` behaviour: that would print `FAIL`, report `failed=2`, and leave `reported` empty.
+
+**Deviations from plan:**
+- **Evidence downgrade — case (a) against `gate_silent`.** Not executed: no mutation run was made (the Bash read of `plugin/instructions/probe_route.md` → `## The route` was refused in don't-ask mode, so the probe route could not be followed). The claim rests on reading: case (a) compares stdout byte-exact against a `REPORT` line and `failed=1 … reported=unit 6a (2 line(s))`, while `scripts/run-gates.sh` → `gate_silent` prints `  FAIL  … (printed output, which is the finding, N s)` and pushes onto `failed`, so both assertions would differ.
+- **Assumption:** the driver normalises each line's trailing `(<secs> s)` to `(N s)` before the byte-exact comparison, because `SECONDS` can tick over during a call; every other byte is compared exactly. Reversible by pinning the value instead.
