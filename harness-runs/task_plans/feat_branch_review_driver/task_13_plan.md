@@ -42,3 +42,6 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_run.py` passes, the existing cases unchanged.
 - A drive entering at `answer` narrates no removal line.
+
+**Deviations from plan:**
+- **Assumption:** the rules say "a drive whose entry is not `StartLoop` builds no `ReviewAnswers`", but the Work bullet says to build it "after `decide_loop_entry` answers `StartLoop` or `ContinueLoop`". I followed the Work bullet, which is more specific and puts `ReviewAnswers` where `UnitAnswers` is already built. I read the rule as covering `LoopDone` / `LoopStillParked`, which return before anything is built. A `ContinueLoop` resumes at a function node and never dispatches `answer`, so its `ReviewAnswers` is never delivered and consumes nothing. Either reading gives the same `consumed`, and the change is a one-condition edit in `run_entry_loop` if a reviewer wants the narrower one.
