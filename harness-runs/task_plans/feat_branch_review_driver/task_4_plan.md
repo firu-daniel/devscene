@@ -30,3 +30,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_commit_points.py` and `… test tests/test_ledger.py` pass.
 - The existing callers of `commit_review_file`, which pass `flip=<entry>` without `extra`, are unchanged and their cases still pass.
+
+**Deviations from plan:**
+- **Assumption:** `flip_ledger_entry`'s `ValueError` message lists the accepted ids, so widening `_FLIPPABLE_ENTRIES` changed it to `flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm or C, not '<entry>'`, and the two `tests/test_commit_points.py` cases asserting it were updated to match. The plan named no message; reversible by editing the one literal.
+- The existing callers' cases (`tests/test_entry_loop.py` and other suites calling `commit_review_file` through `host/entry_loop.py`) were not run: they are test files this unit neither created nor edited, deferred to the Run gates phase. The unchanged call shape (`flip=` keyword, `extra` defaulting to `None`) is checked by the whole-tree `bash scripts/typecheck.sh`, which passed, and by `test_a_review_file_call_passes_plan_and_flip_and_no_push_or_id`, unchanged and passing.

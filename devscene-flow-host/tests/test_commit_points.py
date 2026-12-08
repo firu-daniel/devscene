@@ -11,11 +11,12 @@ only when given, `--require-work` last and only when asked, and never `--push`, 
 `commit_artifact` does and exit `5` to a `CommitNoWorkError`, reads `staged:` and
 `index_sync:`, and refuses an unknown unit before any child runs; `unit_landed_wrong_reason` names
 a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticked entry;
-`commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan` and `--flip`,
-never `--push` or `--id`, and maps exits `0`, `3`, `4` and `5` as `commit_unit` does;
-`flip_ledger_entry` flips only an open entry's first line, a loop row's `A` and a review entry as
-well as a planning entry, leaves a resolved one byte-identical, and refuses an unknown entry, a
-missing ledger and a missing line with their exact messages.
+`commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
+`--extra` only when given, then `--flip` only when given, never `--push` or `--id`, and maps exits
+`0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
+line, a loop row's `A`, a review entry and the code-review entry `C` as well as a planning
+entry, leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a
+missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -299,6 +300,10 @@ def test_a_flip_that_did_not_land_is_landed_wrong(
     ledger_flipped: str | None, expected: str
 ) -> None:
     assert landed_wrong_reason(_result(ledger_flipped=ledger_flipped), flip="P1") == expected
+
+
+def test_a_landing_with_no_flip_and_no_ledger_flipped_line_has_no_reason() -> None:
+    assert landed_wrong_reason(_result(ledger_flipped=None), flip=None) is None
 
 
 def test_a_missing_commit_sha_is_landed_wrong() -> None:
@@ -599,7 +604,7 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
-        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g or A2f, not 'P4'"
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm or C, not 'P4'"
     )
 
 
@@ -608,7 +613,7 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
-        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g or A2f, not 'B'"
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm or C, not 'B'"
     )
 
 
@@ -625,6 +630,28 @@ def test_a_skipped_review_entry_is_left_untouched(tmp_path: Path) -> None:
     ledger = _plant_ledger(tmp_path, text)
     assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "A1.5g") is False
     assert ledger.read_bytes() == text.encode("utf-8")
+
+
+@pytest.mark.parametrize("entry", ["Bm", "C"])
+def test_the_branch_review_meta_and_code_review_entries_are_flipped(
+    tmp_path: Path, entry: str
+) -> None:
+    ledger = _plant_ledger(
+        tmp_path,
+        "- [x] Bg. Branch review generated & committed\n"
+        "- [ ] Bm. Review-plan meta-review PASS (B.2)\n"
+        "- [ ] C. Code-review findings fixed\n",
+    )
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, entry) is True
+    expected = {
+        "Bm": "- [x] Bg. Branch review generated & committed\n"
+        "- [x] Bm. Review-plan meta-review PASS (B.2)\n"
+        "- [ ] C. Code-review findings fixed\n",
+        "C": "- [x] Bg. Branch review generated & committed\n"
+        "- [ ] Bm. Review-plan meta-review PASS (B.2)\n"
+        "- [x] C. Code-review findings fixed\n",
+    }[entry]
+    assert ledger.read_text(encoding="utf-8") == expected
 
 
 def test_a_loop_rows_entry_is_flipped(tmp_path: Path) -> None:
@@ -648,6 +675,33 @@ def test_a_review_file_call_passes_plan_and_flip_and_no_push_or_id(tmp_path: Pat
         f"--repo\t{worktree}\t--unit\treview_plan_file\t--plan\t{_REVIEW_INDEX}\t--flip\tA1.5g"
     ]
     assert (wrapper.parent / "cwd.log").read_text(encoding="utf-8") == f"{worktree.resolve()}\n"
+
+
+_META_FOLDER = "devscene/code_reviews/feat_x_review_plan_reviews"
+
+
+def test_a_review_file_call_with_extra_and_no_flip_passes_no_flip(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    asyncio.run(
+        commit_review_file(wrapper, worktree, plan=_REVIEW_INDEX, flip=None, extra=_META_FOLDER)
+    )
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_plan_file\t--plan\t{_REVIEW_INDEX}"
+        f"\t--extra\t{_META_FOLDER}"
+    ]
+
+
+def test_a_review_file_call_with_extra_and_flip_passes_extra_before_flip(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    asyncio.run(
+        commit_review_file(wrapper, worktree, plan=_REVIEW_INDEX, flip="Bg", extra=_META_FOLDER)
+    )
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_plan_file\t--plan\t{_REVIEW_INDEX}"
+        f"\t--extra\t{_META_FOLDER}\t--flip\tBg"
+    ]
 
 
 def test_a_review_file_exit_0_is_committed(tmp_path: Path) -> None:
