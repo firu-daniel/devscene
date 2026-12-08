@@ -18,7 +18,7 @@ The gate record `<label>.gates.tsv` has a closed status vocabulary: `ok`, `FAIL`
 
 Each entry resolves 1:1 to `harness-runs/task_plans/chore_gate_6a_report_only/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Report gate 6a's output under a REPORT line that never fails the round _(layer: general)_ _(points: 15)_
+1. [x] **Task 1** — Report gate 6a's output under a REPORT line that never fails the round _(layer: general)_ _(points: 15)_
 2. [ ] **Task 2** — Test the REPORT line form and run-gates.sh's report-only helper _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Restate gate 6a's report-only contract in docs/development.md and the check's header _(layer: general)_ _(points: 10)_
 
