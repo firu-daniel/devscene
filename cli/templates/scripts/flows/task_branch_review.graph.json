@@ -160,7 +160,8 @@
       "promptSource": "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch general review → ### B.2 Meta-review the review plan",
       "outcomes": {
         "PASS": {
-          "to": "commit_review"
+          "to": "commit_review",
+          "reset": "iteration"
         },
         "FAIL": {
           "to": "revise",

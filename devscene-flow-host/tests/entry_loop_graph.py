@@ -35,7 +35,8 @@ The rule:
   `returned` to `meta`, `questions` to `commit_questions`, `blocker` and `error` to `<escalate>`;
   only `generate` carries the `promptSource`; `revise` takes the generator's heartbeat and
   `answer` the same with ` · answers` inserted before ` · iter ` (a `ValueError` when absent).
-  `meta` (a dispatch carrying the meta-reviewer's three values) routes `PASS` to `commit_review`,
+  `meta` (a dispatch carrying the meta-reviewer's three values) routes `PASS` to `commit_review`
+  resetting `iteration`, so the meta-review's count never reaches the fix loop's first dispatch,
   `FAIL` to `revise` incrementing `iteration`, `onCap` `<escalate>` reason `cap`, `blocker` and
   `error` to `<escalate>`. `commit_questions` (`commit_questions`) routes `committed` to
   `questions_push`; `questions_push` (`push_branch`) routes `pushed` to `<review_ask>` resuming
@@ -242,7 +243,7 @@ def _meta_generator_nodes(
             "heartbeat": meta_heartbeat,
             "promptSource": meta_prompt_source,
             "outcomes": {
-                PASS_OUTCOME: {"to": COMMIT_REVIEW_NODE},
+                PASS_OUTCOME: {"to": COMMIT_REVIEW_NODE, "reset": ITERATION_COUNTER},
                 FAIL_OUTCOME: {
                     "to": REVISE_NODE,
                     "increment": ITERATION_COUNTER,
