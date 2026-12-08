@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_review_questions_park/ta
 2. [x] **Task 2** — Park every Phase B and Phase C2 review question in the orchestration core, and send the answer back to the reviewer _(layer: plugin)_ _(points: 20)_
 3. [x] **Task 3** — Bind `<ask>` for review questions in both orchestration forks, and widen their review-park lookup _(layer: plugin)_ _(points: 15)_
 4. [x] **Task 4** — Keep the planning fork from feeding a review-question answer to `task-plan-writer` _(layer: plugin)_ _(points: 8)_
-5. [ ] **Task 5** — Bring the mode contract, the ledger module and the flow descriptions in line with the review-question park _(layer: plugin)_ _(points: 15)_
+5. [x] **Task 5** — Bring the mode contract, the ledger module and the flow descriptions in line with the review-question park _(layer: plugin)_ _(points: 15)_
 6. [ ] **Task 6** — Hold the review-question park's literals aligned across the core, both forks, the planning fork and both reviewers _(layer: cli)_ _(points: 10)_
 
 ## Scope register

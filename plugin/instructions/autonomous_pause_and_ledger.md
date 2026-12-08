@@ -215,7 +215,10 @@ the round's gates together, as one set), so there is no durable "parity passed b
 mid-state to checkpoint. The **Implementation** review phases *do* split into generate/fix (`*g` / `*f`),
 which is where resume precision pays off: resume between "review generated + committed" and "findings fixed"
 **skips regeneration** (no reviewer re-dispatch) and resumes the fix loop from the findings index. `Bm`/`C2m`
-(meta-reviews): `*g` = "a review is committed, or the reviewer passed clean and wrote none"; `Bm` = "the
+(meta-reviews): `*g` = "a review is committed, or the reviewer passed clean and wrote none" — a review
+committed before a review-question park resolves neither `Bg` nor `C2g`, so that entry stays `[ ]` and §1.7
+re-enters the phase, where `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
+`## Review questions — every one parks` → **A resumed session.** decides between the answer re-dispatch and a fresh generation; `Bm` = "the
 committed review passed its meta-review"; `C2m` = that, or not owed because C2.1 passed clean so C2.2 never
 ran. A meta FAIL regenerates the review (a new commit; `*g` stays `[x]`) and re-runs the meta; the ledger tracks
 convergence, not the iteration count (the existing `>= 5` caps own that).
