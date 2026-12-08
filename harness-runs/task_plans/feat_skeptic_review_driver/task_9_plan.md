@@ -13,7 +13,7 @@
 - **Check 14, the `PASS` question park.** On a row whose generator has `verdicts` and a `questions_origin`, `GENERATE_NODE` and `ANSWER_NODE` each owe a `PASS_QUESTIONS_OUTCOME` edge that binds `REVIEW_ASK_BINDING` resuming at `ANSWER_NODE`. Report a missing edge at `nodes.<id>.outcomes`, and an edge routed to a node, bound elsewhere or resuming elsewhere at `nodes.<id>.outcomes.pass_questions` (`harness-runs/lessons.md` → *"A static check guarding a 'must route to X' rule fails when the guarded outcome routes anywhere else or is missing"*). The existing `questions_push` clause is unchanged.
 
 **Where this task stops.** The dev-time check and its suite. These belong to other tasks; do not edit their files:
-- the phase table's check 15 run over the new row: it runs once Task 14 adds the row, with no change here;
+- the phase-table row itself: Task 14 appends it to `PHASE_TABLES["task"]`. Before that, this task puts the skeptic graph into `test_core_agreement.py` → `_real_graphs()`. Without it, `phase_table_violations` (check 15) reports `phase-table: flow 'task_skeptic_review' has no graph to check` at `tables.task[5]` in `test_the_real_phase_table_agrees_with_the_real_template_and_graph`, `test_the_real_phase_table_agrees_with_unchanged_planted_documents` and `test_a_missing_template_block_refuses_to_pass` once the row lands. Until then the extra mapping entry is unread, because `phase_table_violations` looks up only the flows of the rows it is given;
 - the literal checks: Task 10.
 
 ### Targets
@@ -25,7 +25,7 @@
 
 - [ ] `core_agreement.py`: add `SKEPTIC_REVIEW_FLOW` to `CORE_FOR_FLOW` (`plugin/instructions/unit_loop_core.md`), `LOOP_FLOWS`, `PROMPT_SOURCE_DOCUMENTS` (`(GENERATOR_CORE,)`) and `_FUNCTION_TABLES` (`entry_loop.FUNCTIONS`), each beside `BRANCH_REVIEW_FLOW`.
 - [ ] Same file: implement both **generalised checks**, retiring `_META_STEP_HEADING` and `_META_CAP_LABEL` where nothing else reads them. Update the module docstring's check 7 and check 14 bullets and its opening list of graphs.
-- [ ] `test_core_agreement.py`: a case that the real `task_skeptic_review` graph agrees with the real documents (no finding), and one that unchanged planted copies of the documents yield no finding, as the branch review graph's two cases do.
+- [ ] `test_core_agreement.py`: add `_SKEPTIC_GRAPH = _FLOWS / "task_skeptic_review.graph.json"` beside `_BRANCH_GRAPH`, and add `"task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH)` to `_real_graphs()` after `"task_branch_review"` (see **Where this task stops**). Add a case that the real `task_skeptic_review` graph agrees with the real documents (no finding), and one that unchanged planted copies of the documents yield no finding, as the branch review graph's two cases do.
 - [ ] Same file, each over the real skeptic graph with one change: `generate`'s `pass_questions` routed to `commit_questions` is found at `nodes.generate.outcomes.pass_questions`; `answer`'s removed is found at `nodes.answer.outcomes`; one resuming at `generate` is found; and a planted `### C2.2` stating `>= 4` is found at `counters.iteration.cap`, its text naming `### C2.2 Meta-review the skeptic review`. Every expected value is a literal.
 - [ ] Same file: the existing meta-cap case for the branch review graph still finds B.2's planted cap, its expected text updated only where the finding now names the heading it read.
 

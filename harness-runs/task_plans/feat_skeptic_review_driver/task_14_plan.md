@@ -6,7 +6,7 @@
 - Task 4: `records/ledger.py` → `SKEPTIC_REVIEW_ENTRIES = ("C2g", "C2m", "C2f")`.
 - Task 8: `host/loop_rows.py` → `SKEPTIC_REVIEW_FLOW = "task_skeptic_review"` in `LOOP_ROWS`, so `host/engine_run.py` → `_ROW_RUNNERS` and its resolved check already cover the flow.
 - Task 1: the graph file `cli/templates/scripts/flows/task_skeptic_review.graph.json`, which `graph_file` resolves and every graph-hash digest over the table now includes.
-- Tasks 9 and 13: the row's agreement checks and its end-to-end drive exist before it joins the table. Check 15 `phase-table` (`tests/core_agreement.py` → `phase_table_violations`) then holds the new row to the ledger template and its graph with no further change.
+- Tasks 9 and 13: the row's agreement checks and its end-to-end drive exist before it joins the table. Task 9 has added `"task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH)` to `tests/test_core_agreement.py` → `_real_graphs()`, the mapping that suite's real-phase-table cases pass to check 15 `phase-table` (`tests/core_agreement.py` → `phase_table_violations`). Because of that, the new row finds its graph, and check 15 holds it to the ledger template and that graph with no further change to `test_core_agreement.py`. Do not edit that file here. If a real-phase-table case reports `phase-table: flow 'task_skeptic_review' has no graph to check`, Task 9's edit is missing: stop and report it.
 
 **The row.** `SKEPTIC_REVIEW_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, SKEPTIC_REVIEW_ENTRIES, "[skeptic-drive] ")`, after `BRANCH_REVIEW_PHASE`.
 

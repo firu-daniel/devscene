@@ -11,6 +11,12 @@
 - The answer re-dispatch at `answer` is read as `generate`'s return, so it carries `generate`'s outcomes.
 - Every function node routes `error` and `landed_wrong` to `<ask>` resuming at itself, as `harness-runs/lessons.md` → *"A failed deterministic step … parks so that answering it re-runs that step alone"* requires.
 
+**The generator inputs this file must equal.** Task 7 holds this file, `flow` and `description` aside, byte-equal to `devscene-flow-host/tests/entry_loop_graph.py` → `entry_loop_document(review=False, already_passing_closes=False, closes_row=True, generator=…, meta_review=…, meta_cap_summary=…, verdicts=True)`. Every field that differs from `task_branch_review.graph.json` comes from one input:
+- `generator` = `("skeptic-reviewer", "[C2 · skeptic-review · iter {iteration}] → skeptic-reviewer", <generate's promptSource below>)` — `agent` and heartbeats of `generate`, `answer` and `revise` (the generator derives `answer`'s by inserting ` · answers` before ` · iter`), and `generate`'s `promptSource`;
+- `meta_review` = `("review-plan-reviewer", "[C2 · meta-review · iter {iteration}] → review-plan-reviewer", <meta's promptSource below>)` — `meta`'s `agent`, `heartbeat` and `promptSource`;
+- `meta_cap_summary` = `"the skeptic review did not pass its meta-review in {cap} iterations"` — `meta`'s `FAIL` `onCap` `summary`, the one `meta` field the `meta_review=` variant does not already set this way (its default is `task_branch_review`'s `"the review plan did not pass its meta-review in {cap} iterations"`);
+- `verdicts=True` — the outcome list, the function list, the `PASS` / `pass_questions` edges and the `pass_flip` node.
+
 **Where this task stops.** It writes data and one shipped-table row. Nothing loads the graph until Task 14 adds its row to `devscene-flow-host/src/devscene_flow_host/host/phases.py` → `PHASE_TABLES`. These belong to other tasks; do not edit their files:
 - the outcome constant `PASS_QUESTIONS_OUTCOME` and the executor that returns it: Task 6 (`host/entry_loop.py`, `host/loop_prompts.py`);
 - the test holding this file to the canonical generator: Task 7;
