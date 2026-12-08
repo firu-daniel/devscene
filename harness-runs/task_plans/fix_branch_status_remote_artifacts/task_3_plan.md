@@ -5,9 +5,10 @@
 **Depends on:** Tasks 1 and 2. Task 1 makes `plugin/commands/branch-status.md` do the following, and this task restates it for an adopter rather than citing the plugin:
 
 - For a remote record, and for a branch with no local record, the command reads `refs/remotes/origin/<branch>` in the main checkout with `git log` / `git ls-tree` / `git show`. It never fetches.
-- It prints the branch tip's short hash, commit time and subject, and says a fetch refreshes it, naming that command for the operator to run.
+- It prints the branch tip's short hash, commit time and subject, as of the main checkout's last fetch. It then prints the refresh command in its own fenced block for the operator to run, separate from that line, and does not run it.
 - An absent remote-tracking ref, because the branch was never fetched or was deleted after merge, is reported as not available.
-- The phase line comes from the committed flow-progress ledger's first open entry, for local runs too. The "reached review" test comes from that ledger's `Bg` entry, or from a user-review ledger.
+- The phase line comes from the committed flow-progress ledger's first open entry, for local runs too.
+- The focused view's "reached review" test admits a run when **any** of these holds, ledger or no ledger: the ledger shows `Bg` ticked or is a user-review ledger; review artifacts exist in the source the run is read from (the worktree for a local run, the branch on GitHub otherwise); or, for a local run, its status is `completed` or `failed`. The ledger adds a way in and narrows nothing. A remote run's last-synced status never causes the view to be skipped.
 - The focused view's review findings, test fix plans, user reviews, documented blocks, statistics and run analytics are read from the same source.
 - Watcher-side events and the job's `run.log` are not on the branch. `remote-run.sh status` and the run page remain their source.
 

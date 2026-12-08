@@ -25,7 +25,12 @@
   - **Local record:** files under `<worktree>`.
   - **Remote record** and **No local record:** the branch on GitHub as the main checkout last fetched it, `refs/remotes/origin/<branch>`. Strip any trailing `/` from `<state_dir>` first, because git does not resolve a doubled `/` in a tree path. Move this sentence out of step 4's run-analytics arm into this bullet.
   - **The ref probe.** The first read is `git -C <MAIN_REPO> log -1 --format='%h %cI %s' refs/remotes/origin/<branch> --`, run once.
-    - On exit 0, print `Branch on GitHub: <hash> <commit time> "<subject>" — as of this checkout's last fetch; git -C <MAIN_REPO> fetch origin <branch> refreshes it`, with the real values substituted. Name the fetch command as one for the operator to run. This command does not run it.
+    - On exit 0, print `Branch on GitHub: <hash> <commit time> "<subject>" — as of this checkout's last fetch`, with the real values substituted. The line ends there and names no command.
+    - After that line, introduce the refresh command the way step 6 introduces its `PARK_LOOP_CLEAR` clear action: with the real `<MAIN_REPO>` and `<branch>` substituted, for the operator to run — this command does not run it. Then print it in its own fenced `bash` block, one command on its own line, separate from the status line:
+
+      ```bash
+      git -C <MAIN_REPO> fetch origin <branch>
+      ```
     - On a non-zero exit, print `Branch on GitHub: not available here (never fetched, or deleted after merge)`. Every later read from this source then prints nothing, and step 5 reports its artifacts as unavailable, the same way it reports a removed `worktree`.
   - **Reads from this source:** a list is `git -C <MAIN_REPO> ls-tree -r --name-only refs/remotes/origin/<branch> -- <paths>`, and a file is `git -C <MAIN_REPO> show refs/remotes/origin/<branch>:<path>`. Say that nothing step 5 lists depends on the state bundle. The watcher-side events (park loop, usage pause, stall restarts) and the job's `run.log` are covered by step 3's `remote-run.sh status` summary and the run page, which this source does not replace.
 - [ ] **Step 4: read the phase from the ledger.** Add a sub-bullet, **"Phase from the flow-progress ledger"**. Make it apply to every record whose `engine` is not `docs`; a docs run keeps its checklist and prints no ledger line. It reads `<state_dir>/flow_progress/<branch>_progress.md` once from step 3's artifact source.
@@ -35,7 +40,12 @@
   - Keep the bounded log tail as it is. For a **Remote record**, replace *"say no remote log has been synced yet"* with a sentence that the phase line above comes from the branch, so an unsynced run still shows its phase.
 - [ ] **Step 4: let the run-analytics arm cite the source.** Change the arm to read `run-analytics.json` from step 3's artifact source for all three arms. That covers **No local record** too, which today *"has no record to read"*. Remove its own `origin/<branch>` sentence, now moved to step 3, and the *"The **No local record** arm has no record to read"* clause. Keep every output line format, the schema check (`1`–`4`) and the *"absent file … prints nothing"* rule byte-for-byte.
 - [ ] **Step 5: base the gate and the reads on the source.**
-  - **Gate.** The run has reached review when its ledger, read as in step 4, is the task-engine form with `Bg` at `[x]`, or is the user-review-engine form. When the ledger is absent, it has reached review when review artifacts exist in step 3's artifact source, or, for a local record only, when `status` is `completed`/`failed`. A Remote record's last-synced `status` never decides it.
+  - **Gate.** Write it as one disjunction that applies whether or not the ledger exists. The run has reached review when **any** of these holds:
+    - its ledger, read as in step 4, is the task-engine form with `Bg` at `[x]`, or is the user-review-engine form;
+    - review artifacts exist in step 3's artifact source;
+    - for a local record, `status` is `completed`/`failed`.
+
+    Every run today's gate admits is still admitted: the second and third disjuncts are today's two triggers, read from step 3's artifact source, and the ledger only adds a way in. Do not condition any disjunct on the ledger's absence. A Remote record's last-synced `status` never decides it, and is never the reason step 5 is skipped.
   - **Reads.** Read the same directory list step 5 names today, plus `<state_dir>/story_plans/` and `<state_dir>/task_plans/<branch>/` for the assumptions/blocks scan, from step 3's artifact source.
     - For a remote source, list them with **one** `ls-tree -r` call naming every directory, then keep the paths carrying `<branch>`.
     - `show` each index file once. Read findings and markers from the index's Ordered-Fix-List checkboxes, as today, so per-finding files under a findings folder are not opened.
@@ -51,7 +61,7 @@
 
 - `grep -n 'origin/<branch>' plugin/commands/branch-status.md` shows the remote-tracking spelling in exactly one statement of the rule, the step-3 artifact-source bullet. Every other hit is a citation of it, or a command that bullet defines.
 - `grep -nE 'no remote log has been synced|has no record to read' plugin/commands/branch-status.md` prints no hit.
-- `grep -nE 'fetch' plugin/commands/branch-status.md` shows `fetch` only as the command printed for the operator, and in the read-only paragraph saying the command never runs it.
+- `grep -n 'fetch origin' plugin/commands/branch-status.md` hits only on the line inside the step-3 fenced `bash` block, never in a line of prose or in the `Branch on GitHub:` status line. Every other hit of `grep -n 'fetch' plugin/commands/branch-status.md` is a freshness clause ("last fetch", "last fetched") in the step-3 source bullet or the status line, the sentence introducing the fenced block, or the read-only paragraph saying the command never fetches.
 - `grep -n 'main_repo_resolution.md' plugin/commands/branch-status.md` still shows step 1's citation of that file's `## The fallback` section, unchanged. `plugin/instructions/main_repo_resolution.md` lists this command on its citation roster, and that roster entry stays accurate only while the citation is kept.
 - Read steps 3–5 against each of the three arms in turn: Local record, Remote record, and No local record. For each, every read names its source through the step-3 bullet, and each of these cases leads to a stated line, never silence or a guess:
   - an absent ref;
@@ -59,3 +69,4 @@
   - a fully ticked ledger;
   - a docs-engine record.
 - Walk a dry example by hand: a Remote record whose synced `status` is `running`, and whose `origin/<branch>` carries a ledger with `Bg` `[x]` and a code-review index with one `[ ]` Must Fix. The text yields a `Phase (ledger):` line, enters step 5 despite the stale status, and lists that finding as STILL OPEN.
+- Walk a second dry example: a Local record with `status` `failed`, a ledger with `A2g` `[x]` and `Bg` `[ ]`, and a committed `architecture_branch_reviews/<branch>` index with one `[ ]` Must Fix. The text enters step 5 (on both the `status` and the review-artifact disjunct), never prints the "no review artifacts yet" skip line, and lists that finding as STILL OPEN, as today's text does.
