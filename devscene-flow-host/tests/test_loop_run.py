@@ -12,11 +12,12 @@ A review row enters at its reviewer while `A2g` is open: a `PASS` ticks `A2g` th
 `ledger-flip` commits and writes no index; a `FAIL` commits the index with `A2g`, runs one
 `review_item` unit and ticks `A2f`; with `A2g` `[x]` and no index the drive runs no session and
 ticks `A2f`; an untracked index left on disk is removed, and narrated, before the reviewer runs.
-A meta-reviewed row removes and narrates an untracked index before `generate`; with a committed
-index and a pending answered review pair it enters at `answer`, removing nothing, and that
-dispatch's prompt ends with the ` Park answer: <q> + <a>.` clause; the pair is `consumed` once the
-drive's `commit_review` lands; and a `branch-reviewer` return carrying questions ends at the
-`<review_ask>` interrupt with `review_questions` holding them verbatim.
+A meta-reviewed row removes and narrates an untracked index and findings folder before `generate`,
+and before `answer` when a pending answered review pair has no committed index; with a committed
+index and folder and a pending answered review pair it enters at `answer`, removing nothing, and
+that dispatch's prompt ends with the ` Park answer: <q> + <a>.` clause; the pair is `consumed`
+once the drive's `commit_review` lands; and a `branch-reviewer` return carrying questions ends at
+the `<review_ask>` interrupt with `review_questions` holding them verbatim.
 
 The graph is `entry_loop_graph(review=False, already_passing_closes=False)`, or for the review
 row the shipped `task_architecture_review.graph.json`, or for the meta-reviewed row
@@ -617,6 +618,10 @@ def _plant_answered_review_pair(root: Path) -> None:
     (root / _CODE_INDEX).parent.mkdir(parents=True)
     (root / _CODE_INDEX).write_text(_TICKED_CODE_INDEX, encoding="utf-8")
     commit(root, [root / _CODE_INDEX], "index")
+    _plant_review_park(root)
+
+
+def _plant_review_park(root: Path) -> None:
     (root / _QUESTION).parent.mkdir(parents=True)
     (root / _QUESTION).write_text(
         "# Parked\n\nRaised by: entry_loop questions_push (script-driven planning)\n"
@@ -663,6 +668,61 @@ def test_a_meta_drive_removes_an_untracked_index_and_its_folder_before_generate(
     heartbeat = "[Bp · review-plan · iter 0] → branch-reviewer"
     assert narrated.index(_removals(narrated)[-1]) < narrated.index(heartbeat)
     assert outcome.review_questions == ()
+
+
+@pytest.mark.usefixtures("_isolated_git")
+def test_an_answer_drive_removes_an_untracked_index_and_its_folder_before_answer(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_meta_repo(root)
+    _plant_review_park(root)
+    (root / _CODE_FINDINGS).mkdir(parents=True)
+    (root / _CODE_INDEX).write_text(_TICKED_CODE_INDEX, encoding="utf-8")
+    (root / _CODE_FINDINGS / "finding_1.md").write_text("### Finding 1 — one\n", encoding="utf-8")
+    narrated: list[str] = []
+
+    outcome = _run(
+        _meta_request(tmp_path, root, {"branch-reviewer": [{"return": _BLOCKED}]}, narrated)
+    )
+
+    assert isinstance(outcome.exit, Stop), outcome.exit
+    assert outcome.exit.node == "answer"
+    assert not (root / _CODE_INDEX).exists()
+    assert not (root / _CODE_FINDINGS).exists()
+    assert (root / _ANSWER).is_file()
+    assert _removals(narrated) == [
+        f"B: removed {_CODE_INDEX}, which git does not track, before the code review's dispatch",
+        f"B: removed {_CODE_FINDINGS}, which git does not track, before the code review's dispatch",
+    ]
+    heartbeats = [line for line in narrated if line.endswith("→ branch-reviewer")]
+    assert narrated.index(_removals(narrated)[-1]) < narrated.index(heartbeats[0])
+    prompts = [str(call["prompt"]) for call in _agent_calls(tmp_path)]
+    assert len(prompts) == 1
+    assert prompts[0].endswith(f" Park answer: {_QUESTION} + {_ANSWER}.")
+
+
+@pytest.mark.usefixtures("_isolated_git")
+def test_an_answer_drive_keeps_a_committed_index_and_its_folder(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_meta_repo(root)
+    (root / _CODE_FINDINGS).mkdir(parents=True)
+    (root / _CODE_INDEX).write_text(_TICKED_CODE_INDEX, encoding="utf-8")
+    finding = root / _CODE_FINDINGS / "finding_1.md"
+    finding.write_text("### Finding 1 — one\n", encoding="utf-8")
+    commit(root, [root / _CODE_INDEX, finding], "index")
+    _plant_review_park(root)
+    narrated: list[str] = []
+
+    outcome = _run(
+        _meta_request(tmp_path, root, {"branch-reviewer": [{"return": _BLOCKED}]}, narrated)
+    )
+
+    assert isinstance(outcome.exit, Stop), outcome.exit
+    assert outcome.exit.node == "answer"
+    assert (root / _CODE_INDEX).read_text(encoding="utf-8") == _TICKED_CODE_INDEX
+    assert finding.read_text(encoding="utf-8") == "### Finding 1 — one\n"
+    assert _removals(narrated) == []
 
 
 @pytest.mark.usefixtures("_isolated_git")
