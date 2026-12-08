@@ -16,9 +16,9 @@ UTF-8 is `records/clarifications.py` → `read_pair_text`'s `RecordError`. It re
 decides nothing with them.
 
 Deliberately not covered:
-- Deciding the drive's entry from the pairs: `host/loop_entry.py`'s (Task 11).
+- Deciding the drive's entry from the pairs: `host/loop_entry.py`'s.
 - Delivering the pairs in the reviewer's prompt, and consuming them: `host/loop_prompts.py`'s
-  (Task 10) and `host/loop_answers.py`'s (Task 12).
+  and `host/loop_answers.py`'s.
 - Archiving the pairs, which is the watcher's job.
 """
 
