@@ -28,3 +28,6 @@
 - `grep -n "task_skeptic_review\|SKEPTIC_REVIEW_ROW\|\[skeptic-drive\]\|pass_questions" devscene-flow-host/README.md` finds each section in **Targets**.
 - Every symbol the edits name exists: `grep -rn "SKEPTIC_REVIEW_PHASE\|PASS_QUESTIONS_OUTCOME\|verdicts" devscene-flow-host/src` finds each.
 - No sentence in the README still says the hand-off is `C2g` or that rows from `C2g` on have no driver row.
+
+**Deviations from plan:**
+- I also edited README sentences that **Targets** does not list but that would otherwise have been wrong once the sixth row existed. They are: `## What it is` ("the four loop rows" became a list ending in `SKEPTIC_REVIEW_ROW`); the `host` row's `PASS_QUESTIONS_OUTCOME`, `SKEPTIC_REVIEW_FLOW` and `SKEPTIC_REVIEW_ROW`; **The run driver.**'s list of loop rows; and "the four loop graphs share node ids", which became "the loop graphs share node ids". All are in the same file and the same layer.
