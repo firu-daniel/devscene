@@ -55,3 +55,6 @@
 - `grep -n "task_branch_review\|C2g\|review-drive" docs/flow-graph-walker.md docs/watcher.md` finds every section listed under Targets.
 - `grep -n "next open entry — \`Bg\`" docs/watcher.md` finds nothing.
 - Every earlier dated **Decision** and **Changed** paragraph is byte-identical to before (`git diff` shows only added lines inside them).
+  - **Deviations from plan:** The first Verification grep does not match `docs/watcher.md`'s off-reason paragraph or `docs/flow-graph-walker.md`'s `### Phase A` **Not yet run.**: the first carries the new off reason verbatim, the second records row `A`'s drive, and neither names the row, the hand-off or the narration. Every other Targets section matches; `git diff -U0 docs/` shows `-` lines only in the three **Not yet run.** paragraphs and the three `docs/watcher.md` paragraphs this task targets.
+  - **Assumption:** "the `meta` cap of 5" is written as the graph's `iteration` counter's cap of 5 (`cli/templates/scripts/flows/task_branch_review.graph.json` → `counters.iteration`), the counter `meta`'s `FAIL` increments; reversible by rewording one bullet.
+  - **Assumption:** the watcher's **The sequence** sentence also says a pending review answer is named on the `held:` line on a park, citing `host/engine_run.py` → `_held`, which adds `pending_review_answers` to the held set; reversible by dropping the citation.

@@ -52,7 +52,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_branch_review_driver/ta
 19. [x] **Task 19** — Add the branch review row to the task engine's `PHASE_TABLES` _(layer: devscene-flow-host)_ _(points: 15)_
 20. [x] **Task 20** — Bring `devscene-flow-host/README.md` up to the branch review row _(layer: devscene-flow-host)_ _(points: 15)_
 21. [x] **Task 21** — Validate the new graph and restate `execution.scriptDrivenPlanning` _(layer: general)_ _(points: 10)_
-22. [ ] **Task 22** — Record the branch review row and the first real drives in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
+22. [x] **Task 22** — Record the branch review row and the first real drives in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
