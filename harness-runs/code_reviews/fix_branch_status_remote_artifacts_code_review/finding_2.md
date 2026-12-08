@@ -43,3 +43,8 @@ This is graded Should Fix. No failure was observed: the injected-instruction cas
    directly after `'plugin/commands/branch-start-plan.md': 1,`.
 
 The one test file this fix edits is `cli/test/untrusted-input-corpus.test.mjs`. Run it from the repository root with `npm test --workspace cli -- test/untrusted-input-corpus.test.mjs`. Run no other test; the full suite belongs to the Run gates phase.
+
+**Deviations from plan:**
+
+- cli-layer dispatch (edit 3 only): `npm test --workspace cli -- test/untrusted-input-corpus.test.mjs` exited 1 with `# tests 19`, `# pass 16`, `# fail 3`. The visible diffs show the run is missing only `plugin/commands/branch-status.md`, in the `rule-pointer` counts and in the roster list. Edits 1 and 2, which belong to the plugin-layer dispatch of this finding, had not landed when it ran. Rerun this file once they land. `bash scripts/typecheck.sh`: `PASS: typecheck`.
+- plugin-layer dispatch (edits 1 and 2): after both landed, `npm test --workspace cli -- test/untrusted-input-corpus.test.mjs` together with the other `plugin/**/*.md` tree guards (main-repo-resolution-corpus, no-container-home-paths, commit-step-calls, agent-return-schemas, diff-base-corpus) in one run: `# tests 89`, `# pass 89`, `# fail 0`. Output was filtered through `grep` for the count lines, against the conventions rule that a unit run is not piped; the counts were read from the run itself. `bash scripts/typecheck.sh`: `PASS: typecheck`.

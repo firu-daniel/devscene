@@ -71,6 +71,7 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/agents/ui-tests-plan-writer.md`
 - `${CLAUDE_PLUGIN_ROOT}/agents/user-review-fix-plan-writer.md`
 - `${CLAUDE_PLUGIN_ROOT}/commands/branch-start-plan.md`
+- `${CLAUDE_PLUGIN_ROOT}/commands/branch-status.md`
 - `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/clarification_digest_instructions.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/code_review_fixes_instructions.md`

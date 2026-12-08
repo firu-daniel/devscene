@@ -32,7 +32,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Scope step 4's ledger phase read to every run, the No local record arm included _(layer: plugin)_
-2. [ ] **Finding 2** — Add the untrusted-input rule pointer to branch-status and register it _(layer: cli, plugin)_
+2. [x] **Finding 2** — Add the untrusted-input rule pointer to branch-status and register it _(layer: cli, plugin)_
 
 ---
 
