@@ -1,5 +1,6 @@
 """`UnitAnswers`, the answered escalation parks a loop drive delivers to each unit's implementer,
-and `escalation_unit`, the unit an escalation park names.
+and `ReviewAnswers`, the answered review-question pairs it delivers to the reviewer; with
+`escalation_unit`, the unit an escalation park names.
 
 The rule:
 - `escalation_unit(text, row)` is the `<unit>` of the first line of `text`, a trailing CR
@@ -30,12 +31,22 @@ The rule:
   whole re-run on the next drive.
 - `kept()` is the index of every kept pair, in index order, whether or not its unit committed;
   `host/engine_run.py` reads it on a park to name the escalations the drive is still holding.
+- `ReviewAnswers` keeps a review park's pairs, raised by the function node `questions_push`,
+  which `UnitAnswers` never keeps; they reach the reviewer only as the `Park answer:` clause.
+  `deliver()` returns the pairs and marks them delivered, every later call returning the same
+  tuple, so a retried answer dispatch gets the same prompt. `review_committed(label)`, when
+  `label` is the generator's label, marks every delivered pair consumed, once; any other label
+  changes nothing, and a pair never delivered is never consumed. A pair is consumed only once a
+  review commit lands after its delivery (`harness-runs/lessons.md` → *"An answered park is
+  archived only once the unit it rules on has landed"*). `consumed()` is those indices in the
+  order marked; `kept()` is every pair's index, ascending.
 
 Deliberately not covered:
 - Where the notes go in the prompt, and which dispatch takes them: `host/loop_prompts.py` →
   `LoopPromptBuilder`.
 - Archiving a consumed pair: the watcher's, from the command's `consumed:` line.
 - Screening the answer's text: the setup row's prompt-injection screen.
+- Reading which review park pairs are pending: `records/review_park.py`'s.
 """
 
 import re
@@ -55,6 +66,7 @@ from devscene_flow_host.host.loop_prompts import (
     render_loop_template,
 )
 from devscene_flow_host.records.clarifications import AnsweredPair, read_pair_text
+from devscene_flow_host.records.review_park import ReviewParkPair
 
 _ROW_TOKEN: Final = "row"
 _UNIT_TOKEN: Final = "unit"
@@ -147,3 +159,28 @@ class UnitAnswers:
 
     def kept(self) -> tuple[int, ...]:
         return tuple(kept.pair.index for kept in self._kept)
+
+
+class ReviewAnswers:
+    def __init__(self, pairs: Sequence[ReviewParkPair], label: str) -> None:
+        self._pairs = tuple(pairs)
+        self._label = label
+        self._delivered = False
+        self._consumed: list[int] = []
+
+    def deliver(self) -> tuple[ReviewParkPair, ...]:
+        self._delivered = True
+        return self._pairs
+
+    def review_committed(self, label: str) -> None:
+        if not self._delivered or label != self._label:
+            return
+        for pair in self._pairs:
+            if pair.index not in self._consumed:
+                self._consumed.append(pair.index)
+
+    def consumed(self) -> tuple[int, ...]:
+        return tuple(self._consumed)
+
+    def kept(self) -> tuple[int, ...]:
+        return tuple(sorted(pair.index for pair in self._pairs))
