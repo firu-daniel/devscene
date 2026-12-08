@@ -23,6 +23,16 @@ the rendered index and that index is on disk, and a `PASS` on only when that ind
 disk; a builder for such a row with no plugin directory
 raises.
 
+A meta-reviewed generator row's `generate` and `meta` prompts are the core's B.1 and B.2 blocks
+with their tokens filled, `iteration:` one past the meta folder's highest `review_<n>.md`; the
+revision prompt names the recorded meta findings file and the answer prompt every pending pair,
+joined by `; `, each a `ValueError` with none. The executor narrates
+`[<phase> · <step> · iter <i>]`, ` · answers` before ` · iter ` on `answer`, passes on a
+`returned` only when its `index_path` is the written index, narrates the Pass 2 counts, turns a
+return with questions into `questions` with the memory recorded, and records a meta `FAIL`'s
+findings file verbatim. The meta-row cases read this checkout's core under `plugin/`, read-only,
+through a graph built by `entry_loop_graph`.
+
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
 `loop_templates/` files, the core's A2.1 dispatch block and the task plan's rules, never taken from
@@ -42,14 +52,17 @@ from types import MappingProxyType
 import pytest
 from graphscene import Completed, Dispatch, Failed, FlowGraph, NodeResult, load_graph_file
 
-from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator, UnitNotes
+from devscene_flow_host.host.entry_loop import LoopRow, MetaReview, ReviewGenerator, UnitNotes
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_prompts import (
     EntryLoopExecutor,
     FindingsMemory,
     LoopPromptBuilder,
+    ReviewMemory,
 )
+from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
 from devscene_flow_host.records.clarifications import read_answered_pairs
+from devscene_flow_host.records.review_park import ReviewParkPair
 from entry_loop_graph import entry_loop_graph
 
 _BRANCH = "feat_x"
@@ -783,3 +796,361 @@ def test_a_generate_fail_with_no_detail_is_an_infra_failure(tmp_path: Path) -> N
     result = asyncio.run(executor.run(_generate()))
 
     assert result == Failed("infra", "FAIL carries no findings_file")
+
+
+def test_the_architecture_rows_generate_prompt_is_unchanged(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    builder = LoopPromptBuilder(
+        ARCHITECTURE_ROW,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        findings=FindingsMemory(),
+        graph=_arch_graph(),
+        plugin_dir=_PLUGIN_DIR,
+    )
+
+    assert builder(_generate()) == _ARCH_PROMPT
+
+
+# --- The meta-reviewed generator -----------------------------------------------------------------
+
+_CORE = (
+    "instructions/plan_orchestration_instructions_core.md → "
+    "## Phase B — End-of-branch general review → "
+)
+_CODE_INDEX = "{state_dir}/code_reviews/{branch}_code_review.md"
+_CODE_FINDINGS = "{state_dir}/code_reviews/{branch}_code_review/"
+_CODE_INDEX_REL = "state/code_reviews/feat_x_code_review.md"
+_STORY = "{state_dir}/story_plans/{branch}_story_plan.md"
+_META_ROW = LoopRow(
+    row="B",
+    index=_CODE_INDEX,
+    detail_file=_CODE_FINDINGS + "finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="Review the in-progress review item.",
+    unit_label="Item {n}",
+    ledger_entry="Bf",
+    generator=ReviewGenerator(
+        agent="branch-reviewer",
+        step="review-plan",
+        label="the code review",
+        review_entry="Bg",
+        tokens=(
+            ("story_path", _STORY),
+            ("task_prompt_path", "{state_dir}/task_prompts/{branch}_task_prompt.md"),
+            ("per_task_findings_root", "{state_dir}/task_plan_point_reviews/{branch}_task_plan/"),
+            ("code_review_path", _CODE_INDEX),
+            ("code_review_findings_dir", _CODE_FINDINGS),
+        ),
+        phase="Bp",
+        meta=MetaReview(
+            agent="review-plan-reviewer",
+            step="meta-review",
+            entry="Bm",
+            folder="{state_dir}/review_plan_reviews/{branch}/",
+            tokens=(
+                ("code_review_path", _CODE_INDEX),
+                ("code_review_findings_dir", _CODE_FINDINGS),
+                ("story_path", _STORY),
+                ("review_plan_review_folder", "{state_dir}/review_plan_reviews/{branch}/"),
+            ),
+        ),
+        questions_origin="Phase B review questions",
+        review_noun="code-review",
+    ),
+)
+
+
+def _meta_graph() -> FlowGraph:
+    return entry_loop_graph(
+        review=False,
+        already_passing_closes=False,
+        closes_row=True,
+        generator=(
+            "branch-reviewer",
+            "[B · review-plan · iter {iteration}] → branch-reviewer",
+            _CORE + "### B.1 Generate the review plan",
+        ),
+        meta_review=(
+            "review-plan-reviewer",
+            "[B · meta-review · iter {iteration}] → review-plan-reviewer",
+            _CORE + "### B.2 Meta-review the review plan",
+        ),
+    )
+
+
+def _meta_builder(
+    root: Path,
+    review: ReviewMemory | None = None,
+    pairs: tuple[ReviewParkPair, ...] = (),
+    notes: str = "",
+) -> LoopPromptBuilder:
+    return LoopPromptBuilder(
+        _META_ROW,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        findings=FindingsMemory(),
+        notes=lambda _label: notes,
+        graph=_meta_graph(),
+        plugin_dir=_PLUGIN_DIR,
+        review=review,
+        answer_pairs=lambda: pairs,
+    )
+
+
+def _meta_dispatch(node: str, *, iteration: int = 0) -> Dispatch:
+    agent = "review-plan-reviewer" if node == "meta" else "branch-reviewer"
+    counters = MappingProxyType({"layer": 0, "iteration": iteration, "redo": 0})
+    return Dispatch(node, agent, None, counters, None, None, (), ())
+
+
+_B1_PROMPT = (
+    "Branch: feat_x\n"
+    "Story plan: state/story_plans/feat_x_story_plan.md\n"
+    "Task prompt: state/task_prompts/feat_x_task_prompt.md\n"
+    "per_task_findings_root: state/task_plan_point_reviews/feat_x_task_plan/\n"
+    "Output: write the code-review **index** to state/code_reviews/feat_x_code_review.md and one "
+    "self-contained finding_<N>.md per finding to state/code_reviews/feat_x_code_review/, then "
+    "report back with the index path."
+)
+
+
+def test_the_meta_rows_generate_prompt_is_the_b1_block_with_its_tokens_filled(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+
+    assert _meta_builder(root)(_meta_dispatch("generate")) == _B1_PROMPT
+
+
+def test_the_meta_prompt_takes_the_meta_folders_next_free_index(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    folder = root / "state" / "review_plan_reviews" / "feat_x"
+    folder.mkdir(parents=True)
+    (folder / "review_0.md").write_text("verdict: FAIL\n", encoding="utf-8")
+
+    prompt = _meta_builder(root, notes="context_notes: never here")(
+        _meta_dispatch("meta", iteration=3)
+    )
+
+    assert prompt == (
+        "review_path: state/code_reviews/feat_x_code_review.md\n"
+        "findings_dir: state/code_reviews/feat_x_code_review/\n"
+        "plan_path: state/story_plans/feat_x_story_plan.md\n"
+        "findings_folder: state/review_plan_reviews/feat_x/\n"
+        "iteration: 1"
+    )
+
+
+def test_the_revision_prompt_names_the_recorded_findings_file(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    review.record_findings("/abs/state/review_plan_reviews/feat_x/review_1.md")
+
+    prompt = _meta_builder(root, review, notes="context_notes: never here")(
+        _meta_dispatch("revise", iteration=1)
+    )
+
+    assert prompt == (
+        "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the "
+        "per-finding files in state/code_reviews/feat_x_code_review/ per findings at "
+        "/abs/state/review_plan_reviews/feat_x/review_1.md."
+    )
+
+
+def test_a_revision_with_no_recorded_findings_file_is_a_value_error(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+
+    with pytest.raises(ValueError, match="revise dispatch has no recorded meta-review findings"):
+        _meta_builder(root, ReviewMemory())(_meta_dispatch("revise"))
+
+
+def test_the_answer_prompt_joins_every_pair_and_takes_the_notes(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    pairs = (
+        ReviewParkPair(2, "state/clarifications/feat_x/question_2.md", "state/a/answer_2.md"),
+        ReviewParkPair(4, "state/q/question_4.md", "state/q/answer_4.md"),
+    )
+
+    prompt = _meta_builder(root, pairs=pairs, notes="context_notes: kept")(_meta_dispatch("answer"))
+
+    assert prompt == (
+        "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the "
+        "per-finding files in state/code_reviews/feat_x_code_review/ per the answers to your "
+        "questions. Park answer: state/clarifications/feat_x/question_2.md + "
+        "state/a/answer_2.md; state/q/question_4.md + state/q/answer_4.md.\n"
+        "context_notes: kept"
+    )
+
+
+def test_an_answer_dispatch_with_no_pending_pair_is_a_value_error(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+
+    with pytest.raises(ValueError, match="answer dispatch has no pending park answer"):
+        _meta_builder(root)(_meta_dispatch("answer"))
+
+
+def _meta_executor(
+    inner: _Inner,
+    root: Path,
+    review: ReviewMemory,
+    documents: Mapping[str, Mapping[str, object]],
+    narrated: list[str],
+) -> EntryLoopExecutor:
+    return EntryLoopExecutor(
+        inner,
+        row=_META_ROW,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        notes=UnitNotes(),
+        findings=FindingsMemory(),
+        documents=documents.get,
+        narrate=narrated.append,
+        review=review,
+    )
+
+
+def _plant_code_index(root: Path) -> str:
+    (root / "state" / "code_reviews").mkdir(parents=True)
+    (root / _CODE_INDEX_REL).write_text("# Code review\n", encoding="utf-8")
+    return str(root / _CODE_INDEX_REL)
+
+
+def test_the_meta_rows_heartbeats_name_the_phase_step_and_iteration(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_code_index(root)
+    narrated: list[str] = []
+    documents = {node: {"index_path": index} for node in ("generate", "answer", "revise")}
+    inner = _Inner(
+        Completed("returned"), Completed("PASS"), Completed("returned"), Completed("returned")
+    )
+    executor = _meta_executor(inner, root, ReviewMemory(), documents, narrated)
+
+    asyncio.run(executor.run(_meta_dispatch("generate")))
+    asyncio.run(executor.run(_meta_dispatch("meta", iteration=2)))
+    asyncio.run(executor.run(_meta_dispatch("revise", iteration=2)))
+    asyncio.run(executor.run(_meta_dispatch("answer", iteration=1)))
+
+    assert narrated == [
+        "[Bp · review-plan · iter 0] → branch-reviewer",
+        "[Bp · meta-review · iter 2] → review-plan-reviewer",
+        "[Bp · review-plan · iter 2] → branch-reviewer",
+        "[Bp · review-plan · answers · iter 1] → branch-reviewer",
+    ]
+
+
+def test_a_returned_with_questions_becomes_questions_and_is_recorded(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_code_index(root)
+    review = ReviewMemory()
+    documents = {"generate": {"index_path": index, "questions": ["Which cache?", 7, "Why?"]}}
+    executor = _meta_executor(_Inner(Completed("returned")), root, review, documents, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("generate")))
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Which cache?", "Why?")
+
+
+def test_a_returned_with_no_questions_passes_through_and_clears_them(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_code_index(root)
+    review = ReviewMemory()
+    review.record_questions(("Earlier?",))
+    documents = {"revise": {"index_path": "state/code_reviews/feat_x_code_review.md"}}
+    executor = _meta_executor(_Inner(Completed("returned")), root, review, documents, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("revise")))
+
+    assert result == Completed("returned")
+    assert review.questions() == ()
+
+
+def test_the_pass_2_counts_are_narrated(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_code_index(root)
+    narrated: list[str] = []
+    documents = {
+        "generate": {
+            "index_path": index,
+            "carried_over": 2,
+            "skipped_covered": 0,
+            "skipped_stale": 5,
+        }
+    }
+    inner = _Inner(Completed("returned"))
+    executor = _meta_executor(inner, root, ReviewMemory(), documents, narrated)
+
+    result = asyncio.run(executor.run(_meta_dispatch("generate")))
+
+    assert result == Completed("returned")
+    assert narrated == [
+        "[Bp · review-plan · iter 0] → branch-reviewer",
+        "Bp: Pass 2 reconciliation: carried_over 2, skipped_covered 0, skipped_stale 5",
+    ]
+
+
+def test_a_returned_naming_another_index_fails_the_dispatch(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_code_index(root)
+    documents = {"generate": {"index_path": str(root / "state" / "elsewhere.md")}}
+    executor = _meta_executor(_Inner(Completed("returned")), root, ReviewMemory(), documents, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("generate")))
+
+    assert result == Failed(
+        "agent",
+        "branch-reviewer returned names state/elsewhere.md, not "
+        "state/code_reviews/feat_x_code_review.md",
+    )
+
+
+def test_a_returned_naming_the_unwritten_index_fails_the_dispatch(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    documents = {"generate": {"index_path": str(root / _CODE_INDEX_REL)}}
+    executor = _meta_executor(_Inner(Completed("returned")), root, ReviewMemory(), documents, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("generate")))
+
+    assert result == Failed(
+        "agent",
+        "branch-reviewer returned named state/code_reviews/feat_x_code_review.md but wrote no file",
+    )
+
+
+def test_a_returned_with_no_index_path_is_an_infra_failure(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    executor = _meta_executor(_Inner(Completed("returned")), root, ReviewMemory(), {}, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("generate")))
+
+    assert result == Failed("infra", "returned carries no index_path")
+
+
+def test_a_meta_fail_records_its_findings_file_verbatim(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    absolute = str(root / "state" / "review_plan_reviews" / "feat_x" / "review_0.md")
+    executor = _meta_executor(_Inner(Completed("FAIL", absolute)), root, review, {}, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("meta")))
+
+    assert result == Completed("FAIL", absolute)
+    assert review.findings() == absolute
+
+
+def test_a_meta_fail_with_no_findings_file_is_an_infra_failure(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    executor = _meta_executor(_Inner(Completed("FAIL", " ")), root, review, {}, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("meta")))
+
+    assert result == Failed("infra", "FAIL carries no findings_file")
+    assert review.findings() is None

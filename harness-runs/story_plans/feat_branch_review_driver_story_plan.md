@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_branch_review_driver/ta
 7. [x] **Task 7** — A review generator with a meta-review and a question park: the loop's functions and boundary _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Remove a review index and findings folder git does not track _(layer: devscene-flow-host)_ _(points: 10)_
 9. [x] **Task 9** — The canonical block gains the meta-reviewed generator; hold `task_branch_review.graph.json` to it _(layer: devscene-flow-host)_ _(points: 15)_
-10. [ ] **Task 10** — Build the meta-review, revision and answer prompts, and read the branch reviewer's returns _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Build the meta-review, revision and answer prompts, and read the branch reviewer's returns _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — A meta-reviewed row enters at the answer re-dispatch or the `Bm` flip _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — `ReviewAnswers`: deliver a review park's answers and consume them once the review lands _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Wire the meta-reviewed row into one loop drive _(layer: devscene-flow-host)_ _(points: 15)_
