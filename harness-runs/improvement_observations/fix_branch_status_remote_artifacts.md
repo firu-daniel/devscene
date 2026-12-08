@@ -36,3 +36,8 @@
 - **cost this run:** 17 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 4 review rounds to converge
+- **category:** optimization
+- **evidence:** convergence churn on the plan unit: 4 distinct round indices (0–3) across harness-runs/task_plan_reviews/fix_branch_status_remote_artifacts/ and harness-runs/architecture_reviews/fix_branch_status_remote_artifacts/ (the business-parity folder is absent, `phases.parity` false); task-plan-reviewer `verdict: FAIL` on rounds 0, 1 and 2, PASS on round 3; architecture-reviewer PASS every round. Per round, by finding title against the prior round in the task-plan-review root: round 0 — 3 net-new; round 1 — 3 net-new, 2 re-raised (the task_2_plan.md "Three consumers" count and the task_1_plan.md `fetch` grep, both from round 0); round 2 — 1 net-new, 1 re-raised (the "Three consumers" count); round 3 (PASS, Should Fix only) — 2 net-new, 1 re-raised (the "Three consumers" count).
+- **cost this run:** 3 extra plan-writer + reviewer rounds before implementation (13 planning node sessions per the driver block above)
