@@ -20,7 +20,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_gate_6a_report_only/ta
 
 1. [x] **Task 1** — Report gate 6a's output under a REPORT line that never fails the round _(layer: general)_ _(points: 15)_
 2. [x] **Task 2** — Test the REPORT line form and run-gates.sh's report-only helper _(layer: cli)_ _(points: 15)_
-3. [ ] **Task 3** — Restate gate 6a's report-only contract in docs/development.md and the check's header _(layer: general)_ _(points: 10)_
+3. [x] **Task 3** — Restate gate 6a's report-only contract in docs/development.md and the check's header _(layer: general)_ _(points: 10)_
 
 ## Scope register
 

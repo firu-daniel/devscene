@@ -20,10 +20,10 @@
 #
 # THE EXCLUDED DIRECTORIES. `node_modules`, `dist` and `.git` hold nothing a commit of this tree
 # carries as source. `test_run_logs` holds the Run gates phase's logs: they carry machine paths by
-# construction, are gitignored, and include the log of the run in progress, so 6a would fail on its
-# own output. `scratch` holds throwaway probes and the backend-comparison captures
+# construction, are gitignored, and include the log of the run in progress, so 6a would report its
+# own output on every round. `scratch` holds throwaway probes and the backend-comparison captures
 # `docs/retrieval-eval.md` writes there: gitignored and machine-local by construction (a `du` of the
-# model caches, a stream-json session's init line), so 6a would otherwise fail on files that can
+# model caches, a stream-json session's init line), so 6a would otherwise report files that can
 # never be committed. `__pycache__` holds Python bytecode, which records each source's absolute
 # path: gitignored, never committed, and written by any Python run against the editable install that
 # does not carry `PYTHONDONTWRITEBYTECODE`. `.venv`, `.mypy_cache`, `.ruff_cache` and
@@ -72,7 +72,7 @@
 # Usage: bash scripts/check-machine-paths.sh   (no arguments; searches the working directory)
 # Output: each hit as `grep -rn` prints it, then each kept grep error line. Exit 0 either way — the
 # gate grades output, not status. If the temporary file cannot be made it prints one line and exits
-# 1, which is output too, so the gate fails closed.
+# 1, which is output too, so it is reported rather than read as silent.
 set -uo pipefail
 
 err="$(mktemp "${TMPDIR:-/tmp}/check-machine-paths.XXXXXX")" || {
