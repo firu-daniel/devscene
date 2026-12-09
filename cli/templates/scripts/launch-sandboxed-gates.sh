@@ -5,8 +5,10 @@
 #
 # Used by: the Phase G binding `<gate_launcher>`
 # (`plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run
-# the gates`), issued before the run form on every autonomous fork; its
-# `--stop` form, by the run driver alone (STOP, AND WHO ISSUES IT).
+# the gates`), issued before the run form on every autonomous fork; and the run
+# driver's Run gates row (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`),
+# which launches through it and never asks it to end a round (ENDING A ROUND ON
+# PAUSE).
 #
 # WHY IT EXISTS. On a bubblewrap host a process detached inside a sandboxed Bash
 # call did not outlive the call (`docs/sandbox-verification.md` §5 F10; BG9,
@@ -87,8 +89,6 @@
 #  11. `bwrap` on `PATH`, an absolute path to an executable file;
 #  12. the preflight, `bwrap --ro-bind / / --dev /dev --unshare-all --proc /proc
 #      true`, the recipe's own check (§0, PD20).
-# `--stop` runs checks 1–3 and 6 — of check 6, the target check alone — and
-# nothing else of the launch path.
 #
 # THE BWRAP VECTOR (`lsg_bwrap_args_var`), against the ruling's requirements:
 #   --new-session --unshare-all --die-with-parent
@@ -149,47 +149,39 @@
 # `--supervise` only runs that same sandboxed gate run in the caller's
 # foreground, so it needs no guard of its own.
 #
-# STOP, AND WHO ISSUES IT. `--stop <target> <label>` is issued only by the run
-# driver, on a PAUSE during its wait (`docs/flow-graph-walker.md` → `### Phase
-# G — the Run gates row`); no session issues it. It reads `ps -A -ww -o
-# pid=,pgid=,args=` once and takes the process whose `args` are exactly
+# ENDING A ROUND ON PAUSE. This script has no form that ends a round. The
+# run driver ends one on a PAUSE during its wait, itself
+# (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py` →
+# `_end_round_on_pause`). It finds the process whose `args` are exactly
 # `bash <this file's directory>/launch-sandboxed-gates.sh --supervise <target>
-# <label>`, <target> as check 6 resolved it, and whose PID is its process
-# group's — the group leader the launch form's `setsid` makes. A match that
-# leads no group (no `setsid` on `PATH`) is a refusal, because its group may be
-# the caller's. It sends `TERM` to that group and waits at most
-# HR_TEST_RUN_STALE_SECONDS for the group to be gone; nothing is sent after
-# `TERM`. No lane file chooses the PID: `.running` is under <target>, which the
-# session writes. The worker inside the sandbox dies with its namespace, so its
-# `.running` is left and its heartbeat goes stale; the next launch past
-# HR_TEST_RUN_STALE_SECONDS starts a fresh run.
-# Residual: a session that issues the main checkout's `--stop` stops only its
-# own branch's round.
+# <label>`, <target> canonical, and whose PID is its process group's: the
+# group leader the launch form's `setsid` makes. It sends `TERM` to that
+# group, which runs the supervisor's trap (START, SUPERVISE, WAIT). That
+# `args` spelling is the driver's contract; keep the launch line's
+# `--supervise "$target" "$label"` as it is. The form is not offered here
+# because this file's `sandbox.excludedCommands` entry, `bash <path>:*`,
+# admits any arguments from any session, and nothing here can tie a target
+# to its caller. STOP and the kill switch leave a round running. A session
+# or driver failure leaves the detached round running, and G.0 on resume
+# reuses its verdict or waits on it.
 #
 # Usage:
 #   launch-sandboxed-gates.sh <target> <label>               start a sandboxed gate run of <label> in <target>
 #   launch-sandboxed-gates.sh --supervise <target> <label>   the detached supervisor; runs `bwrap` in the foreground
-#   launch-sandboxed-gates.sh --stop <target> <label>        send TERM to the process group of <label>'s supervisor
 #
-# Exit map (the launch and stop forms print one stdout line, or nothing on a refusal):
-#   0  `stopped` (`--stop` only) — a supervisor was found, its group was sent
-#      `TERM`, and the group is gone
+# Exit map (the launch form prints one stdout line, or nothing on a refusal):
 #   2  refusal — one stderr line `launch-sandboxed-gates.sh: <reason>`, nothing
 #      on stdout: bad arguments, a label outside HR_TEST_RUN_LABEL_PATTERN, an unplaceable
 #      main checkout, an unparsable base or per-run profile, a refused target
 #      (a linked worktree included), the main checkout as the target outside job mode, an unreadable run
 #      registry, an unreadable branch, a lane outside <target>, an unreadable heartbeat,
 #      `bwrap` not on `PATH`, `bwrap` unable to start a sandbox, a protected
-#      path whose parent is absent, or a run that did not start; for `--stop`,
-#      an unreadable process table, a supervisor that leads no process group,
-#      or a group still alive HR_TEST_RUN_STALE_SECONDS after `TERM`
+#      path whose parent is absent, or a run that did not start
 #   3  `pending` — a run of <label> is live, or this call's run claimed
 #      `.running` or wrote `.verdict` at or after this call's start second;
 #      collect it with `run-test-suite.sh --wait <label>`
 #   4  `in-session` — not a bubblewrap host, or the base profile's
 #      `.sandbox.enabled` is `false`; issue the run form in the session
-#   5  `none` (`--stop` only) — no supervisor of <label> for <target> is running
-# Exits 3 and 4 never come from `--stop`.
 # The supervisor exits with `bwrap`'s status, 143 after a `TERM`, 2 on a
 # refusal and 4 in-session, printing nothing on stdout.
 
