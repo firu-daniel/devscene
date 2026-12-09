@@ -212,9 +212,17 @@ def test_a_supervisor_leading_no_group_is_not_ended(tmp_path: Path) -> None:
         ],
         stdin=subprocess.DEVNULL,
     )
+    args = (
+        f"bash {os.path.abspath(fake_launcher.launcher_of(main).parent)}"
+        f"/launch-sandboxed-gates.sh --supervise {worktree.resolve()} task_round_1"
+    )
+
+    async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+        return ProcessTable(exit=0, stdout=f"{stand_in.pid} {os.getpgid(stand_in.pid)} {args}")
+
     try:
         (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
-        result, lines = _run(main, worktree)
+        result, lines = _run(main, worktree, read_process_table=read_process_table)
         assert result == GateRoundResult(kind="interrupted", line=None)
         assert lines == [
             _HEARTBEAT,
