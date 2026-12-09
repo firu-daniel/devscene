@@ -45,3 +45,6 @@ The ledger line keeps its wire name `remote-skipped: qa`, and its contract stays
 - `jq empty schemas/devscene.config.schema.json` exits 0, so the schema still parses.
 - Read each quoted Done-summary line, notification detail and clause opening in `docs/remote-execution.md` against Tasks 1 and 4 as restated above: they match character for character.
 - Every slash command added to `README.md` and `docs/watcher.md` sits alone on a line inside a fenced block.
+
+- **Deviations from plan:**
+  - **Assumption:** `docs/remote-execution.md` → `## 2.` step 8 (**Done.**) said the branch "still owes it a local run", outside the listed targets; reworded to "a run from a terminal session" per the story's rule that every local route to QA becomes "from a terminal session", since a local watcher run now skips QA too. One phrase, reversible.
