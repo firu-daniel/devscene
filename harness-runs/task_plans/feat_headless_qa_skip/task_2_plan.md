@@ -29,3 +29,8 @@ The single `completed` notification's detail is then exactly `ready for review; 
 - `npm test --workspace cli -- test/watcher-headless-qa-skip.test.mjs` passes. Its `phases.qa` `true` cases assert that the clause and the detail are **present** for `task` and `user_review`, not merely that `docs` lacks them, so they would fail against a predicate that still required `JOB_MODE=1`.
 - `grep -n 'remote-job' cli/templates/state-dir/flow_progress/README.md` prints nothing.
 - `bash scripts/typecheck.sh` runs clean, or every failure it reports lies outside this task's files.
+
+**Deviations from plan:**
+
+- **Evidence downgrade:** the claim that the `phases.qa` `true` cases "would fail against a predicate that still required `JOB_MODE=1`" rests on reading, not on a red run. No mutation of `headless_qa_skipped` was executed. Read: `assertSkipped` asserts `prompt.includes(CLAUSE)` and `detail === DETAIL` for `task` and `user_review`. Every launch runs outside job mode. A `JOB_MODE=1`-gated predicate leaves the clause and the detail empty there, so both assertions would fail.
+- **Assumption:** the user_review case reuses the task case's fixture: a task drop, then a `<branch>_review.md` drop on the same branch, so the reuse path has a copy. The docs case gets its own fixture, because a docs drop cuts a fresh branch copy. This is reversible because it is only how the test is laid out.

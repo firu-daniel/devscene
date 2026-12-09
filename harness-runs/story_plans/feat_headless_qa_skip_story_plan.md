@@ -22,7 +22,7 @@ The layer ship order is the configured one: `cli`, `plugin`, `devscene-flow-host
 Each entry resolves 1:1 to a self-contained `harness-runs/task_plans/feat_headless_qa_skip/task_<K>_plan.md`. The order is bottom-up by ship sequence, with the catch-all layer last.
 
 1. [x] **Task 1** — Watcher: skip the interactive-test phase on every headless launch, local or job _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Pin the local headless skip in its own suite, and reword the ledger README and the `phases.qa` model comment _(layer: cli)_ _(points: 10)_
+2. [x] **Task 2** — Pin the local headless skip in its own suite, and reword the ledger README and the `phases.qa` model comment _(layer: cli)_ _(points: 10)_
 3. [ ] **Task 3** — Ledger contract and the two planning forks: the headless-run clause replaces the remote-job clause _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Override K: one headless QA-skip wording in both orchestration forks, and the flow document _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — Flow host ledger template: the `remote-skipped` description follows §1.3 _(layer: devscene-flow-host)_ _(points: 5)_
