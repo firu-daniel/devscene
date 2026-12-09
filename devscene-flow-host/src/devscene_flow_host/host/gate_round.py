@@ -1,0 +1,224 @@
+"""Runs one Run gates round as G.1 does: launch it, wait on its lane, stop it on PAUSE.
+
+The rule: `run_gate_round` narrates `GATES_HEARTBEAT`, then runs the **main** checkout's launcher,
+`bash <launcher_path(main_repo)> <worktree> <label>`, as one fixed argument vector with no shell,
+the request's `environ`, stdout and stderr captured. Exit `3` with `pending` waits; exit `4` with
+`in-session` narrates `IN_SESSION_LINE` and returns `in_session`; exit `2` raises `GateRoundError`
+carrying the launcher's stderr line; any other exit or stdout raises naming both. The wait polls
+every `gate_poll_seconds` and, on each poll, in order: STOP (`FileRunSignals.stop_requested`) or the
+kill switch (`kill_switch_present`) returns `interrupted` and leaves the round running; PAUSE
+(`<worktree>/<stateDir>/PAUSE`) runs the stop step and returns `interrupted`; then the lane is read
+with `read_gate_lane`. A `pass` or `fail` narrates `GATES_VERDICT` with its line and is returned; a
+`pending` narrates `GATES_VERDICT` with `pending` once each `GATE_PENDING_SECONDS` since the last
+line, so the watcher's stall watchdog (`autonomous-watcher.sh` → `check_stalled_runs`) never reads
+the wait as silence; the first `no_run` of a call narrates `RELAUNCH_LINE` and launches once more
+with the same handling, and a second raises `GateRoundError`. A `RecordError` from the lane
+propagates. The stop step runs `bash <launcher> --stop <worktree> <label>` and narrates one
+`PAUSE_*` line for `stopped`, `none` or a refusal; it never raises, so the pause goes ahead and a
+round left running is found live by the next launch.
+
+The run copy's `run-test-suite.sh` is never run here, in any form: a gate runs only sandboxed, and
+a run-copy script is session-written. `GATES_HEARTBEAT` and `GATES_VERDICT` are G.1 steps 1 and 4
+of `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run the gates`.
+
+`gate_poll_seconds` reads `PD_GATE_POLL_SECS` as `run_control.backoff_seconds` reads
+`PD_BACKOFF_SECS`: unset, empty or not a run of decimal digits is `GATE_POLL_SECONDS`, a larger
+value is capped to it, and `0` is no sleep. It is a test-only override; a real run never sets it.
+
+Deliberately not covered:
+- Deciding the round and its arm: `host/gate_rounds.py`.
+- The pause record and the halt: GraphScene's signals and the row runner.
+- The launcher's reuse of a finished verdict: its own `ONE RUN PER LABEL`.
+"""
+
+import asyncio
+import contextlib
+import re
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Literal
+
+from devscene_flow_host.host.run_control import (
+    PAUSE_FILE,
+    FileRunSignals,
+    kill_switch_present,
+)
+from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.gate_lane import read_gate_lane
+
+LAUNCHER_SCRIPT: Final = "launch-sandboxed-gates.sh"
+STOP_FLAG: Final = "--stop"
+GATES_HEARTBEAT: Final = "[G · gates · round {gate_round}] → run-test-suite.sh"
+GATES_VERDICT: Final = "[G · gates · round {gate_round}] {verdict}"
+PENDING_VERDICT: Final = "pending"
+IN_SESSION_LINE: Final = (
+    "G: the launcher answered in-session, so the engine session runs this round"
+)
+RELAUNCH_LINE: Final = "G: no run in flight for {label}; launching it once more"
+NO_RUN_ERROR: Final = "no run in flight for {label}"
+PAUSE_STOPPED_LINE: Final = "G: PAUSE during {label}: stopped its process group"
+PAUSE_NONE_LINE: Final = "G: PAUSE during {label}: no process group to stop"
+PAUSE_REFUSED_LINE: Final = "G: PAUSE during {label}: the stop was refused: {cause}"
+
+GATE_POLL_SECONDS: Final = 5.0
+GATE_PENDING_SECONDS: Final = 60.0
+GATE_POLL_ENV: Final = "PD_GATE_POLL_SECS"
+
+PENDING_EXIT: Final = 3
+IN_SESSION_EXIT: Final = 4
+REFUSED_EXIT: Final = 2
+STOPPED_EXIT: Final = 0
+NONE_EXIT: Final = 5
+
+_DECIMAL: Final = re.compile("[0-9]+")
+
+GateRoundKind = Literal["pass", "fail", "in_session", "interrupted"]
+
+
+class GateRoundError(Exception):
+    """One line naming why the round could not be launched or waited on."""
+
+
+@dataclass(frozen=True)
+class GateRoundRequest:
+    main_repo: Path
+    worktree: Path
+    state_dir: str
+    branch: str
+    label: str
+    gate_round: int
+    narrate: Callable[[str], None]
+    environ: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class GateRoundResult:
+    kind: GateRoundKind
+    line: str | None
+
+
+@dataclass(frozen=True)
+class _Answer:
+    exit: int | None
+    stdout: str
+    stderr_line: str | None
+
+
+def launcher_path(main_repo: Path) -> Path:
+    return main_repo / read_config(main_repo).scripts_dir / LAUNCHER_SCRIPT
+
+
+def gate_poll_seconds(environ: Mapping[str, str]) -> float:
+    raw = environ.get(GATE_POLL_ENV, "")
+    if _DECIMAL.fullmatch(raw) is None:
+        return GATE_POLL_SECONDS
+    return min(float(int(raw, 10)), GATE_POLL_SECONDS)
+
+
+async def run_gate_round(
+    request: GateRoundRequest, *, clock: Callable[[], float] = time.time
+) -> GateRoundResult:
+    narrate = request.narrate
+    narrate(GATES_HEARTBEAT.format(gate_round=request.gate_round))
+    launcher = launcher_path(request.main_repo)
+    if not await _launch(launcher, request):
+        return GateRoundResult(kind="in_session", line=None)
+    signals = FileRunSignals(request.worktree, request.state_dir)
+    pause = request.worktree / request.state_dir / PAUSE_FILE
+    poll = gate_poll_seconds(request.environ)
+    relaunched = False
+    last_line = clock()
+    while True:
+        if signals.stop_requested() or kill_switch_present(request.main_repo):
+            return GateRoundResult(kind="interrupted", line=None)
+        if pause.exists():
+            await _stop(launcher, request)
+            return GateRoundResult(kind="interrupted", line=None)
+        now = clock()
+        lane = read_gate_lane(
+            request.worktree, request.state_dir, request.branch, request.label, now=now
+        )
+        if lane.kind == "pass" or lane.kind == "fail":
+            verdict = lane.line if lane.line is not None else lane.kind
+            narrate(GATES_VERDICT.format(gate_round=request.gate_round, verdict=verdict))
+            return GateRoundResult(kind=lane.kind, line=lane.line)
+        if lane.kind == "pending":
+            if now - last_line >= GATE_PENDING_SECONDS:
+                narrate(
+                    GATES_VERDICT.format(gate_round=request.gate_round, verdict=PENDING_VERDICT)
+                )
+                last_line = now
+        else:
+            if relaunched:
+                raise GateRoundError(NO_RUN_ERROR.format(label=request.label))
+            relaunched = True
+            narrate(RELAUNCH_LINE.format(label=request.label))
+            if not await _launch(launcher, request):
+                return GateRoundResult(kind="in_session", line=None)
+            last_line = clock()
+        await asyncio.sleep(poll)
+
+
+async def _launch(launcher: Path, request: GateRoundRequest) -> bool:
+    """`True` when the round is pending, `False` when the engine session runs it."""
+    answer = await _run(["bash", str(launcher), str(request.worktree), request.label], request)
+    if answer.exit == PENDING_EXIT and answer.stdout == "pending":
+        return True
+    if answer.exit == IN_SESSION_EXIT and answer.stdout == "in-session":
+        request.narrate(IN_SESSION_LINE)
+        return False
+    if answer.exit == REFUSED_EXIT:
+        raise GateRoundError(
+            answer.stderr_line
+            if answer.stderr_line is not None
+            else f"{LAUNCHER_SCRIPT} exited {REFUSED_EXIT} with no message"
+        )
+    raise GateRoundError(f"{LAUNCHER_SCRIPT} exited {answer.exit} with stdout '{answer.stdout}'")
+
+
+async def _stop(launcher: Path, request: GateRoundRequest) -> None:
+    label = request.label
+    argv = ["bash", str(launcher), STOP_FLAG, str(request.worktree), label]
+    try:
+        answer = await _run(argv, request)
+    except OSError as error:
+        request.narrate(PAUSE_REFUSED_LINE.format(label=label, cause=error))
+        return
+    if answer.exit == STOPPED_EXIT and answer.stdout == "stopped":
+        request.narrate(PAUSE_STOPPED_LINE.format(label=label))
+    elif answer.exit == NONE_EXIT and answer.stdout == "none":
+        request.narrate(PAUSE_NONE_LINE.format(label=label))
+    else:
+        if answer.exit == REFUSED_EXIT and answer.stderr_line is not None:
+            cause = answer.stderr_line
+        else:
+            cause = (
+                f"{LAUNCHER_SCRIPT} {STOP_FLAG} exited {answer.exit} with stdout '{answer.stdout}'"
+            )
+        request.narrate(PAUSE_REFUSED_LINE.format(label=label, cause=cause))
+
+
+async def _run(argv: Sequence[str], request: GateRoundRequest) -> _Answer:
+    process = await asyncio.create_subprocess_exec(
+        *argv,
+        cwd=request.main_repo,
+        env=dict(request.environ),
+        stdin=asyncio.subprocess.DEVNULL,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+    try:
+        stdout, stderr = await process.communicate()
+    except asyncio.CancelledError:
+        with contextlib.suppress(ProcessLookupError):
+            process.kill()
+        await process.wait()
+        raise
+    lines = [line for line in stderr.decode("utf-8", errors="replace").splitlines() if line]
+    return _Answer(
+        exit=process.returncode,
+        stdout=stdout.decode("utf-8", errors="replace").rstrip("\n"),
+        stderr_line=lines[-1] if lines else None,
+    )

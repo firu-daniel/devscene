@@ -60,3 +60,10 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gate_round.py` passes.
 - `grep -n "run-test-suite.sh" devscene-flow-host/src/devscene_flow_host/host/gate_round.py` finds the script named only inside the `GATES_HEARTBEAT` literal and docstring prose, never in an argument vector.
+
+**Deviations from plan:**
+- `fake_launcher.pending(line, after)` writes `.verdict` after `after` slices of `POLL_SLICE_SECONDS` (0.05 s) from a detached writer, or at once when `after` is 0, rather than after `after` of the driver's polls. The fake is a separate process and cannot observe the driver's reads; Tasks 10, 12 and 13 cannot inject the clock, so a count tied to `clock` would not reach them. No test asserts a pending count against it: the pending-cadence case writes its verdict from its own injected `clock` instead. `pending()` with no line claims `.running` and never writes a verdict, for the STOP, kill-switch and PAUSE cases.
+- Two cases beyond the plan's list: the `GATE_PENDING_SECONDS` cadence (two `pending` lines across a fake clock), and `gate_poll_seconds`'s digits-only cap on `PD_GATE_POLL_SECS`.
+- **Assumption:** the launcher runs with the main checkout as its working directory; the plan names none, the launcher places its main checkout from its own path, and changing it is one argument.
+- **Assumption:** a `RecordError` from `read_gate_lane` (a verdict file holding no verdict line) propagates unwrapped rather than becoming `GateRoundError`; Task 10 can wrap it, and the module docstring states it.
+- **Assumption:** a `--stop` answer that is neither `stopped`/0, `none`/5 nor a refusal with a stderr line, or a spawn `OSError`, is narrated as a refusal naming the exit and stdout (or the error), so the stop step never raises.
