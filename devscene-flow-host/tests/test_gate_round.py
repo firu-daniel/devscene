@@ -19,6 +19,7 @@ import contextlib
 import os
 import signal
 import subprocess
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -30,8 +31,13 @@ from devscene_flow_host.host.gate_round import (
     GateRoundError,
     GateRoundRequest,
     GateRoundResult,
+    ProcessTable,
+    ProcessTableReader,
     gate_poll_seconds,
     run_gate_round,
+)
+from devscene_flow_host.host.gate_round import (
+    read_process_table as default_read_process_table,
 )
 from devscene_flow_host.records.gate_lane import gate_lane_dir
 from fake_launcher import LauncherStep
@@ -53,7 +59,11 @@ def _setup(tmp_path: Path, script: Sequence[LauncherStep]) -> tuple[Path, Path, 
 
 
 def _run(
-    main: Path, worktree: Path, *, clock: Callable[[], float] | None = None
+    main: Path,
+    worktree: Path,
+    *,
+    clock: Callable[[], float] | None = None,
+    read_process_table: ProcessTableReader | None = None,
 ) -> tuple[GateRoundResult, list[str]]:
     lines: list[str] = []
     request = GateRoundRequest(
@@ -66,10 +76,15 @@ def _run(
         narrate=lines.append,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
     )
-    if clock is None:
-        result = asyncio.run(run_gate_round(request))
-    else:
-        result = asyncio.run(run_gate_round(request, clock=clock))
+    result = asyncio.run(
+        run_gate_round(
+            request,
+            clock=time.time if clock is None else clock,
+            read_process_table=(
+                default_read_process_table if read_process_table is None else read_process_table
+            ),
+        )
+    )
     return result, lines
 
 
@@ -149,9 +164,17 @@ def test_the_kill_switch_interrupts_and_leaves_the_round_running(tmp_path: Path)
 def test_pause_ends_the_rounds_process_group_and_interrupts(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     pid = fake_launcher.start_supervisor(fake_launcher.launcher_of(main), worktree, _LABEL)
+    args = (
+        f"bash {os.path.abspath(fake_launcher.launcher_of(main).parent)}"
+        f"/launch-sandboxed-gates.sh --supervise {worktree.resolve()} task_round_1"
+    )
+
+    async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+        return ProcessTable(exit=0, stdout=f"{pid} {pid} {args}")
+
     try:
         (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
-        result, lines = _run(main, worktree)
+        result, lines = _run(main, worktree, read_process_table=read_process_table)
         assert result == GateRoundResult(kind="interrupted", line=None)
         assert lines == [
             _HEARTBEAT,

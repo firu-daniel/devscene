@@ -22,7 +22,9 @@ What ends the round, case by case:
 - A session or driver failure leaves the detached round running, and G.0 on resume reuses its
   verdict or waits on it.
 
-`_end_round_on_pause` finds the supervisor in the process table (`PROCESS_TABLE_ARGV`) by the exact
+`_end_round_on_pause` reads the process table through `run_gate_round`'s `read_process_table`
+keyword, a `ProcessTableReader` that defaults to running `PROCESS_TABLE_ARGV`; an `OSError` from the
+reader is a cause, as one from the spawn is. It finds the supervisor in that table by the exact
 `args` the launch form gives it, `bash <launcher's directory>/launch-sandboxed-gates.sh --supervise
 <resolved worktree> <label>`, never through a lane file: a lane file is under the run copy, which
 the session writes. It sends `TERM` to that supervisor's process group, waits up to
@@ -51,7 +53,7 @@ import os
 import re
 import signal
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -122,6 +124,20 @@ class _Answer:
     stderr_line: str | None
 
 
+@dataclass(frozen=True)
+class ProcessTable:
+    exit: int | None
+    stdout: str
+
+
+ProcessTableReader = Callable[[GateRoundRequest], Awaitable[ProcessTable]]
+
+
+async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+    answer = await _run(PROCESS_TABLE_ARGV, request)
+    return ProcessTable(exit=answer.exit, stdout=answer.stdout)
+
+
 def launcher_path(main_repo: Path) -> Path:
     return main_repo / read_config(main_repo).scripts_dir / LAUNCHER_SCRIPT
 
@@ -134,7 +150,10 @@ def gate_poll_seconds(environ: Mapping[str, str]) -> float:
 
 
 async def run_gate_round(
-    request: GateRoundRequest, *, clock: Callable[[], float] = time.time
+    request: GateRoundRequest,
+    *,
+    clock: Callable[[], float] = time.time,
+    read_process_table: ProcessTableReader = read_process_table,
 ) -> GateRoundResult:
     narrate = request.narrate
     narrate(GATES_HEARTBEAT.format(gate_round=request.gate_round))
@@ -150,7 +169,7 @@ async def run_gate_round(
         if signals.stop_requested() or kill_switch_present(request.main_repo):
             return GateRoundResult(kind="interrupted", line=None)
         if pause.exists():
-            await _end_round_on_pause(launcher, request, clock)
+            await _end_round_on_pause(launcher, request, clock, read_process_table)
             return GateRoundResult(kind="interrupted", line=None)
         now = clock()
         lane = read_gate_lane(
@@ -195,7 +214,10 @@ async def _launch(launcher: Path, request: GateRoundRequest) -> bool:
 
 
 async def _end_round_on_pause(
-    launcher: Path, request: GateRoundRequest, clock: Callable[[], float]
+    launcher: Path,
+    request: GateRoundRequest,
+    clock: Callable[[], float],
+    read_process_table: ProcessTableReader,
 ) -> None:
     label = request.label
 
@@ -214,7 +236,7 @@ async def _end_round_on_pause(
         f"{target} {label}"
     )
     try:
-        answer = await _run(PROCESS_TABLE_ARGV, request)
+        answer = await read_process_table(request)
     except OSError as error:
         not_ended(error)
         return

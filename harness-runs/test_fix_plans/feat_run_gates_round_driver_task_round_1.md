@@ -15,7 +15,7 @@ The log's two `SKIPPED` lines (`13d Python container tests`, `14d zizmor over th
 
 This list is the **single source of truth** for the fix loop. It is walked top to bottom, and the commit step flips each entry as its fix lands. `[ ]` markers anywhere else, including the sub-step bullets inside the per-finding files, are informational only.
 
-1. [ ] **Finding 1** — Add an injectable process-table reader to `gate_round.py` (defaulting to the real `ps` read); the process-group PAUSE test passes a stand-in. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Add an injectable process-table reader to `gate_round.py` (defaulting to the real `ps` read); the process-group PAUSE test passes a stand-in. _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — `test_pause_with_no_round_in_flight_is_narrated` passes an empty process-table stand-in. _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — `test_a_supervisor_leading_no_group_is_not_ended` passes a stand-in table whose supervisor leads no group. _(layer: devscene-flow-host)_
 4. [ ] **Finding 4** — Thread the reader through `RunGatesRequest` and `RunGatesFunctions`; the drive's PAUSE tests pass a stand-in. _(layer: devscene-flow-host)_
