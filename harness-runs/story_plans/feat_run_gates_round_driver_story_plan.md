@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_gates_round_driver/
 12. [x] **Task 12** — `run_gates_row`: one drive of the Run gates row, and its exits _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 13** — Drive the Run gates row end to end along every route _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Add the Run gates row to the task engine's `PHASE_TABLES`, with the own-entry hand-off _(layer: devscene-flow-host)_ _(points: 20)_
-15. [ ] **Task 15** — Bring `devscene-flow-host/README.md` up to the Run gates row _(layer: devscene-flow-host)_ _(points: 15)_
+15. [x] **Task 15** — Bring `devscene-flow-host/README.md` up to the Run gates row _(layer: devscene-flow-host)_ _(points: 15)_
 16. [ ] **Task 16** — Validate the new graph and restate `execution.scriptDrivenPlanning` _(layer: general)_ _(points: 10)_
 17. [ ] **Task 17** — Record the Run gates row and the first driver walk of row C2 in `docs/` _(layer: general)_ _(points: 20)_
 
