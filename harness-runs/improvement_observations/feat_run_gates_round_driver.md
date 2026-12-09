@@ -203,3 +203,11 @@
 - **category:** agent-contract
 - **evidence:** `harness-runs/clarifications/feat_run_gates_round_driver/question_2.md` (origin `Phase G test-fix-plan-writer`, round 1) places the one failing test the log names in `devscene-flow-host/tests/test_gate_round.py`; the answer-mode `test-fix-plan-writer` return (this session, G.2 iter 0) reports that the log `harness-runs/test_run_logs/feat_run_gates_round_driver/task_round_1.log` and the code put it in `devscene-flow-host/tests/test_run_gates_drive.py`, and it widened the plan to Finding 4 on the answer's stated aim to cover it.
 - **cost this run:** one extra fix-plan finding (Finding 4, commit `0b8d3258`) authorised by the answer's aim rather than its letter
+
+# User-review fix round 1 — end the gate round on STOP and the kill switch as well as on PAUSE
+
+## The per-unit layer reviewer produced no change on the round's one unit
+- **category:** optimization
+- **evidence:** Zero-yield phase trip-wire. The fix plan `harness-runs/user_reviews/feat_run_gates_round_driver_fix_plan.md` has one unit (Finding 1, four layers: cli, plugin, devscene-flow-host, general). `layer-reviewer` was dispatched once per layer (4 dispatches, all `outcome: PASS` at iteration 0, no fix iteration); `harness-runs/user_review_fix_plan_point_reviews/feat_run_gates_round_driver_fix_plan/item_1/` holds one file, `review_0.md` (the cli layer's PASS carrying a Nice to Have on comment line wrapping). The fix-plan architecture gate also passed at round 0 (`harness-runs/architecture_user_review_reviews/feat_run_gates_round_driver/user_review_1/review_0.md`). Dispatches this session: 9 of a 450 cap (fresh session, no resume).
+- **cost this run:** 4 reviewer dispatches that changed nothing; the Run gates round 1 then passed
+- **hypothesis:** one single-unit round is weak evidence on its own; frequency across rounds decides it
