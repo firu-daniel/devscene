@@ -27,6 +27,7 @@
 - [ ] **The core's Phase C2 driver paragraph.** It closes with *"The engine session therefore enters at Phase E with `C2f` resolved."* Replace that sentence with one saying the engine session enters at the ledger's next open entry after `C2f`, and that where that entry is `G`, `## Phase G — Run gates` → its driver paragraph runs first.
 - [ ] **The autonomous fork's `## Override G` → the `G` bullet.** Add *"On the opt-in script-driven path the run driver flips `G` alone, then pushes, after its own wait reads `pass` (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates`)."*. Keep the bullet's existing sentences.
 - [ ] **`plugin/docs/AUTONOMOUS_FLOW.md`.**
+  - **Deviations from plan:** The routing row's closing citation list also gained `## Phase G — Run gates`, so the row cites the core section its new clause describes, as it does for every other driven phase. The Run gates row's new clause carries the same core citation.
   - In the planning-loop routing row's driver sentence, add *"then walks `flows/task_run_gates.graph.json` — G.0's round and one gate round through the main checkout's launcher, ticking `G` on `pass`"* after the skeptic graph's clause. Its closing hand-off clause stays.
   - In the **Run gates phase** row, add that on the script-driven path the run driver issues the launcher and waits on the lane itself, handing off on `fail` or `in-session`.
 
