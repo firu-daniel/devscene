@@ -12,10 +12,13 @@ The rule: in `run_planning`'s order —
    `kind="parked"` with the node as `pending_nodes`; `StartLoop` runs `start_run` from its
    `entry` node and `ContinueLoop` runs `continue_run` with its outcome, each with
    `FAILURE_OUTCOME` and `UNDELIVERED_LIMIT`, under `planning_limits()`;
-5. a `StartLoop(GENERATE_NODE)` on a row with a `generator` first runs `host/stale_review.py` →
-   `clear_stale_review` with the drive's narrator, before `start_run`, whatever the row — so a
-   killed drive's untracked index is never read as this drive's review. No other entry removes
-   anything: an `answer` entry's pending answer is the only copy of the user's ruling.
+5. a `StartLoop(GENERATE_NODE)` or `StartLoop(ANSWER_NODE)` on a row with a `generator` first
+   runs `host/stale_review.py` → `clear_stale_review` with the drive's narrator, before
+   `start_run`, whatever the row — so a killed drive's untracked index is never read as this
+   drive's review. An answer entry may remove because its dispatch also generates: with no
+   committed index the answer may write one, and the pending answer it carries lives under
+   `<stateDir>/clarifications/<branch>/`, which `clear_stale_review` never touches; a tracked
+   index is kept. A `ContinueLoop`, or a `StartLoop` at `pick` or `meta_flip`, removes nothing.
 The executor is `ClaudeExecutor`, its prompts from a `LoopPromptBuilder` given the graph and the
 plugin directory, its environment
 `session_env(request.environ, venv=request.venv)`, wrapped in an `EntryLoopExecutor` sharing the
@@ -71,6 +74,7 @@ from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECOND
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.drive_start import prepare_drive, restore_script_path
 from devscene_flow_host.host.entry_loop import (
+    ANSWER_NODE,
     GENERATE_NODE,
     EntryLoopFunctions,
     LoopRow,
@@ -186,7 +190,11 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         return LoopOutcome("parked", pending_nodes=(entry.node,))
 
     generator = row.generator
-    if generator is not None and isinstance(entry, StartLoop) and entry.entry == GENERATE_NODE:
+    if (
+        generator is not None
+        and isinstance(entry, StartLoop)
+        and entry.entry in (GENERATE_NODE, ANSWER_NODE)
+    ):
         clear_stale_review(
             row, repo_root=worktree, state_dir=state_dir, branch=branch, narrate=request.narrate
         )

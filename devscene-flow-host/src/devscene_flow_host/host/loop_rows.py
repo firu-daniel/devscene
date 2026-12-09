@@ -2,11 +2,13 @@
 
 The rule: a loop row's `LoopRow` is declared once, here, from the cells of
 `plugin/instructions/unit_loop_core.md` → `## Substitution table`'s row — `A`, `A1.5.3`,
-`A2.3` and `C` — and `LOOP_ROWS` maps each loop flow to it. A review row's generator tokens
-carry `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup`'s
+`A2.3`, `C` and `C2.4` — and `LOOP_ROWS` maps each loop flow to it. A review row's generator
+tokens carry `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup`'s
 `<story_path>` and the review's index and findings-folder paths — row `C`'s also
 `<task_prompt_path>` and `<per_task_findings_root>`, and its meta-review's the index, the
-findings folder, `<story_path>` and `<review_plan_review_folder>`. This module imports
+findings folder, `<story_path>` and `<review_plan_review_folder>`; row `C2.4`'s also
+`<task_prompt_path>` and `<code_review_path>`, and its meta-review's the index, the findings
+folder, `<story_path>` and `<skeptic_review_meta_folder>`. This module imports
 `host/entry_loop.py` and `records/ledger.py` only — never `host/phases.py`, which imports it.
 
 Deliberately not covered:
@@ -25,12 +27,14 @@ from devscene_flow_host.records.ledger import (
     CODE_REVIEW_ENTRY,
     IMPLEMENTATION_ENTRY,
     PARITY_REVIEW_ENTRIES,
+    SKEPTIC_REVIEW_ENTRIES,
 )
 
 IMPLEMENTATION_FLOW: Final = "task_implementation"
 PARITY_REVIEW_FLOW: Final = "task_parity_review"
 ARCHITECTURE_REVIEW_FLOW: Final = "task_architecture_review"
 BRANCH_REVIEW_FLOW: Final = "task_branch_review"
+SKEPTIC_REVIEW_FLOW: Final = "task_skeptic_review"
 
 _STORY_PATH: Final = "{state_dir}/story_plans/{branch}_story_plan.md"
 
@@ -147,11 +151,57 @@ CODE_REVIEW_ROW: Final = LoopRow(
     ),
 )
 
+_SKEPTIC_INDEX: Final = "{state_dir}/skeptic_reviews/{branch}_skeptic_review.md"
+_SKEPTIC_FINDINGS: Final = "{state_dir}/skeptic_reviews/{branch}_skeptic_review/"
+_SKEPTIC_META: Final = "{state_dir}/skeptic_review_plan_reviews/{branch}/"
+
+SKEPTIC_REVIEW_ROW: Final = LoopRow(
+    row="C2",
+    index=_SKEPTIC_INDEX,
+    detail_file=_SKEPTIC_FINDINGS + "finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="Review the in-progress review item.",
+    unit_label="Item {n}",
+    ledger_entry=SKEPTIC_REVIEW_ENTRIES[2],
+    generator=ReviewGenerator(
+        agent="skeptic-reviewer",
+        step="skeptic-review",
+        label="the skeptic review",
+        review_entry=SKEPTIC_REVIEW_ENTRIES[0],
+        tokens=(
+            ("story_path", _STORY_PATH),
+            ("task_prompt_path", "{state_dir}/task_prompts/{branch}_task_prompt.md"),
+            ("code_review_path", _CODE_REVIEW_INDEX),
+            ("skeptic_review_path", _SKEPTIC_INDEX),
+            ("skeptic_review_findings_dir", _SKEPTIC_FINDINGS),
+        ),
+        meta=MetaReview(
+            agent="review-plan-reviewer",
+            step="meta-review",
+            entry=SKEPTIC_REVIEW_ENTRIES[1],
+            folder=_SKEPTIC_META,
+            tokens=(
+                ("skeptic_review_path", _SKEPTIC_INDEX),
+                ("skeptic_review_findings_dir", _SKEPTIC_FINDINGS),
+                ("story_path", _STORY_PATH),
+                ("skeptic_review_meta_folder", _SKEPTIC_META),
+            ),
+        ),
+        questions_origin="Phase C2 review questions",
+        review_noun="skeptic-review",
+        verdicts=True,
+    ),
+)
+
 LOOP_ROWS: Final[Mapping[str, LoopRow]] = MappingProxyType(
     {
         IMPLEMENTATION_FLOW: TASK_ROW,
         PARITY_REVIEW_FLOW: PARITY_ROW,
         ARCHITECTURE_REVIEW_FLOW: ARCHITECTURE_ROW,
         BRANCH_REVIEW_FLOW: CODE_REVIEW_ROW,
+        SKEPTIC_REVIEW_FLOW: SKEPTIC_REVIEW_ROW,
     }
 )

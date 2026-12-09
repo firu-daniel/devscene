@@ -7,7 +7,8 @@ wins, no such line is `None`, and an unreadable ledger is a `RecordError` with o
 id taking its last mark; `require_ledger` passes an existing ledger and raises for a missing one
 with the message every reader gives; and the `## Run mode` section's other lines — including a
 pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
-`BRANCH_REVIEW_ENTRIES` and `CODE_REVIEW_ENTRY` name the task-engine template's `Bg`, `Bm` and `C`.
+`BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY` and `SKEPTIC_REVIEW_ENTRIES` name the task-engine
+template's `Bg`, `Bm`, `C`, `C2g`, `C2m` and `C2f`.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -26,6 +27,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     BRANCH_REVIEW_ENTRIES,
     CODE_REVIEW_ENTRY,
+    SKEPTIC_REVIEW_ENTRIES,
     LedgerEntry,
     PlanningMarks,
     ledger_path,
@@ -293,3 +295,7 @@ def test_the_branch_review_entries_are_the_generating_then_the_meta_review_entry
 
 def test_the_code_review_entry_is_c() -> None:
     assert CODE_REVIEW_ENTRY == "C"
+
+
+def test_the_skeptic_review_entries_are_the_generating_the_meta_review_then_the_fix_entry() -> None:
+    assert SKEPTIC_REVIEW_ENTRIES == ("C2g", "C2m", "C2f")

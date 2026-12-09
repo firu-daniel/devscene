@@ -14,9 +14,9 @@ a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticke
 `commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
 `--extra` only when given, then `--flip` only when given, never `--push` or `--id`, and maps exits
 `0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
-line, a loop row's `A`, a review entry and the code-review entry `C` as well as a planning
-entry, leaves a resolved one byte-identical, and refuses an unknown entry, a missing ledger and a
-missing line with their exact messages.
+line, a loop row's `A`, a review entry, each skeptic review entry and the code-review entry
+`C` as well as a planning entry, leaves a resolved one byte-identical, and refuses an unknown
+entry, a missing ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -604,7 +604,8 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
-        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm or C, not 'P4'"
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f"
+        " or C, not 'P4'"
     )
 
 
@@ -613,7 +614,8 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
-        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm or C, not 'B'"
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f"
+        " or C, not 'B'"
     )
 
 
@@ -651,6 +653,31 @@ def test_the_branch_review_meta_and_code_review_entries_are_flipped(
         "- [ ] Bm. Review-plan meta-review PASS (B.2)\n"
         "- [x] C. Code-review findings fixed\n",
     }[entry]
+    assert ledger.read_text(encoding="utf-8") == expected
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        (
+            "C2g",
+            "- [x] C2g. Skeptic review resolved\n- [ ] C2m. m\n- [ ] C2f. f\n",
+        ),
+        (
+            "C2m",
+            "- [ ] C2g. Skeptic review resolved\n- [x] C2m. m\n- [ ] C2f. f\n",
+        ),
+        (
+            "C2f",
+            "- [ ] C2g. Skeptic review resolved\n- [ ] C2m. m\n- [x] C2f. f\n",
+        ),
+    ],
+)
+def test_each_skeptic_review_entry_is_flipped(tmp_path: Path, entry: str, expected: str) -> None:
+    ledger = _plant_ledger(
+        tmp_path, "- [ ] C2g. Skeptic review resolved\n- [ ] C2m. m\n- [ ] C2f. f\n"
+    )
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, entry) is True
     assert ledger.read_text(encoding="utf-8") == expected
 
 

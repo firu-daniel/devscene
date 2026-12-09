@@ -43,6 +43,9 @@ ARCHITECTURE_REVIEW_ENTRIES: Final = ("A2g", "A2f")
 BRANCH_REVIEW_ENTRIES: Final = ("Bg", "Bm")
 # The code-review fix entry's id in the same templates.
 CODE_REVIEW_ENTRY: Final = "C"
+# Phase C2's ids in the same templates, the generating entry, the meta-review entry, then the fix
+# entry.
+SKEPTIC_REVIEW_ENTRIES: Final = ("C2g", "C2m", "C2f")
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

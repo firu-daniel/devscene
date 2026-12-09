@@ -34,6 +34,12 @@ findings file repo-relative when it sits under the root, verbatim otherwise. The
 read this checkout's core under `plugin/`, read-only, through a graph built by
 `entry_loop_graph`.
 
+On a `verdicts` generator the same reader takes `PASS` / `FAIL`: a `FAIL` passes on only naming
+the written index, a `PASS` only with no index on disk, a `PASS` at `answer` over a committed
+index reads as `FAIL` and a `PASS` at `revise` needs the index; questions make `questions`, or
+`pass_questions` on a `PASS` that wrote no index, and are recorded. The `answer` cases plant a git
+repository under `tmp_path` with `git init`, committing the index for the tracked case.
+
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
 `loop_templates/` files, the core's A2.1 dispatch block and the task plan's rules, never taken from
@@ -46,6 +52,8 @@ Deliberately not covered:
 """
 
 import asyncio
+import dataclasses
+import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -1168,3 +1176,258 @@ def test_a_meta_fail_with_no_findings_file_is_an_infra_failure(tmp_path: Path) -
 
     assert result == Failed("infra", "FAIL carries no findings_file")
     assert review.findings() is None
+
+
+# --- a verdicts generator -----------------------------------------------------------------------
+
+
+def _verdicts_row() -> LoopRow:
+    generator = _META_ROW.generator
+    assert generator is not None
+    verdicts = dataclasses.replace(generator, agent="skeptic-reviewer", verdicts=True)
+    return dataclasses.replace(_META_ROW, generator=verdicts)
+
+
+def _skeptic(
+    root: Path,
+    node: str,
+    result: NodeResult,
+    documents: Mapping[str, Mapping[str, object]] | None = None,
+    review: ReviewMemory | None = None,
+) -> NodeResult:
+    returns = {} if documents is None else documents
+    narrated: list[str] = []
+    executor = EntryLoopExecutor(
+        _Inner(result),
+        row=_verdicts_row(),
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        notes=UnitNotes(),
+        findings=FindingsMemory(),
+        documents=returns.get,
+        narrate=narrated.append,
+        review=ReviewMemory() if review is None else review,
+    )
+    counters = MappingProxyType({"layer": 0, "iteration": 0, "redo": 0})
+    dispatch = Dispatch(node, "skeptic-reviewer", None, counters, None, None, (), ())
+    return asyncio.run(executor.run(dispatch))
+
+
+def _git(root: Path, *words: str) -> None:
+    identity = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
+    subprocess.run(["git", "-C", str(root), *identity, *words], check=True, capture_output=True)
+
+
+def _plant_committed_index(root: Path) -> None:
+    _git(root, "init", "-q")
+    _plant_code_index(root)
+    _git(root, "add", "state/code_reviews/feat_x_code_review.md")
+    _git(root, "commit", "-q", "-m", "questions")
+
+
+def test_a_verdicts_fail_naming_the_written_index_passes_through(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_code_index(root)
+    documents = {"generate": {"index_path": index, "must_fix_count": 2}}
+
+    result = _skeptic(root, "generate", Completed("FAIL"), documents)
+
+    assert result == Completed("FAIL")
+
+
+def test_a_verdicts_fail_with_questions_becomes_questions_and_is_recorded(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_code_index(root)
+    review = ReviewMemory()
+    documents = {"generate": {"index_path": index, "questions": ["Which cache?", 3]}}
+
+    result = _skeptic(root, "generate", Completed("FAIL"), documents, review)
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Which cache?",)
+
+
+def test_a_verdicts_fail_with_no_index_path_is_an_infra_failure(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_code_index(root)
+
+    result = _skeptic(root, "generate", Completed("FAIL"), {"generate": {"index_path": " "}})
+
+    assert result == Failed("infra", "FAIL carries no index_path")
+
+
+def test_a_verdicts_fail_naming_another_path_fails_the_dispatch(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_code_index(root)
+    documents = {"generate": {"index_path": str(root / "state" / "elsewhere.md")}}
+
+    result = _skeptic(root, "generate", Completed("FAIL"), documents)
+
+    assert result == Failed(
+        "agent",
+        "skeptic-reviewer FAIL names state/elsewhere.md, not "
+        "state/code_reviews/feat_x_code_review.md",
+    )
+
+
+def test_a_verdicts_fail_naming_the_unwritten_index_fails_the_dispatch(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    documents = {"generate": {"index_path": "state/code_reviews/feat_x_code_review.md"}}
+
+    result = _skeptic(root, "generate", Completed("FAIL"), documents)
+
+    assert result == Failed(
+        "agent",
+        "skeptic-reviewer FAIL named state/code_reviews/feat_x_code_review.md but wrote no file",
+    )
+
+
+def test_a_verdicts_pass_with_no_index_passes_through_and_clears_the_questions(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
+    review = ReviewMemory()
+    review.record_questions(("Earlier?",))
+
+    result = _skeptic(root, "generate", Completed("PASS"), {}, review)
+
+    assert result == Completed("PASS")
+    assert review.questions() == ()
+
+
+def test_a_verdicts_pass_with_questions_becomes_pass_questions_and_is_recorded(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
+    review = ReviewMemory()
+    documents = {"generate": {"questions": ["Is the cap 30?"]}}
+
+    result = _skeptic(root, "generate", Completed("PASS"), documents, review)
+
+    assert result == Completed("pass_questions")
+    assert review.questions() == ("Is the cap 30?",)
+
+
+def test_a_verdicts_pass_at_generate_leaving_the_index_on_disk_fails_the_dispatch(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
+    _plant_code_index(root)
+
+    result = _skeptic(root, "generate", Completed("PASS"))
+
+    assert result == Failed(
+        "agent", "skeptic-reviewer PASS left state/code_reviews/feat_x_code_review.md on disk"
+    )
+
+
+def test_a_verdicts_pass_at_answer_over_an_untracked_index_fails_the_dispatch(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _git(root, "init", "-q")
+    _plant_code_index(root)
+
+    result = _skeptic(root, "answer", Completed("PASS"))
+
+    assert result == Failed(
+        "agent", "skeptic-reviewer PASS left state/code_reviews/feat_x_code_review.md on disk"
+    )
+
+
+def test_a_verdicts_pass_at_generate_over_a_committed_index_reads_as_fail(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _plant_committed_index(root)
+
+    result = _skeptic(root, "generate", Completed("PASS"))
+
+    assert result == Completed("FAIL")
+
+
+def test_a_verdicts_pass_at_generate_over_a_committed_index_with_questions_is_questions(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _plant_committed_index(root)
+    review = ReviewMemory()
+    documents = {"generate": {"questions": ["Still 30?"]}}
+
+    result = _skeptic(root, "generate", Completed("PASS"), documents, review)
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Still 30?",)
+
+
+def test_a_verdicts_pass_at_answer_over_a_committed_index_reads_as_fail(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_committed_index(root)
+
+    result = _skeptic(root, "answer", Completed("PASS"))
+
+    assert result == Completed("FAIL")
+
+
+def test_a_verdicts_pass_at_answer_over_a_committed_index_with_questions_is_questions(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    _plant_committed_index(root)
+    review = ReviewMemory()
+    documents = {"answer": {"questions": ["Still 30?"]}}
+
+    result = _skeptic(root, "answer", Completed("PASS"), documents, review)
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Still 30?",)
+
+
+def test_a_verdicts_pass_at_revise_with_the_index_passes_through(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_code_index(root)
+
+    assert _skeptic(root, "revise", Completed("PASS")) == Completed("PASS")
+
+
+def test_a_verdicts_pass_at_revise_without_the_index_fails_the_dispatch(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+
+    result = _skeptic(root, "revise", Completed("PASS"))
+
+    assert result == Failed(
+        "agent",
+        "skeptic-reviewer PASS at revise left no state/code_reviews/feat_x_code_review.md to "
+        "meta-review",
+    )
+
+
+def test_a_verdicts_pass_at_revise_with_questions_is_questions(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    _plant_code_index(root)
+    review = ReviewMemory()
+    documents = {"revise": {"questions": ["Why?"]}}
+
+    result = _skeptic(root, "revise", Completed("PASS"), documents, review)
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Why?",)
+
+
+def test_a_branch_reviewer_returned_on_the_existing_row_still_reads_as_before(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_code_index(root)
+    review = ReviewMemory()
+    documents = {"generate": {"index_path": index, "questions": ["Which cache?"]}}
+    executor = _meta_executor(_Inner(Completed("returned")), root, review, documents, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("generate")))
+
+    assert result == Completed("questions")
+    assert review.questions() == ("Which cache?",)
