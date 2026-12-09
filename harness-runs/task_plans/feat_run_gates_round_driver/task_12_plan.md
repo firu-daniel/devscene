@@ -52,3 +52,10 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_run.py` passes.
 - The runner builds no `ClaudeExecutor`. Grep the module for `ClaudeExecutor` and find no import.
+
+- **Deviations from plan:**
+  - `start_run` / `continue_run` require a `LaunchSink` as `sink`, so `NodeSessions` is passed as `sink` as well as `call_sink`; no stream or usage sink is built. The executor is a local refusing stub, `_NoDispatch`, not GraphScene's `StubExecutor`, which takes a per-node script.
+  - A `<escalate>` park goes through `act_on_exit`'s `_escalate`, so it is raised by `push` (the bare function node, per `run_exits` → *"A `Stop` at a `FunctionNode` is raised by that node"*) and titled `Planning escalated at push (branch_gone)`, not `task_run_gates push`. The suite asserts that literal.
+  - **Assumption:** `RunGatesOutcome` has no `time_stop` field, so a budget pause carries `time_stop` in the pause record's next step as `call <N>; <time_stop>`, mirroring `run_exits.BUDGET_NEXT_STEP`. Reversible: one `Final` (`BUDGET_NEXT_STEP`) in `host/run_gates_run.py`.
+  - **Assumption:** after an `End`, a `G` mark of `[-]` counts as resolved, like `[x]` (`records/ledger.py` → `RESOLVED_VALUES`), since the engine reads it as resolved too. A missing `G` line hands off at `G`. Reversible: the one membership test in `_act`.
+  - Added one case beyond the plan's list: an answered pair raised `Phase G …` is not consumed.

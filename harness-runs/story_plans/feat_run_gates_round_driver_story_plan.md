@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_gates_round_driver/
 9. [x] **Task 9** — Run one gate round: launch, wait on the lane, stop on PAUSE _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — The Run gates function table: resolve, run the round, flip `G` _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — Core agreement holds the Run gates graph, and its literals to the core _(layer: devscene-flow-host)_ _(points: 15)_
-12. [ ] **Task 12** — `run_gates_row`: one drive of the Run gates row, and its exits _(layer: devscene-flow-host)_ _(points: 20)_
+12. [x] **Task 12** — `run_gates_row`: one drive of the Run gates row, and its exits _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Drive the Run gates row end to end along every route _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Add the Run gates row to the task engine's `PHASE_TABLES`, with the own-entry hand-off _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Bring `devscene-flow-host/README.md` up to the Run gates row _(layer: devscene-flow-host)_ _(points: 15)_
