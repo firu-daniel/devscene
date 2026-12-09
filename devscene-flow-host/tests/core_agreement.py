@@ -1,9 +1,9 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
-graph and the skeptic review graph — agrees with the plugin documents it duplicates, and its
-flow's function table binds its functions. `core_agreement_violations` returns the findings of
-these checks, in this order — check 16 in check 10's place for a flow in `LOOP_FLOWS`, followed,
-for a flow whose
+graph, the skeptic review graph and the Run gates graph — agrees with the plugin documents it
+duplicates, and its flow's function table binds its functions. `core_agreement_violations`
+returns the findings of these checks, in this order — check 16 in check 10's place for a flow in
+`LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
 `meta`, `META_NODE` alone, and check 17:
 
@@ -51,7 +51,8 @@ for a flow whose
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
-  `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS` — so a
+  `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
+  `RUN_GATES_FUNCTIONS` for `task_run_gates` — so a
   flow with no table makes every function node a finding; and every `vocabulary.functions` name
   is bound by a function node, so no declared name escapes the first clause. Nodes come first,
   then the declared names in declaration order. GraphScene's own command line loads a graph with
@@ -172,6 +173,7 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
+from devscene_flow_host.host.run_gates import RUN_GATES_FUNCTIONS
 from devscene_flow_host.host.setup_functions import (
     CHECK_TASK_PROMPT,
     COMMIT_LEDGER,
@@ -193,6 +195,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        "task_run_gates": "plugin/instructions/plan_orchestration_instructions_core.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -227,6 +230,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        "task_run_gates": RUN_GATES_FUNCTIONS,
     }
 )
 

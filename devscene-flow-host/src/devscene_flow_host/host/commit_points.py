@@ -41,14 +41,13 @@ The rule:
 - `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
   riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
   loop row's ledger entry (`IMPLEMENTATION_ENTRY`), a review entry (`PARITY_REVIEW_ENTRIES`,
-  `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`, `SKEPTIC_REVIEW_ENTRIES`) or the
-  code-review fix entry
-  (`CODE_REVIEW_ENTRY`), any other a `ValueError`. The first line
-  opening an entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line
-  kept and returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file
-  is replaced atomically, through a temporary file in its own directory and `os.replace`, with
-  mode `0o644`. It writes the file only; the `ledger-flip` commit is the caller's next
-  `commit_artifact` call.
+  `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`, `SKEPTIC_REVIEW_ENTRIES`), the
+  code-review fix entry (`CODE_REVIEW_ENTRY`) or the Run gates entry (`RUN_GATES_ENTRY`), any
+  other a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
+  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves the file
+  untouched and returns `False`. The file is replaced atomically, through a temporary file in its
+  own directory and `os.replace`, with mode `0o644`. It writes the file only; the `ledger-flip`
+  commit is the caller's next `commit_artifact` call.
 
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
@@ -82,6 +81,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_MARK,
     PARITY_REVIEW_ENTRIES,
     PLANNING_ENTRIES,
+    RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     SKIPPED_MARK,
     ledger_path,
@@ -124,6 +124,7 @@ _FLIPPABLE_ENTRIES: Final = (
     *BRANCH_REVIEW_ENTRIES,
     *SKEPTIC_REVIEW_ENTRIES,
     CODE_REVIEW_ENTRY,
+    RUN_GATES_ENTRY,
 )
 REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
@@ -324,8 +325,8 @@ def _last_error(stdout: str) -> str:
 def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) -> bool:
     if entry not in _FLIPPABLE_ENTRIES:
         raise ValueError(
-            "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f"
-            f" or C, not '{entry}'"
+            "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
+            f" C or G, not '{entry}'"
         )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()

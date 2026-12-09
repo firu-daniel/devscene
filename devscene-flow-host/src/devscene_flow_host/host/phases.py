@@ -11,8 +11,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   `<flows>/<flow>.graph.json` rule.
 
 Deliberately not covered:
-- The engines and ledger ids with no row yet — the task engine's from `E` on — which hand off to
-  the engine session.
+- The engines and ledger ids with no row yet — the task engine's ids from `E` on but `G`, and `D`
+  — which hand off to the engine session.
 """
 
 from collections.abc import Mapping, Sequence
@@ -36,6 +36,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     PARITY_REVIEW_ENTRIES,
     PLANNING_ENTRIES,
+    RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     LedgerEntry,
 )
@@ -68,6 +69,8 @@ BRANCH_REVIEW_PHASE: Final = Phase(
 
 SKEPTIC_REVIEW_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, SKEPTIC_REVIEW_ENTRIES, "[skeptic-drive] ")
 
+RUN_GATES_PHASE: Final = Phase("task_run_gates", (RUN_GATES_ENTRY,), "[gates-drive] ")
+
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
     {
         "task": (
@@ -77,6 +80,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             ARCHITECTURE_REVIEW_PHASE,
             BRANCH_REVIEW_PHASE,
             SKEPTIC_REVIEW_PHASE,
+            RUN_GATES_PHASE,
         )
     }
 )

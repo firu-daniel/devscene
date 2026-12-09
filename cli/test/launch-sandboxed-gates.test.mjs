@@ -17,6 +17,8 @@
  * status-less control-clone record does not refuse job mode (case (s)). A linked worktree is refused at
  * the target check, a recorded `run_profile` notwithstanding (case (u)). Case (c) hides `bwrap` by
  * shadowing its `PATH` directory, never by dropping it, because `bash` may share it (F12).
+ * The launcher has no stop form: `--stop` is refused as bad usage and starts nothing (case (v)), and
+ * ending a round on PAUSE is the run driver's (`host/gate_round.py`).
  *
  * Not covered, because no suite can show it: whether the detached supervisor outlives a sandboxed
  * Bash call on Linux. That is the GS1 row's measurement. The stub emulates bubblewrap's placeholder
@@ -65,12 +67,19 @@ const POLL_LIMIT = scaleBound(600);
 /** The library's `HR_TEST_RUN_STALE_SECONDS` (30), scaled by the same multiplier as {@link RUN_TIMEOUT_MS} so it stays a third of it. */
 const STALE_BOUND_S = scaleBound(30);
 
-/** `commands.test`: records whether `bwrap` ran it and what it saw of the worker marker, under `$STUB_OUT`. */
+/**
+ * `commands.test`: records whether `bwrap` ran it and what it saw of the worker marker, under
+ * `$STUB_OUT`. With `STUB_GATE_HOLD` set it writes `gate-held` and blocks until that path exists.
+ */
 const GATE_STUB = [
   '#!/usr/bin/env bash',
   'printf "ran\\n" >> "$STUB_OUT/gate-runs.txt"',
   'printf "%s\\n" "${STUB_IN_BWRAP-outside}" >> "$STUB_OUT/gate-in-bwrap.txt"',
   'printf "%s\\n" "${RUN_TEST_SUITE_WORKER-unset}" >> "$STUB_OUT/gate-worker.txt"',
+  'if [ -n "${STUB_GATE_HOLD-}" ]; then',
+  '  : > "$STUB_OUT/gate-held"',
+  '  while [ ! -e "$STUB_GATE_HOLD" ]; do sleep 0.1; done',
+  'fi',
   'exit "${STUB_EXIT:-0}"',
   '',
 ].join('\n');
@@ -83,10 +92,13 @@ const GATE_STUB = [
  * sandbox shows there, on which the runner's git dies (round 14) — and the 0-byte 0444 file
  * bubblewrap leaves on the host once it exits, a `.git` leaf included. That leftover stays until the
  * supervisor's sweep; the unsandboxed `--wait` collector places its root past it (F15,
- * `hr_script_root`).
+ * `hr_script_root`). A `TERM` is deferred until the command returns, then leaves the same 0444
+ * files and exits 143, as bubblewrap's mount points stay on the host when it is stopped.
  */
 const BWRAP_STUB = [
   '#!/usr/bin/env bash',
+  'termed=',
+  "trap 'termed=1' TERM",
   'args=("$@")',
   'n=${#args[@]}',
   'has_sep=0; for a in "${args[@]}"; do [ "$a" = -- ] && has_sep=1; done',
@@ -117,6 +129,7 @@ const BWRAP_STUB = [
   'status=$?',
   'for p in ${made[@]+"${made[@]}"}; do rm -f "$p"; : > "$p"; chmod 444 "$p"; done',
   ': > "$STUB_OUT/bwrap-exited"',
+  '[ -z "$termed" ] || exit 143',
   'exit "$status"',
   '',
 ].join('\n');
@@ -149,17 +162,17 @@ function executableIn(dir, name) {
 }
 
 /**
- * `path` with each directory holding an executable `bwrap` replaced, at its position, by a shadow
- * under `scratch` linking every other entry of it: `bash` may share that directory (F12).
+ * `path` with each directory holding an executable one of `names` replaced, at its position, by a
+ * shadow under `scratch` linking every other entry of it: `bash` may share that directory (F12).
  */
-async function pathHidingBwrap(path, scratch) {
+async function pathHiding(path, scratch, names) {
   const dirs = path.split(delimiter);
   for (const [i, dir] of dirs.entries()) {
-    if (dir === '' || !executableIn(dir, 'bwrap')) continue;
+    if (dir === '' || !names.some((name) => executableIn(dir, name))) continue;
     const shadow = join(scratch, `path-${i}`);
     await mkdir(shadow, { recursive: true });
     for (const entry of await readdir(dir)) {
-      if (entry !== 'bwrap') await symlink(join(dir, entry), join(shadow, entry));
+      if (!names.includes(entry)) await symlink(join(dir, entry), join(shadow, entry));
     }
     dirs[i] = shadow;
   }
@@ -170,11 +183,12 @@ async function pathHidingBwrap(path, scratch) {
  * An adopted fixture on {@link BRANCH}, committed, its library answering `host` for the host probe;
  * and a case root beside it holding `home/` (with `.ssh/config` and `.netrc`), `state/`, `bin/`
  * (the runner-git shim, the `bwrap` stub, and with `setsid` its stub) and `out/` (every record).
+ * Each name in `hide` is shadowed out of the host `PATH`, as `bwrap` is without `bwrap`.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ host?: 0 | 1, bwrap?: boolean, setsid?: boolean }} [options]
+ * @param {{ host?: 0 | 1, bwrap?: boolean, setsid?: boolean, hide?: string[] }} [options]
  */
-async function launcherFixture(t, { host = 1, bwrap = true, setsid = false } = {}) {
+async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide = [] } = {}) {
   const fixture = await createFixture({
     files: {
       'package.json': { name: 'fixture-project', private: true, version: '0.0.0' },
@@ -197,7 +211,9 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false } = {
   const state = join(root, 'state');
   const clones = [];
   t.after(async () => {
-    // A supervisor still running (a failed case) writes into the fixture: let it finish first.
+    // A supervisor still running (a failed case) writes into the fixture: release a held gate
+    // (`STUB_GATE_HOLD`) and let it finish first.
+    await writeFile(join(out, 'release'), '');
     for (const lane of [join(dir, LANE), ...clones.map((c) => join(c, STATE_DIR, 'test_run_logs', CLONE_BRANCH))]) {
       for (let i = 0; i < POLL_LIMIT && present(join(lane, `${LABEL}.running`)); i += 1) await delay(100);
     }
@@ -228,7 +244,8 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false } = {
   );
 
   const hostPath = process.env.PATH ?? '';
-  const path = `${bin}${delimiter}${bwrap ? hostPath : await pathHidingBwrap(hostPath, join(root, 'path'))}`;
+  const hidden = bwrap ? hide : ['bwrap', ...hide];
+  const path = `${bin}${delimiter}${hidden.length === 0 ? hostPath : await pathHiding(hostPath, join(root, 'path'), hidden)}`;
   const env = (extra = {}) => ({
     HOME: home,
     XDG_STATE_HOME: state,
@@ -395,7 +412,7 @@ test('(c2) F12: the no-bwrap PATH hides only bwrap where bwrap and bash share a 
   await mkdir(shared);
   await writeFile(join(shared, 'bwrap'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   await symlink(realpathSync(join(bashDir, 'bash')), join(shared, 'bash'));
-  const path = await pathHidingBwrap(shared, join(root, 'scratch'));
+  const path = await pathHiding(shared, join(root, 'scratch'), ['bwrap']);
   assert.notEqual(path, shared);
   const bounded = { timeoutMs: RUN_TIMEOUT_MS, signal: t.signal };
   const bwrap = await runBash(root, ['-c', 'command -v bwrap'], { PATH: path }, bounded);
@@ -809,4 +826,14 @@ test('(m) the vector pins Claude Code\'s built-in protected paths at the target\
     assert.ok(pinned, `${rel} is not pinned:\n${argv.join('\n')}`);
   }
   await f.until(() => existsSync(join(f.out, 'bwrap-exited')), 'the bwrap stub to exit');
+});
+
+// ---------------------------------------------------------------------------------------------
+// No stop form: ending a round on PAUSE is the run driver's.
+// ---------------------------------------------------------------------------------------------
+
+test('(v) the --stop form is gone: it is refused as bad usage and starts nothing', async (t) => {
+  const f = await launcherFixture(t);
+  assertRefusal(await f.launch(['--stop', f.dir, LABEL]), 'usage: launch-sandboxed-gates.sh');
+  assert.equal(existsSync(f.record), false);
 });

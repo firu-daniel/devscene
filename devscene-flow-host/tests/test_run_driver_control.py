@@ -25,14 +25,15 @@ drop a file before a scripted call or strip that call's `result` event, both of 
 cannot do; the commit wrapper is a fake logging each call's arguments after `--repo <path>` and
 printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
 recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
-carries the setup, planning, implementation, parity-review, architecture-review, branch-review and
-skeptic-review graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`), so no case here
-commits one; the repository is on the run branch and carries the task prompt, so every drive
-passes its branch check and its setup row. The ledger's `A` is `[x]`, its `A1.5g` and `A1.5f`
-`[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C` and three skeptic-review entries `[x]`, and the fake
-wrapper writes a finished story index on its `task-plan` call (`drive_scripts.py` →
+carries the setup, planning, implementation, parity-review, architecture-review, branch-review,
+skeptic-review and Run gates graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`), so
+no case here commits one; the repository is on the run branch and carries the task prompt, so
+every drive passes its branch check and its setup row. The ledger's `A` is `[x]`, its `A1.5g` and
+`A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries and `G` `[x]`,
+and the fake wrapper writes a finished story index on its `task-plan` call (`drive_scripts.py` →
 `finished_index_on_task_plan`), so after planning the implementation, both review rows, the
-branch-review row and the skeptic-review row are resolved. Every
+branch-review row, the skeptic-review row and the Run gates row (`[gates-drive] `) are resolved.
+Every
 expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
 written here, never read from the graph or the code under test. Ordering is read from the calls
 log's `start` and `end` only.
@@ -107,6 +108,7 @@ _RUN_FLOWS: Final = (
     "task_architecture_review",
     "task_branch_review",
     "task_skeptic_review",
+    "task_run_gates",
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -142,6 +144,7 @@ _LEDGER_TEXT: Final = (
     "- [x] C2m.    Skeptic meta-review PASS\n"
     "- [x] C2f.    Skeptic findings fixed\n"
     "- [ ] E.      QA passed\n"
+    "- [x] G.      Run gates passed\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
