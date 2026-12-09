@@ -12,7 +12,7 @@
   - screened: harness-runs/user_reviews/feat_run_gates_round_driver_review.md sha256=c80089d99eb4a5359399d3e6528115e204c789a47d9331e4845dccb1d3637725
   - screened: harness-runs/clarifications/feat_run_gates_round_driver/answered/answer_1.md sha256=49eb8dee82b442468aa96e4d9336e72d53721894a25fbd8759a8ef929c65657f
   - screened: harness-runs/clarifications/feat_run_gates_round_driver/answered/answer_2.md sha256=bc90aae05841f6c4a5a9c24579f727236636ecd3b64d61efa7dc8d1c601cda93
-- [ ] R1. Fix plan written & converged (parity + architecture gates PASS)
+- [x] R1. Fix plan written & converged (parity + architecture gates PASS)
 - [ ] R2. Fix plan + source review committed
 ## Fixing
 - [ ] R3. All fix-plan findings implemented (fix-plan index all [x])
