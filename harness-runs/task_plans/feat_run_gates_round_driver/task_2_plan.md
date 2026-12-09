@@ -25,6 +25,7 @@
   - **`push`** (`push_branch`): `pushed` → binding `<gates_end>`; `push_held` and `error` → `<ask>` resuming at `push`; `branch_gone` → `<escalate>` with reason `branch_gone`.
   - Copy the edge shapes from `cli/templates/scripts/flows/task_skeptic_review.graph.json` → `pass_flip` and `review_push`.
   - The `interrupted` → `resolve` cycle carries no counter: GraphScene's STOP and PAUSE checks before the `resolve` set end it, and check 3 `fail-cycle-capped` covers only fail-verdict outcomes.
+  - **Deviations from plan:** The plan routes `resolve` `hand_off`, `gates` `failed` / `in_session` and `push` `pushed` straight to binding `<gates_end>`. GraphScene rejects that: an edge whose binding is an `end` gets "binding '<gates_end>' is an end; only a terminal node takes one" (`graphscene/src/graphscene/engine/vocabulary.py` → `_binding_edge_violations`). Implemented as the skeptic graph's `loop_end` is: those four edges are `"to": "gates_end"`, and a fifth node, `gates_end` (`"kind": "terminal"`, `"binding": "<gates_end>"`), is the only node that is not `"kind": "function"`. Tasks 10–12 should take `gates_end` as the terminal node's id.
 - [ ] **`outerLoopScripts.ts`.** Add `Object.freeze({ file: 'task_run_gates.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false })` beside the `task_skeptic_review.graph.json` row.
 - [ ] **`outer-loop-scripts.test.mjs`.** Add `['flows/task_run_gates.graph.json', 0o644]` to the shipped-file table beside the skeptic graph's entry.
 

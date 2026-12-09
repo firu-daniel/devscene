@@ -1,0 +1,134 @@
+{
+  "formatVersion": 6,
+  "flow": "task_run_gates",
+  "description": "Phase G: the Run gates round. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks G and push pushes the branch. The engine session is handed off at G on fail, on a launcher answer of in-session and on a G.0 arm that points at G.2 or G.4. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve.",
+  "vocabulary": {
+    "outcomes": {
+      "run": {},
+      "hand_off": {},
+      "passed": {},
+      "failed": {},
+      "in_session": {},
+      "interrupted": {},
+      "committed": {},
+      "landed_wrong": {},
+      "pushed": {},
+      "push_held": {},
+      "branch_gone": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<escalate>": {
+        "primitive": "stop",
+        "reasons": [
+          "branch_gone"
+        ]
+      },
+      "<gates_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "resolve_gate_round": {},
+      "run_gate_round": {},
+      "flip_run_gates": {},
+      "push_branch": {}
+    }
+  },
+  "start": "resolve",
+  "entries": [
+    "resolve"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "resolve": {
+      "kind": "function",
+      "function": "resolve_gate_round",
+      "outcomes": {
+        "run": {
+          "to": "gates"
+        },
+        "hand_off": {
+          "to": "gates_end"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "resolve"
+        }
+      }
+    },
+    "gates": {
+      "kind": "function",
+      "function": "run_gate_round",
+      "outcomes": {
+        "passed": {
+          "to": "flip"
+        },
+        "failed": {
+          "to": "gates_end"
+        },
+        "in_session": {
+          "to": "gates_end"
+        },
+        "interrupted": {
+          "to": "resolve"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "gates"
+        }
+      }
+    },
+    "flip": {
+      "kind": "function",
+      "function": "flip_run_gates",
+      "outcomes": {
+        "committed": {
+          "to": "push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "flip"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "flip"
+        }
+      }
+    },
+    "push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "gates_end"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "push"
+        }
+      }
+    },
+    "gates_end": {
+      "kind": "terminal",
+      "binding": "<gates_end>"
+    }
+  }
+}
