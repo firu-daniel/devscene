@@ -2864,7 +2864,7 @@ const REMOTE_EXECUTION_CHECK: Check = {
 
     if (ctx.config.phases?.qa === true) {
       warnings.push(
-        "phases.qa is true, but a remote run skips the interactive-test phase — GitHub Actions jobs have no browser wiring, application dependencies or QA credentials for it (docs/remote-execution.md → §3, The interactive-test phase): run /devscene:branch-qa-test <branch> locally before merging a remote run's branch",
+        "phases.qa is true, but a remote run skips the interactive-test phase — GitHub Actions jobs have no browser wiring, application dependencies or QA credentials for it (docs/remote-execution.md → §3, The interactive-test phase): run /devscene:branch-qa-test <branch> from a terminal session before merging a remote run's branch",
       );
     }
 

@@ -84,7 +84,7 @@ export interface HarnessCommands {
 
 /** Which optional phases of the delivery flow run. Every phase defaults to off. */
 export interface HarnessPhases {
-  /** Run the interactive test phase, which drives the running application. Reads {@link HarnessQa}. */
+  /** Run the interactive test phase, which drives the running application; only a session started from a terminal runs it, and every run the watcher launches skips it. Reads {@link HarnessQa}. */
   qa?: boolean;
   /** Run the documentation phase, which updates the maintained reference documents. Reads {@link HarnessDocs}. */
   docs?: boolean;

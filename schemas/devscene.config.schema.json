@@ -222,7 +222,7 @@
         "qa": {
           "type": "boolean",
           "default": false,
-          "description": "Run the interactive test phase, which drives the running application and reports observed behaviour. Reads the 'qa' section."
+          "description": "Run the interactive test phase, which drives the running application and reports observed behaviour. It runs only in a session started from a terminal: every run the watcher launches, locally or in a GitHub Actions job, skips it, because those sessions run sandboxed and cannot drive a browser. Reads the 'qa' section."
         },
         "docs": {
           "type": "boolean",

@@ -1044,8 +1044,8 @@ test('auto-resume: bounded, and reset by a user action', async (t) => {
 });
 
 test('phases.qa: a job tells the task and user_review engines the QA phase is skipped, and says so on completion', async (t) => {
-  const SKIP_CLAUSE = /executes in a GitHub Actions job \(execution: github-actions\), where the interactive-test phase is unsupported/;
-  const SKIP_DETAIL = /interactive tests skipped \(unsupported on GitHub Actions\): run \/devscene:branch-qa-test feat_x locally/;
+  const SKIP_CLAUSE = /This run is a headless launch by the watcher, locally or in a GitHub Actions job/;
+  const SKIP_DETAIL = /interactive tests skipped \(headless run\): run \/devscene:branch-qa-test feat_x from a terminal session/;
 
   for (const qa of [true, false]) {
     await t.test(`phases.qa ${qa}`, async (t) => {
