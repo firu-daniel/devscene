@@ -130,7 +130,6 @@ def _drive(
         observations=Observations(),
         narrate=narrate,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
-        scratch=tmp_path / "scratch",
     )
     return asyncio.run(run_gates_row(request)), lines
 

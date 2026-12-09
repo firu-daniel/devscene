@@ -139,7 +139,6 @@ class RunGatesRequest:
     observations: Observations
     narrate: Callable[[str], None]
     environ: Mapping[str, str]
-    scratch: Path
 
 
 @dataclass(frozen=True)

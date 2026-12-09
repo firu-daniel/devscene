@@ -482,7 +482,6 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             observations=request.observations,
             narrate=request.narrator(phase.narration),
             environ=request.environ,
-            scratch=request.scratch,
         )
     )
     return _RowResult(outcome.kind, outcome.consumed, (), outcome.next_entry)

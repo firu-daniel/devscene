@@ -90,7 +90,7 @@ One Nice to Have is left.
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Drop the unread `scratch` field from `RunGatesRequest` and its three call sites _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Drop the unread `scratch` field from `RunGatesRequest` and its three call sites _(layer: devscene-flow-host)_
 
 ---
 
