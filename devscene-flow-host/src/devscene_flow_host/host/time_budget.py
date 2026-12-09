@@ -10,16 +10,20 @@ The rule:
   rounded up to the whole minute (that workflow's *THE SELF-PAUSE POINT, MEASURED* comment).
   `CALL_SECONDS` is an allowance, not a measurement.
 - A set needs `ceil(dispatches / max_concurrent) * DISPATCH_SECONDS`, plus `CALL_SECONDS` when any
-  member is a `Call`. `TimeBudget.fits` is `clock() + seconds <= deadline`, and always true with
-  no deadline.
+  member is a `Call` whose `function` is not in the rule's exempt set; a set of only exempt calls
+  needs 0 seconds. The exempt set is a property of the function's registration, not of its node:
+  the estimate is the host's, and GraphScene learns only the pending set
+  (`docs/flow-graph-walker.md` → `### The boundary time check and the per-entry loop`).
+- `TimeBudget.fits` is `clock() + seconds <= deadline`, and always true with no deadline.
 - A `BoundaryRule` returns `None` for a set that is not a stopping point, where PAUSE and the time
   check wait, and otherwise the seconds that set, or the unit it starts, needs. `EverySet` makes
-  every set a stopping point.
+  every set a stopping point, exempt sets included, so PAUSE is still asked of them.
 
 Deliberately not covered:
 - Reading anything but the environment mapping handed in: `FileRunSignals`
   (`host/run_control.py`) consumes this module, never the reverse.
 - The loop row's own rule, which stops only at a unit's start.
+- A time stop in the middle of an exempt call: it is left to the hosted self-pause backstop.
 """
 
 import math
@@ -63,10 +67,14 @@ class TimeBudget:
         )
 
 
-def set_seconds(pending: Sequence[Dispatch | Call], max_concurrent: int) -> float:
+def set_seconds(
+    pending: Sequence[Dispatch | Call],
+    max_concurrent: int,
+    exempt: frozenset[str] = frozenset(),
+) -> float:
     dispatches = sum(1 for member in pending if isinstance(member, Dispatch))
     seconds = math.ceil(dispatches / max_concurrent) * DISPATCH_SECONDS
-    if any(isinstance(member, Call) for member in pending):
+    if any(isinstance(member, Call) and member.function not in exempt for member in pending):
         seconds += CALL_SECONDS
     return seconds
 
@@ -76,8 +84,9 @@ class BoundaryRule(Protocol):
 
 
 class EverySet:
-    def __init__(self, max_concurrent: int) -> None:
+    def __init__(self, max_concurrent: int, *, exempt: frozenset[str] = frozenset()) -> None:
         self._max_concurrent = max_concurrent
+        self._exempt = exempt
 
     def seconds(self, pending: Sequence[Dispatch | Call]) -> float | None:
-        return set_seconds(pending, self._max_concurrent)
+        return set_seconds(pending, self._max_concurrent, self._exempt)
