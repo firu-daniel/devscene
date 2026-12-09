@@ -8,8 +8,8 @@
  * it on and the launch ready, a task launch is one `uv run … devscene-run-driver --engine task`
  * call, then — only on the driver's hand-off to a ledger entry — one engine session, in local and
  * job mode alike, and no session carries the retired `PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH`
- * clause; a job launch with `phases.qa` `true` passes the driver `--remote-skipped qa`, and a local
- * launch never does; a hand-off is exactly a `consumed:` line then a
+ * clause; a launch with `phases.qa` `true`, local or job, passes the driver `--remote-skipped qa`;
+ * a hand-off is exactly a `consumed:` line then a
  * `next:` line, and `next: done` launches no engine session; the hand-off archives exactly the
  * answered pairs the driver's `consumed:` line names; a clean stop archives exactly the pairs its
  * optional second `consumed:` line names, and nothing when that line is absent or unreadable; a
@@ -55,6 +55,7 @@ import { TICK_TIMEOUT_MS, createWatcherFixture } from './helpers/watcher.mjs';
 const BRANCH = 'feat_x';
 const STATE_DIR = 'devscene';
 const CLAUSE = 'PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH';
+const HEADLESS_QA_CLAUSE = /This run is a headless launch by the watcher, locally or in a GitHub Actions job/;
 const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
 const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
@@ -388,7 +389,7 @@ function sharedFlags(argv) {
 /**
  * The `uv` argv the watcher owes the driver, by the story index's contract, for the engine session
  * `engine` launched after it; `pluginDirAdded` when the shared flags already carry the plugin root,
- * `remoteSkipped` when the launch is a job's with `phases.qa` on.
+ * `remoteSkipped` when the launch, local or job, has `phases.qa` on.
  */
 function expectedUvArgv(f, engine, { pluginDirAdded = false, remoteSkipped = false } = {}) {
   const py = join(f.scripts, 'python');
@@ -503,7 +504,7 @@ test('the driver is launched as the run driver on the task engine: its argv carr
   assert.deepEqual(values(uv.argv, '--engine'), ['task'], uv.argv.join(' '));
 });
 
-test('a local launch with phases.qa true: the driver is passed no --remote-skipped, and the ledger it wrote records none', async (t) => {
+test('a local launch with phases.qa true: the driver is passed --remote-skipped qa, and the ledger it wrote records the skip', async (t) => {
   const f = await pilotFixture(t, { qa: true });
   if (f === null) return;
   await f.armPauseResume();
@@ -511,10 +512,13 @@ test('a local launch with phases.qa true: the driver is passed no --remote-skipp
   const calls = f.calls();
   assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
   const [uv, engine] = calls;
-  assert.deepEqual(uv.argv, expectedUvArgv(f, engine), show(f));
-  assert.equal(uv.argv.includes('--remote-skipped'), false, uv.argv.join(' '));
+  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { remoteSkipped: true }), show(f));
+  assert.deepEqual(values(uv.argv, '--remote-skipped'), ['qa'], uv.argv.join(' '));
   assert.equal(engine.prompt.includes(CLAUSE), false);
-  assert.ok(readFileSync(join(f.dir, LEDGER), 'utf8').includes('- remote-skipped: none\n'), show(f));
+  assert.match(engine.prompt, HEADLESS_QA_CLAUSE);
+  const ledger = readFileSync(join(f.dir, LEDGER), 'utf8');
+  assert.ok(ledger.includes('- remote-skipped: qa\n'), show(f));
+  assert.ok(ledger.includes('- [-] E.'), show(f));
   assert.equal(f.record().status, 'completed', show(f));
 });
 
@@ -1057,7 +1061,7 @@ test('a job with the key on and phases.qa true: one uv call on the contract argv
   assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], detail);
   const [uv, engine] = calls;
   assert.equal(engine.prompt.includes(CLAUSE), false);
-  assert.match(engine.prompt, /executes in a GitHub Actions job \(execution: github-actions\), where the interactive-test phase is unsupported/);
+  assert.match(engine.prompt, HEADLESS_QA_CLAUSE);
   assert.equal(values(engine.argv, '--add-dir').filter((d) => d === f.plugin).length, 1, engine.argv.join(' '));
   assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { pluginDirAdded: true, remoteSkipped: true }), detail);
   assert.deepEqual(values(uv.argv, '--remote-skipped'), ['qa'], detail);
