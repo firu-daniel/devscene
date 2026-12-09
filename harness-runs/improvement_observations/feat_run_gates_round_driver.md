@@ -193,3 +193,13 @@
 - **cost this run:** 9 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 plan-review rounds before converging
+- **category:** optimization
+- **evidence:** distinct round indices 0, 1, 2 across `harness-runs/architecture_reviews/feat_run_gates_round_driver/` and `harness-runs/task_plan_reviews/feat_run_gates_round_driver/` (no business-parity folder: `phases.parity` is false). Rounds 0 and 1 carry a `verdict: FAIL` line; round 2 passed. Finding-title diff per root, all severities, each round against its predecessor in the same root: architecture-reviewer — round 1: 3 net-new, 0 re-raised; round 2: 1 net-new, 0 re-raised. task-plan-reviewer — round 1: 7 net-new, 4 re-raised; round 2: 0 net-new, 1 re-raised.
+- **cost this run:** two extra writer + gate rounds before `P1` flipped (commits `0fe53ca4`, `807e2920`)
+
+## A Phase G park question named a different test file than the gate log
+- **category:** agent-contract
+- **evidence:** `harness-runs/clarifications/feat_run_gates_round_driver/question_2.md` (origin `Phase G test-fix-plan-writer`, round 1) places the one failing test the log names in `devscene-flow-host/tests/test_gate_round.py`; the answer-mode `test-fix-plan-writer` return (this session, G.2 iter 0) reports that the log `harness-runs/test_run_logs/feat_run_gates_round_driver/task_round_1.log` and the code put it in `devscene-flow-host/tests/test_run_gates_drive.py`, and it widened the plan to Finding 4 on the answer's stated aim to cover it.
+- **cost this run:** one extra fix-plan finding (Finding 4, commit `0b8d3258`) authorised by the answer's aim rather than its letter
