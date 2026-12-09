@@ -191,7 +191,11 @@ def test_pause_ends_the_rounds_process_group_and_interrupts(tmp_path: Path) -> N
 def test_pause_with_no_round_in_flight_is_narrated(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.pending()])
     (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
-    result, lines = _run(main, worktree)
+
+    async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+        return ProcessTable(exit=0, stdout="")
+
+    result, lines = _run(main, worktree, read_process_table=read_process_table)
     assert result == GateRoundResult(kind="interrupted", line=None)
     assert lines == [_HEARTBEAT, "G: PAUSE during task_round_1: no round in flight to end"]
 
