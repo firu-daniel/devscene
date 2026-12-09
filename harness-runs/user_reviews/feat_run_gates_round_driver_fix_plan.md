@@ -14,7 +14,7 @@
 
 Each entry resolves to a self-contained `harness-runs/user_reviews/feat_run_gates_round_driver_fix_plan/finding_<K>.md` file through its `**Finding K**` reference. Entries are sorted from the lowest blast radius first to the wider refactors last.
 
-1. [ ] **Finding 1** — End the gate round on STOP and the kill switch as well as on PAUSE: rename `_end_round_on_pause` to `_end_round`, narrate the triggering signal, and update the tests and every "case by case" statement. _(layer: cli, plugin, devscene-flow-host, general)_
+1. [x] **Finding 1** — End the gate round on STOP and the kill switch as well as on PAUSE: rename `_end_round_on_pause` to `_end_round`, narrate the triggering signal, and update the tests and every "case by case" statement. _(layer: cli, plugin, devscene-flow-host, general)_
 
 ---
 

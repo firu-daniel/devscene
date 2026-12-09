@@ -14,7 +14,7 @@ taken from the output of the code under test.
 Deliberately not covered:
 - `push_branch`: its mapping is `host/planning_functions.py` → `push_outcome`'s, asserted by
   `tests/test_planning_functions.py`.
-- The gate round's launch, wait and PAUSE stop: `tests/test_gate_round.py`.
+- The gate round's launch, wait and round-ending step: `tests/test_gate_round.py`.
 """
 
 import asyncio
@@ -28,6 +28,7 @@ import pytest
 from graphscene import Call, Completed, Failed, NodeResult
 
 import fake_launcher
+from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_gates import (
     RUN_GATES_EXEMPT,
@@ -100,6 +101,10 @@ def _verdict(worktree: Path, line: str) -> None:
     (lane / "task_round_1.verdict").write_text(f"{line}\n", encoding="utf-8")
 
 
+async def _empty_process_table(request: GateRoundRequest) -> ProcessTable:
+    return ProcessTable(exit=0, stdout="")
+
+
 def _run(main: Path, worktree: Path, node: str, function: str) -> tuple[NodeResult, list[str]]:
     lines: list[str] = []
     functions = RunGatesFunctions(
@@ -110,6 +115,7 @@ def _run(main: Path, worktree: Path, node: str, function: str) -> tuple[NodeResu
         narrate=lines.append,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
         observations=Observations(),
+        read_process_table=_empty_process_table,
     )
     call = Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
     return asyncio.run(functions.run(call)), lines

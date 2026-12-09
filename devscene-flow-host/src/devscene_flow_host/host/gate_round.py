@@ -1,37 +1,40 @@
-"""Runs one Run gates round as G.1 does: launch it, wait on its lane, end it on PAUSE.
+"""Runs one Run gates round as G.1 does: launch it, wait on its lane, end it on STOP, the kill
+switch or PAUSE.
 
 The rule: `run_gate_round` narrates `GATES_HEARTBEAT`, then runs the **main** checkout's launcher,
 `bash <launcher_path(main_repo)> <worktree> <label>`, as one fixed argument vector with no shell,
 the request's `environ`, stdout and stderr captured. Exit `3` with `pending` waits; exit `4` with
 `in-session` narrates `IN_SESSION_LINE` and returns `in_session`; exit `2` raises `GateRoundError`
 carrying the launcher's stderr line; any other exit or stdout raises naming both. The wait polls
-every `gate_poll_seconds` and, on each poll, in order: STOP (`FileRunSignals.stop_requested`) or the
-kill switch (`kill_switch_present`) returns `interrupted`; PAUSE (`<worktree>/<stateDir>/PAUSE`)
-runs `_end_round_on_pause` and returns `interrupted`; then the lane is read
-with `read_gate_lane`. A `pass` or `fail` narrates `GATES_VERDICT` with its line and is returned; a
-`pending` narrates `GATES_VERDICT` with `pending` once each `GATE_PENDING_SECONDS` since the last
-line, so the watcher's stall watchdog (`autonomous-watcher.sh` → `check_stalled_runs`) never reads
-the wait as silence; the first `no_run` of a call narrates `RELAUNCH_LINE` and launches once more
-with the same handling, and a second raises `GateRoundError`. A `RecordError` from the lane
-propagates.
+every `gate_poll_seconds` and, on each poll, checks in this order STOP
+(`FileRunSignals.stop_requested`), the kill switch (`kill_switch_present`) and PAUSE
+(`<worktree>/<stateDir>/PAUSE`); each one runs `_end_round` naming that signal, then returns
+`interrupted`. Then the lane is read with `read_gate_lane`. A `pass` or `fail` narrates
+`GATES_VERDICT` with its line and is returned; a `pending` narrates `GATES_VERDICT` with `pending`
+once each `GATE_PENDING_SECONDS` since the last line, so the watcher's stall watchdog
+(`autonomous-watcher.sh` → `check_stalled_runs`) never reads the wait as silence; the first
+`no_run` of a call narrates `RELAUNCH_LINE` and launches once more with the same handling, and a
+second raises `GateRoundError`. A `RecordError` from the lane propagates.
 
 What ends the round, case by case:
-- STOP or the kill switch leaves the round running: it is sandboxed, and its verdict is reused on
-  resume.
-- PAUSE ends the round's process group (decided 2026-12-01: free the machine while paused).
+- STOP, the kill switch and PAUSE each end the round's process group. Each halts the run until
+  someone resumes it, so the round is ended to free the machine. On resume, G.0 derives the label
+  from the tree, and the launcher reuses a finished verdict, joins a live run or starts a dead one
+  again (decided 2026-12-01 for PAUSE, extended to STOP and the kill switch 2026-12-09).
 - A session or driver failure leaves the detached round running, and G.0 on resume reuses its
   verdict or waits on it.
 
-`_end_round_on_pause` reads the process table through `run_gate_round`'s `read_process_table`
+`_end_round` reads the process table through `run_gate_round`'s `read_process_table`
 keyword, a `ProcessTableReader` that defaults to running `PROCESS_TABLE_ARGV`; an `OSError` from the
 reader is a cause, as one from the spawn is. It finds the supervisor in that table by the exact
 `args` the launch form gives it, `bash <launcher's directory>/launch-sandboxed-gates.sh --supervise
 <resolved worktree> <label>`, never through a lane file: a lane file is under the run copy, which
 the session writes. It sends `TERM` to that supervisor's process group, waits up to
-`GATE_RUN_STALE_SECONDS` for the group to go, and narrates `PAUSE_ENDED_LINE` when it went,
-`PAUSE_NO_ROUND_LINE` when no supervisor is found or its group is already gone, or
-`PAUSE_NOT_ENDED_LINE` with the cause otherwise. It never raises, so the pause goes ahead and a
-round left running is found live by the next launch. The launcher is never called on PAUSE.
+`GATE_RUN_STALE_SECONDS` for the group to go, and narrates `ROUND_ENDED_LINE` when it went,
+`NO_ROUND_TO_END_LINE` when no supervisor is found or its group is already gone, or
+`ROUND_NOT_ENDED_LINE` with the cause otherwise, each carrying the trigger's name. It never raises,
+so the halt goes ahead and a round left running is found live by the next launch. The launcher is
+never called to end a round.
 
 The run copy's `run-test-suite.sh` is never run here, in any form: a gate runs only sandboxed, and
 a run-copy script is session-written. `GATES_HEARTBEAT` and `GATES_VERDICT` are G.1 steps 1 and 4
@@ -59,7 +62,9 @@ from pathlib import Path
 from typing import Final, Literal
 
 from devscene_flow_host.host.run_control import (
+    KILL_SWITCH_FILE,
     PAUSE_FILE,
+    STOP_FILE,
     FileRunSignals,
     kill_switch_present,
 )
@@ -77,9 +82,9 @@ IN_SESSION_LINE: Final = (
 )
 RELAUNCH_LINE: Final = "G: no run in flight for {label}; launching it once more"
 NO_RUN_ERROR: Final = "no run in flight for {label}"
-PAUSE_ENDED_LINE: Final = "G: PAUSE during {label}: ended the round's process group"
-PAUSE_NO_ROUND_LINE: Final = "G: PAUSE during {label}: no round in flight to end"
-PAUSE_NOT_ENDED_LINE: Final = "G: PAUSE during {label}: the round was not ended: {cause}"
+ROUND_ENDED_LINE: Final = "G: {trigger} during {label}: ended the round's process group"
+NO_ROUND_TO_END_LINE: Final = "G: {trigger} during {label}: no round in flight to end"
+ROUND_NOT_ENDED_LINE: Final = "G: {trigger} during {label}: the round was not ended: {cause}"
 
 GATE_POLL_SECONDS: Final = 5.0
 GATE_PENDING_SECONDS: Final = 60.0
@@ -166,10 +171,14 @@ async def run_gate_round(
     relaunched = False
     last_line = clock()
     while True:
-        if signals.stop_requested() or kill_switch_present(request.main_repo):
+        if signals.stop_requested():
+            await _end_round(launcher, request, clock, read_process_table, STOP_FILE)
+            return GateRoundResult(kind="interrupted", line=None)
+        if kill_switch_present(request.main_repo):
+            await _end_round(launcher, request, clock, read_process_table, KILL_SWITCH_FILE)
             return GateRoundResult(kind="interrupted", line=None)
         if pause.exists():
-            await _end_round_on_pause(launcher, request, clock, read_process_table)
+            await _end_round(launcher, request, clock, read_process_table, PAUSE_FILE)
             return GateRoundResult(kind="interrupted", line=None)
         now = clock()
         lane = read_gate_lane(
@@ -213,16 +222,17 @@ async def _launch(launcher: Path, request: GateRoundRequest) -> bool:
     raise GateRoundError(f"{LAUNCHER_SCRIPT} exited {answer.exit} with stdout '{answer.stdout}'")
 
 
-async def _end_round_on_pause(
+async def _end_round(
     launcher: Path,
     request: GateRoundRequest,
     clock: Callable[[], float],
     read_process_table: ProcessTableReader,
+    trigger: str,
 ) -> None:
     label = request.label
 
     def not_ended(cause: object) -> None:
-        request.narrate(PAUSE_NOT_ENDED_LINE.format(label=label, cause=cause))
+        request.narrate(ROUND_NOT_ENDED_LINE.format(trigger=trigger, label=label, cause=cause))
 
     try:
         target = request.worktree.resolve(strict=True)
@@ -261,13 +271,13 @@ async def _end_round_on_pause(
         if followers:
             not_ended(f"the supervisor of {label} does not lead its own process group")
         else:
-            request.narrate(PAUSE_NO_ROUND_LINE.format(label=label))
+            request.narrate(NO_ROUND_TO_END_LINE.format(trigger=trigger, label=label))
         return
     leader = leaders[0]
     try:
         os.killpg(leader, signal.SIGTERM)
     except ProcessLookupError:
-        request.narrate(PAUSE_NO_ROUND_LINE.format(label=label))
+        request.narrate(NO_ROUND_TO_END_LINE.format(trigger=trigger, label=label))
         return
     except OSError as error:
         not_ended(f"cannot send TERM to the process group {leader}: {error}")
@@ -277,7 +287,7 @@ async def _end_round_on_pause(
         try:
             os.killpg(leader, 0)
         except ProcessLookupError:
-            request.narrate(PAUSE_ENDED_LINE.format(label=label))
+            request.narrate(ROUND_ENDED_LINE.format(trigger=trigger, label=label))
             return
         except OSError as error:
             not_ended(f"cannot probe the process group {leader}: {error}")

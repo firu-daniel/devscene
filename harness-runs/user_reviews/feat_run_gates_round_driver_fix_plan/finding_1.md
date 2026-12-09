@@ -70,6 +70,11 @@ The PAUSE narration stays byte-identical (`G: PAUSE during <label>: …`). Every
   - **Header.** "Deliberately not covered" says "PAUSE stop"; it becomes "round-ending step".
 - [ ] `devscene-flow-host/README.md`, the `host` bullet: "ends the round's process group itself on PAUSE (`_end_round_on_pause`)" becomes "ends the round's process group itself on STOP, the kill switch or PAUSE (`_end_round`)".
 
+**Deviations from plan:** (devscene-flow-host layer)
+- The docstring first line the plan gives ("Runs one Run gates round as G.1 does: … end it on STOP, the kill switch or PAUSE.") is 111 characters with its opening quotes, over `ruff`'s `line-length = 100` (`devscene-flow-host/pyproject.toml`); implemented with the same words wrapped after "the kill".
+- `devscene-flow-host/src/devscene_flow_host/host/run_gates_run.py` still said "PAUSE stop" in its "Deliberately not covered" bullet and "PAUSE's process-table reader" in `RunGatesRequest`'s docstring, which this change made stale; reworded to "round-ending step" and "the round's process-table reader". Not listed in the plan.
+- **Assumption:** `test_the_kill_switch_ends_the_rounds_process_group_and_interrupts` creates `<main>/harness-runs` with `exist_ok=True` where the replaced test used `parents=True` alone; harmless either way and reversible.
+
 ### cli — `cli/templates/scripts/launch-sandboxed-gates.sh` (comments only)
 
 - [ ] **Header `Used by` paragraph.** The parenthetical "(ENDING A ROUND ON PAUSE)" becomes "(ENDING A ROUND)". It is wrapped across two comment lines, after "never asks it to end a round".

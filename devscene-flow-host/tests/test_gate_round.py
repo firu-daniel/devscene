@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `run_gate_round` launches a Run gates round through the
 main checkout's `launch-sandboxed-gates.sh`, waits on the round's lane, answers STOP and the kill
-switch before PAUSE and PAUSE before the lane, ends the round's process group itself only on
-PAUSE, never through the launcher, relaunches once on a first `no_run` and raises on a second, and
-narrates G.1's heartbeat and verdict lines byte for byte.
+switch before PAUSE and PAUSE before the lane, ends the round's process group itself on STOP, the
+kill switch and PAUSE, never through the launcher, relaunches once on a first `no_run` and raises
+on a second, and narrates G.1's heartbeat and verdict lines byte for byte.
 
 Every launcher is planted through `fake_launcher.plant_launcher` under `tmp_path`, with
 `PD_GATE_POLL_SECS=0`; every expected value is a literal written from the task plan's rules, never
@@ -142,23 +142,72 @@ def test_a_refusal_raises_with_the_exact_stderr_line(tmp_path: Path) -> None:
     assert lines == [_HEARTBEAT]
 
 
-def test_stop_interrupts_and_leaves_the_round_running(tmp_path: Path) -> None:
+def test_stop_ends_the_rounds_process_group_and_interrupts(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
+    pid = fake_launcher.start_supervisor(fake_launcher.launcher_of(main), worktree, _LABEL)
+    args = (
+        f"bash {os.path.abspath(fake_launcher.launcher_of(main).parent)}"
+        f"/launch-sandboxed-gates.sh --supervise {worktree.resolve()} task_round_1"
+    )
+
+    async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+        return ProcessTable(exit=0, stdout=f"{pid} {pid} {args}")
+
+    try:
+        (worktree / _STATE / "STOP").write_text("", encoding="utf-8")
+        result, lines = _run(main, worktree, read_process_table=read_process_table)
+        assert result == GateRoundResult(kind="interrupted", line=None)
+        assert lines == [
+            _HEARTBEAT,
+            "G: STOP during task_round_1: ended the round's process group",
+        ]
+        assert _argv(record) == [f"{worktree} task_round_1"]
+        with pytest.raises(ProcessLookupError):
+            os.killpg(pid, 0)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_the_kill_switch_ends_the_rounds_process_group_and_interrupts(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
+    pid = fake_launcher.start_supervisor(fake_launcher.launcher_of(main), worktree, _LABEL)
+    args = (
+        f"bash {os.path.abspath(fake_launcher.launcher_of(main).parent)}"
+        f"/launch-sandboxed-gates.sh --supervise {worktree.resolve()} task_round_1"
+    )
+
+    async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+        return ProcessTable(exit=0, stdout=f"{pid} {pid} {args}")
+
+    try:
+        (main / _STATE).mkdir(parents=True, exist_ok=True)
+        (main / _STATE / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
+        result, lines = _run(main, worktree, read_process_table=read_process_table)
+        assert result == GateRoundResult(kind="interrupted", line=None)
+        assert lines == [
+            _HEARTBEAT,
+            "G: AUTONOMOUS_STOP during task_round_1: ended the round's process group",
+        ]
+        assert _argv(record) == [f"{worktree} task_round_1"]
+        with pytest.raises(ProcessLookupError):
+            os.killpg(pid, 0)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_stop_is_answered_before_pause(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending()])
     (worktree / _STATE / "STOP").write_text("", encoding="utf-8")
-    result, lines = _run(main, worktree)
-    assert result == GateRoundResult(kind="interrupted", line=None)
-    assert lines == [_HEARTBEAT]
-    assert _argv(record) == [f"{worktree} task_round_1"]
+    (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
 
+    async def read_process_table(request: GateRoundRequest) -> ProcessTable:
+        return ProcessTable(exit=0, stdout="")
 
-def test_the_kill_switch_interrupts_and_leaves_the_round_running(tmp_path: Path) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
-    (main / _STATE).mkdir(parents=True)
-    (main / _STATE / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
-    result, lines = _run(main, worktree)
+    result, lines = _run(main, worktree, read_process_table=read_process_table)
     assert result == GateRoundResult(kind="interrupted", line=None)
-    assert lines == [_HEARTBEAT]
-    assert _argv(record) == [f"{worktree} task_round_1"]
+    assert lines == [_HEARTBEAT, "G: STOP during task_round_1: no round in flight to end"]
 
 
 def test_pause_ends_the_rounds_process_group_and_interrupts(tmp_path: Path) -> None:
@@ -239,7 +288,7 @@ def test_the_supervisor_args_mirror_the_launcher() -> None:
     text = (_REPO_ROOT / _LAUNCHER).read_text(encoding="utf-8")
     message = (
         f"{_LAUNCHER} must launch its supervisor as the args "
-        "devscene-flow-host/src/devscene_flow_host/host/gate_round.py → _end_round_on_pause "
+        "devscene-flow-host/src/devscene_flow_host/host/gate_round.py → _end_round "
         "looks for, and must have no --stop form"
     )
     assert 'bash "$script_dir/launch-sandboxed-gates.sh" --supervise "$target" "$label"' in text, (

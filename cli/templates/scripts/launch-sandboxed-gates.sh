@@ -7,8 +7,8 @@
 # (`plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run
 # the gates`), issued before the run form on every autonomous fork; and the run
 # driver's Run gates row (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`),
-# which launches through it and never asks it to end a round (ENDING A ROUND ON
-# PAUSE).
+# which launches through it and never asks it to end a round (ENDING A
+# ROUND).
 #
 # WHY IT EXISTS. On a bubblewrap host a process detached inside a sandboxed Bash
 # call did not outlive the call (`docs/sandbox-verification.md` §5 F10; BG9,
@@ -149,10 +149,10 @@
 # `--supervise` only runs that same sandboxed gate run in the caller's
 # foreground, so it needs no guard of its own.
 #
-# ENDING A ROUND ON PAUSE. This script has no form that ends a round. The
-# run driver ends one on a PAUSE during its wait, itself
+# ENDING A ROUND. This script has no form that ends a round. The run driver
+# ends one on STOP, the kill switch or a PAUSE during its wait, itself
 # (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py` →
-# `_end_round_on_pause`). It finds the process whose `args` are exactly
+# `_end_round`). It finds the process whose `args` are exactly
 # `bash <this file's directory>/launch-sandboxed-gates.sh --supervise <target>
 # <label>`, <target> canonical, and whose PID is its process group's: the
 # group leader the launch form's `setsid` makes. It sends `TERM` to that
@@ -161,8 +161,7 @@
 # `--supervise "$target" "$label"` as it is. The form is not offered here
 # because this file's `sandbox.excludedCommands` entry, `bash <path>:*`,
 # admits any arguments from any session, and nothing here can tie a target
-# to its caller. STOP and the kill switch leave a round running. A session
-# or driver failure leaves the detached round running, and G.0 on resume
+# to its caller. A session or driver failure leaves the detached round running, and G.0 on resume
 # reuses its verdict or waits on it.
 #
 # Usage:

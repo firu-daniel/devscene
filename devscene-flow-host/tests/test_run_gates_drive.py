@@ -4,8 +4,8 @@
 `### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; a fail or an in-session
 answer hands off at `G`; a G.0 arm of `fix` or `answer` hands off without launching; a complete
 round 1 launches round 2; a refusal parks until answered; PAUSE ends the round and a resumed drive
-launches it again; STOP halts; a run that never starts is relaunched once, then parks. The other
-suites test the parts; this one shows them composed.
+launches it again; STOP ends the round and halts; a run that never starts is relaunched once,
+then parks. The other suites test the parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json`, read only. The
 worktree is a `git init` repository under `tmp_path` with its `devscene.config.json` and ledger
@@ -300,7 +300,7 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
 
 
 # Route 8 — G.1 "The one exception is the run driver's own wait, which ends the round's process
-# group on a PAUSE".
+# group on STOP, the kill switch or a PAUSE".
 def test_pause_ends_the_round_and_a_resumed_drive_launches_it_again(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path,
@@ -336,17 +336,18 @@ def test_pause_ends_the_round_and_a_resumed_drive_launches_it_again(tmp_path: Pa
     ]
 
 
-# Route 9 — G.1 "The STOP check on every re-issue is how a human ends the wait. It does not stop
-# the suite".
-def test_stop_mid_wait_halts_without_stopping_the_round(tmp_path: Path) -> None:
+# Route 9 — Phase G's driver paragraph "STOP, the kill switch and a PAUSE during the wait each end
+# the round's process group, which the driver finds and signals itself".
+def test_stop_mid_wait_ends_the_round_and_halts(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "STOP")
     assert outcome == RunGatesOutcome("stop", (), None)
     assert _argv(record) == [f"{worktree} task_round_1"]
-    assert lines[-1] == (
+    assert lines[-2:] == [
+        "G: STOP during task_round_1: no round in flight to end",
         "Halted by STOP file at harness-runs/STOP. Delete the file and re-run "
-        "/devscene:branch-start-plan-autonomous to continue."
-    )
+        "/devscene:branch-start-plan-autonomous to continue.",
+    ]
     assert _committed_ledger(worktree) == _LEDGER
 
 

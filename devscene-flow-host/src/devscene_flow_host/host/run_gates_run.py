@@ -43,7 +43,7 @@ The rule:
 
 Deliberately not covered:
 - The engine's row loop, its resolved check and the hand-off line: `host/engine_run.py`.
-- The gate round's launch, wait and PAUSE stop, and the ledger flip's commit:
+- The gate round's launch, wait and round-ending step, and the ledger flip's commit:
   `host/run_gates.py` and `host/gate_round.py`.
 """
 
@@ -129,7 +129,7 @@ NO_NODE: Final = "none"
 
 @dataclass(frozen=True)
 class RunGatesRequest:
-    """`SetupRequest`'s fields a function-only row needs, and PAUSE's process-table reader."""
+    """`SetupRequest`'s fields a function-only row needs, and the round's process-table reader."""
 
     branch: str
     worktree: Path

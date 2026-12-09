@@ -3,7 +3,7 @@
 entry; a fail or an in-session answer hands off at `G` with the ledger untouched; a launcher refusal
 parks once, raised by `task_run_gates gates`; a saved unanswered park runs nothing; an answered one
 re-runs the launcher and is consumed; PAUSE mid-wait ends the round and writes the `G` pause
-record; STOP and the kill switch mid-wait halt; a push's `branch_gone` parks.
+record; STOP and the kill switch mid-wait end the round and halt; a push's `branch_gone` parks.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json`, read only. The
 worktree is a `git init` repository under `tmp_path` with its own `devscene.config.json`; the main
@@ -16,7 +16,7 @@ rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - The function nodes' own outcomes: `tests/test_run_gates.py`.
-- The gate round's launch, wait and end-on-pause step: `tests/test_gate_round.py`.
+- The gate round's launch, wait and round-ending step: `tests/test_gate_round.py`.
 - A failed call's park text: `tests/test_call_failures.py`.
 """
 
@@ -265,6 +265,7 @@ def _halted(
 def test_stop_mid_wait_is_stop(tmp_path: Path) -> None:
     outcome, lines, record = _halted(tmp_path, lambda _, worktree: worktree / _STATE / "STOP")
     assert outcome == RunGatesOutcome("stop", (), None)
+    assert lines[-2] == "G: STOP during task_round_1: no round in flight to end"
     assert lines[-1] == (
         "Halted by STOP file at harness-runs/STOP. Delete the file and re-run "
         "/devscene:branch-start-plan-autonomous to continue."
@@ -275,6 +276,7 @@ def test_stop_mid_wait_is_stop(tmp_path: Path) -> None:
 def test_the_kill_switch_mid_wait_is_kill_switch(tmp_path: Path) -> None:
     outcome, lines, record = _halted(tmp_path, lambda main, _: main / _STATE / "AUTONOMOUS_STOP")
     assert outcome == RunGatesOutcome("kill_switch", (), None)
+    assert lines[-2] == "G: AUTONOMOUS_STOP during task_round_1: no round in flight to end"
     assert lines[-1] == (
         f"halted: the global kill switch {tmp_path / 'main' / _STATE / 'AUTONOMOUS_STOP'} "
         "is present"
