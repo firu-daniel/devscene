@@ -61,3 +61,10 @@
   - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_walk.py`
   - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_driver_control.py`
 - The story index's third `Top risks:` entry is the gates running before QA. The `E`-open case shows the drive hands off at `E`.
+
+**Deviations from plan:**
+- The three `test_run_driver_*.py` ledgers gain a `- [x] G.      Run gates passed` line after `E`, as `autonomous_pause_and_ledger.md` → `### 1.3 Templates` orders it. Without a `G` line the gates row reads unresolved and runs, so the expected `phase task_run_gates: resolved` line the plan asks for needs it.
+- `P0` is excluded from the unowned-open-entry rule through `host/screen_record.py` → `SCREEN_ENTRIES[engine][0]`, not a new literal. That table is the existing owner of the setup row's screen entry id.
+- The step numbers in `engine_run.py`'s module docstring are renumbered: the new rule is step 7, the ended-row fault step 8 and the final hand-off step 9. Step 9 now cites the step-8 fault.
+- **Assumption:** the fake gates runner replaces `engine_run.run_gates_row` through `pytest`'s `monkeypatch.setattr`. This suite had used `monkeypatch` only for environment variables, and `.claude/context/devscene-flow-host.md` → `## Not determined` leaves open whether a mocking aid is admitted. The alternative is the real runner over `fake_launcher`, which `tests/test_run_gates_drive.py` already covers. This is reversible: only the test helper `_fake_gates` changes.
+- **Assumption:** a row whose first entry has no line in the ledger has nothing preceding it, so the unowned-open-entry rule never fires for that row. This is reversible: it is one guard in `_unowned_open_entry`.

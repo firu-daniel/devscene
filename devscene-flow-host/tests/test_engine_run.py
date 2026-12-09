@@ -36,11 +36,19 @@ index runs no session and ticks `A2f`; parity on runs the parity reviewer, its p
 `diff_base: origin/main` and the parity index path, before the architecture row; a reviewer
 `blocker` parks `Raised by: task_architecture_review generate`, and once answered the next
 drive's reviewer prompt ends with its `context_notes:` block and the pair is consumed. Each review
-drive's ledger plants `Bg`, `Bm` and `C` `[x]`, so it hands off `C2g`.
+drive's ledger plants `Bg`, `Bm` and `C` `[x]`, so it hands off `C2g`. With the Run gates row
+after the planning row, over a ledger whose `E`, `G` and `D` follow `A`, its runner replaced by a
+fake that narrates under the row's prefix: a hand-off at `G` returns `next: G` at once, with no
+restart; a fake that ticks `G` restarts the table, the row reads resolved, and the drive hands off
+`D`; `G` `[x]` with a saved `Interrupt` at `push` resuming at `push` runs the row and does not hand
+off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[-]` runs the row.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
-`task_parity_review.graph.json` and `task_architecture_review.graph.json`, read-only. The
+`task_parity_review.graph.json`, `task_architecture_review.graph.json` and
+`task_run_gates.graph.json`, read-only. The Run gates row's runner is replaced with `pytest`'s
+`monkeypatch` on `host/engine_run.py` → `run_gates_row`; its own drive is
+`tests/test_run_gates_drive.py`'s. The
 configuration, the ledger, the task prompt and the clarification pairs are planted under
 `tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
 and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
@@ -74,6 +82,7 @@ from typing import Final
 import pytest
 from graphscene import load_graph_file
 
+from devscene_flow_host.host import engine_run
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
@@ -84,6 +93,7 @@ from devscene_flow_host.host.loop_rows import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
+from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
@@ -1092,3 +1102,129 @@ def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewe
         "=== END UNTRUSTED DATA state/clarifications/feat_x/answer_1.md ==="
     )
     assert "context_notes:" not in str(reviewer_calls[0]["prompt"])
+
+
+# --- The Run gates row --------------------------------------------------------------------------
+
+_GATES_FLOW: Final = "task_run_gates"
+_GATES_PHASE: Final = Phase(_GATES_FLOW, ("G",), "[gates-drive] ")
+_GATES_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE)
+_GATES_TAIL: Final = (
+    "\n## QA and gates\n- [{e}] E. QA passed\n- [{g}] G. Run gates passed\n- [ ] D. Done\n"
+)
+_GATES_NARRATED: Final = "[gates-drive] fake gates row ran"
+
+
+def _plant_gates(tmp_path: Path, *, e: str, g: str) -> Path:
+    """Planning and `A` resolved, then `E`, `G` and `D` in ledger order, `D` open."""
+    root = _plant(tmp_path, a="x")
+    with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
+        ledger.write(_GATES_TAIL.format(e=e, g=g))
+    return root
+
+
+def _gates_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
+    request = _request(tmp_path, root, log, table=_GATES_TABLE)
+    gates = load_graph_file(_FLOWS / (_GATES_FLOW + ".graph.json"))
+    return replace(request, graphs={**request.graphs, _GATES_FLOW: gates})
+
+
+def _fake_gates(
+    monkeypatch: pytest.MonkeyPatch, outcome: RunGatesOutcome, *, tick: bool = False
+) -> list[RunGatesRequest]:
+    """Replaces the row's runner: records each request, narrates `_GATES_NARRATED` through it,
+    ticks `G` in the ledger when `tick`, and returns `outcome`."""
+    calls: list[RunGatesRequest] = []
+
+    async def fake(request: RunGatesRequest) -> RunGatesOutcome:
+        calls.append(request)
+        request.narrate("fake gates row ran")
+        if tick:
+            path = request.worktree / _LEDGER
+            text = path.read_text(encoding="utf-8")
+            path.write_text(text.replace("- [ ] G. ", "- [x] G. "), encoding="utf-8")
+        return outcome
+
+    monkeypatch.setattr(engine_run, "run_gates_row", fake)
+    return calls
+
+
+def test_a_gates_hand_off_at_g_returns_next_g_with_no_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
+    log: list[str] = []
+    outcome = _run(_gates_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="G")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_NARRATED,
+        "[run-drive] hand-off: next G",
+    ]
+    assert len(calls) == 1
+    assert (calls[0].state_dir, calls[0].graph.flow) == ("state", "task_run_gates")
+
+
+def test_a_gates_tick_restarts_the_table_resolves_the_row_and_hands_off_d(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off"), tick=True)
+    log: list[str] = []
+    outcome = _run(_gates_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_NARRATED,
+        _PLANNING_RESOLVED,
+        "[run-drive] phase task_run_gates: resolved",
+        "[run-drive] hand-off: next D",
+    ]
+    assert len(calls) == 1
+
+
+def test_g_ticked_with_a_saved_park_at_push_runs_the_gates_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g="x")
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_GATES_FLOW + ".graph.json")))
+    walker.start("resolve")
+    walker.next("run", "resolve")
+    walker.next("passed", "gates")
+    walker.next("committed", "flip")
+    walker.next("push_held", "push")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_gates_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("park")
+    assert len(calls) == 1
+    assert "[run-drive] phase task_run_gates: resolved" not in log
+    assert "[run-drive] hand-off: next D" not in log
+    assert log[-1] == _GATES_NARRATED
+
+
+def test_e_open_before_g_hands_off_at_e_and_never_runs_the_gates_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e=" ", g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
+    log: list[str] = []
+    outcome = _run(_gates_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="E")
+    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, "[run-drive] hand-off: next E"]
+    assert calls == []
+
+
+def test_e_skipped_before_g_runs_the_gates_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="-", g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
+    log: list[str] = []
+    outcome = _run(_gates_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="G")
+    assert log[-2:] == [_GATES_NARRATED, "[run-drive] hand-off: next G"]
+    assert len(calls) == 1

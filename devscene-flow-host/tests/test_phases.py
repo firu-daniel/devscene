@@ -4,8 +4,8 @@ owning a ledger id or `None`, and `first_open_entry` gives the first entry whose
 skipping `x` and `-`, or `None` when every entry is resolved. The task engine's table is the
 planning row, the implementation row, which owns `A` alone, the parity-review row, owning `A1.5g`
 and `A1.5f`, the architecture-review row, owning `A2g` and `A2f`, the branch-review row,
-owning `Bg`, `Bm` and `C`, then the skeptic-review row, owning `C2g`, `C2m` and `C2f`, so `E` is
-the first entry no row owns. `SETUP_TABLES` keys the same
+owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`, then the Run
+gates row, owning `G` alone, so `E` is the first entry no row owns. `SETUP_TABLES` keys the same
 engines as `PHASE_TABLES`, the task engine's one setup row being `task_setup`, and a setup row's
 graph file is listed ahead of the table's when the two are joined.
 
@@ -46,7 +46,7 @@ def test_a_rows_graph_file_is_its_flow_with_the_graph_suffix() -> None:
     )
 
 
-def test_the_task_table_is_its_six_rows_in_order() -> None:
+def test_the_task_table_is_its_seven_rows_in_order() -> None:
     assert PHASE_TABLES["task"] == (
         Phase("task_plan_writing", ("P1", "P2", "P3"), "[plan-drive] "),
         Phase("task_implementation", ("A",), "[impl-drive] "),
@@ -54,6 +54,7 @@ def test_the_task_table_is_its_six_rows_in_order() -> None:
         Phase("task_architecture_review", ("A2g", "A2f"), "[arch-drive] "),
         Phase("task_branch_review", ("Bg", "Bm", "C"), "[review-drive] "),
         Phase("task_skeptic_review", ("C2g", "C2m", "C2f"), "[skeptic-drive] "),
+        Phase("task_run_gates", ("G",), "[gates-drive] "),
     )
 
 
@@ -68,6 +69,7 @@ def test_the_task_tables_graph_files_are_every_row_in_order() -> None:
         ),
         ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
         ("task_skeptic_review", Path("/repo/scripts/flows/task_skeptic_review.graph.json")),
+        ("task_run_gates", Path("/repo/scripts/flows/task_run_gates.graph.json")),
     )
 
 
@@ -95,6 +97,7 @@ def test_setup_then_table_lists_the_setup_graph_first() -> None:
         ),
         ("task_branch_review", Path("/repo/scripts/flows/task_branch_review.graph.json")),
         ("task_skeptic_review", Path("/repo/scripts/flows/task_skeptic_review.graph.json")),
+        ("task_run_gates", Path("/repo/scripts/flows/task_run_gates.graph.json")),
     )
 
 
@@ -131,6 +134,12 @@ def test_the_skeptic_review_row_owns_c2g_c2m_and_c2f() -> None:
     assert owning_phase(PHASE_TABLES["task"], "C2g") == SKEPTIC_REVIEW_PHASE
     assert owning_phase(PHASE_TABLES["task"], "C2m") == SKEPTIC_REVIEW_PHASE
     assert owning_phase(PHASE_TABLES["task"], "C2f") == SKEPTIC_REVIEW_PHASE
+
+
+def test_the_run_gates_row_owns_g() -> None:
+    assert owning_phase(PHASE_TABLES["task"], "G") == Phase(
+        "task_run_gates", ("G",), "[gates-drive] "
+    )
 
 
 def test_the_first_entry_after_the_table_has_no_phase() -> None:

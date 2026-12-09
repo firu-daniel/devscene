@@ -28,8 +28,9 @@ scratch directory, removed file by file and then itself, never recursively; `run
 always the session-table observation, when any session ran, and `Observations.flush`. Narration
 is appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup
 row, whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the
-planning row, `[impl-drive] ` for the implementation row — and the driver's own lines, a fault's
-cause included, under `DRIVE_NARRATION`, `[run-drive] `.
+planning row, `[impl-drive] ` for the implementation row, `[gates-drive] ` for the Run gates
+row — and the driver's own lines, a fault's cause included, under `DRIVE_NARRATION`,
+`[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
