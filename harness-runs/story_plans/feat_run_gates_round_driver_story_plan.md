@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_gates_round_driver/
 4. [x] **Task 4** — Name the Run gates row's ledger entry, `RUN_GATES_ENTRY` _(layer: devscene-flow-host)_ _(points: 5)_
 5. [x] **Task 5** — Launch the run driver while `G` is pending _(layer: cli)_ _(points: 15)_
 6. [x] **Task 6** — Read a gate round's lane as `run-test-suite.sh --wait` does _(layer: devscene-flow-host)_ _(points: 15)_
-7. [ ] **Task 7** — Derive the gate round and its arm as G.0 does _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — Derive the gate round and its arm as G.0 does _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Exempt a registered function from the boundary time check _(layer: devscene-flow-host)_ _(points: 10)_
 9. [ ] **Task 9** — Run one gate round: launch, wait on the lane, stop on PAUSE _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — The Run gates function table: resolve, run the round, flip `G` _(layer: devscene-flow-host)_ _(points: 15)_

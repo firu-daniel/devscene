@@ -60,6 +60,11 @@
   - the same with a round-2 index beside it → round 1 complete, so round 2's own arm decides;
   - an answer-mode revision modified in the working tree with `[ ]` entries, its committed text still entry-free → `(1, answer)`, never `fix`;
   - a branch with `/` in its name.
+- **Deviations from plan:**
+  - **Assumption:** G.0's arms do not cover a tracked, entry-complete, not-pending index sitting at `number`. That can only happen with a gap in the round numbers. `resolve_gate_round` falls through to `run` there, the same as the *None* arm. Reversible: it is the last return in `host/gate_rounds.py` → `resolve_gate_round`.
+  - **Assumption:** a tracked index that `modified_tracked_paths` lists but `HEAD` does not hold (staged, never committed) has no committed text. `committed_text` returns `None` for it, which is read as `""`, so both counts are 0, as `git show HEAD:<index>` printing nothing gives. Reversible: one expression in `pending`.
+  - **Assumption:** `tests/test_test_fix_plans.py` imports `test_fix_plan_path` under the alias `fix_plan_path`, so pytest does not collect the imported function as a test. The source module carries no `__test__` marker. Reversible: an import line.
+  - **Assumption:** `pairs_naming` requires each question and its `answer_<n>.md` to be regular files (`is_file`), matching `read_answered_pairs`. Reversible.
 
 **Verification:**
 
