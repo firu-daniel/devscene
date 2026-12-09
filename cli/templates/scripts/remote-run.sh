@@ -515,7 +515,7 @@
 # — the Actions setting and `DEVSCENE_GIT_TOKEN` on `PR_CREATE_FORBIDDEN`, else
 # gh's error — with the branch's compare URL; nowhere when neither is known.
 # Each names reviewing and requesting changes as the next action, and with
-# `phases.qa` true the local `branch-qa-test` still owed. Then
+# `phases.qa` true the `branch-qa-test` still owed from a terminal session. Then
 # `devscene: done` on the issue and the pull request, each when known. It
 # writes at most one pull request, one conversion back to a draft, one flip,
 # a round's thread replies and
@@ -5662,7 +5662,7 @@ deliver_comment() {
   if hr_phase_enabled "$root" qa; then
     text="$text
 
-The interactive-test phase was skipped on GitHub Actions. Before merging, run \`/devscene:branch-qa-test $branch\` locally."
+The interactive-test phase was skipped on GitHub Actions. Before merging, run \`/devscene:branch-qa-test $branch\` from a terminal session."
   fi
   if [ -z "$tmp" ] || ! file=$(mktemp "$tmp/harness-deliver-comment.XXXXXX"); then
     echo "remote-run.sh: deliver: cannot create the comment file for #$number; no comment posted" >&2
