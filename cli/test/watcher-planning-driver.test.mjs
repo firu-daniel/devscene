@@ -18,11 +18,11 @@
  * local `stopped: budget` pauses with one `paused` notification naming the remaining time, and a
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
  * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
- * a launch whose planning, Phase A, implemented-branch review, branch review and skeptic review
- * entries (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`) are no longer
- * pending is ready only while an answered pair the driver raised waits; that review-entry list is
+ * a launch whose planning, Phase A, implemented-branch review, branch review, skeptic review and
+ * Run gates entries (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`) are
+ * no longer pending is ready only while an answered pair the driver raised waits; that entry list is
  * the flow host's `PARITY_REVIEW_ENTRIES`, `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`,
- * `CODE_REVIEW_ENTRY` then `SKEPTIC_REVIEW_ENTRIES`, and the watcher's raised-by suffix is its
+ * `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES` then `RUN_GATES_ENTRY`, and the watcher's raised-by suffix is its
  * `RAISED_BY_SUFFIX`, byte for byte.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
@@ -60,7 +60,7 @@ const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
 const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
 const OFF_REASON =
-  "the ledger's planning, Phase A, the implemented-branch reviews, the branch review and the skeptic review are all done, so none is pending";
+  "the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review and the Run gates phase are all done, so none is pending";
 const DRIVER = 'devscene-run-driver';
 const DRIVER_ENTRY = 'devscene_flow_host.commands.run_driver:main';
 const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
@@ -795,7 +795,7 @@ test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte f
   );
 });
 
-test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY then SKEPTIC_REVIEW_ENTRIES", () => {
+test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES then RUN_GATES_ENTRY", () => {
   const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
   const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_REVIEW_ENTRIES="([^"]*)"$/gm)].map((m) => m[1]);
   assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_REVIEW_ENTRIES="<ids>" exactly once`);
@@ -805,19 +805,23 @@ test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, AR
     assert.equal(found.length, 1, `${LEDGER_RECORDS} must declare ${name}: Final = (…) exactly once`);
     return [...found[0].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
   };
-  const code = [...ledger.matchAll(/^CODE_REVIEW_ENTRY: Final = "([^"]+)"$/gm)].map((m) => m[1]);
-  assert.equal(code.length, 1, `${LEDGER_RECORDS} must declare CODE_REVIEW_ENTRY: Final = "<id>" exactly once`);
+  const single = (name) => {
+    const found = [...ledger.matchAll(new RegExp(`^${name}: Final = "([^"]+)"$`, 'gm'))].map((m) => m[1]);
+    assert.equal(found.length, 1, `${LEDGER_RECORDS} must declare ${name}: Final = "<id>" exactly once`);
+    return found[0];
+  };
   assert.equal(
     mirrored[0],
     [
       ...owned('PARITY_REVIEW_ENTRIES'),
       ...owned('ARCHITECTURE_REVIEW_ENTRIES'),
       ...owned('BRANCH_REVIEW_ENTRIES'),
-      code[0],
+      single('CODE_REVIEW_ENTRY'),
       ...owned('SKEPTIC_REVIEW_ENTRIES'),
+      single('RUN_GATES_ENTRY'),
     ].join(' '),
     `${WATCHER} → PLANNING_DRIVER_REVIEW_ENTRIES mirrors ${LEDGER_RECORDS} → PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, ` +
-      'BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES; edit both together',
+      'BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY; edit both together',
   );
 });
 
@@ -840,10 +844,10 @@ const PLANNED_LEDGER = [
 
 /**
  * A task ledger whose planning (P0–P3) and Phase A (A) are done, whose implemented-branch review,
- * branch review and skeptic review entries carry `reviews`' marks (`x`, `-` or ` `, open by
- * default), and every entry from `E` on open.
+ * branch review, skeptic review, `E` and `G` entries carry `reviews`' marks (`x`, `-` or ` `, open
+ * by default), and whose `D` is open.
  *
- * @param {{ 'A1.5g'?: string, 'A1.5f'?: string, A2g?: string, A2f?: string, Bg?: string, Bm?: string, C?: string, C2g?: string, C2m?: string, C2f?: string }} [reviews]
+ * @param {{ 'A1.5g'?: string, 'A1.5f'?: string, A2g?: string, A2f?: string, Bg?: string, Bm?: string, C?: string, C2g?: string, C2m?: string, C2f?: string, E?: string, G?: string }} [reviews]
  */
 function phaseADoneLedger(reviews = {}) {
   return [
@@ -857,10 +861,10 @@ function phaseADoneLedger(reviews = {}) {
     '',
     '## Implementation',
     `- [x] ${'A.'.padEnd(8)} label for A`,
-    ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f'].map(
+    ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G'].map(
       (id) => `- [${reviews[id] ?? ' '}] ${`${id}.`.padEnd(8)} label for ${id}`,
     ),
-    ...['E', 'G', 'D'].map((id) => `- [ ] ${`${id}.`.padEnd(8)} label for ${id}`),
+    `- [ ] ${'D.'.padEnd(8)} label for D`,
     '',
   ].join('\n');
 }
@@ -868,8 +872,8 @@ function phaseADoneLedger(reviews = {}) {
 /** All four implemented-branch review entries resolved. */
 const IMPLEMENTED_REVIEWS_RESOLVED = { 'A1.5g': '-', 'A1.5f': '-', A2g: 'x', A2f: 'x' };
 
-/** Planning, Phase A, the implemented-branch reviews, `Bg`, `Bm`, `C` and `C2g`, `C2m`, `C2f` resolved; `E` onward open. */
-const REVIEWS_DONE_LEDGER = phaseADoneLedger({
+/** Planning, Phase A, the implemented-branch reviews, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f` and `E` resolved. */
+const BEFORE_GATES = {
   ...IMPLEMENTED_REVIEWS_RESOLVED,
   Bg: 'x',
   Bm: 'x',
@@ -877,7 +881,11 @@ const REVIEWS_DONE_LEDGER = phaseADoneLedger({
   C2g: 'x',
   C2m: 'x',
   C2f: 'x',
-});
+  E: 'x',
+};
+
+/** Every entry the driver takes resolved, `G` included; only `D` open. */
+const REVIEWS_DONE_LEDGER = phaseADoneLedger({ ...BEFORE_GATES, G: 'x' });
 
 /** The id of the first `function` node in the shipped planning graph. */
 function functionNodeId() {
@@ -962,6 +970,30 @@ test('planning, Phase A, the implemented-branch reviews and the branch review do
     assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], `${JSON.stringify(marks)}\n${show(f)}`);
     assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
   }
+});
+
+test('every entry before the Run gates phase resolved, only G and D open, no answered pair waits: the driver is launched', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), phaseADoneLedger(BEFORE_GATES), 'utf8');
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+});
+
+test('G done and only D open, no answered pair waits: the driver is off, with the all-done reason', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), phaseADoneLedger({ ...BEFORE_GATES, G: 'x' }), 'utf8');
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['engine'], show(f));
+  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+  assert.equal(off.length, 1, show(f));
+  assert.ok(off[0].endsWith(`planning driver off for '${BRANCH}': ${OFF_REASON}`), off[0]);
 });
 
 test("the off reason is the watcher's literal, byte for byte", () => {

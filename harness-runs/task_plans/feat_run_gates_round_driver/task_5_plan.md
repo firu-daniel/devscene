@@ -23,6 +23,7 @@
   - The mirror case holds the watcher's list to the flow host's entries in order, with `RUN_GATES_ENTRY` read from `records/ledger.py` last.
   - Add a case: a ledger whose only `[ ]` implementation entries are `G` and `D` takes the driver.
   - Add a case: a ledger with `G` `[x]` and only `D` open is off, with the new reason quoted exactly.
+  - **Deviations from plan:** The plan did not name the existing off case (`… and no answered pair the driver raised waits: the driver is not launched`). Its `REVIEWS_DONE_LEDGER` left `G` open, so with `G` in the list it would have taken the driver. `phaseADoneLedger` now takes `E` and `G` marks, and `REVIEWS_DONE_LEDGER` resolves both, leaving only `D` open. The new `BEFORE_GATES` marks feed the two new cases. **Assumption:** `E` is marked `x` rather than `-` in these ledgers. Either value resolves it for the watcher, so this is reversible.
 - [ ] **`cli/src/config/model.ts`.** The `scriptDrivenPlanning` doc comment gains *"and Phase G's gate round (the round's launch, wait and `G` tick)"* after *"the skeptic review and its fixes (Phase C2)"*, kept to one sentence. The schema description and `docs/config.md` row are Task 16's: the four places are one contract (`.claude/context/conventions.md` → `### The order files are created, so a half-built feature is still coherent`, item 1), and this branch changes only their descriptions.
 
 **Verification:**
