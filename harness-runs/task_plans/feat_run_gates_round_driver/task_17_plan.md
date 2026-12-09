@@ -42,6 +42,7 @@
 - [ ] **`docs/flow-graph-walker.md` — the real-run records.**
   - In `### Phase C2 — the skeptic review row` → **Not yet run.**, replace *"No drive has walked this row on the driver yet."* with the record: the *Feat headless qa skip* run (`feat_headless_qa_skip`, PR #565) was the first driver walk of row C2, a clean `PASS` with no findings and no questions. Evidence: its `[skeptic-drive] C2: the skeptic review passed with no findings; no index to walk` log line, and its `chore: Flow progress C2g for feat_headless_qa_skip`, `… C2m …` and `… C2f …` commits. No figure. Keep the paragraph's other sentences.
   - In `### The boundary time check and the per-entry loop` → **Not yet run.**, add that the checks apply to the Run gates row too, whose gate round is exempt, so only its flip and push are budgeted.
+  - **Deviations from plan:** The boundary-check addition is a new **Changed 2026-12-09 (`feat_run_gates_round_driver`).** paragraph directly after that **Not yet run.** paragraph, not a sentence inside it, so the diff of `docs/flow-graph-walker.md` keeps only additions plus the one replaced C2 sentence, as **Verification:** requires.
 - [ ] **`docs/watcher.md`.**
   - In **When a launch takes it.**, the review-entry list gains `G` and its row.
   - The off-reason paragraph quotes the new reason exactly.
