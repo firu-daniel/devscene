@@ -13,7 +13,7 @@
   - screened: harness-runs/clarifications/feat_run_gates_round_driver/answered/answer_1.md sha256=49eb8dee82b442468aa96e4d9336e72d53721894a25fbd8759a8ef929c65657f
   - screened: harness-runs/clarifications/feat_run_gates_round_driver/answered/answer_2.md sha256=bc90aae05841f6c4a5a9c24579f727236636ecd3b64d61efa7dc8d1c601cda93
 - [x] R1. Fix plan written & converged (parity + architecture gates PASS)
-- [ ] R2. Fix plan + source review committed
+- [x] R2. Fix plan + source review committed
 ## Fixing
 - [ ] R3. All fix-plan findings implemented (fix-plan index all [x])
 - [-] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui / no-op augment)
