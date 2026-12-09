@@ -257,7 +257,11 @@ When the usage gate pauses a run, the job has two ways to resume it, and chooses
 
 `doctor`'s `remote-execution` check warns whenever remote execution is on and `phases.qa` is true, so a plain `doctor`, `doctor --check-github` and the job's own `Preflight with doctor` step all print it. It is a `warn`, so it fails none of them.
 
-**The terminal route.** Run `/devscene:branch-qa-test <branch>` before merging, from a terminal session, either in the mirror after `remote-run.sh sync` or in any checkout of the pushed branch.
+**The terminal route.** Before merging, from a terminal session, either in the mirror after `remote-run.sh sync` or in any checkout of the pushed branch, run:
+
+```
+/devscene:branch-qa-test <branch>
+```
 
 **Not built:** running the phase in the job. It needs three things: the browser servers launched headless in job mode (or wrapped in `xvfb-run`), a step that installs the adopter application's own dependencies, and a secret written to `qa.credentialsPath`. This repository runs with `phases.qa` false, so none of the three could be exercised here, and each would ship unverified.
 

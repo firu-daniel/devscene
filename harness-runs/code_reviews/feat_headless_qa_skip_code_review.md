@@ -34,7 +34,7 @@ Three findings remain, none of them Must Fix: wording the scope register's greps
 
 1. [x] **Finding 3** — Name the terminal route, not "locally", in the remote `completed` comment and `doctor`'s remote-execution warning _(layer: cli)_
 2. [x] **Finding 1** — Key the three remaining Override K routing sentences on `remote-skipped: qa`, not "the remote-job skip" _(layer: plugin)_
-3. [ ] **Finding 2** — Put `/devscene:branch-qa-test <branch>` in a fenced block in `docs/remote-execution.md` → **The terminal route.** _(layer: general)_
+3. [x] **Finding 2** — Put `/devscene:branch-qa-test <branch>` in a fenced block in `docs/remote-execution.md` → **The terminal route.** _(layer: general)_
 
 ---
 
