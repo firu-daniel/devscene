@@ -37,3 +37,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gate_lane.py` passes.
 - The module imports only the standard library and `devscene_flow_host.records.errors`, never `graphscene`: the `records` layer's import contract, `devscene-flow-host/pyproject.toml` → `[tool.importlinter]`.
+
+**Deviations from plan:**
+- **Assumption:** the empty-branch `RecordError` reads `'<repo_root>/<state_dir>/test_run_logs': no branch to name a gate lane by`; the plan fixed no wording. It is reversible because no caller parses it yet.
+- **Assumption:** the verdict file is judged as bytes with every trailing newline stripped, which is how `$(cat …)` treats it. A `fail` line that is not UTF-8 is returned decoded with `backslashreplace` rather than refused, which keeps `emit_verdict`'s acceptance. It is reversible because only Task 9's narration reads `line`.
