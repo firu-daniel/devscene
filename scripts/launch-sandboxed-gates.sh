@@ -5,7 +5,10 @@
 #
 # Used by: the Phase G binding `<gate_launcher>`
 # (`plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run
-# the gates`), issued before the run form on every autonomous fork.
+# the gates`), issued before the run form on every autonomous fork; and the run
+# driver's Run gates row (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py`),
+# which launches through it and never asks it to end a round (ENDING A
+# ROUND).
 #
 # WHY IT EXISTS. On a bubblewrap host a process detached inside a sandboxed Bash
 # call did not outlive the call (`docs/sandbox-verification.md` §5 F10; BG9,
@@ -42,7 +45,7 @@
 # `DEVSCENE_MAIN_REPO`; nothing here reads that or any other `DEVSCENE_*` or
 # `HARNESS_*` name.
 # What the environment does reach, as residuals:
-#   - `PATH` finds `bwrap`, `jq`, `git` and `setsid`, the trust
+#   - `PATH` finds `bwrap`, `jq`, `git`, `setsid` and `ps`, the trust
 #     `docs/sandbox-record.md` residual 5 states for the wrappers; `BASH_ENV`
 #     arrives as it does for them.
 #   - `HOME` reads a credential path's `~/`. The account's passwd home, where
@@ -139,9 +142,27 @@
 # HR_TEST_RUN_STALE_SECONDS. The supervisor re-runs checks 1–9 and 11, runs `bwrap` in its
 # own foreground, sweeps its placeholders through
 # `hr_placeholder_sweep_paths_var`, and exits with `bwrap`'s status, printing
-# nothing on stdout. Issued directly, `--supervise` only runs that same
-# sandboxed gate run in the caller's foreground, so it needs no guard of its
-# own.
+# nothing on stdout. A `TERM` it receives runs once `bwrap` has exited — bash
+# defers a trap until its foreground child returns, and `bwrap`, in the same
+# group, takes the group's `TERM` itself, ending the sandbox's PID namespace —
+# and then sweeps the same placeholders and exits 143. Issued directly,
+# `--supervise` only runs that same sandboxed gate run in the caller's
+# foreground, so it needs no guard of its own.
+#
+# ENDING A ROUND. This script has no form that ends a round. The run driver
+# ends one on STOP, the kill switch or a PAUSE during its wait, itself
+# (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py` →
+# `_end_round`). It finds the process whose `args` are exactly
+# `bash <this file's directory>/launch-sandboxed-gates.sh --supervise <target>
+# <label>`, <target> canonical, and whose PID is its process group's: the
+# group leader the launch form's `setsid` makes. It sends `TERM` to that
+# group, which runs the supervisor's trap (START, SUPERVISE, WAIT). That
+# `args` spelling is the driver's contract; keep the launch line's
+# `--supervise "$target" "$label"` as it is. The form is not offered here
+# because this file's `sandbox.excludedCommands` entry, `bash <path>:*`,
+# admits any arguments from any session, and nothing here can tie a target
+# to its caller. A session or driver failure leaves the detached round running, and G.0 on resume
+# reuses its verdict or waits on it.
 #
 # Usage:
 #   launch-sandboxed-gates.sh <target> <label>               start a sandboxed gate run of <label> in <target>
@@ -160,8 +181,8 @@
 #      collect it with `run-test-suite.sh --wait <label>`
 #   4  `in-session` — not a bubblewrap host, or the base profile's
 #      `.sandbox.enabled` is `false`; issue the run form in the session
-# The supervisor exits with `bwrap`'s status, 2 on a refusal and 4 in-session,
-# printing nothing on stdout.
+# The supervisor exits with `bwrap`'s status, 143 after a `TERM`, 2 on a
+# refusal and 4 in-session, printing nothing on stdout.
 
 set -uo pipefail
 
@@ -184,8 +205,10 @@ mode=launch
 case "$#" in
   2) target_arg="$1" label="$2" ;;
   3)
-    [ "$1" = --supervise ] || refuse "$usage"
-    mode=supervise
+    case "$1" in
+      --supervise) mode=supervise ;;
+      *) refuse "$usage" ;;
+    esac
     target_arg="$2" label="$3"
     ;;
   *) refuse "$usage" ;;
@@ -202,6 +225,14 @@ in_session() {
 main="$(hr_wrapper_main_of "$script_dir")" ||
   refuse "cannot place this script in a main checkout (its .git is a symbolic link, or a directory holding a commondir)"
 
+# Check 6's target check. The canonical form is the one every later path is
+# built on.
+lsg_target_check() {
+  target="$( CDPATH= cd -P -- "$target_arg" 2>/dev/null && pwd -P )" ||
+    refuse "the target '$target_arg' is not a directory"
+  hr_run_target_check_var "$main" "$target" || refuse "$HR_TARGET_REFUSAL"
+}
+
 # 4.
 hr_placeholder_host_probe_var
 [ "$HR_PLACEHOLDER_HOST" = 1 ] || in_session
@@ -214,10 +245,8 @@ enabled="$(jq -r 'if .sandbox.enabled == false then "off" else "on" end' "$base"
   refuse "cannot read '$base' as one JSON object (absent, unreadable, invalid JSON, or jq missing)"
 [ "$enabled" != off ] || in_session
 
-# 6. The canonical form is the one every later path is built on.
-target="$( CDPATH= cd -P -- "$target_arg" 2>/dev/null && pwd -P )" ||
-  refuse "the target '$target_arg' is not a directory"
-hr_run_target_check_var "$main" "$target" || refuse "$HR_TARGET_REFUSAL"
+# 6.
+lsg_target_check
 if [ "$HR_TARGET_KIND" = main ]; then
   registry="$(hr_state_path "$main" autonomous_logs/registry.json)" ||
     refuse "cannot resolve the run registry of '$main' to tell job mode from local mode"
@@ -440,14 +469,16 @@ esac
 
 if [ "$mode" = supervise ]; then
   lsg_bwrap_args_var "$target" "$label" "$scripts_dir" "$profile" "$base" || refuse "$LSG_REFUSAL"
-  "$bwrap" "${LSG_ARGS[@]}" >/dev/null
-  status=$?
   placeholders=()
   while IFS= read -r p; do
     [ -n "$p" ] && placeholders+=("$p")
   done <<EOF
 $LSG_PLACEHOLDERS
 EOF
+  # Runs once `bwrap` has returned (START, SUPERVISE, WAIT, header).
+  trap 'hr_placeholder_sweep_paths_var ${placeholders[@]+"${placeholders[@]}"}; exit 143' TERM
+  "$bwrap" "${LSG_ARGS[@]}" >/dev/null
+  status=$?
   hr_placeholder_sweep_paths_var ${placeholders[@]+"${placeholders[@]}"}
   exit "$status"
 fi
