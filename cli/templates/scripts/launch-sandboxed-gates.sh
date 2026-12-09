@@ -5,7 +5,8 @@
 #
 # Used by: the Phase G binding `<gate_launcher>`
 # (`plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run
-# the gates`), issued before the run form on every autonomous fork.
+# the gates`), issued before the run form on every autonomous fork; its
+# `--stop` form, by the run driver alone (STOP, AND WHO ISSUES IT).
 #
 # WHY IT EXISTS. On a bubblewrap host a process detached inside a sandboxed Bash
 # call did not outlive the call (`docs/sandbox-verification.md` §5 F10; BG9,
@@ -42,7 +43,7 @@
 # `DEVSCENE_MAIN_REPO`; nothing here reads that or any other `DEVSCENE_*` or
 # `HARNESS_*` name.
 # What the environment does reach, as residuals:
-#   - `PATH` finds `bwrap`, `jq`, `git` and `setsid`, the trust
+#   - `PATH` finds `bwrap`, `jq`, `git`, `setsid` and `ps`, the trust
 #     `docs/sandbox-record.md` residual 5 states for the wrappers; `BASH_ENV`
 #     arrives as it does for them.
 #   - `HOME` reads a credential path's `~/`. The account's passwd home, where
@@ -86,6 +87,8 @@
 #  11. `bwrap` on `PATH`, an absolute path to an executable file;
 #  12. the preflight, `bwrap --ro-bind / / --dev /dev --unshare-all --proc /proc
 #      true`, the recipe's own check (§0, PD20).
+# `--stop` runs checks 1–3 and 6 — of check 6, the target check alone — and
+# nothing else of the launch path.
 #
 # THE BWRAP VECTOR (`lsg_bwrap_args_var`), against the ruling's requirements:
 #   --new-session --unshare-all --die-with-parent
@@ -139,29 +142,56 @@
 # HR_TEST_RUN_STALE_SECONDS. The supervisor re-runs checks 1–9 and 11, runs `bwrap` in its
 # own foreground, sweeps its placeholders through
 # `hr_placeholder_sweep_paths_var`, and exits with `bwrap`'s status, printing
-# nothing on stdout. Issued directly, `--supervise` only runs that same
-# sandboxed gate run in the caller's foreground, so it needs no guard of its
-# own.
+# nothing on stdout. A `TERM` it receives runs once `bwrap` has exited — bash
+# defers a trap until its foreground child returns, and `bwrap`, in the same
+# group, takes the group's `TERM` itself, ending the sandbox's PID namespace —
+# and then sweeps the same placeholders and exits 143. Issued directly,
+# `--supervise` only runs that same sandboxed gate run in the caller's
+# foreground, so it needs no guard of its own.
+#
+# STOP, AND WHO ISSUES IT. `--stop <target> <label>` is issued only by the run
+# driver, on a PAUSE during its wait (`docs/flow-graph-walker.md` → `### Phase
+# G — the Run gates row`); no session issues it. It reads `ps -A -ww -o
+# pid=,pgid=,args=` once and takes the process whose `args` are exactly
+# `bash <this file's directory>/launch-sandboxed-gates.sh --supervise <target>
+# <label>`, <target> as check 6 resolved it, and whose PID is its process
+# group's — the group leader the launch form's `setsid` makes. A match that
+# leads no group (no `setsid` on `PATH`) is a refusal, because its group may be
+# the caller's. It sends `TERM` to that group and waits at most
+# HR_TEST_RUN_STALE_SECONDS for the group to be gone; nothing is sent after
+# `TERM`. No lane file chooses the PID: `.running` is under <target>, which the
+# session writes. The worker inside the sandbox dies with its namespace, so its
+# `.running` is left and its heartbeat goes stale; the next launch past
+# HR_TEST_RUN_STALE_SECONDS starts a fresh run.
+# Residual: a session that issues the main checkout's `--stop` stops only its
+# own branch's round.
 #
 # Usage:
 #   launch-sandboxed-gates.sh <target> <label>               start a sandboxed gate run of <label> in <target>
 #   launch-sandboxed-gates.sh --supervise <target> <label>   the detached supervisor; runs `bwrap` in the foreground
+#   launch-sandboxed-gates.sh --stop <target> <label>        send TERM to the process group of <label>'s supervisor
 #
-# Exit map (the launch form prints one stdout line, or nothing on a refusal):
+# Exit map (the launch and stop forms print one stdout line, or nothing on a refusal):
+#   0  `stopped` (`--stop` only) — a supervisor was found, its group was sent
+#      `TERM`, and the group is gone
 #   2  refusal — one stderr line `launch-sandboxed-gates.sh: <reason>`, nothing
 #      on stdout: bad arguments, a label outside HR_TEST_RUN_LABEL_PATTERN, an unplaceable
 #      main checkout, an unparsable base or per-run profile, a refused target
 #      (a linked worktree included), the main checkout as the target outside job mode, an unreadable run
 #      registry, an unreadable branch, a lane outside <target>, an unreadable heartbeat,
 #      `bwrap` not on `PATH`, `bwrap` unable to start a sandbox, a protected
-#      path whose parent is absent, or a run that did not start
+#      path whose parent is absent, or a run that did not start; for `--stop`,
+#      an unreadable process table, a supervisor that leads no process group,
+#      or a group still alive HR_TEST_RUN_STALE_SECONDS after `TERM`
 #   3  `pending` — a run of <label> is live, or this call's run claimed
 #      `.running` or wrote `.verdict` at or after this call's start second;
 #      collect it with `run-test-suite.sh --wait <label>`
 #   4  `in-session` — not a bubblewrap host, or the base profile's
 #      `.sandbox.enabled` is `false`; issue the run form in the session
-# The supervisor exits with `bwrap`'s status, 2 on a refusal and 4 in-session,
-# printing nothing on stdout.
+#   5  `none` (`--stop` only) — no supervisor of <label> for <target> is running
+# Exits 3 and 4 never come from `--stop`.
+# The supervisor exits with `bwrap`'s status, 143 after a `TERM`, 2 on a
+# refusal and 4 in-session, printing nothing on stdout.
 
 set -uo pipefail
 
@@ -179,13 +209,16 @@ hr_lib="$script_dir/lib/harness-run-lib.sh"
 hr_git_env_drop
 
 # 2.
-usage='usage: launch-sandboxed-gates.sh <target> <label> | launch-sandboxed-gates.sh --supervise <target> <label>'
+usage='usage: launch-sandboxed-gates.sh <target> <label> | launch-sandboxed-gates.sh --supervise <target> <label> | launch-sandboxed-gates.sh --stop <target> <label>'
 mode=launch
 case "$#" in
   2) target_arg="$1" label="$2" ;;
   3)
-    [ "$1" = --supervise ] || refuse "$usage"
-    mode=supervise
+    case "$1" in
+      --supervise) mode=supervise ;;
+      --stop) mode=stop ;;
+      *) refuse "$usage" ;;
+    esac
     target_arg="$2" label="$3"
     ;;
   *) refuse "$usage" ;;
@@ -198,9 +231,62 @@ in_session() {
   exit 4
 }
 
+# STOP, AND WHO ISSUES IT (header). Called after `lsg_target_check`.
+lsg_stop() {
+  local want="bash $script_dir/launch-sandboxed-gates.sh --supervise $target $label"
+  local table pid pgid args leader="" follower="" deadline
+  table="$(ps -A -ww -o pid=,pgid=,args= 2>/dev/null)" ||
+    refuse "cannot read the process table with ps"
+  # A supervisor's own subshells carry its `args` too, inside its group.
+  while read -r pid pgid args; do
+    [ "$args" = "$want" ] || continue
+    if [ "$pid" = "$pgid" ]; then
+      [ -z "$leader" ] || refuse "more than one supervisor of $label leads its own process group"
+      leader="$pid"
+    else
+      follower="$pid"
+    fi
+  done <<EOF
+$table
+EOF
+  if [ -z "$leader" ]; then
+    [ -z "$follower" ] || refuse "the supervisor of $label does not lead its own process group"
+    echo none
+    exit 5
+  fi
+  if ! kill -TERM -- "-$leader" 2>/dev/null; then
+    if ! kill -0 -- "-$leader" 2>/dev/null; then
+      echo none
+      exit 5
+    fi
+    refuse "cannot send TERM to the process group $leader of the supervisor of $label"
+  fi
+  deadline=$((SECONDS + HR_TEST_RUN_STALE_SECONDS))
+  while kill -0 -- "-$leader" 2>/dev/null; do
+    [ "$SECONDS" -lt "$deadline" ] ||
+      refuse "the process group $leader of the supervisor of $label is still alive ${HR_TEST_RUN_STALE_SECONDS}s after TERM"
+    sleep 1
+  done
+  echo stopped
+  exit 0
+}
+
 # 3.
 main="$(hr_wrapper_main_of "$script_dir")" ||
   refuse "cannot place this script in a main checkout (its .git is a symbolic link, or a directory holding a commondir)"
+
+# Check 6's target check. The canonical form is the one every later path is
+# built on.
+lsg_target_check() {
+  target="$( CDPATH= cd -P -- "$target_arg" 2>/dev/null && pwd -P )" ||
+    refuse "the target '$target_arg' is not a directory"
+  hr_run_target_check_var "$main" "$target" || refuse "$HR_TARGET_REFUSAL"
+}
+
+if [ "$mode" = stop ]; then
+  lsg_target_check
+  lsg_stop
+fi
 
 # 4.
 hr_placeholder_host_probe_var
@@ -214,10 +300,8 @@ enabled="$(jq -r 'if .sandbox.enabled == false then "off" else "on" end' "$base"
   refuse "cannot read '$base' as one JSON object (absent, unreadable, invalid JSON, or jq missing)"
 [ "$enabled" != off ] || in_session
 
-# 6. The canonical form is the one every later path is built on.
-target="$( CDPATH= cd -P -- "$target_arg" 2>/dev/null && pwd -P )" ||
-  refuse "the target '$target_arg' is not a directory"
-hr_run_target_check_var "$main" "$target" || refuse "$HR_TARGET_REFUSAL"
+# 6.
+lsg_target_check
 if [ "$HR_TARGET_KIND" = main ]; then
   registry="$(hr_state_path "$main" autonomous_logs/registry.json)" ||
     refuse "cannot resolve the run registry of '$main' to tell job mode from local mode"
@@ -440,14 +524,16 @@ esac
 
 if [ "$mode" = supervise ]; then
   lsg_bwrap_args_var "$target" "$label" "$scripts_dir" "$profile" "$base" || refuse "$LSG_REFUSAL"
-  "$bwrap" "${LSG_ARGS[@]}" >/dev/null
-  status=$?
   placeholders=()
   while IFS= read -r p; do
     [ -n "$p" ] && placeholders+=("$p")
   done <<EOF
 $LSG_PLACEHOLDERS
 EOF
+  # Runs once `bwrap` has returned (START, SUPERVISE, WAIT, header).
+  trap 'hr_placeholder_sweep_paths_var ${placeholders[@]+"${placeholders[@]}"}; exit 143' TERM
+  "$bwrap" "${LSG_ARGS[@]}" >/dev/null
+  status=$?
   hr_placeholder_sweep_paths_var ${placeholders[@]+"${placeholders[@]}"}
   exit "$status"
 fi

@@ -28,7 +28,7 @@ This branch moves Phase G's Run gates rounds (G.0, G.1 and the ledger side of G.
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_gates_round_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — The gate launcher's `--stop` form, and a supervisor that sweeps on `TERM` _(layer: cli)_ _(points: 20)_
+1. [x] **Task 1** — The gate launcher's `--stop` form, and a supervisor that sweeps on `TERM` _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Ship the `task_run_gates` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — State Phase G's driver path in the core, the fork's `G` bullet and `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Name the Run gates row's ledger entry, `RUN_GATES_ENTRY` _(layer: devscene-flow-host)_ _(points: 5)_

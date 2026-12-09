@@ -17,9 +17,15 @@
  * status-less control-clone record does not refuse job mode (case (s)). A linked worktree is refused at
  * the target check, a recorded `run_profile` notwithstanding (case (u)). Case (c) hides `bwrap` by
  * shadowing its `PATH` directory, never by dropping it, because `bash` may share it (F12).
+ * `--stop` answers `stopped` (exit 0) only once the supervisor's process group, found in the process
+ * table and never through a lane file, is gone, with no verdict written and every placeholder swept
+ * (case (v), only where a real `setsid` is on `PATH`); `none` (exit 5) with no round (case (w)); and
+ * refuses a bad label, a linked worktree (case (x)) and a supervisor that leads no group, which then
+ * runs on (case (y), `setsid` hidden; it stands in for (v) where no `setsid` resolves).
  *
  * Not covered, because no suite can show it: whether the detached supervisor outlives a sandboxed
- * Bash call on Linux. That is the GS1 row's measurement. The stub emulates bubblewrap's placeholder
+ * Bash call on Linux. That is the GS1 row's measurement. Nor the PID namespace's teardown when a real
+ * `bwrap` takes `--stop`'s `TERM`. The stub emulates bubblewrap's placeholder
  * at a `--ro-bind /dev/null <p>` mount point ({@link BWRAP_STUB}) and honours `--unsetenv` and
  * `--chdir`; it applies no namespace, mount or `--setenv`, and that emulation is not measured. Every
  * case's `PATH` puts the runner-git shim first (`helpers/runner-git-shim.mjs`), so the worker and the
@@ -65,12 +71,19 @@ const POLL_LIMIT = scaleBound(600);
 /** The library's `HR_TEST_RUN_STALE_SECONDS` (30), scaled by the same multiplier as {@link RUN_TIMEOUT_MS} so it stays a third of it. */
 const STALE_BOUND_S = scaleBound(30);
 
-/** `commands.test`: records whether `bwrap` ran it and what it saw of the worker marker, under `$STUB_OUT`. */
+/**
+ * `commands.test`: records whether `bwrap` ran it and what it saw of the worker marker, under
+ * `$STUB_OUT`. With `STUB_GATE_HOLD` set it writes `gate-held` and blocks until that path exists.
+ */
 const GATE_STUB = [
   '#!/usr/bin/env bash',
   'printf "ran\\n" >> "$STUB_OUT/gate-runs.txt"',
   'printf "%s\\n" "${STUB_IN_BWRAP-outside}" >> "$STUB_OUT/gate-in-bwrap.txt"',
   'printf "%s\\n" "${RUN_TEST_SUITE_WORKER-unset}" >> "$STUB_OUT/gate-worker.txt"',
+  'if [ -n "${STUB_GATE_HOLD-}" ]; then',
+  '  : > "$STUB_OUT/gate-held"',
+  '  while [ ! -e "$STUB_GATE_HOLD" ]; do sleep 0.1; done',
+  'fi',
   'exit "${STUB_EXIT:-0}"',
   '',
 ].join('\n');
@@ -83,10 +96,13 @@ const GATE_STUB = [
  * sandbox shows there, on which the runner's git dies (round 14) — and the 0-byte 0444 file
  * bubblewrap leaves on the host once it exits, a `.git` leaf included. That leftover stays until the
  * supervisor's sweep; the unsandboxed `--wait` collector places its root past it (F15,
- * `hr_script_root`).
+ * `hr_script_root`). A `TERM` is deferred until the command returns, then leaves the same 0444
+ * files and exits 143, as bubblewrap's mount points stay on the host when it is stopped.
  */
 const BWRAP_STUB = [
   '#!/usr/bin/env bash',
+  'termed=',
+  "trap 'termed=1' TERM",
   'args=("$@")',
   'n=${#args[@]}',
   'has_sep=0; for a in "${args[@]}"; do [ "$a" = -- ] && has_sep=1; done',
@@ -117,6 +133,7 @@ const BWRAP_STUB = [
   'status=$?',
   'for p in ${made[@]+"${made[@]}"}; do rm -f "$p"; : > "$p"; chmod 444 "$p"; done',
   ': > "$STUB_OUT/bwrap-exited"',
+  '[ -z "$termed" ] || exit 143',
   'exit "$status"',
   '',
 ].join('\n');
@@ -149,17 +166,17 @@ function executableIn(dir, name) {
 }
 
 /**
- * `path` with each directory holding an executable `bwrap` replaced, at its position, by a shadow
- * under `scratch` linking every other entry of it: `bash` may share that directory (F12).
+ * `path` with each directory holding an executable one of `names` replaced, at its position, by a
+ * shadow under `scratch` linking every other entry of it: `bash` may share that directory (F12).
  */
-async function pathHidingBwrap(path, scratch) {
+async function pathHiding(path, scratch, names) {
   const dirs = path.split(delimiter);
   for (const [i, dir] of dirs.entries()) {
-    if (dir === '' || !executableIn(dir, 'bwrap')) continue;
+    if (dir === '' || !names.some((name) => executableIn(dir, name))) continue;
     const shadow = join(scratch, `path-${i}`);
     await mkdir(shadow, { recursive: true });
     for (const entry of await readdir(dir)) {
-      if (entry !== 'bwrap') await symlink(join(dir, entry), join(shadow, entry));
+      if (!names.includes(entry)) await symlink(join(dir, entry), join(shadow, entry));
     }
     dirs[i] = shadow;
   }
@@ -170,11 +187,12 @@ async function pathHidingBwrap(path, scratch) {
  * An adopted fixture on {@link BRANCH}, committed, its library answering `host` for the host probe;
  * and a case root beside it holding `home/` (with `.ssh/config` and `.netrc`), `state/`, `bin/`
  * (the runner-git shim, the `bwrap` stub, and with `setsid` its stub) and `out/` (every record).
+ * Each name in `hide` is shadowed out of the host `PATH`, as `bwrap` is without `bwrap`.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ host?: 0 | 1, bwrap?: boolean, setsid?: boolean }} [options]
+ * @param {{ host?: 0 | 1, bwrap?: boolean, setsid?: boolean, hide?: string[] }} [options]
  */
-async function launcherFixture(t, { host = 1, bwrap = true, setsid = false } = {}) {
+async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide = [] } = {}) {
   const fixture = await createFixture({
     files: {
       'package.json': { name: 'fixture-project', private: true, version: '0.0.0' },
@@ -197,7 +215,9 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false } = {
   const state = join(root, 'state');
   const clones = [];
   t.after(async () => {
-    // A supervisor still running (a failed case) writes into the fixture: let it finish first.
+    // A supervisor still running (a failed case) writes into the fixture: release a held gate
+    // ({@link heldRound}) and let it finish first.
+    await writeFile(join(out, 'release'), '');
     for (const lane of [join(dir, LANE), ...clones.map((c) => join(c, STATE_DIR, 'test_run_logs', CLONE_BRANCH))]) {
       for (let i = 0; i < POLL_LIMIT && present(join(lane, `${LABEL}.running`)); i += 1) await delay(100);
     }
@@ -228,7 +248,8 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false } = {
   );
 
   const hostPath = process.env.PATH ?? '';
-  const path = `${bin}${delimiter}${bwrap ? hostPath : await pathHidingBwrap(hostPath, join(root, 'path'))}`;
+  const hidden = bwrap ? hide : ['bwrap', ...hide];
+  const path = `${bin}${delimiter}${hidden.length === 0 ? hostPath : await pathHiding(hostPath, join(root, 'path'), hidden)}`;
   const env = (extra = {}) => ({
     HOME: home,
     XDG_STATE_HOME: state,
@@ -395,7 +416,7 @@ test('(c2) F12: the no-bwrap PATH hides only bwrap where bwrap and bash share a 
   await mkdir(shared);
   await writeFile(join(shared, 'bwrap'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
   await symlink(realpathSync(join(bashDir, 'bash')), join(shared, 'bash'));
-  const path = await pathHidingBwrap(shared, join(root, 'scratch'));
+  const path = await pathHiding(shared, join(root, 'scratch'), ['bwrap']);
   assert.notEqual(path, shared);
   const bounded = { timeoutMs: RUN_TIMEOUT_MS, signal: t.signal };
   const bwrap = await runBash(root, ['-c', 'command -v bwrap'], { PATH: path }, bounded);
@@ -809,4 +830,97 @@ test('(m) the vector pins Claude Code\'s built-in protected paths at the target\
     assert.ok(pinned, `${rel} is not pinned:\n${argv.join('\n')}`);
   }
   await f.until(() => existsSync(join(f.out, 'bwrap-exited')), 'the bwrap stub to exit');
+});
+
+// ---------------------------------------------------------------------------------------------
+// --stop: the supervisor's process group, found in the process table.
+// ---------------------------------------------------------------------------------------------
+
+/** The host `PATH` directory holding an executable `setsid`, or `undefined`. */
+const hostSetsidDir = () => (process.env.PATH ?? '').split(delimiter).find((d) => d !== '' && executableIn(d, 'setsid'));
+
+/** The `{ pid, pgid }` of each process whose `args` are the supervisor's for `target`, from `ps`. */
+async function supervisorsOf(f, target) {
+  const want = `bash ${join(f.dir, LAUNCHER)} --supervise ${target} ${LABEL}`;
+  const r = await runBash(f.root, ['-c', 'ps -A -ww -o pid=,pgid=,args='], {}, { timeoutMs: RUN_TIMEOUT_MS });
+  assert.equal(r.status, 0, output(r));
+  const found = [];
+  for (const line of r.stdout.split('\n')) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*?)\s*$/.exec(line);
+    if (m && m[3] === want) found.push({ pid: Number(m[1]), pgid: Number(m[2]) });
+  }
+  return found;
+}
+
+/** True when a process (or, for a negative `pid`, a process group) answers signal 0. */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+/** Launch {@link LABEL} in the main checkout with the gate stub held until `out/release` exists, which the fixture's teardown writes. */
+async function heldRound(f) {
+  const release = join(f.out, 'release');
+  const r = await f.launch([f.dir, LABEL], { STUB_GATE_HOLD: release });
+  assert.deepEqual([r.status, r.stdout, r.stderr], [3, 'pending\n', ''], output(r));
+  await f.until(() => existsSync(join(f.out, 'gate-held')), 'the gate stub to hold');
+  return release;
+}
+
+test('(v) a started round under a real setsid is stopped: its group gone, no verdict, its placeholders swept', async (t) => {
+  if (hostSetsidDir() === undefined) {
+    t.skip('no setsid on PATH (as on macOS): case (y) stands in for (v)');
+    return;
+  }
+  const f = await launcherFixture(t);
+  await heldRound(f);
+  const leaders = (await supervisorsOf(f, f.dir)).filter((s) => s.pid === s.pgid);
+  assert.equal(leaders.length, 1, JSON.stringify(leaders));
+  const [{ pgid }] = leaders;
+
+  const s = await f.launch(['--stop', f.dir, LABEL]);
+  assert.deepEqual([s.status, s.stdout, s.stderr], [0, 'stopped\n', ''], output(s));
+  assert.equal(alive(-pgid), false, `the supervisor's group ${pgid} is still alive`);
+  assert.equal(present(join(f.dir, LANE, `${LABEL}.verdict`)), false);
+  const placeholders = f.placeholders();
+  assert.ok(placeholders.length > 0, 'the stub mounted no placeholder: the fixture has no absent protected path');
+  assert.deepEqual(placeholders.filter((p) => present(p)), []);
+  await rm(join(f.dir, LANE, `${LABEL}.running`), { force: true });
+});
+
+test('(w) with no round started, --stop is none, exit 5', async (t) => {
+  const f = await launcherFixture(t);
+  const s = await f.launch(['--stop', f.dir, LABEL]);
+  assert.deepEqual([s.status, s.stdout, s.stderr], [5, 'none\n', ''], output(s));
+  assert.equal(existsSync(f.record), false);
+});
+
+test('(x) --stop refuses a bad label and a linked-worktree target', async (t) => {
+  const f = await launcherFixture(t);
+  assertRefusal(await f.launch(['--stop', f.dir, '-bad']), "label '-bad' does not match");
+  const wt = join(f.root, 'wt');
+  await runGit(f.dir, ['worktree', 'add', '--quiet', '-b', 'feat_wt', wt]);
+  assertRefusal(await f.launch(['--stop', wt, LABEL]), 'is a linked worktree');
+});
+
+test('(y) without setsid the supervisor leads no group: --stop refuses and the round runs on', async (t) => {
+  const f = await launcherFixture(t, { hide: ['setsid'] });
+  const release = await heldRound(f);
+  const found = await supervisorsOf(f, f.dir);
+  assert.ok(found.length > 0 && found.every((s) => s.pid !== s.pgid), JSON.stringify(found));
+
+  assertRefusal(await f.launch(['--stop', f.dir, LABEL]), `the supervisor of ${LABEL} does not lead its own process group`);
+  assert.ok(found.some((s) => alive(s.pid)), 'the supervisor did not survive the refusal');
+
+  await writeFile(release, '');
+  const verdict = await f.collect(f.dir);
+  assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
+  await f.until(() => existsSync(join(f.out, 'bwrap-exited')), 'the bwrap stub to exit');
+  const placeholders = f.placeholders();
+  await f.until(() => placeholders.every((p) => !present(p)), `the sweep of ${placeholders.join(', ')}`);
 });
