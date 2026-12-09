@@ -46,6 +46,8 @@ CODE_REVIEW_ENTRY: Final = "C"
 # Phase C2's ids in the same templates, the generating entry, the meta-review entry, then the fix
 # entry.
 SKEPTIC_REVIEW_ENTRIES: Final = ("C2g", "C2m", "C2f")
+# The Run gates entry's id in the same templates: "- [ ] G.      Run gates passed …".
+RUN_GATES_ENTRY: Final = "G"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

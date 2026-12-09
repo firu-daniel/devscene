@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_gates_round_driver/
 1. [x] **Task 1** — The gate launcher's `--stop` form, and a supervisor that sweeps on `TERM` _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — Ship the `task_run_gates` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 15)_
 3. [x] **Task 3** — State Phase G's driver path in the core, the fork's `G` bullet and `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 15)_
-4. [ ] **Task 4** — Name the Run gates row's ledger entry, `RUN_GATES_ENTRY` _(layer: devscene-flow-host)_ _(points: 5)_
+4. [x] **Task 4** — Name the Run gates row's ledger entry, `RUN_GATES_ENTRY` _(layer: devscene-flow-host)_ _(points: 5)_
 5. [ ] **Task 5** — Launch the run driver while `G` is pending _(layer: cli)_ _(points: 15)_
 6. [ ] **Task 6** — Read a gate round's lane as `run-test-suite.sh --wait` does _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Derive the gate round and its arm as G.0 does _(layer: devscene-flow-host)_ _(points: 20)_
