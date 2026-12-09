@@ -62,7 +62,7 @@ writes nothing flips alone.
 
 ## Run mode
 - phases: parity=<true|false>, qa=<true|false>, docs=<true|false>   (from devscene.config.json, read at this write; an unset flag is false)
-- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
+- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's headless-run clause, read at this write; `none` for a session started from a terminal)
 
 ## Planning
 - [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
@@ -93,7 +93,7 @@ writes nothing flips alone.
 
 ## Run mode
 - phases: parity=<true|false>, qa=<true|false>, docs=<true|false>   (from devscene.config.json, read at this write; an unset flag is false)
-- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's remote-job clause, read at this write; `none` for a local run)
+- remote-skipped: <phase ids this run's execution environment cannot run — today only `qa` — comma-separated, or `none`>   (from the launch prompt's headless-run clause, read at this write; `none` for a session started from a terminal)
 
 ## Fix planning
 - [ ] R0. Untrusted input screened (prompt-injection-reviewer SAFE)
@@ -136,7 +136,7 @@ forms, so renaming or removing either is an edit to that command in the same cha
 - `[-]` — **skipped before the run began.** The phase never ran, no artifact exists, and none is owed. Two
   provenances put an entry here and there is no third: a **`phases.*` flag that is `false`** in
   `devscene.config.json`, and an **execution-environment exclusion** — the run executes where the phase cannot
-  run, which the launch prompt's remote-job clause states. Both are knowable at ledger-creation time, because
+  run, which the launch prompt's headless-run clause states — every run the watcher launches, locally or in a GitHub Actions job, runs under the sandboxed autonomous profile, where the phase cannot drive a browser. Both are knowable at ledger-creation time, because
   the ledger is created after the configuration and the launch prompt have been read. Both are also
   **recorded** at that moment, each on its own line — the configuration on the block's `phases:` line, the
   execution environment on its `remote-skipped:` line — so a later reader, and the Done summary's arms, read a
@@ -157,8 +157,8 @@ gates; and `P1` and `R1` are the **gate-bearing** entries — each contains the 
 The `remote-skipped:` line reaches a subset of what `phases.qa` reaches. Which switch reaches which entry:
 1. `phases.parity` → `A1.5g`, `A1.5f`.
 2. `phases.qa` → `P2` and `E` in the task-engine template, and `R4` in the user-review-engine one.
-3. `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what the later local QA run
-   executes, so in a remote job the `P2` loop still runs and flips `[x]`.
+3. `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what a later QA run from a terminal
+   executes, so in a headless run the `P2` loop still runs and flips `[x]`.
 4. `phases.docs` → nothing, the docs phase having no ledger entry of its own.
 
 Two mechanisms, so a reader never has to guess which applies:
@@ -181,13 +181,13 @@ marker removes.
 
 **Keep the three provenances apart.** `E` and `R4` already read `[x] … / no_ui`, and `P2` `… — or no_ui`.
 `no_ui` is the **flow's own finding** that there is nothing to test; a **`phases.*` flag** is a
-**repository-level** exclusion that holds for every branch of every run; a **remote-job exclusion** is an
+**repository-level** exclusion that holds for every branch of every run; a **headless-run exclusion** is an
 **execution-environment** exclusion that holds for the run (or, in the user-review engine, the round) whose
-ledger recorded it — a resume keeps it (§1.4), and only a fresh user-review round launched locally, or a local
-QA-testing run of the branch, runs the phase. The first is the flow's own and is not a `[-]`; the other two
+ledger recorded it — a resume keeps it (§1.4), and only a fresh user-review round started from a terminal, or a
+QA-testing run of the branch from a terminal, runs the phase. The first is the flow's own and is not a `[-]`; the other two
 are. All three are non-re-entrant, and each owes the reader a **different disclosure** — which the flow's Done
-summary words, not this file. The remote-job exclusion's disclosure
-also owes the reader **a local route to close the gap**, and it is worded by the autonomous fork that drives
+summary words, not this file. The headless-run exclusion's disclosure
+also owes the reader **a route, from a terminal session, to close the gap**, and it is worded by the autonomous fork that drives
 the run, not by this file and not by a core.
 
 **The `## Run mode` block** carries, on its `phases:` line, the configuration the same write seeded from, and
@@ -231,7 +231,7 @@ ledger tracks convergence, not the iteration count (the existing `>= 5` caps own
 `<state_dir>/flow_progress/<branch>_progress.md` already exists (a resume), do NOT recreate or reset it — read
 it. The task engine has exactly one ledger per branch and it only ever grows monotonically. On the create
 path the fork writes the `## Run mode` block — on the `phases:` line the flags it read from
-`devscene.config.json`, and on the `remote-skipped:` line the phase ids the launch prompt's remote-job clause
+`devscene.config.json`, and on the `remote-skipped:` line the phase ids the launch prompt's headless-run clause
 excludes (`none` when it carries no such clause) — and, in that **same write**, seeds a `[-]`-eligible entry
 as `[-]` rather than `[ ]` when the `phases.*` flag gating it is `false` in `devscene.config.json`, **or** the
 recorded `remote-skipped:` line names `qa` and the entry is `E` — never `P2` (§1.3 maps switch to entry). The
@@ -262,10 +262,10 @@ existing ledger's header round to the **active round** (the latest `<branch>_rev
 §1.7 skips the entire fix cycle — **silently voiding the round**.
 
 On the **create** and **re-seed** paths alike the `## Run mode` block is derived for the active round from the
-flags the fork read from `devscene.config.json` and **that round's** launch prompt's remote-job clause, in the
+flags the fork read from `devscene.config.json` and **that round's** launch prompt's headless-run clause, in the
 same write as the fresh all-`[ ]` `R1–R5` and `RG`, and `R4` is seeded `[-]` when `phases.qa` is `false` in
 `devscene.config.json`, **or** the recorded `remote-skipped:` line names `qa`. Because the re-seed re-records that line from the round's own launch
-prompt, a round run locally after a remote one is not excluded. On the **same-round resume** path the block
+prompt, a round started from a terminal after a headless one is not excluded. On the **same-round resume** path the block
 is read, never rewritten — like every entry around it.
 
 **Tie-break.** A `phases.*` value edited mid-branch does not re-seed a ledger. Each phase's
