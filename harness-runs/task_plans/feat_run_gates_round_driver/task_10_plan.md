@@ -47,3 +47,11 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates.py` passes.
 - The module imports from defining modules only, never from the package root (`.claude/context/devscene-flow-host.md` → `## The internal layers`).
+
+**Deviations from plan:**
+- `host/commit_points.py` → `flip_ledger_entry` refused `G` (`_FLIPPABLE_ENTRIES` lacked it, a `ValueError`), so the flip the plan specifies could not run. Added `RUN_GATES_ENTRY` to `_FLIPPABLE_ENTRIES` and its docstring, and moved the refusal message to `… C2g, C2m, C2f, C or G, not '<id>'`; updated the two literals in `tests/test_commit_points.py` that quote it. These files sit outside Targets but inside this layer.
+- The method is `provides(function)`, not `handles`: GraphScene's `FunctionHost` protocol (`graphscene/src/graphscene/model/execution.py` → `FunctionHost`) and `SetupFunctions` both name it `provides`.
+- `RunGatesFunctions` takes a seventh keyword, `observations: Observations`, because `push_outcome` (the mapping `EntryLoopFunctions` uses for `push_branch`) records a `silent-failure` observation on a failed push. The runner (Task 12) passes the instance it flushes.
+- Only `COMMITTED_OUTCOME`, `PUSHED_OUTCOME` and `PUSH_BRANCH` are imported from `host/planning_functions.py`. `LANDED_WRONG_OUTCOME`, `PUSH_HELD_OUTCOME` and `BRANCH_GONE_OUTCOME` come back from `commit_outcome` / `push_outcome` and are never named here, and `ruff` rejects an unused import.
+- **Assumption:** `run_gate_round`'s `failed` is `Completed("failed")` with no detail. The fail line is narrated by Task 9's module, and the runner reads `G`'s mark after `End`. This is reversible by passing `result.line` as the detail.
+- The **Verification:** bullet asking for `tests/test_run_gates.py` was run. `push_branch` has no case here, because its mapping is `push_outcome`'s, which `tests/test_planning_functions.py` asserts.

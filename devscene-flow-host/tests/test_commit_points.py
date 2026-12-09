@@ -604,8 +604,8 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
-        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f"
-        " or C, not 'P4'"
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
+        " C or G, not 'P4'"
     )
 
 
@@ -614,8 +614,8 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as caught:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
-        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f"
-        " or C, not 'B'"
+        "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
+        " C or G, not 'B'"
     )
 
 
