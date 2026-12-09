@@ -4,7 +4,7 @@
 
 **Depends on:**
 - **Task 2**: graph `cli/templates/scripts/flows/task_run_gates.graph.json`, flow `task_run_gates`, function nodes only: `resolve`, `gates`, `flip`, `push`.
-- **Task 7**: `host/gate_rounds.py` → `TASK_GATE_KEY = "task"`, and `test_fix_plan_path(state_dir, branch, gate_key, j)` returning `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<j>.md`.
+- **Task 7**: `host/gate_rounds.py` → `TASK_GATE_KEY = "task"`, and `records/test_fix_plans.py` → `test_fix_plan_path(state_dir, branch, gate_key, j)` returning the repo-relative `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<j>.md`. Each is imported from its defining module.
 - **Task 9**: `host/gate_round.py` → `GATES_HEARTBEAT = "[G · gates · round {gate_round}] → run-test-suite.sh"` and `GATES_VERDICT = "[G · gates · round {gate_round}] {verdict}"`.
 - **Task 10**: `host/run_gates.py` → `RUN_GATES_FUNCTIONS`, keyed by `resolve_gate_round`, `run_gate_round`, `flip_run_gates` and `push_branch`.
 
