@@ -26,7 +26,11 @@
 - [ ] **`host/engine_run.py` — the runner and the own-entry hand-off.**
   - `_RowResult` gains `next_entry: str | None = None`.
   - `_run_gates_row(request, phase, state_dir)` builds `RunGatesRequest` from the `EngineRequest` with `request.narrator(phase.narration)`, and calls `run_gates_row`. It joins `_ROW_RUNNERS` under `RUN_GATES_PHASE.flow`.
-  - `_resolved` answers the gates row as `G`'s mark in `RESOLVED_VALUES`.
+  - `_resolved` answers the gates row through a new `_run_gates_resolved(walker, worktree, state_dir, branch) -> bool`. It is true only when **both** hold:
+    - `G`'s mark, read from `read_ledger_entries` as `_drive` reads the marks, is in `RESOLVED_VALUES`;
+    - the row's saved walk holds no self-park. That is the check `host/planning_entry.py` → `planning_resolved` makes through `_self_park`: the saved step, from `host/re_entry.py` → `current_step`, is not an `Interrupt` at a `FunctionNode` with `resume == node`. A `ValueError` from `current_step` reads as no saved walk, as `planning_entry._saved` reads it. Restate the predicate here rather than importing the private `_self_park`.
+
+    The graph parks after `G` is already `[x]` (`flip` on `landed_wrong`, `push` on `push_held` or `error`), so a parked row must reach its runner whatever `G`'s mark says. Task 12's runner then continues or re-parks it (`harness-runs/lessons.md` → *"A resume decision checks the saved walk for a parked step before it reads the ledger as "all done""*, *"A park is left only by its answer"*).
   - In `_drive`, a `handed_off` result whose `next_entry` is set returns at once with `EngineOutcome("handed_off", next_entry=…)`, narrated with `HANDOFF_NARRATION` under `DRIVE_NARRATION`. It never restarts the table, so step 7's ended-row fault is not reached.
   - Step 8's owner fault is unchanged for every other path.
 - [ ] **`host/engine_run.py` — the unowned-open-entry rule.**
@@ -35,7 +39,12 @@
   - Restate the module docstring's numbered rule with this as a step between 6 and 7, and with the own-entry hand-off in step 6.
 - [ ] **`tests/test_phases.py` and `tests/test_engine_run.py`.**
   - The task table's expected tuple gains `Phase("task_run_gates", ("G",), "[gates-drive] ")` last, and `table_graph_files` gains its graph. Literals only.
-  - In `test_engine_run.py`, a fake gates runner covers four cases: next entry `G` → the drive returns `next: G` with no restart; tick → the table restarts, the row reads resolved, and the drive hands off at `D`; `E` open before `G` → hand-off at `E` with the gates runner never called; `E` `[-]` → the gates row runs.
+  - In `test_engine_run.py`, a fake gates runner covers five cases:
+    - next entry `G` → the drive returns `next: G` with no restart;
+    - tick → the table restarts, the row reads resolved, and the drive hands off at `D`;
+    - `G` `[x]` with a saved `Interrupt` at `push` (resuming at `push`) → the gates runner is called, and the drive does not hand off at `D`;
+    - `E` open before `G` → hand-off at `E` with the gates runner never called;
+    - `E` `[-]` → the gates row runs.
   - Existing expectations for a ledger with every row resolved now pass through the gates row's `resolved` line.
 - [ ] **Check 15 and the `devscene-run-driver` suites.**
   - In `tests/test_core_agreement.py`, load `_FLOWS / "task_run_gates.graph.json"` into every graphs mapping the phase-table cases pass. The missing-graph case's expected findings gain `tables.task[6]` with `phase-table: flow 'task_run_gates' has no graph to check`, as a literal. The shipped-table case still reports nothing.

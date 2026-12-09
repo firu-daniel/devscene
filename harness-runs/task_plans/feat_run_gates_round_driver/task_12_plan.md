@@ -21,7 +21,7 @@
   - A frozen `RunGatesRequest` with `host/setup_run.py` → `SetupRequest`'s fields that a function-only row needs: `branch`, `worktree`, `main_repo`, `state_dir`, `graph`, `log_path`, `formatter`, `observations`, `narrate`, `environ`, `scratch`.
   - A frozen `RunGatesOutcome(kind: StopKind, consumed: tuple[int, ...], next_entry: str | None)`, `StopKind` from `host/run_exits.py`.
   - The entry follows `run_setup`'s rule for a function-node park (`harness-runs/lessons.md` → *"A resume decision checks the saved walk for a parked step before it reads the ledger"*, *"A park is left only by its answer"*):
-    - a saved `Interrupt` at one of the graph's function nodes, with an answered pair whose `host/call_failures.py` → `setup_origin` is `(graph.flow, node)`, is continued with its `resume_outcome`;
+    - a saved `Interrupt` for which `host/call_failures.py` → `answered_function_interrupt(graph, interrupt, pairs)` is true (a function node, resuming at itself, with an answered pair raised as `task_run_gates <node>`) is continued with its `resume_outcome`. Never match through `call_failures.setup_origin`: it answers only for a flow in `host/phases.py` → `SETUP_FLOWS`, which `task_run_gates` is not, so every answered park of this row would read unanswered;
     - unanswered, it is `park`: narrate `run_exits.STILL_PARKED_LINE`, run nothing, write nothing;
     - a saved `Call` is continued with `outcome=None`;
     - anything else is `start_run` from `resolve`, because G.0 re-derives the round on every drive.
@@ -36,7 +36,7 @@
   - **`Halt("stop")`** → `act_on_exit` over `PlanningOutcome("kill_switch")` when `kill_switch_present(main_repo)`, else `PlanningOutcome("stop_file")`, as `engine_run` acts before its rows.
   - **`Halt("pause")` and `Halt("undelivered")`** write `run_records.write_pause` with phase `RUN_GATES_PAUSE_PHASE: Final = "G"` and next step `call <N>`, narrate `PAUSED_LINE`, and return `undelivered` for the latter. For a pause, return `budget` when the signals' `halted_by` is `"budget"`, with `time_stop` as `run_planning` passes it on, and `pause` otherwise.
   - Any other exit is a `ValueError` naming it.
-  - `consumed` is every answered pair whose `setup_origin` names `task_run_gates`, whenever a walk ran. A Phase G pair raised by the engine session (origin opening `Phase G`) is never consumed here: G.0 still needs it.
+  - `consumed` is every answered pair for which `call_failures.function_origin(graph, pair) is not None` (raised as `task_run_gates <node>` at one of the graph's function nodes), whenever a walk ran. A Phase G pair raised by the engine session (origin opening `Phase G`) is never consumed here: G.0 still needs it.
 - [ ] **The docstring and `tests/test_run_gates_run.py`.** The docstring states the rule above. Its *"Deliberately not covered"* list names the engine's row loop and the hand-off line (`host/engine_run.py`). The tests plant a worktree, a main checkout, the shipped graph read-only, a fake launcher planted through Task 9's `tests/fake_launcher.py` → `plant_launcher(main_repo, worktree, state_dir, branch, script)`, and a stub commit and push wrapper, with `PD_GATE_POLL_SECS=0`. One case per exit kind:
   - `pass` → `G` `[x]`, `next_entry` `None`;
   - `fail` and `in-session` → `next_entry` `"G"`, the ledger untouched;
