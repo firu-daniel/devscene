@@ -34,3 +34,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_drive.py` passes, every route above a case of its own.
 - The story index's first `Top risks:` entry is a pending answer misread as complete. Route 5 shows the drive hands off without launching.
+
+**Deviations from plan:**
+- **Assumption:** Route 8 and 9 plant PAUSE / STOP from the narrator when the gates heartbeat is narrated, as `tests/test_run_gates_run.py` does, so each lands at the wait's **first** poll rather than after it. The fake launcher cannot see the driver's polls, and `gate_round.py` narrates nothing per poll, so no planter hook can follow a poll deterministically. Reversible: a later per-poll hook would move the plant one poll later without changing an asserted line.
+- **Assumption:** "the committed ledger" in route 1 is read with `git show HEAD:<ledger>` after a commit-wrapper stub that really runs `git add` / `git commit` on the ledger and prints a fixed `commit_sha:`; the flip-then-push order is read from one `calls.log` both stubs append to. The real `commit-on-branch.sh` is not run: it is `cli/`'s, outside this layer. Reversible.
