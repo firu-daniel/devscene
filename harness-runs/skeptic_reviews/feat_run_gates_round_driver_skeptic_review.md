@@ -31,25 +31,34 @@
 - **The round cap holds.** G.0 never yields a round past `MAX_GATE_ROUNDS`, and the driver hands off on every `fail`.
 - **A budget pause between `gates` and `flip` in a hosted job cannot strand the walk at `flip`.** The lane and the saved walk are both git-ignored (`.gitignore` → `harness-runs/test_run_logs/*`; `host/store.py` → `STATE_DIRECTORY`), so a fresh job starts the walk from `resolve`.
 
-**Headline.** One net-new finding, a Should Fix. The new `--stop` form's header records the residual *"a session that issues the main checkout's `--stop` stops only its own branch's round"*, and `docs/watcher.md` says only the run driver issues it. Both are false: the excluded entry `bash <path>:*` admits the form from any session, and its target check accepts any registered run copy. Whether to close that exposure is a design decision. It is returned as a question, not filed as a fix.
+**Headline.** Two net-new findings: one Must Fix and one Should Fix.
+
+- **The exposure.** The new `--stop` form ends a gate round from any session, for any registered run copy. The main checkout's launcher is excluded from the sandbox as `bash <path>:*`, and its target check does not tie the target to the caller.
+- **The user's answer.** Q1, option (b): the run driver ends the round on PAUSE itself, and the launcher loses its `--stop` form.
+- **Finding 2** (Must Fix) does that move.
+- **Finding 1** (Should Fix) is rewritten to match. The launcher header and `docs/watcher.md` now describe a launcher with no stop form, and the finding's earlier wording, which documented the exposure as a residual, is withdrawn.
+
+Park answer consumed: harness-runs/clarifications/feat_run_gates_round_driver/answer_1.md
 
 ---
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Correct the `--stop` residual and the "only the run driver issues it" statements _(layer: cli, general)_
+1. [ ] **Finding 2** — Move ending a gate round on PAUSE into the run driver and remove the launcher's `--stop` form _(layer: devscene-flow-host, cli, plugin, general)_
+2. [ ] **Finding 1** — Rewrite the launcher header and the `docs/watcher.md` row for a launcher with no `--stop` form _(layer: cli, general)_
 
 ---
 
 ## Must Fix
 
-_None._
+### 2. Any session can end another run's in-flight gate round through the launcher's `--stop` form; move ending a round on PAUSE into the run driver
+→ [finding_2.md](feat_run_gates_round_driver_skeptic_review/finding_2.md)
 
 ---
 
 ## Should Fix
 
-### 1. The `--stop` residual says a session can stop only its own branch's round, but the form accepts any registered run copy
+### 1. The launcher's header and `docs/watcher.md` describe a `--stop` form that Finding 2 removes, along with a residual that never held
 → [finding_1.md](feat_run_gates_round_driver_skeptic_review/finding_1.md)
 
 ---
