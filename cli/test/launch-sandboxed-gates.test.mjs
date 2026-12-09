@@ -17,15 +17,11 @@
  * status-less control-clone record does not refuse job mode (case (s)). A linked worktree is refused at
  * the target check, a recorded `run_profile` notwithstanding (case (u)). Case (c) hides `bwrap` by
  * shadowing its `PATH` directory, never by dropping it, because `bash` may share it (F12).
- * `--stop` answers `stopped` (exit 0) only once the supervisor's process group, found in the process
- * table and never through a lane file, is gone, with no verdict written and every placeholder swept
- * (case (v), only where a real `setsid` is on `PATH`); `none` (exit 5) with no round (case (w)); and
- * refuses a bad label, a linked worktree (case (x)) and a supervisor that leads no group, which then
- * runs on (case (y), `setsid` hidden; it stands in for (v) where no `setsid` resolves).
+ * The launcher has no stop form: `--stop` is refused as bad usage and starts nothing (case (v)), and
+ * ending a round on PAUSE is the run driver's (`host/gate_round.py`).
  *
  * Not covered, because no suite can show it: whether the detached supervisor outlives a sandboxed
- * Bash call on Linux. That is the GS1 row's measurement. Nor the PID namespace's teardown when a real
- * `bwrap` takes `--stop`'s `TERM`. The stub emulates bubblewrap's placeholder
+ * Bash call on Linux. That is the GS1 row's measurement. The stub emulates bubblewrap's placeholder
  * at a `--ro-bind /dev/null <p>` mount point ({@link BWRAP_STUB}) and honours `--unsetenv` and
  * `--chdir`; it applies no namespace, mount or `--setenv`, and that emulation is not measured. Every
  * case's `PATH` puts the runner-git shim first (`helpers/runner-git-shim.mjs`), so the worker and the
@@ -216,7 +212,7 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide
   const clones = [];
   t.after(async () => {
     // A supervisor still running (a failed case) writes into the fixture: release a held gate
-    // ({@link heldRound}) and let it finish first.
+    // (`STUB_GATE_HOLD`) and let it finish first.
     await writeFile(join(out, 'release'), '');
     for (const lane of [join(dir, LANE), ...clones.map((c) => join(c, STATE_DIR, 'test_run_logs', CLONE_BRANCH))]) {
       for (let i = 0; i < POLL_LIMIT && present(join(lane, `${LABEL}.running`)); i += 1) await delay(100);
@@ -833,94 +829,11 @@ test('(m) the vector pins Claude Code\'s built-in protected paths at the target\
 });
 
 // ---------------------------------------------------------------------------------------------
-// --stop: the supervisor's process group, found in the process table.
+// No stop form: ending a round on PAUSE is the run driver's.
 // ---------------------------------------------------------------------------------------------
 
-/** The host `PATH` directory holding an executable `setsid`, or `undefined`. */
-const hostSetsidDir = () => (process.env.PATH ?? '').split(delimiter).find((d) => d !== '' && executableIn(d, 'setsid'));
-
-/** The `{ pid, pgid }` of each process whose `args` are the supervisor's for `target`, from `ps`. */
-async function supervisorsOf(f, target) {
-  const want = `bash ${join(f.dir, LAUNCHER)} --supervise ${target} ${LABEL}`;
-  const r = await runBash(f.root, ['-c', 'ps -A -ww -o pid=,pgid=,args='], {}, { timeoutMs: RUN_TIMEOUT_MS });
-  assert.equal(r.status, 0, output(r));
-  const found = [];
-  for (const line of r.stdout.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*?)\s*$/.exec(line);
-    if (m && m[3] === want) found.push({ pid: Number(m[1]), pgid: Number(m[2]) });
-  }
-  return found;
-}
-
-/** True when a process (or, for a negative `pid`, a process group) answers signal 0. */
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === 'ESRCH') return false;
-    throw error;
-  }
-}
-
-/** Launch {@link LABEL} in the main checkout with the gate stub held until `out/release` exists, which the fixture's teardown writes. */
-async function heldRound(f) {
-  const release = join(f.out, 'release');
-  const r = await f.launch([f.dir, LABEL], { STUB_GATE_HOLD: release });
-  assert.deepEqual([r.status, r.stdout, r.stderr], [3, 'pending\n', ''], output(r));
-  await f.until(() => existsSync(join(f.out, 'gate-held')), 'the gate stub to hold');
-  return release;
-}
-
-test('(v) a started round under a real setsid is stopped: its group gone, no verdict, its placeholders swept', async (t) => {
-  if (hostSetsidDir() === undefined) {
-    t.skip('no setsid on PATH (as on macOS): case (y) stands in for (v)');
-    return;
-  }
+test('(v) the --stop form is gone: it is refused as bad usage and starts nothing', async (t) => {
   const f = await launcherFixture(t);
-  await heldRound(f);
-  const leaders = (await supervisorsOf(f, f.dir)).filter((s) => s.pid === s.pgid);
-  assert.equal(leaders.length, 1, JSON.stringify(leaders));
-  const [{ pgid }] = leaders;
-
-  const s = await f.launch(['--stop', f.dir, LABEL]);
-  assert.deepEqual([s.status, s.stdout, s.stderr], [0, 'stopped\n', ''], output(s));
-  assert.equal(alive(-pgid), false, `the supervisor's group ${pgid} is still alive`);
-  assert.equal(present(join(f.dir, LANE, `${LABEL}.verdict`)), false);
-  const placeholders = f.placeholders();
-  assert.ok(placeholders.length > 0, 'the stub mounted no placeholder: the fixture has no absent protected path');
-  assert.deepEqual(placeholders.filter((p) => present(p)), []);
-  await rm(join(f.dir, LANE, `${LABEL}.running`), { force: true });
-});
-
-test('(w) with no round started, --stop is none, exit 5', async (t) => {
-  const f = await launcherFixture(t);
-  const s = await f.launch(['--stop', f.dir, LABEL]);
-  assert.deepEqual([s.status, s.stdout, s.stderr], [5, 'none\n', ''], output(s));
+  assertRefusal(await f.launch(['--stop', f.dir, LABEL]), 'usage: launch-sandboxed-gates.sh');
   assert.equal(existsSync(f.record), false);
-});
-
-test('(x) --stop refuses a bad label and a linked-worktree target', async (t) => {
-  const f = await launcherFixture(t);
-  assertRefusal(await f.launch(['--stop', f.dir, '-bad']), "label '-bad' does not match");
-  const wt = join(f.root, 'wt');
-  await runGit(f.dir, ['worktree', 'add', '--quiet', '-b', 'feat_wt', wt]);
-  assertRefusal(await f.launch(['--stop', wt, LABEL]), 'is a linked worktree');
-});
-
-test('(y) without setsid the supervisor leads no group: --stop refuses and the round runs on', async (t) => {
-  const f = await launcherFixture(t, { hide: ['setsid'] });
-  const release = await heldRound(f);
-  const found = await supervisorsOf(f, f.dir);
-  assert.ok(found.length > 0 && found.every((s) => s.pid !== s.pgid), JSON.stringify(found));
-
-  assertRefusal(await f.launch(['--stop', f.dir, LABEL]), `the supervisor of ${LABEL} does not lead its own process group`);
-  assert.ok(found.some((s) => alive(s.pid)), 'the supervisor did not survive the refusal');
-
-  await writeFile(release, '');
-  const verdict = await f.collect(f.dir);
-  assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
-  await f.until(() => existsSync(join(f.out, 'bwrap-exited')), 'the bwrap stub to exit');
-  const placeholders = f.placeholders();
-  await f.until(() => placeholders.every((p) => !present(p)), `the sweep of ${placeholders.join(', ')}`);
 });

@@ -13,8 +13,11 @@ invocation appends its argument vector, space-joined, as one line of the record 
 - `pending_dead()`: `pending` with exit 3 and no `.running`.
 - `in_session()`: `in-session` with exit 4.
 - `refuse(reason)`: nothing on stdout, `launch-sandboxed-gates.sh: <reason>` on stderr, exit 2.
-- `stopped()`: `stopped` with exit 0; `none()`: `none` with exit 5.
 With no step left it refuses with `NO_STEP_REASON`.
+
+The planted launcher answers `--supervise` itself, as a `bash` loop that exits on `TERM`, so a
+process `start_supervisor` starts carries the exact `args` the real launch form gives its
+supervisor.
 """
 
 import json
@@ -34,7 +37,7 @@ POLL_SLICE_SECONDS: Final = 0.05
 NO_STEP_REASON: Final = "fake_launcher: no step left"
 _DELIVER: Final = "--deliver"
 
-StepKind = Literal["pending", "pending_dead", "in_session", "refuse", "stopped", "none"]
+StepKind = Literal["pending", "pending_dead", "in_session", "refuse"]
 
 
 @dataclass(frozen=True)
@@ -59,14 +62,6 @@ def in_session() -> LauncherStep:
 
 def refuse(reason: str) -> LauncherStep:
     return LauncherStep(kind="refuse", reason=reason)
-
-
-def stopped() -> LauncherStep:
-    return LauncherStep(kind="stopped")
-
-
-def none() -> LauncherStep:
-    return LauncherStep(kind="none")
 
 
 def plant_launcher(
@@ -99,15 +94,48 @@ def plant_launcher(
         ),
         encoding="utf-8",
     )
-    launcher = scripts / "launch-sandboxed-gates.sh"
+    launcher = launcher_of(main_repo)
     launcher.write_text(
         "#!/usr/bin/env bash\n"
+        "if [ \"${1-}\" = --supervise ]; then trap 'exit 143' TERM; "
+        "while :; do sleep 0.05; done; fi\n"
         f"exec {_quote(sys.executable)} {_quote(str(Path(__file__).resolve()))} "
         f'{_quote(str(spec))} "$@"\n',
         encoding="utf-8",
     )
     launcher.chmod(0o755)
     return record
+
+
+def launcher_of(main_repo: Path) -> Path:
+    return main_repo / SCRIPTS_DIR / "launch-sandboxed-gates.sh"
+
+
+def start_supervisor(launcher: Path, worktree: Path, label: str) -> int:
+    """Starts a supervisor stand-in leading its own process group and returns its PID.
+
+    The double fork reparents the stand-in, so this process never holds it as an unreaped zombie
+    that `killpg(…, 0)` would still see.
+    """
+    program = (
+        "import os, sys\n"
+        "pid = os.fork()\n"
+        "if pid == 0:\n"
+        "    os.setsid()\n"
+        "    null = os.open(os.devnull, os.O_RDWR)\n"
+        "    for fd in (0, 1, 2):\n"
+        "        os.dup2(null, fd)\n"
+        "    os.execvp('bash', ['bash', sys.argv[1], '--supervise', sys.argv[2], sys.argv[3]])\n"
+        "print(pid)\n"
+    )
+    answer = subprocess.run(
+        [sys.executable, "-c", program, str(launcher), str(worktree.resolve()), label],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        check=True,
+        text=True,
+    )
+    return int(answer.stdout.strip())
 
 
 def _quote(text: str) -> str:
@@ -174,14 +202,8 @@ def _play(spec: dict[str, object], arguments: list[str]) -> int:
     if kind == "in_session":
         print("in-session")
         return 4
-    if kind == "refuse":
-        print(f"launch-sandboxed-gates.sh: {step['reason']}", file=sys.stderr)
-        return 2
-    if kind == "stopped":
-        print("stopped")
-        return 0
-    print("none")
-    return 5
+    print(f"launch-sandboxed-gates.sh: {step['reason']}", file=sys.stderr)
+    return 2
 
 
 def main(arguments: list[str]) -> int:

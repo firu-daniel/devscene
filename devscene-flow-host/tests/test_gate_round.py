@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `run_gate_round` launches a Run gates round through the
 main checkout's `launch-sandboxed-gates.sh`, waits on the round's lane, answers STOP and the kill
-switch before PAUSE and PAUSE before the lane, stops the round's process group through `--stop`
-only on PAUSE, relaunches once on a first `no_run` and raises on a second, and narrates G.1's
-heartbeat and verdict lines byte for byte.
+switch before PAUSE and PAUSE before the lane, ends the round's process group itself only on
+PAUSE, never through the launcher, relaunches once on a first `no_run` and raises on a second, and
+narrates G.1's heartbeat and verdict lines byte for byte.
 
 Every launcher is planted through `fake_launcher.plant_launcher` under `tmp_path`, with
 `PD_GATE_POLL_SECS=0`; every expected value is a literal written from the task plan's rules, never
@@ -15,7 +15,10 @@ Deliberately not covered:
 """
 
 import asyncio
+import contextlib
 import os
+import signal
+import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -37,6 +40,8 @@ _STATE = "harness-runs"
 _BRANCH = "feat/x"
 _LABEL = "task_round_1"
 _HEARTBEAT = "[G · gates · round 1] → run-test-suite.sh"
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_LAUNCHER = "cli/templates/scripts/launch-sandboxed-gates.sh"
 
 
 def _setup(tmp_path: Path, script: Sequence[LauncherStep]) -> tuple[Path, Path, Path]:
@@ -141,35 +146,71 @@ def test_the_kill_switch_interrupts_and_leaves_the_round_running(tmp_path: Path)
     assert _argv(record) == [f"{worktree} task_round_1"]
 
 
-def test_pause_stops_the_process_group_and_interrupts(tmp_path: Path) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(), fake_launcher.stopped()])
+def test_pause_ends_the_rounds_process_group_and_interrupts(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
+    pid = fake_launcher.start_supervisor(fake_launcher.launcher_of(main), worktree, _LABEL)
+    try:
+        (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
+        result, lines = _run(main, worktree)
+        assert result == GateRoundResult(kind="interrupted", line=None)
+        assert lines == [
+            _HEARTBEAT,
+            "G: PAUSE during task_round_1: ended the round's process group",
+        ]
+        assert _argv(record) == [f"{worktree} task_round_1"]
+        with pytest.raises(ProcessLookupError):
+            os.killpg(pid, 0)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+
+
+def test_pause_with_no_round_in_flight_is_narrated(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending()])
     (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
     result, lines = _run(main, worktree)
     assert result == GateRoundResult(kind="interrupted", line=None)
-    assert lines == [_HEARTBEAT, "G: PAUSE during task_round_1: stopped its process group"]
-    assert _argv(record) == [f"{worktree} task_round_1", f"--stop {worktree} task_round_1"]
+    assert lines == [_HEARTBEAT, "G: PAUSE during task_round_1: no round in flight to end"]
 
 
-def test_pause_with_no_process_group_is_narrated(tmp_path: Path) -> None:
-    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending(), fake_launcher.none()])
-    (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
-    result, lines = _run(main, worktree)
-    assert result == GateRoundResult(kind="interrupted", line=None)
-    assert lines == [_HEARTBEAT, "G: PAUSE during task_round_1: no process group to stop"]
-
-
-def test_pause_with_a_refused_stop_is_narrated(tmp_path: Path) -> None:
-    main, worktree, _ = _setup(
-        tmp_path, [fake_launcher.pending(), fake_launcher.refuse("no worker recorded")]
+def test_a_supervisor_leading_no_group_is_not_ended(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending()])
+    stand_in = subprocess.Popen(
+        [
+            "bash",
+            str(fake_launcher.launcher_of(main)),
+            "--supervise",
+            str(worktree.resolve()),
+            _LABEL,
+        ],
+        stdin=subprocess.DEVNULL,
     )
-    (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
-    result, lines = _run(main, worktree)
-    assert result == GateRoundResult(kind="interrupted", line=None)
-    assert lines == [
-        _HEARTBEAT,
-        "G: PAUSE during task_round_1: the stop was refused: "
-        "launch-sandboxed-gates.sh: no worker recorded",
-    ]
+    try:
+        (worktree / _STATE / "PAUSE").write_text("", encoding="utf-8")
+        result, lines = _run(main, worktree)
+        assert result == GateRoundResult(kind="interrupted", line=None)
+        assert lines == [
+            _HEARTBEAT,
+            "G: PAUSE during task_round_1: the round was not ended: "
+            "the supervisor of task_round_1 does not lead its own process group",
+        ]
+        assert stand_in.poll() is None
+    finally:
+        stand_in.terminate()
+        stand_in.wait()
+
+
+def test_the_supervisor_args_mirror_the_launcher() -> None:
+    text = (_REPO_ROOT / _LAUNCHER).read_text(encoding="utf-8")
+    message = (
+        f"{_LAUNCHER} must launch its supervisor as the args "
+        "devscene-flow-host/src/devscene_flow_host/host/gate_round.py → _end_round_on_pause "
+        "looks for, and must have no --stop form"
+    )
+    assert 'bash "$script_dir/launch-sandboxed-gates.sh" --supervise "$target" "$label"' in text, (
+        message
+    )
+    assert "--stop" not in text, message
 
 
 def test_one_no_run_relaunches_once_and_reaches_pass(tmp_path: Path) -> None:

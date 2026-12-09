@@ -209,14 +209,13 @@ hr_lib="$script_dir/lib/harness-run-lib.sh"
 hr_git_env_drop
 
 # 2.
-usage='usage: launch-sandboxed-gates.sh <target> <label> | launch-sandboxed-gates.sh --supervise <target> <label> | launch-sandboxed-gates.sh --stop <target> <label>'
+usage='usage: launch-sandboxed-gates.sh <target> <label> | launch-sandboxed-gates.sh --supervise <target> <label>'
 mode=launch
 case "$#" in
   2) target_arg="$1" label="$2" ;;
   3)
     case "$1" in
       --supervise) mode=supervise ;;
-      --stop) mode=stop ;;
       *) refuse "$usage" ;;
     esac
     target_arg="$2" label="$3"
@@ -231,46 +230,6 @@ in_session() {
   exit 4
 }
 
-# STOP, AND WHO ISSUES IT (header). Called after `lsg_target_check`.
-lsg_stop() {
-  local want="bash $script_dir/launch-sandboxed-gates.sh --supervise $target $label"
-  local table pid pgid args leader="" follower="" deadline
-  table="$(ps -A -ww -o pid=,pgid=,args= 2>/dev/null)" ||
-    refuse "cannot read the process table with ps"
-  # A supervisor's own subshells carry its `args` too, inside its group.
-  while read -r pid pgid args; do
-    [ "$args" = "$want" ] || continue
-    if [ "$pid" = "$pgid" ]; then
-      [ -z "$leader" ] || refuse "more than one supervisor of $label leads its own process group"
-      leader="$pid"
-    else
-      follower="$pid"
-    fi
-  done <<EOF
-$table
-EOF
-  if [ -z "$leader" ]; then
-    [ -z "$follower" ] || refuse "the supervisor of $label does not lead its own process group"
-    echo none
-    exit 5
-  fi
-  if ! kill -TERM -- "-$leader" 2>/dev/null; then
-    if ! kill -0 -- "-$leader" 2>/dev/null; then
-      echo none
-      exit 5
-    fi
-    refuse "cannot send TERM to the process group $leader of the supervisor of $label"
-  fi
-  deadline=$((SECONDS + HR_TEST_RUN_STALE_SECONDS))
-  while kill -0 -- "-$leader" 2>/dev/null; do
-    [ "$SECONDS" -lt "$deadline" ] ||
-      refuse "the process group $leader of the supervisor of $label is still alive ${HR_TEST_RUN_STALE_SECONDS}s after TERM"
-    sleep 1
-  done
-  echo stopped
-  exit 0
-}
-
 # 3.
 main="$(hr_wrapper_main_of "$script_dir")" ||
   refuse "cannot place this script in a main checkout (its .git is a symbolic link, or a directory holding a commondir)"
@@ -282,11 +241,6 @@ lsg_target_check() {
     refuse "the target '$target_arg' is not a directory"
   hr_run_target_check_var "$main" "$target" || refuse "$HR_TARGET_REFUSAL"
 }
-
-if [ "$mode" = stop ]; then
-  lsg_target_check
-  lsg_stop
-fi
 
 # 4.
 hr_placeholder_host_probe_var

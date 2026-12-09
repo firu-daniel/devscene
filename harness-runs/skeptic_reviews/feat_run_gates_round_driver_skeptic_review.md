@@ -44,7 +44,7 @@ Park answer consumed: harness-runs/clarifications/feat_run_gates_round_driver/an
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Move ending a gate round on PAUSE into the run driver and remove the launcher's `--stop` form _(layer: devscene-flow-host, cli, plugin, general)_
+1. [x] **Finding 2** — Move ending a gate round on PAUSE into the run driver and remove the launcher's `--stop` form _(layer: devscene-flow-host, cli, plugin, general)_
 2. [ ] **Finding 1** — Rewrite the launcher header and the `docs/watcher.md` row for a launcher with no `--stop` form _(layer: cli, general)_
 
 ---

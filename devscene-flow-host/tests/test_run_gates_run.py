@@ -2,7 +2,7 @@
 `task_run_gates` row to one of its exits and acts on it — a pass ticks `G` and hands off with no
 entry; a fail or an in-session answer hands off at `G` with the ledger untouched; a launcher refusal
 parks once, raised by `task_run_gates gates`; a saved unanswered park runs nothing; an answered one
-re-runs the launcher and is consumed; PAUSE mid-wait stops the round and writes the `G` pause
+re-runs the launcher and is consumed; PAUSE mid-wait ends the round and writes the `G` pause
 record; STOP and the kill switch mid-wait halt; a push's `branch_gone` parks.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json`, read only. The
@@ -15,7 +15,7 @@ never taken from the output of the code under test.
 
 Deliberately not covered:
 - The function nodes' own outcomes: `tests/test_run_gates.py`.
-- The gate round's launch, wait and stop step: `tests/test_gate_round.py`.
+- The gate round's launch, wait and end-on-pause step: `tests/test_gate_round.py`.
 - A failed call's park text: `tests/test_call_failures.py`.
 """
 
@@ -236,11 +236,11 @@ def test_a_push_branch_gone_parks(tmp_path: Path) -> None:
 # --- halts mid-wait -----------------------------------------------------------------------------
 
 
-def test_pause_mid_wait_stops_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(), fake_launcher.stopped()])
+def test_pause_mid_wait_ends_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "PAUSE")
     assert outcome == RunGatesOutcome("pause", (), None)
-    assert _argv(record) == [f"{worktree} task_round_1", f"--stop {worktree} task_round_1"]
+    assert _argv(record) == [f"{worktree} task_round_1"]
     progress = _pause_progress(worktree)
     assert "- phase: G\n- next step: call resolve\n" in progress
     assert lines[-1] == "PAUSED: feat_x — G"

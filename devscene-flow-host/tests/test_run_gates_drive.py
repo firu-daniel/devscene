@@ -3,7 +3,7 @@
 `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` and
 `### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; a fail or an in-session
 answer hands off at `G`; a G.0 arm of `fix` or `answer` hands off without launching; a complete
-round 1 launches round 2; a refusal parks until answered; PAUSE stops the round and a resumed drive
+round 1 launches round 2; a refusal parks until answered; PAUSE ends the round and a resumed drive
 launches it again; STOP halts; a run that never starts is relaunched once, then parks. The other
 suites test the parts; this one shows them composed.
 
@@ -292,23 +292,23 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
     assert _committed_ledger(worktree) == _TICKED
 
 
-# Route 8 — G.1 "The one exception is the run driver's own wait, which stops the round's process
+# Route 8 — G.1 "The one exception is the run driver's own wait, which ends the round's process
 # group on a PAUSE".
-def test_pause_stops_the_round_and_a_resumed_drive_launches_it_again(tmp_path: Path) -> None:
+def test_pause_ends_the_round_and_a_resumed_drive_launches_it_again(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path,
-        [fake_launcher.pending(), fake_launcher.stopped(), fake_launcher.pending("pass")],
+        [fake_launcher.pending(), fake_launcher.pending("pass")],
     )
     pause = worktree / _STATE / "PAUSE"
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=pause)
     assert outcome == RunGatesOutcome("pause", (), None)
-    assert _argv(record) == [f"{worktree} task_round_1", f"--stop {worktree} task_round_1"]
+    assert _argv(record) == [f"{worktree} task_round_1"]
     progress = (worktree / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
     assert "- phase: G\n- next step: call resolve\n" in progress
     assert lines == [
         "G: round 1 runs its gates",
         "[G · gates · round 1] → run-test-suite.sh",
-        "G: PAUSE during task_round_1: stopped its process group",
+        "G: PAUSE during task_round_1: no round in flight to end",
         "PAUSED: feat_x — G",
     ]
     assert _committed_ledger(worktree) == _LEDGER
@@ -318,7 +318,6 @@ def test_pause_stops_the_round_and_a_resumed_drive_launches_it_again(tmp_path: P
     assert outcome == RunGatesOutcome("handed_off", (), None)
     assert _argv(record) == [
         f"{worktree} task_round_1",
-        f"--stop {worktree} task_round_1",
         f"{worktree} task_round_1",
     ]
     assert _committed_ledger(worktree) == _TICKED

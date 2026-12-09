@@ -1,4 +1,4 @@
-"""Runs one Run gates round as G.1 does: launch it, wait on its lane, stop it on PAUSE.
+"""Runs one Run gates round as G.1 does: launch it, wait on its lane, end it on PAUSE.
 
 The rule: `run_gate_round` narrates `GATES_HEARTBEAT`, then runs the **main** checkout's launcher,
 `bash <launcher_path(main_repo)> <worktree> <label>`, as one fixed argument vector with no shell,
@@ -6,16 +6,30 @@ the request's `environ`, stdout and stderr captured. Exit `3` with `pending` wai
 `in-session` narrates `IN_SESSION_LINE` and returns `in_session`; exit `2` raises `GateRoundError`
 carrying the launcher's stderr line; any other exit or stdout raises naming both. The wait polls
 every `gate_poll_seconds` and, on each poll, in order: STOP (`FileRunSignals.stop_requested`) or the
-kill switch (`kill_switch_present`) returns `interrupted` and leaves the round running; PAUSE
-(`<worktree>/<stateDir>/PAUSE`) runs the stop step and returns `interrupted`; then the lane is read
+kill switch (`kill_switch_present`) returns `interrupted`; PAUSE (`<worktree>/<stateDir>/PAUSE`)
+runs `_end_round_on_pause` and returns `interrupted`; then the lane is read
 with `read_gate_lane`. A `pass` or `fail` narrates `GATES_VERDICT` with its line and is returned; a
 `pending` narrates `GATES_VERDICT` with `pending` once each `GATE_PENDING_SECONDS` since the last
 line, so the watcher's stall watchdog (`autonomous-watcher.sh` → `check_stalled_runs`) never reads
 the wait as silence; the first `no_run` of a call narrates `RELAUNCH_LINE` and launches once more
 with the same handling, and a second raises `GateRoundError`. A `RecordError` from the lane
-propagates. The stop step runs `bash <launcher> --stop <worktree> <label>` and narrates one
-`PAUSE_*` line for `stopped`, `none` or a refusal; it never raises, so the pause goes ahead and a
-round left running is found live by the next launch.
+propagates.
+
+What ends the round, case by case:
+- STOP or the kill switch leaves the round running: it is sandboxed, and its verdict is reused on
+  resume.
+- PAUSE ends the round's process group (decided 2026-12-01: free the machine while paused).
+- A session or driver failure leaves the detached round running, and G.0 on resume reuses its
+  verdict or waits on it.
+
+`_end_round_on_pause` finds the supervisor in the process table (`PROCESS_TABLE_ARGV`) by the exact
+`args` the launch form gives it, `bash <launcher's directory>/launch-sandboxed-gates.sh --supervise
+<resolved worktree> <label>`, never through a lane file: a lane file is under the run copy, which
+the session writes. It sends `TERM` to that supervisor's process group, waits up to
+`GATE_RUN_STALE_SECONDS` for the group to go, and narrates `PAUSE_ENDED_LINE` when it went,
+`PAUSE_NO_ROUND_LINE` when no supervisor is found or its group is already gone, or
+`PAUSE_NOT_ENDED_LINE` with the cause otherwise. It never raises, so the pause goes ahead and a
+round left running is found live by the next launch. The launcher is never called on PAUSE.
 
 The run copy's `run-test-suite.sh` is never run here, in any form: a gate runs only sandboxed, and
 a run-copy script is session-written. `GATES_HEARTBEAT` and `GATES_VERDICT` are G.1 steps 1 and 4
@@ -33,7 +47,9 @@ Deliberately not covered:
 
 import asyncio
 import contextlib
+import os
 import re
+import signal
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -46,10 +62,11 @@ from devscene_flow_host.host.run_control import (
     kill_switch_present,
 )
 from devscene_flow_host.records.config import read_config
-from devscene_flow_host.records.gate_lane import read_gate_lane
+from devscene_flow_host.records.gate_lane import GATE_RUN_STALE_SECONDS, read_gate_lane
 
 LAUNCHER_SCRIPT: Final = "launch-sandboxed-gates.sh"
-STOP_FLAG: Final = "--stop"
+SUPERVISE_FLAG: Final = "--supervise"
+PROCESS_TABLE_ARGV: Final = ("ps", "-A", "-ww", "-o", "pid=,pgid=,args=")
 GATES_HEARTBEAT: Final = "[G · gates · round {gate_round}] → run-test-suite.sh"
 GATES_VERDICT: Final = "[G · gates · round {gate_round}] {verdict}"
 PENDING_VERDICT: Final = "pending"
@@ -58,9 +75,9 @@ IN_SESSION_LINE: Final = (
 )
 RELAUNCH_LINE: Final = "G: no run in flight for {label}; launching it once more"
 NO_RUN_ERROR: Final = "no run in flight for {label}"
-PAUSE_STOPPED_LINE: Final = "G: PAUSE during {label}: stopped its process group"
-PAUSE_NONE_LINE: Final = "G: PAUSE during {label}: no process group to stop"
-PAUSE_REFUSED_LINE: Final = "G: PAUSE during {label}: the stop was refused: {cause}"
+PAUSE_ENDED_LINE: Final = "G: PAUSE during {label}: ended the round's process group"
+PAUSE_NO_ROUND_LINE: Final = "G: PAUSE during {label}: no round in flight to end"
+PAUSE_NOT_ENDED_LINE: Final = "G: PAUSE during {label}: the round was not ended: {cause}"
 
 GATE_POLL_SECONDS: Final = 5.0
 GATE_PENDING_SECONDS: Final = 60.0
@@ -69,10 +86,9 @@ GATE_POLL_ENV: Final = "PD_GATE_POLL_SECS"
 PENDING_EXIT: Final = 3
 IN_SESSION_EXIT: Final = 4
 REFUSED_EXIT: Final = 2
-STOPPED_EXIT: Final = 0
-NONE_EXIT: Final = 5
 
 _DECIMAL: Final = re.compile("[0-9]+")
+_PROCESS_LINE: Final = re.compile(r"\s*(\d+)\s+(\d+)\s+(.*?)\s*")
 
 GateRoundKind = Literal["pass", "fail", "in_session", "interrupted"]
 
@@ -134,7 +150,7 @@ async def run_gate_round(
         if signals.stop_requested() or kill_switch_present(request.main_repo):
             return GateRoundResult(kind="interrupted", line=None)
         if pause.exists():
-            await _stop(launcher, request)
+            await _end_round_on_pause(launcher, request, clock)
             return GateRoundResult(kind="interrupted", line=None)
         now = clock()
         lane = read_gate_lane(
@@ -178,26 +194,78 @@ async def _launch(launcher: Path, request: GateRoundRequest) -> bool:
     raise GateRoundError(f"{LAUNCHER_SCRIPT} exited {answer.exit} with stdout '{answer.stdout}'")
 
 
-async def _stop(launcher: Path, request: GateRoundRequest) -> None:
+async def _end_round_on_pause(
+    launcher: Path, request: GateRoundRequest, clock: Callable[[], float]
+) -> None:
     label = request.label
-    argv = ["bash", str(launcher), STOP_FLAG, str(request.worktree), label]
+
+    def not_ended(cause: object) -> None:
+        request.narrate(PAUSE_NOT_ENDED_LINE.format(label=label, cause=cause))
+
     try:
-        answer = await _run(argv, request)
+        target = request.worktree.resolve(strict=True)
     except OSError as error:
-        request.narrate(PAUSE_REFUSED_LINE.format(label=label, cause=error))
+        not_ended(error)
         return
-    if answer.exit == STOPPED_EXIT and answer.stdout == "stopped":
-        request.narrate(PAUSE_STOPPED_LINE.format(label=label))
-    elif answer.exit == NONE_EXIT and answer.stdout == "none":
-        request.narrate(PAUSE_NONE_LINE.format(label=label))
-    else:
-        if answer.exit == REFUSED_EXIT and answer.stderr_line is not None:
-            cause = answer.stderr_line
+    # The launch form's `script_dir` is the logical `pwd`, which `abspath` reproduces and
+    # `resolve` would not.
+    want = (
+        f"bash {os.path.abspath(launcher.parent)}/{LAUNCHER_SCRIPT} {SUPERVISE_FLAG} "
+        f"{target} {label}"
+    )
+    try:
+        answer = await _run(PROCESS_TABLE_ARGV, request)
+    except OSError as error:
+        not_ended(error)
+        return
+    if answer.exit != 0:
+        not_ended(f"ps exited {answer.exit}")
+        return
+    leaders: list[int] = []
+    followers = 0
+    for line in answer.stdout.splitlines():
+        match = _PROCESS_LINE.fullmatch(line)
+        if match is None or match.group(3) != want:
+            continue
+        pid, pgid = int(match.group(1)), int(match.group(2))
+        if pid == pgid:
+            leaders.append(pid)
         else:
-            cause = (
-                f"{LAUNCHER_SCRIPT} {STOP_FLAG} exited {answer.exit} with stdout '{answer.stdout}'"
+            followers += 1
+    if len(leaders) > 1:
+        not_ended(f"more than one supervisor of {label} leads its own process group")
+        return
+    if not leaders:
+        if followers:
+            not_ended(f"the supervisor of {label} does not lead its own process group")
+        else:
+            request.narrate(PAUSE_NO_ROUND_LINE.format(label=label))
+        return
+    leader = leaders[0]
+    try:
+        os.killpg(leader, signal.SIGTERM)
+    except ProcessLookupError:
+        request.narrate(PAUSE_NO_ROUND_LINE.format(label=label))
+        return
+    except OSError as error:
+        not_ended(f"cannot send TERM to the process group {leader}: {error}")
+        return
+    deadline = clock() + GATE_RUN_STALE_SECONDS
+    while True:
+        try:
+            os.killpg(leader, 0)
+        except ProcessLookupError:
+            request.narrate(PAUSE_ENDED_LINE.format(label=label))
+            return
+        except OSError as error:
+            not_ended(f"cannot probe the process group {leader}: {error}")
+            return
+        if clock() >= deadline:
+            not_ended(
+                f"the process group {leader} is still alive {GATE_RUN_STALE_SECONDS}s after TERM"
             )
-        request.narrate(PAUSE_REFUSED_LINE.format(label=label, cause=cause))
+            return
+        await asyncio.sleep(1)
 
 
 async def _run(argv: Sequence[str], request: GateRoundRequest) -> _Answer:
