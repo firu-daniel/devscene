@@ -17,7 +17,8 @@ The rule:
   its boundary and a `TimeBudget` over `read_deadline(environ)`, wrapped so `stop_requested` is
   also true while `kill_switch_present(main_repo)`; a `FileDispatchCounter` never reset, created
   at `0` when its file is absent; `planning_limits()`; `call_failures.FAILURE_OUTCOME`;
-  `RunGatesFunctions`; a `NodeSessions` as launch and call sink, closed in a `finally`. The graph
+  `RunGatesFunctions`, given the request's `read_process_table` (by default the real `ps` read);
+  a `NodeSessions` as launch and call sink, closed in a `finally`. The graph
   has no dispatch node, so the executor is `_NoDispatch`, which refuses any dispatch.
 - Acting on the exit:
   - `End` reads `G`'s ledger mark: resolved is `handed_off` with `next_entry` `None`; otherwise
@@ -76,6 +77,7 @@ from devscene_flow_host.host.call_failures import (
     function_origin,
 )
 from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.gate_round import ProcessTableReader, read_process_table
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome
@@ -127,7 +129,7 @@ NO_NODE: Final = "none"
 
 @dataclass(frozen=True)
 class RunGatesRequest:
-    """`SetupRequest`'s fields a function-only row needs."""
+    """`SetupRequest`'s fields a function-only row needs, and PAUSE's process-table reader."""
 
     branch: str
     worktree: Path
@@ -139,6 +141,7 @@ class RunGatesRequest:
     observations: Observations
     narrate: Callable[[str], None]
     environ: Mapping[str, str]
+    read_process_table: ProcessTableReader = read_process_table
 
 
 @dataclass(frozen=True)
@@ -236,6 +239,7 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
             narrate=request.narrate,
             environ=request.environ,
             observations=request.observations,
+            read_process_table=request.read_process_table,
         )
         executor = _NoDispatch(graph.flow)
         if continuing:

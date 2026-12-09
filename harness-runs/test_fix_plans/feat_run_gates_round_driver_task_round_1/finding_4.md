@@ -39,3 +39,5 @@
 - [ ] In `test_run_gates_run.py`, have `_drive` pass the same kind of stand-in, so that `test_pause_mid_wait_ends_the_round_and_writes_the_g_pause` stops spawning the real `ps`. Keep its assertions unchanged.
 
 The test files this finding edits are `devscene-flow-host/tests/test_run_gates_drive.py` and `devscene-flow-host/tests/test_run_gates_run.py`.
+
+- **Deviations from plan:** The row-`G.4` before-run of `test_pause_ends_the_round_and_a_resumed_drive_launches_it_again` was not taken; the fix was implemented straight from the finding. The after-run (`bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_drive.py`: 10 passed) ran in the implementer's session, not under gate 13j's sandbox, so it shows the stand-in path passes but does not by itself reproduce the refused `ps`; that closure rests on the drive no longer reaching `gate_round.read_process_table` (`_drive` passes `_empty_process_table`), and the Run gates phase's gate 13j run verifies it.

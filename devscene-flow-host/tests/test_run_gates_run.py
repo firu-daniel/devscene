@@ -10,8 +10,9 @@ worktree is a `git init` repository under `tmp_path` with its own `devscene.conf
 checkout's launcher is planted through `fake_launcher.plant_launcher`, its commit wrapper is a stub
 logging its argv and its push script a stub printing a planted line, with `PD_GATE_POLL_SECS=0`.
 PAUSE, STOP and the kill switch are planted by the narrator when the gates heartbeat is narrated,
-so each lands mid-wait. Every expected value is a literal written from the task plan's rules,
-never taken from the output of the code under test.
+so each lands mid-wait. The process table is `_empty_process_table`, never the host's `ps`: the
+fake launcher starts no supervisor. Every expected value is a literal written from the task plan's
+rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - The function nodes' own outcomes: `tests/test_run_gates.py`.
@@ -31,6 +32,7 @@ import pytest
 from graphscene import load_graph_file
 
 import fake_launcher
+from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_gates_run import (
     RunGatesOutcome,
@@ -98,6 +100,10 @@ def _setup(
     return main, worktree, record
 
 
+async def _empty_process_table(request: GateRoundRequest) -> ProcessTable:
+    return ProcessTable(exit=0, stdout="")
+
+
 def _drive(
     tmp_path: Path,
     main: Path,
@@ -123,6 +129,7 @@ def _drive(
         observations=Observations(),
         narrate=narrate,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
+        read_process_table=_empty_process_table,
     )
     return asyncio.run(run_gates_row(request)), lines
 

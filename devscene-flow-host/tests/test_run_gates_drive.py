@@ -12,9 +12,10 @@ worktree is a `git init` repository under `tmp_path` with its `devscene.config.j
 committed; the main checkout's launcher is planted through `fake_launcher.plant_launcher`, its
 commit wrapper is a stub that commits the ledger and its push script a stub, both logging their
 argv to one `calls.log`, with `PD_GATE_POLL_SECS=0`. PAUSE and STOP are planted by the narrator
-when the gates heartbeat is narrated, so each lands at the wait's first poll. Every expected line
-is a literal written from the task plan's rules, never taken from the output of the code under
-test, and no case asserts a duration.
+when the gates heartbeat is narrated, so each lands at the wait's first poll. The process table is
+`_empty_process_table`, never the host's `ps`: the fake launcher starts no supervisor. Every
+expected line is a literal written from the task plan's rules, never taken from the output of the
+code under test, and no case asserts a duration.
 
 Deliberately not covered:
 - A real `bwrap` round: the launcher is the fake; a sandboxed round is recorded by hand from a
@@ -34,6 +35,7 @@ import pytest
 from graphscene import load_graph_file
 
 import fake_launcher
+from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_gates_run import (
     RunGatesOutcome,
@@ -109,6 +111,10 @@ def _setup(tmp_path: Path, script: Sequence[LauncherStep]) -> tuple[Path, Path, 
     return main, worktree, record
 
 
+async def _empty_process_table(request: GateRoundRequest) -> ProcessTable:
+    return ProcessTable(exit=0, stdout="")
+
+
 def _drive(
     tmp_path: Path, main: Path, worktree: Path, *, on_heartbeat: Path | None = None
 ) -> tuple[RunGatesOutcome, list[str]]:
@@ -130,6 +136,7 @@ def _drive(
         observations=Observations(),
         narrate=narrate,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
+        read_process_table=_empty_process_table,
     )
     return asyncio.run(run_gates_row(request)), lines
 

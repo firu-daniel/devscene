@@ -11,8 +11,10 @@ every call, never carried in memory (G.0).
   at G.4`, each answering `Completed(HAND_OFF_OUTCOME)`.
 - `run_gate_round` answers `Completed(INTERRUPTED_OUTCOME)` without launching on an arm other than
   `run`, so `resolve` re-decides. Otherwise it runs `host/gate_round.py` → `run_gate_round` with
-  label `gate_label(TASK_GATE_KEY, j)`, mapping `pass` / `fail` / `in_session` / `interrupted` to
-  `PASSED_OUTCOME` / `FAILED_OUTCOME` / `IN_SESSION_OUTCOME` / `INTERRUPTED_OUTCOME`.
+  label `gate_label(TASK_GATE_KEY, j)` and the constructor's `read_process_table` (by default
+  `gate_round.read_process_table`, the real `ps` read), mapping `pass` / `fail` / `in_session` /
+  `interrupted` to `PASSED_OUTCOME` / `FAILED_OUTCOME` / `IN_SESSION_OUTCOME` /
+  `INTERRUPTED_OUTCOME`.
 - `flip_run_gates` is `Failed("agent", "flip_run_gates at '<node>': round <j> has no pass
   verdict")` unless the round's lane reads `pass`, before any effect. Then it flips
   `RUN_GATES_ENTRY` with `flip_ledger_entry` and always makes the unpushed `ledger-flip` commit with
@@ -54,6 +56,8 @@ from devscene_flow_host.host.gate_round import (
     GateRoundError,
     GateRoundKind,
     GateRoundRequest,
+    ProcessTableReader,
+    read_process_table,
     run_gate_round,
 )
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
@@ -117,6 +121,7 @@ class RunGatesFunctions:
         narrate: Callable[[str], None],
         environ: Mapping[str, str],
         observations: Observations,
+        read_process_table: ProcessTableReader = read_process_table,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -125,6 +130,7 @@ class RunGatesFunctions:
         self._narrate = narrate
         self._environ = environ
         self._observations = observations
+        self._read_process_table = read_process_table
 
     def provides(self, function: str) -> bool:
         return function in RUN_GATES_FUNCTIONS
@@ -176,7 +182,8 @@ class RunGatesFunctions:
                 gate_round=gate_round.number,
                 narrate=self._narrate,
                 environ=self._environ,
-            )
+            ),
+            read_process_table=self._read_process_table,
         )
         return Completed(_ROUND_OUTCOMES[result.kind])
 
