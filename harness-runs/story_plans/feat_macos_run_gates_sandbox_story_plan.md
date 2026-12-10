@@ -29,7 +29,7 @@ This branch gives the main checkout's gate launcher, `launch-sandboxed-gates.sh`
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_macos_run_gates_sandbox/task_<K>_plan.md`. Ordered bottom-up by ship sequence, the configured layer order, with the catch-all layer last.
 
-1. [ ] **Task 1** — Answer which sandbox a gate run gets on this host, `hr_gate_sandbox_probe_var` _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Answer which sandbox a gate run gets on this host, `hr_gate_sandbox_probe_var` _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — The gate launcher's Seatbelt arm, and a supervisor that leads its process group without `setsid` _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Hold the launcher's host dispatch, Seatbelt profile and process group in its suite _(layer: cli)_ _(points: 20)_
 4. [ ] **Task 4** — State the macOS arm in the permission profile template's excluded-commands note _(layer: cli)_ _(points: 5)_
