@@ -12,7 +12,8 @@
  * order, against one built here from the contract's fixed lines and the fixture's own paths and
  * profiles; the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
  * that is gone once the supervisor exits. On both arms, without `setsid`, the supervisor leads its
- * own process group, and a `TERM` to that group ends the round and cleans up. The vector, compared element by element
+ * own process group, and a `TERM` to that group runs the supervisor's trap, which cleans up. No case
+ * requires a process or group to be gone, and no case reads the process table. The vector, compared element by element
  * against one built here from the profile with `jq`, carries no `--share-net`, and the target's own
  * command runs only as the vector's command — the gate stub records whether `bwrap` ran it. The
  * supervisor sweeps every placeholder the stub leaves on the host, a `.git` leaf's included, and
@@ -24,7 +25,7 @@
  * the target check, a recorded `run_profile` notwithstanding (case (u)). Case (c) hides `bwrap` by
  * shadowing its `PATH` directory, never by dropping it, because `bash` may share it (F12).
  * The launcher has no stop form: `--stop` is refused as bad usage and starts nothing (case (v)), and
- * ending a round on PAUSE is the run driver's (`host/gate_round.py`).
+ * ending a round on PAUSE is the run driver's best-effort attempt (`host/gate_round.py`).
  *
  * Not covered, because no suite can show it: whether the detached supervisor outlives a sandboxed
  * Bash call on Linux. That is the GS1 row's measurement. The stub emulates bubblewrap's placeholder
@@ -480,28 +481,6 @@ const recordedProfile = (f) => readFileSync(join(f.out, 'sbx-profile.txt'), 'utf
 
 /** The `TMPDIR` the gate last saw. */
 const gateTmpdir = (f) => lines(join(f.out, 'gate-tmpdir.txt')).at(-1);
-
-/** True while process group `pgid` has a member this process may signal. */
-function groupAlive(pgid) {
-  try {
-    process.kill(-pgid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === 'ESRCH') return false;
-    throw error;
-  }
-}
-
-/** True while process `pid` is alive. */
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === 'ESRCH') return false;
-    throw error;
-  }
-}
 
 /**
  * The vector the launcher must hand `bwrap` for `target`, built from `profile`'s exact denyWrite
@@ -1036,7 +1015,7 @@ test('(m) the vector pins Claude Code\'s built-in protected paths at the target\
 });
 
 // ---------------------------------------------------------------------------------------------
-// No stop form: ending a round on PAUSE is the run driver's.
+// No stop form: ending a round on PAUSE is the run driver's best-effort attempt.
 // ---------------------------------------------------------------------------------------------
 
 test('(v) the --stop form is gone: it is refused as bad usage and starts nothing', async (t) => {
@@ -1070,8 +1049,8 @@ test('(sb1) a Seatbelt run is pending, collected by --wait, under the expected p
   const verdict = await f.collect(f.dir);
   assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
   await f.until(() => existsSync(f.exited), 'the sandbox-exec stub to exit');
-  const supervisor = Number(readFileSync(join(f.out, 'supervisor-pid'), 'utf8'));
-  await f.until(() => !alive(supervisor), 'the supervisor to exit');
+  const tmp = gateTmpdir(f);
+  await f.until(() => !present(tmp), `the supervisor's removal of TMPDIR ${tmp}`);
 
   assert.deepEqual(f.calls(), ['sandbox-exec preflight', 'sandbox-exec run']);
   assert.deepEqual(f.gateRuns(), ['ran']);
@@ -1080,7 +1059,6 @@ test('(sb1) a Seatbelt run is pending, collected by --wait, under the expected p
   assert.deepEqual(lines(join(f.out, 'gate-env.txt')), names.map((n) => `${n}=unset`));
   assert.deepEqual(lines(join(f.out, 'sbx-cwd.txt')), [f.dir]);
 
-  const tmp = gateTmpdir(f);
   assert.ok(tmp?.startsWith('/'), `TMPDIR ${tmp}`);
   assert.ok(tmp !== f.dir && !tmp.startsWith(`${f.dir}/`), `TMPDIR ${tmp} lies in the target`);
   const parent = tmp.slice(0, tmp.lastIndexOf('/'));
@@ -1156,11 +1134,12 @@ test('(sb5) Seatbelt: a registered clone takes its protected paths from the reco
 });
 
 // ---------------------------------------------------------------------------------------------
-// The process group, and ending a round: the run driver's TERM to the supervisor's group.
+// The process group, and the launcher's part of ending a round, which is the run driver's
+// best-effort attempt: its TERM to the supervisor's group runs the supervisor's trap.
 // ---------------------------------------------------------------------------------------------
 
 for (const arm of ['bwrap', 'seatbelt']) {
-  test(`(w) ${arm}, no setsid: the supervisor leads its own group, and a TERM to it ends the round and cleans up`, async (t) => {
+  test(`(w) ${arm}, no setsid: the supervisor leads its own group, and a TERM to it runs the supervisor's trap`, async (t) => {
     const f = await launcherFixture(t, { arm, hide: ['setsid'] });
     const release = join(f.out, 'release');
     const r = await f.launch([f.dir, LABEL], { STUB_GATE_HOLD: release });
@@ -1177,7 +1156,9 @@ for (const arm of ['bwrap', 'seatbelt']) {
     if (arm === 'seatbelt') assert.ok(tmp && present(tmp), `TMPDIR ${tmp}`);
 
     process.kill(-pid, 'SIGTERM');
-    await f.until(() => !groupAlive(pid), `the supervisor's group ${pid} to end`);
+    await f.until(() => existsSync(f.exited), 'the sandbox stub to exit');
+    if (arm === 'seatbelt') await f.until(() => !present(tmp), `the trap's removal of TMPDIR ${tmp}`);
+    else await f.until(() => placeholders.every((p) => !present(p)), `the trap's sweep of ${placeholders.join(', ')}`);
     assert.deepEqual(f.gateRuns(), ['ran']);
     if (arm === 'seatbelt') assert.equal(present(tmp), false, `TMPDIR ${tmp} outlived the supervisor`);
     else assert.deepEqual(placeholders.filter(present), [], 'placeholders left unswept');

@@ -18,7 +18,7 @@ Manual setup required:
 
 **This list is the single source of truth for the implementation loop.** The orchestrator walks the `[ ]` entries top to bottom. **Only the committing role flips a marker to `[x]`**: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker here, or edits any other line of this section, while a run is iterating this index. `[ ]` markers anywhere else, such as sub-step bullets in the per-task files, are informational only, and the commit step never touches them. Each entry resolves 1:1 to `harness-runs/task_plans/chore_run_gates_round_end_best_effort/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Say best effort in the launcher's header and drop the launcher tests' process-liveness waits _(layer: cli)_ _(points: 15)_
+1. [x] **Task 1** — Say best effort in the launcher's header and drop the launcher tests' process-liveness waits _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — Reword Phase G's round-ending sentences to best effort _(layer: plugin)_ _(points: 8)_
 3. [ ] **Task 3** — Inject the driver's group signaller and test the round-ending attempt without a real process _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Reword the flow host's README and run-gates suites' round-ending prose _(layer: devscene-flow-host)_ _(points: 8)_
