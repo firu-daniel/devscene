@@ -11,7 +11,7 @@
   - screened: harness-runs/clarifications/fix_verification_probes_as_tests/answer_1.md sha256=3c0814d71fe3348375d287b596d89cd79c819eff59614ef820201781836dc4a2
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
