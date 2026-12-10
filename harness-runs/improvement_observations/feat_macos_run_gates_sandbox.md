@@ -107,4 +107,11 @@
 - **evidence:** seq node agent attempt result duration cost: 30 screen_review prompt-injection-reviewer 1/3 SAFE 7s 0.11898000000000002; 31 answer skeptic-reviewer 1/3 FAIL 235s 1.5436012000000003; 32 meta review-plan-reviewer 1/3 PASS 82s 1.4093554000000001; 33 implement layer-implementer 1/3 implemented 69s 0.5217452; 34 implement layer-implementer 1/3 implemented 75s 0.7092638; 35 implement layer-implementer 1/3 implemented 854s 1.4335724; 36 implement layer-implementer 1/3 implemented 208s 0.8280601999999998
 - **cost this run:** 7 node session(s)
 
+# Script-driven planning — 2026-12-10T11:35:09Z
+
+## Script-driven planning node sessions (devscene-run-driver returned 0)
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 37 screen_review prompt-injection-reviewer 1/3 SAFE 4s 0.1060796
+- **cost this run:** 1 node session(s)
+
 # Task run (Phase D)
