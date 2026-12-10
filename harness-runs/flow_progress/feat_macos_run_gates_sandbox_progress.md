@@ -9,6 +9,7 @@
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/feat_macos_run_gates_sandbox_task_prompt.md sha256=4c3d42298c49c6b0fa4ab85ac5368c6eb5453b2f674603b8c6782c7af1471df7
   - screened: harness-runs/clarifications/feat_macos_run_gates_sandbox/answer_1.md sha256=2f5a8795e2c84bcb576613d95ffa5229ea9d2270b5fa1711965f54a61f8a5dda
+  - screened: harness-runs/clarifications/feat_macos_run_gates_sandbox/answer_2.md sha256=8a58d77a5dc6bd004b0ab6075134a3f871385ed46464a3833708e73ad17ff944
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
