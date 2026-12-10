@@ -1,5 +1,5 @@
-"""Runs one Run gates round as G.1 does: launch it, wait on its lane, end it on STOP, the kill
-switch or PAUSE.
+"""Runs one Run gates round as G.1 does: launch it, wait on its lane, and try to end it on STOP,
+the kill switch or PAUSE, best effort.
 
 The rule: `run_gate_round` narrates `GATES_HEARTBEAT`, then runs the **main** checkout's launcher,
 `bash <launcher_path(main_repo)> <worktree> <label>`, as one fixed argument vector with no shell,
@@ -18,9 +18,9 @@ second raises `GateRoundError`. A `RecordError` from the lane propagates.
 
 What tries to end the round, case by case:
 - STOP, the kill switch and PAUSE each try to end the round's process group, best effort. Each
-  halts the run until someone resumes it, so the round is ended to free the machine. A round not
-  ended, or whose end is not confirmed, is narrated and the halt goes ahead; nothing fails, parks
-  or blocks a resume on it. On resume, G.0 derives the label from the tree, and the launcher
+  halts the run until someone resumes it, so the attempt frees the machine where it lands. A round
+  not ended, or whose end is not confirmed, is narrated and the halt goes ahead; nothing fails,
+  parks or blocks a resume on it. On resume, G.0 derives the label from the tree, and the launcher
   reuses a finished verdict, joins a live run or starts a dead one again (decided 2026-12-01 for
   PAUSE, extended to STOP and the kill switch 2026-12-09). Nothing finds a process by its
   environment, and a process a gate moves out of the group on the Seatbelt arm is not ended
