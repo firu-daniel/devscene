@@ -2686,6 +2686,27 @@ hr_placeholder_host_probe_var() {
   return 0
 }
 
+# Answer which sandbox the gate launcher builds on this host: `HR_GATE_SANDBOX`
+# is `bwrap` on `linux` and `wsl2`, `seatbelt` on `macos`, and `none` on `wsl1`,
+# `unsupported` and when `uname -s` or `uname -r` fails. `none` is the answer on
+# which the gate launcher refuses, so a host this cannot place never gets a
+# sandbox name. Not `hr_placeholder_host_probe_var`: that one answers whether a
+# killed session can leave `denyWrite` placeholders, and Seatbelt plants none,
+# so on `macos` it stays `0` while this answers `seatbelt`. Always 0. THE SEAM
+# TESTS OVERRIDE, as they override `hr_placeholder_host_probe_var`.
+hr_gate_sandbox_probe_var() {
+  local uname_s uname_r
+  HR_GATE_SANDBOX="none"
+  uname_s=$(uname -s 2>/dev/null) || return 0
+  uname_r=$(uname -r 2>/dev/null) || return 0
+  hr_host_kind_var "$uname_s" "$uname_r"
+  case "$HR_HOST_KIND" in
+    linux | wsl2) HR_GATE_SANDBOX="bwrap" ;;
+    macos) HR_GATE_SANDBOX="seatbelt" ;;
+  esac
+  return 0
+}
+
 # Decide which hold a launch takes: <repo_root> (the MAIN checkout) and
 # <job_mode> (`1` inside a GitHub Actions job). Sets `HR_KEEP_AWAKE_MODE`
 # (`caffeinate`, `logind` or `off`), `HR_KEEP_AWAKE_REASON` (empty when
@@ -7545,7 +7566,8 @@ EOF
 # shapes. 0, printing nothing, when `envVars` is absent; 1, printing nothing,
 # when <profile> is empty, not a regular readable file, not parsable, or
 # `envVars` is not a list. Its callers: `launch-sandboxed-gates.sh` →
-# `lsg_bwrap_args_var` and `autonomous-watcher.sh` → `spawn_engine`.
+# `lsg_bwrap_args_var` and `lsg_seatbelt_env_args_var`, and
+# `autonomous-watcher.sh` → `spawn_engine`.
 hr_profile_env_var_names() {
   local profile="${1-}" list
   [ -n "$profile" ] && [ -f "$profile" ] && [ -r "$profile" ] || return 1
@@ -7562,7 +7584,7 @@ hr_profile_env_var_names() {
 # fails. Read by `jq`, never sourced. THE ONE HOME of the test, so a profile one
 # caller accepts the other cannot refuse. Its callers:
 # `autonomous-watcher.sh` → `run_profile_render` and `run_profile_check`, and
-# `launch-sandboxed-gates.sh` checks 5 and 8.
+# `launch-sandboxed-gates.sh` checks 4 and 8.
 hr_json_single_object() {
   [ "$(jq -s 'length == 1 and (.[0] | type) == "object"' "${1-}" 2>/dev/null)" = "true" ]
 }
