@@ -54,6 +54,10 @@ not ok 739 - (sb5) Seatbelt: a registered clone takes its protected paths from t
 
 **Operator's remedy.** The same as for `(sb1)`: run gate 4 outside the run's sandbox, or set `sandbox.optOut` with its `reason` in `devscene.config.json` and run `init --upgrade`; or authorise a fix on the branch in a park answer that names this test.
 
+**Park answer.** The answer to Q1 chooses option 4 and authorises no change on the branch, so neither entry is converted. Quoted from `harness-runs/clarifications/chore_run_gates_round_end_best_effort/answer_1.md`: "accept (sb1) and (sb5) as known-environmental for this branch and continue to Phase D despite the failing gate" and "Do not change the tests or the helper on this branch." The answer says the failure predates this branch and is tracked in its own issue, "cli fix_seatbelt_tests_credential_lstat".
+
+Park answer consumed: harness-runs/clarifications/chore_run_gates_round_end_best_effort/answer_1.md
+
 ## Source failures
 
 There are no earlier-round logs, so every failure below is classed **new this round**.
