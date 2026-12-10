@@ -6,7 +6,7 @@
 - graph-hash: sha256:17d35bfcd0a4199dcfc538cd73effc63e2d764a1c8339053eb8c009dc1a1aacf
 
 ## Planning
-- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
+- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/feat_macos_run_gates_sandbox_task_prompt.md sha256=4c3d42298c49c6b0fa4ab85ac5368c6eb5453b2f674603b8c6782c7af1471df7
 - [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
