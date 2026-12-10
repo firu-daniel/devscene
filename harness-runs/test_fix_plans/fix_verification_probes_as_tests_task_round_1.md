@@ -96,6 +96,10 @@ The reason and remedy below apply to every entry in this section.
    - `not ok 2548 - (d) a missing or non-integer last-pass file records no wake and never defers a kill`: `pass 1 did not return within 120000 ms`. The watcher log it quotes shows `creating the working copy` at `11:07:48`, `copied the prompt` at `11:08:36` and `committed the task prompt` at `11:09:14`, and never reaches the launch.
 10. **Gate 4 itself** — `FAIL  4 npm test (exit 1, 4657 s)` / `npm error Lifecycle script \`test\` failed with error:`. This is the aggregate of entries 1–9. The suite also reports `# cancelled 2`. The log names no cancelled test; the two in-flight tests the file-level timeouts in entries 1 and 6 interrupted are the likely ones.
 
+**Park answer (Q1).** `harness-runs/clarifications/fix_verification_probes_as_tests/answer_2.md` chose option A, a re-run with no code change. It attributes the overruns to a concurrent full-suite run: "another run's Run gates round (feat_macos_run_gates_sandbox) ran its full test suite at the same time, about 10:25 to 11:35, and its test gate failed on time as well." That window covers the watcher timestamps quoted in entries 4 and 9 (`11:07`–`11:09`). The answer authorises no fix on this branch, so no entry is converted and every entry above stays not fixable.
+
+Park answer consumed: harness-runs/clarifications/fix_verification_probes_as_tests/answer_2.md
+
 ## Source failures
 
 Every failure is *new this round* (round 1, no earlier log).
