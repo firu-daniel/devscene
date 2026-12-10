@@ -1,0 +1,11 @@
+# Task plan review — round 2
+
+verdict: PASS
+review_mode: converging
+
+## Should Fix
+- **`task_2_plan.md` — the `bwrap` vector's `getent`-only home lookup, which Task 3 now relies on, is not stated by the producer.** Task 3's **The Seatbelt arm's run.** bullet says *"`expectedVector` keeps calling it without, because Task 2 leaves the `bwrap` vector's `getent`-only lookup unchanged, so the `bwrap` cases still expect no `dscl` home on a macOS host."* Task 2's file never says that. Its item 6 adds the `dscl` fallback for the Seatbelt profile, and its header bullet adds `dscl` to the `PATH` residual. Its Work list does not touch `lsg_bwrap_args_var` (`launch-sandboxed-gates.sh`, the `homes=` block that reads `getent passwd "$(id -u)"`), so a literal reading leaves the lookup alone. But the plan never rules out a shared home helper that would give the `bwrap` arm the `dscl` home too. If one were written, the `bwrap` cases (arm stubbed to `bwrap`) would fail on a macOS host. Add one sentence to Task 2's item 6: the `bwrap` vector's passwd-home lookup stays `getent`-only. That makes the contract two-sided. This is not a Must Fix, because no step in Task 2 calls for that refactor.
+- **`task_2_plan.md` / `task_3_plan.md` — "every path is canonical" conflicts with group 6's two-line rule.** Task 2's item 6 and Task 3's revised group 6 both emit a line for `<p>`, *"then the line for its canonical form where that differs"*. That only makes sense if `<p>` can be non-canonical. But Task 2 says *"Every path it writes is canonical"*, and Task 3's restated contract says *"`<target>`, `<tmpdir>`, `<c>` and `<p>` are canonical paths"*. On macOS a fixture `HOME` under `/var/folders/…` is exactly the case where `<p>` and its canonical form differ. In both files, exclude group 6's first line from the "canonical" statement, or drop the non-canonical line in both. The specific item-6 rule is stated explicitly and agrees in both files, so a careful implementer follows it. That is why this is graded Should Fix.
+
+## Incidental findings (not gating)
+- I re-ran the scope register's D1–D4 commands and re-walked D5. The round's change (Task 3's test helper) reaches no corpus site. The carried D1 (disposition ii) and D5 (disposition i) gaps from round 1's Should Fix items are still open. This round did not touch them.
