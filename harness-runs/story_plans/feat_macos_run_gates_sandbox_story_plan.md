@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_macos_run_gates_sandbox
 2. [x] **Task 2** — The gate launcher's Seatbelt arm, and a supervisor that leads its process group without `setsid` _(layer: cli)_ _(points: 20)_
 3. [x] **Task 3** — Hold the launcher's host dispatch, Seatbelt profile and process group in its suite _(layer: cli)_ _(points: 20)_
 4. [x] **Task 4** — State the macOS arm in the permission profile template's excluded-commands note _(layer: cli)_ _(points: 5)_
-5. [ ] **Task 5** — Name the macOS arm in `AUTONOMOUS_FLOW.md`'s Run gates row _(layer: plugin)_ _(points: 5)_
+5. [x] **Task 5** — Name the macOS arm in `AUTONOMOUS_FLOW.md`'s Run gates row _(layer: plugin)_ _(points: 5)_
 6. [ ] **Task 6** — Add the macOS gate sandbox's owed rows to `docs/sandbox-verification.md` _(layer: general)_ _(points: 10)_
 7. [ ] **Task 7** — Record the Seatbelt arm in `docs/sandbox-record.md` _(layer: general)_ _(points: 15)_
 8. [ ] **Task 8** — Restate the launcher's host answers in `docs/cli.md`, `docs/config.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
