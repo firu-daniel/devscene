@@ -1,0 +1,63 @@
+# Script-driven planning — 2026-12-10T15:55:26Z
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #2 plan_writer (task-plan-writer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #4 plan_review (task-plan-reviewer): 2 denial(s)
+- **cost this run:** 2 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #5 plan_writer (task-plan-writer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #7 plan_review (task-plan-reviewer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #9 implement (layer-implementer): 2 denial(s)
+- **cost this run:** 2 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #10 implement (layer-implementer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #11 implement (layer-implementer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #17 meta (review-plan-reviewer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #18 implement (layer-implementer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #19 implement (layer-implementer): 1 denial(s)
+- **cost this run:** 1 refused tool call(s)
+
+## A planning node session met permission denials
+- **category:** tooling-gap
+- **evidence:** #20 generate (skeptic-reviewer): 2 denial(s)
+- **cost this run:** 2 refused tool call(s)
+
+## Script-driven planning node sessions (devscene-run-driver returned 0)
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 1 screen_review prompt-injection-reviewer 1/3 SAFE 5s 0.1200768; 2 plan_writer task-plan-writer 1/3 returned 375s 3.6525917999999997; 3 architecture_review architecture-reviewer 1/3 PASS 70s 1.1065305999999997; 4 plan_review task-plan-reviewer 1/3 FAIL 241s 3.4444392; 5 plan_writer task-plan-writer 1/3 returned 86s 0.6057836; 6 architecture_review architecture-reviewer 1/3 PASS 72s 1.5167895999999998; 7 plan_review task-plan-reviewer 1/3 PASS 264s 3.5040492; 8 implement layer-implementer 1/3 implemented 206s 0.8603178; 9 implement layer-implementer 1/3 implemented 94s 0.6071008; 10 implement layer-implementer 1/3 implemented 169s 1.255765; 11 implement layer-implementer 1/3 implemented 66s 0.5975348; 12 implement layer-implementer 1/3 implemented 56s 0.6465566000000001; 13 generate architecture-reviewer 1/3 PASS 52s 1.1850675999999998; 14 generate branch-reviewer 1/3 returned 158s 2.5734160000000004; 15 meta review-plan-reviewer 1/3 FAIL 57s 1.4383211999999999; 16 revise branch-reviewer 1/3 returned 15s 0.167636; 17 meta review-plan-reviewer 1/3 PASS 75s 1.4444553999999998; 18 implement layer-implementer 1/3 implemented 35s 0.3390748; 19 implement layer-implementer 1/3 implemented 45s 0.3434328; 20 generate skeptic-reviewer 1/3 PASS 119s 1.5037173999999998
+- **cost this run:** 20 node session(s)
+
+# Task run (Phase D)
