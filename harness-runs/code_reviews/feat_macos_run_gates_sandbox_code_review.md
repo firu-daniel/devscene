@@ -20,7 +20,7 @@ Every accompanying test is present. The new probe has its own suite. It reads on
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 4** — Drop the "on a bubblewrap host" qualifier from the launcher's `OUTER_LOOP_SCRIPTS` row comment and name the run driver _(layer: cli)_
+1. [x] **Finding 4** — Drop the "on a bubblewrap host" qualifier from the launcher's `OUTER_LOOP_SCRIPTS` row comment and name the run driver _(layer: cli)_
 2. [ ] **Finding 3** — Delete G.1's now-false "the run form's worker dies with its call" clause _(layer: plugin)_
 3. [ ] **Finding 2** — Name both arms in the credential paragraphs of the permission-profile template and `docs/cli.md` §6 _(layer: cli, general)_
 4. [ ] **Finding 1** — Name the macOS `sandbox-exec` refusal in `doctor`'s `profile-sandbox` consequence and its `docs/cli.md` §7 mirror _(layer: cli, general)_
