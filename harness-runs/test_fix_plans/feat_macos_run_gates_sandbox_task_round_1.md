@@ -9,12 +9,16 @@
 
 The first write of this plan marked both failures not fixable on the branch and parked. The answer chose Q1's option 3, a branch change for `(sb6)` and `(sb7)` with no sandbox opt-out. It also records the owner's hand probe from a terminal outside the session sandbox, which showed that Seatbelt refuses to exec a setuid binary in any sandboxed process, even under `(allow default)`. So these two tests cannot pass inside any Run gates round on macOS, while the production supervisor, which runs outside the sandbox, is unaffected. Both failures now sit in the readiness list under `**Authorised by:**` lines and in the scope the answer spells out: the tests skip, with a stated reason, where `ps` is refused, and otherwise run in full and unchanged; the sweep reports a failed `ps` on stderr instead of hiding it; and the finding is recorded in `docs/sandbox-record.md` residual 13 and `docs/sandbox-verification.md` §11 `SG7`.
 
+## Superseded
+
+Superseded 2026-12-10 by owner decision, not implemented. Hand runs outside the session sandbox showed that sb6 and sb7 fail there too: macOS `ps -E` hides the environment of Apple system binaries (the escapee is `/usr/bin/perl`), so the marker sweep cannot find it, and Seatbelt also refuses the setuid `/bin/ps` inside the sandbox. The owner decided that ending a gate round is best effort, with no detection and no failure when a process is not ended. Commit 6baa0795 removed the sweep, sb6, sb7 and SG7, and residual 13 records the decision. `answer_2.md` is superseded by it. Both entries below are closed by that commit, not by the fixes their finding files describe.
+
 ## Phase 2 Readiness — Ordered Fix List
 
 This list is the **single source of truth** for the fix loop. `[ ]` markers anywhere else in this plan or its per-finding files are informational only.
 
-1. [ ] **Finding 1** — `(sb6)` skips where `ps` is refused; the sweep reports a failed `ps`; residual 13 and `SG7` record it. _(layer: cli, general)_
-2. [ ] **Finding 2** — `(sb7)` skips where `ps` is refused, through Finding 1's probe. _(layer: cli)_
+1. [x] **Finding 1** — `(sb6)` skips where `ps` is refused; the sweep reports a failed `ps`; residual 13 and `SG7` record it. _(layer: cli, general)_
+2. [x] **Finding 2** — `(sb7)` skips where `ps` is refused, through Finding 1's probe. _(layer: cli)_
 
 ## Must Fix
 

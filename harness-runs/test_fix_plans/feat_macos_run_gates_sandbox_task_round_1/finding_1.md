@@ -69,3 +69,5 @@ This finding carries all three items. Finding 2 reuses item 1's probe for `(sb7)
   - In the `| SG7 |` row's *Prior result* cell, add the same measurement: the 2026-12-10 probe, its command and its message, and that the setuid `ps` is refused inside Seatbelt, so `(sb6)` and `(sb7)` skip in a sandboxed suite run.
   - In its *Observed* cell, keep it `owed`, and add that a hand run of `cli/test/launch-sandboxed-gates.test.mjs`'s `(sb6)` and `(sb7)` from a terminal outside any sandbox is owed with the row, for the owner to record after the run.
   - Leave the *Verdict* `owed`.
+
+**Superseded:** Superseded 2026-12-10 by owner decision, not implemented. Hand runs outside the session sandbox showed that sb6 and sb7 fail there too: macOS `ps -E` hides the environment of Apple system binaries (the escapee is `/usr/bin/perl`), so the marker sweep cannot find it, and Seatbelt also refuses the setuid `/bin/ps` inside the sandbox. The owner decided that ending a gate round is best effort, with no detection and no failure when a process is not ended. Commit 6baa0795 removed the sweep, sb6, sb7 and SG7, and residual 13 records the decision. `answer_2.md` is superseded by it.

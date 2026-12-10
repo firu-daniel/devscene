@@ -15,6 +15,8 @@ Park answer consumed: harness-runs/clarifications/feat_macos_run_gates_sandbox/a
 
 ---
 
+**Superseded (Finding 2):** the marker sweep was reverted in commit 6baa0795 on 2026-12-10 by owner decision: ending a gate round on macOS is best effort. See `finding_2.md` → **Superseded**.
+
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Record in `docs/sandbox-record.md` residual 13 and the launcher's START, SUPERVISE, WAIT header that a gate process outside the supervisor's group, or left running, outlives the macOS round _(layer: cli, general)_
