@@ -10,19 +10,22 @@
 
 **What was verified, and holds.** Check 1: every new helper is called. `hr_gate_sandbox_probe_var` is called from check 5. The Seatbelt profile, environment and temp-directory helpers are called from both the launch form and the supervisor. `lsg_deny_write_var` and `lsg_credential_paths_var` are called from both arms. The driver's `_launch` reaches the new `pending` answer with no host gate in front of it, and its `ps -A -ww -o pid=,pgid=,args=` is valid BSD `ps`. Check 3: `docs/sandbox-verification.md` §11 `SG1`–`SG6` and §5 `F8` exist and say what the code cites. Check 5: a probe in this review confirmed the branch's `set -m` claim (stock `/bin/bash` 3.2, no tty: the background job's PGID equals its PID), so the driver's leader match holds on macOS. Check 2's runtime-address leg composes nothing here. Its parity leg is off.
 
-**Headline.** One net-new finding, and one question beside it. The Seatbelt arm has no PID namespace. So a gate process that leaves the supervisor's process group, or that is left running past the worker, outlives a halt or the round's end. The `bwrap` arm's namespace ends both. The arm's records do not say so. Finding 1 records it. Whether to add a mechanism is put to the user as a question, since it is a design decision.
+**Headline.** One net-new finding, and one question beside it. The Seatbelt arm has no PID namespace. So a gate process that leaves the supervisor's process group, or that is left running past the worker, outlives a halt or the round's end. The `bwrap` arm's namespace ends both. The arm's records do not say so. Finding 1 records it. Whether to add a mechanism is put to the user as a question, since it is a design decision. The user's answer chose a per-round environment-marker sweep in the supervisor, with the `env -i` case recorded as a residual and a new §11 row. Finding 2 implements it as a Must Fix and rewrites the two passages Finding 1 records.
+Park answer consumed: harness-runs/clarifications/feat_macos_run_gates_sandbox/answer_1.md
 
 ---
 
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [ ] **Finding 1** — Record in `docs/sandbox-record.md` residual 13 and the launcher's START, SUPERVISE, WAIT header that a gate process outside the supervisor's group, or left running, outlives the macOS round _(layer: cli, general)_
+2. [ ] **Finding 2** — Add the Seatbelt supervisor's per-round marker sweep (`lsg_round_sweep`), its Darwin tests, §11 row `SG7` and the residual 13 rewording _(layer: cli, general)_
 
 ---
 
 ## Must Fix
 
-None.
+### 2. The Seatbelt supervisor ends nothing a gate leaves running or moves out of its group: add the per-round marker sweep the user chose
+→ [finding_2.md](feat_macos_run_gates_sandbox_skeptic_review/finding_2.md)
 
 ---
 
