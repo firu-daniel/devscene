@@ -38,7 +38,7 @@ Two-pass mode was requested, but `harness-runs/task_plan_point_reviews/fix_verif
 
 1. [x] **Finding 1** — Root the architecture reviewer's scope-boundary citation of the probe route at `${CLAUDE_PLUGIN_ROOT}` _(layer: plugin)_
 2. [x] **Finding 3** — Drop the branch-specific "Task 4" from the corpus test's header _(layer: cli)_
-3. [ ] **Finding 2** — Trim the probe route's new sentence to the shared literal, removing the restated writer rule _(layer: plugin)_
+3. [x] **Finding 2** — Trim the probe route's new sentence to the shared literal, removing the restated writer rule _(layer: plugin)_
 
 ---
 

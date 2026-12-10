@@ -11,7 +11,7 @@
 
 A probe is one file under `<state_dir>/scratch/`, run with `bash <scripts_dir>/scratch-run.sh <state_dir>/scratch/<name>.<ext>` — one path argument, further arguments forwarded to the file, the interpreter taken from the extension (`.py`, `.js`, `.mjs`, `.cjs`, `.rb`, `.dart`, `.php`; never `.sh`), and any path outside that directory refused.
 
-A probe file never sits in the source tree, only under `<state_dir>/scratch/`: a probe that proves a check becomes a committed test, so a check only a file planted in the tree could prove is proved by a committed test holding the violating input as data.
+A probe file never sits in the source tree, only under `<state_dir>/scratch/`: a probe that proves a check becomes a committed test.
 
 **The package-environment form.** `scratch-run.sh` runs a `.py` file under the `python3` on `PATH`, which sees none of a package's declared dependencies. Where the owning layer's conventions document routes that language's commands through a wrapper under `<scripts_dir>`, and that wrapper's usage states a probe form taking one file under `<state_dir>/scratch/`, a probe that imports what the package declares runs through that form instead; every other rule in this section holds unchanged. A wrapper's own refusal, such as an unprovisioned environment, is a probe you could not run.
 
