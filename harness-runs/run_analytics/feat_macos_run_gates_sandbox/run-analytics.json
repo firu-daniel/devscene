@@ -1881,32 +1881,32 @@
     }
   ],
   "run": {
-    "active_ms": 10034174,
+    "active_ms": 10520303,
     "api_retries": 0,
-    "cache_hit_ratio": 0.9608,
-    "cache_read_tokens": 86775875,
-    "cache_write_1h_tokens": 3448976,
+    "cache_hit_ratio": 0.9592,
+    "cache_read_tokens": 95429122,
+    "cache_write_1h_tokens": 3632694,
     "cache_write_5m_tokens": 0,
-    "cache_write_tokens": 3542192,
-    "complete_sessions": 37,
-    "duration_api_ms": 5143924,
-    "duration_ms": 10721878,
-    "engine_sessions": 1,
+    "cache_write_tokens": 4054927,
+    "complete_sessions": 39,
+    "duration_api_ms": 5615959,
+    "duration_ms": 11210358,
+    "engine_sessions": 2,
     "first_at": "2026-12-10T06:20:30.700Z",
     "host_suspended_ms": 0,
     "idle_ms": 407308,
-    "input_tokens": 1692,
-    "last_at": "2026-12-10T09:40:10.985Z",
+    "input_tokens": 1902,
+    "last_at": "2026-12-10T11:43:20.983Z",
     "network": {
       "gate_log_matches": [],
       "gate_logs_scanned": 1,
       "refusals": [],
       "sessions_not_scanned": 0,
-      "sessions_scanned": 37
+      "sessions_scanned": 39
     },
-    "node_sessions": 36,
-    "output_tokens": 551088,
-    "permission_denials": 31,
+    "node_sessions": 37,
+    "output_tokens": 605437,
+    "permission_denials": 36,
     "planning_nodes": [
       {
         "active_ms": 4174,
@@ -2303,34 +2303,45 @@
         "session_id": "8273b1f9-164a-4612-aaf4-079479a1edb5",
         "total_cost_usd": 0.82806,
         "wall_ms": 202249
+      },
+      {
+        "active_ms": 1656,
+        "complete": true,
+        "duration_ms": 2798,
+        "idle_ms": 0,
+        "node": "37-screen_review",
+        "session": 38,
+        "session_id": "0c2641a1-9864-41ae-baff-583f15472098",
+        "total_cost_usd": 0.10608,
+        "wall_ms": 1656
       }
     ],
     "rate_limit_peak": {
       "seven_day": 0.27
     },
     "requests": {
-      "count": 843,
+      "count": 944,
       "max_ms": 72529,
       "over_threshold": 0,
-      "p50_ms": 1941,
-      "p90_ms": 9279,
+      "p50_ms": 1927,
+      "p90_ms": 9064,
       "p99_ms": 44278
     },
-    "session_wall_sum_ms": 10666217,
-    "sessions": 37,
+    "session_wall_sum_ms": 11152346,
+    "sessions": 39,
     "slowest_subagent": {
-      "description": "Write round 1 test fix plan",
-      "duration_ms": 123115,
-      "session": 37,
+      "description": "Write test fix plan (answer mode)",
+      "duration_ms": 169386,
+      "session": 39,
       "type": "devscene:test-fix-plan-writer"
     },
-    "span_ms": 11980285,
+    "span_ms": 19370283,
     "subagents_failed": 0,
     "subagents_killed": 0,
-    "thinking_tokens": 218202,
-    "token_sessions": 37,
-    "total_cost_usd": 56.441588,
-    "wall_ms": 10441482
+    "thinking_tokens": 220307,
+    "token_sessions": 39,
+    "total_cost_usd": 62.374887,
+    "wall_ms": 10927611
   },
   "schema": 4,
   "sessions": [
@@ -28636,6 +28647,2934 @@
             "result_bytes": 19,
             "started_at": "2026-12-10T08:27:46.598Z",
             "tool": "Bash"
+          }
+        ]
+      }
+    },
+    {
+      "complete": true,
+      "cost": {
+        "by_model": {
+          "claude-opus-5-5": 0.1060796
+        },
+        "cache_hit_ratio": 0.4822,
+        "cache_read_tokens": 11558,
+        "cache_write_1h_tokens": 12409,
+        "cache_write_5m_tokens": 0,
+        "cache_write_tokens": 12409,
+        "input_tokens": 4,
+        "output_tokens": 224,
+        "thinking_tokens": 93,
+        "token_source": "model_usage",
+        "total_cost_usd": 0.1060796
+      },
+      "first_at": "2026-12-10T11:35:06.350Z",
+      "kind": "planning_node",
+      "last_at": "2026-12-10T11:35:08.006Z",
+      "network_refusals": [],
+      "node": "37-screen_review",
+      "reliability": {
+        "api_retries": 0,
+        "api_retry_errors": {},
+        "num_turns": 2,
+        "permission_denials": 0,
+        "rate_limit_peak": {
+          "seven_day": 0.27
+        },
+        "stop_reason": "end_turn",
+        "subagents_failed": 0,
+        "subagents_killed": 0,
+        "subagents_spawned": 0,
+        "terminal_reason": "completed",
+        "ttft_ms": 1130
+      },
+      "requests": {
+        "by_context": {
+          "orchestrator": {
+            "count": 2,
+            "max_ms": 1624,
+            "over_threshold": 0,
+            "p50_ms": 1624,
+            "p90_ms": 1624,
+            "p99_ms": 1624
+          }
+        },
+        "items": [
+          {
+            "after_retry": false,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 11558,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": null,
+            "message_id": "msg_011ChsyWWbKDbAyTZSU2PRC6",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:35:06.350Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 11558,
+            "cache_write_tokens": 851,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1624,
+            "message_id": "msg_011ChsyWbMZAj5gmkaeWqdXc",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:08.005Z"
+          }
+        ],
+        "overall": {
+          "count": 2,
+          "max_ms": 1624,
+          "over_threshold": 0,
+          "p50_ms": 1624,
+          "p90_ms": 1624,
+          "p99_ms": 1624
+        }
+      },
+      "session_id": "0c2641a1-9864-41ae-baff-583f15472098",
+      "subagents": [],
+      "time": {
+        "active_ms": 1656,
+        "duration_api_ms": 2754,
+        "duration_ms": 2798,
+        "host_suspended_ms": 0,
+        "idle_gaps": [],
+        "idle_ms": 0,
+        "idle_threshold_s": 120,
+        "subagent_wall_ms": null,
+        "suspend_source": "none",
+        "wall_ms": 1656
+      },
+      "tools": {
+        "by_tool": [
+          {
+            "context": "orchestrator",
+            "count": 1,
+            "max_ms": 31,
+            "tool": "Read",
+            "total_ms": 31
+          }
+        ],
+        "items": [
+          {
+            "context": "orchestrator",
+            "duration_ms": 31,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1759,
+            "started_at": "2026-12-10T11:35:06.350Z",
+            "tool": "Read"
+          }
+        ],
+        "polling": [],
+        "slowest": [
+          {
+            "context": "orchestrator",
+            "duration_ms": 31,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1759,
+            "started_at": "2026-12-10T11:35:06.350Z",
+            "tool": "Read"
+          }
+        ]
+      }
+    },
+    {
+      "complete": true,
+      "cost": {
+        "by_model": {
+          "claude-opus-5-5": 5.8272188
+        },
+        "cache_hit_ratio": 0.9453,
+        "cache_read_tokens": 8641689,
+        "cache_write_1h_tokens": 171309,
+        "cache_write_5m_tokens": 0,
+        "cache_write_tokens": 500326,
+        "input_tokens": 206,
+        "output_tokens": 54125,
+        "thinking_tokens": 2012,
+        "token_source": "model_usage",
+        "total_cost_usd": 5.8272188
+      },
+      "first_at": "2026-12-10T11:35:16.510Z",
+      "kind": "engine",
+      "last_at": "2026-12-10T11:43:20.983Z",
+      "network_refusals": [],
+      "node": null,
+      "reliability": {
+        "api_retries": 0,
+        "api_retry_errors": {},
+        "num_turns": 68,
+        "permission_denials": 5,
+        "rate_limit_peak": {
+          "seven_day": 0.27
+        },
+        "stop_reason": "end_turn",
+        "subagents_failed": 0,
+        "subagents_killed": 0,
+        "subagents_spawned": 4,
+        "terminal_reason": "completed",
+        "ttft_ms": 1204
+      },
+      "requests": {
+        "by_context": {
+          "devscene:architecture-reviewer": {
+            "count": 28,
+            "max_ms": 20105,
+            "over_threshold": 0,
+            "p50_ms": 2416,
+            "p90_ms": 14788,
+            "p99_ms": 20105
+          },
+          "devscene:test-fix-plan-writer": {
+            "count": 30,
+            "max_ms": 51611,
+            "over_threshold": 0,
+            "p50_ms": 2349,
+            "p90_ms": 9033,
+            "p99_ms": 51611
+          },
+          "orchestrator": {
+            "count": 41,
+            "max_ms": 8328,
+            "over_threshold": 0,
+            "p50_ms": 1352,
+            "p90_ms": 2600,
+            "p99_ms": 8328
+          }
+        },
+        "items": [
+          {
+            "after_retry": false,
+            "cache_read_tokens": 12372,
+            "cache_write_tokens": 24531,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": null,
+            "message_id": "msg_011ChsyXGdTRvC1JxmtZ6Q9Y",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:16.510Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 36903,
+            "cache_write_tokens": 8327,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1346,
+            "message_id": "msg_011ChsyXNerSw9N4AxMY8nUk",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:18.315Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 45230,
+            "cache_write_tokens": 895,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 985,
+            "message_id": "msg_011ChsyXij6FRhhTdtcWwJVd",
+            "output_tokens": 7,
+            "started_at": "2026-12-10T11:35:22.665Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 46125,
+            "cache_write_tokens": 3455,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1232,
+            "message_id": "msg_011ChsyXrxStH8NC5tp2dcLK",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:24.838Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 49580,
+            "cache_write_tokens": 2530,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1139,
+            "message_id": "msg_011ChsyY1HkG8zy8KgmQPtLw",
+            "output_tokens": 3,
+            "started_at": "2026-12-10T11:35:26.694Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 52110,
+            "cache_write_tokens": 1758,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1665,
+            "message_id": "msg_011ChsyYDSFKS64SSLcboCUN",
+            "output_tokens": 4,
+            "started_at": "2026-12-10T11:35:30.038Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 53868,
+            "cache_write_tokens": 3275,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2063,
+            "message_id": "msg_011ChsyYTmhyRv6i5gPop8mg",
+            "output_tokens": 5,
+            "started_at": "2026-12-10T11:35:33.726Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 57143,
+            "cache_write_tokens": 805,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1078,
+            "message_id": "msg_011ChsyYpHEvx1r9ozxah9Ge",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:37.627Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 57948,
+            "cache_write_tokens": 958,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1500,
+            "message_id": "msg_011ChsyZ7JvZexikvhysG8k1",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:42.034Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 58906,
+            "cache_write_tokens": 6577,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1830,
+            "message_id": "msg_011ChsyZFxLJVNLYYfcbQwjL",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:35:44.334Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 65483,
+            "cache_write_tokens": 425,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2600,
+            "message_id": "msg_011ChsyZQVHTyn69HkKtA7dF",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:47.139Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 65908,
+            "cache_write_tokens": 19601,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1451,
+            "message_id": "msg_011ChsyZeioAcsAbcees4iz7",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:35:49.311Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 85509,
+            "cache_write_tokens": 13642,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2898,
+            "message_id": "msg_011ChsyZmt9yS8R6xsMTfLam",
+            "output_tokens": 7,
+            "started_at": "2026-12-10T11:35:52.423Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 99151,
+            "cache_write_tokens": 1120,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1536,
+            "message_id": "msg_011Chsya44zASFGQABUkDgJY",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:35:54.847Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 100271,
+            "cache_write_tokens": 29008,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1349,
+            "message_id": "msg_011ChsyaEYXGZXG3mCm71RN9",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:35:57.106Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 129279,
+            "cache_write_tokens": 5832,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1116,
+            "message_id": "msg_011ChsyaWavhmhyUPinNacP1",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:36:00.655Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 135111,
+            "cache_write_tokens": 743,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2558,
+            "message_id": "msg_011ChsyarHqubQy2xXY5rpMo",
+            "output_tokens": 3,
+            "started_at": "2026-12-10T11:36:06.655Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 135854,
+            "cache_write_tokens": 10581,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2535,
+            "message_id": "msg_011Chsyb91ve72xm468LEnKE",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:36:10.568Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 146435,
+            "cache_write_tokens": 674,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1077,
+            "message_id": "msg_011ChsybU7snqqf8nB4VKCbt",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:36:13.611Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 147109,
+            "cache_write_tokens": 110,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1019,
+            "message_id": "msg_011ChsybZGSAtUcBkFQ179Pp",
+            "output_tokens": 49,
+            "started_at": "2026-12-10T11:36:14.753Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 19086,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1532,
+            "message_id": "msg_011ChsybnqG2Gji4UQ2JmQgM",
+            "output_tokens": 180,
+            "started_at": "2026-12-10T11:36:18.339Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 19086,
+            "cache_write_tokens": 1504,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1716,
+            "message_id": "msg_011ChsybvvRxNBKcY6VqovP1",
+            "output_tokens": 476,
+            "started_at": "2026-12-10T11:36:20.503Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 20590,
+            "cache_write_tokens": 9542,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2959,
+            "message_id": "msg_011ChsycCaWZ44JRk8bCnfN5",
+            "output_tokens": 555,
+            "started_at": "2026-12-10T11:36:25.417Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 30132,
+            "cache_write_tokens": 11335,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 9033,
+            "message_id": "msg_011ChsycYWKZpWeGXh5giCsU",
+            "output_tokens": 995,
+            "started_at": "2026-12-10T11:36:36.117Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 41467,
+            "cache_write_tokens": 1360,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2442,
+            "message_id": "msg_011ChsydE84c4ZffjAxMocPs",
+            "output_tokens": 372,
+            "started_at": "2026-12-10T11:36:38.753Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 42827,
+            "cache_write_tokens": 3629,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 4225,
+            "message_id": "msg_011ChsydUzmUg49kDRJDYsXG",
+            "output_tokens": 382,
+            "started_at": "2026-12-10T11:36:43.793Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 46456,
+            "cache_write_tokens": 2133,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 4203,
+            "message_id": "msg_011Chsydmt1x7wiSPKjG7eEE",
+            "output_tokens": 438,
+            "started_at": "2026-12-10T11:36:48.012Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 48589,
+            "cache_write_tokens": 3075,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1717,
+            "message_id": "msg_011Chsye6Siuz6PoQP96JcPJ",
+            "output_tokens": 427,
+            "started_at": "2026-12-10T11:36:49.859Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 51664,
+            "cache_write_tokens": 3774,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2552,
+            "message_id": "msg_011ChsyeMHgxh9AgLqYyCBKs",
+            "output_tokens": 299,
+            "started_at": "2026-12-10T11:36:54.159Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 55438,
+            "cache_write_tokens": 2491,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1269,
+            "message_id": "msg_011ChsyeYnW1BYzKfNjD4daw",
+            "output_tokens": 265,
+            "started_at": "2026-12-10T11:36:55.595Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 57929,
+            "cache_write_tokens": 4938,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1717,
+            "message_id": "msg_011Chsyehh2nuB6bGekurdZV",
+            "output_tokens": 133,
+            "started_at": "2026-12-10T11:36:58.115Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 62867,
+            "cache_write_tokens": 1274,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2852,
+            "message_id": "msg_011Chsyeq5XqAWU2TA3DZcTK",
+            "output_tokens": 287,
+            "started_at": "2026-12-10T11:37:00.970Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 64141,
+            "cache_write_tokens": 967,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1015,
+            "message_id": "msg_011Chsyf3vhUFZeAtSD8qoxp",
+            "output_tokens": 88,
+            "started_at": "2026-12-10T11:37:02.134Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 65108,
+            "cache_write_tokens": 6311,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2349,
+            "message_id": "msg_011Chsyf8NLWz53ynCTDue1B",
+            "output_tokens": 240,
+            "started_at": "2026-12-10T11:37:04.503Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 71419,
+            "cache_write_tokens": 4897,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1523,
+            "message_id": "msg_011ChsyfK1oLvcUNxv19iphw",
+            "output_tokens": 133,
+            "started_at": "2026-12-10T11:37:06.191Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 76316,
+            "cache_write_tokens": 3796,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 3637,
+            "message_id": "msg_011ChsyfRfeYhKqtcQeWTJSV",
+            "output_tokens": 423,
+            "started_at": "2026-12-10T11:37:09.846Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 80112,
+            "cache_write_tokens": 2564,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 5782,
+            "message_id": "msg_011Chsyfjc9ofFbSWL25aCrp",
+            "output_tokens": 656,
+            "started_at": "2026-12-10T11:37:16.194Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 82676,
+            "cache_write_tokens": 756,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 20102,
+            "message_id": "msg_011ChsygBDX6i5KXJ8wXf7ef",
+            "output_tokens": 2112,
+            "started_at": "2026-12-10T11:37:36.489Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 83432,
+            "cache_write_tokens": 2186,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1575,
+            "message_id": "msg_011ChsyhgDovMoidgpJ3iupN",
+            "output_tokens": 108,
+            "started_at": "2026-12-10T11:37:38.245Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 85618,
+            "cache_write_tokens": 937,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 12110,
+            "message_id": "msg_011ChsyhnhVWFmYuvWt13ENh",
+            "output_tokens": 1683,
+            "started_at": "2026-12-10T11:37:50.374Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 86555,
+            "cache_write_tokens": 1783,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 51611,
+            "message_id": "msg_011Chsyigc9ySu1o9zyL1daF",
+            "output_tokens": 8645,
+            "started_at": "2026-12-10T11:38:42.002Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 88338,
+            "cache_write_tokens": 8893,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2407,
+            "message_id": "msg_011ChsyoXjzeKpe4vZYBtcdP",
+            "output_tokens": 260,
+            "started_at": "2026-12-10T11:38:58.504Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 147219,
+            "cache_write_tokens": 1539,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1351,
+            "message_id": "msg_011ChsypGksC7FwfeXFaDLVE",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:39:07.540Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 148758,
+            "cache_write_tokens": 586,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1301,
+            "message_id": "msg_011ChsypX8ZFLPrfeX8tkDyN",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:39:10.900Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 149344,
+            "cache_write_tokens": 110,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 940,
+            "message_id": "msg_011ChsypdBwS4oCuidskL5xm",
+            "output_tokens": 56,
+            "started_at": "2026-12-10T11:39:11.943Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 25150,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1438,
+            "message_id": "msg_011Chsypq8Xoc4MYaLouHSRh",
+            "output_tokens": 104,
+            "started_at": "2026-12-10T11:39:15.179Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 25150,
+            "cache_write_tokens": 1159,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1785,
+            "message_id": "msg_011ChsypwaEEw3SdgzgANVxk",
+            "output_tokens": 219,
+            "started_at": "2026-12-10T11:39:17.091Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 26309,
+            "cache_write_tokens": 2959,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1498,
+            "message_id": "msg_011Chsyq5wmfgzTaUdBQHSWW",
+            "output_tokens": 349,
+            "started_at": "2026-12-10T11:39:18.742Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 29268,
+            "cache_write_tokens": 8779,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 3458,
+            "message_id": "msg_011ChsyqJGvbgF6JtwDVA9sq",
+            "output_tokens": 412,
+            "started_at": "2026-12-10T11:39:23.601Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 38047,
+            "cache_write_tokens": 716,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1378,
+            "message_id": "msg_011ChsyqZYhEVXt1mYWjMX9D",
+            "output_tokens": 323,
+            "started_at": "2026-12-10T11:39:25.110Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 38763,
+            "cache_write_tokens": 36943,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1944,
+            "message_id": "msg_011ChsyqmbEgTnJiKotNDSJm",
+            "output_tokens": 210,
+            "started_at": "2026-12-10T11:39:28.460Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 75706,
+            "cache_write_tokens": 3649,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1653,
+            "message_id": "msg_011Chsyqvdi3oJHoC6kadfzU",
+            "output_tokens": 170,
+            "started_at": "2026-12-10T11:39:30.311Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 79355,
+            "cache_write_tokens": 2795,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1560,
+            "message_id": "msg_011Chsyr4WUPZhjNAYbVhc8M",
+            "output_tokens": 177,
+            "started_at": "2026-12-10T11:39:32.054Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 82150,
+            "cache_write_tokens": 1209,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 20105,
+            "message_id": "msg_011ChsyrBvDH7ScPGDQdWirJ",
+            "output_tokens": 2265,
+            "started_at": "2026-12-10T11:39:52.321Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 83359,
+            "cache_write_tokens": 4639,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 13448,
+            "message_id": "msg_011ChsysgaR69NFMYbNQxwoD",
+            "output_tokens": 1474,
+            "started_at": "2026-12-10T11:40:05.928Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 87998,
+            "cache_write_tokens": 2301,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 3909,
+            "message_id": "msg_011ChsythSXwLkQdk3UMDPxu",
+            "output_tokens": 402,
+            "started_at": "2026-12-10T11:40:10.096Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 90299,
+            "cache_write_tokens": 4000,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 6562,
+            "message_id": "msg_011ChsytzSz4mjkYCMWDQ7em",
+            "output_tokens": 696,
+            "started_at": "2026-12-10T11:40:16.816Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 94299,
+            "cache_write_tokens": 711,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 14788,
+            "message_id": "msg_011ChsyuVCcfek4NSKD8Q1PP",
+            "output_tokens": 1744,
+            "started_at": "2026-12-10T11:40:31.733Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 149454,
+            "cache_write_tokens": 1417,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1873,
+            "message_id": "msg_011Chsyw61uGy9nS2ZDokGkK",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:40:40.521Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 150871,
+            "cache_write_tokens": 411,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1216,
+            "message_id": "msg_011ChsywKKbXuz78EpMgrGjy",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:40:42.991Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 151282,
+            "cache_write_tokens": 110,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 829,
+            "message_id": "msg_011ChsywQsU8PPxH4PXz9xHR",
+            "output_tokens": 48,
+            "started_at": "2026-12-10T11:40:43.921Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 9836,
+            "cache_write_tokens": 9378,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1078,
+            "message_id": "msg_011ChsywdeRCeyLQetKEQ4mE",
+            "output_tokens": 283,
+            "started_at": "2026-12-10T11:40:47.100Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 19214,
+            "cache_write_tokens": 11077,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1362,
+            "message_id": "msg_011ChsywpmQDSrGZZsvzXi71",
+            "output_tokens": 450,
+            "started_at": "2026-12-10T11:40:50.017Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 30291,
+            "cache_write_tokens": 5798,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2106,
+            "message_id": "msg_011Chsyx59qSrWuckpbqtYaG",
+            "output_tokens": 328,
+            "started_at": "2026-12-10T11:40:54.140Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 36089,
+            "cache_write_tokens": 7091,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2155,
+            "message_id": "msg_011ChsyxGqoNXgm3q9A2zZh8",
+            "output_tokens": 247,
+            "started_at": "2026-12-10T11:40:56.925Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 43180,
+            "cache_write_tokens": 774,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1507,
+            "message_id": "msg_011ChsyxSjs3UC5hkyy4pTb5",
+            "output_tokens": 144,
+            "started_at": "2026-12-10T11:40:58.606Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 43954,
+            "cache_write_tokens": 865,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 4780,
+            "message_id": "msg_011ChsyxZF2yvtffSB9JUxvA",
+            "output_tokens": 579,
+            "started_at": "2026-12-10T11:41:03.395Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 44819,
+            "cache_write_tokens": 684,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1663,
+            "message_id": "msg_011ChsyxuyTuoCJzmjf43rkU",
+            "output_tokens": 375,
+            "started_at": "2026-12-10T11:41:05.106Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 45503,
+            "cache_write_tokens": 659,
+            "context": "devscene:test-fix-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2367,
+            "message_id": "msg_011ChsyyAExQCwUAMYY3XktA",
+            "output_tokens": 263,
+            "started_at": "2026-12-10T11:41:09.101Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 151392,
+            "cache_write_tokens": 1636,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1307,
+            "message_id": "msg_011ChsyywxoQcRQEeH7cDctG",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:41:18.786Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 153028,
+            "cache_write_tokens": 449,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1104,
+            "message_id": "msg_011Chsyz9MAEfLw3MTrXx9xj",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:41:21.260Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 153477,
+            "cache_write_tokens": 110,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 836,
+            "message_id": "msg_011ChsyzEh8Lr2Pp1rdUt62C",
+            "output_tokens": 56,
+            "started_at": "2026-12-10T11:41:22.235Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 15836,
+            "cache_write_tokens": 9357,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1182,
+            "message_id": "msg_011ChsyzSnQ2te175ASfoFbU",
+            "output_tokens": 103,
+            "started_at": "2026-12-10T11:41:25.320Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 25193,
+            "cache_write_tokens": 1158,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1808,
+            "message_id": "msg_011ChsyzY78QgHaLYjkDBo9m",
+            "output_tokens": 210,
+            "started_at": "2026-12-10T11:41:27.293Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 26351,
+            "cache_write_tokens": 3044,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 3028,
+            "message_id": "msg_011ChsyzgzuyyiTM8U2FQEXq",
+            "output_tokens": 376,
+            "started_at": "2026-12-10T11:41:30.547Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 29395,
+            "cache_write_tokens": 10255,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 3409,
+            "message_id": "msg_011ChsyzveCpPXpqqTWT73s7",
+            "output_tokens": 410,
+            "started_at": "2026-12-10T11:41:34.161Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 39650,
+            "cache_write_tokens": 670,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1911,
+            "message_id": "msg_011Chsz1BtEHJXrSECREoBGS",
+            "output_tokens": 422,
+            "started_at": "2026-12-10T11:41:36.232Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 40320,
+            "cache_write_tokens": 38785,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 2715,
+            "message_id": "msg_011Chsz1SofZ7ht6XjJCTJbV",
+            "output_tokens": 294,
+            "started_at": "2026-12-10T11:41:40.455Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 79105,
+            "cache_write_tokens": 1002,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 3619,
+            "message_id": "msg_011Chsz1etC4e7LowQH5yby3",
+            "output_tokens": 367,
+            "started_at": "2026-12-10T11:41:44.227Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 80107,
+            "cache_write_tokens": 596,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 986,
+            "message_id": "msg_011Chsz1vgTppQQAgenLaMbC",
+            "output_tokens": 233,
+            "started_at": "2026-12-10T11:41:45.314Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 80703,
+            "cache_write_tokens": 14828,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 2416,
+            "message_id": "msg_011Chsz24qba9MveqbeE5eJs",
+            "output_tokens": 208,
+            "started_at": "2026-12-10T11:41:48.648Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 95531,
+            "cache_write_tokens": 276,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1195,
+            "message_id": "msg_011Chsz2FyKzxoELDqjBD13v",
+            "output_tokens": 123,
+            "started_at": "2026-12-10T11:41:50.009Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 95807,
+            "cache_write_tokens": 3261,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 1598,
+            "message_id": "msg_011Chsz2MBc3aCfLPeCB59LM",
+            "output_tokens": 146,
+            "started_at": "2026-12-10T11:41:51.621Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 99068,
+            "cache_write_tokens": 4022,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 4834,
+            "message_id": "msg_011Chsz2TytHA3knwCb69mDv",
+            "output_tokens": 615,
+            "started_at": "2026-12-10T11:41:56.472Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 103090,
+            "cache_write_tokens": 2582,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 10809,
+            "message_id": "msg_011Chsz2qYvD7EnBitRRtthE",
+            "output_tokens": 1218,
+            "started_at": "2026-12-10T11:42:07.504Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 105672,
+            "cache_write_tokens": 1319,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 7106,
+            "message_id": "msg_011Chsz3enYdCVCDUyrxGZmz",
+            "output_tokens": 738,
+            "started_at": "2026-12-10T11:42:14.778Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 106991,
+            "cache_write_tokens": 4737,
+            "context": "devscene:architecture-reviewer",
+            "input_tokens": 2,
+            "latency_ms": 15915,
+            "message_id": "msg_011Chsz4AxkbAyGDLHunw5gg",
+            "output_tokens": 1984,
+            "started_at": "2026-12-10T11:42:30.698Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 153587,
+            "cache_write_tokens": 1255,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1075,
+            "message_id": "msg_011Chsz5k66MbhWTBdKhDHAn",
+            "output_tokens": 49,
+            "started_at": "2026-12-10T11:42:37.179Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 154842,
+            "cache_write_tokens": 560,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1043,
+            "message_id": "msg_011Chsz6L4VomUmPv6pKPyUr",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:42:45.084Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 155402,
+            "cache_write_tokens": 480,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1352,
+            "message_id": "msg_011Chsz6UMpVjkoHdyihJXoH",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:42:47.308Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 155882,
+            "cache_write_tokens": 20286,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1711,
+            "message_id": "msg_011Chsz6eTHqpG6NHnWT3hpD",
+            "output_tokens": 17,
+            "started_at": "2026-12-10T11:42:49.978Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 176168,
+            "cache_write_tokens": 351,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1575,
+            "message_id": "msg_011Chsz6n7uZ6eWf6Jh1Xauo",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:42:51.698Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 176519,
+            "cache_write_tokens": 501,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1623,
+            "message_id": "msg_011Chsz6xksFmyfpqBfth1Yh",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:42:54.235Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 177020,
+            "cache_write_tokens": 585,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2775,
+            "message_id": "msg_011Chsz76NknCkJUXdYeSbpy",
+            "output_tokens": 6,
+            "started_at": "2026-12-10T11:42:57.168Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 177605,
+            "cache_write_tokens": 521,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1728,
+            "message_id": "msg_011Chsz7Pk2xYaWMFnU59hoG",
+            "output_tokens": 7,
+            "started_at": "2026-12-10T11:43:00.218Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 178126,
+            "cache_write_tokens": 863,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1652,
+            "message_id": "msg_011Chsz7dLbWLVkJh5KDQHYu",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:43:03.316Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 178989,
+            "cache_write_tokens": 3341,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2208,
+            "message_id": "msg_011Chsz7kTE9AT4fv9QGBv8K",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T11:43:05.528Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 182330,
+            "cache_write_tokens": 470,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 5082,
+            "message_id": "msg_011Chsz81qggYG37rWnw4Yr9",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T11:43:11.989Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 182800,
+            "cache_write_tokens": 881,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 8328,
+            "message_id": "msg_011Chsz8ScwigpbCakgQj2vC",
+            "output_tokens": 756,
+            "started_at": "2026-12-10T11:43:20.983Z"
+          }
+        ],
+        "overall": {
+          "count": 99,
+          "max_ms": 51611,
+          "over_threshold": 0,
+          "p50_ms": 1717,
+          "p90_ms": 8328,
+          "p99_ms": 51611
+        }
+      },
+      "session_id": "72229140-4a23-4b15-902b-306c6b4395c1",
+      "subagents": [
+        {
+          "agent_id": "a95d685b06ea9bd3b",
+          "cache_read_tokens": 1357991,
+          "cache_write_tokens": 97542,
+          "description": "Write test fix plan (answer mode)",
+          "duration_ms": 169386,
+          "input_tokens": 46,
+          "output_tokens": 20071,
+          "requests": 22,
+          "started_at": "2026-12-10T11:36:16.803Z",
+          "token_source": "transcript",
+          "type": "devscene:test-fix-plan-writer",
+          "wall_share": 0.3496
+        },
+        {
+          "agent_id": "a446ef61817178e30",
+          "cache_read_tokens": 845713,
+          "cache_write_tokens": 96859,
+          "description": "Architecture gate on test fix plan",
+          "duration_ms": 84910,
+          "input_tokens": 28,
+          "output_tokens": 9343,
+          "requests": 13,
+          "started_at": "2026-12-10T11:39:13.738Z",
+          "token_source": "transcript",
+          "type": "devscene:architecture-reviewer",
+          "wall_share": 0.1753
+        },
+        {
+          "agent_id": "acd7f340db8449b50",
+          "cache_read_tokens": 319048,
+          "cache_write_tokens": 36635,
+          "description": "Revise test fix plan per arch",
+          "duration_ms": 31459,
+          "input_tokens": 18,
+          "output_tokens": 3656,
+          "requests": 8,
+          "started_at": "2026-12-10T11:40:46.020Z",
+          "token_source": "transcript",
+          "type": "devscene:test-fix-plan-writer",
+          "wall_share": 0.0649
+        },
+        {
+          "agent_id": "ae01cbf968b2f6710",
+          "cache_read_tokens": 1134547,
+          "cache_write_tokens": 97981,
+          "description": "Re-run architecture gate",
+          "duration_ms": 71972,
+          "input_tokens": 32,
+          "output_tokens": 8090,
+          "requests": 15,
+          "started_at": "2026-12-10T11:41:24.132Z",
+          "token_source": "transcript",
+          "type": "devscene:architecture-reviewer",
+          "wall_share": 0.1486
+        }
+      ],
+      "time": {
+        "active_ms": 484473,
+        "duration_api_ms": 469281,
+        "duration_ms": 485682,
+        "host_suspended_ms": 0,
+        "idle_gaps": [],
+        "idle_ms": 0,
+        "idle_threshold_s": 120,
+        "subagent_wall_ms": 357727,
+        "suspend_source": "none",
+        "wall_ms": 484473
+      },
+      "tools": {
+        "by_tool": [
+          {
+            "context": "orchestrator",
+            "count": 4,
+            "max_ms": 169386,
+            "tool": "Agent",
+            "total_ms": 357727
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "count": 19,
+            "max_ms": 259,
+            "tool": "Bash",
+            "total_ms": 3226
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "count": 19,
+            "max_ms": 566,
+            "tool": "Bash",
+            "total_ms": 3187
+          },
+          {
+            "context": "orchestrator",
+            "count": 48,
+            "max_ms": 5413,
+            "tool": "Bash",
+            "total_ms": 12404
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "count": 1,
+            "max_ms": 48,
+            "tool": "Edit",
+            "total_ms": 48
+          },
+          {
+            "context": "orchestrator",
+            "count": 1,
+            "max_ms": 1,
+            "tool": "Grep",
+            "total_ms": 1
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "count": 17,
+            "max_ms": 213,
+            "tool": "Read",
+            "total_ms": 329
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "count": 24,
+            "max_ms": 20,
+            "tool": "Read",
+            "total_ms": 219
+          },
+          {
+            "context": "orchestrator",
+            "count": 10,
+            "max_ms": 335,
+            "tool": "Read",
+            "total_ms": 1530
+          },
+          {
+            "context": "orchestrator",
+            "count": 1,
+            "max_ms": 13,
+            "tool": "Skill",
+            "total_ms": 13
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "count": 2,
+            "max_ms": 50,
+            "tool": "Write",
+            "total_ms": 65
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "count": 3,
+            "max_ms": 47,
+            "tool": "Write",
+            "total_ms": 106
+          },
+          {
+            "context": "orchestrator",
+            "count": 2,
+            "max_ms": 14,
+            "tool": "Write",
+            "total_ms": 28
+          }
+        ],
+        "items": [
+          {
+            "context": "orchestrator",
+            "duration_ms": 13,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 54,
+            "started_at": "2026-12-10T11:35:16.957Z",
+            "tool": "Skill"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 248,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T11:35:18.870Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 155,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 27,
+            "started_at": "2026-12-10T11:35:19.422Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 157,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 28,
+            "started_at": "2026-12-10T11:35:19.903Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 121,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 99,
+            "started_at": "2026-12-10T11:35:20.624Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 171,
+            "started_at": "2026-12-10T11:35:21.679Z",
+            "tool": "Grep"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 151,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7773,
+            "started_at": "2026-12-10T11:35:23.455Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 6,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 6943,
+            "started_at": "2026-12-10T11:35:25.549Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 178,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3098,
+            "started_at": "2026-12-10T11:35:28.195Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 225,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7221,
+            "started_at": "2026-12-10T11:35:31.438Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 63,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T11:35:36.486Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 78,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T11:35:38.219Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 222,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:35:38.918Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 163,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 400,
+            "started_at": "2026-12-10T11:35:40.371Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 18,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 16788,
+            "started_at": "2026-12-10T11:35:42.486Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 205,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 438,
+            "started_at": "2026-12-10T11:35:44.334Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 335,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 51186,
+            "started_at": "2026-12-10T11:35:47.525Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 214,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 36971,
+            "started_at": "2026-12-10T11:35:49.311Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 132,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1828,
+            "started_at": "2026-12-10T11:35:53.179Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 246,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 29975,
+            "started_at": "2026-12-10T11:35:54.847Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 209,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 45783,
+            "started_at": "2026-12-10T11:35:55.548Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 123,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 110,
+            "started_at": "2026-12-10T11:35:57.762Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 101,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:35:58.315Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 128,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2261,
+            "started_at": "2026-12-10T11:35:58.916Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 121,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 8547,
+            "started_at": "2026-12-10T11:35:59.418Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 129,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:36:01.331Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 128,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:36:02.181Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 126,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:36:03.031Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 162,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 70,
+            "started_at": "2026-12-10T11:36:03.935Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 166,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 72,
+            "started_at": "2026-12-10T11:36:07.358Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 224,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 29332,
+            "started_at": "2026-12-10T11:36:07.809Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 154,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 60,
+            "started_at": "2026-12-10T11:36:11.121Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 176,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:36:11.773Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 160,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 108,
+            "started_at": "2026-12-10T11:36:12.374Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 123,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:36:13.611Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 169386,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2863,
+            "started_at": "2026-12-10T11:36:16.803Z",
+            "tool": "Agent"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 133,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T11:36:18.339Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 43,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T11:36:18.744Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 5,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7312,
+            "started_at": "2026-12-10T11:36:20.503Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3108,
+            "started_at": "2026-12-10T11:36:21.154Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1759,
+            "started_at": "2026-12-10T11:36:21.856Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 8743,
+            "started_at": "2026-12-10T11:36:22.454Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 115,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1438,
+            "started_at": "2026-12-10T11:36:25.417Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5124,
+            "started_at": "2026-12-10T11:36:25.919Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 163,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 21650,
+            "started_at": "2026-12-10T11:36:26.921Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 194,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 782,
+            "started_at": "2026-12-10T11:36:36.117Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 18,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2149,
+            "started_at": "2026-12-10T11:36:38.753Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 16,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4229,
+            "started_at": "2026-12-10T11:36:39.552Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 16,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3450,
+            "started_at": "2026-12-10T11:36:43.793Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 130,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 6242,
+            "started_at": "2026-12-10T11:36:48.012Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3163,
+            "started_at": "2026-12-10T11:36:49.859Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3537,
+            "started_at": "2026-12-10T11:36:50.754Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1010,
+            "started_at": "2026-12-10T11:36:51.604Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 167,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5470,
+            "started_at": "2026-12-10T11:36:54.159Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5578,
+            "started_at": "2026-12-10T11:36:55.595Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 6676,
+            "started_at": "2026-12-10T11:36:56.394Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3095,
+            "started_at": "2026-12-10T11:36:58.115Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 149,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1866,
+            "started_at": "2026-12-10T11:37:00.970Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 20,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 17515,
+            "started_at": "2026-12-10T11:37:02.134Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 165,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 13110,
+            "started_at": "2026-12-10T11:37:04.503Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 18,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 9991,
+            "started_at": "2026-12-10T11:37:06.191Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 566,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4614,
+            "started_at": "2026-12-10T11:37:09.846Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 193,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 186,
+            "started_at": "2026-12-10T11:37:16.194Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 181,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 145,
+            "started_at": "2026-12-10T11:37:36.489Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 19,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2196,
+            "started_at": "2026-12-10T11:37:38.245Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 17,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 237,
+            "started_at": "2026-12-10T11:37:50.374Z",
+            "tool": "Write"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 47,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 237,
+            "started_at": "2026-12-10T11:38:42.002Z",
+            "tool": "Write"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 42,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 237,
+            "started_at": "2026-12-10T11:38:56.055Z",
+            "tool": "Write"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 183,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 124,
+            "started_at": "2026-12-10T11:38:58.504Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 162,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 120,
+            "started_at": "2026-12-10T11:39:08.223Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 156,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 110,
+            "started_at": "2026-12-10T11:39:08.875Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 174,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:39:09.425Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 103,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:39:10.900Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 84910,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2785,
+            "started_at": "2026-12-10T11:39:13.738Z",
+            "tool": "Agent"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 127,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T11:39:15.179Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 153,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 6088,
+            "started_at": "2026-12-10T11:39:17.091Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3761,
+            "started_at": "2026-12-10T11:39:18.742Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 11105,
+            "started_at": "2026-12-10T11:39:19.492Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4531,
+            "started_at": "2026-12-10T11:39:20.140Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 131,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 663,
+            "started_at": "2026-12-10T11:39:23.601Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 17515,
+            "started_at": "2026-12-10T11:39:25.110Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 213,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 63749,
+            "started_at": "2026-12-10T11:39:25.660Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5124,
+            "started_at": "2026-12-10T11:39:26.123Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 5,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 10311,
+            "started_at": "2026-12-10T11:39:26.511Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 198,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 9276,
+            "started_at": "2026-12-10T11:39:28.460Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 183,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7329,
+            "started_at": "2026-12-10T11:39:30.311Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 162,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3044,
+            "started_at": "2026-12-10T11:39:32.054Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 159,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5795,
+            "started_at": "2026-12-10T11:39:52.321Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 259,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1974,
+            "started_at": "2026-12-10T11:40:05.928Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 158,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 9854,
+            "started_at": "2026-12-10T11:40:10.096Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 129,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:40:16.816Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 50,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 243,
+            "started_at": "2026-12-10T11:40:31.733Z",
+            "tool": "Write"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 123,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 110,
+            "started_at": "2026-12-10T11:40:41.084Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 139,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:40:41.636Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 101,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:40:42.991Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 31459,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3212,
+            "started_at": "2026-12-10T11:40:46.020Z",
+            "tool": "Agent"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 136,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T11:40:47.100Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 161,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 19715,
+            "started_at": "2026-12-10T11:40:48.494Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4259,
+            "started_at": "2026-12-10T11:40:50.017Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3761,
+            "started_at": "2026-12-10T11:40:50.718Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3108,
+            "started_at": "2026-12-10T11:40:51.418Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 17,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1759,
+            "started_at": "2026-12-10T11:40:52.017Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 15,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 11105,
+            "started_at": "2026-12-10T11:40:54.140Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 9,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4531,
+            "started_at": "2026-12-10T11:40:54.761Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 174,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1413,
+            "started_at": "2026-12-10T11:40:56.925Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 9,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1745,
+            "started_at": "2026-12-10T11:40:58.606Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 48,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 247,
+            "started_at": "2026-12-10T11:41:03.395Z",
+            "tool": "Edit"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 79,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T11:41:05.106Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 125,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:41:06.609Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 130,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 117,
+            "started_at": "2026-12-10T11:41:09.101Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 157,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T11:41:18.786Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 156,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 110,
+            "started_at": "2026-12-10T11:41:19.439Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 170,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:41:19.986Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 139,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:41:21.260Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 71972,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2444,
+            "started_at": "2026-12-10T11:41:24.132Z",
+            "tool": "Agent"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 165,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T11:41:25.320Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 226,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 6233,
+            "started_at": "2026-12-10T11:41:27.293Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 205,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 23934,
+            "started_at": "2026-12-10T11:41:30.547Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 160,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 589,
+            "started_at": "2026-12-10T11:41:34.161Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 17515,
+            "started_at": "2026-12-10T11:41:36.232Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 63749,
+            "started_at": "2026-12-10T11:41:36.786Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5124,
+            "started_at": "2026-12-10T11:41:37.239Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 17907,
+            "started_at": "2026-12-10T11:41:37.737Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 153,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1949,
+            "started_at": "2026-12-10T11:41:40.455Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 101,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T11:41:44.227Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 16,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 10311,
+            "started_at": "2026-12-10T11:41:45.314Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 9663,
+            "started_at": "2026-12-10T11:41:45.765Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 15,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 17296,
+            "started_at": "2026-12-10T11:41:46.217Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 166,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 166,
+            "started_at": "2026-12-10T11:41:48.648Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7899,
+            "started_at": "2026-12-10T11:41:50.009Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 17,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 8743,
+            "started_at": "2026-12-10T11:41:51.621Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 223,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4875,
+            "started_at": "2026-12-10T11:41:56.472Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 168,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 187,
+            "started_at": "2026-12-10T11:42:07.504Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 5,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7520,
+            "started_at": "2026-12-10T11:42:14.778Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 15,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 243,
+            "started_at": "2026-12-10T11:42:30.698Z",
+            "tool": "Write"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 5413,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 612,
+            "started_at": "2026-12-10T11:42:38.628Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 174,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 706,
+            "started_at": "2026-12-10T11:42:45.782Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 14079,
+            "started_at": "2026-12-10T11:42:47.308Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 260,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 38884,
+            "started_at": "2026-12-10T11:42:48.007Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 145,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 413,
+            "started_at": "2026-12-10T11:42:49.978Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 149,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 747,
+            "started_at": "2026-12-10T11:42:52.463Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 158,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1195,
+            "started_at": "2026-12-10T11:42:54.235Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 159,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 79,
+            "started_at": "2026-12-10T11:42:57.771Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 168,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T11:42:58.322Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 138,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1063,
+            "started_at": "2026-12-10T11:43:01.076Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 185,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T11:43:01.479Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 8387,
+            "started_at": "2026-12-10T11:43:03.316Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 119,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 73,
+            "started_at": "2026-12-10T11:43:06.185Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 121,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 20,
+            "started_at": "2026-12-10T11:43:06.786Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 185,
+            "started_at": "2026-12-10T11:43:11.989Z",
+            "tool": "Write"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 177,
+            "started_at": "2026-12-10T11:43:12.641Z",
+            "tool": "Write"
+          }
+        ],
+        "polling": [
+          {
+            "command": "cat harness-runs/.dispatch_counter 2>/dev/null || echo 0",
+            "context": "orchestrator",
+            "count": 5,
+            "total_ms": 827
+          },
+          {
+            "command": "ls harness-runs/STOP harness-runs/PAUSE",
+            "context": "orchestrator",
+            "count": 5,
+            "total_ms": 717
+          }
+        ],
+        "slowest": [
+          {
+            "context": "orchestrator",
+            "duration_ms": 5413,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 612,
+            "started_at": "2026-12-10T11:42:38.628Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:test-fix-plan-writer",
+            "duration_ms": 566,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4614,
+            "started_at": "2026-12-10T11:37:09.846Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 335,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 51186,
+            "started_at": "2026-12-10T11:35:47.525Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 260,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 38884,
+            "started_at": "2026-12-10T11:42:48.007Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 259,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1974,
+            "started_at": "2026-12-10T11:40:05.928Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 248,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T11:35:18.870Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 246,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 29975,
+            "started_at": "2026-12-10T11:35:54.847Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:architecture-reviewer",
+            "duration_ms": 226,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 6233,
+            "started_at": "2026-12-10T11:41:27.293Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 225,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7221,
+            "started_at": "2026-12-10T11:35:31.438Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 224,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 29332,
+            "started_at": "2026-12-10T11:36:07.809Z",
+            "tool": "Read"
           }
         ]
       }
