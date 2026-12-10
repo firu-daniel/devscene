@@ -115,3 +115,13 @@
 - **cost this run:** 1 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 review rounds
+- **category:** optimization
+- **evidence:** round files `harness-runs/task_plan_reviews/feat_macos_run_gates_sandbox/review_0.md`–`review_2.md` and `harness-runs/architecture_reviews/feat_macos_run_gates_sandbox/review_0.md`–`review_2.md`, 3 distinct round indices (0, 1, 2); task-plan-reviewer `verdict: FAIL`, `FAIL`, `PASS`; architecture-reviewer `verdict: PASS` in all three. Matched on finding title lines, task-plan-reviewer root: round 0 — 8 findings (first round); round 1 — 2 net-new, 5 re-raised from round 0 (`Top risks:` sentence count, scope register dispositions (i) and (ii), `sandbox-exec` resolved from `PATH`, `(allow default)` Mach/XPC services); round 2 — 2 net-new, 0 re-raised.
+- **cost this run:** 2 extra plan-writer revisions and 2 extra review rounds (commits `8296aa71`, `ee1ef138`)
+
+## The Run gates launcher answered `in-session`, so round 2 ran inside the session sandbox
+- **category:** tooling-gap
+- **evidence:** `bash scripts/launch-sandboxed-gates.sh <run copy root> task_round_2` (main checkout's copy) printed `in-session` with exit 4; the session then issued `bash scripts/run-test-suite.sh task_round_2` and collected `pass` through `--wait`. The main checkout's installed launcher has no Seatbelt arm yet (the arm this branch adds), as `harness-runs/clarifications/feat_macos_run_gates_sandbox/question_2.md` also records for round 1.
+- **cost this run:** the round's gates ran under the session's own sandbox rather than a launcher-applied one; no failure this round
