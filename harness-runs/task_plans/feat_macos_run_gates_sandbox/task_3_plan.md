@@ -43,3 +43,8 @@
 - `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs` passes, every case reading its expected values from the contract restated above or from the fixture's own profiles, never from the launcher's output.
 - No case runs a real sandbox: grep the file and find every `bwrap` and `sandbox-exec` reached through a stub on `PATH`, with each absence made by `pathHiding`.
 - The process-group case fails against a launcher whose no-`setsid` branch does not make the supervisor lead its group. Check this by reading: the assertion is `process.kill(-pid, 0)` on the supervisor's own PID, never on the stub's.
+
+**Deviations from plan:**
+- **Assumption:** the `sandbox-exec` stub records its argv to `$STUB_RECORD` with the profile argument written as `<profile>`, because the multi-line profile would otherwise split across the one-word-per-line record; the profile itself is compared whole from `sbx-profile.txt`. Reversible: a record format inside the suite.
+- **Assumption:** both stubs also append `<stub> preflight` / `<stub> run` to `$STUB_OUT/calls.txt`, and the `sandbox-exec` stub records its working directory to `sbx-cwd.txt`, so "neither stub called" and "records no run past the preflight" are asserted on a record rather than on an absent file alone. Reversible: suite-only records.
+- **Assumption:** the process-group cases (`(w)`) do not read the supervisor's `args` with `ps`: the work item asks only for the `process.kill(-pid, 0)` / `SIGTERM` checks, and `ps` under the session sandbox was not shown to see the detached supervisor. The `args` spelling stays asserted through the `setsid` stub in case (g); the header's *Not covered* paragraph says so. Reversible: one assertion.

@@ -1,12 +1,18 @@
 /**
- * `launch-sandboxed-gates.sh` — the Run gates launcher for a bubblewrap host, driven as the main
- * checkout's `init`-written copy against a fixture, with a recording `bwrap` stub first on `PATH`.
+ * `launch-sandboxed-gates.sh` — the Run gates launcher, driven as the main checkout's `init`-written
+ * copy against a fixture, with a recording `bwrap` stub and a recording `sandbox-exec` stub first on
+ * `PATH`.
  *
- * **The rule these tests exist to enforce: the launcher's answers and its `bwrap` argument vector are
- * its contract.** It answers `in-session` (exit 4) off a bubblewrap host or with the base profile's
- * sandbox off; every refusal is one stderr line and exit 2 with nothing on stdout, and starts nothing
- * past the preflight; a live label is `pending` with no supervisor; a started run is `pending` and is
- * collected by the target's own `run-test-suite.sh --wait`. The vector, compared element by element
+ * **The rule these tests exist to enforce: the launcher's answers, its `bwrap` argument vector and its
+ * Seatbelt profile are its contract.** It answers `in-session` (exit 4) with the base profile's
+ * sandbox off on every host, and refuses a host with neither bubblewrap nor Seatbelt; every refusal is
+ * one stderr line and exit 2 with nothing on stdout, and starts nothing past the preflight; a live
+ * label is `pending` with no supervisor; a started run on either arm is `pending` and is collected by
+ * the target's own `run-test-suite.sh --wait`. The Seatbelt profile is compared line by line, in
+ * order, against one built here from the contract's fixed lines and the fixture's own paths and
+ * profiles; the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
+ * that is gone once the supervisor exits. On both arms, without `setsid`, the supervisor leads its
+ * own process group, and a `TERM` to that group ends the round and cleans up. The vector, compared element by element
  * against one built here from the profile with `jq`, carries no `--share-net`, and the target's own
  * command runs only as the vector's command — the gate stub records whether `bwrap` ran it. The
  * supervisor sweeps every placeholder the stub leaves on the host, a `.git` leaf's included, and
@@ -25,10 +31,15 @@
  * at a `--ro-bind /dev/null <p>` mount point ({@link BWRAP_STUB}) and honours `--unsetenv` and
  * `--chdir`; it applies no namespace, mount or `--setenv`, and that emulation is not measured. Every
  * case's `PATH` puts the runner-git shim first (`helpers/runner-git-shim.mjs`), so the worker and the
- * collector meet the runner's git, which dies on either placeholder shape.
+ * collector meet the runner's git, which dies on either placeholder shape. No case applies a real
+ * Seatbelt profile: the `sandbox-exec` stub ({@link SANDBOX_EXEC_STUB}) records the profile and runs
+ * its command unconfined, so whether the profile holds is `docs/sandbox-verification.md` §11's rows,
+ * by hand. The supervisor's `args` in the process-group cases are not read: only the `setsid` stub
+ * records them, in case (g).
  *
- * The host answer is `hr_placeholder_host_probe_var` redefined at the end of the fixture's installed
- * library, as `watcher-placeholder-host.test.mjs` overrides it. The library's `HR_TEST_RUN_STALE_SECONDS`
+ * The host answer is `hr_gate_sandbox_probe_var` redefined at the end of the fixture's installed
+ * library, as `watcher-placeholder-host.test.mjs` overrides its own probe; one case leaves the real
+ * probe in place under a `uname` stub. The library's `HR_TEST_RUN_STALE_SECONDS`
  * is redefined there too, as {@link STALE_BOUND_S}: the launcher's start window and `--wait`'s
  * staleness are ceilings under `helpers/timing.mjs`'s rule, and at a fixed 30 s they failed
  * launched-run cases at random under full-suite load. `HOME` and `XDG_STATE_HOME` are
@@ -68,13 +79,17 @@ const POLL_LIMIT = scaleBound(600);
 const STALE_BOUND_S = scaleBound(30);
 
 /**
- * `commands.test`: records whether `bwrap` ran it and what it saw of the worker marker, under
+ * `commands.test`: records whether `bwrap` or `sandbox-exec` ran it, what it saw of the worker
+ * marker, its `TMPDIR`, and `<name>=<value or unset>` for each name in `STUB_ENV_NAMES`, under
  * `$STUB_OUT`. With `STUB_GATE_HOLD` set it writes `gate-held` and blocks until that path exists.
  */
 const GATE_STUB = [
   '#!/usr/bin/env bash',
   'printf "ran\\n" >> "$STUB_OUT/gate-runs.txt"',
   'printf "%s\\n" "${STUB_IN_BWRAP-outside}" >> "$STUB_OUT/gate-in-bwrap.txt"',
+  'printf "%s\\n" "${STUB_IN_SBX-outside}" >> "$STUB_OUT/gate-in-sbx.txt"',
+  'printf "%s\\n" "${TMPDIR-unset}" >> "$STUB_OUT/gate-tmpdir.txt"',
+  'for n in ${STUB_ENV_NAMES-}; do printf "%s=%s\\n" "$n" "$(printenv "$n" || echo unset)"; done >> "$STUB_OUT/gate-env.txt"',
   'printf "%s\\n" "${RUN_TEST_SUITE_WORKER-unset}" >> "$STUB_OUT/gate-worker.txt"',
   'if [ -n "${STUB_GATE_HOLD-}" ]; then',
   '  : > "$STUB_OUT/gate-held"',
@@ -93,7 +108,9 @@ const GATE_STUB = [
  * bubblewrap leaves on the host once it exits, a `.git` leaf included. That leftover stays until the
  * supervisor's sweep; the unsandboxed `--wait` collector places its root past it (F15,
  * `hr_script_root`). A `TERM` is deferred until the command returns, then leaves the same 0444
- * files and exits 143, as bubblewrap's mount points stay on the host when it is stopped.
+ * files and exits 143, as bubblewrap's mount points stay on the host when it is stopped. Each call
+ * appends `bwrap preflight` or `bwrap run` to `calls.txt`; a run writes `$PPID`, the supervisor, to
+ * `supervisor-pid`.
  */
 const BWRAP_STUB = [
   '#!/usr/bin/env bash',
@@ -103,10 +120,13 @@ const BWRAP_STUB = [
   'n=${#args[@]}',
   'has_sep=0; for a in "${args[@]}"; do [ "$a" = -- ] && has_sep=1; done',
   'if [ "$has_sep" = 0 ] && [ "${args[n-1]-}" = true ]; then',
+  '  printf "bwrap preflight\\n" >> "$STUB_OUT/calls.txt"',
   '  [ -z "${STUB_BWRAP_PREFLIGHT_ERR-}" ] || printf "%s\\n" "$STUB_BWRAP_PREFLIGHT_ERR" >&2',
   '  exit "${STUB_BWRAP_PREFLIGHT_RC:-0}"',
   'fi',
   'if [ -n "${STUB_BWRAP_BOOM-}" ]; then printf "%s\\n" "$STUB_BWRAP_BOOM" >&2; exit 1; fi',
+  'printf "bwrap run\\n" >> "$STUB_OUT/calls.txt"',
+  'printf "%s\\n" "$PPID" > "$STUB_OUT/supervisor-pid"',
   'printf "%s\\n" "$@" >> "$STUB_RECORD"',
   'made=()',
   'i=0',
@@ -133,6 +153,45 @@ const BWRAP_STUB = [
   'exit "$status"',
   '',
 ].join('\n');
+
+/**
+ * The `sandbox-exec` stub. The preflight (`-p <profile> /usr/bin/true`) appends `sandbox-exec
+ * preflight` to `calls.txt` and answers `STUB_SBX_PREFLIGHT_RC` with `STUB_SBX_PREFLIGHT_ERR` on
+ * stderr. Otherwise it appends `sandbox-exec run`, writes the profile to `sbx-profile.txt`, its argv —
+ * the profile as `<profile>` — to `$STUB_RECORD`, its working directory to `sbx-cwd.txt` and `$PPID`,
+ * the supervisor, to `supervisor-pid`, then runs the words after the profile with `STUB_IN_SBX=1`,
+ * applying no profile. A `TERM` is deferred until they return, then it exits 143.
+ */
+const SANDBOX_EXEC_STUB = [
+  '#!/usr/bin/env bash',
+  'termed=',
+  "trap 'termed=1' TERM",
+  'if [ "$#" = 3 ] && [ "$1" = -p ] && [ "$3" = /usr/bin/true ]; then',
+  '  printf "sandbox-exec preflight\\n" >> "$STUB_OUT/calls.txt"',
+  '  [ -z "${STUB_SBX_PREFLIGHT_ERR-}" ] || printf "%s\\n" "$STUB_SBX_PREFLIGHT_ERR" >&2',
+  '  exit "${STUB_SBX_PREFLIGHT_RC:-0}"',
+  'fi',
+  '[ "${1-}" = -p ] && [ "$#" -ge 3 ] || { printf "sandbox-exec stub: unexpected argv\\n" >&2; exit 96; }',
+  'printf "sandbox-exec run\\n" >> "$STUB_OUT/calls.txt"',
+  'printf "%s\\n" "$2" > "$STUB_OUT/sbx-profile.txt"',
+  'printf "%s\\n" "$1" "<profile>" "${@:3}" >> "$STUB_RECORD"',
+  'printf "%s\\n" "$PWD" > "$STUB_OUT/sbx-cwd.txt"',
+  'printf "%s\\n" "$PPID" > "$STUB_OUT/supervisor-pid"',
+  'shift 2',
+  'STUB_IN_SBX=1 "$@"',
+  'status=$?',
+  ': > "$STUB_OUT/sbx-exited"',
+  '[ -z "$termed" ] || exit 143',
+  'exit "$status"',
+  '',
+].join('\n');
+
+/** `uname` answering a Darwin host, so the library's real gate-sandbox probe answers `seatbelt`. */
+const DARWIN_UNAME_STUB = '#!/bin/sh\ncase "$1" in -r) echo 24.6.0 ;; *) echo Darwin ;; esac\n';
+
+/** The Seatbelt profile's device-node line, restated from the contract, never read off the launcher. */
+const SBX_DEVICE_LINE =
+  '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/dtracehelper") (literal "/dev/stdout") (literal "/dev/stderr") (subpath "/dev/fd"))';
 
 /** `setsid`: records its argv, then runs it in place. */
 const SETSID_STUB = '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >> "$STUB_OUT/setsid.txt"\nexec "$@"\n';
@@ -180,15 +239,21 @@ async function pathHiding(path, scratch, names) {
 }
 
 /**
- * An adopted fixture on {@link BRANCH}, committed, its library answering `host` for the host probe;
- * and a case root beside it holding `home/` (with `.ssh/config` and `.netrc`), `state/`, `bin/`
- * (the runner-git shim, the `bwrap` stub, and with `setsid` its stub) and `out/` (every record).
- * Each name in `hide` is shadowed out of the host `PATH`, as `bwrap` is without `bwrap`.
+ * An adopted fixture on {@link BRANCH}, committed, its library's gate-sandbox probe answering `arm`
+ * — or, with `probe: false`, left as shipped; and a case root beside it holding `home/` (with
+ * `.ssh/config` and `.netrc`), `state/`, `bin/` (the runner-git shim, the `bwrap` and `sandbox-exec`
+ * stubs, with `setsid` its stub and with `darwin` the {@link DARWIN_UNAME_STUB}) and `out/` (every
+ * record). Each name in `hide` is shadowed out of the host `PATH`, as `bwrap` is without `bwrap` and
+ * `sandbox-exec` without `sandboxExec`.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ host?: 0 | 1, bwrap?: boolean, setsid?: boolean, hide?: string[] }} [options]
+ * @param {{ arm?: 'bwrap' | 'seatbelt' | 'none', probe?: boolean, bwrap?: boolean, sandboxExec?: boolean,
+ *   setsid?: boolean, darwin?: boolean, hide?: string[] }} [options]
  */
-async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide = [] } = {}) {
+async function launcherFixture(
+  t,
+  { arm = 'bwrap', probe = true, bwrap = true, sandboxExec = true, setsid = false, darwin = false, hide = [] } = {},
+) {
   const fixture = await createFixture({
     files: {
       'package.json': { name: 'fixture-project', private: true, version: '0.0.0' },
@@ -231,27 +296,29 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide
   await mkdir(state);
   await installRunnerGitShim(bin);
   if (bwrap) await writeFile(join(bin, 'bwrap'), BWRAP_STUB, { mode: 0o755 });
+  if (sandboxExec) await writeFile(join(bin, 'sandbox-exec'), SANDBOX_EXEC_STUB, { mode: 0o755 });
   if (setsid) await writeFile(join(bin, 'setsid'), SETSID_STUB, { mode: 0o755 });
+  if (darwin) await writeFile(join(bin, 'uname'), DARWIN_UNAME_STUB, { mode: 0o755 });
 
   const init = await runCli(dir, ['init']);
   assert.equal(init.status, 0, output(init));
   await runGit(dir, ['checkout', '--quiet', '-b', BRANCH]);
   await runGit(dir, ['add', '-A']);
   await runGit(dir, ['commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'fixture: adopt the harness']);
-  await appendFile(
-    join(dir, LIB),
-    `\nhr_placeholder_host_probe_var() {\n  HR_PLACEHOLDER_HOST=${host}\n  return 0\n}\nHR_TEST_RUN_STALE_SECONDS=${STALE_BOUND_S}\n`,
-  );
+  /** Redefine the gate-sandbox probe at the end of the installed library: the last definition wins. */
+  const setArm = (answer) => appendFile(join(dir, LIB), `\nhr_gate_sandbox_probe_var() {\n  HR_GATE_SANDBOX=${answer}\n  return 0\n}\n`);
+  if (probe) await setArm(arm);
+  await appendFile(join(dir, LIB), `\nHR_TEST_RUN_STALE_SECONDS=${STALE_BOUND_S}\n`);
 
   const hostPath = process.env.PATH ?? '';
-  const hidden = bwrap ? hide : ['bwrap', ...hide];
+  const hidden = [...(bwrap ? [] : ['bwrap']), ...(sandboxExec ? [] : ['sandbox-exec']), ...hide];
   const path = `${bin}${delimiter}${hidden.length === 0 ? hostPath : await pathHiding(hostPath, join(root, 'path'), hidden)}`;
   const env = (extra = {}) => ({
     HOME: home,
     XDG_STATE_HOME: state,
     PATH: path,
     STUB_OUT: out,
-    STUB_RECORD: join(out, 'bwrap-argv.txt'),
+    STUB_RECORD: join(out, 'argv.txt'),
     STUB_PLACEHOLDERS: join(out, 'placeholders.txt'),
     RUN_TEST_SUITE_WORKER: LABEL,
     ...extra,
@@ -266,9 +333,14 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide
     state,
     clones,
     env,
-    record: join(out, 'bwrap-argv.txt'),
+    setArm,
+    record: join(out, 'argv.txt'),
+    /** The marker the arm's stub writes once its command has returned. */
+    exited: join(out, (probe ? arm === 'seatbelt' : darwin) ? 'sbx-exited' : 'bwrap-exited'),
     placeholders: () => lines(join(out, 'placeholders.txt')),
     gateRuns: () => lines(join(out, 'gate-runs.txt')),
+    /** Every call either sandbox stub took, in order: `<stub> preflight` or `<stub> run`. */
+    calls: () => lines(join(out, 'calls.txt')),
     /** The main checkout's launcher, issued from the case root. */
     launch: (args, extra = {}) => runBash(root, [join(dir, LAUNCHER), ...args], env(extra), bounded),
     /** `bash <target>/<scriptsDir>/run-test-suite.sh --wait <label>`, repeated while it prints `pending`. */
@@ -309,10 +381,126 @@ async function launcherFixture(t, { host = 1, bwrap = true, setsid = false, hide
   };
 }
 
-/** The passwd home the launcher also masks, as it reads it; empty where `getent` does not answer. */
-async function passwdHome(f) {
-  const r = await runBash(f.root, ['-c', 'getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6'], {}, { timeoutMs: RUN_TIMEOUT_MS });
-  return r.stdout.trim();
+/**
+ * The passwd home the launcher also masks, as it reads it: `getent`'s sixth field, else — with `dscl`
+ * set — the value after `NFSHomeDirectory: ` in `dscl . -read /Users/<id -un> NFSHomeDirectory`.
+ * Empty where `getent` does not answer, or, with `dscl` set, where neither answers.
+ */
+async function passwdHome(f, { dscl = false } = {}) {
+  const bounded = { timeoutMs: RUN_TIMEOUT_MS };
+  const r = await runBash(f.root, ['-c', 'getent passwd "$(id -u)" 2>/dev/null | cut -d: -f6'], {}, bounded);
+  const fromGetent = r.stdout.trim();
+  if (fromGetent !== '' || !dscl) return fromGetent;
+  const d = await runBash(f.root, ['-c', 'dscl . -read /Users/"$(id -un)" NFSHomeDirectory 2>/dev/null'], {}, bounded);
+  if (d.status !== 0) return '';
+  return d.stdout.replace(/^NFSHomeDirectory:\s*/, '').split('\n')[0].trim();
+}
+
+/** True when `p` is a directory, following links; false where it cannot be stated. */
+function isDir(p) {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An absolute path made canonical without requiring it to exist: a directory resolves whole; any
+ * other path is normalized, and its deepest existing directory ancestor resolved under the rest.
+ */
+function canonicalAnyway(p) {
+  if (isDir(p)) return realpathSync(p);
+  const segs = [];
+  for (const seg of p.split('/')) {
+    if (seg === '' || seg === '.') continue;
+    if (seg === '..') segs.pop();
+    else segs.push(seg);
+  }
+  let head = `/${segs.join('/')}`;
+  let tail = '';
+  while (!isDir(head)) {
+    const cut = head.lastIndexOf('/');
+    tail = `${head.slice(cut)}${tail}`;
+    head = head.slice(0, cut) || '/';
+  }
+  head = realpathSync(head);
+  return `${head === '/' ? '' : head}${tail}` || '/';
+}
+
+/**
+ * The Seatbelt profile the launcher must hand `sandbox-exec` for `target`, one rule per element, in
+ * the contract's order: the fixed lines and {@link SBX_DEVICE_LINE} as literals; `<tmpdir>`; each
+ * exact `profile` denyWrite entry under the target, canonical parent and literal leaf; the built-in
+ * protected paths, `.claude` and `.git`; and each base-profile credential path that exists now, then
+ * its canonical form where that differs — a `~/` entry under `home`, then under the passwd home
+ * ({@link passwdHome} with `dscl`) where that is absolute, not `/`, and differs.
+ */
+async function expectedSeatbeltProfile(f, target, profile, tmpdir, { home = f.home } = {}) {
+  const base = join(f.dir, BASE_PROFILE);
+  const v = ['(version 1)', '(allow default)', '(deny network*)', '(allow network* (local ip "localhost:*"))',
+    '(allow network* (remote ip "localhost:*"))', '(deny file-write*)', `(allow file-write* (subpath "${target}"))`,
+    `(allow file-write* (subpath "${tmpdir}"))`, SBX_DEVICE_LINE];
+  const denyWrite = (p) => `(deny file-write* (subpath "${p}"))`;
+  for (let p of await f.jq('.sandbox.filesystem.denyWrite[] | strings', profile)) {
+    if (!p.startsWith('/') || p.includes('*')) continue;
+    while (p !== '/' && p.endsWith('/')) p = p.slice(0, -1);
+    const leaf = p.slice(p.lastIndexOf('/') + 1);
+    const c = ['', '.', '..'].includes(leaf)
+      ? canonicalAnyway(p)
+      : `${canonicalAnyway(`${p.slice(0, p.lastIndexOf('/'))}/`).replace(/\/$/, '')}/${leaf}`;
+    if (c.startsWith(`${target}/`) && c.length > target.length + 1) v.push(denyWrite(c));
+  }
+  for (const rel of ['.bash_profile', '.bashrc', '.gitconfig', '.gitmodules', '.idea', '.profile', '.ripgreprc', '.vscode',
+    '.zprofile', '.zshrc', '.claude', '.git']) {
+    v.push(denyWrite(join(target, rel)));
+  }
+  const homes = [];
+  const first = home.endsWith('/') ? home.slice(0, -1) : home;
+  if (first.startsWith('/') && first.length > 0) homes.push(first);
+  const other = (await passwdHome(f, { dscl: true })).replace(/\/$/, '');
+  if (other.startsWith('/') && other.length > 0 && other !== first) homes.push(other);
+  for (const p of await f.jq('.sandbox.credentials.files[]? | objects | .path | strings', base)) {
+    const paths = p.startsWith('~/') && p.length > 2 ? homes.map((h) => `${h}/${p.slice(2)}`) : p.startsWith('/') ? [p] : [];
+    for (const q of paths) {
+      if (!existsSync(q)) continue;
+      v.push(`(deny file-read* (subpath "${q}"))`);
+      if (realpathSync(q) !== q) v.push(`(deny file-read* (subpath "${realpathSync(q)}"))`);
+    }
+  }
+  v.push('(deny mach-lookup (global-name "com.apple.dnssd.service"))',
+    '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.lsd.mapdb") (global-name "com.apple.lsd.modifydb"))',
+    '(deny appleevent-send)',
+    '(deny mach-lookup (global-name "com.apple.coreservices.appleevents"))');
+  return v;
+}
+
+/** The profile the `sandbox-exec` stub last recorded, one rule per element. */
+const recordedProfile = (f) => readFileSync(join(f.out, 'sbx-profile.txt'), 'utf8').replace(/\n$/, '').split('\n');
+
+/** The `TMPDIR` the gate last saw. */
+const gateTmpdir = (f) => lines(join(f.out, 'gate-tmpdir.txt')).at(-1);
+
+/** True while process group `pgid` has a member this process may signal. */
+function groupAlive(pgid) {
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+/** True while process `pid` is alive. */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
 }
 
 /**
@@ -375,24 +563,43 @@ function assertRefusal(r, fragment) {
 // Answers before anything starts.
 // ---------------------------------------------------------------------------------------------
 
-test('(a) not a bubblewrap host: in-session, exit 4, bwrap never called', async (t) => {
-  const f = await launcherFixture(t, { host: 0 });
+test('(a) a host with neither bubblewrap nor Seatbelt: the refusal, neither stub called', async (t) => {
+  const f = await launcherFixture(t, { arm: 'none' });
   const r = await f.launch([f.dir, LABEL]);
-  assert.deepEqual([r.status, r.stdout], [4, 'in-session\n'], output(r));
+  assertRefusal(r, 'this host has neither bubblewrap nor Seatbelt');
+  assert.ok(r.stderr.startsWith('launch-sandboxed-gates.sh: this host has neither bubblewrap nor Seatbelt'), output(r));
+  assert.deepEqual(f.calls(), []);
   assert.equal(existsSync(f.record), false);
   assert.deepEqual(f.gateRuns(), []);
 });
 
-test('(b) the base profile sandbox off: in-session, exit 4, bwrap never called', async (t) => {
+test('(b) the base profile sandbox off: in-session, exit 4, on every arm, no stub called', async (t) => {
   const f = await launcherFixture(t);
   const base = join(f.dir, BASE_PROFILE);
   const profile = JSON.parse(readFileSync(base, 'utf8'));
   profile.sandbox.enabled = false;
   await writeFile(base, `${JSON.stringify(profile, null, 2)}\n`);
+  for (const arm of ['bwrap', 'seatbelt', 'none']) {
+    await f.setArm(arm);
+    const r = await f.launch([f.dir, LABEL]);
+    assert.deepEqual([r.status, r.stdout], [4, 'in-session\n'], `${arm}\n${output(r)}`);
+    assert.deepEqual(f.calls(), [], arm);
+    assert.equal(existsSync(f.record), false, arm);
+    assert.deepEqual(f.gateRuns(), [], arm);
+  }
+});
+
+test('(b2) the shipped probe on a Darwin host takes the Seatbelt arm', async (t) => {
+  const f = await launcherFixture(t, { probe: false, darwin: true });
   const r = await f.launch([f.dir, LABEL]);
-  assert.deepEqual([r.status, r.stdout], [4, 'in-session\n'], output(r));
-  assert.equal(existsSync(f.record), false);
-  assert.deepEqual(f.gateRuns(), []);
+  assert.deepEqual([r.status, r.stdout, r.stderr], [3, 'pending\n', ''], output(r));
+  const verdict = await f.collect(f.dir);
+  assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
+  await f.until(() => existsSync(f.exited), 'the sandbox-exec stub to exit');
+  assert.deepEqual(f.calls(), ['sandbox-exec preflight', 'sandbox-exec run']);
+  assert.ok(existsSync(join(f.out, 'sbx-profile.txt')));
+  assert.deepEqual(lines(join(f.out, 'gate-in-sbx.txt')), ['1']);
+  assert.deepEqual(lines(join(f.out, 'gate-in-bwrap.txt')), ['outside']);
 });
 
 test('(c) no bwrap on PATH: the refusal, nothing recorded', async (t) => {
@@ -559,15 +766,15 @@ async function registeredClone(t, f) {
   return { clone, protectedPath, profileFile };
 }
 
-/** Launch `clone` for `label` under `extra`, collect its pass, and return the `bwrap` argv it recorded. */
+/** Launch `clone` for `label` under `extra`, collect its pass, and return the argv the arm's stub recorded. */
 async function launchClone(f, clone, label, extra = {}) {
   await rm(f.record, { force: true });
-  await rm(join(f.out, 'bwrap-exited'), { force: true });
+  await rm(f.exited, { force: true });
   const r = await f.launch([clone, label], extra);
   assert.deepEqual([r.status, r.stdout], [3, 'pending\n'], output(r));
   const verdict = await f.collect(clone, label);
   assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
-  await f.until(() => existsSync(join(f.out, 'bwrap-exited')), 'the bwrap stub to exit');
+  await f.until(() => existsSync(f.exited), 'the sandbox stub to exit');
   await f.until(() => !present(join(clone, STATE_DIR, 'test_run_logs', CLONE_BRANCH, `${label}.running`)), 'the clone run to end');
   return lines(f.record);
 }
@@ -837,3 +1044,143 @@ test('(v) the --stop form is gone: it is refused as bad usage and starts nothing
   assertRefusal(await f.launch(['--stop', f.dir, LABEL]), 'usage: launch-sandboxed-gates.sh');
   assert.equal(existsSync(f.record), false);
 });
+
+// ---------------------------------------------------------------------------------------------
+// The Seatbelt arm.
+// ---------------------------------------------------------------------------------------------
+
+/** Assert the recorded profile is `expected`, and carries no network or write allow beyond it. */
+function assertProfile(f, expected) {
+  const got = recordedProfile(f);
+  assert.deepEqual(got, expected);
+  const allows = got.filter((l) => l.startsWith('(allow network') || l.startsWith('(allow file-write'));
+  assert.deepEqual(allows, expected.filter((l) => l.startsWith('(allow network') || l.startsWith('(allow file-write')));
+}
+
+test('(sb1) a Seatbelt run is pending, collected by --wait, under the expected profile, with a private TMPDIR it removes', async (t) => {
+  const f = await launcherFixture(t, { arm: 'seatbelt' });
+  const base = join(f.dir, BASE_PROFILE);
+  const names = await f.jq('.sandbox.credentials.envVars[]? | objects | .name | strings', base);
+  assert.ok(names.length > 0, 'the base profile names no credential variable');
+  const secrets = Object.fromEntries(names.map((n) => [n, 'stub-secret']));
+  const before = await snapshotTree(f.dir);
+
+  const r = await f.launch([f.dir, LABEL], { ...secrets, STUB_ENV_NAMES: names.join(' ') });
+  assert.deepEqual([r.status, r.stdout, r.stderr], [3, 'pending\n', ''], output(r));
+  const verdict = await f.collect(f.dir);
+  assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
+  await f.until(() => existsSync(f.exited), 'the sandbox-exec stub to exit');
+  const supervisor = Number(readFileSync(join(f.out, 'supervisor-pid'), 'utf8'));
+  await f.until(() => !alive(supervisor), 'the supervisor to exit');
+
+  assert.deepEqual(f.calls(), ['sandbox-exec preflight', 'sandbox-exec run']);
+  assert.deepEqual(f.gateRuns(), ['ran']);
+  assert.deepEqual(lines(join(f.out, 'gate-in-sbx.txt')), ['1']);
+  assert.deepEqual(lines(join(f.out, 'gate-worker.txt')), ['unset']);
+  assert.deepEqual(lines(join(f.out, 'gate-env.txt')), names.map((n) => `${n}=unset`));
+  assert.deepEqual(lines(join(f.out, 'sbx-cwd.txt')), [f.dir]);
+
+  const tmp = gateTmpdir(f);
+  assert.ok(tmp?.startsWith('/'), `TMPDIR ${tmp}`);
+  assert.ok(tmp !== f.dir && !tmp.startsWith(`${f.dir}/`), `TMPDIR ${tmp} lies in the target`);
+  const parent = tmp.slice(0, tmp.lastIndexOf('/'));
+  assert.equal(realpathSync(parent), parent, `TMPDIR ${tmp} is not canonical`);
+  assert.equal(present(tmp), false, `TMPDIR ${tmp} outlived the supervisor`);
+
+  const argv = lines(f.record);
+  assert.deepEqual(argv, ['-p', '<profile>', 'env', ...names.flatMap((n) => ['-u', n]), '-u', 'RUN_TEST_SUITE_WORKER',
+    `TMPDIR=${tmp}`, 'bash', join(f.dir, RUNNER), '--no-detach', LABEL]);
+
+  const expected = await expectedSeatbeltProfile(f, f.dir, base, tmp);
+  assert.ok(expected.includes(`(deny file-read* (subpath "${join(f.home, '.ssh')}"))`)
+    && expected.includes(`(deny file-read* (subpath "${join(f.home, '.netrc')}"))`), expected.join('\n'));
+  assertProfile(f, expected);
+
+  assert.deepEqual(f.placeholders(), []);
+  const after = await snapshotTree(f.dir);
+  const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]);
+  const outside = changed.filter((k) => !`${k}/`.startsWith(`${STATE_DIR}/test_run_logs/`));
+  assert.deepEqual(outside, [], changed.join('\n'));
+});
+
+test('(sb2) no sandbox-exec on PATH: the refusal, nothing recorded', async (t) => {
+  const f = await launcherFixture(t, { arm: 'seatbelt', sandboxExec: false });
+  const r = await f.launch([f.dir, LABEL]);
+  assertRefusal(r, 'sandbox-exec is not on PATH');
+  assert.ok(r.stderr.startsWith('launch-sandboxed-gates.sh: sandbox-exec is not on PATH'), output(r));
+  assert.deepEqual(f.calls(), []);
+  assert.equal(existsSync(f.record), false);
+  assert.deepEqual(f.gateRuns(), []);
+});
+
+test('(sb3) a preflight sandbox-exec cannot pass: the refusal quotes it, nothing run past it', async (t) => {
+  const f = await launcherFixture(t, { arm: 'seatbelt' });
+  const line = 'sandbox-exec: sandbox_apply: Operation not permitted';
+  const r = await f.launch([f.dir, LABEL], { STUB_SBX_PREFLIGHT_RC: '1', STUB_SBX_PREFLIGHT_ERR: line });
+  assertRefusal(r, `sandbox-exec cannot start a sandbox here: ${line}`);
+  assert.deepEqual(f.calls(), ['sandbox-exec preflight']);
+  assert.equal(existsSync(f.record), false);
+  assert.deepEqual(f.gateRuns(), []);
+});
+
+test('(sb4) a protected path carrying a double quote: cannot express it, nothing run past the preflight', async (t) => {
+  const f = await launcherFixture(t, { arm: 'seatbelt' });
+  const base = join(f.dir, BASE_PROFILE);
+  const profile = JSON.parse(readFileSync(base, 'utf8'));
+  const quoted = join(f.dir, 'bad"leaf');
+  profile.sandbox.filesystem.denyWrite.push(quoted);
+  await writeFile(base, `${JSON.stringify(profile, null, 2)}\n`);
+  const r = await f.launch([f.dir, LABEL]);
+  assertRefusal(r, `cannot express '${quoted}' in the gate's Seatbelt profile`);
+  assert.deepEqual(f.calls(), ['sandbox-exec preflight']);
+  assert.equal(existsSync(join(f.out, 'sbx-profile.txt')), false);
+  assert.equal(existsSync(f.record), false);
+  assert.deepEqual(f.gateRuns(), []);
+});
+
+test('(sb5) Seatbelt: a registered clone takes its protected paths from the recorded per-run profile, and refuses without one', async (t) => {
+  const f = await launcherFixture(t, { arm: 'seatbelt' });
+  const { clone, protectedPath, profileFile } = await registeredClone(t, f);
+
+  await launchClone(f, clone, LABEL);
+  const expected = await expectedSeatbeltProfile(f, clone, profileFile, gateTmpdir(f));
+  assertProfile(f, expected);
+  assert.ok(recordedProfile(f).includes(`(deny file-write* (subpath "${protectedPath}"))`), recordedProfile(f).join('\n'));
+
+  await f.recordProfile(CLONE_BRANCH, '');
+  assertRefusal(await f.launch([clone, 'gates_round_2']), `the run registry records no per-run profile for '${CLONE_BRANCH}'`);
+
+  await f.recordProfile(CLONE_BRANCH, profileFile);
+  await rm(profileFile);
+  assertRefusal(await f.launch([clone, 'gates_round_2']), `no per-run profile for '${CLONE_BRANCH}' at ${profileFile}`);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The process group, and ending a round: the run driver's TERM to the supervisor's group.
+// ---------------------------------------------------------------------------------------------
+
+for (const arm of ['bwrap', 'seatbelt']) {
+  test(`(w) ${arm}, no setsid: the supervisor leads its own group, and a TERM to it ends the round and cleans up`, async (t) => {
+    const f = await launcherFixture(t, { arm, hide: ['setsid'] });
+    const release = join(f.out, 'release');
+    const r = await f.launch([f.dir, LABEL], { STUB_GATE_HOLD: release });
+    assert.deepEqual([r.status, r.stdout], [3, 'pending\n'], output(r));
+    await f.until(() => existsSync(join(f.out, 'gate-held')), 'the gate to hold');
+    assert.equal(existsSync(join(f.out, 'setsid.txt')), false);
+
+    const pid = Number(readFileSync(join(f.out, 'supervisor-pid'), 'utf8'));
+    assert.ok(Number.isInteger(pid) && pid > 1, `supervisor pid ${pid}`);
+    assert.doesNotThrow(() => process.kill(-pid, 0), `the supervisor ${pid} leads no process group`);
+    const placeholders = f.placeholders();
+    if (arm === 'bwrap') assert.ok(placeholders.length > 0 && placeholders.every(present), placeholders.join('\n'));
+    const tmp = arm === 'seatbelt' ? gateTmpdir(f) : undefined;
+    if (arm === 'seatbelt') assert.ok(tmp && present(tmp), `TMPDIR ${tmp}`);
+
+    process.kill(-pid, 'SIGTERM');
+    await f.until(() => !groupAlive(pid), `the supervisor's group ${pid} to end`);
+    assert.deepEqual(f.gateRuns(), ['ran']);
+    if (arm === 'seatbelt') assert.equal(present(tmp), false, `TMPDIR ${tmp} outlived the supervisor`);
+    else assert.deepEqual(placeholders.filter(present), [], 'placeholders left unswept');
+    assert.equal(present(join(f.dir, LANE, `${LABEL}.verdict`)), false);
+  });
+}
