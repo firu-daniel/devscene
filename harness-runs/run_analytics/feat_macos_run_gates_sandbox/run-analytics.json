@@ -4,6 +4,10 @@
     {
       "log_id": "task_round_1",
       "matches": []
+    },
+    {
+      "log_id": "task_round_2",
+      "matches": []
     }
   ],
   "rounds": [
@@ -1878,35 +1882,1922 @@
       },
       "unreadable": [],
       "verdict": "fail"
+    },
+    {
+      "gates": {
+        "outcome": "complete",
+        "rows": [
+          {
+            "gate": "4",
+            "phase": "focused",
+            "seconds": 89,
+            "status": "ok"
+          },
+          {
+            "gate": "1",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "2a",
+            "phase": "full",
+            "seconds": 2,
+            "status": "ok"
+          },
+          {
+            "gate": "2b",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "2c",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "2d",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "2e",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "3a",
+            "phase": "full",
+            "seconds": 1,
+            "status": "ok"
+          },
+          {
+            "gate": "3b",
+            "phase": "full",
+            "seconds": 1,
+            "status": "ok"
+          },
+          {
+            "gate": "3g",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "3h",
+            "phase": "full",
+            "seconds": 2,
+            "status": "ok"
+          },
+          {
+            "gate": "4",
+            "phase": "full",
+            "seconds": 2533,
+            "status": "ok"
+          },
+          {
+            "gate": "6a",
+            "phase": "full",
+            "seconds": 3,
+            "status": "ok"
+          },
+          {
+            "gate": "6b",
+            "phase": "full",
+            "seconds": 1,
+            "status": "ok"
+          },
+          {
+            "gate": "6c",
+            "phase": "full",
+            "seconds": 1,
+            "status": "ok"
+          },
+          {
+            "gate": "6d",
+            "phase": "full",
+            "seconds": 4,
+            "status": "ok"
+          },
+          {
+            "gate": "6e",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "6f",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "11",
+            "phase": "full",
+            "seconds": 17,
+            "status": "ok"
+          },
+          {
+            "gate": "13a",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "13b",
+            "phase": "full",
+            "seconds": 1,
+            "status": "ok"
+          },
+          {
+            "gate": "13c",
+            "phase": "full",
+            "seconds": 14,
+            "status": "ok"
+          },
+          {
+            "gate": "13d",
+            "phase": "full",
+            "seconds": 0,
+            "status": "SKIPPED"
+          },
+          {
+            "gate": "13e",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "13f",
+            "phase": "full",
+            "seconds": 1,
+            "status": "ok"
+          },
+          {
+            "gate": "13g",
+            "phase": "full",
+            "seconds": 8,
+            "status": "ok"
+          },
+          {
+            "gate": "13h",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "13i",
+            "phase": "full",
+            "seconds": 0,
+            "status": "ok"
+          },
+          {
+            "gate": "13j",
+            "phase": "full",
+            "seconds": 112,
+            "status": "ok"
+          },
+          {
+            "gate": "14a",
+            "phase": "full",
+            "seconds": 7,
+            "status": "ok"
+          },
+          {
+            "gate": "14c",
+            "phase": "full",
+            "seconds": 7,
+            "status": "ok"
+          },
+          {
+            "gate": "14d",
+            "phase": "full",
+            "seconds": 0,
+            "status": "SKIPPED"
+          },
+          {
+            "gate": "16",
+            "phase": "full",
+            "seconds": 2,
+            "status": "ok"
+          }
+        ]
+      },
+      "round_id": "task_round_2",
+      "tests": {
+        "focused": [
+          {
+            "failed": 0,
+            "file": "test/launch-sandboxed-gates.test.mjs",
+            "seconds": 87.7,
+            "status": "pass",
+            "tests": 30
+          }
+        ],
+        "full": [
+          {
+            "failed": 0,
+            "file": "test/watcher-review-drop-payloads.test.mjs",
+            "seconds": 854.5,
+            "status": "pass",
+            "tests": 21
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-run.test.mjs",
+            "seconds": 784.0,
+            "status": "pass",
+            "tests": 132
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor.test.mjs",
+            "seconds": 761.0,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-remote-job.test.mjs",
+            "seconds": 701.6,
+            "status": "pass",
+            "tests": 29
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-control.test.mjs",
+            "seconds": 682.5,
+            "status": "pass",
+            "tests": 83
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-placeholder-host.test.mjs",
+            "seconds": 671.9,
+            "status": "pass",
+            "tests": 27
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-remote-dispatch.test.mjs",
+            "seconds": 641.1,
+            "status": "pass",
+            "tests": 17
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-control-review.test.mjs",
+            "seconds": 614.6,
+            "status": "pass",
+            "tests": 33
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-run-profile.test.mjs",
+            "seconds": 512.0,
+            "status": "pass",
+            "tests": 21
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-walker.test.mjs",
+            "seconds": 492.3,
+            "status": "pass",
+            "tests": 16
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-stall-reset-payloads.test.mjs",
+            "seconds": 485.9,
+            "status": "pass",
+            "tests": 18
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-walker-resume.test.mjs",
+            "seconds": 485.8,
+            "status": "pass",
+            "tests": 12
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-control-mention.test.mjs",
+            "seconds": 465.3,
+            "status": "pass",
+            "tests": 47
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-trigger.test.mjs",
+            "seconds": 457.8,
+            "status": "pass",
+            "tests": 37
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-keep-awake.test.mjs",
+            "seconds": 431.3,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-walker-ui-and-reentry.test.mjs",
+            "seconds": 424.4,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-planning-driver.test.mjs",
+            "seconds": 398.2,
+            "status": "pass",
+            "tests": 43
+          },
+          {
+            "failed": 0,
+            "file": "test/launch-sandboxed-gates.test.mjs",
+            "seconds": 383.4,
+            "status": "pass",
+            "tests": 30
+          },
+          {
+            "failed": 0,
+            "file": "test/run-test-suite.test.mjs",
+            "seconds": 344.8,
+            "status": "pass",
+            "tests": 50
+          },
+          {
+            "failed": 0,
+            "file": "test/docs-retrieval.test.mjs",
+            "seconds": 333.8,
+            "status": "pass",
+            "tests": 17
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-grade.test.mjs",
+            "seconds": 312.3,
+            "status": "pass",
+            "tests": 42
+          },
+          {
+            "failed": 0,
+            "file": "test/outer-loop-scripts.test.mjs",
+            "seconds": 289.9,
+            "status": "pass",
+            "tests": 55
+          },
+          {
+            "failed": 0,
+            "file": "test/init-upgrade.test.mjs",
+            "seconds": 262.6,
+            "status": "pass",
+            "tests": 37
+          },
+          {
+            "failed": 0,
+            "file": "test/config-command.test.mjs",
+            "seconds": 261.1,
+            "status": "pass",
+            "tests": 39
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-walker-fan-out.test.mjs",
+            "seconds": 260.9,
+            "status": "pass",
+            "tests": 13
+          },
+          {
+            "failed": 0,
+            "file": "test/docs-retrieval-store.test.mjs",
+            "seconds": 255.7,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/init.test.mjs",
+            "seconds": 254.6,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-report.test.mjs",
+            "seconds": 249.0,
+            "status": "pass",
+            "tests": 44
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-headless-qa-skip.test.mjs",
+            "seconds": 225.1,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/clone-trust-check.test.mjs",
+            "seconds": 218.1,
+            "status": "pass",
+            "tests": 24
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-walker-concurrency.test.mjs",
+            "seconds": 211.3,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-collect.test.mjs",
+            "seconds": 200.6,
+            "status": "pass",
+            "tests": 16
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-review-payloads.test.mjs",
+            "seconds": 200.5,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-full-run.test.mjs",
+            "seconds": 195.0,
+            "status": "pass",
+            "tests": 22
+          },
+          {
+            "failed": 0,
+            "file": "test/wrapper-clone-arm.test.mjs",
+            "seconds": 159.6,
+            "status": "pass",
+            "tests": 19
+          },
+          {
+            "failed": 0,
+            "file": "test/push-branch-credential-scan.test.mjs",
+            "seconds": 159.3,
+            "status": "pass",
+            "tests": 17
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-ledger-classification.test.mjs",
+            "seconds": 155.6,
+            "status": "pass",
+            "tests": 19
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-run-analytics.test.mjs",
+            "seconds": 153.7,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-sandbox-refusal.test.mjs",
+            "seconds": 149.5,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-remote-park-sequence.test.mjs",
+            "seconds": 148.7,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-start.test.mjs",
+            "seconds": 147.5,
+            "status": "pass",
+            "tests": 16
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-control-close.test.mjs",
+            "seconds": 134.5,
+            "status": "pass",
+            "tests": 18
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-stall-host-sleep.test.mjs",
+            "seconds": 130.7,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-shell.test.mjs",
+            "seconds": 126.2,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/registry-writer.test.mjs",
+            "seconds": 118.0,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/profile.test.mjs",
+            "seconds": 112.3,
+            "status": "pass",
+            "tests": 31
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-deliver.test.mjs",
+            "seconds": 110.9,
+            "status": "pass",
+            "tests": 17
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-tree-guards.test.mjs",
+            "seconds": 97.6,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/wrapper-target-check.test.mjs",
+            "seconds": 93.3,
+            "status": "pass",
+            "tests": 22
+          },
+          {
+            "failed": 0,
+            "file": "test/commit-on-branch-unit.test.mjs",
+            "seconds": 90.7,
+            "status": "pass",
+            "tests": 21
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-walker-hand-off.test.mjs",
+            "seconds": 90.3,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/create-worktree.test.mjs",
+            "seconds": 84.9,
+            "status": "pass",
+            "tests": 19
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-progress.test.mjs",
+            "seconds": 84.2,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/clone-sync.test.mjs",
+            "seconds": 82.3,
+            "status": "pass",
+            "tests": 20
+          },
+          {
+            "failed": 0,
+            "file": "test/docs-retrieval-refresh-end-state.test.mjs",
+            "seconds": 80.0,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/clone-create-remove.test.mjs",
+            "seconds": 78.7,
+            "status": "pass",
+            "tests": 18
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-deliver-threads.test.mjs",
+            "seconds": 75.5,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-park-resume.test.mjs",
+            "seconds": 70.3,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/cleanup-run-copies.test.mjs",
+            "seconds": 69.8,
+            "status": "pass",
+            "tests": 11
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-park-loop.test.mjs",
+            "seconds": 69.2,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/profile-local-merge.test.mjs",
+            "seconds": 67.8,
+            "status": "pass",
+            "tests": 17
+          },
+          {
+            "failed": 0,
+            "file": "test/prompt-injection-verdict.test.mjs",
+            "seconds": 67.4,
+            "status": "pass",
+            "tests": 154
+          },
+          {
+            "failed": 0,
+            "file": "test/daemon.test.mjs",
+            "seconds": 65.3,
+            "status": "pass",
+            "tests": 25
+          },
+          {
+            "failed": 0,
+            "file": "test/stack-presets.test.mjs",
+            "seconds": 64.9,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/run-copy-clone-arm.test.mjs",
+            "seconds": 64.3,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/wrapper-clone-config-refusal.test.mjs",
+            "seconds": 63.6,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-default-branch.test.mjs",
+            "seconds": 62.5,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-job-mode.test.mjs",
+            "seconds": 60.4,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/refresh-branch-worktree-config.test.mjs",
+            "seconds": 59.7,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/init-provision-python.test.mjs",
+            "seconds": 58.5,
+            "status": "pass",
+            "tests": 12
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-profile-sandbox.test.mjs",
+            "seconds": 58.2,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-save-links.test.mjs",
+            "seconds": 57.8,
+            "status": "pass",
+            "tests": 13
+          },
+          {
+            "failed": 0,
+            "file": "test/profile-upgrade.test.mjs",
+            "seconds": 57.7,
+            "status": "pass",
+            "tests": 22
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-control-needs-agent.test.mjs",
+            "seconds": 56.9,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-upgrade-drift.test.mjs",
+            "seconds": 53.4,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-push-refusal.test.mjs",
+            "seconds": 49.1,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/outer-loop-upgrade.test.mjs",
+            "seconds": 48.1,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-background-wait.test.mjs",
+            "seconds": 48.0,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-running-count.test.mjs",
+            "seconds": 46.6,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/trigger-workflow-init.test.mjs",
+            "seconds": 46.5,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-session-env.test.mjs",
+            "seconds": 46.2,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/push-branch-hold.test.mjs",
+            "seconds": 45.9,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-rounds.test.mjs",
+            "seconds": 45.7,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/config-sandbox.test.mjs",
+            "seconds": 45.2,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-prerequisites-shell-mirror.test.mjs",
+            "seconds": 44.5,
+            "status": "pass",
+            "tests": 10
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-protection-legs.test.mjs",
+            "seconds": 43.0,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/job-layout-root.test.mjs",
+            "seconds": 42.2,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-open.test.mjs",
+            "seconds": 42.1,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-host-packages.test.mjs",
+            "seconds": 40.3,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/restore-run-copy.test.mjs",
+            "seconds": 39.5,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/task-offer-fence.test.mjs",
+            "seconds": 38.5,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/push-branch-worktree-config.test.mjs",
+            "seconds": 38.1,
+            "status": "pass",
+            "tests": 13
+          },
+          {
+            "failed": 0,
+            "file": "test/docs-retrieval-rerank-score.test.mjs",
+            "seconds": 37.6,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/gate-worker-start-probe.test.mjs",
+            "seconds": 37.3,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-keep-awake.test.mjs",
+            "seconds": 37.2,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-branch-protection.test.mjs",
+            "seconds": 36.9,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/python-service.test.mjs",
+            "seconds": 36.9,
+            "status": "pass",
+            "tests": 25
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-network.test.mjs",
+            "seconds": 33.1,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-plant.test.mjs",
+            "seconds": 33.0,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/plan-round-commit.test.mjs",
+            "seconds": 31.0,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-sandbox-prerequisites.test.mjs",
+            "seconds": 30.5,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/push-branch-deleted-upstream.test.mjs",
+            "seconds": 30.2,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/task-offer-allow-rule.test.mjs",
+            "seconds": 30.2,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/commit-on-branch-plumbing.test.mjs",
+            "seconds": 29.5,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/state-dir-bak-note.test.mjs",
+            "seconds": 27.7,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-job-launch.test.mjs",
+            "seconds": 27.4,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics.test.mjs",
+            "seconds": 27.3,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/scripts-dir.test.mjs",
+            "seconds": 25.3,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-push-credential.test.mjs",
+            "seconds": 24.9,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/push-branch-retry.test.mjs",
+            "seconds": 24.7,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/wrapper-root-placement.test.mjs",
+            "seconds": 24.5,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-job-legs.test.mjs",
+            "seconds": 23.8,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/retrieval-loading.test.mjs",
+            "seconds": 22.9,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-cli.test.mjs",
+            "seconds": 22.0,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-job-surfaces.test.mjs",
+            "seconds": 21.7,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-host-protection.test.mjs",
+            "seconds": 21.6,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/docs-retrieval-store-upgrade.test.mjs",
+            "seconds": 21.0,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-host-ignore.test.mjs",
+            "seconds": 21.0,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/state-dir-readme-force.test.mjs",
+            "seconds": 20.8,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/upgrade-run-profile.test.mjs",
+            "seconds": 20.8,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/commit-on-branch-flip.test.mjs",
+            "seconds": 19.5,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/prompt-injection-remote-route.test.mjs",
+            "seconds": 19.3,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-flow-host.test.mjs",
+            "seconds": 19.0,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-teardown.test.mjs",
+            "seconds": 19.0,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/review-sweep.test.mjs",
+            "seconds": 18.9,
+            "status": "pass",
+            "tests": 12
+          },
+          {
+            "failed": 0,
+            "file": "test/commit-on-branch-exits.test.mjs",
+            "seconds": 18.7,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/credential-scan-lib.test.mjs",
+            "seconds": 18.6,
+            "status": "pass",
+            "tests": 11
+          },
+          {
+            "failed": 0,
+            "file": "test/clone-ref-order.test.mjs",
+            "seconds": 17.5,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/commit-on-branch-target-check.test.mjs",
+            "seconds": 16.9,
+            "status": "pass",
+            "tests": 12
+          },
+          {
+            "failed": 0,
+            "file": "test/doctor-main-anchor.test.mjs",
+            "seconds": 16.4,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/self-adopt-force.test.mjs",
+            "seconds": 15.8,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-node-overlap.test.mjs",
+            "seconds": 15.7,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/setup-worktree-checkout-sparse.test.mjs",
+            "seconds": 15.6,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/path-anchored-arms.test.mjs",
+            "seconds": 15.5,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/flows-protection.test.mjs",
+            "seconds": 15.4,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/prompt-injection-park.test.mjs",
+            "seconds": 15.4,
+            "status": "pass",
+            "tests": 12
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-main-anchor.test.mjs",
+            "seconds": 15.3,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/profile-local-protection.test.mjs",
+            "seconds": 15.2,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/restart-watcher-cli.test.mjs",
+            "seconds": 15.1,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/setup-worktree-flow-host.test.mjs",
+            "seconds": 14.9,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/branch-naming.test.mjs",
+            "seconds": 14.3,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/qa-user-locks.test.mjs",
+            "seconds": 14.3,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-tokens.test.mjs",
+            "seconds": 14.3,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/keep-awake-lib.test.mjs",
+            "seconds": 12.7,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-gate-sandbox-legs.test.mjs",
+            "seconds": 12.2,
+            "status": "pass",
+            "tests": 11
+          },
+          {
+            "failed": 0,
+            "file": "test/script-root.test.mjs",
+            "seconds": 12.1,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/watcher-usage-resume.test.mjs",
+            "seconds": 11.9,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/upgrade-preconditions.test.mjs",
+            "seconds": 11.8,
+            "status": "pass",
+            "tests": 18
+          },
+          {
+            "failed": 0,
+            "file": "test/restart-watcher-remote.test.mjs",
+            "seconds": 10.4,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/ledger-phases.test.mjs",
+            "seconds": 9.7,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-overlap.test.mjs",
+            "seconds": 9.5,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/git-trust-file-guard.test.mjs",
+            "seconds": 9.4,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/prompt-injection-plan.test.mjs",
+            "seconds": 9.4,
+            "status": "pass",
+            "tests": 11
+          },
+          {
+            "failed": 0,
+            "file": "test/check-shell-parse.test.mjs",
+            "seconds": 9.3,
+            "status": "pass",
+            "tests": 10
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-judge.test.mjs",
+            "seconds": 9.3,
+            "status": "pass",
+            "tests": 10
+          },
+          {
+            "failed": 0,
+            "file": "test/setup-worktree-clone-target.test.mjs",
+            "seconds": 9.2,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/config-tree-guards.test.mjs",
+            "seconds": 9.0,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/profile-local.test.mjs",
+            "seconds": 8.8,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/prompt-injection-prescan.test.mjs",
+            "seconds": 8.7,
+            "status": "pass",
+            "tests": 23
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-runner-legs.test.mjs",
+            "seconds": 8.2,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-git-and-legs.test.mjs",
+            "seconds": 7.5,
+            "status": "pass",
+            "tests": 11
+          },
+          {
+            "failed": 0,
+            "file": "test/main-root-fallback.test.mjs",
+            "seconds": 7.2,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/fixture-template.test.mjs",
+            "seconds": 6.6,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/no-container-home-paths.test.mjs",
+            "seconds": 6.6,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/test-timeout.test.mjs",
+            "seconds": 6.4,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/workflow-sandbox-install.test.mjs",
+            "seconds": 6.3,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-gates-legs.test.mjs",
+            "seconds": 4.8,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/unit-commit-lib.test.mjs",
+            "seconds": 4.8,
+            "status": "pass",
+            "tests": 19
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-overlap-gaps.test.mjs",
+            "seconds": 4.6,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/python-packages-staged.test.mjs",
+            "seconds": 4.2,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-remote-legs.test.mjs",
+            "seconds": 4.2,
+            "status": "pass",
+            "tests": 7
+          },
+          {
+            "failed": 0,
+            "file": "test/workflow-plugin-pin.test.mjs",
+            "seconds": 4.1,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-platform.test.mjs",
+            "seconds": 3.9,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/placeholder-sweep-lib.test.mjs",
+            "seconds": 3.7,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/profile-commit-attribution.test.mjs",
+            "seconds": 3.4,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/plugin-runtime-root-lib.test.mjs",
+            "seconds": 2.9,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-wrappers-legs.test.mjs",
+            "seconds": 2.9,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-detached-loopback-legs.test.mjs",
+            "seconds": 2.8,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-rounds-parse.test.mjs",
+            "seconds": 2.6,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/gate-round-lib.test.mjs",
+            "seconds": 2.5,
+            "status": "pass",
+            "tests": 13
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-glob-registry-legs.test.mjs",
+            "seconds": 2.2,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/main-anchor-isolation.test.mjs",
+            "seconds": 2.1,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-report-network.test.mjs",
+            "seconds": 2.1,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-planted-legs.test.mjs",
+            "seconds": 2.1,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/fixture-isolation.test.mjs",
+            "seconds": 2.0,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/flow-host-provision.test.mjs",
+            "seconds": 1.9,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/run-gates-lane-lib.test.mjs",
+            "seconds": 1.9,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/write-plan-replace.test.mjs",
+            "seconds": 1.9,
+            "status": "pass",
+            "tests": 21
+          },
+          {
+            "failed": 0,
+            "file": "test/test-time-scale.test.mjs",
+            "seconds": 1.7,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-network-parse.test.mjs",
+            "seconds": 1.5,
+            "status": "pass",
+            "tests": 14
+          },
+          {
+            "failed": 0,
+            "file": "test/run-analytics-report-rounds.test.mjs",
+            "seconds": 1.4,
+            "status": "pass",
+            "tests": 9
+          },
+          {
+            "failed": 0,
+            "file": "test/workflow-templates.test.mjs",
+            "seconds": 1.4,
+            "status": "pass",
+            "tests": 74
+          },
+          {
+            "failed": 0,
+            "file": "test/gate-sandbox-probe.test.mjs",
+            "seconds": 1.2,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-evidence.test.mjs",
+            "seconds": 1.2,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/main-repo-resolution-corpus.test.mjs",
+            "seconds": 1.0,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/test-timing-reporter.test.mjs",
+            "seconds": 1.0,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/fixtures/docs-index-pg-textsearch-1.3.1.mjs",
+            "seconds": 0.9,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-invalid-profile.test.mjs",
+            "seconds": 0.9,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-refusal-leg.test.mjs",
+            "seconds": 0.8,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/walker.mjs",
+            "seconds": 0.7,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/check-machine-paths.test.mjs",
+            "seconds": 0.6,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/clarification-index-lib.test.mjs",
+            "seconds": 0.6,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/watcher.mjs",
+            "seconds": 0.6,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/keep-awake.test.mjs",
+            "seconds": 0.6,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/concurrency.mjs",
+            "seconds": 0.5,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/fixture.mjs",
+            "seconds": 0.5,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/run-copy-layouts.mjs",
+            "seconds": 0.5,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/gate12-round.mjs",
+            "seconds": 0.4,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/runner-git-shim.mjs",
+            "seconds": 0.3,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/remote-names.test.mjs",
+            "seconds": 0.3,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/run-gates-report-gate.test.mjs",
+            "seconds": 0.3,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/docs-retrieval-corpus.test.mjs",
+            "seconds": 0.2,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/gate12-sandbox-round-docs.test.mjs",
+            "seconds": 0.2,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/helpers/timing.mjs",
+            "seconds": 0.2,
+            "status": "pass",
+            "tests": 0
+          },
+          {
+            "failed": 0,
+            "file": "test/must-fix-triggers-corpus.test.mjs",
+            "seconds": 0.2,
+            "status": "pass",
+            "tests": 13
+          },
+          {
+            "failed": 0,
+            "file": "test/untrusted-input-corpus.test.mjs",
+            "seconds": 0.2,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/agent-return-schemas.test.mjs",
+            "seconds": 0.1,
+            "status": "pass",
+            "tests": 55
+          },
+          {
+            "failed": 0,
+            "file": "test/jq-floor.test.mjs",
+            "seconds": 0.1,
+            "status": "pass",
+            "tests": 25
+          },
+          {
+            "failed": 0,
+            "file": "test/push-destination.test.mjs",
+            "seconds": 0.1,
+            "status": "pass",
+            "tests": 3
+          },
+          {
+            "failed": 0,
+            "file": "test/retrieval-python-backend.test.mjs",
+            "seconds": 0.1,
+            "status": "pass",
+            "tests": 15
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-probe-runner-workflow.test.mjs",
+            "seconds": 0.1,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/upgrade-inputs.test.mjs",
+            "seconds": 0.1,
+            "status": "pass",
+            "tests": 17
+          },
+          {
+            "failed": 0,
+            "file": "test/assumption-line-corpus.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/branch-protection.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/commit-step-calls.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/conventions-provenance-line.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/diff-base-corpus.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 2
+          },
+          {
+            "failed": 0,
+            "file": "test/plugin-cli-version.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 24
+          },
+          {
+            "failed": 0,
+            "file": "test/prompt.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/review-questions-park.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 5
+          },
+          {
+            "failed": 0,
+            "file": "test/run-gates-park-answer.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/sandbox-prerequisites.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 13
+          },
+          {
+            "failed": 0,
+            "file": "test/script-root-callers.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 8
+          },
+          {
+            "failed": 0,
+            "file": "test/shipped-scripts-mktemp.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 1
+          },
+          {
+            "failed": 0,
+            "file": "test/upgrade-report.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 37
+          },
+          {
+            "failed": 0,
+            "file": "test/workflow-park-point-corpus.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 6
+          },
+          {
+            "failed": 0,
+            "file": "test/workflow-setup-uv.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 4
+          },
+          {
+            "failed": 0,
+            "file": "test/wrapper-carry-forward.test.mjs",
+            "seconds": 0.0,
+            "status": "pass",
+            "tests": 5
+          }
+        ]
+      },
+      "unreadable": [],
+      "verdict": "pass"
     }
   ],
   "run": {
-    "active_ms": 10520303,
+    "active_ms": 13566260,
     "api_retries": 0,
-    "cache_hit_ratio": 0.9592,
-    "cache_read_tokens": 95429122,
-    "cache_write_1h_tokens": 3632694,
+    "cache_hit_ratio": 0.9614,
+    "cache_read_tokens": 107354965,
+    "cache_write_1h_tokens": 3848847,
     "cache_write_5m_tokens": 0,
-    "cache_write_tokens": 4054927,
-    "complete_sessions": 39,
-    "duration_api_ms": 5615959,
-    "duration_ms": 11210358,
-    "engine_sessions": 2,
+    "cache_write_tokens": 4305795,
+    "complete_sessions": 40,
+    "duration_api_ms": 5913712,
+    "duration_ms": 14257540,
+    "engine_sessions": 3,
     "first_at": "2026-12-10T06:20:30.700Z",
     "host_suspended_ms": 0,
     "idle_ms": 407308,
-    "input_tokens": 1902,
-    "last_at": "2026-12-10T11:43:20.983Z",
+    "input_tokens": 2090,
+    "last_at": "2026-12-10T13:30:38.503Z",
     "network": {
       "gate_log_matches": [],
-      "gate_logs_scanned": 1,
+      "gate_logs_scanned": 2,
       "refusals": [],
       "sessions_not_scanned": 0,
-      "sessions_scanned": 39
+      "sessions_scanned": 40
     },
     "node_sessions": 37,
-    "output_tokens": 605437,
-    "permission_denials": 36,
+    "output_tokens": 639204,
+    "permission_denials": 38,
     "planning_nodes": [
       {
         "active_ms": 4174,
@@ -2317,31 +4208,31 @@
       }
     ],
     "rate_limit_peak": {
-      "seven_day": 0.27
+      "seven_day": 0.28
     },
     "requests": {
-      "count": 944,
+      "count": 1036,
       "max_ms": 72529,
       "over_threshold": 0,
-      "p50_ms": 1927,
-      "p90_ms": 9064,
+      "p50_ms": 1860,
+      "p90_ms": 8549,
       "p99_ms": 44278
     },
-    "session_wall_sum_ms": 11152346,
-    "sessions": 39,
+    "session_wall_sum_ms": 14198303,
+    "sessions": 40,
     "slowest_subagent": {
       "description": "Write test fix plan (answer mode)",
       "duration_ms": 169386,
       "session": 39,
       "type": "devscene:test-fix-plan-writer"
     },
-    "span_ms": 19370283,
+    "span_ms": 25807803,
     "subagents_failed": 0,
     "subagents_killed": 0,
-    "thinking_tokens": 220307,
-    "token_sessions": 39,
-    "total_cost_usd": 62.374887,
-    "wall_ms": 10927611
+    "thinking_tokens": 225025,
+    "token_sessions": 40,
+    "total_cost_usd": 67.338947,
+    "wall_ms": 13973568
   },
   "schema": 4,
   "sessions": [
@@ -31575,6 +33466,2757 @@
             "result_bytes": 29332,
             "started_at": "2026-12-10T11:36:07.809Z",
             "tool": "Read"
+          }
+        ]
+      }
+    },
+    {
+      "complete": true,
+      "cost": {
+        "by_model": {
+          "claude-opus-5-5": 4.964059600000001
+        },
+        "cache_hit_ratio": 0.9794,
+        "cache_read_tokens": 11925843,
+        "cache_write_1h_tokens": 216153,
+        "cache_write_5m_tokens": 0,
+        "cache_write_tokens": 250868,
+        "input_tokens": 188,
+        "output_tokens": 33767,
+        "thinking_tokens": 4718,
+        "token_source": "model_usage",
+        "total_cost_usd": 4.964059600000001
+      },
+      "first_at": "2026-12-10T12:39:52.546Z",
+      "kind": "engine",
+      "last_at": "2026-12-10T13:30:38.503Z",
+      "network_refusals": [],
+      "node": null,
+      "reliability": {
+        "api_retries": 0,
+        "api_retry_errors": {},
+        "num_turns": 156,
+        "permission_denials": 2,
+        "rate_limit_peak": {
+          "seven_day": 0.28
+        },
+        "stop_reason": "end_turn",
+        "subagents_failed": 0,
+        "subagents_killed": 0,
+        "subagents_spawned": 1,
+        "terminal_reason": "completed",
+        "ttft_ms": 1208
+      },
+      "requests": {
+        "by_context": {
+          "devscene:statistics-plan-writer": {
+            "count": 6,
+            "max_ms": 16805,
+            "over_threshold": 0,
+            "p50_ms": 2007,
+            "p90_ms": 16805,
+            "p99_ms": 16805
+          },
+          "orchestrator": {
+            "count": 86,
+            "max_ms": 12489,
+            "over_threshold": 0,
+            "p50_ms": 1465,
+            "p90_ms": 2546,
+            "p99_ms": 12489
+          }
+        },
+        "items": [
+          {
+            "after_retry": false,
+            "cache_read_tokens": 12372,
+            "cache_write_tokens": 26614,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": null,
+            "message_id": "msg_011Cht4SyTJpicHuPcDjCEkN",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T12:39:52.546Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 38986,
+            "cache_write_tokens": 6522,
+            "context": "orchestrator",
+            "input_tokens": 4,
+            "latency_ms": 864,
+            "message_id": "msg_011Cht4TC93zwQvoxVYZJdBf",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T12:39:55.205Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 45508,
+            "cache_write_tokens": 3750,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1421,
+            "message_id": "msg_011Cht4TQhMVtKh8p3LC83Rw",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:39:58.715Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 49258,
+            "cache_write_tokens": 2934,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 810,
+            "message_id": "msg_011Cht4TdptDfnGonHhM2rEF",
+            "output_tokens": 7,
+            "started_at": "2026-12-10T12:40:01.179Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 52192,
+            "cache_write_tokens": 3643,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1806,
+            "message_id": "msg_011Cht4TpTrFxhkwpWqZV1Bo",
+            "output_tokens": 3,
+            "started_at": "2026-12-10T12:40:04.633Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 55835,
+            "cache_write_tokens": 532,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1464,
+            "message_id": "msg_011Cht4U294yaHhaU8LDa8SW",
+            "output_tokens": 77,
+            "started_at": "2026-12-10T12:40:07.047Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 56367,
+            "cache_write_tokens": 1910,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1626,
+            "message_id": "msg_011Cht4UGZjcXmuu1ezJZzCD",
+            "output_tokens": 2,
+            "started_at": "2026-12-10T12:40:10.580Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 58277,
+            "cache_write_tokens": 1154,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 4052,
+            "message_id": "msg_011Cht4UTK9AxWk8xXqRbUGV",
+            "output_tokens": 5,
+            "started_at": "2026-12-10T12:40:15.514Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 59431,
+            "cache_write_tokens": 4810,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1177,
+            "message_id": "msg_011Cht4Unurx6PPeiAdvSRba",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:40:17.163Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 64241,
+            "cache_write_tokens": 31246,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1751,
+            "message_id": "msg_011Cht4UzYbwXEDYhCZNVSza",
+            "output_tokens": 4,
+            "started_at": "2026-12-10T12:40:20.515Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 95487,
+            "cache_write_tokens": 6575,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1566,
+            "message_id": "msg_011Cht4V9c4NHCjhyGYbEv65",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:40:22.424Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 102062,
+            "cache_write_tokens": 426,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1209,
+            "message_id": "msg_011Cht4VGwagMB4QwB4ejukR",
+            "output_tokens": 6,
+            "started_at": "2026-12-10T12:40:23.809Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 102488,
+            "cache_write_tokens": 170,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2546,
+            "message_id": "msg_011Cht4VRDfBP8TnwZKpNDbK",
+            "output_tokens": 5,
+            "started_at": "2026-12-10T12:40:27.085Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 102658,
+            "cache_write_tokens": 17666,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2077,
+            "message_id": "msg_011Cht4VjBQTQ166cz95X7ZH",
+            "output_tokens": 7,
+            "started_at": "2026-12-10T12:40:30.753Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 120324,
+            "cache_write_tokens": 1555,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1413,
+            "message_id": "msg_011Cht4W1c82BVjwTGnVG5VN",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:40:33.999Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 121879,
+            "cache_write_tokens": 2317,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 3660,
+            "message_id": "msg_011Cht4WAGXGeP2csxycPqeb",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T12:40:38.271Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 124196,
+            "cache_write_tokens": 494,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1086,
+            "message_id": "msg_011Cht4WUJEFxaZHc22Yny3C",
+            "output_tokens": 51,
+            "started_at": "2026-12-10T12:40:39.885Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 124690,
+            "cache_write_tokens": 209,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1121,
+            "message_id": "msg_011Cht4Wd1Mk1mFryUhgzGw8",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T12:40:41.978Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 124899,
+            "cache_write_tokens": 173,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1668,
+            "message_id": "msg_011Cht4Wqm4wPBvTHGECrc5J",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:40:45.510Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 125072,
+            "cache_write_tokens": 213,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1706,
+            "message_id": "msg_011Cht4bMfWiTNK3od3xhnSs",
+            "output_tokens": 4,
+            "started_at": "2026-12-10T12:41:46.753Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 125285,
+            "cache_write_tokens": 409,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1556,
+            "message_id": "msg_011Cht4g4EuX6SEsUBuxvnUo",
+            "output_tokens": 17,
+            "started_at": "2026-12-10T12:42:50.228Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 125694,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1569,
+            "message_id": "msg_011Cht4kgVr2JfosgadDvkS5",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:43:52.991Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 125995,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1340,
+            "message_id": "msg_011Cht4qQeF5H9HGQfFSFcZR",
+            "output_tokens": 59,
+            "started_at": "2026-12-10T12:44:56.927Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 126296,
+            "cache_write_tokens": 341,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1353,
+            "message_id": "msg_011Cht4vGyWiw635QPsxPmfD",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:46:03.021Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 126637,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1510,
+            "message_id": "msg_011Cht511YDVaeZZNza5LeFT",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:47:07.396Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 126938,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1384,
+            "message_id": "msg_011Cht55hmX6HPgmQsjh8A2F",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:48:10.911Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 127239,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1426,
+            "message_id": "msg_011Cht5AS7aS8BqVZPKRqirM",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:49:15.040Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 127540,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1377,
+            "message_id": "msg_011Cht5F4mL6ajp2F6qkAkD6",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:50:17.942Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 127841,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1024,
+            "message_id": "msg_011Cht5KghfmEVNYfTR1NV7g",
+            "output_tokens": 53,
+            "started_at": "2026-12-10T12:51:20.198Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 128173,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1488,
+            "message_id": "msg_011Cht5QUseybZLZxBPgS65w",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:52:25.789Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 128505,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1552,
+            "message_id": "msg_011Cht5VGiJjikGEjgEH3az2",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:53:30.714Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 128806,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1707,
+            "message_id": "msg_011Cht5a1vhgQjCsqWTU6p3s",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:54:35.120Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 129107,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1450,
+            "message_id": "msg_011Cht5ekwgiVvcNGfWpcMCg",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:55:39.332Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 129408,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1502,
+            "message_id": "msg_011Cht5jPqaPFxmkd9c1Cfiq",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:56:42.164Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 129709,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1178,
+            "message_id": "msg_011Cht5p1yZz9FPshycMnGJM",
+            "output_tokens": 62,
+            "started_at": "2026-12-10T12:57:44.741Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 130041,
+            "cache_write_tokens": 342,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1393,
+            "message_id": "msg_011Cht5tmZHdYj6du2Y4EVDm",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:58:49.356Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 130383,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1643,
+            "message_id": "msg_011Cht5yQa7kXj2Y7FSVCetb",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T12:59:52.491Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 130684,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1402,
+            "message_id": "msg_011Cht647JC5XTt2YGK4BtbW",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:00:56.053Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 130985,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1571,
+            "message_id": "msg_011Cht68kDZYrn1daxm78F9X",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:01:59.108Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 131286,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1410,
+            "message_id": "msg_011Cht6DRZnhF6NxPM6DKTNd",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:03:02.444Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 131587,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1019,
+            "message_id": "msg_011Cht6J5XAvJT44jm4jwDBu",
+            "output_tokens": 42,
+            "started_at": "2026-12-10T13:04:05.233Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 131919,
+            "cache_write_tokens": 326,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1671,
+            "message_id": "msg_011Cht6NobbtnKUUb12fCWu8",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:05:09.814Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 132245,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1397,
+            "message_id": "msg_011Cht6TUwpd3a981jimf9Je",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:06:13.206Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 132546,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1525,
+            "message_id": "msg_011Cht6YFQsVk1tyTGdSnx7v",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:07:17.997Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 132847,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1521,
+            "message_id": "msg_011Cht6d1WM6M4AaRMq26pFo",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:08:22.535Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 133148,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1432,
+            "message_id": "msg_011Cht6hjYYr3d2yySjjtpmp",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:09:26.552Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 133449,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1212,
+            "message_id": "msg_011Cht6nQXwuCoMYVzY6nsHs",
+            "output_tokens": 55,
+            "started_at": "2026-12-10T13:10:29.765Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 133781,
+            "cache_write_tokens": 335,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1415,
+            "message_id": "msg_011Cht6s7G1hcUmLvkBo7ZAr",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:11:33.711Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 134116,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1554,
+            "message_id": "msg_011Cht6wmJrdiJEH9BAP1mSR",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:12:36.918Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 134417,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1566,
+            "message_id": "msg_011Cht72SJFGpyH8tvjP3QCv",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:13:40.449Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 134718,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1713,
+            "message_id": "msg_011Cht777W39oUtHK4vbAfqL",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:14:43.925Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 135019,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1531,
+            "message_id": "msg_011Cht7BmvCtbvvVa1wu55G9",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:15:47.073Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 135320,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 984,
+            "message_id": "msg_011Cht7GTmwapn2M7MocVRRj",
+            "output_tokens": 42,
+            "started_at": "2026-12-10T13:16:50.063Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 135652,
+            "cache_write_tokens": 326,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2126,
+            "message_id": "msg_011Cht7M76dCW1ps38TkEd8Z",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:17:54.244Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 135978,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1465,
+            "message_id": "msg_011Cht7RkyYN62J4CS7ZACyR",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:18:56.722Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 136279,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1459,
+            "message_id": "msg_011Cht7WU8QigcHPN16jUW5C",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:20:00.623Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 136580,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1365,
+            "message_id": "msg_011Cht7b3XCqbyixkXvKZF9e",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:21:02.628Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 136881,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1494,
+            "message_id": "msg_011Cht7ffs73Bzgk47q2txEs",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:22:05.508Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 137182,
+            "cache_write_tokens": 332,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1110,
+            "message_id": "msg_011Cht7kKnWPQGuD3MLr8DcN",
+            "output_tokens": 54,
+            "started_at": "2026-12-10T13:23:08.244Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 137514,
+            "cache_write_tokens": 336,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1412,
+            "message_id": "msg_011Cht7pvnHY4yk8E9ZYNmR5",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:24:10.972Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 137850,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1406,
+            "message_id": "msg_011Cht7uUz9UKbbvtdiqeHrH",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:25:12.706Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 138151,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1460,
+            "message_id": "msg_011Cht7z4MCg516ai8rdWawb",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:26:14.887Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 138452,
+            "cache_write_tokens": 301,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1557,
+            "message_id": "msg_011Cht84dV8Dk5xJd9owpLty",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:27:16.989Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 138753,
+            "cache_write_tokens": 294,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1734,
+            "message_id": "msg_011Cht868Gm6ywjHB6oprEM4",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:27:37.537Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 139047,
+            "cache_write_tokens": 846,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 936,
+            "message_id": "msg_011Cht86qoLpnAf3MT9z7XQw",
+            "output_tokens": 43,
+            "started_at": "2026-12-10T13:27:46.447Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 139893,
+            "cache_write_tokens": 22591,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1821,
+            "message_id": "msg_011Cht872zYfoGFQDEbGWeUQ",
+            "output_tokens": 5,
+            "started_at": "2026-12-10T13:27:49.928Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 162484,
+            "cache_write_tokens": 10331,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1064,
+            "message_id": "msg_011Cht87EZozcaxWK6qVGX7M",
+            "output_tokens": 42,
+            "started_at": "2026-12-10T13:27:51.625Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 172815,
+            "cache_write_tokens": 297,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1138,
+            "message_id": "msg_011Cht87PrQpKGo5npVTHS8U",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:27:54.165Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 173112,
+            "cache_write_tokens": 114,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 708,
+            "message_id": "msg_011Cht87VKaNJ3sME5cmLSY7",
+            "output_tokens": 40,
+            "started_at": "2026-12-10T13:27:55.021Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 0,
+            "cache_write_tokens": 18521,
+            "context": "devscene:statistics-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1246,
+            "message_id": "msg_011Cht87ejcbmZ8p2DDu8ZJN",
+            "output_tokens": 234,
+            "started_at": "2026-12-10T13:27:57.672Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 18521,
+            "cache_write_tokens": 9337,
+            "context": "devscene:statistics-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2007,
+            "message_id": "msg_011Cht87oUE44RDpTVgRrrg9",
+            "output_tokens": 187,
+            "started_at": "2026-12-10T13:28:00.546Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 27858,
+            "cache_write_tokens": 783,
+            "context": "devscene:statistics-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 2122,
+            "message_id": "msg_011Cht87xYg8wKW2myuT76fE",
+            "output_tokens": 326,
+            "started_at": "2026-12-10T13:28:02.825Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 28641,
+            "cache_write_tokens": 2839,
+            "context": "devscene:statistics-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 3574,
+            "message_id": "msg_011Cht88AgRmGyaZpF9NBexP",
+            "output_tokens": 470,
+            "started_at": "2026-12-10T13:28:07.105Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 31480,
+            "cache_write_tokens": 480,
+            "context": "devscene:statistics-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 1542,
+            "message_id": "msg_011Cht88SmK15QKWzpa2WHJs",
+            "output_tokens": 139,
+            "started_at": "2026-12-10T13:28:08.845Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 31960,
+            "cache_write_tokens": 154,
+            "context": "devscene:statistics-plan-writer",
+            "input_tokens": 2,
+            "latency_ms": 16805,
+            "message_id": "msg_011Cht88aQCRiLLmw8xfRovt",
+            "output_tokens": 2507,
+            "started_at": "2026-12-10T13:28:25.862Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 173226,
+            "cache_write_tokens": 983,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1071,
+            "message_id": "msg_011Cht8A78ffLmkGtjyTYVDx",
+            "output_tokens": 53,
+            "started_at": "2026-12-10T13:28:30.889Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 174209,
+            "cache_write_tokens": 478,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 6859,
+            "message_id": "msg_011Cht8Aggmwfm4QmJMtoDNc",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:28:44.482Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 174687,
+            "cache_write_tokens": 19791,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2386,
+            "message_id": "msg_011Cht8BFK57LnSWgbcUpuJc",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:28:47.675Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 194478,
+            "cache_write_tokens": 3514,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 4721,
+            "message_id": "msg_011Cht8BUAEaUVTamhRB4LKr",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:28:53.006Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 197992,
+            "cache_write_tokens": 8152,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 2999,
+            "message_id": "msg_011Cht8C5Jasaskx3sDNzgTP",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:28:59.502Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 206144,
+            "cache_write_tokens": 3758,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 12489,
+            "message_id": "msg_011Cht8CQXUkRs7HHBkbEfrt",
+            "output_tokens": 3,
+            "started_at": "2026-12-10T13:29:13.486Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 209902,
+            "cache_write_tokens": 2085,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1521,
+            "message_id": "msg_011Cht8DhunDW2BxCMUjTD7R",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:29:20.142Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 211987,
+            "cache_write_tokens": 400,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1978,
+            "message_id": "msg_011Cht8DuBgr2CWZDLovjx51",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:29:23.271Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 212387,
+            "cache_write_tokens": 223,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 972,
+            "message_id": "msg_011Cht8E4eCz17Uv7wwzyPAk",
+            "output_tokens": 29,
+            "started_at": "2026-12-10T13:29:24.443Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 212610,
+            "cache_write_tokens": 452,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1112,
+            "message_id": "msg_011Cht8EiMbGPcpcd4yUzFnX",
+            "output_tokens": 39,
+            "started_at": "2026-12-10T13:29:33.354Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 213062,
+            "cache_write_tokens": 5304,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1439,
+            "message_id": "msg_011Cht8Eps1fvdZTjo1XNS9R",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:29:35.257Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 218366,
+            "cache_write_tokens": 2537,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 5020,
+            "message_id": "msg_011Cht8F71N8VtVV1edkYdze",
+            "output_tokens": 7,
+            "started_at": "2026-12-10T13:29:42.551Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 220903,
+            "cache_write_tokens": 3231,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1609,
+            "message_id": "msg_011Cht8GkhY86B82jTVjrStk",
+            "output_tokens": 16,
+            "started_at": "2026-12-10T13:30:01.576Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 224134,
+            "cache_write_tokens": 450,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1240,
+            "message_id": "msg_011Cht8HHK3RD6TZQ2T1XytW",
+            "output_tokens": 45,
+            "started_at": "2026-12-10T13:30:08.360Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 224584,
+            "cache_write_tokens": 1032,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 1688,
+            "message_id": "msg_011Cht8HSsm55eWR3n1TtThU",
+            "output_tokens": 8,
+            "started_at": "2026-12-10T13:30:11.060Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 225616,
+            "cache_write_tokens": 857,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 955,
+            "message_id": "msg_011Cht8J86gVoaVwRjo35FVH",
+            "output_tokens": 41,
+            "started_at": "2026-12-10T13:30:19.518Z"
+          },
+          {
+            "after_retry": false,
+            "cache_read_tokens": 226473,
+            "cache_write_tokens": 2052,
+            "context": "orchestrator",
+            "input_tokens": 2,
+            "latency_ms": 11535,
+            "message_id": "msg_011Cht8JYbpgwPLJnwd3ShjH",
+            "output_tokens": 3,
+            "started_at": "2026-12-10T13:30:35.818Z"
+          }
+        ],
+        "overall": {
+          "count": 92,
+          "max_ms": 16805,
+          "over_threshold": 0,
+          "p50_ms": 1494,
+          "p90_ms": 2999,
+          "p99_ms": 16805
+        }
+      },
+      "session_id": "ff42b911-e7a8-468b-ac17-70b8b17754fc",
+      "subagents": [
+        {
+          "agent_id": "a3aa1970f6f58a4fc",
+          "cache_read_tokens": 170574,
+          "cache_write_tokens": 34715,
+          "description": "Write branch statistics",
+          "duration_ms": 33400,
+          "input_tokens": 14,
+          "output_tokens": 4297,
+          "requests": 6,
+          "started_at": "2026-12-10T13:27:56.418Z",
+          "token_source": "transcript",
+          "type": "devscene:statistics-plan-writer",
+          "wall_share": 0.011
+        }
+      ],
+      "time": {
+        "active_ms": 3045957,
+        "duration_api_ms": 297753,
+        "duration_ms": 3047182,
+        "host_suspended_ms": 0,
+        "idle_gaps": [],
+        "idle_ms": 0,
+        "idle_threshold_s": 120,
+        "subagent_wall_ms": 33400,
+        "suspend_source": "none",
+        "wall_ms": 3045957
+      },
+      "tools": {
+        "by_tool": [
+          {
+            "context": "orchestrator",
+            "count": 1,
+            "max_ms": 33400,
+            "tool": "Agent",
+            "total_ms": 33400
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "count": 6,
+            "max_ms": 212,
+            "tool": "Bash",
+            "total_ms": 1029
+          },
+          {
+            "context": "orchestrator",
+            "count": 131,
+            "max_ms": 63399,
+            "tool": "Bash",
+            "total_ms": 2782086
+          },
+          {
+            "context": "orchestrator",
+            "count": 3,
+            "max_ms": 45,
+            "tool": "Edit",
+            "total_ms": 93
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "count": 2,
+            "max_ms": 18,
+            "tool": "Read",
+            "total_ms": 33
+          },
+          {
+            "context": "orchestrator",
+            "count": 17,
+            "max_ms": 277,
+            "tool": "Read",
+            "total_ms": 1138
+          },
+          {
+            "context": "orchestrator",
+            "count": 1,
+            "max_ms": 5,
+            "tool": "Skill",
+            "total_ms": 5
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "count": 1,
+            "max_ms": 44,
+            "tool": "Write",
+            "total_ms": 44
+          },
+          {
+            "context": "orchestrator",
+            "count": 1,
+            "max_ms": 46,
+            "tool": "Write",
+            "total_ms": 46
+          }
+        ],
+        "items": [
+          {
+            "context": "orchestrator",
+            "duration_ms": 5,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 54,
+            "started_at": "2026-12-10T12:39:54.337Z",
+            "tool": "Skill"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 249,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T12:39:55.647Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 168,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 5783,
+            "started_at": "2026-12-10T12:39:56.349Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 145,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2046,
+            "started_at": "2026-12-10T12:39:57.149Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 27,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 3548,
+            "started_at": "2026-12-10T12:39:58.715Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 207,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 2651,
+            "started_at": "2026-12-10T12:40:00.162Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 195,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7861,
+            "started_at": "2026-12-10T12:40:02.632Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 98,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T12:40:05.485Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 172,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2432,
+            "started_at": "2026-12-10T12:40:07.597Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 76,
+            "is_error": true,
+            "permission_denied": true,
+            "result_bytes": 727,
+            "started_at": "2026-12-10T12:40:08.349Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 204,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T12:40:08.750Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 181,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2054,
+            "started_at": "2026-12-10T12:40:11.281Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 135,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 10231,
+            "started_at": "2026-12-10T12:40:15.851Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 277,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 51186,
+            "started_at": "2026-12-10T12:40:17.163Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 8400,
+            "started_at": "2026-12-10T12:40:17.963Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 3,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 23350,
+            "started_at": "2026-12-10T12:40:18.761Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 16788,
+            "started_at": "2026-12-10T12:40:20.854Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 176,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 438,
+            "started_at": "2026-12-10T12:40:22.424Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 167,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T12:40:24.372Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 21853,
+            "started_at": "2026-12-10T12:40:27.913Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 14,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 21948,
+            "started_at": "2026-12-10T12:40:28.662Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 196,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2261,
+            "started_at": "2026-12-10T12:40:32.390Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 160,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 238,
+            "started_at": "2026-12-10T12:40:33.999Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 12,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4463,
+            "started_at": "2026-12-10T12:40:34.599Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 137,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T12:40:38.273Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 115,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:40:38.684Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 71,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 22,
+            "started_at": "2026-12-10T12:40:40.786Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1261,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:40:42.581Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 59537,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:40:45.510Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 111,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:41:47.369Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60655,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:41:48.017Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 473,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:42:50.228Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60543,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:42:50.879Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 940,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:43:52.991Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61945,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:43:53.642Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1669,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:44:57.566Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 63399,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:44:58.269Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1195,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:46:03.021Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62215,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:46:03.671Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1054,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:47:07.396Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61482,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:47:08.045Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1493,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:48:10.911Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62059,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:48:11.555Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 665,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:49:15.040Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60876,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:49:15.689Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 754,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:50:17.942Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60584,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:50:18.590Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1244,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:51:20.859Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62791,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:51:21.510Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1489,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:52:25.789Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62725,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:52:26.437Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1593,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:53:30.714Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62055,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:53:31.358Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 755,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:54:35.120Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62115,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:54:35.767Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 589,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:55:39.332Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60684,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:55:39.978Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 662,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:56:42.164Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60750,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:56:42.813Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 889,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:57:45.413Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61851,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:57:46.112Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 756,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:58:49.356Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60846,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:58:50.002Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 824,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T12:59:52.491Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61520,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:59:53.131Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 616,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:00:56.053Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60837,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:00:56.700Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 700,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:01:59.108Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61273,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:01:59.761Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 631,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:03:02.444Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61114,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:03:03.100Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 579,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:04:05.893Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61597,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:04:06.546Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1089,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:05:09.814Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61348,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:05:10.461Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 1410,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:06:13.206Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62616,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:06:13.856Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 897,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:07:17.997Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62369,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:07:18.645Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 658,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:08:22.535Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61939,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:08:23.181Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 837,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:09:26.552Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61354,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:09:27.199Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 674,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:10:30.411Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61183,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:10:31.113Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 607,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:11:33.711Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61004,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:11:34.360Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 659,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:12:36.918Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61316,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:12:37.567Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 616,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:13:40.449Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61114,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:13:41.098Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 737,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:14:43.925Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60968,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:14:44.574Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 732,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:15:47.073Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61360,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:15:47.719Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 515,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:16:50.765Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60706,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:16:51.412Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 479,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:17:54.244Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60364,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:17:54.893Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 461,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:18:56.722Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61792,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:18:57.372Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 352,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:20:00.623Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 59990,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:20:01.273Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 242,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:21:02.628Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60739,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:21:03.275Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 191,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:22:05.508Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60981,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:22:06.153Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 250,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:23:08.893Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 59968,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:23:09.592Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 240,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:24:10.972Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 59678,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:24:11.622Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 238,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:25:12.706Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 60069,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:25:13.358Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 197,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:26:14.887Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 59891,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:26:15.541Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 178,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:27:16.989Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 18168,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4,
+            "started_at": "2026-12-10T13:27:17.635Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 27,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 164,
+            "started_at": "2026-12-10T13:27:38.516Z",
+            "tool": "Edit"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 6094,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 612,
+            "started_at": "2026-12-10T13:27:39.417Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 16,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 23936,
+            "started_at": "2026-12-10T13:27:47.165Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 239,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 37061,
+            "started_at": "2026-12-10T13:27:47.868Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 264,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 29332,
+            "started_at": "2026-12-10T13:27:50.297Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 135,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 11,
+            "started_at": "2026-12-10T13:27:52.274Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 202,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T13:27:52.825Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 148,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T13:27:54.165Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 33400,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1800,
+            "started_at": "2026-12-10T13:27:56.418Z",
+            "tool": "Agent"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 161,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 56,
+            "started_at": "2026-12-10T13:27:57.672Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 15,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 10442,
+            "started_at": "2026-12-10T13:27:58.121Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 18,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 10311,
+            "started_at": "2026-12-10T13:27:58.521Z",
+            "tool": "Read"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 157,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1354,
+            "started_at": "2026-12-10T13:28:00.546Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 150,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1204,
+            "started_at": "2026-12-10T13:28:02.825Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 151,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 4062,
+            "started_at": "2026-12-10T13:28:03.380Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 198,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7,
+            "started_at": "2026-12-10T13:28:07.105Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 212,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T13:28:08.845Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "devscene:statistics-plan-writer",
+            "duration_ms": 44,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 228,
+            "started_at": "2026-12-10T13:28:25.862Z",
+            "tool": "Write"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 5938,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 618,
+            "started_at": "2026-12-10T13:28:31.685Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 6,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 10542,
+            "started_at": "2026-12-10T13:28:44.482Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 222,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 45380,
+            "started_at": "2026-12-10T13:28:45.067Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 4,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 7144,
+            "started_at": "2026-12-10T13:28:48.281Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 347,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 11670,
+            "started_at": "2026-12-10T13:28:53.680Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 243,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2287,
+            "started_at": "2026-12-10T13:28:55.628Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 224,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 502,
+            "started_at": "2026-12-10T13:28:56.279Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 162,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 8109,
+            "started_at": "2026-12-10T13:29:00.835Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 21,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 234,
+            "started_at": "2026-12-10T13:29:18.600Z",
+            "tool": "Edit"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 218,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 158,
+            "started_at": "2026-12-10T13:29:20.609Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 183,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 13,
+            "started_at": "2026-12-10T13:29:21.110Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 200,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T13:29:23.271Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 6994,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 625,
+            "started_at": "2026-12-10T13:29:25.248Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 16,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 14504,
+            "started_at": "2026-12-10T13:29:33.802Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 150,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1842,
+            "started_at": "2026-12-10T13:29:35.257Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 8,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1681,
+            "started_at": "2026-12-10T13:29:35.961Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 9,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 772,
+            "started_at": "2026-12-10T13:29:36.732Z",
+            "tool": "Read"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 172,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 478,
+            "started_at": "2026-12-10T13:29:37.359Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 156,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 31,
+            "started_at": "2026-12-10T13:29:43.104Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 46,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 221,
+            "started_at": "2026-12-10T13:29:59.921Z",
+            "tool": "Write"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 5544,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 624,
+            "started_at": "2026-12-10T13:30:01.576Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 162,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2380,
+            "started_at": "2026-12-10T13:30:09.210Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 45,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 164,
+            "started_at": "2026-12-10T13:30:12.117Z",
+            "tool": "Edit"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 5547,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 612,
+            "started_at": "2026-12-10T13:30:13.016Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 208,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 294,
+            "started_at": "2026-12-10T13:30:21.020Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 209,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2,
+            "started_at": "2026-12-10T13:30:21.718Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 208,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 1,
+            "started_at": "2026-12-10T13:30:22.418Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 219,
+            "is_error": false,
+            "permission_denied": false,
+            "result_bytes": 2388,
+            "started_at": "2026-12-10T13:30:24.064Z",
+            "tool": "Bash"
+          }
+        ],
+        "polling": [
+          {
+            "command": "bash scripts/run-test-suite.sh --wait task_round_2",
+            "context": "orchestrator",
+            "count": 44,
+            "total_ms": 2652833
+          },
+          {
+            "command": "ls harness-runs/STOP harness-runs/PAUSE 2>/dev/null",
+            "context": "orchestrator",
+            "count": 46,
+            "total_ms": 32190
+          }
+        ],
+        "slowest": [
+          {
+            "context": "orchestrator",
+            "duration_ms": 63399,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:44:58.269Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62791,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:51:21.510Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62725,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:52:26.437Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62616,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:06:13.856Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62369,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T13:07:18.645Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62215,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:46:03.671Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62115,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:54:35.767Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62059,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:48:11.555Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 62055,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:53:31.358Z",
+            "tool": "Bash"
+          },
+          {
+            "context": "orchestrator",
+            "duration_ms": 61945,
+            "is_error": true,
+            "permission_denied": false,
+            "result_bytes": 19,
+            "started_at": "2026-12-10T12:43:53.642Z",
+            "tool": "Bash"
           }
         ]
       }
