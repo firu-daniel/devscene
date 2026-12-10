@@ -37,7 +37,7 @@ Two-pass mode was requested, but `harness-runs/task_plan_point_reviews/fix_verif
 **This section is the single source of truth for the per-item fix loop.** The orchestrator walks the `[ ]` entries below top to bottom, and the committing role flips each one to `[x]` when its fix lands. That role is the commit step (`commit-on-branch.sh --unit`) in every flow that runs the unit loop, and the orchestrator itself in the supervised fix flow, which runs none. `[ ]` markers anywhere else, such as sub-step bullets inside per-finding files, are informational only, and the commit step never touches them. Each entry resolves to `harness-runs/code_reviews/fix_verification_probes_as_tests_code_review/finding_<K>.md`.
 
 1. [x] **Finding 1** — Root the architecture reviewer's scope-boundary citation of the probe route at `${CLAUDE_PLUGIN_ROOT}` _(layer: plugin)_
-2. [ ] **Finding 3** — Drop the branch-specific "Task 4" from the corpus test's header _(layer: cli)_
+2. [x] **Finding 3** — Drop the branch-specific "Task 4" from the corpus test's header _(layer: cli)_
 3. [ ] **Finding 2** — Trim the probe route's new sentence to the shared literal, removing the restated writer rule _(layer: plugin)_
 
 ---

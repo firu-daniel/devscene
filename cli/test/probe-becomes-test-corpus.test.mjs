@@ -5,8 +5,7 @@
  * **The rule this suite exists to enforce: the probe-becomes-test literal and the reviewer check
  * label are spelled byte-identically in every file that carries them, each in its stated section.**
  *
- * Registered as a tree guard by the `general` unit of Task 4, which adds its `treeGuards` entry to
- * `devscene.config.json`.
+ * Registered as a tree guard in `devscene.config.json` → `treeGuards`, one entry per file it reads.
  *
  * Not covered, deliberately:
  * - whether the prose around a literal is correct;
