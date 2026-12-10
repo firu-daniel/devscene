@@ -191,6 +191,26 @@
     {
       "test": "test/workflow-park-point-corpus.test.mjs",
       "covers": "cli/templates/scripts/push-branch.sh"
+    },
+    {
+      "test": "test/probe-becomes-test-corpus.test.mjs",
+      "covers": "plugin/agents/task-plan-writer.md"
+    },
+    {
+      "test": "test/probe-becomes-test-corpus.test.mjs",
+      "covers": "plugin/agents/task-plan-reviewer.md"
+    },
+    {
+      "test": "test/probe-becomes-test-corpus.test.mjs",
+      "covers": "plugin/agents/architecture-reviewer.md"
+    },
+    {
+      "test": "test/probe-becomes-test-corpus.test.mjs",
+      "covers": "plugin/instructions/probe_route.md"
+    },
+    {
+      "test": "test/probe-becomes-test-corpus.test.mjs",
+      "covers": "cli/templates/claude/context/conventions.md"
     }
   ],
   "execution": {
