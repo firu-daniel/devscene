@@ -27,3 +27,8 @@
 - `git grep -n -i "off a bubblewrap host" -- docs/sandbox-record.md` no longer finds §2's `in-session` sentence.
 - Residual 13's heading keeps the number 13, and `git grep -n "residual 13" -- docs cli plugin` finds every citer still pointing at a residual that covers the launcher's sandbox.
 - Every new Seatbelt statement carries *derived from the code* or names its §11 row, and none is graded `pass` or `fail`.
+
+**Deviations from plan:**
+- The deprecation sentence (`sandbox-exec`'s man page marks it deprecated; present on macOS 15.7.4; Claude Code's sandbox runtime applies its profiles through it) is the story's statement, not re-read here: `sw_vers; command -v sandbox-exec; man sandbox-exec | … grep -i deprecat` was refused (*"Permission to use Bash has been denied because Claude Code is running in don't ask mode"*). The record marks it *"neither re-read for this record"*; the evidence it rests on is the story plan's constraint line.
+- **Assumption:** §2's `expectedSandbox` citation kept, attached to *"All four entries are written on every host"*, which is what that function derives; the launcher's three answers cite THE CHECKS checks 4 and 5 alone. Reversible by moving the citation.
+- **Assumption:** residual 13's **Where it cannot run.** also cites THE CHECKS checks 11 and 12 (binary on `PATH`, preflight), the launcher's own numbering for the `sandbox-exec` refusals. Reversible.

@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_macos_run_gates_sandbox
 4. [x] **Task 4** — State the macOS arm in the permission profile template's excluded-commands note _(layer: cli)_ _(points: 5)_
 5. [x] **Task 5** — Name the macOS arm in `AUTONOMOUS_FLOW.md`'s Run gates row _(layer: plugin)_ _(points: 5)_
 6. [x] **Task 6** — Add the macOS gate sandbox's owed rows to `docs/sandbox-verification.md` _(layer: general)_ _(points: 10)_
-7. [ ] **Task 7** — Record the Seatbelt arm in `docs/sandbox-record.md` _(layer: general)_ _(points: 15)_
+7. [x] **Task 7** — Record the Seatbelt arm in `docs/sandbox-record.md` _(layer: general)_ _(points: 15)_
 8. [ ] **Task 8** — Restate the launcher's host answers in `docs/cli.md`, `docs/config.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
 9. [ ] **Task 9** — Record #571's driver walks of rows B and C2, and the macOS arm in row G, in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 15)_
 
