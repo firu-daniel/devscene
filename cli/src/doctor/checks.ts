@@ -5310,11 +5310,12 @@ const PROFILE_MAIN_ANCHOR_CHECK: Check = {
  * branch from a clone, because the profile write-denies the main checkout's whole `.git`
  * (`docs/cli.md` §6; `docs/sandbox-verification.md` CL4, and CS2, pass), and a linked worktree's git
  * record and an SSH remote are out of reach on macOS (`docs/sandbox-verification.md` F1, F3). The
- * gate launcher cannot start its own `bwrap` sandbox on a bubblewrap host, so Run gates refuse and an
- * unattended run parks (`docs/sandbox-verification.md` F10).
+ * gate launcher cannot start its own sandbox, `bwrap` on a bubblewrap host (`docs/sandbox-verification.md`
+ * F10) or `sandbox-exec` on macOS (derived from the code, owed as `docs/sandbox-verification.md` §11 SG6),
+ * so Run gates refuse and an unattended run parks.
  */
 const SANDBOXED_WRAPPER_CONSEQUENCE =
-  "that script runs sandboxed: a git wrapper there cannot move the main checkout's branch from a clone, because the profile write-denies the main checkout's whole `.git`, and a linked worktree's git record and an SSH remote are both out of reach on macOS; the gate launcher there cannot start its own `bwrap` sandbox on a bubblewrap host, so Run gates refuse and an unattended run parks";
+  "that script runs sandboxed: a git wrapper there cannot move the main checkout's branch from a clone, because the profile write-denies the main checkout's whole `.git`, and a linked worktree's git record and an SSH remote are both out of reach on macOS; the gate launcher there cannot start its own sandbox, `bwrap` on a bubblewrap host or `sandbox-exec` on macOS, so Run gates refuse and an unattended run parks";
 
 const PROFILE_SANDBOX_CHECK: Check = {
   id: 'profile-sandbox',

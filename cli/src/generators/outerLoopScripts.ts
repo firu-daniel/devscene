@@ -250,8 +250,8 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // Run by the orchestrating session in the Run gates phase; no `DENY_SCRIPT_BASENAMES` entry,
   // because it must be reachable.
   Object.freeze({ file: 'run-test-suite.sh', mode: 0o755, agentInvocable: true }),
-  // Run by the orchestrating session's Phase G on a bubblewrap host; no `DENY_SCRIPT_BASENAMES`
-  // entry, because it must be reachable.
+  // Run by the orchestrating session's Phase G and by the run driver's Run gates row, on every host;
+  // no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   Object.freeze({ file: 'launch-sandboxed-gates.sh', mode: 0o755, agentInvocable: true, runsUnsandboxed: true }),
   // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   // No `runsUnsandboxed`: it needs no network and must stay sandboxed.
