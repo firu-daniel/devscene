@@ -32,7 +32,7 @@
 **This section is the single source of truth for the per-item fix loop.** The orchestrator walks the `[ ]` entries below top to bottom, and the committing role flips each one to `[x]` as that fix lands. Each entry resolves to `harness-runs/code_reviews/chore_run_gates_round_end_best_effort_code_review/finding_<K>.md`.
 
 1. [x] **Finding 1** — Make `gate_round.py`'s module docstring say best effort in its opening line and in its reason clause _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Rename the three run-gates tests that still say the halt ends the round _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Rename the three run-gates tests that still say the halt ends the round _(layer: devscene-flow-host)_
 
 ---
 

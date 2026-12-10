@@ -244,7 +244,7 @@ def test_a_push_branch_gone_parks(tmp_path: Path) -> None:
 # --- halts mid-wait -----------------------------------------------------------------------------
 
 
-def test_pause_mid_wait_ends_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
+def test_pause_mid_wait_tries_to_end_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "PAUSE")
     assert outcome == RunGatesOutcome("pause", (), None)
