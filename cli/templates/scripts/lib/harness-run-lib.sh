@@ -7566,7 +7566,8 @@ EOF
 # shapes. 0, printing nothing, when `envVars` is absent; 1, printing nothing,
 # when <profile> is empty, not a regular readable file, not parsable, or
 # `envVars` is not a list. Its callers: `launch-sandboxed-gates.sh` →
-# `lsg_bwrap_args_var` and `autonomous-watcher.sh` → `spawn_engine`.
+# `lsg_bwrap_args_var` and `lsg_seatbelt_env_args_var`, and
+# `autonomous-watcher.sh` → `spawn_engine`.
 hr_profile_env_var_names() {
   local profile="${1-}" list
   [ -n "$profile" ] && [ -f "$profile" ] && [ -r "$profile" ] || return 1
@@ -7583,7 +7584,7 @@ hr_profile_env_var_names() {
 # fails. Read by `jq`, never sourced. THE ONE HOME of the test, so a profile one
 # caller accepts the other cannot refuse. Its callers:
 # `autonomous-watcher.sh` → `run_profile_render` and `run_profile_check`, and
-# `launch-sandboxed-gates.sh` checks 5 and 8.
+# `launch-sandboxed-gates.sh` checks 4 and 8.
 hr_json_single_object() {
   [ "$(jq -s 'length == 1 and (.[0] | type) == "object"' "${1-}" 2>/dev/null)" = "true" ]
 }
