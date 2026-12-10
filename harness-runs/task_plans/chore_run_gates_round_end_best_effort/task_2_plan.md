@@ -12,6 +12,8 @@
 
 **Work:**
 
+- **Deviations from plan:**
+  - **Assumption:** the new narration sentence ends with a full stop, so the kept clause *"a session or driver failure leaves the detached round running, …"* now opens its own sentence as *"A session or driver failure …"*. Only the capital letter changed, and it can be reverted.
 - [ ] Driver paragraph: replace *"STOP, the kill switch and a PAUSE during the wait each end the round's process group, which the driver finds and signals itself;"* with one sentence. It should say that STOP, the kill switch and a PAUSE during the wait each make the driver **try to** end the round's process group, which it finds and signals itself, and that this is best effort. Follow it with a sentence saying that a round the driver cannot end, or whose end it cannot confirm, is narrated, and the halt goes ahead. Keep the rest of the paragraph as it is, including *"a session or driver failure leaves the detached round running, and G.0 on resume reuses its verdict or waits on it."*
 - [ ] G.1 bullet: replace *"The one exception is the run driver's own wait, which ends the round's process group on STOP, the kill switch or a PAUSE"* with *"… which tries to end the round's process group on STOP, the kill switch or a PAUSE, best effort"*, keeping the `(## Phase G — Run gates → its driver paragraph)` pointer and *"this bullet still binds every session."* Do not repeat the narration and halt rule here: the driver paragraph owns it, and this bullet points to it.
 - [ ] The file is an instruction core: it stays free of literals (no slash-command name, no absolute path, no adopter value), and it names `<scripts_dir>` / `<state_dir>` placeholders only as it already does.
