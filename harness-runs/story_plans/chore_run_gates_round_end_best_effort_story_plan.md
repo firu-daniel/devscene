@@ -22,7 +22,7 @@ Manual setup required:
 2. [x] **Task 2** — Reword Phase G's round-ending sentences to best effort _(layer: plugin)_ _(points: 8)_
 3. [x] **Task 3** — Inject the driver's group signaller and test the round-ending attempt without a real process _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Reword the flow host's README and run-gates suites' round-ending prose _(layer: devscene-flow-host)_ _(points: 8)_
-5. [ ] **Task 5** — Reword the developer docs' round-ending statements to best effort _(layer: general)_ _(points: 10)_
+5. [x] **Task 5** — Reword the developer docs' round-ending statements to best effort _(layer: general)_ _(points: 10)_
 
 ## Scope register
 
