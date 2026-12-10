@@ -81,9 +81,7 @@ const STALE_BOUND_S = scaleBound(30);
 /**
  * `commands.test`: records whether `bwrap` or `sandbox-exec` ran it, what it saw of the worker
  * marker, its `TMPDIR`, and `<name>=<value or unset>` for each name in `STUB_ENV_NAMES`, under
- * `$STUB_OUT`. With `STUB_GATE_ESCAPE` set it first starts a process that calls `setsid()`, writes
- * its PID to `escaped-pid` and sleeps. With `STUB_GATE_HOLD` set it writes `gate-held` and blocks
- * until that path exists.
+ * `$STUB_OUT`. With `STUB_GATE_HOLD` set it writes `gate-held` and blocks until that path exists.
  */
 const GATE_STUB = [
   '#!/usr/bin/env bash',
@@ -93,10 +91,6 @@ const GATE_STUB = [
   'printf "%s\\n" "${TMPDIR-unset}" >> "$STUB_OUT/gate-tmpdir.txt"',
   'for n in ${STUB_ENV_NAMES-}; do printf "%s=%s\\n" "$n" "$(printenv "$n" || echo unset)"; done >> "$STUB_OUT/gate-env.txt"',
   'printf "%s\\n" "${RUN_TEST_SUITE_WORKER-unset}" >> "$STUB_OUT/gate-worker.txt"',
-  'if [ -n "${STUB_GATE_ESCAPE-}" ]; then',
-  '  perl -MPOSIX -e \'POSIX::setsid(); open(my $f, ">", "$ENV{STUB_OUT}/escaped-pid.tmp") or die; print $f "$$\\n"; close $f; rename("$ENV{STUB_OUT}/escaped-pid.tmp", "$ENV{STUB_OUT}/escaped-pid"); sleep 600\' </dev/null >/dev/null 2>&1 &',
-  '  while [ ! -e "$STUB_OUT/escaped-pid" ]; do sleep 0.1; done',
-  'fi',
   'if [ -n "${STUB_GATE_HOLD-}" ]; then',
   '  : > "$STUB_OUT/gate-held"',
   '  while [ ! -e "$STUB_GATE_HOLD" ]; do sleep 0.1; done',
@@ -1094,10 +1088,8 @@ test('(sb1) a Seatbelt run is pending, collected by --wait, under the expected p
   assert.equal(present(tmp), false, `TMPDIR ${tmp} outlived the supervisor`);
 
   const argv = lines(f.record);
-  const marker = argv[argv.indexOf(`TMPDIR=${tmp}`) + 1];
-  assert.match(marker, /^LSG_ROUND_MARKER=\d+\.\d+\.\d+$/);
   assert.deepEqual(argv, ['-p', '<profile>', 'env', ...names.flatMap((n) => ['-u', n]), '-u', 'RUN_TEST_SUITE_WORKER',
-    `TMPDIR=${tmp}`, marker, 'bash', join(f.dir, RUNNER), '--no-detach', LABEL]);
+    `TMPDIR=${tmp}`, 'bash', join(f.dir, RUNNER), '--no-detach', LABEL]);
 
   const expected = await expectedSeatbeltProfile(f, f.dir, base, tmp);
   assert.ok(expected.includes(`(deny file-read* (subpath "${join(f.home, '.ssh')}"))`)
@@ -1161,45 +1153,6 @@ test('(sb5) Seatbelt: a registered clone takes its protected paths from the reco
   await f.recordProfile(CLONE_BRANCH, profileFile);
   await rm(profileFile);
   assertRefusal(await f.launch([clone, 'gates_round_2']), `no per-run profile for '${CLONE_BRANCH}' at ${profileFile}`);
-});
-
-/**
- * Wait for the gate's escaped process, register its cleanup, and assert it leads its own group
- * apart from the supervisor's. Returns `{ escaped, supervisor }`.
- */
-async function escapedProcess(t, f) {
-  const file = join(f.out, 'escaped-pid');
-  await f.until(() => existsSync(file), 'the escaped process to start');
-  const escaped = Number(readFileSync(file, 'utf8'));
-  t.after(() => { try { process.kill(escaped, 'SIGKILL'); } catch {} });
-  await f.until(() => existsSync(join(f.out, 'supervisor-pid')), 'the supervisor pid');
-  const supervisor = Number(readFileSync(join(f.out, 'supervisor-pid'), 'utf8'));
-  assert.ok(Number.isInteger(escaped) && escaped > 1, `escaped pid ${escaped}`);
-  assert.doesNotThrow(() => process.kill(-escaped, 0), `the escaped process ${escaped} leads no process group`);
-  assert.notEqual(escaped, supervisor);
-  return { escaped, supervisor };
-}
-
-test('(sb6) Seatbelt: a gate process that left the supervisor\'s group is ended when the round ends', { skip: process.platform !== 'darwin' && 'ps -E is BSD ps' }, async (t) => {
-  const f = await launcherFixture(t, { arm: 'seatbelt' });
-  const r = await f.launch([f.dir, LABEL], { STUB_GATE_ESCAPE: '1' });
-  assert.deepEqual([r.status, r.stdout], [3, 'pending\n'], output(r));
-  const { escaped, supervisor } = await escapedProcess(t, f);
-  const verdict = await f.collect(f.dir);
-  assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
-  await f.until(() => !alive(supervisor), 'the supervisor to exit');
-  await f.until(() => !alive(escaped), 'the escaped process to end');
-});
-
-test('(sb7) Seatbelt: a TERM to the supervisor\'s group also ends a gate process that left it', { skip: process.platform !== 'darwin' && 'ps -E is BSD ps' }, async (t) => {
-  const f = await launcherFixture(t, { arm: 'seatbelt' });
-  const r = await f.launch([f.dir, LABEL], { STUB_GATE_ESCAPE: '1', STUB_GATE_HOLD: join(f.out, 'never-released') });
-  assert.deepEqual([r.status, r.stdout], [3, 'pending\n'], output(r));
-  const { escaped, supervisor } = await escapedProcess(t, f);
-  await f.until(() => existsSync(join(f.out, 'gate-held')), 'the gate to hold');
-  process.kill(-supervisor, 'SIGTERM');
-  await f.until(() => !groupAlive(supervisor), `the supervisor's group ${supervisor} to end`);
-  await f.until(() => !alive(escaped), 'the escaped process to end');
 });
 
 // ---------------------------------------------------------------------------------------------

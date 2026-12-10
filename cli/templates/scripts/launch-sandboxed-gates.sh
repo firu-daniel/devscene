@@ -187,11 +187,9 @@
 #   These four lines are DERIVED, UNMEASURED: their service names are those
 #   the resolver, `open` and `osascript` code paths look up.
 #   The command: `sandbox-exec -p <profile> env -u <name>…
-#   -u RUN_TEST_SUITE_WORKER TMPDIR=<tmpdir> LSG_ROUND_MARKER=<marker> bash
+#   -u RUN_TEST_SUITE_WORKER TMPDIR=<tmpdir> bash
 #   <target>/<scripts_dir>/run-test-suite.sh --no-detach <label>`, run from
-#   <target>. `<marker>` is `<supervisor PID>.<epoch second>.<$RANDOM>`, new
-#   each round; it is never read from the environment, only written into the
-#   worker's.
+#   <target>.
 #
 # START, SUPERVISE, WAIT. The launch form detaches the supervisor, this file
 # re-invoked with `--supervise`, through a `( trap '' HUP; exec … )` subshell,
@@ -213,16 +211,11 @@
 #   seatbelt: it creates its private temp directory, runs `sandbox-exec` in
 #   its own foreground from <target>, removes the directory and exits with
 #   `sandbox-exec`'s status, printing nothing on stdout. It plants no
-#   placeholder. There is no PID namespace and no `--die-with-parent`, so the
-#   supervisor ends the round's leftovers itself through `lsg_round_sweep`:
-#   after `sandbox-exec` returns, and in its `TERM` trap, it ignores `TERM`,
-#   sends it to its own group, then sends it to every process of this account
-#   whose `ps -E` environment carries the round's `LSG_ROUND_MARKER`, which
-#   reaches a process a gate moved out of the group (`setsid()`, a detached
-#   spawn); the trap then removes the directory and exits 143. A process that
-#   clears its environment (`env -i`) or ignores `TERM` is not ended, though
-#   it stays under the profile (`docs/sandbox-record.md` residual 13; owed as
-#   `docs/sandbox-verification.md` §11 `SG7`). A refusal removes it too. The
+#   placeholder. There is no PID namespace and no `--die-with-parent`: the
+#   worker, in the same group, takes the group's `TERM` itself, and the trap
+#   then removes the directory and exits 143; a process a gate moves out of
+#   the group, or leaves running past the worker, is not ended
+#   (`docs/sandbox-record.md` residual 13). A refusal removes it too. The
 #   launch form builds the same profile against a throwaway directory it
 #   removes, so a refusal the profile carries reaches the caller. Issued
 #   directly,
@@ -670,25 +663,6 @@ lsg_tmpdir_var() {
   return 0
 }
 
-# End what a Seatbelt round left running (START, SUPERVISE, WAIT, header):
-# ignore `TERM`, send it to this supervisor's own process group, then to
-# every process of this account whose `ps -E` line carries the word `$1`,
-# the round's marker assignment. A `ps` that fails sweeps nothing more.
-lsg_round_sweep() {
-  local line pid
-  trap '' TERM
-  kill -TERM 0 2>/dev/null || :
-  while IFS= read -r line; do
-    line="${line#"${line%%[![:space:]]*}"}"
-    pid="${line%%[[:space:]]*}"
-    case "$pid" in '' | *[!0-9]*) continue ;; esac
-    [ "$pid" != "$$" ] || continue
-    case " ${line#"$pid"} " in
-      *" $1 "*) kill -TERM "$pid" 2>/dev/null || : ;;
-    esac
-  done < <(ps -E -ww -U "$UID" 2>/dev/null)
-}
-
 # Mask one credential path, and its canonical form when that differs: a
 # directory by a tmpfs, a regular file by `/dev/null`; an absent path adds
 # nothing.
@@ -754,9 +728,8 @@ fi
 if [ "$mode" = supervise ]; then
   lsg_tmpdir_var || refuse "$LSG_REFUSAL"
   sb_tmpdir="$LSG_TMPDIR"
-  sb_marker="LSG_ROUND_MARKER=$$.$(date +%s).$RANDOM"
   # Runs once `sandbox-exec` has returned (START, SUPERVISE, WAIT, header).
-  trap 'lsg_round_sweep "$sb_marker"; rm -rf -- "$sb_tmpdir"; exit 143' TERM
+  trap 'rm -rf -- "$sb_tmpdir"; exit 143' TERM
   if ! lsg_seatbelt_profile_var "$target" "$profile" "$base" "$sb_tmpdir" ||
     ! lsg_seatbelt_env_args_var "$base"; then
     rm -rf -- "$sb_tmpdir"
@@ -767,10 +740,9 @@ if [ "$mode" = supervise ]; then
     rm -rf -- "$sb_tmpdir"
     refuse "cannot enter the target '$target'"
   fi
-  "$arm_bin" -p "$LSG_PROFILE" env "${LSG_ENV_ARGS[@]}" TMPDIR="$sb_tmpdir" "$sb_marker" \
+  "$arm_bin" -p "$LSG_PROFILE" env "${LSG_ENV_ARGS[@]}" TMPDIR="$sb_tmpdir" \
     bash "$LSG_SCRIPT" --no-detach "$label" >/dev/null
   status=$?
-  lsg_round_sweep "$sb_marker"
   rm -rf -- "$sb_tmpdir"
   exit "$status"
 fi
