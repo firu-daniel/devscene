@@ -75,3 +75,13 @@
 - **cost this run:** 1 node session(s)
 
 # Task run (Phase D)
+
+## test-fix-plan-writer could not run `printenv HOME` for its machine-path check
+- **category:** tooling-gap
+- **evidence:** Phase G round 1, answer-mode G.2 dispatch of `test-fix-plan-writer` (this session, dispatch #1): its return states `printenv HOME` was refused, so it assumed the home directory from session paths for the machine-path search of `harness-runs/test_fix_plans/fix_verification_probes_as_tests_task_round_1.md`
+- **cost this run:** the plan's machine-path check ran against an assumed home-directory needle rather than a resolved one
+
+## statistics-plan-writer's section-scoped `awk | grep` counts were refused
+- **category:** tooling-gap
+- **evidence:** Phase D.1 dispatch of `statistics-plan-writer` (this session, dispatch #2): its return states the section-scoped `awk | grep` counting commands were refused by the permission layer, so the task count and points sum were read by hand from the story index and noted under `## Notes` of `harness-runs/branch_statistics/fix_verification_probes_as_tests/statistics.md`
+- **cost this run:** statistics figures computed by manual read rather than by the prescribed command
