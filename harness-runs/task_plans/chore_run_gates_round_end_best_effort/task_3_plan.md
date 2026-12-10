@@ -27,3 +27,8 @@
 - `grep -nE 'killpg|getpgid|Popen|subprocess|start_supervisor' devscene-flow-host/tests/test_gate_round.py` prints nothing.
 - `grep -nE 'start_supervisor|--supervise|setsid' devscene-flow-host/tests/fake_launcher.py` prints nothing. Do **not** remove `subprocess` or `subprocess.Popen` from `fake_launcher.py`: `_play`'s delayed verdict writer on the `pending(line, after)` branch still uses it. `test_pending_then_pass_returns_pass` and `test_pending_then_fail_returns_the_fail_line` plant `fake_launcher.pending(…, after=2)`, and the `test_gate_round.py` run in the first bullet is the evidence that those cases still pass.
 - `git diff devscene-flow-host/src/devscene_flow_host/host/gate_round.py` shows no change to the three narration literals, and no change to `_end_round`'s control flow beyond the two `os.killpg` → `signal_group` substitutions.
+
+**Deviations from plan:**
+- **Assumption:** `test_gate_round.py` → `_run` defaults `signal_group` to a local `_never_signal` that raises `AssertionError`, not to `os.killpg`. The plan's grep for `killpg` must print nothing, and a case that injects no signaller must never signal a real group. This is reversible because it is one test helper.
+- `test_run_gates.py`, `test_run_gates_run.py` and `test_run_gates_drive.py` were not run, because the test-run rule allows only files this unit wrote. They are deferred to the Run gates phase. Running them is how this unit's `fake_launcher.py` edit gets verified against them.
+- The whole-tree `bash scripts/typecheck.sh` ran after the source edit and before the final `_never_signal` test edit, and it printed `PASS: typecheck`. After that edit, the package `lint` and `typecheck` legs were rerun and both passed. The Run gates phase re-verifies the whole tree.
