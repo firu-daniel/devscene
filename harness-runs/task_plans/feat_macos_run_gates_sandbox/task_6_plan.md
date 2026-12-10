@@ -30,3 +30,9 @@
 - `git grep -n -E "\| SG[0-9]" -- docs/sandbox-verification.md` lists only rows under `## 11`, their ids ⊆ `SG1`–`SG6`, each with no result and each saying it is owed.
 - No row records a date, a duration or an outcome as measured. `git diff` adds no `pass` or `fail` grade outside the *what passes* cells.
 - `git grep -n "^## 11" -- docs/sandbox-verification.md` finds the one new heading, placed after `## 10`.
+
+- **Deviations from plan:**
+  - **Assumption:** the fixture gate command is named `<target>/sbx_sg_test.sh` and SG1's label `sbx_probe_sg` (SG6's `sbx_probe_sg6`), after GS1's `sbx_gs_test.sh` / `sbx_probe_gs`; a rename in the row text alone reverses it.
+  - **Assumption:** SG1 grades a supervisor whose PID is not its PGID as a `fail`, and SG6 records a refusal other than `sandbox-exec cannot start a sandbox here` quoted and as `not run`; the plan states the expectation but not these branches. Reversible by editing the two *Expected* cells.
+  - **Assumption:** SG5 requires TextEdit not running before the calls, so "no program started outside the sandbox" is readable from outside; reversible in the row text.
+  - The `**Verification:**` bullets were met by running them: `git grep -n -E "\| SG[0-9]"` lists only lines under `## 11` (SG1–SG6), each *Observed* cell reading owed; `git grep -n "^## 11"` finds the one heading, after `## 10`. The added-line date probe over `git diff -U0` matched only the pre-existing dates on the edited **Since then.** line.
