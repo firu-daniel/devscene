@@ -1,0 +1,31 @@
+# Flow progress — fix_verification_probes_as_tests   (engine: task)
+
+## Run mode
+- phases: parity=false, qa=false, docs=false   (from devscene.config.json, read at this write; an unset flag is false)
+- remote-skipped: none   (from the launch prompt's headless-run clause, read at this write; `none` for a session started from a terminal)
+- graph-hash: sha256:17d35bfcd0a4199dcfc538cd73effc63e2d764a1c8339053eb8c009dc1a1aacf
+
+## Planning
+- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
+  - screened: harness-runs/task_prompts/fix_verification_probes_as_tests_task_prompt.md sha256=fe90d52f282efafd2a1a647403ce05abf5d38134b03827769409dc3cb68fc6d1
+  - screened: harness-runs/clarifications/fix_verification_probes_as_tests/answer_1.md sha256=3c0814d71fe3348375d287b596d89cd79c819eff59614ef820201781836dc4a2
+  - screened: harness-runs/clarifications/fix_verification_probes_as_tests/answer_2.md sha256=5672bb561053d23073d905ce618ea97b17ae871d02748a4b190d266abc5e4cf6
+- [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
+- [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+
+## Implementation
+- [x] A.      Tasks implemented (story-index readiness all [x])
+- [-] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no file written)
+- [-] A1.5f.  Parity findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [x] A2g.    Branch architecture review resolved (index committed — or PASS with no findings, no file written)
+- [x] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [x] Bg.     Branch review generated & committed
+- [x] Bm.     Review-plan meta-review PASS (B.2)
+- [x] C.      Code-review findings fixed
+- [x] C2g.    Skeptic review resolved (index committed — or PASS with no net-new findings, no file written)
+- [x] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)
+- [x] C2f.    Skeptic findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
+- [x] G.      Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
+- [x] D.      Branch statistics committed & pushed
