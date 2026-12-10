@@ -17,7 +17,7 @@ Park answer consumed: harness-runs/clarifications/feat_macos_run_gates_sandbox/a
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Record in `docs/sandbox-record.md` residual 13 and the launcher's START, SUPERVISE, WAIT header that a gate process outside the supervisor's group, or left running, outlives the macOS round _(layer: cli, general)_
+1. [x] **Finding 1** — Record in `docs/sandbox-record.md` residual 13 and the launcher's START, SUPERVISE, WAIT header that a gate process outside the supervisor's group, or left running, outlives the macOS round _(layer: cli, general)_
 2. [ ] **Finding 2** — Add the Seatbelt supervisor's per-round marker sweep (`lsg_round_sweep`), its Darwin tests, §11 row `SG7` and the residual 13 rewording _(layer: cli, general)_
 
 ---

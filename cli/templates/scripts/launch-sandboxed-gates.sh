@@ -211,11 +211,14 @@
 #   seatbelt: it creates its private temp directory, runs `sandbox-exec` in
 #   its own foreground from <target>, removes the directory and exits with
 #   `sandbox-exec`'s status, printing nothing on stdout. It plants no
-#   placeholder. There is no `--die-with-parent`: the worker, in the same
-#   group, takes the group's `TERM` itself, and the trap then removes the
-#   directory and exits 143. A refusal removes it too. The launch form builds
-#   the same profile against a throwaway directory it removes, so a refusal
-#   the profile carries reaches the caller. Issued directly,
+#   placeholder. There is no PID namespace and no `--die-with-parent`: the
+#   worker, in the same group, takes the group's `TERM` itself, and the trap
+#   then removes the directory and exits 143; a process a gate moves out of
+#   the group, or leaves running past the worker, is not ended
+#   (`docs/sandbox-record.md` residual 13). A refusal removes it too. The
+#   launch form builds the same profile against a throwaway directory it
+#   removes, so a refusal the profile carries reaches the caller. Issued
+#   directly,
 # `--supervise` only runs that same sandboxed gate run in the caller's
 # foreground, so it needs no guard of its own.
 #
