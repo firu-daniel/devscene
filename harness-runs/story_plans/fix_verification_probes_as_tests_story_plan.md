@@ -18,7 +18,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_verification_probes_as_t
 
 1. [x] **Task 1** — Steer plan Verification to a committed test and keep probes out of the source tree _(layer: plugin)_ _(points: 10)_
 2. [x] **Task 2** — Grade a write-then-delete Verification step Must Fix in both plan reviewers _(layer: plugin)_ _(points: 15)_
-3. [ ] **Task 3** — Add the probe-becomes-test line to the conventions skeleton and its corpus test _(layer: cli)_ _(points: 15)_
+3. [x] **Task 3** — Add the probe-becomes-test line to the conventions skeleton and its corpus test _(layer: cli)_ _(points: 15)_
 4. [ ] **Task 4** — Register the probe-becomes-test corpus test as a tree guard _(layer: general)_ _(points: 5)_
 
 ## Scope register
