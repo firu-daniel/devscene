@@ -4,31 +4,31 @@
 
 | Measure | Value |
 |---|---|
-| Sessions | 39 (0 incomplete) |
-| Engine / planning node sessions | 2 / 37 |
-| Span | 5h22m |
-| Wall | 3h02m |
-| Session wall, summed over sessions | 3h05m |
-| Active | 2h55m |
+| Sessions | 40 (0 incomplete) |
+| Engine / planning node sessions | 3 / 37 |
+| Span | 7h10m |
+| Wall | 3h52m |
+| Session wall, summed over sessions | 3h56m |
+| Active | 3h46m |
 | Host-suspended | 0.0s |
 | Idle | 6m 47s |
-| Cost | $62.37 |
-| Input tokens (uncached) | 1902 |
-| Total input tokens (incl. cache) | 99485951 |
-| Output tokens | 605437 |
-| Thinking tokens (main thread) | 220307 |
-| Cache read tokens | 95429122 |
-| Cache write tokens | 4054927 |
-| Cache write tokens, main thread (5m / 1h) | 0 / 3632694 |
-| Cache hit ratio | 0.9592 |
-| Requests | 944 |
-| Request latency p50 / p90 / p99 / max | 1.9s / 9.0s / 44.2s / 1m 12s |
+| Cost | $67.34 |
+| Input tokens (uncached) | 2090 |
+| Total input tokens (incl. cache) | 111662850 |
+| Output tokens | 639204 |
+| Thinking tokens (main thread) | 225025 |
+| Cache read tokens | 107354965 |
+| Cache write tokens | 4305795 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 3848847 |
+| Cache hit ratio | 0.9614 |
+| Requests | 1036 |
+| Request latency p50 / p90 / p99 / max | 1.8s / 8.5s / 44.2s / 1m 12s |
 | Requests over the idle threshold | 0 |
 | API retries | 0 |
-| Permission denials | 36 |
+| Permission denials | 38 |
 | Sub-agents failed / killed | 0 / 0 |
 | Slowest sub-agent | devscene:test-fix-plan-writer — Write test fix plan (answer mode) — 2m 49s (session 39) |
-| Rate-limit peak | seven_day 0.27 |
+| Rate-limit peak | seven_day 0.28 |
 
 Wall, Active, Host-suspended and Idle are the run's own: overlapping sessions' time counts once. The summed session wall counts each session's wall in full.
 
@@ -76,7 +76,7 @@ Wall, Active, Host-suspended and Idle are the run's own: overlapping sessions' t
 
 ## Network refusals
 
-39 of 39 sessions scanned.
+40 of 40 sessions scanned.
 
 No refused network call.
 
@@ -89,7 +89,7 @@ Lines in finished Run gates logs that carry a proxy refusal string or a plain co
 - on macOS, Seatbelt's own violation records go to the system log, not to the test output;
 - a test whose name or output quotes one of these strings is listed too.
 
-No possible network attempt in 1 round logs.
+No possible network attempt in 2 round logs.
 
 ## Gate rounds
 
@@ -154,6 +154,72 @@ A phase's test-file total sums each file's own seconds, so it exceeds the gate's
 | test/watcher-placeholder-host.test.mjs | pass | 1013.2 | 27 | 0 |
 | test/watcher-remote-dispatch.test.mjs | pass | 956.0 | 17 | 0 |
 | test/remote-control-mention.test.mjs | pass | 933.8 | 47 | 0 |
+
+### Round task_round_2 — pass
+
+| Measure | Value |
+|---|---|
+| Wait (every run of task_round_2) | 44m 12s |
+| Gate rows | 33 (complete) |
+| Test files — focused | 1 files, 87.7 s summed |
+| Test files — full | 238 files, 20325.8 s summed |
+
+| Phase | Gate | Status | Seconds |
+|---|---|---|---|
+| focused | 4 | ok | 89 s |
+| full | 1 | ok | 0 s |
+| full | 2a | ok | 2 s |
+| full | 2b | ok | 0 s |
+| full | 2c | ok | 0 s |
+| full | 2d | ok | 0 s |
+| full | 2e | ok | 0 s |
+| full | 3a | ok | 1 s |
+| full | 3b | ok | 1 s |
+| full | 3g | ok | 0 s |
+| full | 3h | ok | 2 s |
+| full | 4 | ok | 2533 s |
+| full | 6a | ok | 3 s |
+| full | 6b | ok | 1 s |
+| full | 6c | ok | 1 s |
+| full | 6d | ok | 4 s |
+| full | 6e | ok | 0 s |
+| full | 6f | ok | 0 s |
+| full | 11 | ok | 17 s |
+| full | 13a | ok | 0 s |
+| full | 13b | ok | 1 s |
+| full | 13c | ok | 14 s |
+| full | 13d | SKIPPED | 0 s |
+| full | 13e | ok | 0 s |
+| full | 13f | ok | 1 s |
+| full | 13g | ok | 8 s |
+| full | 13h | ok | 0 s |
+| full | 13i | ok | 0 s |
+| full | 13j | ok | 112 s |
+| full | 14a | ok | 7 s |
+| full | 14c | ok | 7 s |
+| full | 14d | SKIPPED | 0 s |
+| full | 16 | ok | 2 s |
+
+#### Slowest test files — focused (1 of 1)
+
+| File | Status | Seconds | Tests | Failed |
+|---|---|---|---|---|
+| test/launch-sandboxed-gates.test.mjs | pass | 87.7 | 30 | 0 |
+
+#### Slowest test files — full (10 of 238)
+
+| File | Status | Seconds | Tests | Failed |
+|---|---|---|---|---|
+| test/watcher-review-drop-payloads.test.mjs | pass | 854.5 | 21 | 0 |
+| test/remote-run.test.mjs | pass | 784.0 | 132 | 0 |
+| test/doctor.test.mjs | pass | 761.0 | 1 | 0 |
+| test/watcher-remote-job.test.mjs | pass | 701.6 | 29 | 0 |
+| test/remote-control.test.mjs | pass | 682.5 | 83 | 0 |
+| test/watcher-placeholder-host.test.mjs | pass | 671.9 | 27 | 0 |
+| test/watcher-remote-dispatch.test.mjs | pass | 641.1 | 17 | 0 |
+| test/remote-control-review.test.mjs | pass | 614.6 | 33 | 0 |
+| test/watcher-run-profile.test.mjs | pass | 512.0 | 21 | 0 |
+| test/flow-walker.test.mjs | pass | 492.3 | 16 | 0 |
 
 ## Session 1 — 2026-12-10T06:20:30.700Z → 2026-12-10T06:20:34.874Z
 
@@ -3789,3 +3855,110 @@ Remainder: tokens the session total holds that neither the orchestrator's reques
 | Turns | 68 |
 | Time to first token | 1.2s |
 | Rate-limit peak | seven_day 0.27 |
+
+## Session 40 — 2026-12-10T12:39:52.546Z → 2026-12-10T13:30:38.503Z
+
+Session id: `ff42b911-e7a8-468b-ac17-70b8b17754fc`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 50m 45s | 50m 47s | 4m 57s | 0.0s | 0.0s | 50m 45s | 33.4s | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 92 | 1.4s | 2.9s | 16.8s | 16.8s | 0 |
+| devscene:statistics-plan-writer | 6 | 2.0s | 16.8s | 16.8s | 16.8s | 0 |
+| orchestrator | 86 | 1.4s | 2.5s | 12.4s | 12.4s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Agent — sub-agent wall time | orchestrator | 1 | 33.4s | 33.4s |
+| Bash | devscene:statistics-plan-writer | 6 | 1.0s | 0.2s |
+| Bash | orchestrator | 131 | 46m 22s | 1m 03s |
+| Edit | orchestrator | 3 | 0.0s | 0.0s |
+| Read | devscene:statistics-plan-writer | 2 | 0.0s | 0.0s |
+| Read | orchestrator | 17 | 1.1s | 0.2s |
+| Skill | orchestrator | 1 | 0.0s | 0.0s |
+| Write | devscene:statistics-plan-writer | 1 | 0.0s | 0.0s |
+| Write | orchestrator | 1 | 0.0s | 0.0s |
+
+`Agent` / `Task` rows are sub-agent wall time: each row sums every dispatch's own wall time, which `### Sub-agents` breaks down per dispatch, so dispatches sent together count once each and the sum can exceed the time the orchestrator waited, which is `### Time`'s `Sub-agents (union)`. They are not time spent in a tool.
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-10T12:44:58.269Z | 1m 03s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:51:21.510Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:52:26.437Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T13:06:13.856Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T13:07:18.645Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:46:03.671Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:54:35.767Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:48:11.555Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:53:31.358Z | 1m 02s | 19 | true | false |
+| Bash | orchestrator | 2026-12-10T12:43:53.642Z | 1m 01s | 19 | true | false |
+
+#### Polling loops
+
+| Context | Command | Count | Total |
+|---|---|---|---|
+| orchestrator | bash scripts/run-test-suite.sh --wait task_round_2 | 44 | 44m 12s |
+| orchestrator | ls harness-runs/STOP harness-runs/PAUSE 2>/dev/null | 46 | 32.1s |
+
+### Sub-agents
+
+| Type | Description | Duration | Requests | Output tokens | Input tokens (uncached) | Total input tokens (incl. cache) | Cache read tokens | Cache write tokens | Wall share |
+|---|---|---|---|---|---|---|---|---|---|
+| devscene:statistics-plan-writer | Write branch statistics | 33.4s | 6 | 4297 | 14 | 205303 | 170574 | 34715 | 0.011 |
+
+Wall share is each dispatch's own duration over the session's wall, so overlapping dispatches' wall shares can sum past 1.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $4.96 |
+| Cost — claude-opus-5-5 | $4.96 |
+| Input tokens (uncached) | 188 |
+| Total input tokens (incl. cache) | 12176899 |
+| Output tokens | 33767 |
+| Thinking tokens (main thread) | 4718 |
+| Cache read tokens | 11925843 |
+| Cache write tokens | 250868 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 216153 |
+| Cache hit ratio | 0.9794 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 174 | 11971596 | 1697 | 11755269 | 216153 |
+| sub-agents | 14 | 205303 | 4297 | 170574 | 34715 |
+| remainder | 0 | 0 | 27773 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 2 |
+| Sub-agents spawned / failed / killed | 1 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 156 |
+| Time to first token | 1.2s |
+| Rate-limit peak | seven_day 0.28 |
