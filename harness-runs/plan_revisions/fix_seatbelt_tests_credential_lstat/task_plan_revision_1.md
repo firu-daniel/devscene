@@ -1,0 +1,3 @@
+# Revision note — round 1
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/fix_seatbelt_tests_credential_lstat/review_0.md) — files: harness-runs/task_plans/fix_seatbelt_tests_credential_lstat/task_2_plan.md, harness-runs/task_plans/fix_seatbelt_tests_credential_lstat/task_1_plan.md — resolved (by the finding's own fallback: the planning session's exact invocation was not kept, so both files now carry a complete re-runnable reproduction command with `<dir>` as the placeholder, stated as a reproduction; the per-call messages, which were not captured, are labelled as the reproduction's expected output and kept apart from the one message captured from a run, the task prompt's `lstat '<home>/.ssh'`)
+Unrequested changes: none
