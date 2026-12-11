@@ -18,8 +18,9 @@ The rule:
   `records/round_files.py` → `next_review_index` over the rendered review folder, never the
   `iteration` counter.
 - The tokens are replaced in one pass over the whole text, so a substituted value is never
-  rescanned. A dispatch equal to one built before returns its earlier text. Any other node, or a
-  node dispatched to another agent, is a `ValueError`; a `RecordError` propagates.
+  rescanned. A dispatch equal to one built before, in the same round with the same recorded
+  findings file, returns its earlier text. Any other node, or a node dispatched to another agent,
+  is a `ValueError`; a `RecordError` propagates.
 
 Deliberately not covered:
 - Reading returns, recording the gate's `FAIL` findings file into `FixPlanMemory`, and narrating
@@ -39,6 +40,7 @@ from graphscene import Dispatch
 
 from devscene_flow_host.host.gate_rounds import (
     TASK_GATE_KEY,
+    GateRound,
     gate_answer_pairs,
     resolve_gate_round,
 )
@@ -98,17 +100,21 @@ class FixPlanPromptBuilder:
         self._state_dir = state_dir
         self._branch = branch
         self._memory = memory
-        self._built: list[tuple[Dispatch, str]] = []
+        self._built: list[tuple[tuple[Dispatch, int, str | None], str]] = []
 
     def __call__(self, dispatch: Dispatch) -> str:
+        gate_round = resolve_gate_round(
+            self._repo_root, self._state_dir, self._branch, TASK_GATE_KEY
+        )
+        key = (dispatch, gate_round.number, self._memory.findings())
         for built, text in self._built:
-            if built == dispatch:
+            if built == key:
                 return text
-        text = self._build(dispatch)
-        self._built.append((dispatch, text))
+        text = self._build(dispatch, gate_round)
+        self._built.append((key, text))
         return text
 
-    def _build(self, dispatch: Dispatch) -> str:
+    def _build(self, dispatch: Dispatch, gate_round: GateRound) -> str:
         node, agent = dispatch.node, dispatch.agent
         writer = node in (WRITE_NODE, ANSWER_NODE, REVISE_NODE) and agent == WRITER_AGENT
         gate = node == GATE_NODE and agent == GATE_AGENT
@@ -118,7 +124,6 @@ class FixPlanPromptBuilder:
         if node == REVISE_NODE and findings is None:
             raise ValueError(f"{REVISE_NODE} dispatch has no recorded architecture findings file")
         root, state_dir, branch = self._repo_root, self._state_dir, self._branch
-        gate_round = resolve_gate_round(root, state_dir, branch, TASK_GATE_KEY)
         j = gate_round.number
         log = gate_log_path(state_dir, branch, gate_label(TASK_GATE_KEY, j))
         plan = test_fix_plan_path(state_dir, branch, TASK_GATE_KEY, j)

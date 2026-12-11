@@ -122,10 +122,23 @@ def test_an_unknown_node_or_agent_is_refused(tmp_path: Path, node: str, agent: s
         _builder(tmp_path)(_dispatch(node, agent))
 
 
-def test_a_repeated_dispatch_returns_its_earlier_text(tmp_path: Path) -> None:
-    memory = FixPlanMemory()
-    memory.record(_FINDINGS)
-    builder = _builder(tmp_path, memory)
-    first = builder(_dispatch("revise"))
-    memory.record("state/elsewhere.md")
-    assert builder(_dispatch("revise")) == first
+def test_a_repeated_dispatch_in_the_same_round_returns_its_earlier_text(tmp_path: Path) -> None:
+    builder = _builder(tmp_path)
+    gate = _dispatch("gate", "architecture-reviewer")
+    first = builder(gate)
+    plant_review(tmp_path / "state/test_fix_plan_reviews/b_task_round_1", 0, PASS_BODY)
+    assert builder(gate) == first
+
+
+def test_an_equal_dispatch_in_a_later_round_is_built_for_that_round(tmp_path: Path) -> None:
+    builder = _builder(tmp_path)
+    gate = Dispatch("gate", "architecture-reviewer", None, {"iteration": 0}, None, None, (), ())
+    builder(gate)
+    _committed(tmp_path, _INDEX_1, _NOT_FIXABLE + "\nPark answer consumed: question_1.md\n")
+    assert builder(gate) == (
+        "story_path: state/test_fix_plans/b_task_round_2.md\n"
+        "task_files_dir: state/test_fix_plans/b_task_round_2/\n"
+        "prompt_path: state/test_run_logs/b/task_round_2.log\n"
+        "findings_folder: state/test_fix_plan_reviews/b_task_round_2/\n"
+        "iteration: 0"
+    )
