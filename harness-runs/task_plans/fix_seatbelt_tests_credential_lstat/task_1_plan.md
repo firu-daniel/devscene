@@ -5,9 +5,14 @@
 **Why, and what binds this task.**
 - **The failure.** Inside a Seatbelt Run gates round, the round's own profile denies `file-read*` on the base profile's `.sandbox.credentials.files` under the account's real home. The helper walks those paths (`homes` includes `passwdHome(f, { dscl: true })`), `existsSync(q)` answers true, and `realpathSync(q)` throws `EPERM: operation not permitted, lstat '<home>/.ssh'`.
 - **Owner decision (task prompt, Decided, 2026-12-11).** The fix is in the test, not the sandbox. No credential path is opened, and there is no `sandbox.optOut`. The helper degrades as the launcher does: where a canonical form cannot be resolved, it skips that canonical rule instead of throwing.
-- **Measured by the planning session (2026-12-11, macOS 15.7.4, Node v22.23.2, `/bin/bash` 3.2.57).** Under `sandbox-exec -p '(version 1)(allow default)(deny file-read* (subpath "<dir>/.ssh") (subpath "<dir>/.netrc"))'`, with `.ssh` a directory and `.netrc` a file:
-  - bash: `[ -e ]` false and `[ -d ]` false for both paths.
-  - Node: `existsSync` true; `statSync`, `lstatSync`, `realpathSync` and `realpathSync.native` all throw `EPERM`.
+- **Measured by the planning session (2026-12-11, macOS 15.7.4, Node v22.23.2, `/bin/bash` 3.2.57).** With `<dir>/.ssh` a directory and `<dir>/.netrc` a file, both denied `file-read*`. The planning session's exact invocation was not kept; this is the reproduction that `docs/sandbox-verification.md` records (Task 2), re-runnable as one line after `mkdir -p <dir>/.ssh && : > <dir>/.netrc`:
+
+  ```
+  sandbox-exec -p '(version 1)(allow default)(deny file-read* (subpath "<dir>/.ssh") (subpath "<dir>/.netrc"))' /bin/bash -c 'for p in <dir>/.ssh <dir>/.netrc; do [ -e "$p" ] && echo "$p e-true" || echo "$p e-false"; [ -d "$p" ] && echo "$p d-true" || echo "$p d-false"; done; node -e "const fs = require(\"fs\"); for (const p of process.argv.slice(1)) { console.log(p, \"existsSync\", fs.existsSync(p)); for (const [n, f] of [[\"statSync\", fs.statSync], [\"lstatSync\", fs.lstatSync], [\"realpathSync\", fs.realpathSync], [\"realpathSync.native\", fs.realpathSync.native]]) { try { f(p); console.log(p, n, \"ok\"); } catch (e) { console.log(p, n, e.code, e.message); } } }" <dir>/.ssh <dir>/.netrc'
+  ```
+
+  - bash: `[ -e ]` false and `[ -d ]` false for both paths (`e-false`, `d-false`).
+  - Node: `existsSync` true; `statSync`, `lstatSync`, `realpathSync` and `realpathSync.native` all throw code `EPERM`. The one message captured from a run is the Run gates round's `EPERM: operation not permitted, lstat '<home>/.ssh'` (task prompt); the per-call messages of the measurement were not kept. This file needs only the outcomes; the test header cites the record rather than restating it.
   - **Consequence:** inside the round, the launcher's `[ -e "$p" ] || continue` drops a refused path entirely and writes **no** literal rule either. A helper that keeps `existsSync` and only skips the canonical rule still expects a literal line the launcher never writes, and `(sb1)`/`(sb5)` keep failing. The existence test must therefore be `stat`-based. That is the "match the launcher's `[ -e ]` … on every outcome" the task prompt's second lead asks for, and it is still the owner's decision: degrade as the launcher does, and never throw.
 - **The launcher is not changed** (task prompt, Out of scope). Its credential loop is `cli/templates/scripts/launch-sandboxed-gates.sh` → `lsg_seatbelt_profile_var`:
   ```bash
