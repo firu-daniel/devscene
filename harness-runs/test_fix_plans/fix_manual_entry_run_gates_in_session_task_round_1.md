@@ -17,7 +17,7 @@ This list is the **single source of truth** for the fix loop. The `[ ]` markers 
 3. [x] **Finding 3** — Case (r) fails on the same bwrap-vector mismatch. _(layer: cli)_
 4. [x] **Finding 4** — Case (q) fails on the same bwrap-vector mismatch. _(layer: cli)_
 5. [x] **Finding 5** — Case (t) fails on the same bwrap-vector mismatch. _(layer: cli)_
-6. [ ] **Finding 6** — Case (n) fails on the same bwrap-vector mismatch. _(layer: cli)_
+6. [x] **Finding 6** — Case (n) fails on the same bwrap-vector mismatch. _(layer: cli)_
 
 ## Must Fix
 
