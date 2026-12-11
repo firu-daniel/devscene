@@ -56,3 +56,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_plan_prompts.py` passes.
 - The wheel carries the templates: `[tool.hatch.build.targets.wheel]` packages all of `src/devscene_flow_host`, as it already carries `host/loop_templates/`. No `pyproject.toml` change is needed. Confirm by reading.
+
+**Deviations from plan:**
+- `loop_prompts.py` → `render_loop_template` matches only single `<token>` names, and the clause's `<question_file> + <answer_file>` spans two, so `fix_plan_prompts.py` has its own one-pass `_render` over full literal keys (longest first). Substituted values are still never rescanned. `PARK_PAIR_JOIN` / `PARK_PAIR_SEPARATOR` are imported from `loop_prompts.py`, not redefined.
+- Wheel bullet: met by reading `devscene-flow-host/pyproject.toml` → `[tool.hatch.build.targets.wheel]` `packages = ["src/devscene_flow_host"]`. Nothing was built.
