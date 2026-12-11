@@ -1,5 +1,6 @@
-"""The rule this file exists to enforce: `test_fix_plan_path` spells the core's
-`<test_fix_plan_path>` row; `list_fix_plan_indices` returns one gate key's indices for one
+"""The rule this file exists to enforce: `test_fix_plan_path`, `test_fix_findings_dir` and
+`test_fix_review_folder` spell the core's `<test_fix_plan_path>`, `<test_fix_findings_dir>` and
+`<test_fix_review_folder>` rows; `list_fix_plan_indices` returns one gate key's indices for one
 branch, in numeric round order, and nothing else in the directory; `has_open_entry`,
 `has_any_entry` and `has_park_answer_consumed` answer `### G.0 Resolve the round`'s three
 `grep -c` counts over the text given, matching the entry form only, never a bare `[ ]` in prose.
@@ -27,7 +28,13 @@ from devscene_flow_host.records.test_fix_plans import (
     read_index_text,
 )
 from devscene_flow_host.records.test_fix_plans import (
+    test_fix_findings_dir as fix_findings_dir,
+)
+from devscene_flow_host.records.test_fix_plans import (
     test_fix_plan_path as fix_plan_path,
+)
+from devscene_flow_host.records.test_fix_plans import (
+    test_fix_review_folder as fix_review_folder,
 )
 
 _STATE = "harness-runs"
@@ -43,6 +50,30 @@ def _plant(repo_root: Path, rel: str, data: bytes) -> None:
 def test_the_path_is_the_setup_rows_spelling() -> None:
     assert fix_plan_path("harness-runs", "feat_x", "task", 2) == (
         "harness-runs/test_fix_plans/feat_x_task_round_2.md"
+    )
+
+
+def test_the_findings_dir_is_the_setup_rows_spelling() -> None:
+    assert fix_findings_dir("harness-runs", "feat_x", "task", 2) == (
+        "harness-runs/test_fix_plans/feat_x_task_round_2/"
+    )
+
+
+def test_the_findings_dir_of_a_branch_with_a_slash_keeps_the_slash() -> None:
+    assert fix_findings_dir("harness-runs", "feat/x", "task", 1) == (
+        "harness-runs/test_fix_plans/feat/x_task_round_1/"
+    )
+
+
+def test_the_review_folder_is_the_setup_rows_spelling() -> None:
+    assert fix_review_folder("harness-runs", "feat_x", "task", 2) == (
+        "harness-runs/test_fix_plan_reviews/feat_x_task_round_2/"
+    )
+
+
+def test_the_review_folder_of_a_branch_with_a_slash_keeps_the_slash() -> None:
+    assert fix_review_folder("harness-runs", "feat/x", "task", 1) == (
+        "harness-runs/test_fix_plan_reviews/feat/x_task_round_1/"
     )
 
 

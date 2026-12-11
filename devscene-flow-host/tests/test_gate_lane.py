@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `read_gate_lane` answers a gate round's lane as
 `run-test-suite.sh` → `wait_for_verdict` does on one pass — a verdict first, then a heartbeat no
 older than 30 seconds as `pending`, then the verdict once more, else `no_run` — and
-`gate_lane_dir` composes the lane as `hr_test_run_lane_dir` does. Its two mirrored constants equal
+`gate_lane_dir` composes the lane as `hr_test_run_lane_dir` does, and `gate_log_path` names the
+round's `<label>.log` in it, repo-relative. Its two mirrored constants equal
 `harness-run-lib.sh`'s assignments.
 
 Every lane file is planted under `tmp_path` and `now` is passed explicitly; every expected value
@@ -28,6 +29,7 @@ from devscene_flow_host.records.gate_lane import (
     GateLane,
     gate_label,
     gate_lane_dir,
+    gate_log_path,
     read_gate_lane,
 )
 
@@ -123,6 +125,12 @@ def test_an_empty_branch_is_a_record_error(tmp_path: Path) -> None:
 
 def test_the_label_is_the_gate_key_and_round() -> None:
     assert gate_label("task", 2) == "task_round_2"
+
+
+def test_the_log_path_of_a_branch_with_a_slash_names_its_lane_with_a_dash() -> None:
+    assert gate_log_path("harness-runs", "feat/x", "task", 2) == (
+        "harness-runs/test_run_logs/feat-x/task_round_2.log"
+    )
 
 
 def test_the_constants_mirror_the_bash_library() -> None:
