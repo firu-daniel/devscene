@@ -156,3 +156,8 @@
 - **cost this run:** 36 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 plan-review rounds to converge
+- **category:** optimization
+- **evidence:** convergence churn trip-wire (unit: the plan). Rounds 0, 1, 2 exist in `harness-runs/task_plan_reviews/feat_test_fix_plan_on_driver/` and `harness-runs/architecture_reviews/feat_test_fix_plan_on_driver/` (parity off). Round 0: task-plan-reviewer `verdict: FAIL` with 6 titled findings, architecture-reviewer `verdict: FAIL` with 4 — all net-new (first round). Round 1: task-plan-reviewer `verdict: FAIL` with 5 titled findings — 1 re-raised from round 0 (`task_8_plan.md` — where `{j}` comes from is not stated), 4 net-new; architecture-reviewer `verdict: PASS`. Round 2: both `verdict: PASS`. Counted from finding titles only (bold lead of each finding line), per the narrow Phase-D read exception.
+- **cost this run:** 2 extra plan-writer revisions and 4 extra review dispatches before implementation began
