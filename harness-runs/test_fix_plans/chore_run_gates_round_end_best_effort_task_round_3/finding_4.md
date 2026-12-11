@@ -30,3 +30,11 @@ not ok 15 - (q) job mode: the registry run_job leaves accepts the main checkout,
 **Fix:**
 
 - [ ] Make sure Finding 1's change to `expectedVector` is in the tree: `mask` reads any stat error as "neither directory nor file", and the canonical step uses `canonicalAnyway(q)` with a `null` check in place of `present(q) && realpathSync(q)`. If it is missing, make that change as Finding 1 describes. This case needs no edit of its own.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix — Finding 1's expectedVector change (commit 22b886d5) is in the tree, and a single-file run of cli/test/launch-sandboxed-gates.test.mjs passes case (q)
+
+- (a) Named test: `(q) job mode: the registry run_job leaves accepts the main checkout, a finished record elsewhere notwithstanding`. File run: `cli/test/launch-sandboxed-gates.test.mjs`. The fix site was also read: `expectedVector` → `const mask = (p) => {` now calls `isDir(p)` / `isFile(p)`, which catch any stat error, and the canonical step is `const c = canonicalAnyway(q); if (c !== null && c !== q) mask(c);`.
+- (b) Command: `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs`, run inside a Seatbelt sandbox whose read deny list includes `<home>/.ssh`. Result: `ok 15 - (q) job mode: the registry run_job leaves accepts the main checkout, a finished record elsewhere notwithstanding`; the file reported `# tests 31`, `# pass 31`, `# fail 0`.
+- (c) No code file was edited.
