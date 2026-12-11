@@ -14,9 +14,13 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits. The route is instruction prose an orchestrator session reads, so no behavioural test
- * reaches it: no flow-graph fixture covers Phase G (the planning graph's checks cover the
- * task-plan-writing graph only), and no other suite quotes G.0 or G.2. A drift between producer and
- * consumer here is silent until a parked run resumes and its answer is never read.
+ * reaches it. Phase G's flow-graph fixture, `cli/templates/scripts/flows/task_run_gates.graph.json`,
+ * held to the core by `devscene-flow-host/tests/core_agreement.py`, reaches the G.2 prompts only as
+ * fenced blocks under their headings — not the clause's route, the consumed marker or the
+ * fork-stated lookup, which stay this guard's. No other suite quotes G.0 or G.2. A drift between
+ * producer and consumer here is silent until a parked run resumes and its answer is never read.
+ *
+ * The initial-write prompt is read from `### G.2`, the revision prompt from `### G.2.2`.
  *
  * Deliberately not covered: whether an orchestrator session actually follows G.0's pending-answer
  * arm, and whether a live session actually refrains from reading a Phase G answer. Both need a live
@@ -60,7 +64,7 @@ function lineStarting(sec, prefix) {
   return line;
 }
 
-test('(a) the Park answer clause closes both prompt forms in the core G.2 and the agent contract', () => {
+test('(a) the Park answer clause closes both prompt forms in the core G.2 and G.2.2 and the agent contract', () => {
   const g2 = section(CORE, '### G.2 Write and review the test fix plan');
   assert.ok(
     g2.text.includes(
@@ -68,11 +72,12 @@ test('(a) the Park answer clause closes both prompt forms in the core G.2 and th
     ),
     `${g2.where}: the initial-write prompt does not end with "${CLAUSE}"`,
   );
+  const g22 = section(CORE, '### G.2.2 Revise the test fix plan');
   assert.ok(
-    g2.text.includes(
+    g22.text.includes(
       `Revise the test fix plan at <test_fix_plan_path> per architecture findings: <findings_file>. ${CLAUSE}`,
     ),
-    `${g2.where}: the revision prompt does not end with "${CLAUSE}"`,
+    `${g22.where}: the revision prompt does not end with "${CLAUSE}"`,
   );
 
   const contract = section(AGENT, '## Invocation contract');
