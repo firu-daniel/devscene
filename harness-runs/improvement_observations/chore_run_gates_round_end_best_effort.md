@@ -75,3 +75,19 @@
 - **cost this run:** 1 node session(s)
 
 # Task run (Phase D)
+
+## test-fix-plan-writer's home-directory path check was refused on both G.2 dispatches
+- **category:** tooling-gap
+- **evidence:** the `test-fix-plan-writer` returns for dispatch #1 (round 2, answer mode) and dispatch #2 (round 3) each report that `printenv HOME` was refused by the permission mode, so the agent swapped in a literal home-directory string for its machine-path check on `harness-runs/test_fix_plans/chore_run_gates_round_end_best_effort_task_round_2.md` and `harness-runs/test_fix_plans/chore_run_gates_round_end_best_effort_task_round_3.md`
+- **cost this run:** 2 of 2 dispatches ran the machine-path check against a substituted needle rather than the resolved one
+
+## Run gates rounds 1–3 failed only on credential-path reads the gate sandbox refuses
+- **category:** tooling-gap
+- **evidence:** rounds 1 and 2 (`harness-runs/test_run_logs/chore_run_gates_round_end_best_effort/task_round_1.log`, `task_round_2.log`) failed `(sb1)`/`(sb5)` in `cli/test/launch-sandboxed-gates.test.mjs` on `EPERM … lstat '<home>/.ssh'`; after the dev merge `b64fec87` fixed `expectedSeatbeltProfile`, round 3 (`task_round_3.log`) failed six other cases in the same file on `EPERM … stat '<home>/.ssh'` inside `expectedVector`, fixed on this branch by `22b886d5`; round 4 passed
+- **cost this run:** 4 of the 5 gate rounds spent, two clarification parks (`question_1.md`, `question_2.md`), and one test-helper edit on this branch
+- **hypothesis:** (guess) any test helper that stats home credential paths fails under the gate sandbox unless it reads a refusal as absent
+
+## Five of six round-3 test-fix units closed already passing
+- **category:** flow-efficiency
+- **evidence:** `harness-runs/test_fix_plans/chore_run_gates_round_end_best_effort_task_round_3.md` split one cause into 6 findings; Finding 1 landed the fix (`22b886d5`), and Findings 2–6 each took a full `layer-implementer` dispatch (#5–#9) that returned `already_passing` (`b6725cce`, `a632323b`, `fd966fb8`, `f1b683d4`, `162fd598`, all `staged: index-only`)
+- **cost this run:** 5 implementer dispatches and 5 commits with no code change
