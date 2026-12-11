@@ -19,7 +19,7 @@ When `/devscene:branch-start-plan-autonomous` is started by hand, Phase G issues
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_manual_entry_run_gates_in_session/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Bind `<gate_launcher>` by entry point in both autonomous implementation forks _(layer: plugin)_ _(points: 10)_
-2. [ ] **Task 2** — Add the source guard holding both autonomous `<gate_launcher>` rows to their two arms _(layer: cli)_ _(points: 10)_
+2. [x] **Task 2** — Add the source guard holding both autonomous `<gate_launcher>` rows to their two arms _(layer: cli)_ _(points: 10)_
 3. [ ] **Task 3** — Scope the "Run gates never run unsandboxed" claim in docs/cli.md to profile-run sessions _(layer: general)_ _(points: 5)_
 
 ## Scope register
