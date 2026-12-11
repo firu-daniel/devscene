@@ -10,7 +10,10 @@
  * label is `pending` with no supervisor; a started run on either arm is `pending` and is collected by
  * the target's own `run-test-suite.sh --wait`. The Seatbelt profile is compared line by line, in
  * order, against one built here from the contract's fixed lines and the fixture's own paths and
- * profiles; the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
+ * profiles, each credential path predicted as the launcher's `[ -e ]` and `hr_canonical_path_nogit`
+ * answer it: a path a sandbox around this suite refuses (the macOS Run gates round's own Seatbelt
+ * profile denies the real home's credential paths) gets no rule, and a canonical form that cannot be
+ * resolved gets none (case (sb6)); the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
  * that is gone once the supervisor exits. On both arms, without `setsid`, the supervisor leads its
  * own process group, and a `TERM` to that group runs the supervisor's trap, which cleans up. No case
  * requires a process or group to be gone, and no case reads the process table. The vector, compared element by element
@@ -35,7 +38,9 @@
  * collector meet the runner's git, which dies on either placeholder shape. No case applies a real
  * Seatbelt profile: the `sandbox-exec` stub ({@link SANDBOX_EXEC_STUB}) records the profile and runs
  * its command unconfined, so whether the profile holds is `docs/sandbox-verification.md` §11's rows,
- * by hand. The supervisor's `args` in the process-group cases are not read: only the `setsid` stub
+ * by hand. Nor can a case reproduce the refused-path outcome, where `existsSync` and `[ -e ]` disagree,
+ * without one: only a Run gates round under the macOS Seatbelt launcher shows it, and
+ * `docs/sandbox-verification.md` §5 F18 records the measurement. The supervisor's `args` in the process-group cases are not read: only the `setsid` stub
  * records them, in case (g).
  *
  * The host answer is `hr_gate_sandbox_probe_var` redefined at the end of the fixture's installed
@@ -397,6 +402,16 @@ async function passwdHome(f, { dscl = false } = {}) {
   return d.stdout.replace(/^NFSHomeDirectory:\s*/, '').split('\n')[0].trim();
 }
 
+/** What bash's `[ -e p ]` answers: `stat(2)`, following links, succeeds; any error, a refusal included, is false. */
+function statable(p) {
+  try {
+    statSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** True when `p` is a directory, following links; false where it cannot be stated. */
 function isDir(p) {
   try {
@@ -406,12 +421,23 @@ function isDir(p) {
   }
 }
 
+/** What `cd -P -- dir && pwd -P` prints: `dir` resolved, or `null` where it cannot be searched or resolved. */
+function resolvedDir(dir) {
+  try {
+    accessSync(dir, constants.X_OK);
+    return realpathSync(dir);
+  } catch {
+    return null;
+  }
+}
+
 /**
- * An absolute path made canonical without requiring it to exist: a directory resolves whole; any
- * other path is normalized, and its deepest existing directory ancestor resolved under the rest.
+ * An absolute path made canonical without requiring it to exist — its canonical form as
+ * `hr_canonical_path_nogit` prints it, or `null` where that function returns 1: a directory resolves
+ * whole; any other path is normalized, and its deepest existing directory ancestor resolved under the rest.
  */
 function canonicalAnyway(p) {
-  if (isDir(p)) return realpathSync(p);
+  if (isDir(p)) return resolvedDir(p);
   const segs = [];
   for (const seg of p.split('/')) {
     if (seg === '' || seg === '.') continue;
@@ -425,7 +451,8 @@ function canonicalAnyway(p) {
     tail = `${head.slice(cut)}${tail}`;
     head = head.slice(0, cut) || '/';
   }
-  head = realpathSync(head);
+  head = resolvedDir(head);
+  if (head === null) return null;
   return `${head === '/' ? '' : head}${tail}` || '/';
 }
 
@@ -433,8 +460,9 @@ function canonicalAnyway(p) {
  * The Seatbelt profile the launcher must hand `sandbox-exec` for `target`, one rule per element, in
  * the contract's order: the fixed lines and {@link SBX_DEVICE_LINE} as literals; `<tmpdir>`; each
  * exact `profile` denyWrite entry under the target, canonical parent and literal leaf; the built-in
- * protected paths, `.claude` and `.git`; and each base-profile credential path that exists now, then
- * its canonical form where that differs — a `~/` entry under `home`, then under the passwd home
+ * protected paths, `.claude` and `.git`; and each base-profile credential path for which `[ -e ]`
+ * holds now (a path a sandbox around this suite refuses is absent, as it is to the launcher), then its
+ * canonical form where it can be resolved and differs — a `~/` entry under `home`, then under the passwd home
  * ({@link passwdHome} with `dscl`) where that is absolute, not `/`, and differs.
  */
 async function expectedSeatbeltProfile(f, target, profile, tmpdir, { home = f.home } = {}) {
@@ -447,9 +475,13 @@ async function expectedSeatbeltProfile(f, target, profile, tmpdir, { home = f.ho
     if (!p.startsWith('/') || p.includes('*')) continue;
     while (p !== '/' && p.endsWith('/')) p = p.slice(0, -1);
     const leaf = p.slice(p.lastIndexOf('/') + 1);
-    const c = ['', '.', '..'].includes(leaf)
-      ? canonicalAnyway(p)
-      : `${canonicalAnyway(`${p.slice(0, p.lastIndexOf('/'))}/`).replace(/\/$/, '')}/${leaf}`;
+    let c;
+    if (['', '.', '..'].includes(leaf)) c = canonicalAnyway(p);
+    else {
+      const parent = canonicalAnyway(`${p.slice(0, p.lastIndexOf('/'))}/`);
+      c = parent === null ? null : `${parent.replace(/\/$/, '')}/${leaf}`;
+    }
+    if (c === null) continue;
     if (c.startsWith(`${target}/`) && c.length > target.length + 1) v.push(denyWrite(c));
   }
   for (const rel of ['.bash_profile', '.bashrc', '.gitconfig', '.gitmodules', '.idea', '.profile', '.ripgreprc', '.vscode',
@@ -464,9 +496,10 @@ async function expectedSeatbeltProfile(f, target, profile, tmpdir, { home = f.ho
   for (const p of await f.jq('.sandbox.credentials.files[]? | objects | .path | strings', base)) {
     const paths = p.startsWith('~/') && p.length > 2 ? homes.map((h) => `${h}/${p.slice(2)}`) : p.startsWith('/') ? [p] : [];
     for (const q of paths) {
-      if (!existsSync(q)) continue;
+      if (!statable(q)) continue;
       v.push(`(deny file-read* (subpath "${q}"))`);
-      if (realpathSync(q) !== q) v.push(`(deny file-read* (subpath "${realpathSync(q)}"))`);
+      const c = canonicalAnyway(q);
+      if (c !== null && c !== q) v.push(`(deny file-read* (subpath "${c}"))`);
     }
   }
   v.push('(deny mach-lookup (global-name "com.apple.dnssd.service"))',
@@ -485,7 +518,8 @@ const gateTmpdir = (f) => lines(join(f.out, 'gate-tmpdir.txt')).at(-1);
 /**
  * The vector the launcher must hand `bwrap` for `target`, built from `profile`'s exact denyWrite
  * entries and the base profile's credential lists — read with `jq` — and the files as they stand now;
- * a credential path's `~/` is read under `home`, the `HOME` the launch is given.
+ * a credential path's `~/` is read under `home`, the `HOME` the launch is given, then under the passwd
+ * home ({@link passwdHome} with `dscl`) where that is absolute, not `/`, and differs from `home`.
  */
 async function expectedVector(f, target, profile, { home = f.home, label = LABEL } = {}) {
   const base = join(f.dir, BASE_PROFILE);
@@ -508,7 +542,7 @@ async function expectedVector(f, target, profile, { home = f.home, label = LABEL
   else v.push('--ro-bind', '/dev/null', claude);
   if (present(join(target, '.git'))) v.push('--ro-bind', join(target, '.git'), join(target, '.git'));
   const homes = [home];
-  const other = (await passwdHome(f)).replace(/\/$/, '');
+  const other = (await passwdHome(f, { dscl: true })).replace(/\/$/, '');
   if (other.startsWith('/') && other.length > 1 && other !== home) homes.push(other);
   const mask = (p) => {
     const s = statSync(p, { throwIfNoEntry: false });
@@ -1131,6 +1165,36 @@ test('(sb5) Seatbelt: a registered clone takes its protected paths from the reco
   await f.recordProfile(CLONE_BRANCH, profileFile);
   await rm(profileFile);
   assertRefusal(await f.launch([clone, 'gates_round_2']), `no per-run profile for '${CLONE_BRANCH}' at ${profileFile}`);
+});
+
+test('(sb6) Seatbelt: a credential path whose canonical form cannot be resolved gets its literal deny alone, and one that can gets both', async (t) => {
+  if (process.getuid?.() === 0) {
+    t.skip('mode 000 binds no root process, so `cd -P` into the directory would not fail');
+    return;
+  }
+  const f = await launcherFixture(t, { arm: 'seatbelt' });
+  const base = join(f.dir, BASE_PROFILE);
+  const link = join(f.root, 'home-link');
+  await symlink(f.home, link);
+  const ssh = join(f.home, '.ssh');
+  await chmod(ssh, 0o000);
+  try {
+    const r = await f.launch([f.dir, LABEL], { HOME: link });
+    assert.deepEqual([r.status, r.stdout, r.stderr], [3, 'pending\n', ''], output(r));
+    const verdict = await f.collect(f.dir);
+    assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
+    await f.until(() => existsSync(f.exited), 'the sandbox-exec stub to exit');
+
+    const expected = await expectedSeatbeltProfile(f, f.dir, base, gateTmpdir(f), { home: link });
+    const rule = (p) => `(deny file-read* (subpath "${p}"))`;
+    assert.ok(expected.includes(rule(`${link}/.ssh`)), `no literal rule for ${link}/.ssh\n${expected.join('\n')}`);
+    assert.ok(!expected.includes(rule(`${f.home}/.ssh`)), `a canonical rule for the unsearchable ${f.home}/.ssh\n${expected.join('\n')}`);
+    assert.ok(expected.includes(rule(`${link}/.netrc`)) && expected.includes(rule(`${f.home}/.netrc`)),
+      `.netrc lacks its literal or its canonical rule\n${expected.join('\n')}`);
+    assertProfile(f, expected);
+  } finally {
+    await chmod(ssh, 0o700);
+  }
 });
 
 // ---------------------------------------------------------------------------------------------
