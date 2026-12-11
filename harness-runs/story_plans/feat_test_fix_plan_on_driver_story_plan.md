@@ -54,7 +54,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_plan_on_driver
 13. [x] **Task 13** — The engine hands the Run gates row its agent and session fields _(layer: devscene-flow-host)_ _(points: 10)_
 14. [x] **Task 14** — Drive the grown Run gates row end to end along every G.2 / G.3 route _(layer: devscene-flow-host)_ _(points: 20)_
 15. [x] **Task 15** — Bring `devscene-flow-host/README.md` up to the grown Run gates row _(layer: devscene-flow-host)_ _(points: 15)_
-16. [ ] **Task 16** — Restate `execution.scriptDrivenPlanning` in the schema and `docs/config.md` §5 _(layer: general)_ _(points: 10)_
+16. [x] **Task 16** — Restate `execution.scriptDrivenPlanning` in the schema and `docs/config.md` §5 _(layer: general)_ _(points: 10)_
 17. [ ] **Task 17** — Record the test fix plan on the driver in `docs/flow-graph-walker.md` and `docs/watcher.md` _(layer: general)_ _(points: 15)_
 
 ## Scope register
