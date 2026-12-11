@@ -60,3 +60,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_plan_executor.py` passes. Every expected reason and narration line is a literal written from this file, never taken from the module's output.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_stale_review.py` passes: its existing cases unchanged, and the new `clear_untracked` case.
 - `git grep -n -F "which git does not track" -- devscene-flow-host/src` reports hits in `host/stale_review.py` only.
+
+**Deviations from plan:**
+- **Assumption:** before `write`, `clear_untracked`'s removal lines are narrated before the heartbeat, so the heartbeat sits directly above the dispatch. The plan does not fix this order, and swapping two calls reverses it.
+- **Assumption:** a `RecordError` from `resolve_gate_round` propagates and is not turned into a `Failed`, as it does in `FixPlanPromptBuilder` and `clear_untracked`. Wrapping it is a one-line change if Task 12 wants it.
+- **Assumption:** a blank `fix_plan_file` counts as a missing one, matching `EntryLoopExecutor`'s `index_path` check. `Completed("unfixable")` carries the inner result's `detail`. Both are local and easy to undo.

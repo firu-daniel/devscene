@@ -4,6 +4,7 @@ rendered review index when it is a file git does not track, and removes the inde
 is tracked when git tracks any file under it. Each removal narrates `<row>: removed <path>, which
 git does not track, before <generator.label>'s dispatch`, and the removed repo-relative paths are
 returned, index first. A tracked path is never touched; a row with no generator removes nothing.
+`clear_untracked`, the rule's body, applies it to any index and folder it is given.
 
 Every repository is a real `git init` under `tmp_path` with the machine's `git` configuration shut
 out, and the `LoopRow` is planted here; every expected value is a literal written from the task
@@ -23,7 +24,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
-from devscene_flow_host.host.stale_review import clear_stale_review
+from devscene_flow_host.host.stale_review import clear_stale_review, clear_untracked
 from round_fixtures import commit, init_repo
 
 _INDEX: Final = "state/reviews/feat_x_code_review.md"
@@ -153,3 +154,33 @@ def test_a_row_with_no_generator_removes_nothing(tmp_path: Path) -> None:
     assert (tmp_path / _INDEX).is_file()
     assert (tmp_path / "state/reviews/feat_x_code_review/finding_1.md").is_file()
     assert lines == []
+
+
+def test_clear_untracked_removes_an_index_and_folder_no_loop_row_renders(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    (tmp_path / "state/test_fix_plans/b_task_round_1").mkdir(parents=True)
+    (tmp_path / "state/test_fix_plans/b_task_round_1.md").write_text("index\n", encoding="utf-8")
+    (tmp_path / "state/test_fix_plans/b_task_round_1/fix_1.md").write_text(
+        "one\n", encoding="utf-8"
+    )
+    lines: list[str] = []
+    removed = clear_untracked(
+        tmp_path,
+        "state/test_fix_plans/b_task_round_1.md",
+        "state/test_fix_plans/b_task_round_1/",
+        row="G",
+        label="the test fix plan",
+        narrate=lines.append,
+    )
+    assert removed == (
+        "state/test_fix_plans/b_task_round_1.md",
+        "state/test_fix_plans/b_task_round_1/",
+    )
+    assert not (tmp_path / "state/test_fix_plans/b_task_round_1.md").exists()
+    assert not (tmp_path / "state/test_fix_plans/b_task_round_1").exists()
+    assert lines == [
+        "G: removed state/test_fix_plans/b_task_round_1.md, which git does not track, "
+        "before the test fix plan's dispatch",
+        "G: removed state/test_fix_plans/b_task_round_1/, which git does not track, "
+        "before the test fix plan's dispatch",
+    ]
