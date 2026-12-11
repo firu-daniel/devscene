@@ -52,7 +52,7 @@ Each entry resolves to a self-contained `harness-runs/code_reviews/feat_driver_t
 
 1. [x] **Finding 3** — Bring `devscene-flow-host/README.md`'s `host` row, `host` bullet and Check 14 up to the new Run gates modules _(layer: devscene-flow-host)_
 2. [x] **Finding 1** — Render the configured `stateDir` in the `fixable: 0` park's STOP sentence _(layer: devscene-flow-host)_
-3. [ ] **Finding 2** — Hold the park's two copied core sentences to the core in check 8 _(layer: devscene-flow-host)_
+3. [x] **Finding 2** — Hold the park's two copied core sentences to the core in check 8 _(layer: devscene-flow-host)_
 
 ---
 

@@ -18,9 +18,9 @@ the run driver's copies of the core's literals stay equal to
 7. `## Setup` step 2 table's `<test_fix_findings_dir>` and `<test_fix_review_folder>` path cells,
    their placeholders substituted, are `records/test_fix_plans.py` → `test_fix_findings_dir` and
    `test_fix_review_folder` for the same values.
-8. Each of the two bullet lines under **The `fixable: 0` park's routes.** occurs, byte for byte, in
-   `host/gates_templates/not_fixable_park.md`, read through `host/gates_parks.py` →
-   `gates_template`.
+8. Each of the two bullet lines and the two sentences after them under **The `fixable: 0` park's
+   routes.** occurs, byte for byte, in `host/gates_templates/not_fixable_park.md`, read through
+   `host/gates_parks.py` → `gates_template`.
 
 Checks 7 and 10 run on the graph's `write`, `revise` and `arch` dispatch nodes and its
 `counters`, check 7 reading the cap under `### G.2.1`; check 6 still finds nothing by its own run
@@ -231,30 +231,30 @@ def _setup_path_mismatches(core: Path) -> list[str]:
     return found
 
 
-def _route_lines(lines: list[str]) -> list[str]:
-    routes: list[str] = []
+def _park_lines(lines: list[str]) -> list[str]:
+    found: list[str] = []
     on = False
     for line in lines:
         if not on:
             on = line.startswith(_ROUTES_LEAD)
             continue
-        if line.startswith("- "):
-            routes.append(line)
-        elif line.strip() or routes:
+        if line.startswith("#"):
             break
-    return routes
+        if line.strip():
+            found.append(line)
+    return found
 
 
-def _route_mismatches(core: Path) -> list[str]:
-    routes = _route_lines(core.read_text(encoding="utf-8").splitlines())
-    if len(routes) != 2:
-        return [f"{_CORE_RELATIVE} {_ROUTES_LEAD} yields {len(routes)} route line(s), not 2"]
+def _park_line_mismatches(core: Path) -> list[str]:
+    found = _park_lines(core.read_text(encoding="utf-8").splitlines())
+    if len(found) != 4:
+        return [f"{_CORE_RELATIVE} {_ROUTES_LEAD} yields {len(found)} line(s), not 4"]
     template = gates_template(NOT_FIXABLE_TEMPLATE).splitlines()
     return [
-        f"{_CORE_RELATIVE} {_ROUTES_LEAD} route {route!r} is not a line of"
+        f"{_CORE_RELATIVE} {_ROUTES_LEAD} route {line!r} is not a line of"
         f" host/gates_templates/{NOT_FIXABLE_TEMPLATE}"
-        for route in routes
-        if route not in template
+        for line in found
+        if line not in template
     ]
 
 
@@ -424,7 +424,7 @@ def test_a_setup_review_folder_the_host_does_not_derive_is_reported(tmp_path: Pa
 
 
 def test_the_not_fixable_routes_are_lines_of_the_park_template() -> None:
-    mismatches = _route_mismatches(_CORE)
+    mismatches = _park_line_mismatches(_CORE)
     assert mismatches == [], "\n".join(mismatches)
 
 
@@ -435,9 +435,24 @@ def test_a_route_the_park_template_does_not_carry_is_reported(tmp_path: Path) ->
         "- Authorize fixing named failures on this branch",
     )
 
-    assert _route_mismatches(planted) == [
+    assert _park_line_mismatches(planted) == [
         "plugin/instructions/plan_orchestration_instructions_core.md **The `fixable: 0` park's"
         " routes.** route '- Authorize fixing named failures on this branch, naming each one:"
         " the writer moves each named failure into the readiness list.' is not a line of"
+        " host/gates_templates/not_fixable_park.md"
+    ]
+
+
+def test_a_sentence_the_park_template_does_not_carry_is_reported(tmp_path: Path) -> None:
+    planted = _planted_core(
+        tmp_path,
+        "Going on to Phase D with the gate failing is not a route",
+        "Moving on to Phase D with the gate failing is not a route",
+    )
+
+    assert _park_line_mismatches(planted) == [
+        "plugin/instructions/plan_orchestration_instructions_core.md **The `fixable: 0` park's"
+        " routes.** route 'Moving on to Phase D with the gate failing is not a route: `G` ticks"
+        " only on `pass`, and Phase D halts while any entry is `[ ]`.' is not a line of"
         " host/gates_templates/not_fixable_park.md"
     ]
