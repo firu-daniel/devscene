@@ -14,7 +14,7 @@
 This list is the **single source of truth** for the fix loop. Any `[ ]` markers elsewhere, in the per-finding files or anywhere else, are informational only.
 
 1. [x] **Finding 1** — Make `expectedVector`'s `mask` read a refused stat as absent, as the launcher does (case (g)(h)). _(layer: cli)_
-2. [ ] **Finding 2** — Case (k) fails on the same refused stat in `expectedVector`. _(layer: cli)_
+2. [x] **Finding 2** — Case (k) fails on the same refused stat in `expectedVector`. _(layer: cli)_
 3. [ ] **Finding 3** — Case (r) fails on the same refused stat in `expectedVector`. _(layer: cli)_
 4. [ ] **Finding 4** — Case (q) fails on the same refused stat in `expectedVector`. _(layer: cli)_
 5. [ ] **Finding 5** — Case (t) fails on the same refused stat in `expectedVector`. _(layer: cli)_

@@ -30,3 +30,11 @@ not ok 12 - (k) a registered clone takes its protected paths from the recorded p
 **Fix:**
 
 - [ ] Make sure Finding 1's change to `expectedVector` is in the tree: `mask` reads any stat error as "neither directory nor file", and the canonical step uses `canonicalAnyway(q)` with a `null` check in place of `present(q) && realpathSync(q)`. If it is missing, make that change as Finding 1 describes. This case needs no edit of its own: its body calls `expectedVector` and compares the result, and that comparison is unchanged.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix — Finding 1's `expectedVector` change (commit `22b886d5`) is in the tree, and a single-file run of `cli/test/launch-sandboxed-gates.test.mjs` passes case (k)
+
+- (a) Named test: `(k) a registered clone takes its protected paths from the recorded per-run profile, and refuses without one`. File run: `cli/test/launch-sandboxed-gates.test.mjs`. Before running it, I confirmed Finding 1's change is at `HEAD`. `expectedVector` → `mask` now calls `isDir(p)` / `isFile(p)`, which both return `false` on any stat error. The canonical step uses `const c = canonicalAnyway(q); if (c !== null && c !== q) mask(c);`.
+- (b) Command: `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs`, run from the repository root inside this session's Seatbelt sandbox, which denies reads of `<home>/.ssh`. Result: `ok 12 - (k) a registered clone takes its protected paths from the recorded per-run profile, and refuses without one`, and the file reported `# tests 31`, `# pass 31`, `# fail 0`.
+- (c) No code file was edited. This record is the only write.
