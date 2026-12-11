@@ -47,3 +47,9 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gates_dispatch.py` passes.
 - `git grep -n "test-fix-plan · " -- devscene-flow-host/src` prints no line from `host/gates_dispatch.py`: the heartbeats live only in the graph.
 - Running the builder against the real `plugin/instructions/plan_orchestration_instructions_core.md` and the real graph is Task 9's and Task 10's. This task's cases plant their own copies, so they never depend on Task 1's text landing first.
+
+**Deviations from plan:**
+- **Assumption:** "A dispatch equal to one built before returns the same text" is implemented as a one-entry cache keyed on the dispatch **and** the `GateRound` the tree resolves to. If the cache kept every dispatch ever built, a later round's `write` at `iteration` 0 (the counter is reset by `commit_plan`) would equal round 1's and get round 1's paths. Keying on the round still gives a retried session the same prompt and delivers no pair twice. This is reversible: a widened cache key would change only `GatesPromptBuilder.__call__`.
+- **Assumption:** construction refuses a `write` or `revise` block that does not end in ` Park answer: <question_file> + <answer_file>.`, with a `ValueError` naming the node and heading. Without that check, a block missing the clause would silently drop it on the `answer` arm. The shipped core's two blocks end in it. This is reversible: removing the check is a one-line change.
+- **Assumption:** the executor picks the writer or gate mapping by `dispatch.node` (`write`/`revise` vs `arch`), not by agent. The heartbeat substitutes `{iteration}` with `str.replace`, so any other braces in a heartbeat stay literal.
+- The answer-arm prompt case and the retry case need a tracked index and its clarification pair. They plant both under `tmp_path` with `git init`, as `tests/test_gate_rounds.py` does.

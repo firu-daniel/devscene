@@ -1,0 +1,304 @@
+"""`GatesPromptBuilder`, the Run gates graph's `AgentPromptBuilder` for its `write`, `revise` and
+`arch` dispatches; `GatesExecutor`, a `graphscene.Executor` over an inner one that narrates each
+dispatch and maps `test-fix-plan-writer`'s and `architecture-reviewer`'s returns; `GatesMemory`,
+what one drive's returns leave for its park.
+
+The rule: the prompts and returns are `plugin/instructions/plan_orchestration_instructions_core.md`
+→ `### G.2 Write and review the test fix plan`, `### G.2.1 Architecture gate over the test fix
+plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSource`.
+- Construction cuts one fenced block per dispatch node through `records/prompt_blocks.py`. A node
+  other than the three, one with no `promptSource`, a block count other than 1, or a `write` or
+  `revise` block not ending in `PARK_ANSWER_SUFFIX` is a `ValueError` naming the node and heading;
+  a `RecordError` propagates.
+- Each call reads `resolve_gate_round` for `TASK_GATE_KEY` and fills the block in one pass, so a
+  substituted value is never rescanned: `<branch>`; `<log>`, the round's `gate_log_path`;
+  `<paths or none>`, each earlier round's log present under `repo_root`, joined by `, `, or `none`;
+  `<test_fix_plan_path>`, `<test_fix_findings_dir>`, `<test_fix_review_folder>` at the round;
+  at `arch`, `<test_fix_review_index>`, the review folder's `next_review_index`, never the counter;
+  at `revise`, `<findings_file>`, `GatesMemory.findings()`, its absence a `ValueError`. Every other
+  `<…>` stays literal.
+- The `Park answer:` clause, `write` and `revise` only: on the `answer` arm, `<question_file> +
+  <answer_file>` becomes each `answer_pairs()` pair as `<question> + <answer>`, joined by `; `, an
+  empty list a `ValueError`; on any other arm the suffix is removed. `answer_pairs()` is called only
+  on an `answer`-arm build, since calling it marks the pairs delivered.
+- A call whose dispatch and round equal the previous call's returns the previous text, so a retried
+  session gets the same prompt and delivers no pair twice.
+- `GatesExecutor.run` narrates `graph.nodes[dispatch.node].heartbeat` with `{iteration}` from
+  `dispatch.counters` (0 when absent), a node that is not a `DispatchNode` a `ValueError`, then
+  delegates and maps the result:
+  - writer `returned`: a non-integer `fixable` is `Failed("infra")`; no `<test_fix_plan_path>`
+    file under `repo_root` is `Failed("agent")`; `fixable` 0 is `Completed(NOT_FIXABLE_OUTCOME)`.
+  - writer `questions` records the document's string `questions` items; a writer or gate `blocker`
+    records its `blocker` string.
+  - gate `FAIL`: a blank or absent `detail` is `Failed("infra")`; otherwise it is recorded,
+    repo-relative when under `repo_root`, as `findings()`.
+  - every other result passes through unchanged.
+
+Deliberately not covered:
+- Writing a park: the caller reads `GatesMemory` when the walk stops.
+- Consuming a delivered pair: `host/loop_answers.py` → `ReviewAnswers`, after the commit.
+- The commit: `commit_test_fix_plan`'s.
+- Which pairs are pending: `host/gate_rounds.py` → `resolve_gate_round`.
+"""
+
+import asyncio
+import re
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
+from typing import Final
+
+from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
+
+from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, QUESTIONS_OUTCOME
+from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
+from devscene_flow_host.host.loop_exits import BLOCKER_FIELD
+from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, QUESTIONS_FIELD
+from devscene_flow_host.records.gate_lane import gate_log_path
+from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
+from devscene_flow_host.records.review_park import ReviewParkPair
+from devscene_flow_host.records.round_files import next_review_index
+from devscene_flow_host.records.test_fix_plans import (
+    test_fix_findings_dir,
+    test_fix_plan_path,
+    test_fix_review_folder,
+)
+
+WRITE_NODE: Final = "write"
+REVISE_NODE: Final = "revise"
+ARCH_NODE: Final = "arch"
+WRITER_AGENT: Final = "test-fix-plan-writer"
+GATE_AGENT: Final = "architecture-reviewer"
+NOT_FIXABLE_OUTCOME: Final = "not_fixable"
+RETURNED_OUTCOME: Final = "returned"
+BLOCKER_OUTCOME: Final = "blocker"
+FIXABLE_FIELD: Final = "fixable"
+ANSWER_ARM: Final = "answer"
+
+BRANCH_TOKEN: Final = "<branch>"
+LOG_TOKEN: Final = "<log>"
+EARLIER_LOGS_TOKEN: Final = "<paths or none>"
+PLAN_PATH_TOKEN: Final = "<test_fix_plan_path>"
+FINDINGS_DIR_TOKEN: Final = "<test_fix_findings_dir>"
+REVIEW_FOLDER_TOKEN: Final = "<test_fix_review_folder>"
+REVIEW_INDEX_TOKEN: Final = "<test_fix_review_index>"
+FINDINGS_FILE_TOKEN: Final = "<findings_file>"
+PAIRS_TOKEN: Final = "<question_file> + <answer_file>"
+PARK_ANSWER_SUFFIX: Final = f" Park answer: {PAIRS_TOKEN}."
+NO_EARLIER_LOGS: Final = "none"
+
+_WRITER_NODES: Final = (WRITE_NODE, REVISE_NODE)
+_NODES: Final = (*_WRITER_NODES, ARCH_NODE)
+_TOKENS: Final = re.compile(
+    "|".join(
+        re.escape(token)
+        for token in (
+            PAIRS_TOKEN,
+            BRANCH_TOKEN,
+            LOG_TOKEN,
+            EARLIER_LOGS_TOKEN,
+            PLAN_PATH_TOKEN,
+            FINDINGS_DIR_TOKEN,
+            REVIEW_FOLDER_TOKEN,
+            REVIEW_INDEX_TOKEN,
+            FINDINGS_FILE_TOKEN,
+        )
+    )
+)
+
+
+class GatesMemory:
+    """What the writer and gate returns of one drive leave for the park the walk stops on."""
+
+    def __init__(self) -> None:
+        self._questions: tuple[str, ...] = ()
+        self._blocker: str | None = None
+        self._findings: str | None = None
+
+    def record_questions(self, items: Sequence[str]) -> None:
+        self._questions = tuple(items)
+
+    def questions(self) -> tuple[str, ...]:
+        return self._questions
+
+    def record_blocker(self, text: str) -> None:
+        self._blocker = text
+
+    def blocker(self) -> str | None:
+        return self._blocker
+
+    def record_findings(self, path: str) -> None:
+        self._findings = path
+
+    def findings(self) -> str | None:
+        return self._findings
+
+
+class GatesPromptBuilder:
+    def __init__(
+        self,
+        graph: FlowGraph,
+        *,
+        plugin_dir: Path,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        memory: GatesMemory,
+        answer_pairs: Callable[[], Sequence[ReviewParkPair]],
+    ) -> None:
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._memory = memory
+        self._answer_pairs = answer_pairs
+        self._blocks: dict[str, str] = {}
+        self._last: tuple[Dispatch, GateRound, str] | None = None
+        for name, node in graph.nodes.items():
+            if not isinstance(node, DispatchNode):
+                continue
+            if name not in _NODES:
+                raise ValueError(f"GatesPromptBuilder: dispatch node '{name}' is not one it builds")
+            if node.prompt_source is None:
+                raise ValueError(
+                    f"GatesPromptBuilder: dispatch node '{name}' declares no promptSource"
+                )
+            source = parse_prompt_source(node.prompt_source)
+            blocks = read_prompt_blocks(plugin_dir, source)
+            if len(blocks) != 1:
+                raise ValueError(
+                    f"GatesPromptBuilder: the heading '{source.heading}' carries {len(blocks)} "
+                    f"fenced block(s) in '{source.document}', where node '{name}' needs 1"
+                )
+            if name in _WRITER_NODES and not blocks[0].endswith(PARK_ANSWER_SUFFIX):
+                raise ValueError(
+                    f"GatesPromptBuilder: the heading '{source.heading}' block for node '{name}' "
+                    f"does not end in '{PARK_ANSWER_SUFFIX}'"
+                )
+            self._blocks[name] = blocks[0]
+
+    def __call__(self, dispatch: Dispatch) -> str:
+        block = self._blocks.get(dispatch.node)
+        if block is None:
+            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        state_dir, branch = self._state_dir, self._branch
+        gate_round = resolve_gate_round(self._repo_root, state_dir, branch, TASK_GATE_KEY)
+        if self._last is not None and self._last[:2] == (dispatch, gate_round):
+            return self._last[2]
+        j = gate_round.number
+        logs = [gate_log_path(state_dir, branch, TASK_GATE_KEY, k) for k in range(1, j)]
+        earlier = [log for log in logs if (self._repo_root / log).is_file()]
+        review_folder = test_fix_review_folder(state_dir, branch, TASK_GATE_KEY, j)
+        values = {
+            BRANCH_TOKEN: branch,
+            LOG_TOKEN: gate_log_path(state_dir, branch, TASK_GATE_KEY, j),
+            EARLIER_LOGS_TOKEN: ", ".join(earlier) or NO_EARLIER_LOGS,
+            PLAN_PATH_TOKEN: test_fix_plan_path(state_dir, branch, TASK_GATE_KEY, j),
+            FINDINGS_DIR_TOKEN: test_fix_findings_dir(state_dir, branch, TASK_GATE_KEY, j),
+            REVIEW_FOLDER_TOKEN: review_folder,
+        }
+        if dispatch.node == ARCH_NODE:
+            values[REVIEW_INDEX_TOKEN] = str(next_review_index(self._repo_root / review_folder))
+        if dispatch.node == REVISE_NODE:
+            findings = self._memory.findings()
+            if findings is None:
+                raise ValueError(f"no architecture findings are recorded for '{REVISE_NODE}'")
+            values[FINDINGS_FILE_TOKEN] = findings
+        if dispatch.node in _WRITER_NODES:
+            if gate_round.arm == ANSWER_ARM:
+                pairs = self._answer_pairs()
+                if not pairs:
+                    raise ValueError(
+                        f"round {j} is pending an answer, but no answer pair was given to "
+                        f"'{dispatch.node}'"
+                    )
+                values[PAIRS_TOKEN] = "; ".join(f"{p.question} + {p.answer}" for p in pairs)
+            else:
+                block = block.removesuffix(PARK_ANSWER_SUFFIX)
+        text = _TOKENS.sub(lambda match: values.get(match.group(0), match.group(0)), block)
+        self._last = (dispatch, gate_round, text)
+        return text
+
+
+class GatesExecutor:
+    def __init__(
+        self,
+        inner: Executor,
+        *,
+        graph: FlowGraph,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        memory: GatesMemory,
+        documents: Callable[[str], Mapping[str, object] | None],
+        narrate: Callable[[str], None],
+    ) -> None:
+        self._inner = inner
+        self._graph = graph
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._memory = memory
+        self._documents = documents
+        self._narrate = narrate
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        node = self._graph.nodes.get(dispatch.node)
+        if not isinstance(node, DispatchNode):
+            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        self._narrate(node.heartbeat.replace("{iteration}", str(iteration)))
+        result = await self._inner.run(dispatch)
+        if not isinstance(result, Completed):
+            return result
+        if dispatch.node in _WRITER_NODES:
+            return await self._writer(dispatch, result)
+        if dispatch.node == ARCH_NODE:
+            return self._gate(dispatch, result)
+        return result
+
+    async def _writer(self, dispatch: Dispatch, result: Completed) -> NodeResult:
+        document: Mapping[str, object] = self._documents(dispatch.node) or {}
+        if result.outcome == QUESTIONS_OUTCOME:
+            listed = document.get(QUESTIONS_FIELD)
+            items = listed if isinstance(listed, list | tuple) else ()
+            self._memory.record_questions([item for item in items if isinstance(item, str)])
+            return result
+        if result.outcome == BLOCKER_OUTCOME:
+            self._record_blocker(document)
+            return result
+        if result.outcome != RETURNED_OUTCOME:
+            return result
+        fixable = document.get(FIXABLE_FIELD)
+        if not isinstance(fixable, int) or isinstance(fixable, bool):
+            return Failed("infra", f"{RETURNED_OUTCOME} carries no {FIXABLE_FIELD}")
+        gate_round = await asyncio.to_thread(
+            resolve_gate_round, self._repo_root, self._state_dir, self._branch, TASK_GATE_KEY
+        )
+        plan = test_fix_plan_path(self._state_dir, self._branch, TASK_GATE_KEY, gate_round.number)
+        if not await asyncio.to_thread((self._repo_root / plan).is_file):
+            return Failed("agent", f"{WRITER_AGENT} {RETURNED_OUTCOME} and wrote no {plan}")
+        if fixable == 0:
+            return Completed(NOT_FIXABLE_OUTCOME, result.detail)
+        return result
+
+    def _gate(self, dispatch: Dispatch, result: Completed) -> NodeResult:
+        if result.outcome == BLOCKER_OUTCOME:
+            self._record_blocker(self._documents(dispatch.node) or {})
+            return result
+        if result.outcome != FAIL_OUTCOME:
+            return result
+        detail = result.detail
+        if detail is None or not detail.strip():
+            return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
+        self._memory.record_findings(self._repo_relative(detail))
+        return result
+
+    def _record_blocker(self, document: Mapping[str, object]) -> None:
+        blocker = document.get(BLOCKER_FIELD)
+        if isinstance(blocker, str):
+            self._memory.record_blocker(blocker)
+
+    def _repo_relative(self, detail: str) -> str:
+        path = Path(detail)
+        if path.is_absolute() and path.is_relative_to(self._repo_root):
+            return path.relative_to(self._repo_root).as_posix()
+        return detail
