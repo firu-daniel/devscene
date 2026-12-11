@@ -59,3 +59,7 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates.py` passes. Every expected argv, outcome and line is a literal from this file and the core's G.3.
+  - **Deviations from plan:**
+    - **Assumption:** `route_fix_plan` with no index at all is `Failed("agent", "route_fix_plan at '<node>': no test fix plan index to route")`, mirroring `commit_fix_plan`'s no-index reason; the plan states no reason for that case. Reversible: one format string, `NO_INDEX_ERROR`.
+    - **Assumption:** `commit_fix_plan` calls `gate_answer_pairs` on every run rather than branching on the arm itself; `gate_answer_pairs` already returns `()` off the `answer` arm, so the kept pairs are the plan's. Reversible: one call site.
+    - Added two cases beyond the plan's list: a commit off the `answer` arm records no pair, and a tracked-but-modified index gives `route_fix_plan`'s `Failed` reason.

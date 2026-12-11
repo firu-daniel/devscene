@@ -1,10 +1,14 @@
 """The rule this file exists to enforce: `RunGatesFunctions` derives the gate round from the tree on
-every call; `resolve_gate_round` answers `run` or `hand_off` with G's narrated line per arm;
-`run_gate_round` maps the gate round's four results to `passed` / `failed` / `in_session` /
-`interrupted`, a launcher refusal to `Failed("agent", …)`, and a non-`run` arm to `interrupted`
-without launching; `flip_run_gates` refuses a round with no `pass` verdict before touching the
-ledger, and otherwise ticks `G` and makes one unpushed `--artifact ledger-flip --entry G` commit;
-`RUN_GATES_FUNCTIONS` binds exactly the graph's four function names.
+every call; `resolve_gate_round` answers `run`, `answer` or `hand_off` with G's narrated line per
+arm; `run_gate_round` maps the gate round's four results to `passed` / `failed` / `in_session` /
+`interrupted`, a `fail` at round 5 to `capped`, a launcher refusal to `Failed("agent", …)`, and a
+non-`run` arm to `interrupted` without launching; `commit_fix_plan` commits the highest index as
+`--unit review_plan_file --plan <index> --extra <review folder>` with no `--flip`, reads exit 3 as
+`committed`, refuses with no index, and records an answer-mode commit's pair indices in
+`consumed_answers`; `route_fix_plan` reads a committed index into `fix`, `rerun` or `unfixable` and
+refuses an uncommitted one; `flip_run_gates` refuses a round with no `pass` verdict before touching
+the ledger, and otherwise ticks `G` and makes one unpushed `--artifact ledger-flip --entry G`
+commit; `RUN_GATES_FUNCTIONS` binds exactly the graph's six function names.
 
 The worktree is a `git init` repository under `tmp_path`, the main checkout's launcher is planted
 through `fake_launcher.plant_launcher` and its commit wrapper is a stub logging its argv, with
@@ -44,6 +48,9 @@ _BRANCH = "feat_x"
 _INDEX_1 = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
 _OPEN = "# Index\n\nEach entry opens `[ ]`.\n\n1. [ ] **Fix 1** — a\n"
 _NOT_FIXABLE = "# Index\n\nEach entry opens `[ ]`.\n\n## Not fixable on this branch\n\n- a\n"
+_CONSUMED = "# Index\n\nEach entry opens `[ ]`.\n\nPark answer consumed: question_1.md\n"
+_REVIEW_1 = "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/"
+_CLARIFICATIONS = "harness-runs/clarifications/feat_x"
 _LEDGER_REL = "harness-runs/flow_progress/feat_x_progress.md"
 _LEDGER = "# Flow progress\n\n- [x] C. Code review\n- [ ] G.      Run gates passed\n"
 _SHA = "0123456789abcdef0123456789abcdef01234567"
@@ -105,9 +112,8 @@ async def _empty_process_table(request: GateRoundRequest) -> ProcessTable:
     return ProcessTable(exit=0, stdout="")
 
 
-def _run(main: Path, worktree: Path, node: str, function: str) -> tuple[NodeResult, list[str]]:
-    lines: list[str] = []
-    functions = RunGatesFunctions(
+def _functions(main: Path, worktree: Path, lines: list[str]) -> RunGatesFunctions:
+    return RunGatesFunctions(
         repo_root=worktree,
         main_repo=main,
         state_dir=_STATE,
@@ -117,8 +123,28 @@ def _run(main: Path, worktree: Path, node: str, function: str) -> tuple[NodeResu
         observations=Observations(),
         read_process_table=_empty_process_table,
     )
+
+
+def _call(functions: RunGatesFunctions, node: str, function: str) -> NodeResult:
     call = Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
-    return asyncio.run(functions.run(call)), lines
+    return asyncio.run(functions.run(call))
+
+
+def _run(main: Path, worktree: Path, node: str, function: str) -> tuple[NodeResult, list[str]]:
+    lines: list[str] = []
+    return _call(_functions(main, worktree, lines), node, function), lines
+
+
+def _complete_rounds(worktree: Path, count: int) -> None:
+    for j in range(1, count + 1):
+        rel = f"harness-runs/test_fix_plans/feat_x_task_round_{j}.md"
+        commit(worktree, [_write(worktree, rel, _NOT_FIXABLE)], f"plant index {j}")
+
+
+def _ask(worktree: Path, n: int) -> None:
+    question = f"Raised by: Phase G gates\n\n{_INDEX_1}\n"
+    _write(worktree, f"{_CLARIFICATIONS}/question_{n}.md", question)
+    _write(worktree, f"{_CLARIFICATIONS}/answer_{n}.md", "Ship it.\n")
 
 
 def _argv(record: Path) -> list[str]:
@@ -133,10 +159,12 @@ def _wrapper_calls(main: Path) -> list[str]:
 # --- the tables ---------------------------------------------------------------------------------
 
 
-def test_the_table_binds_exactly_the_graphs_four_functions() -> None:
+def test_the_table_binds_exactly_the_graphs_six_functions() -> None:
     assert dict(RUN_GATES_FUNCTIONS) == {
         "resolve_gate_round": "run",
         "run_gate_round": "passed",
+        "commit_fix_plan": "committed",
+        "route_fix_plan": "fix",
         "flip_run_gates": "committed",
         "push_branch": "pushed",
     }
@@ -160,18 +188,15 @@ def test_resolve_with_no_index_runs_round_one(tmp_path: Path) -> None:
     assert lines == ["G: round 1 runs its gates"]
 
 
-def test_resolve_pending_an_answer_hands_off_to_g2(tmp_path: Path) -> None:
+def test_resolve_pending_an_answer_is_answer(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path)
     commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant index")
-    _write(
-        worktree,
-        "harness-runs/clarifications/feat_x/question_1.md",
-        f"Raised by: Phase G gates\n\n{_INDEX_1}\n",
-    )
-    _write(worktree, "harness-runs/clarifications/feat_x/answer_1.md", "Ship it.\n")
+    _ask(worktree, 1)
     result, lines = _run(main, worktree, "resolve", "resolve_gate_round")
-    assert result == Completed("hand_off")
-    assert lines == ["G: round 1 is pending an answer; the engine session resumes at G.2"]
+    assert result == Completed("answer")
+    assert lines == [
+        "G: round 1 is pending an answer; the driver writes its test fix plan in answer mode"
+    ]
 
 
 def test_resolve_with_a_fix_plan_in_flight_hands_off_to_g4(tmp_path: Path) -> None:
@@ -200,6 +225,27 @@ def test_a_fail_is_failed(tmp_path: Path) -> None:
     assert result == Completed("failed")
 
 
+def test_a_fail_at_round_five_is_capped(tmp_path: Path) -> None:
+    fail = "fail harness-runs/test_run_logs/feat_x/task_round_5.log"
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(fail)])
+    _complete_rounds(worktree, 4)
+    result, lines = _run(main, worktree, "gates", "run_gate_round")
+    assert result == Completed("capped")
+    assert _argv(record) == [f"{worktree} task_round_5"]
+    assert lines[-1] == (
+        "G: round 5 failed at the cap of 5 gate runs; the engine session escalates from G.1"
+    )
+
+
+def test_a_fail_at_round_four_is_failed(tmp_path: Path) -> None:
+    fail = "fail harness-runs/test_run_logs/feat_x/task_round_4.log"
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(fail)])
+    _complete_rounds(worktree, 3)
+    result, _ = _run(main, worktree, "gates", "run_gate_round")
+    assert result == Completed("failed")
+    assert _argv(record) == [f"{worktree} task_round_4"]
+
+
 def test_in_session_is_in_session(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path, [fake_launcher.in_session()])
     result, _ = _run(main, worktree, "gates", "run_gate_round")
@@ -226,6 +272,108 @@ def test_a_fix_arm_is_interrupted_and_never_launches(tmp_path: Path) -> None:
     assert result == Completed("interrupted")
     assert lines == []
     assert _argv(record) == []
+
+
+# --- commit_fix_plan ----------------------------------------------------------------------------
+
+
+def test_commit_fix_plan_commits_the_index_with_its_review_folder(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _write(worktree, _INDEX_1, _OPEN)
+    result, lines = _run(main, worktree, "commit_plan", "commit_fix_plan")
+    assert result == Completed("committed")
+    assert _wrapper_calls(main) == [
+        f"--repo {worktree} --unit review_plan_file --plan {_INDEX_1} --extra {_REVIEW_1}"
+    ]
+    assert lines == [
+        f"G: round 1's test fix plan committed: {_SHA} chore: Flow progress G for feat_x"
+    ]
+
+
+def test_commit_fix_plan_reads_exit_three_as_committed(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, status=3)
+    commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant index")
+    result, lines = _run(main, worktree, "commit_plan", "commit_fix_plan")
+    assert result == Completed("committed")
+    assert lines == ["G: round 1's test fix plan committed: not reported"]
+
+
+def test_commit_fix_plan_with_no_index_fails(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    result, lines = _run(main, worktree, "commit_plan", "commit_fix_plan")
+    assert result == Failed(
+        "agent", "commit_fix_plan at 'commit_plan': no test fix plan index to commit"
+    )
+    assert lines == []
+    assert _wrapper_calls(main) == []
+
+
+def test_an_answer_mode_commit_records_its_pair_indices(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant index")
+    _ask(worktree, 2)
+    _ask(worktree, 1)
+    _write(worktree, _INDEX_1, _OPEN)
+    lines: list[str] = []
+    functions = _functions(main, worktree, lines)
+    before = functions.consumed_answers
+    assert _call(functions, "commit_plan", "commit_fix_plan") == Completed("committed")
+    assert _call(functions, "commit_plan", "commit_fix_plan") == Completed("committed")
+    assert before == ()
+    assert functions.consumed_answers == (1, 2)
+
+
+def test_a_commit_off_the_answer_arm_records_no_pair(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _write(worktree, _INDEX_1, _OPEN)
+    _ask(worktree, 1)
+    lines: list[str] = []
+    functions = _functions(main, worktree, lines)
+    assert _call(functions, "commit_plan", "commit_fix_plan") == Completed("committed")
+    assert functions.consumed_answers == ()
+
+
+# --- route_fix_plan -----------------------------------------------------------------------------
+
+
+def test_route_with_open_entries_is_fix(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(worktree, [_write(worktree, _INDEX_1, _OPEN)], "plant index")
+    result, lines = _run(main, worktree, "route", "route_fix_plan")
+    assert result == Completed("fix")
+    assert lines == ["G: round 1's test fix plan has open entries; the engine session runs G.4"]
+
+
+def test_route_with_a_consumed_answer_is_rerun(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(worktree, [_write(worktree, _INDEX_1, _CONSUMED)], "plant index")
+    result, lines = _run(main, worktree, "route", "route_fix_plan")
+    assert result == Completed("rerun")
+    assert lines == ["G: round 1's answer called for no code change; the gates run again"]
+
+
+def test_route_with_nothing_fixable_is_unfixable(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant index")
+    result, lines = _run(main, worktree, "route", "route_fix_plan")
+    assert result == Completed("unfixable")
+    assert lines == ["G: round 1's test fix plan has nothing the branch can fix"]
+
+
+def test_route_with_an_uncommitted_index_fails(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _write(worktree, _INDEX_1, _OPEN)
+    result, lines = _run(main, worktree, "route", "route_fix_plan")
+    assert result == Failed("agent", f"route_fix_plan at 'route': {_INDEX_1} is not committed")
+    assert lines == []
+
+
+def test_route_with_a_modified_index_fails(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant index")
+    _write(worktree, _INDEX_1, _OPEN)
+    result, _ = _run(main, worktree, "route", "route_fix_plan")
+    assert result == Failed("agent", f"route_fix_plan at 'route': {_INDEX_1} is not committed")
 
 
 # --- flip_run_gates -----------------------------------------------------------------------------
