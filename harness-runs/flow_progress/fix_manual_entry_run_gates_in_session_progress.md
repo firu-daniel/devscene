@@ -9,7 +9,7 @@
   - screened: harness-runs/task_prompts/fix_manual_entry_run_gates_in_session_task_prompt.md sha256=ebe7406ef33c6015b84bf00338d6c22976d5caea610104a96aa659f13ad74f33
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
