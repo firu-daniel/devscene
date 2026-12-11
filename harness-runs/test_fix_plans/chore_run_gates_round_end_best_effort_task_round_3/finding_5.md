@@ -31,3 +31,11 @@ not ok 17 - (t) F15: job mode with <main>/scripts/.git protected and absent reac
 **Fix:**
 
 - [ ] Make sure Finding 1's change to `expectedVector` is in the tree: `mask` reads any stat error as "neither directory nor file", and the canonical step uses `canonicalAnyway(q)` with a `null` check in place of `present(q) && realpathSync(q)`. If it is missing, make that change as Finding 1 describes. This case needs no edit of its own.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix — Finding 1's `expectedVector` change is in the tree, and the single-file run passes case (t)
+
+- **(a)** Named test: `(t) F15: job mode with <main>/scripts/.git protected and absent reaches its verdict past the placeholder`. File run: `cli/test/launch-sandboxed-gates.test.mjs`. Fix site read: `expectedVector` → `mask` now calls `isDir` / `isFile`, which turn any `statSync` error into `false`. The canonical step is `const c = canonicalAnyway(q); if (c !== null && c !== q) mask(c);`.
+- **(b)** Command: `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs`, run from the repository root inside a session sandbox that denies reads of `<home>/.ssh`. Result: `ok 17 - (t) F15: job mode with <main>/scripts/.git protected and absent reaches its verdict past the placeholder`, and the file totals `# tests 31`, `# pass 31`, `# fail 0`.
+- **(c)** No code file was edited. The only write was this record.
