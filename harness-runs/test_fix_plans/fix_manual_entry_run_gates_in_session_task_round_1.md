@@ -12,7 +12,7 @@ This branch does not touch `cli/test/launch-sandboxed-gates.test.mjs` or `cli/te
 
 This list is the **single source of truth** for the fix loop. The `[ ]` markers anywhere else in this plan or its per-finding files are informational only.
 
-1. [ ] **Finding 1** — `expectedVector` omits the passwd-home credential masks on macOS; case (g)(h) fails. _(layer: cli)_
+1. [x] **Finding 1** — `expectedVector` omits the passwd-home credential masks on macOS; case (g)(h) fails. _(layer: cli)_
 2. [ ] **Finding 2** — Case (k) fails on the same bwrap-vector mismatch. _(layer: cli)_
 3. [ ] **Finding 3** — Case (r) fails on the same bwrap-vector mismatch. _(layer: cli)_
 4. [ ] **Finding 4** — Case (q) fails on the same bwrap-vector mismatch. _(layer: cli)_
