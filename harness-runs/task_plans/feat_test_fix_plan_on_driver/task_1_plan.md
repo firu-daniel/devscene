@@ -32,3 +32,7 @@
 
 - By reading: each node and edge above is present with exactly these names, and no dispatch node declares `promptSource` or `findingsFolder`. The graph is loaded and checked by `tests/test_core_agreement.py` (Task 10) and walked by `tests/test_run_gates_drive.py` (Task 14).
 - `git diff` shows only `cli/templates/scripts/flows/task_run_gates.graph.json`. The self-adopted `scripts/flows/` copy is re-rendered after the merge, not by this task.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the Work item's self-check against GraphScene's static rules was to be backed by `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/task_run_gates.graph.json`; that Bash call was refused (`Permission to use Bash has been denied because Claude Code is running in don't ask mode`). The self-check rests on reading alone: every routed outcome is declared in `vocabulary.outcomes`, every `function` in `vocabulary.functions`, every `<escalate>` `reason` in its `reasons`, every function node's `error` (and `commit_plan`'s `landed_wrong`) is an `<ask>` resuming at that node, and `gates_end` is the only `end` binding. Task 10's `tests/test_core_agreement.py` and the Run gates phase load the graph.

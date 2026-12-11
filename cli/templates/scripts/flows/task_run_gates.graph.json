@@ -1,7 +1,7 @@
 {
   "formatVersion": 6,
   "flow": "task_run_gates",
-  "description": "Phase G: the Run gates round. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks G and push pushes the branch. The engine session is handed off at G on fail, on a launcher answer of in-session and on a G.0 arm that points at G.2 or G.4. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve.",
+  "description": "Phase G: the Run gates round. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks G and push pushes the branch. On fail, the driver runs G.2: write has test-fix-plan-writer write the test fix plan, gate has architecture-reviewer review it, a FAIL re-dispatching the writer as revise under a 5-iteration cap. G.3: commit_plan commits the plan, plan_push pushes it, and route reads it: open entries hand off at G; a no-code answer re-runs the round through resolve; fixable: 0 parks as unfixable. A G.0 answer arm re-dispatches the writer as answer. The engine session is handed off at G when the committed plan has open entries, on G.0's fix arm, on a launcher answer of in-session and on a fail at the round cap. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve.",
   "vocabulary": {
     "outcomes": {
       "run": {},
@@ -17,6 +17,22 @@
       "branch_gone": {},
       "error": {
         "held": true
+      },
+      "answer": {},
+      "capped": {},
+      "returned": {},
+      "unfixable": {},
+      "questions": {},
+      "fix": {},
+      "rerun": {},
+      "blocker": {
+        "held": true
+      },
+      "PASS": {
+        "verdict": "pass"
+      },
+      "FAIL": {
+        "verdict": "fail"
       }
     },
     "bindings": {
@@ -27,7 +43,12 @@
       "<escalate>": {
         "primitive": "stop",
         "reasons": [
-          "branch_gone"
+          "branch_gone",
+          "questions",
+          "blocker",
+          "error",
+          "cap",
+          "unfixable"
         ]
       },
       "<gates_end>": {
@@ -38,6 +59,8 @@
     "functions": {
       "resolve_gate_round": {},
       "run_gate_round": {},
+      "commit_fix_plan": {},
+      "route_fix_plan": {},
       "flip_run_gates": {},
       "push_branch": {}
     }
@@ -46,7 +69,11 @@
   "entries": [
     "resolve"
   ],
-  "counters": {},
+  "counters": {
+    "iteration": {
+      "cap": 5
+    }
+  },
   "paths": {},
   "reports": [],
   "nodes": {
@@ -56,6 +83,9 @@
       "outcomes": {
         "run": {
           "to": "gates"
+        },
+        "answer": {
+          "to": "answer"
         },
         "hand_off": {
           "to": "gates_end"
@@ -74,6 +104,9 @@
           "to": "flip"
         },
         "failed": {
+          "to": "write"
+        },
+        "capped": {
           "to": "gates_end"
         },
         "in_session": {
@@ -85,6 +118,168 @@
         "error": {
           "binding": "<ask>",
           "resume": "gates"
+        }
+      }
+    },
+    "write": {
+      "kind": "dispatch",
+      "agent": "test-fix-plan-writer",
+      "heartbeat": "[G · test-fix-plan · iter {iteration}] → test-fix-plan-writer",
+      "outcomes": {
+        "returned": {
+          "to": "gate"
+        },
+        "unfixable": {
+          "to": "commit_plan"
+        },
+        "questions": {
+          "binding": "<escalate>",
+          "reason": "questions"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "answer": {
+      "kind": "dispatch",
+      "agent": "test-fix-plan-writer",
+      "heartbeat": "[G · test-fix-plan · iter {iteration}] → test-fix-plan-writer",
+      "outcomes": {
+        "returned": {
+          "to": "gate"
+        },
+        "unfixable": {
+          "to": "commit_plan"
+        },
+        "questions": {
+          "binding": "<escalate>",
+          "reason": "questions"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "revise": {
+      "kind": "dispatch",
+      "agent": "test-fix-plan-writer",
+      "heartbeat": "[G · test-fix-plan · iter {iteration}] → test-fix-plan-writer",
+      "outcomes": {
+        "returned": {
+          "to": "gate"
+        },
+        "unfixable": {
+          "to": "commit_plan"
+        },
+        "questions": {
+          "binding": "<escalate>",
+          "reason": "questions"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "gate": {
+      "kind": "dispatch",
+      "agent": "architecture-reviewer",
+      "heartbeat": "[G · test-fix-plan · arch · iter {iteration}] → architecture-reviewer",
+      "outcomes": {
+        "PASS": {
+          "to": "commit_plan",
+          "reset": "iteration"
+        },
+        "FAIL": {
+          "to": "revise",
+          "increment": "iteration",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the test fix plan did not pass its architecture gate in {cap} iterations"
+          }
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "commit_plan": {
+      "kind": "function",
+      "function": "commit_fix_plan",
+      "outcomes": {
+        "committed": {
+          "to": "plan_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit_plan"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_plan"
+        }
+      }
+    },
+    "plan_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "route"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "plan_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "plan_push"
+        }
+      }
+    },
+    "route": {
+      "kind": "function",
+      "function": "route_fix_plan",
+      "outcomes": {
+        "fix": {
+          "to": "gates_end"
+        },
+        "rerun": {
+          "to": "resolve",
+          "reset": "iteration"
+        },
+        "unfixable": {
+          "binding": "<escalate>",
+          "reason": "unfixable"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "route"
         }
       }
     },
