@@ -9,6 +9,7 @@
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/chore_run_gates_round_end_best_effort_task_prompt.md sha256=474ce431d72880454cc9fdde90f4202848ad5479a298deac782be13fa2b4059f
   - screened: harness-runs/clarifications/chore_run_gates_round_end_best_effort/answer_1.md sha256=4e21c03b733aa44153afc9e1c1f5884b75bf8fcd1e9bb721871b136be2b25199
+  - screened: harness-runs/clarifications/chore_run_gates_round_end_best_effort/answer_2.md sha256=d4523ad13a1eb53cef9c196d9791b6946100bb060ebb6c0359e24ec483809f1d
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
