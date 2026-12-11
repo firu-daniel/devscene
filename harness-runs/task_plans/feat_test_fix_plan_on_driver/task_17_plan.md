@@ -44,3 +44,7 @@
 - `git grep -n -F "feat_test_fix_plan_on_driver" -- docs/flow-graph-walker.md` finds the decision and both **Changed 2026-12-11** paragraphs.
 - No earlier dated paragraph changed (`git diff docs/flow-graph-walker.md` shows additions only).
 - Every module path and symbol the new text names exists in the tree. Grep each.
+
+**Deviations from plan:**
+- **Assumption:** The plan's six Decision bullets were written as given, plus a seventh, **The parks are `host/gate_parks.py` → `gate_park`'s**. It records the park raisers, where the index is named, and when an answer is consumed, all facts the plan's **Depends on** lists. Its reason is taken from the `host/gate_parks.py` and `host/run_gates_run.py` module docstrings. Reversible: delete the bullet.
+- Catch-all dispatch: only `.claude/context/conventions.md` was read. The other layers' conventions documents were not, because every file changed is under `docs/`, which belongs to the `general` layer.
