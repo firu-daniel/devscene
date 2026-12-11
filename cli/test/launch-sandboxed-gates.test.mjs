@@ -506,7 +506,8 @@ function alive(pid) {
 /**
  * The vector the launcher must hand `bwrap` for `target`, built from `profile`'s exact denyWrite
  * entries and the base profile's credential lists — read with `jq` — and the files as they stand now;
- * a credential path's `~/` is read under `home`, the `HOME` the launch is given.
+ * a credential path's `~/` is read under `home`, the `HOME` the launch is given, then under the passwd
+ * home ({@link passwdHome} with `dscl`) where that is absolute, not `/`, and differs from `home`.
  */
 async function expectedVector(f, target, profile, { home = f.home, label = LABEL } = {}) {
   const base = join(f.dir, BASE_PROFILE);
@@ -529,7 +530,7 @@ async function expectedVector(f, target, profile, { home = f.home, label = LABEL
   else v.push('--ro-bind', '/dev/null', claude);
   if (present(join(target, '.git'))) v.push('--ro-bind', join(target, '.git'), join(target, '.git'));
   const homes = [home];
-  const other = (await passwdHome(f)).replace(/\/$/, '');
+  const other = (await passwdHome(f, { dscl: true })).replace(/\/$/, '');
   if (other.startsWith('/') && other.length > 1 && other !== home) homes.push(other);
   const mask = (p) => {
     const s = statSync(p, { throwIfNoEntry: false });
