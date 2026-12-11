@@ -42,6 +42,8 @@ fake that narrates under the row's prefix: a hand-off at `G` returns `next: G` a
 restart; a fake that ticks `G` restarts the table, the row reads resolved, and the drive hands off
 `D`; `G` `[x]` with a saved `Interrupt` at `push` resuming at `push` runs the row and does not hand
 off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[-]` runs the row.
+The runner is handed the request's `plugin_dir`, `plugin_dir_added`, `command`, `shared_args`,
+`venv` and `scratch`, and its outcome's `session_rows` reach the engine outcome's.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
@@ -1228,3 +1230,41 @@ def test_e_skipped_before_g_runs_the_gates_row(
     assert outcome == EngineOutcome("handed_off", next_entry="G")
     assert log[-2:] == [_GATES_NARRATED, "[run-drive] hand-off: next G"]
     assert len(calls) == 1
+
+
+def test_the_gates_row_is_handed_the_requests_agent_and_session_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G"))
+    log: list[str] = []
+    venv = tmp_path / "venv"
+    request = replace(
+        _gates_request(tmp_path, root, log),
+        plugin_dir_added=True,
+        shared_args=("--shared",),
+        venv=venv,
+    )
+    _run(request)
+    assert len(calls) == 1
+    handed = calls[0]
+    assert (
+        handed.plugin_dir,
+        handed.plugin_dir_added,
+        handed.command,
+        handed.shared_args,
+        handed.venv,
+        handed.scratch,
+    ) == (_PLUGIN_DIR, True, ("false",), ("--shared",), venv, tmp_path / "scratch")
+
+
+def test_the_gates_rows_session_rows_reach_the_engines_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    _fake_gates(monkeypatch, RunGatesOutcome("handed_off", (), "G", ("gates row 1", "gates row 2")))
+    log: list[str] = []
+    outcome = _run(_gates_request(tmp_path, root, log))
+    assert outcome == EngineOutcome(
+        "handed_off", next_entry="G", session_rows=("gates row 1", "gates row 2")
+    )

@@ -51,7 +51,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_plan_on_driver
 10. [x] **Task 10** — Core agreement holds the grown Run gates graph: its gate cap to G.2, its prompts exempt from check 10, its commit's park _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — Hold the Run gates row's G.2 templates, heartbeats, cap, paths and park origins to the core _(layer: devscene-flow-host)_ _(points: 15)_
 12. [x] **Task 12** — `run_gates_row` dispatches G.2's sessions, writes G.2's parks, keeps an unanswered one standing, and consumes answer-mode pairs _(layer: devscene-flow-host)_ _(points: 20)_
-13. [ ] **Task 13** — The engine hands the Run gates row its agent and session fields _(layer: devscene-flow-host)_ _(points: 10)_
+13. [x] **Task 13** — The engine hands the Run gates row its agent and session fields _(layer: devscene-flow-host)_ _(points: 10)_
 14. [ ] **Task 14** — Drive the grown Run gates row end to end along every G.2 / G.3 route _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Bring `devscene-flow-host/README.md` up to the grown Run gates row _(layer: devscene-flow-host)_ _(points: 15)_
 16. [ ] **Task 16** — Restate `execution.scriptDrivenPlanning` in the schema and `docs/config.md` §5 _(layer: general)_ _(points: 10)_

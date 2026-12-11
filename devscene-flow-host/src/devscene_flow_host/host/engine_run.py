@@ -30,8 +30,10 @@ The rule: one drive, in this order —
    `ValueError`) counting as none — the graph parks after `G` is ticked, so a parked row reaches
    its runner whatever `G`'s mark says. Any other row runs its flow's runner in `_ROW_RUNNERS` — a
    loop row's is `_run_loop_row`, over `run_entry_loop` and `act_on_loop_exit` — a flow with none
-   being a `ValueError`. A `handed_off` row carrying a `next_entry` — the Run gates row ending with
-   its own `G` still open — is handed off at that entry at once, narrated as step 9 narrates, and
+   being a `ValueError`. The Run gates row's, `_run_gates_row`, is handed the request's agent CLI,
+   plugin, session and environment fields as a loop row's is, and dispatches G.2's agent sessions.
+   A `handed_off` row carrying a `next_entry` — the Run gates row ending with its own `G` still
+   open, sessions or none — is handed off at that entry at once, narrated as step 9 narrates, and
    the table is not restarted; any other `handed_off` row starts the table again from its first
    row, so the committed ledger is re-read; any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
@@ -482,9 +484,15 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             observations=request.observations,
             narrate=request.narrator(phase.narration),
             environ=request.environ,
+            plugin_dir=request.plugin_dir,
+            plugin_dir_added=request.plugin_dir_added,
+            command=request.command,
+            shared_args=request.shared_args,
+            venv=request.venv,
+            scratch=request.scratch,
         )
     )
-    return _RowResult(outcome.kind, outcome.consumed, (), outcome.next_entry)
+    return _RowResult(outcome.kind, outcome.consumed, outcome.session_rows, outcome.next_entry)
 
 
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
