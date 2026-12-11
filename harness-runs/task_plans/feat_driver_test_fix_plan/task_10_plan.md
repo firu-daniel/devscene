@@ -25,7 +25,7 @@
 - [ ] **Gate revision route.** The gate returns `FAIL` with a findings file, then `PASS`. Assert the `revise` prompt names that file and has no `Park answer:` clause, and the second gate dispatch's `iteration:` line reads `1` when `review_0.md` exists.
 - [ ] **Not-fixable route.** The writer returns `fixable` 0 on round 1. Assert:
   - the commit, then the push;
-  - one question file whose body carries `Origin: Phase G test-fix-plan-writer`, `Test fix plan: <index path>` and the three route lines;
+  - one question file whose body carries `Origin: Phase G test-fix-plan-writer`, `Test fix plan: <index path>` and the two route lines;
   - the drive is `park`.
 
   A second drive with the question still unanswered runs nothing and narrates still parked.

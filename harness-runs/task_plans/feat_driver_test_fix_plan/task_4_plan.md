@@ -15,7 +15,7 @@
 
 - Node-id constants `WRITE_NODE = "write"`, `REVISE_NODE = "revise"`, `ARCH_NODE = "arch"`, agent constants `WRITER_AGENT = "test-fix-plan-writer"` and `GATE_AGENT = "architecture-reviewer"`, and outcome constants `NOT_FIXABLE_OUTCOME = "not_fixable"` and `RETURNED_OUTCOME = "returned"`.
 - `GatesMemory`, one drive long: `questions() -> tuple[str, ...]` (the last writer `questions` items), `blocker() -> str | None` (the last writer or gate `blocker` text), `findings() -> str | None` (the last gate `FAIL`'s `findings_file`, repo-relative when under `repo_root`).
-- `GatesPromptBuilder(graph, *, plugin_dir, repo_root, state_dir, branch, memory, answer_pairs: Callable[[], Sequence[ReviewParkPair]])` and `GatesExecutor(inner, *, repo_root, state_dir, branch, memory, documents, narrate)`. `documents` is `NodeSessions.return_document`, as `host/loop_prompts.py` → `EntryLoopExecutor` takes it.
+- `GatesPromptBuilder(graph, *, plugin_dir, repo_root, state_dir, branch, memory, answer_pairs: Callable[[], Sequence[ReviewParkPair]])` and `GatesExecutor(inner, *, graph: FlowGraph, repo_root, state_dir, branch, memory, documents, narrate)`. `graph` is the loaded Run gates graph, the same `FlowGraph` the builder takes, as `host/planning_executor.py` → `PlanningExecutor` takes `graph` for its node lookups; the executor reads each dispatch's heartbeat from `graph.nodes[dispatch.node].heartbeat` (graphscene's `DispatchNode.heartbeat: str`), so the heartbeat narrated is the graph's copy — the one Task 9's check (5) holds equal to the core — and no heartbeat string is spelled in `gates_dispatch.py`. `documents` is `NodeSessions.return_document`, as `host/loop_prompts.py` → `EntryLoopExecutor` takes it.
 
 **Work:**
 
@@ -27,7 +27,7 @@
 
   Every other `<…>` stays literal. A dispatch equal to one built before returns the same text, so a retried session gets the same prompt.
 - [ ] The `Park answer:` clause, in the `write` and `revise` blocks only. When the round's arm is `answer`, replace `<question_file> + <answer_file>` with each `answer_pairs()` pair as `<question> + <answer>`, joined by `; `. An `answer` arm whose `answer_pairs()` is empty is a `ValueError`. On any other arm, remove the exact suffix ` Park answer: <question_file> + <answer_file>.` from the block, leaving the sentence before it ending at its `.`. The clause is decided from the tree at each dispatch, so the revisions of an answer-mode G.2 keep it (`plan_orchestration_instructions_core.md` → **The `Park answer:` clause**). Call `answer_pairs()` only on an `answer`-arm build: calling it is what marks the pairs delivered.
-- [ ] `GatesExecutor.run`: narrate the node's `heartbeat` with `{iteration}` filled from `dispatch.counters` (0 when absent), then delegate to `inner`, then map the result:
+- [ ] `GatesExecutor.run`: narrate `graph.nodes[dispatch.node].heartbeat` with `{iteration}` filled from `dispatch.counters` (0 when absent) — a `dispatch.node` that is not a `DispatchNode` of `graph` is a `ValueError` naming it, and no heartbeat literal appears in this module — then delegate to `inner`, then map the result:
   - Writer `Completed("returned")`: read the return document; a non-integer `fixable` is `Failed("infra", "returned carries no fixable")`. When `<test_fix_plan_path>` is not a file under `repo_root`, the result is `Failed("agent", "test-fix-plan-writer returned and wrote no <path>")`. `fixable` 0 becomes `Completed(NOT_FIXABLE_OUTCOME)`; otherwise the result is unchanged.
   - Writer `questions`: record the document's string `questions` items. Writer or gate `blocker`: record the `blocker` string.
   - Gate `FAIL`: a blank or absent `detail` is `Failed("infra", "FAIL carries no findings_file")`; otherwise record it as `findings()`.
@@ -38,11 +38,12 @@
   - the `write` and `revise` prompts on an `answer` arm with two pairs, joined by `; `;
   - the `arch` block, its review index 1 when the folder holds `review_0.md`;
   - the wrong-block-count refusal, and `revise` with no recorded findings;
-  - the executor's `returned`/`fixable: 0` → `not_fixable` mapping, the missing-index `Failed`, a gate `FAIL` with no detail, and one heartbeat line, byte for byte.
+  - the executor's `returned`/`fixable: 0` → `not_fixable` mapping, the missing-index `Failed`, a gate `FAIL` with no detail, and one heartbeat line, byte for byte, read from the planted graph's `write` node (a planted graph whose heartbeat differs narrates the planted text, so the case proves the graph is the source).
 
   Drive the async code with `asyncio.run` inside plain test functions, and use a stub inner executor returning planted `Completed` values. Assert no duration.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gates_dispatch.py` passes.
+- `git grep -n "test-fix-plan · " -- devscene-flow-host/src` prints no line from `host/gates_dispatch.py`: the heartbeats live only in the graph.
 - Running the builder against the real `plugin/instructions/plan_orchestration_instructions_core.md` and the real graph is Task 9's and Task 10's. This task's cases plant their own copies, so they never depend on Task 1's text landing first.

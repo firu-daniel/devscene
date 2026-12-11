@@ -23,7 +23,7 @@
   - after G.3 the graph returns to `resolve`. A `fixable: 0` plan under the clause is complete, so G.5's re-run now runs on the driver; say so for **Test fix loop on the driver**;
   - a `fixable: 0` plan without the clause commits, pushes, then parks;
   - the round-cap seam: a `fail` at `MAX_GATE_ROUNDS` or later still hands off;
-  - the park offers only the three routes, and Phase D is not one, because `G` ticks only on `pass`;
+  - the park offers only the two routes the answer-mode writer can carry out; stopping the run is not an answer, because every answer relaunches the driver and reaches the writer, so a run is stopped through STOP or the kill switch; and Phase D is not a route, because `G` ticks only on `pass`;
   - the clause is derived from G.0's arm at each dispatch, never carried;
   - pairs are consumed once G.3 lands;
   - the writer's `printenv HOME` refusal is the permission profile's and the same in an engine session, so it is unchanged here.

@@ -1,9 +1,9 @@
 ### Task 9 — Hold the gates graph to the core: checks 7 and 14, heartbeats, routes, cap and Setup paths
 
-**Goal:** Every literal the driver now duplicates from `plugin/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` is checked against the core: the two heartbeats, the round cap, the gate's iteration cap, the two new `## Setup` paths, and the `fixable: 0` park's three routes. The shipped graph passes `core_agreement_violations` now that it has dispatch nodes and counters. One rule stated in two places ships with the check that holds them aligned (`harness-runs/lessons.md` → *Agent prose*).
+**Goal:** Every literal the driver now duplicates from `plugin/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` is checked against the core: the two heartbeats, the round cap, the gate's iteration cap, the two new `## Setup` paths, and the `fixable: 0` park's two routes. The shipped graph passes `core_agreement_violations` now that it has dispatch nodes and counters. One rule stated in two places ships with the check that holds them aligned (`harness-runs/lessons.md` → *Agent prose*).
 
 **Depends on:**
-- Task 1 — the headings `### G.2 Write and review the test fix plan`, `### G.2.1 Architecture gate over the test fix plan` and `### G.2.2 Revise the test fix plan`, one fenced block each; the inline heartbeats `[G · test-fix-plan · iter <iteration>] → test-fix-plan-writer  (#<total_dispatches>)` and `[G · test-fix-plan · arch · iter <iteration>] → architecture-reviewer  (#<total_dispatches>)`; `` If `>= 5` `` under `### G.2.1`; and **The `fixable: 0` park's routes.** with its three bullet lines.
+- Task 1 — the headings `### G.2 Write and review the test fix plan`, `### G.2.1 Architecture gate over the test fix plan` and `### G.2.2 Revise the test fix plan`, one fenced block each; the inline heartbeats `[G · test-fix-plan · iter <iteration>] → test-fix-plan-writer  (#<total_dispatches>)` and `[G · test-fix-plan · arch · iter <iteration>] → architecture-reviewer  (#<total_dispatches>)`; `` If `>= 5` `` under `### G.2.1`; and **The `fixable: 0` park's routes.** with its two bullet lines.
 - Task 2 — the graph: `write`, `revise` and `arch` with their `heartbeat` and `promptSource`, `counters.iteration.cap` 5, and function node `commit_plan` → `commit_test_fix_plan` with a `landed_wrong` edge.
 - Task 3 — `MAX_GATE_ROUNDS`, `test_fix_findings_dir`, `test_fix_review_folder`.
 - Task 5 — `gates_templates/not_fixable_park.md`, read through `gates_parks`' template reader.
@@ -27,7 +27,7 @@
   - (5) each of `write`'s, `revise`'s and `arch`'s `heartbeat` equals the core's inline heartbeat span, less `  (#<total_dispatches>)`, with `<iteration>` written `{iteration}`;
   - (6) `MAX_GATE_ROUNDS` equals the integer in the core's `` `MAX_GATE_ROUNDS = <N>` ``;
   - (7) the `## Setup` step 2 cells for `<test_fix_findings_dir>` and `<test_fix_review_folder>`, placeholders substituted, equal Task 3's two functions;
-  - (8) the three route bullet lines under **The `fixable: 0` park's routes.** occur, each byte for byte, in `not_fixable_park.md`.
+  - (8) the two route bullet lines under **The `fixable: 0` park's routes.** occur, each byte for byte, in `not_fixable_park.md`.
 
   Each check gets one planted mismatch case under `tmp_path`, so none can pass vacuously. Rewrite the header's *"The graph has no dispatch node, no `findingsFolder` and no counters"* sentence to the new truth: checks 7 and 10 now run on it, and check 6 still finds nothing because the dispatch nodes declare no `findingsFolder`.
 - [ ] `devscene-flow-host/README.md` → **Check 11.**: replace *"That graph has no dispatch node, so checks 6, 7 and 10 compare nothing for it"*. The table now binds `commit_test_fix_plan` too. Checks 7 and 10 run on the graph's `write`, `revise` and `arch` nodes, check 7 reading the gate's cap under `### G.2.1`, and check 6 compares nothing because no node declares a `findingsFolder`.
