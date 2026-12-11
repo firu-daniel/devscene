@@ -77,6 +77,7 @@ from graphscene import (
 
 from devscene_flow_host.host.call_failures import function_failure_park
 from devscene_flow_host.host.commit_points import commit_artifact
+from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.planning_entry import (
@@ -552,13 +553,7 @@ class _Actor:
         return text + SESSION_RETURN.format(text=rendered)
 
     def _launch_reason(self, node: str) -> str | None:
-        sessions = self._outcome.sessions
-        result = None if sessions is None else sessions.launch_result(node)
-        if isinstance(result, Failed):
-            return result.reason or None
-        if isinstance(result, Completed):
-            return result.detail or None
-        return None
+        return launch_reason(self._outcome.sessions, node)
 
     async def _refused(self, refused: Refused) -> StopKind:
         body = REFUSED_OPENING.format(reason=refused.reason) + CONTINUE_SECTION
@@ -597,6 +592,15 @@ class _Actor:
 
     def _observe(self, category: str, problem: str, evidence: str, cost: str) -> None:
         self._observations.add(category, problem, evidence, cost)
+
+
+def launch_reason(sessions: NodeSessions | None, node: str) -> str | None:
+    result = None if sessions is None else sessions.launch_result(node)
+    if isinstance(result, Failed):
+        return result.reason or None
+    if isinstance(result, Completed):
+        return result.detail or None
+    return None
 
 
 def _text(value: object) -> str:

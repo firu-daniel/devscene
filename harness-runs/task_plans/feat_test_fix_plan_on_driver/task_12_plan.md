@@ -57,3 +57,11 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_run.py` passes. Every expected line, path and index is a literal written from this file's rules.
+
+**Deviations from plan:**
+- **Assumption:** the `ClaudeExecutor` is composed at the drive's first dispatch (`_FirstDispatchClaude` in `host/run_gates_run.py`), not when the drive starts. So the `ValueError` for an unset `plugin_dir` / `scratch` is raised only once the walk reaches the writer, which the plan's test wording ("that reaches the writer") asks for, and a drive that dispatches nothing still needs none of those fields: `host/engine_run.py` → `_run_gates_row` passes none of them until Task 13. This is reversible: moving the `_compose` call to the drive's start is a one-line change.
+- The new cases use this suite's existing fixture, state dir `harness-runs` and branch `feat_x`, so the plan's literal `state/test_fix_plans/b_task_round_1.md` is asserted as `harness-runs/test_fix_plans/feat_x_task_round_1.md`, and the round-2 path that must be absent as `harness-runs/test_fix_plans/feat_x_task_round_2.md`.
+- The suite's commit-wrapper stub now runs `git add -A` and `git commit --allow-empty` before it prints its record, because `route_fix_plan` requires the index to be tracked and unmodified. Without the commit, every G.3 route would park at `route` with `error`.
+- On `unfixable` at `route` with no index listed, the plan says the stop "goes to `act_on_exit` as an `error`". This is implemented as `dataclasses.replace(stop, reason="error")` handed to `act_on_exit`. No test covers it: the graph only reaches that state when the index disappears between `route_fix_plan`'s read and the act.
+- The existing parametrized fail / in-session case is split in two. In-session still hands off at `G`. Fail now takes the `write` → `gate` → `commit_plan` → `plan_push` → `route` (`fix`) route and hands off at `G`.
+- `tests/test_run_gates_drive.py` (Task 14's, not edited) → `test_no_index_and_a_fail_hands_off_at_g_with_no_commit` still expects fail → hand-off. With `fail` routed to `write` and no `plugin_dir`, it now raises the new `ValueError`. This is deferred to the Run gates phase and to Task 14, which owns that file. That file was not run here.
