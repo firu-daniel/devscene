@@ -43,3 +43,10 @@
 - `git grep -n "_NoDispatch\|NO_DISPATCH" -- devscene-flow-host` prints nothing.
 - No park text is assembled in this module: every title and body comes from `gates_park` or `function_failure_park`.
 - The not-fixable park names round `j`, the round whose index was just committed, and never `j + 1`. The round-1 case above holds this.
+
+**Deviations from plan:**
+- The `GatesPromptBuilder` / `ClaudeExecutor` / `GatesExecutor` stack is composed exactly as specified, but built at the walk's first dispatch (`_FirstDispatchExecutor`), not at drive start. Building it eagerly reads `<plugin_dir>`, and the defaulted `plugin_dir` (`Path()`) would then raise `RecordError` on every drive whose caller does not pass the new fields yet: `host/engine_run.py` until Task 8, and `tests/test_run_gates_drive.py`'s existing drives, which Task 10 extends without changing. A walk that dispatches nothing never reads the plugin directory.
+- **Assumption:** the new `RunGatesRequest` fields default to `plugin_dir=Path()`, `plugin_dir_added=False`, `command=()`, `shared_args=()`, `venv=None`, `scratch=Path()`. Reversible: Task 8 passes all six.
+- `tests/test_run_gates_run.py` → the existing `fail` parametrisation of the hand-off case was removed and the case renamed `test_in_session_hands_off_at_g_with_the_ledger_untouched`. Task 2's graph routes `failed` to `write`, so a fail no longer hands off at `G`; the new not-fixable and questions cases cover the fail route.
+- `tests/test_run_gates_run.py` → `_WRAPPER` now commits the `--plan` path when it is given one, and prints the real sha, so G.3 lands and `resolve_gate_round` reads the tree as it would after a real commit. Calls without `--plan` print the fixed sha as before.
+- Verification bullet `git grep -n "_NoDispatch\|NO_DISPATCH" -- devscene-flow-host`: it does not print nothing. Its only matches are `NO_DISPATCH_COST` in `host/run_exits.py` and `host/loop_exits.py`, an unrelated constant that the unanchored pattern matches as a substring. `_NoDispatch` and `NO_DISPATCH` themselves are gone.
