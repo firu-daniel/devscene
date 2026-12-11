@@ -151,3 +151,19 @@
 - **cost this run:** 36 node session(s)
 
 # Task run (Phase D)
+
+## The driver's gate run failed 13j by importing the main checkout's `devscene_flow_host`, and the session's run of the same code passed
+- **category:** silent-failure
+- **evidence:** `task_round_1`, run at commit `7b7c3571` and finished 21:49, printed `fail`. Its one failing gate was `13j devscene-flow-host tests (exit 1, 3 s)`, with `8 errors during collection`. The errors named modules under `scripts/python/devscene-flow-host/src/devscene_flow_host/` (main checkout), for example `No module named 'devscene_flow_host.host.gates_dispatch'`, a module this branch adds. The same log carried ``warning: `VIRTUAL_ENV=scripts/python/.venv` (main checkout) does not match the project environment path `.venv` ``. The session's launcher call re-ran the label at `87d556e0`, whose only change is `harness-runs/improvement_observations/feat_driver_test_fix_plan.md`. That run printed `pass`, with `13j` ok in 99 s and no `VIRTUAL_ENV` line in its log. The second run overwrote the first run's log, so the quotes above are from this session's read of it.
+- **cost this run:** one full gate run (about 45 min) whose verdict did not describe the branch
+- **hypothesis:** a guess: the driver's own Python environment variables reached the detached gate run
+
+## A finished gate round was run again in full after a commit that changed only a run artifact
+- **category:** flow-efficiency
+- **evidence:** `task_round_1.commit` recorded `7b7c3571`. The driver's observations commit `87d556e0` then moved HEAD, and the launcher answered `pending` and started the label afresh at 21:50 instead of returning the finished `fail` verdict. Here the repeat run is what exposed the false failure above.
+- **cost this run:** about 47 min of waiting
+
+## The plan needed 3 review rounds
+- **category:** optimization
+- **evidence:** rounds 0, 1 and 2 under `harness-runs/task_plan_reviews/feat_driver_test_fix_plan/` and `harness-runs/architecture_reviews/feat_driver_test_fix_plan/`. `task-plan-reviewer`: FAIL, FAIL, PASS. `architecture-reviewer`: FAIL, PASS, PASS. The net-new versus re-raised split is not measured, because the round files carry severity headings only and no per-finding headings.
+- **cost this run:** 2 plan revisions
