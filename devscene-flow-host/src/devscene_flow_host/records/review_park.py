@@ -12,8 +12,13 @@ answer file. The file name is matched, never the path, since the watcher's archi
 (`plugin/instructions/plan_orchestration_instructions_autonomous.md` → `<park_answer_lookup>`) and
 its pending test (`plugin/instructions/plan_orchestration_instructions_core.md` →
 `## Review questions — every one parks` → **A resumed session.**). A question file that is not
-UTF-8 is `records/clarifications.py` → `read_pair_text`'s `RecordError`. It returns the pairs and
-decides nothing with them.
+UTF-8 is `records/clarifications.py` → `read_pair_text`'s `RecordError`. `pairs_naming_index`
+reads as the autonomous fork's `<park_answer_lookup>` row does
+(`plugin/instructions/plan_orchestration_instructions_autonomous.md` → `## Mode contract`), through
+`records/clarifications.py` → `pairs_naming` with the index path as its text: one pair per
+question path that lookup yields, its `answer` the sibling `answer_<n>.md` in the same directory,
+ascending by `<n>`; a question path not named `question_<n>.md` is a `RecordError` naming it. It
+returns the pairs and decides nothing with them.
 
 Deliberately not covered:
 - Deciding the drive's entry from the pairs: `host/loop_entry.py`'s.
@@ -30,8 +35,10 @@ from typing import Final
 from devscene_flow_host.records.clarifications import (
     ANSWERED_DIRECTORY,
     CLARIFICATIONS_DIRECTORY,
+    pairs_naming,
     read_pair_text,
 )
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 
 REVIEW_PARK_PREFIX: Final = "Review park: "
@@ -77,6 +84,25 @@ def review_park_pairs(
                         answer=(rel_dir / f"answer_{n}.md").as_posix(),
                     )
                 )
+    pairs.sort(key=lambda pair: pair.index)
+    return tuple(pairs)
+
+
+def pairs_naming_index(
+    repo_root: Path, state_dir: str, branch: str, index_rel: str
+) -> tuple[ReviewParkPair, ...]:
+    pairs: list[ReviewParkPair] = []
+    for question in pairs_naming(repo_root, state_dir, branch, index_rel):
+        path = PurePosixPath(question)
+        match = _QUESTION_NAME.fullmatch(path.name)
+        if match is None:
+            raise RecordError(f"{question}: not a question_<n>.md path")
+        n = match.group(1)
+        pairs.append(
+            ReviewParkPair(
+                index=int(n), question=question, answer=(path.parent / f"answer_{n}.md").as_posix()
+            )
+        )
     pairs.sort(key=lambda pair: pair.index)
     return tuple(pairs)
 

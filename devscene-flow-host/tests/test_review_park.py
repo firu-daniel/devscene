@@ -5,6 +5,9 @@ the line `Review park: <index path>`, less every pair whose `answer_<n>.md` file
 a `Park answer consumed: ` line of the index's committed version, matched by name and never by
 path. A working-copy consumed line excludes nothing, and so does a missing committed index. A
 question file that is not UTF-8 raises `RecordError` reading `<root>/<rel>: not UTF-8 text`.
+`pairs_naming_index` returns, ascending by `<n>`, one pair per complete pair whose question file
+contains the index path, at the top level or under `answered/`, its answer the question's sibling;
+a missing directory yields `()`.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -13,6 +16,8 @@ taken from the output of the code under test.
 Deliberately not covered:
 - A non-zero git exit reading the committed index: `committed_text`'s, asserted in
   `tests/test_git_tracked.py`.
+- `pairs_naming_index`'s `RecordError` for a question path not named `question_<n>.md`:
+  `pairs_naming` yields only such names, so no planted tree reaches it.
 """
 
 import os
@@ -24,6 +29,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.review_park import (
     ReviewParkPair,
     consumed_answer_names,
+    pairs_naming_index,
     pending_review_answers,
 )
 from round_fixtures import commit, git
@@ -149,3 +155,60 @@ def test_a_question_file_that_is_not_utf8_is_a_record_error(tmp_path: Path) -> N
     with pytest.raises(RecordError) as raised:
         pending_review_answers(tmp_path, _STATE, _BRANCH, _INDEX)
     assert str(raised.value) == f"{tmp_path / f'{_REL}/question_1.md'}: not UTF-8 text"
+
+
+_FIX_INDEX = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
+
+
+def _naming_pair(root: Path, folder: str, n: int) -> None:
+    question = f"Raised by: Phase G gates\n\n{_FIX_INDEX}\n"
+    _plant(root, f"{folder}/question_{n}.md", question.encode())
+    _plant(root, f"{folder}/answer_{n}.md", b"Ship it.\n")
+
+
+def test_pairs_naming_index_reads_a_top_level_pair(tmp_path: Path) -> None:
+    _naming_pair(tmp_path, _REL, 1)
+    assert pairs_naming_index(tmp_path, _STATE, _BRANCH, _FIX_INDEX) == (
+        ReviewParkPair(
+            1,
+            "harness-runs/clarifications/feat_x/question_1.md",
+            "harness-runs/clarifications/feat_x/answer_1.md",
+        ),
+    )
+
+
+def test_pairs_naming_index_reads_an_answered_pair(tmp_path: Path) -> None:
+    _naming_pair(tmp_path, f"{_REL}/answered", 4)
+    assert pairs_naming_index(tmp_path, _STATE, _BRANCH, _FIX_INDEX) == (
+        ReviewParkPair(
+            4,
+            "harness-runs/clarifications/feat_x/answered/question_4.md",
+            "harness-runs/clarifications/feat_x/answered/answer_4.md",
+        ),
+    )
+
+
+def test_pairs_naming_index_returns_pairs_in_ascending_numeric_order(tmp_path: Path) -> None:
+    _naming_pair(tmp_path, _REL, 10)
+    _naming_pair(tmp_path, _REL, 2)
+    assert pairs_naming_index(tmp_path, _STATE, _BRANCH, _FIX_INDEX) == (
+        ReviewParkPair(
+            2,
+            "harness-runs/clarifications/feat_x/question_2.md",
+            "harness-runs/clarifications/feat_x/answer_2.md",
+        ),
+        ReviewParkPair(
+            10,
+            "harness-runs/clarifications/feat_x/question_10.md",
+            "harness-runs/clarifications/feat_x/answer_10.md",
+        ),
+    )
+
+
+def test_pairs_naming_index_leaves_out_a_question_with_no_answer(tmp_path: Path) -> None:
+    _plant(tmp_path, f"{_REL}/question_1.md", f"{_FIX_INDEX}\n".encode())
+    assert pairs_naming_index(tmp_path, _STATE, _BRANCH, _FIX_INDEX) == ()
+
+
+def test_pairs_naming_index_with_no_directory_is_empty(tmp_path: Path) -> None:
+    assert pairs_naming_index(tmp_path, _STATE, _BRANCH, _FIX_INDEX) == ()

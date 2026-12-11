@@ -8,7 +8,7 @@ Headline: the layering holds. Imports point down (`host` over `records`); `graph
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Move the answer-pair derivation out of `host/gate_rounds.py` into `records/review_park.py` _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Move the answer-pair derivation out of `host/gate_rounds.py` into `records/review_park.py` _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Move the fixed park prose of `host/gates_parks.py` into its `gates_templates/` files _(layer: devscene-flow-host)_
 
 ## Must Fix
