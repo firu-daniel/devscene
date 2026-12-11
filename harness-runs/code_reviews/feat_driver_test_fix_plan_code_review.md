@@ -50,7 +50,7 @@ What remains is three Should Fix items, all in the flow-host layer.
 
 Each entry resolves to a self-contained `harness-runs/code_reviews/feat_driver_test_fix_plan_code_review/finding_<K>.md` file through its `**Finding K**` reference. Entries run from the smallest, safest change to the widest.
 
-1. [ ] **Finding 3** — Bring `devscene-flow-host/README.md`'s `host` row, `host` bullet and Check 14 up to the new Run gates modules _(layer: devscene-flow-host)_
+1. [x] **Finding 3** — Bring `devscene-flow-host/README.md`'s `host` row, `host` bullet and Check 14 up to the new Run gates modules _(layer: devscene-flow-host)_
 2. [ ] **Finding 1** — Render the configured `stateDir` in the `fixable: 0` park's STOP sentence _(layer: devscene-flow-host)_
 3. [ ] **Finding 2** — Hold the park's two copied core sentences to the core in check 8 _(layer: devscene-flow-host)_
 
