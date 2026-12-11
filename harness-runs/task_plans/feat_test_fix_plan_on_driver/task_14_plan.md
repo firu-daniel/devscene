@@ -40,3 +40,8 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_drive.py` passes, with no case asserting a duration.
+
+**Deviations from plan:**
+- **Assumption:** the stub commit wrapper now also stages the `--plan` and `--extra` paths it is given (when they exist) and commits with `--allow-empty`, since a wrapper staging only the ledger would leave G.3's index untracked and `route` refuses it; reversible by reverting `_WRAPPER`. Its logged argv line is unchanged, so every kept case's `calls.log` assertion holds as before.
+- **Assumption:** on the G.2 routes the narration is asserted as an ordered subsequence (`_in_order`) plus the last line, not as the whole list, because `NodeSessions`' own per-session lines are not literals this file or the core states; the gate-only routes (pass, cap, refusal, PAUSE, STOP, never starts) keep whole-list assertions. Reversible by tightening to `lines ==` once those lines are stated.
+- **Assumption:** the rewritten route 5 scripts its `answer` dispatch as `fixable: 1` so the drive completes; it asserts answer mode, no launch and the prompt's ` Park answer: <q> + <a>.` ending, and leaves the two answer outcomes to the `fixable: 0` park's variants (a) and (b).
