@@ -39,7 +39,7 @@ The two findings below are both wording or record fixes in the F18 row.
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Say that `(sb6)` applies no real Seatbelt profile, not that it runs outside any sandbox _(layer: general)_
-2. [ ] **Finding 1** — Record F18's per-call messages as captured by the reproduction rather than as expected output _(layer: general)_
+2. [x] **Finding 1** — Record F18's per-call messages as captured by the reproduction rather than as expected output _(layer: general)_
 
 ---
 
