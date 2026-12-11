@@ -34,3 +34,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates.py` passes.
 - `RUN_GATES_FUNCTIONS`' keys equal the `vocabulary.functions` of Task 2's graph. Task 9's check 11 asserts it against the shipped file.
+
+**Deviations from plan:**
+
+- **Assumption:** "Read the index's committed text" is read from the working file (`read_index_text`), not `git show HEAD:`. Every landed path makes them equal: exit 0 commits the staged index whole, and the exit-3 and round-`j − 1` paths require the index to be tracked and unmodified. Reading `HEAD` would also make the plan's own test trees fail, because the suite's stub wrapper commits nothing: an untracked `[ ]` plan would read `None` and come out `unfixable`. Reversible: swap to `committed_text` once the stub commits.
+- **Assumption:** A wrapper exit 3 (nothing to commit) when the index is untracked or modified is `Completed("landed_wrong", "<path>: the wrapper reported nothing to commit, but the index is not committed")`, routed to `<ask>` resuming at `commit_plan`. The plan says only that a tracked, unmodified index reads as landed. Without this, `commit_outcome` would report `committed` for an index that never landed. Reversible: one branch in `_commit_plan`.
+- The second `**Verification:**` bullet (keys equal the graph's `vocabulary.functions`) was met by reading `cli/templates/scripts/flows/task_run_gates.graph.json` → `vocabulary.functions` against the table: five names, the same five. `tests/test_run_gates.py` → `test_the_table_binds_exactly_the_graphs_five_functions` pins the table's literal. Check 11, against the shipped file, is in `tests/test_core_agreement.py`, which this unit did not edit. Deferred to the Run gates phase.
