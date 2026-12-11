@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `read_gate_lane` answers a gate round's lane as
 `run-test-suite.sh` → `wait_for_verdict` does on one pass — a verdict first, then a heartbeat no
 older than 30 seconds as `pending`, then the verdict once more, else `no_run` — and
-`gate_lane_dir` composes the lane as `hr_test_run_lane_dir` does. Its two mirrored constants equal
+`gate_lane_dir` composes the lane as `hr_test_run_lane_dir` does; `gate_log_path` is
+`run-test-suite.sh` → `THE LOG IS VERSIONED PER ROUND`'s log, and `earlier_gate_logs` keeps each
+earlier round's log that exists. Its two mirrored constants equal
 `harness-run-lib.sh`'s assignments.
 
 Every lane file is planted under `tmp_path` and `now` is passed explicitly; every expected value
@@ -26,8 +28,10 @@ from devscene_flow_host.records.gate_lane import (
     GATE_RUN_STALE_SECONDS,
     LANE_DIRECTORY,
     GateLane,
+    earlier_gate_logs,
     gate_label,
     gate_lane_dir,
+    gate_log_path,
     read_gate_lane,
 )
 
@@ -123,6 +127,25 @@ def test_an_empty_branch_is_a_record_error(tmp_path: Path) -> None:
 
 def test_the_label_is_the_gate_key_and_round() -> None:
     assert gate_label("task", 2) == "task_round_2"
+
+
+def test_the_log_path_sanitizes_a_slash_in_the_branch() -> None:
+    assert gate_log_path("state", "feat/x", "task_round_3") == (
+        "state/test_run_logs/feat-x/task_round_3.log"
+    )
+
+
+def test_earlier_logs_keep_only_the_rounds_whose_log_exists(tmp_path: Path) -> None:
+    lane = tmp_path / "state/test_run_logs/feat-x"
+    lane.mkdir(parents=True)
+    (lane / "task_round_1.log").write_text("round 1\n", encoding="utf-8")
+    assert earlier_gate_logs(tmp_path, "state", "feat/x", "task", 3) == (
+        "state/test_run_logs/feat-x/task_round_1.log",
+    )
+
+
+def test_round_one_has_no_earlier_log(tmp_path: Path) -> None:
+    assert earlier_gate_logs(tmp_path, "state", "feat/x", "task", 1) == ()
 
 
 def test_the_constants_mirror_the_bash_library() -> None:

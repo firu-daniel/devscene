@@ -32,3 +32,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_test_fix_plans.py` passes.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gate_lane.py` passes.
 - Every expected path is a literal written from the core's `## Setup` step 2 table and G.0's log sentence, never from the function's output.
+
+**Deviations from plan:**
+
+- **Assumption:** `_sanitized_branch(branch)` only replaces `/` with `-`; the empty-branch `RecordError` stays in `gate_lane_dir`, so `gate_log_path` and `earlier_gate_logs` do not refuse an empty branch (listed under `gate_lane.py`'s *"Deliberately not covered"*). It is reversible: moving the check into `_sanitized_branch` changes no caller that passes a branch.
+- In `tests/test_test_fix_plans.py`, the two new functions are imported under aliases (`fix_findings_dir`, `fix_review_folder`), the same way `test_fix_plan_path` already was, so pytest does not collect them as tests. One extra case checks that a branch carrying `/` is kept as given, as the plan's bullet asks.
