@@ -15,7 +15,7 @@ This list is the **single source of truth** for the fix loop. The `[ ]` markers 
 1. [x] **Finding 1** — `expectedVector` omits the passwd-home credential masks on macOS; case (g)(h) fails. _(layer: cli)_
 2. [x] **Finding 2** — Case (k) fails on the same bwrap-vector mismatch. _(layer: cli)_
 3. [x] **Finding 3** — Case (r) fails on the same bwrap-vector mismatch. _(layer: cli)_
-4. [ ] **Finding 4** — Case (q) fails on the same bwrap-vector mismatch. _(layer: cli)_
+4. [x] **Finding 4** — Case (q) fails on the same bwrap-vector mismatch. _(layer: cli)_
 5. [ ] **Finding 5** — Case (t) fails on the same bwrap-vector mismatch. _(layer: cli)_
 6. [ ] **Finding 6** — Case (n) fails on the same bwrap-vector mismatch. _(layer: cli)_
 

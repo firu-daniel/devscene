@@ -46,3 +46,11 @@ Expected values to be strictly deep-equal:
 
 - [ ] Make no edit to this case's own body. Its expectation becomes correct once `expectedVector` reads the passwd home with `passwdHome(f, { dscl: true })`, which is Finding 1's change. If Finding 1 has not landed when this unit runs, make that same single change to `expectedVector`, and its doc-comment update, as Finding 1 specifies.
 - [ ] Do not loosen `assert.deepEqual(lines(f.record), expected);`, and do not filter the passwd-home entries out of `argv`. The launcher's contract is to mask them.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix — Finding 1's `expectedVector` change (`passwdHome(f, { dscl: true })`) landed; established by the single-file run
+
+- (a) Named test `(q) job mode: the registry run_job leaves accepts the main checkout, a finished record elsewhere notwithstanding`, file run `cli/test/launch-sandboxed-gates.test.mjs`; `expectedVector` already reads `passwdHome(f, { dscl: true })` at `HEAD`.
+- (b) `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs`: `ok 15 - (q) job mode: the registry run_job leaves accepts the main checkout, a finished record elsewhere notwithstanding`; `# tests 30`, `# pass 30`, `# fail 0`.
+- (c) No code file was edited; this record is the only write.
