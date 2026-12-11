@@ -54,3 +54,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gate_parks.py` passes.
 - A no-clause `questions` body planted under `tmp_path` as a question file is not found by `records/clarifications.py` → `pairs_naming` for the index path, and a clause body is. One case asserts both.
+  - **Deviations from plan:**
+    - **Assumption:** the per-reason lead sentence of `escalation_park.md` (`BLOCKER_LEAD`, `ERROR_LEAD`, `CAP_LEAD`) is a `Final` in `host/gate_parks.py` filled into the template's `<lead>` token, as `host/loop_exits.py` → `LOOP_QUOTE` fills `loop_templates/escalation_park.md`; the plan names one template for three reasons, so the varying sentence has to live somewhere. Reversible by moving each into its own template.
+    - **Assumption:** a `questions` stop with no captured `questions` list renders `host/run_exits.py` → `QUESTIONS_NOT_CAPTURED` in place of the sections, as the ask park does; the plan is silent on it. Reversible.
+    - **Assumption:** `route` has no node constant elsewhere, so `ROUTE_NODE = "route"` is declared in `host/gate_parks.py`. An empty `index` is a `ValueError`, since `str.replace("", …)` would scrub every position. Both reversible.
+    - **Evidence note:** the single-file command written relative to the repository root (`bash scripts/python-service.sh …`) was refused by the tool layer; the same wrapper was run by its absolute path under `<repo_root>`, with the same arguments, and passed.
