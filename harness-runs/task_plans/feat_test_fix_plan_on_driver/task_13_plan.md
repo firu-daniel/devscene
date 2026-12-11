@@ -3,8 +3,8 @@
 **Goal:** `run_engine`'s Run gates row adapter passes the agent CLI, plugin, session and environment fields the row now needs to dispatch G.2's sessions, as the loop rows' adapter already does.
 
 **Depends on:**
-- **Task 12**: `host/run_gates_run.py` → `RunGatesRequest` gains `plugin_dir: Path`, `plugin_dir_added: bool`, `command: tuple[str, ...]`, `shared_args: tuple[str, ...]`, `venv: Path | None` and `scratch: Path`. These are the same names and types as `host/loop_run.py` → `LoopRequest`.
-- **Task 12**: `RunGatesOutcome` gains `session_rows`, the drive's `NodeSessions.rows`, or `()`.
+- **Task 12**: `host/run_gates_run.py` → `RunGatesRequest` gains, after `read_process_table` and each with a default, `plugin_dir: Path | None = None`, `plugin_dir_added: bool = False`, `command: tuple[str, ...] = ()`, `shared_args: tuple[str, ...] = ()`, `venv: Path | None = None` and `scratch: Path | None = None`. The names match `host/loop_run.py` → `LoopRequest`; the defaults exist only so Task 12's unit type-checks before this task lands. `run_gates_row` raises `ValueError` naming `plugin_dir` or `scratch` when either is unset, so this task must pass every one of the six.
+- **Task 12**: `RunGatesOutcome` gains `session_rows`, typed as `NodeSessions.rows` is and defaulting to `()`, declared last: the drive's `NodeSessions.rows`, or `()`.
 
 **Where this layer stops.** The adapter and its docstring only. The engine's resolved check for the row (`_run_gates_resolved`), its `handed_off`-with-`next_entry` rule, `_held` and the table order are unchanged. A Run gates park holds nothing: its unconsumed pairs stay readable by G.0's lookup at the top level or under `answered/`.
 

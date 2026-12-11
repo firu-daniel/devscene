@@ -27,7 +27,7 @@ The driver still hands off at `G` on `in-session`, on G.0's `fix` arm, and on a 
 
 **After the merge**, re-rendering the self-adopted `scripts/` changes the graph hash. Every paused or in-flight run then parks once on the graph-change question. This branch's own drive of the new routes is recorded by hand later, never as a unit's evidence.
 
-**Top risks:** A G.2 park that named the index without the clause would hand an unrelated answer to a later answer mode. Task 9 names it only under the clause and on `unfixable`, and Task 14 drives both. Second, an answer-mode pair archived or re-delivered at the wrong time would lose or replay the user's ruling. Task 8 records the pairs only when the commit lands, and Task 12 keeps the row parked while a G.2 park is unanswered. Third, the driver's copies of G.2's text could drift from the core; Task 11 holds the templates, heartbeats, cap and paths to it byte for byte.
+**Top risks:** A G.2 park naming the index without the clause would hand an unrelated answer to a later answer mode, so Task 9 names it only under the clause and on `unfixable`, and Task 14 drives both. An answer-mode pair archived or re-delivered at the wrong time would lose or replay the user's ruling, so Task 8 records pairs only when the commit lands and Task 12 keeps the row parked while a G.2 park is unanswered. The driver's copies of G.2's text could drift from the core, so Task 11 holds the templates, heartbeats, cap and paths to it byte for byte.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -179,3 +179,8 @@ The corpus targets are every durable text that states any of these:
 | 80 | `harness-runs/lessons.md` → *"Name a ported limit by what the new code measures"* | — | D6 | `no-change` | applied: `MAX_GATE_ROUNDS` counts gate runs (Task 5) |
 | 81 | `harness-runs/lessons.md` → *"A wall-clock figure in a document of record is never one a run measured inside its own session"* | — | D6 | `no-change` | applied: Task 17 records no figure |
 | 82 | `harness-runs/lessons.md` → *"State a new behaviour once, in the section that decides it"* | — | D6 | `no-change` | applied: Task 3 states the driver path once, in the driver paragraph, and `AUTONOMOUS_FLOW.md` cites it |
+| 83 | `harness-runs/lessons.md` → *"A client-visible divergence from the implementation being ported is justified only by a task-prompt exclusion or an entry-point deferred-work marker naming what reverts it"* | — | D6 | `no-change` | the driver ports G.2 and G.3 and hands off where the engine session escalates; the hand-offs it keeps (G.4's fix loop, the round-cap park, `in-session`) are named by the task prompt's `## Not this branch's work` |
+
+## Rejected findings
+
+- **Architecture review Should Fix 3 — `task_2_plan.md` / `task_16_plan.md`, the model's doc comment ordered ahead of the schema** (rejected round 1) — the schema and `docs/config.md` sit in the catch-all `general` layer, which the configured layer order ships last, and `cli/src/config/model.ts` sits in `cli`. Shipping Task 16 first would re-sort against the configured order. Both files carry the identical parenthesis, fixed verbatim in Task 2's file and restated in Task 16's, so the order changes no text; as the finding itself notes, nothing breaks.

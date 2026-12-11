@@ -32,7 +32,7 @@
   - The origin is `GATE_ORIGIN` for a stop at `GATE_NODE`, else `WRITER_ORIGIN`, including `unfixable` at `route`.
   - Add `is_gate_park_raiser(raised_by: str) -> bool`, true for a raiser opening `<origin> (Run gates, round ` with either origin. Task 12's still-parked check uses it.
 - [ ] **`gate_park(stop: Stop, *, gate_round: GateRound, index: str, document: Mapping[str, object] | None, reason_text: str | None) -> GatePark`**:
-  - `questions`: each `document["questions"]` item rendered as `host/run_exits.py` renders an ask park's items, in `questions_park.md`. The first line becomes the `## Q<k> — <first line>` heading, and the remaining lines, leading blanks dropped, become its body. The items stay verbatim and ungraded.
+  - `questions`: each `document["questions"]` item rendered as `host/run_exits.py` renders an ask park's items. Each section's heading is built with the imported `host/run_exits.py` → `QUESTION_HEADING` (`"## Q{k} — {first}\n\n"`), as `host/loop_exits.py` imports it, with `first` the item's first line; the remaining lines, leading blanks dropped, become its body. `questions_park.md` holds only the text around the sections, never the heading form. The items stay verbatim and ungraded.
   - `blocker`: `escalation_park.md` quoting the document's `blocker` string verbatim.
   - `error`: `escalation_park.md` naming the check that failed, which is `reason_text`, the node's launch result reason, or `not captured`.
   - `cap`: `escalation_park.md` naming `stop.summary`, the latest gate findings file given as `reason_text`, and the index's `## Rejected findings` section.

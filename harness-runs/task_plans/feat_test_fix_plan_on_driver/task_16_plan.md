@@ -14,7 +14,7 @@
 **Work:**
 
 - [ ] **`schemas/devscene.config.schema.json` → `execution.properties.scriptDrivenPlanning.description`:**
-  - Replace both occurrences of *"Phase G's gate round (the round's launch, wait and G tick)"*, and the later *"and Phase G's gate round"*, with the wording above. The schema writes `G` unbackticked, as it does today.
+  - Replace the one occurrence of *"Phase G's gate round (the round's launch, wait and G tick)"*, and the later bare *"Phase G's gate round;"*, with the wording above. The schema writes `G` unbackticked, as it does today.
   - Keep *"Phase D after a passing gate round, and Phase G otherwise"*. It is still true: the engine session starts at `G` when a committed plan has open entries, on `in-session` and at the round cap.
 - [ ] **`docs/config.md` §5, the `execution.scriptDrivenPlanning` row:**
   - Make the same two replacements, backticking `G`.
