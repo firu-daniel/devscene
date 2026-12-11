@@ -18,7 +18,7 @@ The writer's refused `printenv HOME` (a lead in the task prompt) is a refusal by
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_test_fix_plan/task_<K>_plan.md`. Entries ship in the configured layer order, with the catch-all layer last, except for the ship-order exception stated in `## Context`.
 
-1. [ ] **Task 1** — Split the core's G.2 into three prompt headings, state the `fixable: 0` park's routes, and rewrite the Phase G driver paragraph _(layer: plugin)_ _(points: 15)_
+1. [x] **Task 1** — Split the core's G.2 into three prompt headings, state the `fixable: 0` park's routes, and rewrite the Phase G driver paragraph _(layer: plugin)_ _(points: 15)_
 2. [ ] **Task 13** — Read the test fix plan's revision prompt from `### G.2.2` in `run-gates-park-answer.test.mjs` _(layer: cli)_ _(points: 5)_
 3. [ ] **Task 2** — Extend `task_run_gates.graph.json` with the writer, the architecture gate, the G.3 commit and its parks _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 3** — Derive the round's paths, answer pairs and `MAX_GATE_ROUNDS` from the tree _(layer: devscene-flow-host)_ _(points: 15)_

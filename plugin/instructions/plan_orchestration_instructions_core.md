@@ -564,7 +564,7 @@ Run this phase after Phase E — or after Phase E was skipped — and before Pha
 
 > **Two flow-dependent vocabularies of `<…>` name appear below, and this section is written to be executed by a flow from another family too** (`mode_contract.md` rule (5) — another family's core may cite it by reference). The **Mode-contract bindings** it uses are `<escalate>`, `<commit_call>`, `<park_answer_lookup>` (read at G.0's pending-answer test) and `<gate_launcher>` (read at G.1 step 2) — plus `<per_unit_review>`, via the unit-loop row G.4 runs — and they resolve from the fork the executing flow was dispatched via. Every **other** `<…>` name here — setting aside the config-value tokens declared in `## Resolved values` — is a **path placeholder** and resolves from the `## Setup` of the flow's **own entry core**: `<branch>`, `<gate_key>`, `<test_fix_plan_path>`, `<test_fix_findings_dir>`, `<test_fix_review_folder>` and `<test_fix_findings_root>`. **Resolve the four test-fix paths through that Setup every round, never as a literal** — each carries `<gate_round>`, and a path baked in on one round lands the next round's artifacts in the previous round's folder. `<gate_round>`, the wrapper's `<log>`, the counter `<iteration>`, the next-free index `<test_fix_review_index>` and the answer pairs `<question_file>` / `<answer_file>` (bound by G.0's pending-answer arm) are neither kind: they are bound below, at their point of use. No step in this phase depends on any other phase of this file having run.
 
-On the opt-in script-driven planning path the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_run_gates.graph.json` once every ledger entry before `G` is resolved. It derives `<gate_round>` exactly as G.0 does, and starts the round only on the arms that run G.1. It issues the main checkout's `launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` itself, as a plain process outside any session's sandbox, and never runs the run form or `--wait` of the run copy's own `run-test-suite.sh`. It reads the round's verdict from the wrapper's lane files, checking STOP, the kill switch and PAUSE on every poll, and prints G.1's step-1 and step-4 lines byte for byte. On `pass` it ticks `G` alone with the ledger-flip commit and pushes, so the engine session enters at Phase D. It hands the engine session off at `G` on `fail`, on the launcher answering `in-session`, and on a G.0 arm that resumes at G.2 or G.4; that session runs this phase as written, and on `fail` its G.1 collects the same round's verdict, the launcher reusing a finished run. STOP, the kill switch and a PAUSE during the wait each make the driver try to end the round's process group, which it finds and signals itself, best effort. A round the driver cannot end, or whose end it cannot confirm, is narrated, and the halt goes ahead. A session or driver failure leaves the detached round running, and G.0 on resume reuses its verdict or waits on it. A launcher refusal, or a lane with no run in flight after one relaunch, parks with the driver's own function-failure park, raised by the driver. Off that path, this phase runs as written above.
+On the opt-in script-driven planning path the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_run_gates.graph.json` once every ledger entry before `G` is resolved. It derives `<gate_round>` exactly as G.0 does, and starts the round only on the arms that run G.1. It issues the main checkout's `launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` itself, as a plain process outside any session's sandbox, and never runs the run form or `--wait` of the run copy's own `run-test-suite.sh`. It reads the round's verdict from the wrapper's lane files, checking STOP, the kill switch and PAUSE on every poll, and prints G.1's step-1 and step-4 lines byte for byte. On `pass` it ticks `G` alone with the ledger-flip commit and pushes, so the engine session enters at Phase D. On `fail` below `MAX_GATE_ROUNDS`, and on G.0's pending-answer arm, it runs G.2 and G.3 itself: the heartbeats G.2 and G.2.1 print, the `Park answer:` clause on the answer-mode writer and on each of its revisions, and the gate's next-free `<test_fix_review_index>` under G.2.1's cap of 5. It raises each G.2 escalation as its own park, naming the index under the clause, and raises the `fixable: 0` park, offering the two routes G.2 states, after G.3's commit and a push. After G.3 it re-derives the round as G.0 does. A pair it passed to the writer is consumed once G.3's commit lands. It hands the engine session off at `G` only on G.0's tracked-with-a-`[ ]`-entry arm, where the session resumes at G.4, on the launcher answering `in-session`, and on a `fail` at `MAX_GATE_ROUNDS` or later, where the session's G.1 raises the round-cap park; that session runs this phase as written, and on `fail` its G.1 collects the same round's verdict, the launcher reusing a finished run. STOP, the kill switch and a PAUSE during the wait each make the driver try to end the round's process group, which it finds and signals itself, best effort. A round the driver cannot end, or whose end it cannot confirm, is narrated, and the halt goes ahead. A session or driver failure leaves the detached round running, and G.0 on resume reuses its verdict or waits on it. A launcher refusal, or a lane with no run in flight after one relaunch, parks with the driver's own function-failure park, raised by the driver. Off that path, this phase runs as written above.
 
 ### G.0 Resolve the round
 
@@ -621,11 +621,7 @@ Branch on the verdict line:
 
 ### G.2 Write and review the test fix plan
 
-`iteration = 0`. Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `test-fix-plan-writer`. Heartbeat:
-
-```
-[G · test-fix-plan · iter <iteration>] → test-fix-plan-writer  (#<total_dispatches>)
-```
+`iteration = 0`. Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt), then dispatch `test-fix-plan-writer`. Heartbeat: `[G · test-fix-plan · iter <iteration>] → test-fix-plan-writer  (#<total_dispatches>)`.
 
 Prompt — `Earlier logs:` lists `<log>` with its round number replaced by each `j` < `<gate_round>` whose file exists, comma-separated, or `none`:
 
@@ -639,16 +635,22 @@ Read the return — on this dispatch and on every revision dispatch below alike 
 
 - An `outcome` of `questions` or `blocker`, **without** the clause → `<escalate>`, carrying each `` `test-fix-plan-writer.questions` `` item verbatim or `` `test-fix-plan-writer.blocker` ``. It does not name the index — the planner wrote none.
 - An `outcome` of `questions` or `blocker`, **under** the clause → `<escalate>` as above, also naming the index by its repo-relative `<test_fix_plan_path>`.
-- An `outcome` of `returned` with `` `test-fix-plan-writer.fixable` `` `0`, **without** the clause → **G.3**, then `<escalate>`: nothing on this round's plan is the branch's to fix. Name the index by its repo-relative `<test_fix_plan_path>` and its `## Not fixable on this branch` section. No architecture gate runs for a plan with no fixes.
+- An `outcome` of `returned` with `` `test-fix-plan-writer.fixable` `` `0`, **without** the clause → **G.3**, then `<escalate>`: nothing on this round's plan is the branch's to fix. Name the index by its repo-relative `<test_fix_plan_path>` and its `## Not fixable on this branch` section, and offer the routes below. No architecture gate runs for a plan with no fixes.
 - An `outcome` of `returned` with `` `test-fix-plan-writer.fixable` `` `0`, **under** the clause → **G.3**, then **G.5** — the next round's G.1, with no escalation: the answer called for no code change, only a re-run.
 - The third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, naming the check that failed — and, **under** the clause, the index by its repo-relative `<test_fix_plan_path>`.
 - Otherwise → the architecture gate.
 
-**The architecture gate.** Apply the safety contract, then dispatch `architecture-reviewer` in plan-review mode. Heartbeat:
+**The `fixable: 0` park's routes.** The park offers these two answers and no other; `test-fix-plan-writer` carries out either in answer mode when the run relaunches on the answer (`${CLAUDE_PLUGIN_ROOT}/agents/test-fix-plan-writer.md` → `## Process` step 7):
 
-```
-[G · test-fix-plan · arch · iter <iteration>] → architecture-reviewer  (#<total_dispatches>)
-```
+- Authorise fixing named failures on this branch, naming each one: the writer moves each named failure into the readiness list.
+- The cause was cleared outside the branch — the environment or a tool changed — so no code changes: the writer returns `fixable` `0`, and the next round's gates run.
+
+Stopping the run is not an answer: a park left unanswered runs nothing, and a run is stopped through `<state_dir>/STOP` or the kill switch.
+Going on to Phase D with the gate failing is not a route: `G` ticks only on `pass`, and Phase D halts while any entry is `[ ]`.
+
+### G.2.1 Architecture gate over the test fix plan
+
+**The architecture gate.** Apply the safety contract, then dispatch `architecture-reviewer` in plan-review mode. Heartbeat: `[G · test-fix-plan · arch · iter <iteration>] → architecture-reviewer  (#<total_dispatches>)`.
 
 `<test_fix_review_index>` is the **next free index** in `<test_fix_review_folder>`, resolved immediately before **every** dispatch of this gate: `ls <test_fix_review_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the counter `<iteration>`, which only caps the loop and titles the heartbeat. A draft round re-entered from **G.0** therefore adds files beside the earlier attempt's instead of rewriting `review_0.md`.
 
@@ -665,8 +667,18 @@ iteration: <test_fix_review_index>
 Read the return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
 
 - An `outcome` of `PASS` → **G.3**.
-- An `outcome` of `FAIL` → increment `iteration`. If `>= 5`, `<escalate>`, naming the origin `Phase G architecture-reviewer gate`, the latest `` `architecture-reviewer.findings_file` `` and the index's `## Rejected findings` section — and, **under** the clause, the index by its repo-relative `<test_fix_plan_path>`. Else apply the safety contract, dispatch `test-fix-plan-writer` with `Revise the test fix plan at <test_fix_plan_path> per architecture findings: <findings_file>. Park answer: <question_file> + <answer_file>.` — `<findings_file>` being `` `architecture-reviewer.findings_file` ``, the clause under the same rule as above — (heartbeat as above, at the new `iteration`), parse its return as above, and re-run the gate.
+- An `outcome` of `FAIL` → increment `iteration`. If `>= 5`, `<escalate>`, naming the origin `Phase G architecture-reviewer gate`, the latest `` `architecture-reviewer.findings_file` `` and the index's `## Rejected findings` section — and, **under** the clause, the index by its repo-relative `<test_fix_plan_path>`. Else run **G.2.2**.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, naming the origin `Phase G architecture-reviewer gate`, quoting `` `architecture-reviewer.blocker` `` or naming the check that failed — and, **under** the clause, the index by its repo-relative `<test_fix_plan_path>`.
+
+### G.2.2 Revise the test fix plan
+
+Apply the safety contract, then dispatch `test-fix-plan-writer` — heartbeat as G.2's, at the new `iteration` — with this prompt, `<findings_file>` being `` `architecture-reviewer.findings_file` `` and the `Park answer:` clause under G.2's rule:
+
+```
+Revise the test fix plan at <test_fix_plan_path> per architecture findings: <findings_file>. Park answer: <question_file> + <answer_file>.
+```
+
+Parse its return as G.2 states, and re-run **G.2.1**.
 
 ### G.3 Commit the test fix plan
 
