@@ -32,6 +32,9 @@
   Each check gets one planted mismatch case under `tmp_path`, so none can pass vacuously. Rewrite the header's *"The graph has no dispatch node, no `findingsFolder` and no counters"* sentence to the new truth: checks 7 and 10 now run on it, and check 6 still finds nothing because the dispatch nodes declare no `findingsFolder`.
 - [ ] `devscene-flow-host/README.md` → **Check 11.**: replace *"That graph has no dispatch node, so checks 6, 7 and 10 compare nothing for it"*. The table now binds `commit_test_fix_plan` too. Checks 7 and 10 run on the graph's `write`, `revise` and `arch` nodes, check 7 reading the gate's cap under `### G.2.1`, and check 6 compares nothing because no node declares a `findingsFolder`.
 
+**Deviations from plan:**
+- **Assumption:** `### G.2.2 Revise the test fix plan` carries no inline heartbeat span, only "heartbeat as G.2's", so check (5) holds `revise`'s `heartbeat` to `### G.2`'s span (`_HEARTBEAT_HEADINGS`). This is reversible: if G.2.2 later states its own span, change that mapping's one entry.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` and `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_agreement.py` pass against the real core and the real graph. This is the first run that reads Task 1's headings through Task 2's `promptSource` values, the index's first `Top risks:` entry.

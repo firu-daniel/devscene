@@ -4,8 +4,9 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_implementation.graph.json`, its two review graphs,
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
-`cli/templates/scripts/flows/task_branch_review.graph.json`, and its skeptic review graph,
-`cli/templates/scripts/flows/task_skeptic_review.graph.json`, to the plugin documents they
+`cli/templates/scripts/flows/task_branch_review.graph.json`, its skeptic review graph,
+`cli/templates/scripts/flows/task_skeptic_review.graph.json`, and its Run gates graph,
+`cli/templates/scripts/flows/task_run_gates.graph.json`, to the plugin documents they
 duplicate —
 checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
@@ -24,7 +25,9 @@ branch review and skeptic review graphs check 7 also reading the meta node's own
 core, `### B.2 Meta-review the review plan` or `### C2.2 Meta-review the skeptic review`, and
 check 14 requiring the question commit's and meta flip's `landed_wrong`, and `questions_push`'s
 `pushed` — and, on the skeptic review graph, `generate`'s and `answer`'s `pass_questions` — to
-bind `<review_ask>` resuming at `answer` — and refuses to pass when an owner
+bind `<review_ask>` resuming at `answer`; for the Run gates graph check 7 reading only the `arch`
+node's heading, `### G.2.1 Architecture gate over the test fix plan`, and check 14 requiring
+`commit_plan`'s `landed_wrong` — and refuses to pass when an owner
 document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
@@ -70,6 +73,7 @@ _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
 _BRANCH_GRAPH = _FLOWS / "task_branch_review.graph.json"
 _SKEPTIC_GRAPH = _FLOWS / "task_skeptic_review.graph.json"
+_GATES_GRAPH = _FLOWS / "task_run_gates.graph.json"
 _BRANCH_B1_SOURCE = (
     "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch general"
     " review → ### B.1 Generate the review plan"
@@ -127,6 +131,11 @@ def _skeptic_json() -> dict[str, Any]:
     return loaded
 
 
+def _gates_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_GATES_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
 def _branch_json_with_pushed(edge: dict[str, str] | None) -> dict[str, Any]:
     """`questions_push`'s `pushed` replaced by `edge`, or removed with `None`; `generate`'s
     `questions` routes to `answer`, a route no agreement check reads, to keep `answer` reachable."""
@@ -157,7 +166,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
         "task_branch_review": load_graph_file(_BRANCH_GRAPH),
         "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
-        "task_run_gates": load_graph_file(_FLOWS / "task_run_gates.graph.json"),
+        "task_run_gates": load_graph_file(_GATES_GRAPH),
     }
 
 
@@ -1323,6 +1332,36 @@ def test_a_skeptic_meta_cap_the_core_does_not_state_is_found(tmp_path: Path) -> 
     ]
 
 
+def test_the_real_run_gates_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_GATES_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_gate_cap_the_core_does_not_state_is_found() -> None:
+    graph = _gates_json()
+    graph["counters"]["iteration"]["cap"] = 4
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4,"
+            " plugin/instructions/plan_orchestration_instructions_core.md states 5 at"
+            " ### G.2.1 Architecture gate over the test fix plan `>= <N>`",
+        )
+    ]
+
+
+def test_a_test_fix_plan_commit_with_no_landed_wrong_edge_is_found() -> None:
+    graph = _gates_json()
+    del graph["nodes"]["commit_plan"]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_plan.outcomes",
+            "function-park-resumes: function node 'commit_plan' declares no 'landed_wrong' outcome",
+        )
+    ]
+
+
 def test_the_real_phase_table_agrees_with_the_real_template_and_graph() -> None:
     assert phase_table_violations(_REPO_ROOT, _real_graphs()) == []
 
@@ -1461,7 +1500,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
-            "task_run_gates": load_graph_file(_FLOWS / "task_run_gates.graph.json"),
+            "task_run_gates": load_graph_file(_GATES_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -1483,7 +1522,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_architecture_review": load_graph_file(_ARCH_GRAPH),
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
-            "task_run_gates": load_graph_file(_FLOWS / "task_run_gates.graph.json"),
+            "task_run_gates": load_graph_file(_GATES_GRAPH),
             "task_setup": load_graph(graph),
         },
     ) == [
