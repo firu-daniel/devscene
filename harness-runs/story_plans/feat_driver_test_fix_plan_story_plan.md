@@ -23,7 +23,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_driver_test_fix_plan/ta
 3. [x] **Task 2** — Extend `task_run_gates.graph.json` with the writer, the architecture gate, the G.3 commit and its parks _(layer: cli)_ _(points: 10)_
 4. [x] **Task 3** — Derive the round's paths, answer pairs and `MAX_GATE_ROUNDS` from the tree _(layer: devscene-flow-host)_ _(points: 15)_
 5. [x] **Task 4** — Add `host/gates_dispatch.py`: the G.2 prompt builder and the executor over the writer and gate returns _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 5** — Add `host/gates_parks.py` and its templates: the driver's Phase G park texts _(layer: devscene-flow-host)_ _(points: 15)_
+6. [x] **Task 5** — Add `host/gates_parks.py` and its templates: the driver's Phase G park texts _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 6** — Give `RunGatesFunctions` the `answer` arm, the round-cap seam and `commit_test_fix_plan` _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 7** — Run the gates row's dispatches, parks and answer pairs in `run_gates_row` _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 8** — Hand the gates row the agent CLI fields and hold its pending answer pairs in `run_engine` _(layer: devscene-flow-host)_ _(points: 10)_
