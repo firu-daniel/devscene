@@ -30,3 +30,11 @@ not ok 13 - (r) a clone whose record only the sandbox probe's sp__render wrote i
 **Fix:**
 
 - [ ] Make sure Finding 1's change to `expectedVector` is in the tree: `mask` reads any stat error as "neither directory nor file", and the canonical step uses `canonicalAnyway(q)` with a `null` check in place of `present(q) && realpathSync(q)`. If it is missing, make that change as Finding 1 describes. This case needs no edit of its own.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix — Finding 1's expectedVector change is in the tree, and the single-file run passes case (r)
+
+- **(a)** Named test: `(r) a clone whose record only the sandbox probe's sp__render wrote is launched, and refused before it`; file run: `cli/test/launch-sandboxed-gates.test.mjs`. Fix site read: `expectedVector` → `const mask = (p) => {` now calls `isDir(p)` / `isFile(p)`, each of which catches any `statSync` error and returns `false`; the canonical step is `const c = canonicalAnyway(q); if (c !== null && c !== q) mask(c);`.
+- **(b)** `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs` from the repository root: `ok 13 - (r) a clone whose record only the sandbox probe's sp__render wrote is launched, and refused before it`; file totals `# tests 31`, `# pass 31`, `# fail 0`. This run was not inside the Run gates round's Seatbelt profile, so it did not reproduce the `EPERM` path. Reading the fix site above is what covers that path.
+- **(c)** No code file was edited.
