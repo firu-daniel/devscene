@@ -31,7 +31,7 @@ The two findings below are both Should Fix, and both are about prose accuracy. F
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Drop the manual arm's false per-run-profile reason from both autonomous `<gate_launcher>` rows and scope the test header's claim to a run copy _(layer: cli, plugin)_
+1. [x] **Finding 1** — Drop the manual arm's false per-run-profile reason from both autonomous `<gate_launcher>` rows and scope the test header's claim to a run copy _(layer: cli, plugin)_
 2. [ ] **Finding 2** — Name the semi-autonomous flows, not a supervised flow, as the ones binding `<gate_launcher>` to `none` in docs/cli.md §6 _(layer: general)_
 
 ---

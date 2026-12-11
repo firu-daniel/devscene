@@ -9,8 +9,8 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * The rule this suite enforces: an autonomous engine's Phase G issues the gate launcher only on
  * its headless / watcher entry point, and its manual / interactive entry point binds `none`,
  * identically in both autonomous implementation forks; the semi-autonomous forks bind `none`; and
- * the core's G.1 issues the run form on `none`. A hand-started session has no per-run profile for
- * the launcher to read, so a launcher issued there can only be refused.
+ * the core's G.1 issues the run form on `none`. In a run copy, a hand-started session has no
+ * per-run profile for the launcher to read, so a launcher issued there can only be refused.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits. The route is instruction prose an orchestrator session reads, so no behavioural test
