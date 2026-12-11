@@ -41,7 +41,12 @@ after the planning row, over a ledger whose `E`, `G` and `D` follow `A`, its run
 fake that narrates under the row's prefix: a hand-off at `G` returns `next: G` at once, with no
 restart; a fake that ticks `G` restarts the table, the row reads resolved, and the drive hands off
 `D`; `G` `[x]` with a saved `Interrupt` at `push` resuming at `push` runs the row and does not hand
-off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[-]` runs the row.
+off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[-]` runs the row;
+the runner is handed the request's agent CLI, plugin and session fields. With the real Run gates
+runner on an `answer` tree — round 1's index tracked with no entry and one answered pair naming
+it — and the fake `test-fix-plan-writer` returning `questions`, the drive parks holding that pair
+and consuming nothing; on a `run` tree, an answered pair raised by `task_run_gates write` is not
+held.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
@@ -107,7 +112,7 @@ from drive_scripts import (
 )
 from fake_planning_agent import plant as plant_agent
 from fake_planning_agent import read_calls
-from round_fixtures import git
+from round_fixtures import commit, git
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _ROOT / "cli" / "templates" / "scripts" / "flows"
@@ -1165,6 +1170,10 @@ def test_a_gates_hand_off_at_g_returns_next_g_with_no_restart(
     ]
     assert len(calls) == 1
     assert (calls[0].state_dir, calls[0].graph.flow) == ("state", "task_run_gates")
+    passed = calls[0]
+    assert (passed.plugin_dir, passed.plugin_dir_added) == (_PLUGIN_DIR, False)
+    assert (passed.command, passed.shared_args) == (("false",), ())
+    assert (passed.venv, passed.scratch) == (None, tmp_path / "scratch")
 
 
 def test_a_gates_tick_restarts_the_table_resolves_the_row_and_hands_off_d(
@@ -1227,4 +1236,51 @@ def test_e_skipped_before_g_runs_the_gates_row(
     outcome = _run(_gates_request(tmp_path, root, log))
     assert outcome == EngineOutcome("handed_off", next_entry="G")
     assert log[-2:] == [_GATES_NARRATED, "[run-drive] hand-off: next G"]
+    assert len(calls) == 1
+
+
+_GATES_INDEX: Final = "state/test_fix_plans/feat_x_task_round_1.md"
+_WRITER_QUESTIONS: Final[dict[str, object]] = {
+    "return": {"outcome": "questions", "questions": ["Which suite owns the flake?"]}
+}
+
+
+def test_a_gates_park_on_an_answer_tree_holds_the_pending_pair_and_consumes_nothing(
+    tmp_path: Path,
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    index = root / _GATES_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text("# Index\n\n## Not fixable on this branch\n\n- a\n", encoding="utf-8")
+    commit(root, [index], "plant index")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True, exist_ok=True)
+    (pairs / "question_1.md").write_text(
+        "# Not fixable\n\nRaised by: task_run_gates unfixable_push (script-driven planning)\n\n"
+        f"Test fix plan: {_GATES_INDEX}\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Fix it here.\n", encoding="utf-8")
+    command = _agents(tmp_path, {"test-fix-plan-writer": [_WRITER_QUESTIONS]})
+    request = replace(_gates_request(tmp_path, root, []), command=command)
+    outcome = _run(request)
+    assert (outcome.kind, outcome.held, outcome.consumed) == ("park", (1,), ())
+    assert _agents_called(tmp_path) == ["test-fix-plan-writer"]
+    assert _questions(root) == ["question_1.md", "question_2.md"]
+
+
+def test_a_gates_park_on_a_run_tree_holds_nothing_for_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True, exist_ok=True)
+    (pairs / "question_1.md").write_text(
+        "# Asked\n\nRaised by: task_run_gates write (script-driven planning)\n\n## Q1 — Why?\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Because.\n", encoding="utf-8")
+    calls = _fake_gates(monkeypatch, RunGatesOutcome("park"))
+    outcome = _run(_gates_request(tmp_path, root, []))
+    assert outcome == EngineOutcome("park")
     assert len(calls) == 1

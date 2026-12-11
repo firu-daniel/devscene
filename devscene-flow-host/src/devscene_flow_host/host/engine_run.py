@@ -30,8 +30,10 @@ The rule: one drive, in this order —
    `ValueError`) counting as none — the graph parks after `G` is ticked, so a parked row reaches
    its runner whatever `G`'s mark says. Any other row runs its flow's runner in `_ROW_RUNNERS` — a
    loop row's is `_run_loop_row`, over `run_entry_loop` and `act_on_loop_exit` — a flow with none
-   being a `ValueError`. A `handed_off` row carrying a `next_entry` — the Run gates row ending with
-   its own `G` still open — is handed off at that entry at once, narrated as step 9 narrates, and
+   being a `ValueError`. The Run gates row is handed the request's agent CLI, plugin and session
+   fields as a loop row is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
+   with its own `G` still open, which it does only on G.0's `fix` arm, an `in-session` gate round
+   or the round cap — is handed off at that entry at once, narrated as step 9 narrates, and
    the table is not restarted; any other `handed_off` row starts the table again from its first
    row, so the committed ledger is re-read; any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
@@ -51,10 +53,12 @@ On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row'
 keeps, and of every `records/review_park.py` → `pending_review_answers` pair over the rendered
 index of a row whose generator has a `questions_origin` and whose `generator.review_entry` is
 open or has no line in `read_ledger_entries` — a missing ledger has none — so a pair a resolved
-generating entry consumed with no index is never held; each only for a row whose graph is in
-`graphs` — read from disk once the drive has stopped, less `consumed`, ascending. The watcher
-leaves each for the unit's or the review's whole re-run whichever step parked; every other
-kind's `held` is `()`.
+generating entry consumed with no index is never held, and of every `host/gate_rounds.py` →
+`resolve_gate_round(…, TASK_GATE_KEY).pairs` pair for the Run gates row, delivered or not, since
+the row consumes one only once G.3's commit lands; each only for a row whose graph is in
+`graphs` — read from disk once the drive has stopped, less `consumed`, ascending, a reader's
+`RecordError` propagating. The watcher leaves each for the unit's, the review's or G.2's whole
+re-run whichever step parked; every other kind's `held` is `()`.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -76,6 +80,7 @@ from graphscene import FlowGraph, FunctionNode, Interrupt, Walker
 
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.entry_loop import loop_path
+from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, resolve_gate_round
 from devscene_flow_host.host.graph_change import check_graphs
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
@@ -164,8 +169,9 @@ class EngineRequest:
 class EngineOutcome:
     """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
     gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
-    row keeps for a unit and the review-question pairs still pending for the index of a row whose
-    generating entry is still open, less `consumed`, ascending."""
+    row keeps for a unit, the review-question pairs still pending for the index of a row whose
+    generating entry is still open, and the Run gates row's answer-mode pairs, less `consumed`,
+    ascending."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -219,6 +225,9 @@ def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
             pending = pending_review_answers(worktree, state_dir, branch, index)
             kept.extend(pair.index for pair in pending)
         held.update(index for index in kept if index not in consumed)
+    if RUN_GATES_PHASE.flow in request.graphs:
+        gate_round = resolve_gate_round(worktree, state_dir, branch, TASK_GATE_KEY)
+        held.update(pair.index for pair in gate_round.pairs if pair.index not in consumed)
     return tuple(sorted(held))
 
 
@@ -482,6 +491,12 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             observations=request.observations,
             narrate=request.narrator(phase.narration),
             environ=request.environ,
+            plugin_dir=request.plugin_dir,
+            plugin_dir_added=request.plugin_dir_added,
+            command=request.command,
+            shared_args=request.shared_args,
+            venv=request.venv,
+            scratch=request.scratch,
         )
     )
     return _RowResult(outcome.kind, outcome.consumed, (), outcome.next_entry)
