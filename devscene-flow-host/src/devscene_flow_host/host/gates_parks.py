@@ -16,13 +16,14 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   naming one would make the park look like one an agent reads.
 - Their `<detail>` is the questions for `questions`, else a template of its own, rendered the same
   way and closing on the `## Q1 — How should Phase G continue?` section: `blocker_detail.md`,
-  `error_detail.md` with `WRITER_CHECK_FAILED` or `GATE_CHECK_FAILED` as its `<cause>`, and
+  `error_detail.md` with `WRITER_FAILED` or `GATE_FAILED` as its `<cause>`, and
   `cap_detail.md`.
 - Each `questions` item is `## Q<k> — <first line>`, its remaining lines, leading blank lines
   dropped, as the body, as `host/run_exits.py` renders an ask park. A `blocker` is quoted; `error`
-  names the check that failed three times; `cap` names `findings_file` and the index's
-  `## Rejected findings` section. An agent-returned text holding `UNTRUSTED_END_MARKER` is never
-  inlined: `RESERVED_MARKER_TEXT` stands in its place.
+  quotes the dispatch's recorded failure reason, `failure`, else `call_failures.NOT_CAPTURED`;
+  `cap` names `findings_file` and the index's `## Rejected findings` section. An agent-returned
+  text holding `UNTRUSTED_END_MARKER` is never inlined: `RESERVED_MARKER_TEXT` (the writer's) or
+  `GATE_RESERVED_MARKER_TEXT` (the gate's) stands in its place.
 - An unknown reason, a node outside `write`/`revise`/`arch`/`unfixable_push`, a reason the node
   does not raise, `questions` with no item, `blocker` with none, or `cap` with no `findings_file`
   is a `ValueError`.
@@ -42,6 +43,7 @@ from importlib.resources import files
 from typing import Final
 
 from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
+from devscene_flow_host.host.call_failures import NOT_CAPTURED
 from devscene_flow_host.host.entry_loop import QUESTIONS_OUTCOME
 from devscene_flow_host.host.gates_dispatch import (
     ARCH_NODE,
@@ -69,8 +71,8 @@ WRITER_TITLE: Final = "Phase G round {gate_round}: test-fix-plan-writer escalate
 GATE_TITLE: Final = "Phase G round {gate_round}: the architecture gate escalated ({reason})"
 INDEX_LINE: Final = "\nTest fix plan: {index_path}"
 QUESTION_HEADING: Final = "## Q{k} — {first}"
-WRITER_CHECK_FAILED: Final = "Cause: the writer's return failed its check three times."
-GATE_CHECK_FAILED: Final = "Cause: the architecture gate's return failed its check three times."
+WRITER_FAILED: Final = "Cause: the writer's dispatch failed:\n\n{reason}"
+GATE_FAILED: Final = "Cause: the architecture gate's dispatch failed:\n\n{reason}"
 RESERVED_MARKER_TEXT: Final = "the writer's text contains a reserved marker; see the run log"
 GATE_RESERVED_MARKER_TEXT: Final = "the gate's text contains a reserved marker; see the run log"
 
@@ -123,6 +125,7 @@ def _detail(
     blocker: str | None,
     findings_file: str | None,
     cap: int,
+    failure: str | None,
 ) -> str:
     if reason == QUESTIONS_OUTCOME:
         if not questions:
@@ -135,7 +138,9 @@ def _detail(
         text = _quote(_safe(blocker, stand_in))
         return _render(gates_template(BLOCKER_DETAIL_TEMPLATE), {"blocker": text})
     if reason == ERROR_REASON:
-        cause = WRITER_CHECK_FAILED if writer else GATE_CHECK_FAILED
+        stand_in = RESERVED_MARKER_TEXT if writer else GATE_RESERVED_MARKER_TEXT
+        quoted = _quote(_safe(failure or NOT_CAPTURED, stand_in))
+        cause = (WRITER_FAILED if writer else GATE_FAILED).format(reason=quoted)
         return _render(gates_template(ERROR_DETAIL_TEMPLATE), {"cause": cause})
     if findings_file is None:
         raise ValueError("a cap park needs the latest findings file")
@@ -155,6 +160,7 @@ def gates_park(
     findings_file: str | None,
     cap: int,
     state_dir: str,
+    failure: str | None,
 ) -> GatesPark:
     if reason not in _REASONS:
         raise ValueError(f"unknown Phase G park reason '{reason}'")
@@ -180,6 +186,7 @@ def gates_park(
         blocker=blocker,
         findings_file=findings_file,
         cap=cap,
+        failure=failure,
     )
     values = {
         "index_line": INDEX_LINE.format(index_path=index_path) if under_clause else "",

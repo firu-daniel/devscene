@@ -39,12 +39,15 @@ The rule:
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`, its title and body
     `call_failures.function_failure_park`'s over the node's `launch_result`;
   - a `Stop` bound `ESCALATE_BINDING` whose reason is in `GATES_PARK_REASONS` is `park`, its title
-    and body `host/gates_parks.py` → `gates_park`'s over `GatesMemory` and the iteration cap. The
-    round is re-resolved from the tree, never carried in memory: `not_fixable` names round
-    `resolved.number − 1`, not under the clause, because `commit_test_fix_plan` already committed
-    that round's index with no entry and no `Park answer consumed:` line, so the tree reads it
-    complete; every other reason names `resolved.number`, under the clause when the arm is
-    `answer`, since its index is absent, untracked or still pending;
+    and body `host/gates_parks.py` → `gates_park`'s over `GatesMemory` and the iteration cap, and,
+    for `error` only, the node's failure as `run_exits.py` → `_session_detail` reads it: the
+    `Failed.reason` or `Completed.detail` of its `launch_result`, then each `exhausted_attempts`
+    line, one per line; every other reason passes no failure. The round is re-resolved from the
+    tree, never carried in memory: `not_fixable` names round `resolved.number − 1`, not under the
+    clause, because `commit_test_fix_plan` already committed that round's index with no entry
+    and no `Park answer consumed:` line, so the tree reads it complete; every other reason names
+    `resolved.number`, under the clause when the arm is `answer`, since its index is absent,
+    untracked or still pending;
   - each park above is written through `run_records.write_park`, raised by `task_run_gates <N>`,
     unless an open question already carries that raiser, when `ALREADY_PARKED_NARRATION` is
     narrated and nothing written; then `run_exits.PARKED_LINE`;
@@ -83,9 +86,11 @@ from typing import Final
 
 from graphscene import (
     Call,
+    Completed,
     Dispatch,
     End,
     Executor,
+    Failed,
     FlowGraph,
     FunctionNode,
     Halt,
@@ -437,7 +442,7 @@ async def _act(
             return RunGatesOutcome("park", consumed)
     if isinstance(exit_, Stop) and exit_.binding == ESCALATE_BINDING:
         if exit_.reason in GATES_PARK_REASONS:
-            await _gates_park(request, exit_, memory)
+            await _gates_park(request, exit_, memory, sessions)
             return RunGatesOutcome("park", consumed)
         kind = await _act_on_exit(request, PlanningOutcome("run", exit=exit_, sessions=sessions))
         return RunGatesOutcome(kind, consumed)
@@ -488,7 +493,22 @@ async def _act_on_exit(request: RunGatesRequest, outcome: PlanningOutcome) -> St
     )
 
 
-async def _gates_park(request: RunGatesRequest, exit_: Stop, memory: GatesMemory) -> None:
+def _failure(sessions: NodeSessions, node: str) -> str | None:
+    result = sessions.launch_result(node)
+    lines: list[str] = []
+    if isinstance(result, Failed) and result.reason:
+        lines.append(result.reason)
+    elif isinstance(result, Completed) and result.detail:
+        lines.append(result.detail)
+    exhausted = sessions.exhausted_attempts(node)
+    if exhausted is not None:
+        lines.extend(exhausted[1])
+    return "\n".join(lines) or None
+
+
+async def _gates_park(
+    request: RunGatesRequest, exit_: Stop, memory: GatesMemory, sessions: NodeSessions
+) -> None:
     state_dir = request.state_dir
     branch = request.branch
     resolved = await asyncio.to_thread(
@@ -509,6 +529,7 @@ async def _gates_park(request: RunGatesRequest, exit_: Stop, memory: GatesMemory
         findings_file=memory.findings(),
         cap=request.graph.counters[ITERATION_COUNTER].cap,
         state_dir=state_dir,
+        failure=_failure(sessions, exit_.node) if exit_.reason == ERROR_REASON else None,
     )
     await _park(request, exit_.node, park.title, park.body)
 

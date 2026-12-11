@@ -35,7 +35,7 @@
 
 Each entry resolves to a self-contained `harness-runs/skeptic_reviews/feat_driver_test_fix_plan_skeptic_review/finding_<K>.md` file through its `**Finding K**` reference.
 
-1. [ ] **Finding 1** — Quote the dispatch's recorded failure reason in the driver's Phase G `error` park _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Quote the dispatch's recorded failure reason in the driver's Phase G `error` park _(layer: devscene-flow-host)_
 
 ---
 

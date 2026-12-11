@@ -9,7 +9,8 @@ once, then parks. And `### G.2 Write and review the test fix plan` through `### 
 fix plan`, run by the driver: a `fail` below the cap writes, gates, commits and pushes the plan,
 then hands off at G.4; a gate `FAIL` revises against its findings file; a `fixable: 0` plan is
 committed, pushed and parked, and the park answered is written in answer mode, committed and
-followed by the next round's gates; a `fail` at the round cap dispatches nothing. The other suites
+followed by the next round's gates; a writer return with no index parks quoting the failed
+check; a `fail` at the round cap dispatches nothing. The other suites
 test the parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the prompts the
@@ -492,6 +493,28 @@ def test_an_answer_mode_question_parks_naming_the_index_and_holds_the_pair(
     assert f"Origin: Phase G test-fix-plan-writer\nTest fix plan: {_INDEX_1}\n" in question
     assert "## Q1 — Which runner image?" in question
     assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _NOT_FIXABLE
+
+
+# G.2 "The third consecutive return that fails the check … → `<escalate>`, naming the check that
+# failed": a `returned` with no index on disk is one `Failed("agent")`, never retried, and the
+# park quotes its recorded reason rather than a fixed "three times".
+def test_a_writer_return_with_no_index_parks_quoting_the_failed_check(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending(_FAIL)])
+    unwritten = {**_returned(1, _OPEN), "writes": {}}
+    command = _agents(tmp_path, {"test-fix-plan-writer": [unwritten]})
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["test-fix-plan-writer"]
+    assert _questions(worktree) == ["question_1.md"]
+    question = _question(worktree, 1)
+    assert "Raised by: task_run_gates write (script-driven planning)\n" in question
+    assert (
+        "Cause: the writer's dispatch failed:\n"
+        "\n"
+        f"> test-fix-plan-writer returned and wrote no {_INDEX_1}\n"
+    ) in question
+    assert "three times" not in question
+    assert lines[-1] == _PARKED
 
 
 # Route 2e — G.5 "a `fail` on round 5 escalates without a fifth" fix loop; the driver paragraph

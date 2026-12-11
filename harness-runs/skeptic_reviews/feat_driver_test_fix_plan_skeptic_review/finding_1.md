@@ -38,3 +38,8 @@ The gates row is the only error park that discards the reason. No test covers th
    - a `failure` containing `UNTRUSTED_END_MARKER`: the matching reserved-marker text stands in for it.
 
    Add one drive to `tests/test_run_gates_drive.py`, the suite that already drives the fake writer: the fake writer returns `returned` with `fixable` 1 and writes no index. Assert that the written question file quotes `returned and wrote no`.
+
+**Deviations from plan:**
+- The fix spelled the constants `"Cause: the writer's dispatch failed: {reason}"` and also asked for the reason quoted on a line of its own below the sentence. These two can't both hold, so the implementation keeps the line of its own: `WRITER_FAILED = "Cause: the writer's dispatch failed:\n\n{reason}"` and `GATE_FAILED = "Cause: the architecture gate's dispatch failed:\n\n{reason}"`, with `{reason}` being the `_quote`d, `_safe`d failure. This matches how the `blocker` branch quotes its text.
+- **Assumption:** `gates_park`'s new `failure` keyword has no default, like its sibling `blocker` / `findings_file` keywords. The existing `tests/test_gates_parks.py` calls now pass `failure=None`. Adding a default later is reversible.
+- The third `test_gates_parks.py` case (reserved marker) uses the gate side at `arch`, so `GATE_RESERVED_MARKER_TEXT` is covered. The writer stand-in was already covered by the questions case.
