@@ -34,3 +34,9 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes, every other flow's expectations unchanged.
+
+**Deviations from plan:**
+
+- *"The graph has no dispatch node"* does not occur in `tests/core_agreement.py`, so nothing was dropped there; it occurs only in `tests/test_run_gates_agreement.py`'s header, which is Task 11's target (`task_11_plan.md` → *"is replaced by what is true now"*), and was left to it.
+- **Assumption:** added `test_a_removed_g2_cap_phrase_refuses_to_pass`, a planted core with G.2's `>= 5` removed asserting the refusal naming `### G.2 Write and review the test fix plan`, because the layer conventions ask one case per clause and the Work bullet makes "no value" a clause; reversible by deleting the case.
+- **Assumption:** the flow name is a new `RUN_GATES_FLOW` constant in `tests/core_agreement.py`, replacing the `"task_run_gates"` literals in `CORE_FOR_FLOW` and `_FUNCTION_TABLES`; reversible.

@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_plan_on_driver
 7. [x] **Task 7** — `FixPlanExecutor`: read the writer's and the gate's returns into the graph's outcomes, narrate G.2's heartbeats, clear an untracked draft _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — The Run gates function table: the `answer` arm, the round-cap hand-off, G.3's commit and the plan's route _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — `gate_park`: the parks G.2's escalations and the `fixable: 0` stop raise, naming the index exactly where G.2 says _(layer: devscene-flow-host)_ _(points: 15)_
-10. [ ] **Task 10** — Core agreement holds the grown Run gates graph: its gate cap to G.2, its prompts exempt from check 10, its commit's park _(layer: devscene-flow-host)_ _(points: 15)_
+10. [x] **Task 10** — Core agreement holds the grown Run gates graph: its gate cap to G.2, its prompts exempt from check 10, its commit's park _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Hold the Run gates row's G.2 templates, heartbeats, cap, paths and park origins to the core _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — `run_gates_row` dispatches G.2's sessions, writes G.2's parks, keeps an unanswered one standing, and consumes answer-mode pairs _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — The engine hands the Run gates row its agent and session fields _(layer: devscene-flow-host)_ _(points: 10)_

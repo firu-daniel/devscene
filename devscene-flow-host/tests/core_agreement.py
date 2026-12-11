@@ -22,12 +22,16 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   generator row with a `meta`, whose loop counts on `iteration`, the cap also equals every
   `` `>= <N>` `` under the `### ` heading `META_NODE`'s `promptSource` names, in the document it
   names, up to the next `### ` — never the flow core; the finding names that heading. A meta
-  node with no parseable `promptSource` yields no value, a finding naming the node.
+  node with no parseable `promptSource` yields no value, a finding naming the node. For
+  `RUN_GATES_FLOW` the one phrase is every `` `>= <N>` `` under the flow core's `_G2_HEADING`, up
+  to the next `### `, and the finding names that heading; the step-4 and halt phrases are not
+  read.
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
   `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s, save on a generator row's
-  `GENERATE_NODE` and its meta-review's `META_NODE`.
+  `GENERATE_NODE` and its meta-review's `META_NODE`; nor for `RUN_GATES_FLOW`, whose prompts are
+  `host/gate_templates/`'s, held to G.2 by `tests/test_run_gates_agreement.py`.
 - 16 `loop-dispatch`, for a flow in `LOOP_FLOWS` only: every dispatch node's `agent` is
   `host/loop_prompts.py` → `IMPLEMENTER_AGENT` or `REVIEWER_AGENT`, reported at
   `nodes.<id>.agent`, and it declares no `promptSource`, reported at `nodes.<id>.promptSource`.
@@ -52,7 +56,8 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
-  `RUN_GATES_FUNCTIONS` for `task_run_gates` — so a
+  `RUN_GATES_FUNCTIONS` for `RUN_GATES_FLOW`, its `COMMIT_FIX_PLAN` and `ROUTE_FIX_PLAN` among
+  them — so a
   flow with no table makes every function node a finding; and every `vocabulary.functions` name
   is bound by a function node, so no declared name escapes the first clause. Nodes come first,
   then the declared names in declaration order. GraphScene's own command line loads a graph with
@@ -67,7 +72,8 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `FLIP_REVIEW_ENTRY`, `COMMIT_QUESTIONS` or
-  `FLIP_META_ENTRY`, owes a `LANDED_WRONG_OUTCOME` edge;
+  `FLIP_META_ENTRY`, or `host/run_gates.py` → `COMMIT_FIX_PLAN`, owes a `LANDED_WRONG_OUTCOME`
+  edge;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
@@ -173,7 +179,7 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
-from devscene_flow_host.host.run_gates import RUN_GATES_FUNCTIONS
+from devscene_flow_host.host.run_gates import COMMIT_FIX_PLAN, RUN_GATES_FUNCTIONS
 from devscene_flow_host.host.setup_functions import (
     CHECK_TASK_PROMPT,
     COMMIT_LEDGER,
@@ -185,6 +191,7 @@ from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_p
 from entry_loop_graph import QUESTIONS_PUSH_NODE
 
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
+RUN_GATES_FLOW: Final = "task_run_gates"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -195,7 +202,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
-        "task_run_gates": "plugin/instructions/plan_orchestration_instructions_core.md",
+        RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -230,7 +237,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
-        "task_run_gates": RUN_GATES_FUNCTIONS,
+        RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
     }
 )
 
@@ -254,6 +261,7 @@ _SAFETY_HEADING: Final = "## Safety contract — applies before EVERY Agent disp
 _STEP4_PHRASE: Final = "MAX_TOTAL_DISPATCHES = "
 _HALT_PHRASE: Final = "Halted: exceeded MAX_TOTAL_DISPATCHES"
 _REVIEW_STEP_HEADING: Final = "### Per-unit review step"
+_G2_HEADING: Final = "### G.2 Write and review the test fix plan"
 _META_CAP: Final = re.compile(r"`>= [0-9]+`")
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
@@ -273,6 +281,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         FLIP_REVIEW_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
+        COMMIT_FIX_PLAN: LANDED_WRONG_OUTCOME,
     }
 )
 
@@ -290,6 +299,9 @@ _LOOP_ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
         "review",
         re.compile(r"`iteration >= [0-9]+`"),
     ),
+)
+_GATE_ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
+    (f"{_G2_HEADING} `>= <N>`", "g2", _META_CAP),
 )
 
 
@@ -434,6 +446,9 @@ def _cap_violations(
     if graph.flow in LOOP_FLOWS:
         anchors = _LOOP_ANCHORS
         sources = {"review": "\n".join(_between(core_lines, _REVIEW_STEP_HEADING, "### "))}
+    elif graph.flow == RUN_GATES_FLOW:
+        anchors = _GATE_ANCHORS
+        sources = {"g2": "\n".join(_between(core_lines, _G2_HEADING, "### "))}
     else:
         anchors = _ANCHORS
         setup = _between(core_lines, _SETUP_HEADING, "## ")
@@ -1048,7 +1063,7 @@ def core_agreement_violations(
                 if sourced:
                     found.extend(_prompt_source_violations(graph, core, repo_root, only=sourced))
                 found.extend(_generate_tokens_violations(graph, row, generator, repo_root))
-        else:
+        elif graph.flow != RUN_GATES_FLOW:
             found.extend(_prompt_source_violations(graph, core, repo_root))
     return (
         found
