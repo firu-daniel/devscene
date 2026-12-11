@@ -63,6 +63,10 @@ Both failures share one cause: the test helper `expectedSeatbeltProfile` in `cli
 
   Reason: the run's sandbox refuses a read of `<home>/.ssh`; the cause lies outside the tree.
 
+**Park answer (Q1, option 1 — fixed out of band, re-run).** The answer chooses to re-run the gates for the next round with no code change on this branch, and says not to change the tests or the helper here: the fix landed on `dev` as "fix: seatbelt tests credential lstat" and `dev` has been merged into this branch (merge commit `b64fec87`). The current tree agrees: `expectedSeatbeltProfile` in `cli/test/launch-sandboxed-gates.test.mjs` now resolves each credential path through `canonicalAnyway(q)` rather than the `realpathSync` call the round-2 stack names, and round 2 ran before that merge. No entry is converted into a finding; both stay here, and the next gate round is the check.
+
+Park answer consumed: harness-runs/clarifications/chore_run_gates_round_end_best_effort/answer_2.md
+
 ---
 
 ## Source failures
