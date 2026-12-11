@@ -43,7 +43,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_plan_on_driver
 2. [x] **Task 2** — Restate `ExecutionConfig.scriptDrivenPlanning`'s doc comment for the test fix plan on the driver _(layer: cli)_ _(points: 5)_
 3. [x] **Task 3** — State Phase G's new driver path in the core's driver paragraph and in `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 15)_
 4. [x] **Task 4** — The round's test-fix paths and its logs as records: findings folder, review folder, log, earlier logs _(layer: devscene-flow-host)_ _(points: 10)_
-5. [ ] **Task 5** — `MAX_GATE_ROUNDS` and the answer pairs of a round pending an answer, in `host/gate_rounds.py` _(layer: devscene-flow-host)_ _(points: 10)_
+5. [x] **Task 5** — `MAX_GATE_ROUNDS` and the answer pairs of a round pending an answer, in `host/gate_rounds.py` _(layer: devscene-flow-host)_ _(points: 10)_
 6. [ ] **Task 6** — `FixPlanPromptBuilder`: G.2's writer, revision and architecture-gate prompts from `host/gate_templates/` _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — `FixPlanExecutor`: read the writer's and the gate's returns into the graph's outcomes, narrate G.2's heartbeats, clear an untracked draft _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — The Run gates function table: the `answer` arm, the round-cap hand-off, G.3's commit and the plan's route _(layer: devscene-flow-host)_ _(points: 20)_

@@ -1,7 +1,9 @@
 """The rule this file exists to enforce: `resolve_gate_round` derives the round and its arm as
 `### G.0 Resolve the round` does — 1 + the complete indices, then pending an answer → `answer`,
 tracked with a `[ ]` entry → `fix`, untracked or none → `run` — and an answered `fixable: 0` index
-is never counted complete while it is pending an answer.
+is never counted complete while it is pending an answer; `gate_answer_pairs` gives, on the `answer`
+arm only, every top-level or `answered/` pair naming the round's index, ascending; and
+`MAX_GATE_ROUNDS` is G.5's 5.
 
 Every repository is planted under `tmp_path` with `git init`, its indices committed or left in the
 working tree, with the machine's `git` configuration shut out; every expected `GateRound` is a
@@ -17,7 +19,14 @@ from pathlib import Path
 
 import pytest
 
-from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
+from devscene_flow_host.host.gate_rounds import (
+    MAX_GATE_ROUNDS,
+    TASK_GATE_KEY,
+    GateAnswerPair,
+    GateRound,
+    gate_answer_pairs,
+    resolve_gate_round,
+)
 from round_fixtures import commit, git
 
 _STATE = "harness-runs"
@@ -123,3 +132,43 @@ def test_a_branch_with_a_slash_reads_its_own_indices_and_answers(tmp_path: Path)
     _committed(root, index, _NOT_FIXABLE)
     _answered_pair(root, "feat/x", index)
     assert resolve_gate_round(root, _STATE, "feat/x", "task") == GateRound(1, "answer")
+
+
+_CLARIFICATIONS = "harness-runs/clarifications/feat_x"
+_NAMES_INDEX_1 = f"Raised by: Phase G gates\n\n{_INDEX_1}\n"
+
+
+def test_the_answer_arm_yields_every_pair_naming_its_index_ascending(tmp_path: Path) -> None:
+    _write(tmp_path, f"{_CLARIFICATIONS}/question_2.md", _NAMES_INDEX_1)
+    _write(tmp_path, f"{_CLARIFICATIONS}/answer_2.md", "Ship it.\n")
+    _write(tmp_path, f"{_CLARIFICATIONS}/answered/question_1.md", _NAMES_INDEX_1)
+    _write(tmp_path, f"{_CLARIFICATIONS}/answered/answer_1.md", "Ship it.\n")
+    assert gate_answer_pairs(tmp_path, _STATE, "feat_x", "task", GateRound(1, "answer")) == (
+        GateAnswerPair(
+            1,
+            "harness-runs/clarifications/feat_x/answered/question_1.md",
+            "harness-runs/clarifications/feat_x/answered/answer_1.md",
+        ),
+        GateAnswerPair(
+            2,
+            "harness-runs/clarifications/feat_x/question_2.md",
+            "harness-runs/clarifications/feat_x/answer_2.md",
+        ),
+    )
+
+
+def test_a_question_naming_another_rounds_index_is_not_yielded(tmp_path: Path) -> None:
+    _write(tmp_path, f"{_CLARIFICATIONS}/question_1.md", _NAMES_INDEX_1)
+    _write(tmp_path, f"{_CLARIFICATIONS}/answer_1.md", "Ship it.\n")
+    assert gate_answer_pairs(tmp_path, _STATE, "feat_x", "task", GateRound(2, "answer")) == ()
+
+
+@pytest.mark.parametrize("gate_round", [GateRound(1, "run"), GateRound(1, "fix")])
+def test_a_run_or_fix_arm_yields_no_pair(tmp_path: Path, gate_round: GateRound) -> None:
+    _write(tmp_path, f"{_CLARIFICATIONS}/question_1.md", _NAMES_INDEX_1)
+    _write(tmp_path, f"{_CLARIFICATIONS}/answer_1.md", "Ship it.\n")
+    assert gate_answer_pairs(tmp_path, _STATE, "feat_x", "task", gate_round) == ()
+
+
+def test_the_round_cap_is_five_gate_runs() -> None:
+    assert MAX_GATE_ROUNDS == 5
