@@ -18,7 +18,7 @@ The work is two tasks: the `cli` test change, then the `general` record in `docs
 
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_seatbelt_tests_credential_lstat/task_<K>_plan.md`. The entries are in bottom-up ship order, with the catch-all layer last.
 
-1. [ ] **Task 1** — Make `expectedSeatbeltProfile` predict the launcher's credential rules on every outcome, and add case `(sb6)` _(layer: cli)_ _(points: 15)_
+1. [x] **Task 1** — Make `expectedSeatbeltProfile` predict the launcher's credential rules on every outcome, and add case `(sb6)` _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — Record the Seatbelt credential-lstat failure as §5 F18 and what §11 SG1–SG6 do not cover _(layer: general)_ _(points: 10)_
 
 ## Scope register
