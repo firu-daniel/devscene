@@ -30,3 +30,11 @@ not ok 18 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's 
 **Fix:**
 
 - [ ] Make sure Finding 1's change to `expectedVector` is in the tree: `mask` reads any stat error as "neither directory nor file", and the canonical step uses `canonicalAnyway(q)` with a `null` check in place of `present(q) && realpathSync(q)`. If it is missing, make that change as Finding 1 describes. This case needs no edit of its own.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix — Finding 1's `expectedVector` change is in the tree, and the single-file run of `cli/test/launch-sandboxed-gates.test.mjs` passes case (n)
+
+- **(a)** Named test: `(n) a redirected XDG_STATE_HOME or HOME does not choose the clone's profile`; file run: `cli/test/launch-sandboxed-gates.test.mjs`. Before running it I read `expectedVector`. Finding 1's change is there: `mask` calls `isDir(p)` / `isFile(p)`, and each of those catches any stat error and returns `false`. The canonical step uses `canonicalAnyway(q)` with a `c !== null` check.
+- **(b)** Command: `npm test --workspace cli -- test/launch-sandboxed-gates.test.mjs`, run from the repository root inside this session's Seatbelt sandbox, which denies reads of `~/.ssh`. Result: `ok 18 - (n) a redirected XDG_STATE_HOME or HOME does not choose the clone's profile`; file totals `# tests 31`, `# pass 31`, `# fail 0`.
+- **(c)** No code file was edited. This record is the only write.
