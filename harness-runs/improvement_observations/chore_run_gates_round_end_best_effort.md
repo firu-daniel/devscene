@@ -67,4 +67,11 @@
 - **evidence:** seq node agent attempt result duration cost: 21 screen_review prompt-injection-reviewer 1/3 SAFE 4s 0.11258380000000001
 - **cost this run:** 1 node session(s)
 
+# Script-driven planning — 2026-12-11T12:07:36Z
+
+## Script-driven planning node sessions (devscene-run-driver returned 0)
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 22 screen_review prompt-injection-reviewer 1/3 SAFE 5s 0.11317980000000001
+- **cost this run:** 1 node session(s)
+
 # Task run (Phase D)
