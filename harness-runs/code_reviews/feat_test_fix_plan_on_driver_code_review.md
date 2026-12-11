@@ -39,7 +39,7 @@ The `gate_templates/` writer, revision and gate prompts were read against `### G
 
 1. [x] **Finding 3** — Name all four of the driver's hand-offs at `G` in `AUTONOMOUS_FLOW.md`'s Run gates row _(layer: plugin)_
 2. [x] **Finding 1** — Key `FixPlanPromptBuilder`'s prompt cache on the round, so a later round never gets an earlier round's prompt _(layer: devscene-flow-host)_
-3. [ ] **Finding 2** — Keep the test fix plan index out of the Run gates row's function-failure parks _(layer: devscene-flow-host)_
+3. [x] **Finding 2** — Keep the test fix plan index out of the Run gates row's function-failure parks _(layer: devscene-flow-host)_
 
 ---
 

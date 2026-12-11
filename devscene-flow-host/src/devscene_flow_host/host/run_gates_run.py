@@ -38,7 +38,8 @@ The rule:
     by `task_run_gates <N>` + `RAISED_BY_SUFFIX`, `ALREADY_PARKED_NARRATION` is narrated and
     nothing written; otherwise one park is written through `run_records.write_park`, raised by
     `task_run_gates <N>`, with `call_failures.function_failure_park`'s title and body over the
-    node's `launch_result`; then `run_exits.PARKED_LINE`;
+    node's `launch_result`, its quoted reason with every listed test fix plan index replaced by
+    `gate_parks.INDEX_STAND_IN`; then `run_exits.PARKED_LINE`;
   - a `Stop` bound `ESCALATE_BINDING` with reason `questions`, `blocker`, `error` or `cap` at a
     dispatch node, or `unfixable` at `ROUTE_NODE`, writes `gate_park`'s park through `write_park`,
     narrates `PARKED_LINE`, adds `run_exits`' escalation observation and is `park`. At a dispatch
@@ -84,8 +85,10 @@ from typing import Final
 
 from graphscene import (
     Call,
+    Completed,
     Dispatch,
     End,
+    Failed,
     FlowGraph,
     FunctionNode,
     Halt,
@@ -117,6 +120,7 @@ from devscene_flow_host.host.gate_parks import (
     BLOCKER_REASON,
     CAP_REASON,
     ERROR_REASON,
+    INDEX_STAND_IN,
     QUESTIONS_REASON,
     ROUTE_NODE,
     UNFIXABLE_REASON,
@@ -546,7 +550,10 @@ async def _park(request: RunGatesRequest, node: FunctionNode, result: NodeResult
     if any(question.raised_by == raised_by + RAISED_BY_SUFFIX for question in standing):
         request.narrate(ALREADY_PARKED_NARRATION.format(node=node.id))
         return
-    park = function_failure_park(node, result)
+    indices = await asyncio.to_thread(
+        list_fix_plan_indices, request.worktree, state_dir, branch, TASK_GATE_KEY
+    )
+    park = function_failure_park(node, _scrubbed(result, tuple(index.rel for index in indices)))
     await asyncio.to_thread(
         write_park,
         request.worktree,
@@ -558,6 +565,19 @@ async def _park(request: RunGatesRequest, node: FunctionNode, result: NodeResult
     )
     directory = f"{state_dir}/{CLARIFICATIONS_DIRECTORY}/{branch}"
     request.narrate(PARKED_LINE.format(branch=branch, directory=directory))
+
+
+def _scrubbed(result: NodeResult | None, paths: tuple[str, ...]) -> NodeResult | None:
+    def scrub(text: str) -> str:
+        for path in paths:
+            text = text.replace(path, INDEX_STAND_IN)
+        return text
+
+    if isinstance(result, Failed):
+        return replace(result, reason=scrub(result.reason))
+    if isinstance(result, Completed) and result.detail:
+        return replace(result, detail=scrub(result.detail))
+    return result
 
 
 async def _pending_step(walker: Walker) -> Call | Dispatch | None:

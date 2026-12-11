@@ -364,7 +364,9 @@ def test_route_with_an_uncommitted_index_fails(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path)
     _write(worktree, _INDEX_1, _OPEN)
     result, lines = _run(main, worktree, "route", "route_fix_plan")
-    assert result == Failed("agent", f"route_fix_plan at 'route': {_INDEX_1} is not committed")
+    assert result == Failed(
+        "agent", "route_fix_plan at 'route': round 1's test fix plan index is not committed"
+    )
     assert lines == []
 
 
@@ -373,7 +375,9 @@ def test_route_with_a_modified_index_fails(tmp_path: Path) -> None:
     commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant index")
     _write(worktree, _INDEX_1, _OPEN)
     result, _ = _run(main, worktree, "route", "route_fix_plan")
-    assert result == Failed("agent", f"route_fix_plan at 'route': {_INDEX_1} is not committed")
+    assert result == Failed(
+        "agent", "route_fix_plan at 'route': round 1's test fix plan index is not committed"
+    )
 
 
 # --- flip_run_gates -----------------------------------------------------------------------------

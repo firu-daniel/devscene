@@ -31,7 +31,8 @@ every call, never carried in memory (G.0).
   `not reported` when the call printed none, and adds the kept pairs' `index` values to
   `consumed_answers`, which answers them ascending and without duplicates for this instance's drive.
 - `route_fix_plan` has no effect. Its index must be tracked and unmodified, else it is
-  `Failed("agent", "route_fix_plan at '<node>': <index> is not committed")`; with no index it is
+  `Failed("agent", "route_fix_plan at '<node>': round <j>'s test fix plan index is not
+  committed")`; with no index it is
   `Failed("agent", "route_fix_plan at '<node>': no test fix plan index to route")`. On the index's
   text: an open entry narrates `G: round <j>'s test fix plan has open entries; the engine session
   runs G.4` and answers `Completed(FIX_OUTCOME)`; else a `Park answer consumed:` line narrates `G:
@@ -158,7 +159,9 @@ ROUTE_UNFIXABLE_LINE: Final = "G: round {j}'s test fix plan has nothing the bran
 TICKED_LINE: Final = "G: ledger entry {entry} ticked: {sha} {subject}"
 NO_PASS_ERROR: Final = "{function} at '{node}': round {j} has no pass verdict"
 NO_INDEX_ERROR: Final = "{function} at '{node}': no test fix plan index to {verb}"
-NOT_COMMITTED_ERROR: Final = "{function} at '{node}': {index} is not committed"
+NOT_COMMITTED_ERROR: Final = (
+    "{function} at '{node}': round {j}'s test fix plan index is not committed"
+)
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
 _NOT_REPORTED: Final = "not reported"
 _ROUND_OUTCOMES: Final[Mapping[GateRoundKind, str]] = MappingProxyType(
@@ -318,9 +321,7 @@ class RunGatesFunctions:
         ):
             return Failed(
                 "agent",
-                NOT_COMMITTED_ERROR.format(
-                    function=ROUTE_FIX_PLAN, node=call.node, index=index.rel
-                ),
+                NOT_COMMITTED_ERROR.format(function=ROUTE_FIX_PLAN, node=call.node, j=index.number),
             )
         text = read_index_text(self._repo_root, index.rel)
         if has_open_entry(text):

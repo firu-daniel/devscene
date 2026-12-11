@@ -4,7 +4,8 @@ entry; an in-session answer hands off at `G` with the ledger untouched; a fail r
 gate, commits the plan and hands off at `G` on its open entry; a launcher refusal parks once,
 raised by `task_run_gates gates`; a saved unanswered park runs nothing; an answered one re-runs the
 launcher and is consumed; a writer's `questions` and a `fixable: 0` plan each write one G.2 park
-naming round 1, and while either is unanswered a drive runs nothing; an answer-mode drive reports
+naming round 1, and while either is unanswered a drive runs nothing; a `route` failure's park never
+names the index, so no answer-mode drive binds its pair; an answer-mode drive reports
 its pair in `consumed` only once its commit lands; a request missing `plugin_dir` or `scratch`
 raises once the walk reaches the writer; PAUSE mid-wait tries to end the round and writes the `G`
 pause record, and PAUSE pending at `gate` writes `dispatch gate`; STOP and the kill switch mid-wait
@@ -49,6 +50,7 @@ from devscene_flow_host.host.run_gates_run import (
     RunGatesRequest,
     run_gates_row,
 )
+from devscene_flow_host.records.clarifications import pairs_naming
 from fake_launcher import LauncherStep
 from fake_planning_agent import plant, read_calls
 from round_fixtures import commit, git
@@ -389,6 +391,26 @@ def test_a_fixable_zero_plan_parks_naming_round_one_after_its_commit(tmp_path: P
     assert f"Test fix plan: {_INDEX_1}\n" in question
     assert _INDEX_2 not in question
     assert "G: round 1's test fix plan has nothing the branch can fix" in lines
+    assert lines[-1] == _PARKED
+
+
+def test_a_route_failure_park_never_names_the_index(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending(_FAIL)])
+    push = _write(
+        main / fake_launcher.SCRIPTS_DIR / "push-branch.sh",
+        f"#!/usr/bin/env bash\ngit -C '{worktree}' rm -q --cached -- '{_INDEX_1}'\n",
+    )
+    push.chmod(0o755)
+    outcome, lines = _drive(
+        tmp_path, main, worktree, returns=_writer(_returned(_NOT_FIXABLE, fixable=0))
+    )
+    assert (outcome.kind, outcome.consumed, outcome.next_entry) == ("park", (), None)
+    question = _question(worktree, 1)
+    assert "Raised by: task_run_gates route (script-driven planning)\n" in question
+    assert "round 1's test fix plan index is not committed" in question
+    assert _INDEX_1 not in question
+    _write(worktree / _CLARIFICATIONS / "answer_1.md", "Committed it.\n")
+    assert pairs_naming(worktree, _STATE, _BRANCH, _INDEX_1) == ()
     assert lines[-1] == _PARKED
 
 
