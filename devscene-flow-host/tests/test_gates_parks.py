@@ -2,10 +2,11 @@
 park's title and body from its package-data template. The `fixable: 0` park always names the
 index by `Test fix plan: <path>` and its `## Not fixable on this branch` section, and offers the
 two routes and the two sentences `plan_orchestration_instructions_core.md` → **The `fixable: 0`
-park's routes.** states, and no third; a writer or gate park names the index exactly when it is
-raised under the `Park answer:` clause; a writer's questions become `## Q<k>` sections; a blocker
-is quoted; the gate's cap names the latest findings file and `## Rejected findings`; agent text
-carrying the untrusted end marker is never inlined; an unknown reason is a `ValueError`.
+park's routes.** states, and no third, naming the STOP file under the configured `stateDir`; a
+writer or gate park names the index exactly when it is raised under the `Park answer:` clause; a
+writer's questions become `## Q<k>` sections; a blocker is quoted; the gate's cap names the
+latest findings file and `## Rejected findings`; agent text carrying the untrusted end marker is
+never inlined; an unknown reason is a `ValueError`.
 
 Deliberately not covered: writing the question file and choosing the raising node, which are
 `host/run_records.py` → `write_park`'s and the driver's.
@@ -29,6 +30,7 @@ def test_the_not_fixable_park_offers_the_two_routes_and_names_the_index() -> Non
         blocker=None,
         findings_file=None,
         cap=5,
+        state_dir="harness-runs",
     )
     assert park == GatesPark(
         title="Phase G round 2: nothing on the test fix plan is the branch's to fix",
@@ -47,7 +49,7 @@ def test_the_not_fixable_park_offers_the_two_routes_and_names_the_index() -> Non
             "no code changes: the writer returns `fixable` `0`, and the next round's gates run.\n"
             "\n"
             "Stopping the run is not an answer: a park left unanswered runs nothing, and a run "
-            "is stopped through `<state_dir>/STOP` or the kill switch.\n"
+            "is stopped through `harness-runs/STOP` or the kill switch.\n"
             "Going on to Phase D with the gate failing is not a route: `G` ticks only on `pass`, "
             "and Phase D halts while any entry is `[ ]`."
         ),
@@ -68,6 +70,7 @@ def _writer_questions(*, under_clause: bool) -> GatesPark:
         blocker=None,
         findings_file=None,
         cap=5,
+        state_dir="harness-runs",
     )
 
 
@@ -114,6 +117,7 @@ def test_a_writer_blocker_park_quotes_the_blocker() -> None:
         blocker="The log is empty.\n\nNo test ran.",
         findings_file=None,
         cap=5,
+        state_dir="harness-runs",
     )
     assert park == GatesPark(
         title="Phase G round 3: test-fix-plan-writer escalated (blocker)",
@@ -146,6 +150,7 @@ def test_the_gate_cap_park_names_the_findings_file_and_rejected_findings() -> No
         blocker=None,
         findings_file="harness-runs/code_reviews/feat_x/test_fix_review_2/review_4.md",
         cap=5,
+        state_dir="harness-runs",
     )
     assert park == GatesPark(
         title="Phase G round 2: the architecture gate escalated (cap)",
@@ -177,6 +182,7 @@ def test_writer_text_holding_the_end_marker_is_never_inlined() -> None:
         blocker=None,
         findings_file=None,
         cap=5,
+        state_dir="harness-runs",
     )
     assert park.body == (
         "Origin: Phase G test-fix-plan-writer\n"
@@ -199,4 +205,5 @@ def test_an_unknown_reason_is_a_value_error() -> None:
             blocker=None,
             findings_file=None,
             cap=5,
+            state_dir="harness-runs",
         )

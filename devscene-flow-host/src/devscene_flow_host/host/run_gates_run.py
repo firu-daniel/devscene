@@ -508,6 +508,7 @@ async def _gates_park(request: RunGatesRequest, exit_: Stop, memory: GatesMemory
         blocker=memory.blocker(),
         findings_file=memory.findings(),
         cap=request.graph.counters[ITERATION_COUNTER].cap,
+        state_dir=state_dir,
     )
     await _park(request, exit_.node, park.title, park.body)
 

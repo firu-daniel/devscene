@@ -5,7 +5,8 @@ The rule: the text is `plugin/instructions/plan_orchestration_instructions_core.
 over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
 - The body is a `gates_templates/` file beside this module, read through `importlib.resources`
   less its one trailing newline, its `<…>` tokens replaced in one pass, so a substituted value is
-  never rescanned; every other `<…>`, `<state_dir>` among them, stays literal.
+  never rescanned; in `not_fixable_park.md`, `<state_dir>` is replaced by the configured
+  `stateDir`, and every other `<…>` stays literal.
 - `not_fixable` at `unfixable_push` is `not_fixable_park.md`: always naming the index by
   `Test fix plan: <index_path>` and its `## Not fixable on this branch` section, offering the two
   routes and the two sentences after them as the core states them, and nothing else.
@@ -153,6 +154,7 @@ def gates_park(
     blocker: str | None,
     findings_file: str | None,
     cap: int,
+    state_dir: str,
 ) -> GatesPark:
     if reason not in _REASONS:
         raise ValueError(f"unknown Phase G park reason '{reason}'")
@@ -161,7 +163,7 @@ def gates_park(
     if reason == NOT_FIXABLE_OUTCOME and node == UNFIXABLE_PUSH_NODE:
         body = _render(
             gates_template(NOT_FIXABLE_TEMPLATE),
-            {"index_path": index_path, "gate_round": str(gate_round)},
+            {"index_path": index_path, "gate_round": str(gate_round), "state_dir": state_dir},
         )
         return GatesPark(NOT_FIXABLE_TITLE.format(gate_round=gate_round), body)
     writer = node in (WRITE_NODE, REVISE_NODE)
