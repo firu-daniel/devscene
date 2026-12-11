@@ -40,7 +40,7 @@ The driver still hands off at `G` on `in-session`, on G.0's `fix` arm, and on a 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_plan_on_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Extend the `task_run_gates` graph with G.2's writer, its architecture gate, G.3's commit and the plan's route _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Restate `ExecutionConfig.scriptDrivenPlanning`'s doc comment for the test fix plan on the driver _(layer: cli)_ _(points: 5)_
+2. [x] **Task 2** — Restate `ExecutionConfig.scriptDrivenPlanning`'s doc comment for the test fix plan on the driver _(layer: cli)_ _(points: 5)_
 3. [ ] **Task 3** — State Phase G's new driver path in the core's driver paragraph and in `AUTONOMOUS_FLOW.md` _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — The round's test-fix paths and its logs as records: findings folder, review folder, log, earlier logs _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — `MAX_GATE_ROUNDS` and the answer pairs of a round pending an answer, in `host/gate_rounds.py` _(layer: devscene-flow-host)_ _(points: 10)_

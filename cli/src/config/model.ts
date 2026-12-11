@@ -148,7 +148,7 @@ export interface HarnessExecution {
   progressComments?: boolean;
   /** Whether a run the local watcher launches holds this host awake for its engine's life (macOS on AC power, Linux on mains power); read at run time by `hr_keep_awake_mode_var` in the run library and by `doctor`'s `keep-awake` check through {@link keepAwakeEnabled}. */
   keepAwake?: boolean;
-  /** Whether a run the watcher launches, locally or in a GitHub Actions job, drives the task engine's planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2), the branch review and its fixes (Phases B and C), the skeptic review and its fixes (Phase C2) and Phase G's gate round (the round's launch, wait and `G` tick) by script rather than by the orchestrator; off by default, read at run time by `hr_script_driven_planning` in the run library and through {@link scriptDrivenPlanningEnabled}. */
+  /** Whether a run the watcher launches, locally or in a GitHub Actions job, drives the task engine's planning, Phase A and the implemented-branch reviews (Phases A1.5 and A2), the branch review and its fixes (Phases B and C), the skeptic review and its fixes (Phase C2) and Phase G's gate round and its test fix plan (the round's launch, wait and `G` tick, and G.2's plan, its architecture gate and G.3's commit) by script rather than by the orchestrator; off by default, read at run time by `hr_script_driven_planning` in the run library and through {@link scriptDrivenPlanningEnabled}. */
   scriptDrivenPlanning?: boolean;
 }
 
