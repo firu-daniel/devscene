@@ -13,7 +13,8 @@
  * profiles, each credential path predicted as the launcher's `[ -e ]` and `hr_canonical_path_nogit`
  * answer it: a path a sandbox around this suite refuses (the macOS Run gates round's own Seatbelt
  * profile denies the real home's credential paths) gets no rule, and a canonical form that cannot be
- * resolved gets none (case (sb6)); the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
+ * resolved gets none (case (sb6)). The `bwrap` vector predicts each credential path, and its canonical
+ * form, as the launcher's `[ -d ]` / `[ -f ]` answer it, so a refused path is absent on that arm too; the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
  * that is gone once the supervisor exits. On both arms, without `setsid`, the supervisor leads its
  * own process group, and a `TERM` to that group runs the supervisor's trap, which cleans up. No case
  * requires a process or group to be gone, and no case reads the process table. The vector, compared element by element
@@ -421,6 +422,15 @@ function isDir(p) {
   }
 }
 
+/** True when `p` is a regular file, following links; false where it cannot be stated. */
+function isFile(p) {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** What `cd -P -- dir && pwd -P` prints: `dir` resolved, or `null` where it cannot be searched or resolved. */
 function resolvedDir(dir) {
   try {
@@ -520,6 +530,9 @@ const gateTmpdir = (f) => lines(join(f.out, 'gate-tmpdir.txt')).at(-1);
  * entries and the base profile's credential lists — read with `jq` — and the files as they stand now;
  * a credential path's `~/` is read under `home`, the `HOME` the launch is given, then under the passwd
  * home ({@link passwdHome} with `dscl`) where that is absolute, not `/`, and differs from `home`.
+ * Each credential path and its canonical form ({@link canonicalAnyway}, where it resolves and differs)
+ * is masked as `lsg_mask_one`'s `[ -d ]` / `[ -f ]` answer it: a path a sandbox around this suite
+ * refuses is neither, so it is absent here as it is to the launcher.
  */
 async function expectedVector(f, target, profile, { home = f.home, label = LABEL } = {}) {
   const base = join(f.dir, BASE_PROFILE);
@@ -545,15 +558,15 @@ async function expectedVector(f, target, profile, { home = f.home, label = LABEL
   const other = (await passwdHome(f, { dscl: true })).replace(/\/$/, '');
   if (other.startsWith('/') && other.length > 1 && other !== home) homes.push(other);
   const mask = (p) => {
-    const s = statSync(p, { throwIfNoEntry: false });
-    if (s?.isDirectory()) v.push('--tmpfs', p);
-    else if (s?.isFile()) v.push('--ro-bind', '/dev/null', p);
+    if (isDir(p)) v.push('--tmpfs', p);
+    else if (isFile(p)) v.push('--ro-bind', '/dev/null', p);
   };
   for (const p of await f.jq('.sandbox.credentials.files[]? | objects | .path | strings', base)) {
     const paths = p.startsWith('~/') && p.length > 2 ? homes.map((h) => `${h}/${p.slice(2)}`) : p.startsWith('/') ? [p] : [];
     for (const q of paths) {
       mask(q);
-      if (present(q) && realpathSync(q) !== q) mask(realpathSync(q));
+      const c = canonicalAnyway(q);
+      if (c !== null && c !== q) mask(c);
     }
   }
   for (const name of await f.jq('.sandbox.credentials.envVars[]? | objects | .name | strings', base)) v.push('--unsetenv', name);
