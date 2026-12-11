@@ -13,9 +13,11 @@
  * profiles, each credential path predicted as the launcher's `[ -e ]` and `hr_canonical_path_nogit`
  * answer it: a path a sandbox around this suite refuses (the macOS Run gates round's own Seatbelt
  * profile denies the real home's credential paths) gets no rule, and a canonical form that cannot be
- * resolved gets none (case (sb6)); the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
+ * resolved gets none (case (sb6)). The `bwrap` vector predicts each credential path, and its canonical
+ * form, as the launcher's `[ -d ]` / `[ -f ]` answer it, so a refused path is absent on that arm too; the gate runs under `sandbox-exec` with the credential names unset and a private `TMPDIR`
  * that is gone once the supervisor exits. On both arms, without `setsid`, the supervisor leads its
- * own process group, and a `TERM` to that group ends the round and cleans up. The vector, compared element by element
+ * own process group, and a `TERM` to that group runs the supervisor's trap, which cleans up. No case
+ * requires a process or group to be gone, and no case reads the process table. The vector, compared element by element
  * against one built here from the profile with `jq`, carries no `--share-net`, and the target's own
  * command runs only as the vector's command — the gate stub records whether `bwrap` ran it. The
  * supervisor sweeps every placeholder the stub leaves on the host, a `.git` leaf's included, and
@@ -27,7 +29,7 @@
  * the target check, a recorded `run_profile` notwithstanding (case (u)). Case (c) hides `bwrap` by
  * shadowing its `PATH` directory, never by dropping it, because `bash` may share it (F12).
  * The launcher has no stop form: `--stop` is refused as bad usage and starts nothing (case (v)), and
- * ending a round on PAUSE is the run driver's (`host/gate_round.py`).
+ * ending a round on PAUSE is the run driver's best-effort attempt (`host/gate_round.py`).
  *
  * Not covered, because no suite can show it: whether the detached supervisor outlives a sandboxed
  * Bash call on Linux. That is the GS1 row's measurement. The stub emulates bubblewrap's placeholder
@@ -420,6 +422,15 @@ function isDir(p) {
   }
 }
 
+/** True when `p` is a regular file, following links; false where it cannot be stated. */
+function isFile(p) {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+}
+
 /** What `cd -P -- dir && pwd -P` prints: `dir` resolved, or `null` where it cannot be searched or resolved. */
 function resolvedDir(dir) {
   try {
@@ -514,33 +525,14 @@ const recordedProfile = (f) => readFileSync(join(f.out, 'sbx-profile.txt'), 'utf
 /** The `TMPDIR` the gate last saw. */
 const gateTmpdir = (f) => lines(join(f.out, 'gate-tmpdir.txt')).at(-1);
 
-/** True while process group `pgid` has a member this process may signal. */
-function groupAlive(pgid) {
-  try {
-    process.kill(-pgid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === 'ESRCH') return false;
-    throw error;
-  }
-}
-
-/** True while process `pid` is alive. */
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    if (error.code === 'ESRCH') return false;
-    throw error;
-  }
-}
-
 /**
  * The vector the launcher must hand `bwrap` for `target`, built from `profile`'s exact denyWrite
  * entries and the base profile's credential lists — read with `jq` — and the files as they stand now;
  * a credential path's `~/` is read under `home`, the `HOME` the launch is given, then under the passwd
  * home ({@link passwdHome} with `dscl`) where that is absolute, not `/`, and differs from `home`.
+ * Each credential path and its canonical form ({@link canonicalAnyway}, where it resolves and differs)
+ * is masked as `lsg_mask_one`'s `[ -d ]` / `[ -f ]` answer it: a path a sandbox around this suite
+ * refuses is neither, so it is absent here as it is to the launcher.
  */
 async function expectedVector(f, target, profile, { home = f.home, label = LABEL } = {}) {
   const base = join(f.dir, BASE_PROFILE);
@@ -566,15 +558,15 @@ async function expectedVector(f, target, profile, { home = f.home, label = LABEL
   const other = (await passwdHome(f, { dscl: true })).replace(/\/$/, '');
   if (other.startsWith('/') && other.length > 1 && other !== home) homes.push(other);
   const mask = (p) => {
-    const s = statSync(p, { throwIfNoEntry: false });
-    if (s?.isDirectory()) v.push('--tmpfs', p);
-    else if (s?.isFile()) v.push('--ro-bind', '/dev/null', p);
+    if (isDir(p)) v.push('--tmpfs', p);
+    else if (isFile(p)) v.push('--ro-bind', '/dev/null', p);
   };
   for (const p of await f.jq('.sandbox.credentials.files[]? | objects | .path | strings', base)) {
     const paths = p.startsWith('~/') && p.length > 2 ? homes.map((h) => `${h}/${p.slice(2)}`) : p.startsWith('/') ? [p] : [];
     for (const q of paths) {
       mask(q);
-      if (present(q) && realpathSync(q) !== q) mask(realpathSync(q));
+      const c = canonicalAnyway(q);
+      if (c !== null && c !== q) mask(c);
     }
   }
   for (const name of await f.jq('.sandbox.credentials.envVars[]? | objects | .name | strings', base)) v.push('--unsetenv', name);
@@ -1070,7 +1062,7 @@ test('(m) the vector pins Claude Code\'s built-in protected paths at the target\
 });
 
 // ---------------------------------------------------------------------------------------------
-// No stop form: ending a round on PAUSE is the run driver's.
+// No stop form: ending a round on PAUSE is the run driver's best-effort attempt.
 // ---------------------------------------------------------------------------------------------
 
 test('(v) the --stop form is gone: it is refused as bad usage and starts nothing', async (t) => {
@@ -1104,8 +1096,8 @@ test('(sb1) a Seatbelt run is pending, collected by --wait, under the expected p
   const verdict = await f.collect(f.dir);
   assert.deepEqual([verdict.status, verdict.stdout], [0, 'pass\n'], output(verdict));
   await f.until(() => existsSync(f.exited), 'the sandbox-exec stub to exit');
-  const supervisor = Number(readFileSync(join(f.out, 'supervisor-pid'), 'utf8'));
-  await f.until(() => !alive(supervisor), 'the supervisor to exit');
+  const tmp = gateTmpdir(f);
+  await f.until(() => !present(tmp), `the supervisor's removal of TMPDIR ${tmp}`);
 
   assert.deepEqual(f.calls(), ['sandbox-exec preflight', 'sandbox-exec run']);
   assert.deepEqual(f.gateRuns(), ['ran']);
@@ -1114,7 +1106,6 @@ test('(sb1) a Seatbelt run is pending, collected by --wait, under the expected p
   assert.deepEqual(lines(join(f.out, 'gate-env.txt')), names.map((n) => `${n}=unset`));
   assert.deepEqual(lines(join(f.out, 'sbx-cwd.txt')), [f.dir]);
 
-  const tmp = gateTmpdir(f);
   assert.ok(tmp?.startsWith('/'), `TMPDIR ${tmp}`);
   assert.ok(tmp !== f.dir && !tmp.startsWith(`${f.dir}/`), `TMPDIR ${tmp} lies in the target`);
   const parent = tmp.slice(0, tmp.lastIndexOf('/'));
@@ -1220,11 +1211,12 @@ test('(sb6) Seatbelt: a credential path whose canonical form cannot be resolved 
 });
 
 // ---------------------------------------------------------------------------------------------
-// The process group, and ending a round: the run driver's TERM to the supervisor's group.
+// The process group, and the launcher's part of ending a round, which is the run driver's
+// best-effort attempt: its TERM to the supervisor's group runs the supervisor's trap.
 // ---------------------------------------------------------------------------------------------
 
 for (const arm of ['bwrap', 'seatbelt']) {
-  test(`(w) ${arm}, no setsid: the supervisor leads its own group, and a TERM to it ends the round and cleans up`, async (t) => {
+  test(`(w) ${arm}, no setsid: the supervisor leads its own group, and a TERM to it runs the supervisor's trap`, async (t) => {
     const f = await launcherFixture(t, { arm, hide: ['setsid'] });
     const release = join(f.out, 'release');
     const r = await f.launch([f.dir, LABEL], { STUB_GATE_HOLD: release });
@@ -1241,7 +1233,9 @@ for (const arm of ['bwrap', 'seatbelt']) {
     if (arm === 'seatbelt') assert.ok(tmp && present(tmp), `TMPDIR ${tmp}`);
 
     process.kill(-pid, 'SIGTERM');
-    await f.until(() => !groupAlive(pid), `the supervisor's group ${pid} to end`);
+    await f.until(() => existsSync(f.exited), 'the sandbox stub to exit');
+    if (arm === 'seatbelt') await f.until(() => !present(tmp), `the trap's removal of TMPDIR ${tmp}`);
+    else await f.until(() => placeholders.every((p) => !present(p)), `the trap's sweep of ${placeholders.join(', ')}`);
     assert.deepEqual(f.gateRuns(), ['ran']);
     if (arm === 'seatbelt') assert.equal(present(tmp), false, `TMPDIR ${tmp} outlived the supervisor`);
     else assert.deepEqual(placeholders.filter(present), [], 'placeholders left unswept');

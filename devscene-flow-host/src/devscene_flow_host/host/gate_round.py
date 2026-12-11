@@ -1,5 +1,5 @@
-"""Runs one Run gates round as G.1 does: launch it, wait on its lane, end it on STOP, the kill
-switch or PAUSE.
+"""Runs one Run gates round as G.1 does: launch it, wait on its lane, and try to end it on STOP,
+the kill switch or PAUSE, best effort.
 
 The rule: `run_gate_round` narrates `GATES_HEARTBEAT`, then runs the **main** checkout's launcher,
 `bash <launcher_path(main_repo)> <worktree> <label>`, as one fixed argument vector with no shell,
@@ -16,17 +16,22 @@ once each `GATE_PENDING_SECONDS` since the last line, so the watcher's stall wat
 `no_run` of a call narrates `RELAUNCH_LINE` and launches once more with the same handling, and a
 second raises `GateRoundError`. A `RecordError` from the lane propagates.
 
-What ends the round, case by case:
-- STOP, the kill switch and PAUSE each end the round's process group. Each halts the run until
-  someone resumes it, so the round is ended to free the machine. On resume, G.0 derives the label
-  from the tree, and the launcher reuses a finished verdict, joins a live run or starts a dead one
-  again (decided 2026-12-01 for PAUSE, extended to STOP and the kill switch 2026-12-09).
+What tries to end the round, case by case:
+- STOP, the kill switch and PAUSE each try to end the round's process group, best effort. Each
+  halts the run until someone resumes it, so the attempt frees the machine where it lands. A round
+  not ended, or whose end is not confirmed, is narrated and the halt goes ahead; nothing fails,
+  parks or blocks a resume on it. On resume, G.0 derives the label from the tree, and the launcher
+  reuses a finished verdict, joins a live run or starts a dead one again (decided 2026-12-01 for
+  PAUSE, extended to STOP and the kill switch 2026-12-09). Nothing finds a process by its
+  environment, and a process a gate moves out of the group on the Seatbelt arm is not ended
+  (`docs/sandbox-record.md` residual 13).
 - A session or driver failure leaves the detached round running, and G.0 on resume reuses its
   verdict or waits on it.
 
 `_end_round` reads the process table through `run_gate_round`'s `read_process_table`
 keyword, a `ProcessTableReader` that defaults to running `PROCESS_TABLE_ARGV`; an `OSError` from the
-reader is a cause, as one from the spawn is. It finds the supervisor in that table by the exact
+reader is a cause, as one from the spawn is. It signals through the `signal_group` keyword, a
+`GroupSignaller` that defaults to `os.killpg`. It finds the supervisor in that table by the exact
 `args` the launch form gives it, `bash <launcher's directory>/launch-sandboxed-gates.sh --supervise
 <resolved worktree> <label>`, never through a lane file: a lane file is under the run copy, which
 the session writes. It sends `TERM` to that supervisor's process group, waits up to
@@ -136,6 +141,7 @@ class ProcessTable:
 
 
 ProcessTableReader = Callable[[GateRoundRequest], Awaitable[ProcessTable]]
+GroupSignaller = Callable[[int, int], None]
 
 
 async def read_process_table(request: GateRoundRequest) -> ProcessTable:
@@ -159,6 +165,7 @@ async def run_gate_round(
     *,
     clock: Callable[[], float] = time.time,
     read_process_table: ProcessTableReader = read_process_table,
+    signal_group: GroupSignaller = os.killpg,
 ) -> GateRoundResult:
     narrate = request.narrate
     narrate(GATES_HEARTBEAT.format(gate_round=request.gate_round))
@@ -172,13 +179,15 @@ async def run_gate_round(
     last_line = clock()
     while True:
         if signals.stop_requested():
-            await _end_round(launcher, request, clock, read_process_table, STOP_FILE)
+            await _end_round(launcher, request, clock, read_process_table, signal_group, STOP_FILE)
             return GateRoundResult(kind="interrupted", line=None)
         if kill_switch_present(request.main_repo):
-            await _end_round(launcher, request, clock, read_process_table, KILL_SWITCH_FILE)
+            await _end_round(
+                launcher, request, clock, read_process_table, signal_group, KILL_SWITCH_FILE
+            )
             return GateRoundResult(kind="interrupted", line=None)
         if pause.exists():
-            await _end_round(launcher, request, clock, read_process_table, PAUSE_FILE)
+            await _end_round(launcher, request, clock, read_process_table, signal_group, PAUSE_FILE)
             return GateRoundResult(kind="interrupted", line=None)
         now = clock()
         lane = read_gate_lane(
@@ -227,6 +236,7 @@ async def _end_round(
     request: GateRoundRequest,
     clock: Callable[[], float],
     read_process_table: ProcessTableReader,
+    signal_group: GroupSignaller,
     trigger: str,
 ) -> None:
     label = request.label
@@ -275,7 +285,7 @@ async def _end_round(
         return
     leader = leaders[0]
     try:
-        os.killpg(leader, signal.SIGTERM)
+        signal_group(leader, signal.SIGTERM)
     except ProcessLookupError:
         request.narrate(NO_ROUND_TO_END_LINE.format(trigger=trigger, label=label))
         return
@@ -285,7 +295,7 @@ async def _end_round(
     deadline = clock() + GATE_RUN_STALE_SECONDS
     while True:
         try:
-            os.killpg(leader, 0)
+            signal_group(leader, 0)
         except ProcessLookupError:
             request.narrate(ROUND_ENDED_LINE.format(trigger=trigger, label=label))
             return

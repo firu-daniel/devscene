@@ -14,10 +14,6 @@ invocation appends its argument vector, space-joined, as one line of the record 
 - `in_session()`: `in-session` with exit 4.
 - `refuse(reason)`: nothing on stdout, `launch-sandboxed-gates.sh: <reason>` on stderr, exit 2.
 With no step left it refuses with `NO_STEP_REASON`.
-
-The planted launcher answers `--supervise` itself, as a `bash` loop that exits on `TERM`, so a
-process `start_supervisor` starts carries the exact `args` the real launch form gives its
-supervisor.
 """
 
 import json
@@ -97,8 +93,6 @@ def plant_launcher(
     launcher = launcher_of(main_repo)
     launcher.write_text(
         "#!/usr/bin/env bash\n"
-        "if [ \"${1-}\" = --supervise ]; then trap 'exit 143' TERM; "
-        "while :; do sleep 0.05; done; fi\n"
         f"exec {_quote(sys.executable)} {_quote(str(Path(__file__).resolve()))} "
         f'{_quote(str(spec))} "$@"\n',
         encoding="utf-8",
@@ -109,33 +103,6 @@ def plant_launcher(
 
 def launcher_of(main_repo: Path) -> Path:
     return main_repo / SCRIPTS_DIR / "launch-sandboxed-gates.sh"
-
-
-def start_supervisor(launcher: Path, worktree: Path, label: str) -> int:
-    """Starts a supervisor stand-in leading its own process group and returns its PID.
-
-    The double fork reparents the stand-in, so this process never holds it as an unreaped zombie
-    that `killpg(…, 0)` would still see.
-    """
-    program = (
-        "import os, sys\n"
-        "pid = os.fork()\n"
-        "if pid == 0:\n"
-        "    os.setsid()\n"
-        "    null = os.open(os.devnull, os.O_RDWR)\n"
-        "    for fd in (0, 1, 2):\n"
-        "        os.dup2(null, fd)\n"
-        "    os.execvp('bash', ['bash', sys.argv[1], '--supervise', sys.argv[2], sys.argv[3]])\n"
-        "print(pid)\n"
-    )
-    answer = subprocess.run(
-        [sys.executable, "-c", program, str(launcher), str(worktree.resolve()), label],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        check=True,
-        text=True,
-    )
-    return int(answer.stdout.strip())
 
 
 def _quote(text: str) -> str:

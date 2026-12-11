@@ -86,7 +86,6 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **An answered park is archived only once the unit it rules on has landed: a park or a pause that re-runs that unit leaves the answer where the re-run reads it.** _(taught by: feat_phase_a_implementation)_
 
-- **Every signal that halts an unattended run until someone resumes it (STOP, the kill switch, PAUSE) ends the detached work the run started whenever the resume can restart or reuse it; only a session or driver failure leaves that work running.** _(taught by: feat_run_gates_round_driver)_
 
 ## Trust checks
 

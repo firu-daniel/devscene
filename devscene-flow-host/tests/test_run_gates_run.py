@@ -2,8 +2,9 @@
 `task_run_gates` row to one of its exits and acts on it — a pass ticks `G` and hands off with no
 entry; a fail or an in-session answer hands off at `G` with the ledger untouched; a launcher refusal
 parks once, raised by `task_run_gates gates`; a saved unanswered park runs nothing; an answered one
-re-runs the launcher and is consumed; PAUSE mid-wait ends the round and writes the `G` pause
-record; STOP and the kill switch mid-wait end the round and halt; a push's `branch_gone` parks.
+re-runs the launcher and is consumed; PAUSE mid-wait tries to end the round and writes the `G`
+pause record; STOP and the kill switch mid-wait try to end the round and halt; a push's
+`branch_gone` parks.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json`, read only. The
 worktree is a `git init` repository under `tmp_path` with its own `devscene.config.json`; the main
@@ -243,7 +244,7 @@ def test_a_push_branch_gone_parks(tmp_path: Path) -> None:
 # --- halts mid-wait -----------------------------------------------------------------------------
 
 
-def test_pause_mid_wait_ends_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
+def test_pause_mid_wait_tries_to_end_the_round_and_writes_the_g_pause(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "PAUSE")
     assert outcome == RunGatesOutcome("pause", (), None)
