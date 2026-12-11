@@ -13,6 +13,10 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   `error` and `cap` at `arch` are `gate_park.md`. Their `Test fix plan: <index_path>` line is
   present exactly when `under_clause` is true, since without the clause no index is pending and
   naming one would make the park look like one an agent reads.
+- Their `<detail>` is the questions for `questions`, else a template of its own, rendered the same
+  way and closing on the `## Q1 — How should Phase G continue?` section: `blocker_detail.md`,
+  `error_detail.md` with `WRITER_CHECK_FAILED` or `GATE_CHECK_FAILED` as its `<cause>`, and
+  `cap_detail.md`.
 - Each `questions` item is `## Q<k> — <first line>`, its remaining lines, leading blank lines
   dropped, as the body, as `host/run_exits.py` renders an ask park. A `blocker` is quoted; `error`
   names the check that failed three times; `cap` names `findings_file` and the index's
@@ -50,6 +54,9 @@ GATES_TEMPLATE_DIRECTORY: Final = "gates_templates"
 NOT_FIXABLE_TEMPLATE: Final = "not_fixable_park.md"
 WRITER_TEMPLATE: Final = "writer_park.md"
 GATE_TEMPLATE: Final = "gate_park.md"
+BLOCKER_DETAIL_TEMPLATE: Final = "blocker_detail.md"
+ERROR_DETAIL_TEMPLATE: Final = "error_detail.md"
+CAP_DETAIL_TEMPLATE: Final = "cap_detail.md"
 UNFIXABLE_PUSH_NODE: Final = "unfixable_push"
 ERROR_REASON: Final = "error"
 CAP_REASON: Final = "cap"
@@ -61,17 +68,8 @@ WRITER_TITLE: Final = "Phase G round {gate_round}: test-fix-plan-writer escalate
 GATE_TITLE: Final = "Phase G round {gate_round}: the architecture gate escalated ({reason})"
 INDEX_LINE: Final = "\nTest fix plan: {index_path}"
 QUESTION_HEADING: Final = "## Q{k} — {first}"
-BLOCKER_OPENING: Final = "The blocker, as returned:"
 WRITER_CHECK_FAILED: Final = "Cause: the writer's return failed its check three times."
 GATE_CHECK_FAILED: Final = "Cause: the architecture gate's return failed its check three times."
-CAP_TEXT: Final = (
-    "The architecture gate failed {cap} times. Latest findings file: `{findings_file}`. The "
-    "index's `## Rejected findings` section records each finding the writer rejected."
-)
-CONTINUE_SECTION: Final = (
-    "## Q1 — How should Phase G continue?\n\n"
-    "The walk parked at this escalation and routes nowhere past it."
-)
 RESERVED_MARKER_TEXT: Final = "the writer's text contains a reserved marker; see the run log"
 GATE_RESERVED_MARKER_TEXT: Final = "the gate's text contains a reserved marker; see the run log"
 
@@ -134,13 +132,14 @@ def _detail(
             raise ValueError("a blocker park needs the blocker text")
         stand_in = RESERVED_MARKER_TEXT if writer else GATE_RESERVED_MARKER_TEXT
         text = _quote(_safe(blocker, stand_in))
-        return f"{BLOCKER_OPENING}\n\n{text}\n\n{CONTINUE_SECTION}"
+        return _render(gates_template(BLOCKER_DETAIL_TEMPLATE), {"blocker": text})
     if reason == ERROR_REASON:
         cause = WRITER_CHECK_FAILED if writer else GATE_CHECK_FAILED
-        return f"{cause}\n\n{CONTINUE_SECTION}"
+        return _render(gates_template(ERROR_DETAIL_TEMPLATE), {"cause": cause})
     if findings_file is None:
         raise ValueError("a cap park needs the latest findings file")
-    return f"{CAP_TEXT.format(cap=cap, findings_file=findings_file)}\n\n{CONTINUE_SECTION}"
+    values = {"cap": str(cap), "findings_file": findings_file}
+    return _render(gates_template(CAP_DETAIL_TEMPLATE), values)
 
 
 def gates_park(
