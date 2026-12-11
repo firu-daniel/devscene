@@ -27,8 +27,9 @@
   - Before the existing saved-walk checks, read `read_open_questions`. An open question whose `raised_by`, less `RAISED_BY_SUFFIX`, satisfies `is_gate_park_raiser` narrates `STILL_PARKED_LINE` with `nodes` set to `G.2`, since the raiser names a phase rather than a node, and returns `RunGatesOutcome("park")`. It runs nothing and writes nothing.
   - Every other entry is unchanged: a saved Stop, Dispatch or End still starts at `resolve`, where G.0 re-derives the round.
 - [ ] **Acting on G.2's stops.** A `Stop` bound `<escalate>` whose reason is `questions`, `blocker`, `error` or `cap` at a dispatch node, or `unfixable` at `route`, is written through `run_records.write_park`. The park is `gate_park(…)` given:
-  - `gate_round`: `resolve_gate_round(…, TASK_GATE_KEY)`;
-  - `index`: `test_fix_plan_path(…, number)`;
+  - `gate_round` and `index`, by where the stop was raised:
+    - **at a dispatch node** (`questions`, `blocker`, `error`, `cap`): `gate_round` is `resolve_gate_round(…, TASK_GATE_KEY)`, and `index` is `test_fix_plan_path(…, gate_round.number)`. Before G.3's commit, round `j`'s index is untracked or pending, so G.0 still resolves round `j`.
+    - **`unfixable` at `route`:** the highest-numbered entry of `records/test_fix_plans.py` → `list_fix_plan_indices(repo_root, state_dir, branch, TASK_GATE_KEY)`, the index `route_fix_plan` just read. `index` is that entry's `rel`, and `gate_round` is `GateRound(<that entry's number>, "run")`, so the park names no clause line Task 9 would add under `answer`. Never `resolve_gate_round` here: by `route`, G.3 has committed the index, which has no entry, no `Park answer consumed:` line and no pair naming it yet. So `resolve_gate_round` counts it complete and returns round `j + 1`, a path that does not exist, and the answer would never reach the writer (`harness-runs/lessons.md` → *"A park the run cannot honour on resume is not a park"*). The list cannot be empty here, since `route_fix_plan` just read an index. If it is, the stop goes to `act_on_exit` as an `error` and writes no G.2 park.
   - `document`: `sessions.return_document(stop.node)`;
   - `reason_text`: for `cap`, the memory's findings file; otherwise the node's launch result reason, as `run_exits` reads `_launch_reason`.
 
@@ -43,6 +44,7 @@
   - Each agent session is `fake_planning_agent.py`, scripted per case.
   - Add one case per new rule:
     - a writer `questions` stop writes one park titled `Phase G test-fix-plan-writer` with its `Raised by:` line `Phase G test-fix-plan-writer (Run gates, round 1) (script-driven planning)`;
+    - round 1's `write` returns `fixable: 0`; after the commit, push and `route`, the park's `Raised by:` line is `Phase G test-fix-plan-writer (Run gates, round 1) (script-driven planning)` and its `Test fix plan:` line names `state/test_fix_plans/b_task_round_1.md`, never round 2's;
     - a second drive with that park unanswered narrates `STILL_PARKED_LINE`, launches nothing and dispatches nothing;
     - an answer-mode drive whose commit lands reports the delivered pair's index in `consumed`;
     - the same drive halted by PAUSE before the commit does not report it;

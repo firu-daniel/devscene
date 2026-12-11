@@ -1,0 +1,12 @@
+# Architecture review — round 1
+
+verdict: PASS
+review_mode: full
+
+## Should Fix
+- **`task_12_plan.md` — the G.2 park's `reason_text` is read "as `run_exits` reads `_launch_reason`", which is a private method of `act_on_exit`'s exit handler.** `host/run_exits.py` → `_launch_reason` is a method on the handler instance that reads `sessions.launch_result(node)` and takes a `Failed`'s `reason` or a `Completed`'s `detail`. `run_gates_run.py` cannot call it without that instance, so an implementer following the bullet as written would put a second body of the read into `host/run_gates_run.py` (`.claude/context/conventions.md` → `### Where a new responsibility goes`: *"A responsibility that already has a home does not get a second one"*; *"Before adding a copy of anything, grep for it."*). Have Task 12 lift the read into a module-level function in `host/run_exits.py`, for example `launch_reason(sessions, node) -> str | None`. The method delegates to it, and `run_gates_run.py` imports it. Add `host/run_exits.py` to Task 12's `### Targets`.
+- **`task_9_plan.md` — the `## Q<k>` heading form is spelled a second time in `questions_park.md`** (carried from round 0). `host/run_exits.py` → `QUESTION_HEADING` (`"## Q{k} — {first}\n\n"`) is the owner. `host/loop_exits.py` imports it and keeps only the text around it in `loop_templates/`. Task 9 renders the items "as `host/run_exits.py` renders an ask park's items, in `questions_park.md`" and does not say the heading is the imported constant (`.claude/context/devscene-flow-host.md` → `## Shared code and constants`: *"another module imports them from there"*). Have `gate_park` build each section with the imported `QUESTION_HEADING`, and keep only the surrounding text in the template.
+- **`task_2_plan.md` / `task_16_plan.md` — the model's doc comment is ordered ahead of the schema description it is condensed from** (carried from round 0). `.claude/context/conventions.md` → `### The order files are created…`, item 1, puts the schema first, then `cli/src/config/model.ts`. Task 2 (cli) ships before Task 16 (general) and words its comment "as Task 16 words it". Nothing breaks, because only description text moves and both tasks quote the same parenthesis.
+
+## Nice to Have
+- **`task_4_plan.md` — `gate_log_path` re-derives the lane's branch sanitizing** (carried from round 0): *"the branch sanitized exactly as `gate_lane_dir` sanitizes it"*. Factoring one private sanitizer in `records/gate_lane.py`, used by both functions, keeps the lane's path rule in one place.

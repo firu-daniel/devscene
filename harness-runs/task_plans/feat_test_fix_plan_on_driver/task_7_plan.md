@@ -18,15 +18,21 @@
 
 - `devscene-flow-host/src/devscene_flow_host/host/fix_plan_executor.py` (new)
 - `devscene-flow-host/tests/test_fix_plan_executor.py` (new)
+- `devscene-flow-host/src/devscene_flow_host/host/stale_review.py`
+- `devscene-flow-host/tests/test_stale_review.py`
 
 **Work:**
 
 - [ ] **`FixPlanExecutor(inner, *, repo_root, state_dir, branch, memory, documents, narrate)`.** `documents` is `Callable[[str], Mapping[str, object] | None]`, given `NodeSessions.return_document` by Task 12. The round is `j = resolve_gate_round(repo_root, state_dir, branch, TASK_GATE_KEY).number`, derived per dispatch, and `<index>` is `test_fix_plan_path(…, j)`.
   - **Heartbeat.** Before delegating, narrate `[G · test-fix-plan · iter <i>] → test-fix-plan-writer` for a writer node, and `[G · test-fix-plan · arch · iter <i>] → architecture-reviewer` for `gate`, where `<i>` is the dispatch's `iteration` counter. A node or agent outside these is a `ValueError`.
-- [ ] **Clear an untracked draft before `write` only.** Before a `write` dispatch, unlink `<index>` when it is a file git does not track (`records/git_tracked.py` → `is_tracked`). Remove `test_fix_findings_dir(…, j)` whole when it is a directory git does not track. Narrate each removal as `G: removed <path>, which git does not track, before the test fix plan's dispatch`.
-  - Never touch a tracked path, so answer mode's committed index is kept.
-  - Never touch `<test_fix_review_folder>`, whose next free index continues past earlier reviews.
-  - This follows `host/stale_review.py` → `clear_stale_review`'s rule, re-stated here because that function takes a `LoopRow`.
+- [ ] **Clear an untracked draft before `write` only, through the rule's one body in `host/stale_review.py`.** The removal rule already has a home (`.claude/context/conventions.md` → `### Where a new responsibility goes`: *"A responsibility that already has a home does not get a second one"*). So this task splits a path-level function out of `clear_stale_review` and does not copy it.
+  - **In `host/stale_review.py`,** add `clear_untracked(repo_root: Path, index: str, folder: str, *, row: str, label: str, narrate: Callable[[str], None]) -> tuple[str, ...]`. It carries the existing rule and narration unchanged: unlink `index` when it is a file `is_tracked` says git does not track, remove `folder` whole when it is a directory git does not track, never touch a tracked path, narrate each removal as `<row>: removed <path>, which git does not track, before <label>'s dispatch`, and return the removed paths, index first.
+  - `clear_stale_review` keeps its signature and its no-`generator` early return. It derives `index` through `loop_path`, `folder` through `review_findings_dir(index)`, and passes `row.row` and `generator.label`, delegating to `clear_untracked`. Its behaviour and its existing `tests/test_stale_review.py` cases stay as they are.
+  - The module docstring's *"The rule:"* names `clear_untracked` as the rule's body and `clear_stale_review` as its `LoopRow` caller.
+  - Add one `tests/test_stale_review.py` case that calls `clear_untracked` directly with an index and folder no `LoopRow` renders (for example `state/test_fix_plans/b_task_round_1.md` and `state/test_fix_plans/b_task_round_1/`), `row="G"` and `label="the test fix plan"`. It asserts both removals and the exact narration literal `G: removed state/test_fix_plans/b_task_round_1.md, which git does not track, before the test fix plan's dispatch`, written from this file.
+  - **In `FixPlanExecutor`,** before a `write` dispatch, call `host/stale_review.py` → `clear_untracked(repo_root, <index>, test_fix_findings_dir(…, j), row="G", label="the test fix plan", narrate=narrate)`. It holds no unlink, `rmtree` or `is_tracked` body of its own.
+  - `answer` and `revise` never call it, so answer mode's committed index is kept. `clear_untracked` also never touches a tracked path.
+  - `<test_fix_review_folder>` is never passed, so its next free index continues past earlier reviews.
 - [ ] **A writer's `Completed("returned")`**, read from `documents(<node>)`:
   - no string `fix_plan_file` is `Failed("infra", "returned carries no fix_plan_file")`;
   - one that, made repo-relative under `repo_root`, is not `<index>` is `Failed("agent", "test-fix-plan-writer returned names <path>, not <index>")`;
@@ -39,14 +45,18 @@
   - `PASS` and `blocker` pass unchanged.
   - Every `Failed` passes unchanged.
   - The module docstring's *"The rule:"* states all of this, and *"Deliberately not covered"* names routing, parks and prompts.
-- [ ] **`tests/test_fix_plan_executor.py`**, over a stub inner executor returning planted `Completed` / `Failed` values, a planted `documents` mapping and a git repository under `tmp_path`:
-  - one case per check above, each asserting the exact `Failed` reason;
-  - `fixable: 2` → `returned`; `fixable: 0` → `unfixable`;
-  - a gate `FAIL` records the repo-relative findings file;
-  - an untracked draft index and folder are removed before `write` and narrated;
-  - a tracked index is kept before `answer`;
-  - each heartbeat line is narrated before the inner call.
+- [ ] **`tests/test_fix_plan_executor.py`**, over a stub inner executor returning planted `Completed` / `Failed` values, a planted `documents` mapping and a git repository under `tmp_path`.
+  - **Header.** The module docstring opens *"The rule this file exists to enforce"* (`.claude/context/conventions.md` → `## The testing bar`). It states the rule: a writer's `returned` becomes `returned` or `unfixable` only after its `fix_plan_file` names this round's index and that file exists, a gate `FAIL` is recorded only with its findings file, each G.2 dispatch narrates its heartbeat first, and an untracked draft is cleared before `write` alone. It names what it deliberately does not cover: routing, parks and prompts, and the removal rule's own cases, which `tests/test_stale_review.py` owns.
+  - **Cases:**
+    - one case per check above, each asserting the exact `Failed` reason;
+    - `fixable: 2` → `returned`; `fixable: 0` → `unfixable`;
+    - a gate `FAIL` records the repo-relative findings file;
+    - an untracked draft index and folder are removed before `write`, not before `answer`, and narrated;
+    - a tracked index is kept before `answer`;
+    - each heartbeat line is narrated before the inner call.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_plan_executor.py` passes. Every expected reason and narration line is a literal written from this file, never taken from the module's output.
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_stale_review.py` passes: its existing cases unchanged, and the new `clear_untracked` case.
+- `git grep -n -F "which git does not track" -- devscene-flow-host/src` reports hits in `host/stale_review.py` only.

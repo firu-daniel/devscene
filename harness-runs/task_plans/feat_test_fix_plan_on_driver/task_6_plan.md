@@ -41,14 +41,16 @@
   - **Refusals.** Any other node or agent is a `ValueError`, and a `RecordError` propagates.
   - **Substitution and caching.** Tokens are replaced in one pass, as `host/loop_prompts.py` → `LoopPromptBuilder` replaces them, so a substituted value is never rescanned. A dispatch equal to one built before returns its earlier text, as `host/agent_prompts.py` → `CorePromptBuilder` does, so a retried session gets the same prompt.
 - [ ] **Module docstring**, with *"The rule:"* and *"Deliberately not covered"*. Not covered here: reading returns and narrating heartbeats (Task 7's executor); the parks (`host/gate_parks.py`); and the clause's answer files, whose contents are never opened here. Only their paths are passed.
-- [ ] **`tests/test_fix_plan_prompts.py`**, records planted under `tmp_path`, every expected prompt a literal written from the core's G.2 text:
-  - `write` with no index and no earlier log: `… Earlier logs: none. Output: state/test_fix_plans/b_task_round_1.md.` with no clause;
-  - `write` for round 2 with round 1's log present: names that log;
-  - `answer` with two answered pairs naming a tracked, entry-free round-1 index: ends ` Park answer: <q1> + <a1>; <q2> + <a2>.`;
-  - `revise` with a recorded findings file;
-  - `revise` with none: `ValueError`;
-  - `gate` with `review_0.md` planted: `iteration: 1`;
-  - an unknown node: `ValueError`.
+- [ ] **`tests/test_fix_plan_prompts.py`**, records planted under `tmp_path`, every expected prompt a literal written from the core's G.2 text.
+  - **Header.** The module docstring opens *"The rule this file exists to enforce"* (`.claude/context/conventions.md` → `## The testing bar`). It states the rule: G.2's prompts are the core's templates with every token filled from the tree, and the `Park answer:` clause is present only when G.0's round has answer pairs. It names what it deliberately does not cover: reading returns and heartbeats (`tests/test_fix_plan_executor.py`), the parks (`tests/test_gate_parks.py`), and the templates' agreement with the core (`tests/test_run_gates_agreement.py`).
+  - **Cases:**
+    - `write` with no index and no earlier log: `… Earlier logs: none. Output: state/test_fix_plans/b_task_round_1.md.` with no clause;
+    - `write` for round 2 with round 1's log present: names that log;
+    - `answer` with two answered pairs naming a tracked, entry-free round-1 index: ends ` Park answer: <q1> + <a1>; <q2> + <a2>.`;
+    - `revise` with a recorded findings file;
+    - `revise` with none: `ValueError`;
+    - `gate` with `review_0.md` planted: `iteration: 1`;
+    - an unknown node: `ValueError`.
 
 **Verification:**
 

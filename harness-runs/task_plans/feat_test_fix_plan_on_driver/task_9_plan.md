@@ -37,15 +37,18 @@
   - `error`: `escalation_park.md` naming the check that failed, which is `reason_text`, the node's launch result reason, or `not captured`.
   - `cap`: `escalation_park.md` naming `stop.summary`, the latest gate findings file given as `reason_text`, and the index's `## Rejected findings` section.
   - `unfixable`: `unfixable_park.md`, saying nothing on round `<j>`'s plan is the branch's to fix, and naming `index` and its `## Not fixable on this branch` section.
-- [ ] **The index line.** Under the clause (`gate_round.arm == "answer"`), every park also carries one line `Test fix plan: <index>`, `index` repo-relative. The `unfixable` park always names it. No other park names it: without the clause G.2 *"does not name the index — the planner wrote none"*, and naming it would hand that pair to a later answer mode (`### G.0` → **Which Phase G answers G.0 consumes.**).
+- [ ] **The index line.** Under the clause (`gate_round.arm == "answer"`), every park also carries one line `Test fix plan: <index>`, `index` repo-relative. The `unfixable` park always carries that line, whatever its arm. No other park names it: without the clause G.2 *"does not name the index — the planner wrote none"*, and naming it would hand that pair to a later answer mode (`### G.0` → **Which Phase G answers G.0 consumes.**).
+  - **Quoted text never smuggles the index in.** When `gate_round.arm != "answer"` and the reason is not `unfixable`, `gate_park` replaces every occurrence of `index` in each quoted value (`reason_text`, the document's `blocker` string, each `questions` item and `stop.summary`) with `the test fix plan index` before rendering. Task 7's `Failed` reasons for a writer embed the index (*"test-fix-plan-writer returned names <path>, not <index>"*), and `records/clarifications.py` → `pairs_naming` matches the path as a substring anywhere in a question file. So without this, a no-clause `error` park would be handed to a later answer mode as a pair. The rule: without the clause, no G.2 park body other than `unfixable`'s contains `index`, whatever text is quoted into it.
   - Any other stop reason or node is a `ValueError`.
 - [ ] **Docstring.** The module states its rule and *"Deliberately not covered"*: when a park is written, `branch_gone`'s park (`host/run_exits.py` → `act_on_exit`'s), and archiving.
-- [ ] **`tests/test_gate_parks.py`.** One case per reason × clause state. Each asserts:
-  - the exact raiser, title and body, written from the templates' text;
-  - for `questions`, two items with multi-line detail rendered under `## Q1 — …` and `## Q2 — …`;
-  - for `unfixable` and every clause park, that the body contains the index path;
-  - for a no-clause park, that the body does not contain it;
-  - `is_gate_park_raiser` is true on both origins' raisers and false on `task_run_gates gates`.
+- [ ] **`tests/test_gate_parks.py`.**
+  - **Header.** The module docstring opens *"The rule this file exists to enforce"* (`.claude/context/conventions.md` → `## The testing bar`). It states the rule: each G.2 park carries its origin and round in its raiser, and names the index only under the clause or on `unfixable`, never through quoted text. It names what it deliberately does not cover: when a park is written and the file write itself (`tests/test_run_gates_run.py`), `branch_gone`'s park, and archiving.
+  - **Cases**, one per reason × clause state. Each asserts:
+    - the exact raiser, title and body, written from the templates' text;
+    - for `questions`, two items with multi-line detail rendered under `## Q1 — …` and `## Q2 — …`;
+    - for `unfixable` and every clause park, that the body contains the index path;
+    - for a no-clause park, that the body does not contain it. The no-clause `error` case passes a `reason_text` that contains the index path (`test-fix-plan-writer returned names other.md, not state/test_fix_plans/b_task_round_1.md`) and asserts the body carries `the test fix plan index` in its place and still does not contain the path;
+    - `is_gate_park_raiser` is true on both origins' raisers and false on `task_run_gates gates`.
 
 **Verification:**
 
