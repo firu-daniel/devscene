@@ -20,7 +20,7 @@ Manual setup required:
 
 1. [ ] **Task 1** — Reuse a verdict across state-directory commits and keep a replaced run's log _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Prove the reuse and the kept log through the launcher, and describe the lane _(layer: cli)_ _(points: 15)_
-3. [ ] **Task 3** — Say in the plugin that a state-directory commit leaves a verdict reusable _(layer: plugin)_ _(points: 8)_
+3. [ ] **Task 3** — Say in the plugin when a finished gate verdict is reused, and what an answered park then does _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Start the driver's gate round without the flow host's Python environment _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Record the gate round's environment, reuse and kept logs in the developer docs _(layer: general)_ _(points: 10)_
 
@@ -36,7 +36,7 @@ Manual setup required:
 
 This register covers durable corpus text: every document that states when a finished gate run is reused, what a re-run does to its log, or what environment the driver's gate round starts with. Script headers, docstrings and test text are application source and are planned in their own tasks.
 
-**Derivation entry A — the reuse and the log, corpus files (command).** Re-run verbatim from the checkout root: `git grep -nE "ONE RUN PER LABEL|finished on (this|the current|the) commit|(reuses?|reusing|reuse of) (a|the|its) finished|truncates that label|THE LOG IS VERSIONED" -- '*.md' ':!harness-runs/**' ':!examples/**'`
+**Derivation entry A — the reuse and the log, corpus files (command).** Re-run verbatim from the checkout root: `git grep -nE "ONE RUN PER LABEL|finished on (this|the current|the) commit|(reuses?|reusing|reuse of) (a|the|its) finished|truncates that label|THE LOG IS VERSIONED|runs the gates exactly once more|re-runs that same round" -- '*.md' ':!harness-runs/**' ':!examples/**'`
 
 **Derivation entry B — the reuse and the log, state-directory contract files (command).** Re-run verbatim from the checkout root: `git grep -nE "ONE RUN PER LABEL|truncates that label" -- 'harness-runs/README.md' 'harness-runs/*/README.md'`
 
@@ -44,7 +44,7 @@ This register covers durable corpus text: every document that states when a fini
 
 **Derivation entry D — standing-artifact rows (procedure).** **First step, runnable:** `grep -nE '^## |^- ' harness-runs/lessons.md`. **Artifact:** the lessons ledger `harness-runs/lessons.md`. **Traversal:** its `##` topic headings in file order, then each one-line rule under them. **Decision rule:** a rule is reached when it states when a finished gate run is reused, what a re-run does to its log, or what environment the driver's gates start with. The walk reaches no rule today.
 
-**Closure invariant:** every site any derivation entry reaches appears as a row below. Row 10 is reached by no entry and is listed because its statement is corrected too.
+**Closure invariant:** every site any derivation entry reaches appears as a row below. Rows 10 and 20 are reached by no entry and are listed because the plan changes their statements too.
 
 | # | Site | Copy | Evidence | Disposition | Owning task or reason |
 |---|---|---|---|---|---|
@@ -66,3 +66,5 @@ This register covers durable corpus text: every document that states when a fini
 | 16 | `docs/run-phases-graph-research/02-function-nodes.md` and `docs/run-phases-graph-research/reviews/02-function-nodes.md` | — | entry A, `ONE RUN PER LABEL` | `no-change` | research records of what was true when written |
 | 17 | `docs/scene-integration-layer-research/02-flow-host-module-map.md` and `docs/scene-integration-layer-research/reviews/02-flow-host-module-map.md` | — | entry C, `session_env` | `no-change` | research records of a proposed module split |
 | 18 | `devscene-flow-host/README.md` → `## The layers`, the `host` row's list of names | — | entry C, `session_env` | `no-change` | an export list; no name is added or removed |
+| 19 | `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.5 Re-run, and the round cap`, the paragraph opening **An answered park never buys a fresh cap.** | — | entry A, `runs the gates exactly once more` / `re-runs that same round` | `change` | Task 3 |
+| 20 | `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run the gates`, the round-cap `fail <log>` bullet | — | named by the plan, no entry | `change` | Task 3 |
