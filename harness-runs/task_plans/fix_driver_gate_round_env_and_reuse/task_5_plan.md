@@ -31,3 +31,7 @@
 - `cmp cli/templates/state-dir/test_run_logs/README.md harness-runs/test_run_logs/README.md` exits 0.
 - `git grep -nE "finished on the current commit|cause is not established" -- docs/watcher.md docs/flow-graph-walker.md` prints nothing.
 - Re-run the story index's scope-register derivation entries A, B and C. Every file they reach has a row in the register, and no hit in a `change` row still says the reuse needs the same commit.
+
+**Deviations from plan:**
+
+- The plan keeps the rest of **Not yet run.** unchanged. Its opening *"Two runs have walked this row, and neither walked G.2 or G.3 on the driver"* became *"The runs named here walked this row, and none walked …"*, because the *Feat driver test fix plan* run the plan adds makes a third.
