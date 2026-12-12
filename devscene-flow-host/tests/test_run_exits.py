@@ -1,13 +1,19 @@
 """The rule this file exists to enforce: `act_on_exit` acts on each `RunExit` as the retired bash
 driver did — an `End` narrates the Done summary in `pd_handoff`'s order, its `ui_test:` line
 falling back to the ledger, the `qa` phase and the UI-test index when the `End` carries no
-`ui_test` report, and its `📌 Run mode:` line as `pd_run_mode_line` formatted it; STOP, the cap and
-the kill switch narrate their exact halt text; a pause or an undelivered halt makes the
-`plan-round-partial` commit for the known round, or narrates that none is known, then writes the
-pause files; `<ask>`, `<escalate>` and a `Refused` each write their exact clarification file, the
-escalation committing the partial first only when it holds gates and listing a held gate's
-attempts when every one failed for an infrastructure reason; and `QUESTION_NODES` is every
-node of the planning graph with an outcome bound to `<ask>`.
+`ui_test` report, a `P2` `[-]` with `qa` on read as seeded at ledger creation, and the summary
+ending on its dispatch-additions line however the ledger's `## Run mode` block reads; STOP and the
+kill switch narrate their exact halt text; `parked` narrates the still-open park and writes none;
+a pause or an undelivered halt makes the `plan-round-partial` commit for the known round, or
+narrates that none is known, then writes the pause files, a pause carrying a `time_stop` doing so
+as the `budget` stop under its own phase, next step and observation; `<ask>`, `<escalate>` and a
+`Refused` each write their exact clarification file, the escalation committing the partial first
+only when it holds gates, a `cap` escalation carrying a `RoundPassage` committing that round as
+`plan-round` before its park, and listing a held gate's attempts when every one failed for an
+infrastructure reason; an `<ask>` at a function node parks raised by that node with the call's
+`Failed` reason, observed as a held push or a commit that landed wrong when the call completed
+with that outcome; an `<escalate>` at a function node parks raised by that node; and
+`QUESTION_NODES` is every dispatch node of the planning graph with an outcome bound to `<ask>`.
 
 Every exit is built by hand from GraphScene's public types; the graph is
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only; the commit wrapper is a fake
@@ -17,8 +23,8 @@ recording stand-ins. Every expected value is a literal written from the task pla
 the retired bash text, never taken from the code under test.
 
 Deliberately not covered:
-- The convergence commits and the `P3` flip: `tests/test_planning_hooks.py`.
-- Exit statuses, the stdout line and the observation flush: `tests/test_planning_driver_command.py`.
+- The convergence commits and the `P3` flip: `tests/test_planning_functions.py`.
+- Exit statuses, the stdout line and the observation flush: `tests/test_run_driver_command.py`.
 """
 
 import asyncio
@@ -28,7 +34,9 @@ from pathlib import Path
 
 from graphscene import (
     BindingEdge,
+    CallRun,
     Completed,
+    DispatchNode,
     End,
     Failed,
     FlowGraph,
@@ -38,6 +46,7 @@ from graphscene import (
     Launch,
     NodeResult,
     Refused,
+    RoundPassage,
     RunExit,
     SkipPassage,
     Stop,
@@ -80,6 +89,7 @@ _LEDGER = (
     "- [{p2}] P2. UI-test plan converged\n"
     "- [x] P3. Planning committed\n"
 )
+_RUN_MODE = "- phases: parity=false, qa={qa}, docs=false\n- remote-skipped: none\n"
 _CONTINUE = (
     "\n## Q1 — How should planning continue?\n\n"
     "The walker ended this walk at the escalation above and routes nowhere past it.\n"
@@ -140,7 +150,8 @@ class _Run:
         ledger = self.root / "state" / "flow_progress" / "feat_x_progress.md"
         ledger.parent.mkdir(parents=True)
         ledger.write_text(
-            _LEDGER.format(run_mode=run_mode or "- skipped: none\n", p2=p2), encoding="utf-8"
+            _LEDGER.format(run_mode=run_mode or _RUN_MODE.format(qa=str(qa).lower()), p2=p2),
+            encoding="utf-8",
         )
         self.wrapper = self.root / "bin" / "commit-on-branch.sh"
         self.wrapper.parent.mkdir()
@@ -180,7 +191,7 @@ class _Run:
         pending_round: int | None = None,
         pending_nodes: tuple[str, ...] = (),
         dispatched_round: int | None = None,
-        dispatch_cap: int | None = None,
+        time_stop: str | None = None,
     ) -> StopKind:
         outcome = PlanningOutcome(
             kind,
@@ -190,7 +201,7 @@ class _Run:
             sessions=self.sessions,
             pending_nodes=pending_nodes,
             dispatched_round=dispatched_round,
-            dispatch_cap=dispatch_cap,
+            time_stop=time_stop,
         )
         return asyncio.run(
             act_on_exit(
@@ -240,12 +251,13 @@ def test_the_return_field_constants_name_the_graph_nodes_and_fields() -> None:
     )
 
 
-def test_question_nodes_are_every_node_with_an_outcome_bound_to_ask() -> None:
+def test_question_nodes_are_every_dispatch_node_with_an_outcome_bound_to_ask() -> None:
     graph = load_graph_file(_GRAPH)
     asking = {
         node_id
         for node_id, node in graph.nodes.items()
-        for edge in getattr(node, "outcomes", {}).values()
+        if isinstance(node, DispatchNode)
+        for edge in node.outcomes.values()
         if isinstance(edge, BindingEdge) and edge.binding == "<ask>"
     }
     assert set(QUESTION_NODES) == asking
@@ -256,6 +268,16 @@ def test_done_hands_off_without_narration(tmp_path: Path) -> None:
     assert run.act(None, kind="done") == "handed_off"
     assert run.narrated == []
     assert run.calls() == []
+
+
+def test_parked_narrates_the_open_park_and_writes_none(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    assert run.act(None, kind="parked", pending_nodes=("push_task_plan",)) == "park"
+    assert run.narrated == [
+        "PARKED: feat_x — the park at push_task_plan is still unanswered; no node ran"
+    ]
+    assert run.calls() == []
+    assert not (run.root / "state" / "clarifications" / _BRANCH / "question_1.md").exists()
 
 
 def test_an_end_narrates_the_done_summary_in_order(tmp_path: Path) -> None:
@@ -279,7 +301,6 @@ def test_an_end_narrates_the_done_summary_in_order(tmp_path: Path) -> None:
         "state/ui_test_plans/feat_x/, tests_count: 2",
         "passed without dispatch: business_parity_review phase_parity_off;",
         "📌 Dispatch additions: none",
-        "📌 Run mode: none",
     ]
     assert run.calls() == []
     assert run.observations.added == []
@@ -299,36 +320,33 @@ def test_the_no_ui_line_carries_the_writers_reason(tmp_path: Path) -> None:
     assert run.narrated[4] == "ui_test: no-UI (QA skipped) — a command-line change"
 
 
-def test_the_run_mode_line_lists_the_skipped_ids_and_each_ignored_entry(tmp_path: Path) -> None:
+def test_a_ledger_still_carrying_skipped_and_ignored_lines_narrates_no_run_mode_line(
+    tmp_path: Path,
+) -> None:
     run = _Run(
         tmp_path,
         run_mode=(
-            "- skipped: P2   (set by the operator)\n"
+            "- skipped: qa   (set by the operator)\n"
             "- ignored: skip the docs (not a planning entry)\n"
-            "- ignored: run fast\n"
         ),
     )
     run.act(_end((("ui_test", "qa-phase-off"),)))
-    assert run.narrated[-1] == (
-        "📌 Run mode: skipped P2 — authority state/flow_progress/feat_x_progress.md ## Run mode"
-        ' | ignored: "skip the docs" (not a planning entry) | ignored: "run fast"'
-    )
-    assert run.narrated[4] == "ui_test: QA phase not enabled"
+    assert [line for line in run.narrated if line.startswith("📌 Run")] == []
+    assert run.narrated[-1] == "📌 Dispatch additions: none"
 
 
-def test_a_skipped_value_of_none_is_run_mode_none_with_its_ignored_entries(tmp_path: Path) -> None:
-    run = _Run(tmp_path, run_mode="- skipped: none\n- ignored: go faster (not a phase)\n")
-    run.act(_end((("ui_test", "run-mode-skipped"),)))
-    assert run.narrated[-1] == '📌 Run mode: none | ignored: "go faster" (not a phase)'
-    assert run.narrated[4] == "ui_test: skipped by run mode"
+def test_a_seeded_skipped_ui_test_report_narrates_the_seeded_line(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.act(_end((("ui_test", "seeded-skipped"),)))
+    assert run.narrated[4] == "ui_test: skipped — P2 was seeded [-] when the ledger was created"
 
 
-def test_the_ui_test_fallback_with_p2_skipped_and_qa_on_is_run_mode_skipped(
+def test_the_ui_test_fallback_with_p2_skipped_and_qa_on_is_seeded_skipped(
     tmp_path: Path,
 ) -> None:
     run = _Run(tmp_path, p2="-", qa=True)
     run.act(_end())
-    assert run.narrated[4] == "ui_test: skipped by run mode"
+    assert run.narrated[4] == "ui_test: skipped — P2 was seeded [-] when the ledger was created"
 
 
 def test_the_ui_test_fallback_with_p2_skipped_and_qa_off_is_qa_phase_off(tmp_path: Path) -> None:
@@ -397,29 +415,6 @@ def test_a_stop_file_and_a_stop_halt_narrate_the_stop_text(tmp_path: Path) -> No
         assert run.calls() == []
 
 
-def test_the_cap_halt_narrates_the_max_total_dispatches_text(tmp_path: Path) -> None:
-    run = _Run(tmp_path)
-    detail = "40 dispatched; a set of 3 (a, b, c) would pass the cap 40"
-    assert run.act(Halt("cap", detail), dispatch_cap=40) == "cap"
-    assert run.narrated == [
-        "Halted: exceeded MAX_TOTAL_DISPATCHES (40). Dispatches ran past both loops' 5-revision "
-        "caps, so this is a re-dispatch runaway rather than non-convergence. Inspect the story "
-        "index state/story_plans/feat_x_story_plan.md (and per-task files under "
-        "state/task_plans/feat_x/) and the latest findings under "
-        "state/task_plan_reviews/feat_x/. If the story index has a `## Rejected findings` "
-        "section, read it first."
-    ]
-    assert run.observations.added == [
-        (
-            "flow-efficiency",
-            "The dispatch cap halted script-driven planning",
-            detail,
-            "planning halted",
-        )
-    ]
-    assert run.calls() == []
-
-
 def test_a_pause_commits_the_pending_round_and_writes_the_pause_files(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     kind = run.act(
@@ -445,6 +440,47 @@ def test_a_pause_commits_the_pending_round_and_writes_the_pause_files(tmp_path: 
             "planning paused",
         )
     ]
+
+
+def test_a_pause_carrying_a_time_stop_is_a_budget_stop(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    detail = "1001s needed, 1000s left before HARNESS_JOB_DEADLINE_EPOCH"
+    kind = run.act(
+        Halt("pause", "pause requested before a set of 1"),
+        pending_round=1,
+        pending_nodes=("plan_round",),
+        time_stop=detail,
+    )
+    assert kind == "budget"
+    assert run.calls() == ["--artifact plan-round-partial --round 1"]
+    assert run.state_file("PAUSE_PROGRESS.md") == (
+        "\n## 2026-11-27T10:00:00Z — feat_x paused (script-driven planning)\n"
+        "- phase: planning (job time limit)\n"
+        "- next step: dispatch plan_round; "
+        "1001s needed, 1000s left before HARNESS_JOB_DEADLINE_EPOCH\n"
+    )
+    assert run.state_file("PAUSE_ACK") == "2026-11-27T10:00:00Z\n"
+    assert run.narrated == ["PAUSED: feat_x — planning (job time limit)"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "The job's remaining time stopped script-driven planning before a set that did not fit",
+            "before dispatching plan_round: "
+            "1001s needed, 1000s left before HARNESS_JOB_DEADLINE_EPOCH",
+            "planning paused",
+        )
+    ]
+
+
+def test_the_same_pause_without_a_time_stop_is_a_pause(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    kind = run.act(
+        Halt("pause", "pause requested before a set of 1"),
+        pending_round=1,
+        pending_nodes=("plan_round",),
+    )
+    assert kind == "pause"
+    assert "- phase: planning\n" in run.state_file("PAUSE_PROGRESS.md")
 
 
 def test_a_pause_with_no_known_round_makes_no_commit(tmp_path: Path) -> None:
@@ -511,12 +547,9 @@ def test_an_ask_parks_one_q_section_per_returned_question(tmp_path: Path) -> Non
         "\n"
         "## Q1 — Which storage key does the feature use?\n"
         "\n"
-        "Which storage key does the feature use?\n"
         "The feature persists one value across launches.\n"
         "\n"
         "## Q2 — Should the value be cleared on sign-out?\n"
-        "\n"
-        "Should the value be cleared on sign-out?\n"
         "\n"
     )
     assert run.narrated == ["PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
@@ -529,6 +562,29 @@ def test_an_ask_parks_one_q_section_per_returned_question(tmp_path: Path) -> Non
         )
     ]
     assert run.calls() == []
+
+
+def test_an_ask_item_whose_detail_follows_a_blank_line_parks_the_detail_alone(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path)
+    run.session(
+        "plan_writer",
+        Completed("questions"),
+        {"outcome": "questions", "questions": ["Decision line\n\nDetail line"]},
+    )
+    interrupt = Interrupt("<ask>", "plan_writer", "task-plan-writer", "plan_writer", "returned", ())
+    assert run.act(interrupt) == "park"
+    assert run.question(1) == (
+        "# Questions from task-plan-writer\n"
+        "\n"
+        "Raised by: task-plan-writer (script-driven planning)\n"
+        "\n"
+        "## Q1 — Decision line\n"
+        "\n"
+        "Detail line\n"
+        "\n"
+    )
 
 
 def test_an_ask_with_no_return_document_parks_the_not_captured_body(tmp_path: Path) -> None:
@@ -678,6 +734,147 @@ def test_an_escalation_with_no_held_gate_commits_nothing(tmp_path: Path) -> None
         "round_counts: business_parity_review, architecture_review, plan_review\n"
         "```\n" + _CONTINUE
     )
+
+
+def test_an_escalation_at_a_function_node_is_raised_by_the_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    stop = Stop(
+        binding="<escalate>",
+        node="push_round_pass",
+        agent=None,
+        reason="branch_gone",
+        summary=None,
+        evidence=None,
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(),
+    )
+    assert run.act(stop, last_round=2) == "park"
+    assert run.calls() == []
+    assert run.question(1).startswith(
+        "# Planning escalated at push_round_pass (branch_gone)\n"
+        "\n"
+        "Raised by: push_round_pass (script-driven planning)\n"
+    )
+
+
+def test_a_capped_round_is_committed_as_plan_round_before_the_park(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'args=("$@")\n'
+        'printf \'%s\\n\' "${args[*]:2:$(($# - 3))}" >>"$here/calls.log"\n'
+        'if [ -e "$here/../state/clarifications/feat_x/question_1.md" ]; then\n'
+        '  echo "park: present" >>"$here/calls.log"\n'
+        "else\n"
+        '  echo "park: absent" >>"$here/calls.log"\n'
+        "fi\n"
+        "exit 0\n",
+        encoding="utf-8",
+    )
+    stop = Stop(
+        binding="<escalate>",
+        node="plan_round",
+        agent=None,
+        reason="cap",
+        summary="the plan loop reached its 5-revision cap",
+        evidence="story_index",
+        round_counts=(),
+        held=(),
+        closed_round=(),
+        passed=(RoundPassage("plan_round", 4, "fail"),),
+    )
+    assert run.act(stop, dispatched_round=4, last_round=3) == "park"
+    assert run.calls() == ["--artifact plan-round --round 4", "park: absent"]
+    assert run.question(1).startswith("# Planning escalated at plan_round (cap)\n")
+
+
+def test_an_interrupt_at_a_function_node_parks_raised_by_the_node(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    reason = "commit_plan_round at 'commit_round_fail' carries no closed round"
+    run.sessions.record_call(
+        CallRun("commit_round_fail", "commit_plan_round", 1, 1, Failed("agent", reason))
+    )
+    interrupt = Interrupt("<ask>", "commit_round_fail", None, "commit_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
+    assert run.calls() == []
+    assert run.question(1) == (
+        "# A call failed at commit_round_fail (commit_plan_round)\n"
+        "\n"
+        "Raised by: commit_round_fail (script-driven planning)\n"
+        "\n"
+        "The function `commit_plan_round` at `commit_round_fail` failed:\n"
+        "\n"
+        "```text\n"
+        "commit_plan_round at 'commit_round_fail' carries no closed round\n"
+        "```\n"
+        "\n"
+        "## Q1 — Re-run `commit_round_fail`?\n"
+        "\n"
+        "Answering re-runs `commit_round_fail` once its cause is fixed; the function checks"
+        " before it acts.\n"
+    )
+    assert run.narrated == ["PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A failed function call parked script-driven planning",
+            "commit_plan_round at commit_round_fail",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_held_push_at_a_function_node_is_observed_as_a_held_push(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun(
+            "push_round_fail",
+            "push_branch",
+            1,
+            1,
+            Completed("push_held", ".github/workflows/ci.yml"),
+        )
+    )
+    interrupt = Interrupt("<ask>", "push_round_fail", None, "push_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
+    assert run.question(1).startswith("# A push was held at push_round_fail (push_branch)\n")
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A held push parked script-driven planning",
+            "push_branch at push_round_fail",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_commit_that_landed_wrong_is_observed_as_landed_wrong(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun(
+            "commit_round_fail",
+            "commit_plan_round",
+            1,
+            1,
+            Completed("landed_wrong", "commit_sha: abc123 flipped nothing"),
+        )
+    )
+    interrupt = Interrupt("<ask>", "commit_round_fail", None, "commit_round_fail", "answered", ())
+    assert run.act(interrupt, last_round=0) == "park"
+    assert run.question(1).startswith(
+        "# A commit landed wrong at commit_round_fail (commit_plan_round)\n"
+    )
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A commit that landed wrong parked script-driven planning",
+            "commit_plan_round at commit_round_fail",
+            "planning parked",
+        )
+    ]
 
 
 def test_a_refused_step_parks_and_observes_a_silent_failure(tmp_path: Path) -> None:

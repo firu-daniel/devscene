@@ -1,19 +1,107 @@
-"""The rule this module exists to enforce: the harness's planning graph agrees with the plugin
-documents it duplicates. `core_agreement_violations` returns the findings of five checks, in
-this order:
+"""The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
+planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
+graph, the skeptic review graph and the Run gates graph — agrees with the plugin documents it
+duplicates, and its flow's function table binds its functions. `core_agreement_violations`
+returns the findings of these checks, in this order — check 16 in check 10's place for a flow in
+`LOOP_FLOWS`, followed, for a flow whose
+`host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
+`meta`, `META_NODE` alone, and check 17:
 
-- 4 `run-mode-id-known`: every skip entry whose `when` matches `RUN_MODE_PREDICATE` names an id
-  of `RUN_MODE_DOC`'s closed directive set.
+- 4 — retired; its number is not reused.
 - 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
   `### 1.3 Templates`.
 - 6 `findings-folder-in-core`: every dispatch node's `findingsFolder`, and the directory of every
   round node's revision note, is a backticked path in the flow core's `## Setup` step 2 table,
-  and the whole revision note appears in the core's `## Loop`.
+  and the whole revision note appears in the core's `## Loop`. It runs, its refusal included,
+  only on a graph with a dispatch node declaring `findingsFolder` or a round node declaring
+  `revisionNote`, so a graph with nothing to compare is no finding.
 - 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's three cap
-  phrases state.
-- 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core, a section
-  and heading `read_prompt_blocks` finds there, and as many fenced blocks as the node's `prompts`
-  (one with no `prompts`).
+  phrases state. It runs only on a graph with a round node declaring `writer` (a review loop) or
+  a non-empty `counters`. For a flow in `LOOP_FLOWS` the one phrase is every
+  `` `iteration >= <N>` `` in the core's `### Per-unit review step`, up to the next `### `. For a
+  generator row with a `meta`, whose loop counts on `iteration`, the cap also equals every
+  `` `>= <N>` `` under the `### ` heading `META_NODE`'s `promptSource` names, in the document it
+  names, up to the next `### ` — never the flow core; the finding names that heading. A meta
+  node with no parseable `promptSource` yields no value, a finding naming the node. For
+  `task_run_gates` the cap equals every `` `>= <N>` `` under the `### ` heading
+  `host/gates_dispatch.py` → `ARCH_NODE`'s `promptSource` names, read the same way, and the
+  core's `## Setup` step-4 and safety phrases, which state the planning loop's cap, are not
+  read; an `ARCH_NODE` with no parseable `promptSource`, or a heading yielding no value, is a
+  finding naming the node or the heading.
+- 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
+  the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
+  and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
+  `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s, save on a generator row's
+  `GENERATE_NODE` and its meta-review's `META_NODE`.
+- 16 `loop-dispatch`, for a flow in `LOOP_FLOWS` only: every dispatch node's `agent` is
+  `host/loop_prompts.py` → `IMPLEMENTER_AGENT` or `REVIEWER_AGENT`, reported at
+  `nodes.<id>.agent`, and it declares no `promptSource`, reported at `nodes.<id>.promptSource`.
+  For a generator row, `host/entry_loop.py` → `GENERATE_NODE` instead dispatches the
+  generator's `agent` and declares a `promptSource`, reported at the same paths. With a `meta`,
+  `META_NODE` likewise dispatches `meta.agent` and declares a `promptSource`, and `ANSWER_NODE`
+  and `REVISE_NODE` dispatch the generator's `agent` and declare none. A graph lacking any of
+  these dispatch nodes is reported at `nodes`. Check 10 then runs on `GENERATE_NODE` and
+  `META_NODE` when they declare one, accepting `GENERATOR_CORE` through `PROMPT_SOURCE_DOCUMENTS`.
+- 17 `generate-tokens`, for a generator row only, two ways over the block `GENERATE_NODE`'s
+  `promptSource` cuts: every `<name>` of the generator's `tokens` occurs in it, and every
+  lower-case `<name>` in it is `<default_branch>`, `<branch>` or a generator token — any other
+  `<…>`, such as `<N>`, is literal text the builder leaves. With a `meta`, the same two ways over
+  `META_NODE`'s block with `meta.tokens`, `<branch>` and `<meta_review_index>`. Both are reported
+  at `nodes.<id>.promptSource` (skipped when that source is missing or unreadable, which checks
+  16 and 10 report). Each token's template, written back, equals the backticked `Path` cell of
+  its row of `GENERATOR_CORE` → `## Setup` step 2 table, reported at `rows.<flow>.tokens.<name>`,
+  and each of `meta.tokens` at `rows.<flow>.meta.tokens.<name>`; and the row's `index` is one of
+  the generator's token templates, reported at `rows.<flow>.index`. The row comes from the `rows`
+  keyword, `LOOP_ROWS` by default.
+- 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
+  table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
+  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
+  `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
+  `RUN_GATES_FUNCTIONS` for `task_run_gates` — so a
+  flow with no table makes every function node a finding; and every `vocabulary.functions` name
+  is bound by a function node, so no declared name escapes the first clause. Nodes come first,
+  then the declared names in declaration order. GraphScene's own command line loads a graph with
+  no host, so it cannot make this check.
+- 12 `function-failure-resumes`: every function node's `host/call_failures.py` →
+  `FAILURE_OUTCOME` edge is a binding edge to an interrupt binding resuming at the node itself,
+  reported at `nodes.<id>.outcomes.<FAILURE_OUTCOME>`, or at `nodes.<id>.outcomes` when the edge
+  is missing.
+- 14 `function-park-resumes`: a function node whose `function` is one of the four commit
+  functions of `host/planning_functions.py` owes a `LANDED_WRONG_OUTCOME` edge, and one whose
+  `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
+  `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
+  `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
+  `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `FLIP_REVIEW_ENTRY`, `COMMIT_QUESTIONS` or
+  `FLIP_META_ENTRY`, or `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, owes a
+  `LANDED_WRONG_OUTCOME` edge;
+  the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
+  as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
+  function node that is a binding edge to an interrupt binding resumes at the node itself — one
+  to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead — reported at
+  `nodes.<id>.outcomes.<outcome>`. On a row whose generator has a `questions_origin`,
+  `tests/entry_loop_graph.py` → `QUESTIONS_PUSH_NODE`'s `PUSHED_OUTCOME` edge binds
+  `REVIEW_ASK_BINDING`, reported at `nodes.questions_push.outcomes.pushed`, at
+  `nodes.questions_push.outcomes` when the edge is missing, and at `nodes` when the function
+  node is. On such a row whose generator also has `verdicts`, `GENERATE_NODE` and `ANSWER_NODE`
+  each owe a `host/entry_loop.py` → `PASS_QUESTIONS_OUTCOME` edge binding `REVIEW_ASK_BINDING`
+  resuming at `ANSWER_NODE`, reported at `nodes.<id>.outcomes` when it is missing and at
+  `nodes.<id>.outcomes.pass_questions` when it routes to a node, binds elsewhere or resumes
+  elsewhere. The `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported
+  once.
+
+`phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
+→ `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
+
+- 15 `phase-table`: the engine's block exists in `LEDGER_DOC` → `### 1.3 Templates`, reported at
+  `tables.<engine>`; the row's `flow` is a key of `CORE_FOR_FLOW` and has a graph in the mapping
+  passed in, reported at `tables.<engine>[<i>]`; each row entry is an id of the block and of no
+  earlier row, reported at `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of
+  the row's graph is one of the row's entries, reported at `tables.<engine>[<i>]`. Then, for
+  each engine of `host/phases.py` → `SETUP_TABLES` in key order and each row in table order: the
+  engine is a key of the phase tables, reported at `setup.<engine>`; the row's `flow` is a key of
+  `CORE_FOR_FLOW` and has a graph in the mapping passed in, reported at `setup.<engine>[<i>]`;
+  the row owns no ledger id, reported at `setup.<engine>[<i>].entries[<j>]`; and its graph
+  routes no `RouteEdge.ledger`, reported at `setup.<engine>[<i>]`.
 
 An owner document, section or phrase that yields nothing is a finding, never an empty pass.
 Within a check, nodes come in key order, and a node's skip entries and outcomes in declaration
@@ -25,7 +113,7 @@ repo-relative path, and the package an adopter receives under `<scriptsDir>/pyth
 graph.
 
 Deliberately not covered:
-- Checks 1–3, 8 and 9: they are `graphscene.static_violations`, run inside every `load_graph`.
+- Checks 1–3, 8, 9 and 13: they are `graphscene.static_violations`, run inside every `load_graph`.
 """
 
 import re
@@ -34,36 +122,169 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
-from graphscene import DispatchNode, FlowGraph, RoundNode, RouteEdge, Violation
+from graphscene import (
+    BindingEdge,
+    DispatchNode,
+    FlowGraph,
+    FunctionNode,
+    InterruptBinding,
+    RoundNode,
+    RouteEdge,
+    Violation,
+)
 
-from devscene_flow_host.host.predicates import RUN_MODE_PREDICATE
+from devscene_flow_host.host import entry_loop
+from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
+from devscene_flow_host.host.entry_loop import (
+    ANSWER_NODE,
+    COMMIT_ENTRY,
+    COMMIT_QUESTIONS,
+    COMMIT_REVIEW,
+    FLIP_META_ENTRY,
+    FLIP_REVIEW_ENTRY,
+    FLIP_ROW_ENTRY,
+    GENERATE_NODE,
+    ITERATION_COUNTER,
+    META_NODE,
+    PASS_QUESTIONS_OUTCOME,
+    REVIEW_ASK_BINDING,
+    REVISE_NODE,
+    LoopRow,
+    ReviewGenerator,
+)
+from devscene_flow_host.host.gates_dispatch import ARCH_NODE
+from devscene_flow_host.host.loop_prompts import (
+    BRANCH_TOKEN,
+    DEFAULT_BRANCH_TOKEN,
+    IMPLEMENTER_AGENT,
+    META_REVIEW_INDEX_TOKEN,
+    REVIEWER_AGENT,
+)
+from devscene_flow_host.host.loop_rows import (
+    ARCHITECTURE_REVIEW_FLOW,
+    BRANCH_REVIEW_FLOW,
+    IMPLEMENTATION_FLOW,
+    LOOP_ROWS,
+    PARITY_REVIEW_FLOW,
+    SKEPTIC_REVIEW_FLOW,
+)
+from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, Phase
+from devscene_flow_host.host.planning_functions import (
+    COMMIT_PLAN_ROUND,
+    COMMIT_TASK_PLAN,
+    COMMIT_UI_TEST_PLAN,
+    FLIP_LEDGER,
+    FUNCTIONS,
+    LANDED_WRONG_OUTCOME,
+    PUSH_BRANCH,
+    PUSH_HELD_OUTCOME,
+    PUSHED_OUTCOME,
+)
+from devscene_flow_host.host.run_gates import COMMIT_TEST_FIX_PLAN, RUN_GATES_FUNCTIONS
+from devscene_flow_host.host.setup_functions import (
+    CHECK_TASK_PROMPT,
+    COMMIT_LEDGER,
+    MISSING_OUTCOME,
+    SETUP_FUNCTIONS,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
+from entry_loop_graph import QUESTIONS_PUSH_NODE
 
-RUN_MODE_DOC: Final = "plugin/instructions/run_mode_instructions.md"
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
+RUN_GATES_FLOW: Final = "task_run_gates"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
-    {"task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md"}
+    {
+        "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
+        # The setup graph moves this command's session-start steps 1–4.
+        "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
+        IMPLEMENTATION_FLOW: "plugin/instructions/unit_loop_core.md",
+        PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
+        RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+    }
+)
+# Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
+# generator row's `GENERATE_NODE` excepted.
+LOOP_FLOWS: Final = frozenset(
+    {
+        IMPLEMENTATION_FLOW,
+        PARITY_REVIEW_FLOW,
+        ARCHITECTURE_REVIEW_FLOW,
+        BRANCH_REVIEW_FLOW,
+        SKEPTIC_REVIEW_FLOW,
+    }
+)
+# The core whose `## Setup` step 2 table a review row's generator tokens restate.
+GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_core.md"
+# The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
+PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
+    {
+        "task_setup": ("plugin/instructions/prompt_injection_screen.md",),
+        PARITY_REVIEW_FLOW: (GENERATOR_CORE,),
+        ARCHITECTURE_REVIEW_FLOW: (GENERATOR_CORE,),
+        BRANCH_REVIEW_FLOW: (GENERATOR_CORE,),
+        SKEPTIC_REVIEW_FLOW: (GENERATOR_CORE,),
+    }
+)
+_FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
+    {
+        "task_plan_writing": FUNCTIONS,
+        "task_setup": SETUP_FUNCTIONS,
+        IMPLEMENTATION_FLOW: entry_loop.FUNCTIONS,
+        PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
+        RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
+    }
 )
 
-_CLOSED_SET_HEADING: Final = (
-    "## The closed directive set — the only four things a run mode may switch off"
-)
-_RUN_MODE_ROW: Final = re.compile(r"^\| `([^`]+)` \|")
 _TEMPLATES_HEADING: Final = "### 1.3 Templates"
 _TASK_ENGINE: Final = "**Task engine**"
 _USER_REVIEW_ENGINE: Final = "**User-review engine**"
 _LEDGER_ENTRY: Final = re.compile(r"^- \[ \] ([A-Za-z0-9.]+)\.\s")
+# Each engine's template block: the line opening it and the line opening the next.
+_ENGINE_BLOCKS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
+    {"task": (_TASK_ENGINE, _USER_REVIEW_ENGINE)}
+)
 _SETUP_HEADING: Final = "## Setup (once per session)"
 _PATHS_STEP: Final = "2. **Paths.**"
+_GENERATOR_PATHS_STEP: Final = "2. **Establish file paths.**"
 _NEXT_STEP: Final = "3. "
+_SETUP_ROW: Final = re.compile(r"^\s*\| `<([a-z_]+)>` \| `([^`]*)` \|")
+# A placeholder the prompt builder may render; any other `<…>`, such as `<N>`, stays literal.
+_TOKEN: Final = re.compile(r"<([a-z_]+)>")
 _LOOP_HEADING: Final = "## Loop"
 _SAFETY_HEADING: Final = "## Safety contract — applies before EVERY Agent dispatch"
 _STEP4_PHRASE: Final = "MAX_TOTAL_DISPATCHES = "
 _HALT_PHRASE: Final = "Halted: exceeded MAX_TOTAL_DISPATCHES"
+_REVIEW_STEP_HEADING: Final = "### Per-unit review step"
+_META_CAP: Final = re.compile(r"`>= [0-9]+`")
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _PLUGIN_DIRECTORY: Final = "plugin"
+_OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        COMMIT_PLAN_ROUND: LANDED_WRONG_OUTCOME,
+        FLIP_LEDGER: LANDED_WRONG_OUTCOME,
+        COMMIT_UI_TEST_PLAN: LANDED_WRONG_OUTCOME,
+        COMMIT_TASK_PLAN: LANDED_WRONG_OUTCOME,
+        PUSH_BRANCH: PUSH_HELD_OUTCOME,
+        CHECK_TASK_PROMPT: MISSING_OUTCOME,
+        COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
+        COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
+        FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,
+        COMMIT_REVIEW: LANDED_WRONG_OUTCOME,
+        FLIP_REVIEW_ENTRY: LANDED_WRONG_OUTCOME,
+        COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
+        FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
+        COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
+    }
+)
+
 
 # Taken over verbatim from the retired `scripts/check-flow-graph.sh` here-doc `ANCHORS`:
 # label, source text, pattern.
@@ -71,6 +292,13 @@ _ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
     ("## Setup step 4 `iteration >= <N>`", "step4", re.compile(r"`iteration >= [0-9]+`")),
     ("## Setup step 4 `caps at <N> revisions`", "step4", re.compile(r"caps at [0-9]+ revisions")),
     ("## Safety contract step 2 `<N>-revision caps`", "halt", re.compile(r"[0-9]+-revision caps")),
+)
+_LOOP_ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
+    (
+        "### Per-unit review step `iteration >= <N>`",
+        "review",
+        re.compile(r"`iteration >= [0-9]+`"),
+    ),
 )
 
 
@@ -96,6 +324,11 @@ def _between(lines: list[str], start: str, stop: str) -> list[str]:
     return found
 
 
+def _setup_table(core_lines: list[str], step: str) -> list[str]:
+    """The lines of the core's `## Setup` step opening with `step`, up to step 3."""
+    return _between(_between(core_lines, _SETUP_HEADING, "## "), step, _NEXT_STEP)
+
+
 def _written_back(template: str) -> str:
     return (
         template.replace("{state_dir}", "<state_dir>")
@@ -104,38 +337,18 @@ def _written_back(template: str) -> str:
     )
 
 
-def _run_mode_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
-    section = _between(_read(repo_root, RUN_MODE_DOC), _CLOSED_SET_HEADING, "## ")
-    ids = {m.group(1) for line in section if (m := _RUN_MODE_ROW.match(line))}
-    if not ids:
-        return [
-            Violation(
-                "",
-                f"run-mode-id-known: {RUN_MODE_DOC} yields no closed-set ids; "
-                "refusing to pass without them",
-            )
-        ]
-    found: list[Violation] = []
-    for node_id, node in graph.nodes.items():
-        if not isinstance(node, DispatchNode):
-            continue
-        for index, entry in enumerate(node.skip or ()):
-            match = RUN_MODE_PREDICATE.match(entry.when)
-            if match and match.group(1) not in ids:
-                found.append(
-                    Violation(
-                        f"nodes.{node_id}.skip[{index}].when",
-                        f"run-mode-id-known: run-mode id '{match.group(1)}' is not in the "
-                        f"closed set of {RUN_MODE_DOC}",
-                    )
-                )
-    return found
+def _template_ids(repo_root: Path, engine: str) -> list[str]:
+    """An engine with no `_ENGINE_BLOCKS` row reads as no ids, so its check refuses."""
+    block = _ENGINE_BLOCKS.get(engine)
+    if block is None:
+        return []
+    templates = _between(_read(repo_root, LEDGER_DOC), _TEMPLATES_HEADING, "### ")
+    section = _between(templates, *block)
+    return [m.group(1) for line in section if (m := _LEDGER_ENTRY.match(line))]
 
 
 def _ledger_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
-    templates = _between(_read(repo_root, LEDGER_DOC), _TEMPLATES_HEADING, "### ")
-    section = _between(templates, _TASK_ENGINE, _USER_REVIEW_ENGINE)
-    ids = {m.group(1) for line in section if (m := _LEDGER_ENTRY.match(line))}
+    ids = set(_template_ids(repo_root, "task"))
     if not ids:
         return [
             Violation(
@@ -165,8 +378,7 @@ def _findings_folder_violations(
 ) -> list[Violation]:
     """With no backticked path in the table, the refusal replaces every table comparison; the
     `## Loop` comparison still runs."""
-    setup = _between(core_lines, _SETUP_HEADING, "## ")
-    table = "\n".join(_between(setup, _PATHS_STEP, _NEXT_STEP))
+    table = "\n".join(_setup_table(core_lines, _PATHS_STEP))
     loop = "\n".join(_between(core_lines, _LOOP_HEADING, "## "))
     has_table = _BACKTICKED.search(table) is not None
     found: list[Violation] = []
@@ -216,18 +428,33 @@ def _findings_folder_violations(
     return found
 
 
-def _cap_violations(graph: FlowGraph, core: str, core_lines: list[str]) -> list[Violation]:
+def _cap_violations(
+    graph: FlowGraph,
+    core: str,
+    core_lines: list[str],
+    repo_root: Path,
+    generator: ReviewGenerator | None,
+) -> list[Violation]:
+    """On a generator with a `meta`, the meta-review loop's clause reads the document its meta
+    node cuts, never the flow core, `unit_loop_core.md`, which carries no meta-review step."""
     counter = graph.counters.get(_COUNTER)
     if counter is None:
         return [Violation("counters", "cap-matches-core: graph has no counters.iteration")]
-    setup = _between(core_lines, _SETUP_HEADING, "## ")
-    safety = _between(core_lines, _SAFETY_HEADING, "## ")
-    sources = {
-        "step4": "\n".join(line for line in setup if _STEP4_PHRASE in line),
-        "halt": "\n".join(line for line in safety if _HALT_PHRASE in line),
-    }
+    if graph.flow == RUN_GATES_FLOW:
+        return _heading_cap_violations(graph, ARCH_NODE, counter.cap, repo_root)
+    if graph.flow in LOOP_FLOWS:
+        anchors = _LOOP_ANCHORS
+        sources = {"review": "\n".join(_between(core_lines, _REVIEW_STEP_HEADING, "### "))}
+    else:
+        anchors = _ANCHORS
+        setup = _between(core_lines, _SETUP_HEADING, "## ")
+        safety = _between(core_lines, _SAFETY_HEADING, "## ")
+        sources = {
+            "step4": "\n".join(line for line in setup if _STEP4_PHRASE in line),
+            "halt": "\n".join(line for line in safety if _HALT_PHRASE in line),
+        }
     found: list[Violation] = []
-    for label, source, pattern in _ANCHORS:
+    for label, source, pattern in anchors:
         values = [re.sub(r"[^0-9]", "", m) for m in pattern.findall(sources[source])]
         if not values:
             found.append(
@@ -246,14 +473,62 @@ def _cap_violations(graph: FlowGraph, core: str, core_lines: list[str]) -> list[
                         f"at {label}",
                     )
                 )
+    if generator is not None and generator.meta is not None:
+        found.extend(_heading_cap_violations(graph, META_NODE, counter.cap, repo_root))
     return found
 
 
-def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> list[Violation]:
+def _heading_cap_violations(
+    graph: FlowGraph, node_id: str, cap: int, repo_root: Path
+) -> list[Violation]:
+    """The cap is read under the `### ` heading `node_id`'s `promptSource` names, in the document
+    it names, up to the next `### `."""
+    node = graph.nodes.get(node_id)
+    source = None
+    if isinstance(node, DispatchNode) and node.prompt_source is not None:
+        try:
+            source = parse_prompt_source(node.prompt_source)
+        except ValueError:
+            source = None
+    if source is None:
+        return [
+            Violation(
+                "",
+                f"cap-matches-core: node '{node_id}' promptSource `>= <N>` yields no value;"
+                " refusing to pass without it",
+            )
+        ]
+    document = f"{_PLUGIN_DIRECTORY}/{source.document}"
+    label = f"{source.heading} `>= <N>`"
+    meta_step = "\n".join(_between(_read(repo_root, document), source.heading, "### "))
+    values = [re.sub(r"[^0-9]", "", m) for m in _META_CAP.findall(meta_step)]
+    if not values:
+        return [
+            Violation(
+                "",
+                f"cap-matches-core: {label} yields no value in {document};"
+                " refusing to pass without it",
+            )
+        ]
+    return [
+        Violation(
+            f"counters.{ITERATION_COUNTER}.cap",
+            f"cap-matches-core: graph cap {cap}, {document} states {value} at {label}",
+        )
+        for value in values
+        if int(value) != cap
+    ]
+
+
+def _prompt_source_violations(
+    graph: FlowGraph, core: str, repo_root: Path, *, only: frozenset[str] | None = None
+) -> list[Violation]:
+    """With `only`, the nodes of those ids alone are checked."""
     plugin_dir = repo_root / _PLUGIN_DIRECTORY
+    accepted = {core, *PROMPT_SOURCE_DOCUMENTS.get(graph.flow, ())}
     found: list[Violation] = []
     for node_id, node in graph.nodes.items():
-        if not isinstance(node, DispatchNode):
+        if not isinstance(node, DispatchNode) or (only is not None and node_id not in only):
             continue
         path = f"nodes.{node_id}.promptSource"
         if node.prompt_source is None:
@@ -269,7 +544,8 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
         except ValueError as error:
             found.append(Violation(path, f"prompt-source-in-core: {error}"))
             continue
-        if f"{_PLUGIN_DIRECTORY}/{source.document}" != core:
+        document = f"{_PLUGIN_DIRECTORY}/{source.document}"
+        if document not in accepted:
             found.append(
                 Violation(path, f"prompt-source-in-core: '{source.document}' is not {core}")
             )
@@ -285,34 +561,611 @@ def _prompt_source_violations(graph: FlowGraph, core: str, repo_root: Path) -> l
                 Violation(
                     path,
                     f"prompt-source-in-core: '{source.heading}' carries {len(blocks)} fenced"
-                    f" block(s) in {core}, node '{node_id}' declares {declared} prompt(s)",
+                    f" block(s) in {document}, node '{node_id}' declares {declared} prompt(s)",
                 )
             )
     return found
 
 
-def core_agreement_violations(graph: FlowGraph, repo_root: Path) -> list[Violation]:
-    found = _run_mode_violations(graph, repo_root) + _ledger_violations(graph, repo_root)
-    core = CORE_FOR_FLOW.get(graph.flow)
-    if core is None:
+def _sourced_nodes(generator: ReviewGenerator | None) -> dict[str, tuple[str, str]]:
+    """A generator row's dispatch nodes whose prompt is cut from the core: node id to the agent
+    and the role a finding names."""
+    if generator is None:
+        return {}
+    nodes = {GENERATE_NODE: (generator.agent, "generator")}
+    if generator.meta is not None:
+        nodes[META_NODE] = (generator.meta.agent, "meta-review")
+    return nodes
+
+
+def _templated_nodes(generator: ReviewGenerator | None) -> tuple[str, ...]:
+    """A meta-reviewed generator's dispatch nodes whose prompt `host/loop_templates/` builds."""
+    if generator is None or generator.meta is None:
+        return ()
+    return (ANSWER_NODE, REVISE_NODE)
+
+
+def _loop_dispatch_violations(
+    graph: FlowGraph, generator: ReviewGenerator | None
+) -> list[Violation]:
+    sourced = _sourced_nodes(generator)
+    templated = _templated_nodes(generator)
+    found: list[Violation] = []
+    for node_id in (*sourced, *templated):
+        if not isinstance(graph.nodes.get(node_id), DispatchNode):
+            found.append(
+                Violation(
+                    "nodes",
+                    f"loop-dispatch: flow '{graph.flow}' has a generator row and no"
+                    f" '{node_id}' dispatch node",
+                )
+            )
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, DispatchNode):
+            continue
+        if node_id in sourced:
+            agent, role = sourced[node_id]
+            if node.agent != agent:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.agent",
+                        f"loop-dispatch: dispatch node '{node_id}' dispatches '{node.agent}',"
+                        f" not the {role}'s '{agent}'",
+                    )
+                )
+            if node.prompt_source is None:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.promptSource",
+                        f"loop-dispatch: dispatch node '{node_id}' declares no promptSource;"
+                        f" a {role}'s prompt is cut from its core",
+                    )
+                )
+            continue
+        if generator is not None and node_id in templated:
+            if node.agent != generator.agent:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.agent",
+                        f"loop-dispatch: dispatch node '{node_id}' dispatches '{node.agent}',"
+                        f" not the generator's '{generator.agent}'",
+                    )
+                )
+            if node.prompt_source is not None:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.promptSource",
+                        f"loop-dispatch: dispatch node '{node_id}' declares promptSource"
+                        f" '{node.prompt_source}'; a generator's revision and answer prompts"
+                        " are host/loop_templates/'s",
+                    )
+                )
+            continue
+        if node.agent not in (IMPLEMENTER_AGENT, REVIEWER_AGENT):
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.agent",
+                    f"loop-dispatch: dispatch node '{node_id}' dispatches '{node.agent}', which is"
+                    f" neither '{IMPLEMENTER_AGENT}' nor '{REVIEWER_AGENT}'",
+                )
+            )
+        if node.prompt_source is not None:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.promptSource",
+                    f"loop-dispatch: dispatch node '{node_id}' declares promptSource"
+                    f" '{node.prompt_source}'; a loop flow's prompts are host/loop_templates/'s",
+                )
+            )
+    return found
+
+
+def _cut_block(graph: FlowGraph, node_id: str, repo_root: Path) -> tuple[str, str] | None:
+    """The node's prompt source's heading and its blocks joined; `None` when the node declares no
+    readable source, which checks 16 and 10 report."""
+    node = graph.nodes.get(node_id)
+    if not isinstance(node, DispatchNode) or node.prompt_source is None:
+        return None
+    try:
+        source = parse_prompt_source(node.prompt_source)
+        blocks = read_prompt_blocks(repo_root / _PLUGIN_DIRECTORY, source)
+    except (ValueError, RecordError):
+        return None
+    return source.heading, "\n".join(blocks)
+
+
+def _block_token_violations(
+    graph: FlowGraph,
+    node_id: str,
+    repo_root: Path,
+    tokens: tuple[tuple[str, str], ...],
+    fixed: tuple[str, ...],
+) -> list[Violation]:
+    """Two ways: every name of `tokens` occurs in the block, and every placeholder in the block is
+    a name of `tokens` or of `fixed`."""
+    cut = _cut_block(graph, node_id, repo_root)
+    if cut is None:
+        return []
+    heading, block = cut
+    at = f"nodes.{node_id}.promptSource"
+    if not block.strip():
         return [
-            *found,
             Violation(
-                "flow",
-                f"findings-folder-in-core: flow '{graph.flow}' has no core in CORE_FOR_FLOW",
-            ),
+                at,
+                f"generate-tokens: '{heading}' yields no prompt text; refusing to pass without it",
+            )
+        ]
+    found: list[Violation] = []
+    names = [name for name, _ in tokens]
+    for name in names:
+        if f"<{name}>" not in block:
+            found.append(
+                Violation(
+                    at, f"generate-tokens: '<{name}>' does not occur in the block '{heading}' cuts"
+                )
+            )
+    renderable = {*names, *fixed}
+    for name in dict.fromkeys(_TOKEN.findall(block)):
+        if name not in renderable:
+            found.append(
+                Violation(
+                    at,
+                    f"generate-tokens: '<{name}>' occurs in the block '{heading}' cuts, and the"
+                    " builder renders no such token",
+                )
+            )
+    return found
+
+
+def _setup_token_violations(
+    at: str, tokens: tuple[tuple[str, str], ...], table: Mapping[str, str]
+) -> list[Violation]:
+    found: list[Violation] = []
+    for name, template in tokens:
+        stated = table.get(name)
+        written = _written_back(template)
+        if stated is None:
+            found.append(
+                Violation(
+                    f"{at}.{name}",
+                    f"generate-tokens: '<{name}>' is not a row of {GENERATOR_CORE}"
+                    " ## Setup step 2 table",
+                )
+            )
+        elif written != stated:
+            found.append(
+                Violation(
+                    f"{at}.{name}",
+                    f"generate-tokens: '<{name}>' is '{written}', {GENERATOR_CORE}"
+                    f" ## Setup step 2 table states '{stated}'",
+                )
+            )
+    return found
+
+
+def _generate_tokens_violations(
+    graph: FlowGraph, row: LoopRow, generator: ReviewGenerator, repo_root: Path
+) -> list[Violation]:
+    meta = generator.meta
+    found = _block_token_violations(
+        graph, GENERATE_NODE, repo_root, generator.tokens, (DEFAULT_BRANCH_TOKEN, BRANCH_TOKEN)
+    )
+    if meta is not None:
+        found.extend(
+            _block_token_violations(
+                graph, META_NODE, repo_root, meta.tokens, (BRANCH_TOKEN, META_REVIEW_INDEX_TOKEN)
+            )
+        )
+    table = {
+        m.group(1): m.group(2)
+        for line in _setup_table(_read(repo_root, GENERATOR_CORE), _GENERATOR_PATHS_STEP)
+        if (m := _SETUP_ROW.match(line))
+    }
+    if not table:
+        found.append(
             Violation(
-                "flow", f"cap-matches-core: flow '{graph.flow}' has no core in CORE_FOR_FLOW"
-            ),
+                "",
+                f"generate-tokens: {GENERATOR_CORE} ## Setup step 2 table yields no row;"
+                " refusing to pass without it",
+            )
+        )
+    else:
+        found.extend(_setup_token_violations(f"rows.{graph.flow}.tokens", generator.tokens, table))
+        if meta is not None:
+            found.extend(
+                _setup_token_violations(f"rows.{graph.flow}.meta.tokens", meta.tokens, table)
+            )
+    if row.index not in (template for _, template in generator.tokens):
+        found.append(
+            Violation(
+                f"rows.{graph.flow}.index",
+                f"generate-tokens: index '{_written_back(row.index)}' is none of the generator's"
+                " token templates",
+            )
+        )
+    return found
+
+
+def _function_bound_violations(graph: FlowGraph) -> list[Violation]:
+    table = _FUNCTION_TABLES.get(graph.flow, {})
+    found: list[Violation] = []
+    bound: set[str] = set()
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, FunctionNode):
+            continue
+        bound.add(node.function)
+        if node.function not in table:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.function",
+                    f"function-bound: node '{node_id}' names function '{node.function}', which"
+                    " the flow host's function table does not hold",
+                )
+            )
+    for name in graph.vocabulary.functions or {}:
+        if name not in bound:
+            found.append(
+                Violation(
+                    f"vocabulary.functions.{name}",
+                    f"function-bound: function '{name}' is declared and bound by no node",
+                )
+            )
+    return found
+
+
+def _function_failure_violations(graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, FunctionNode):
+            continue
+        edge = node.outcomes.get(FAILURE_OUTCOME)
+        if edge is None:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.outcomes",
+                    f"function-failure-resumes: function node '{node_id}' declares no"
+                    f" '{FAILURE_OUTCOME}' outcome",
+                )
+            )
+            continue
+        at = f"nodes.{node_id}.outcomes.{FAILURE_OUTCOME}"
+        if not isinstance(edge, BindingEdge):
+            found.append(
+                Violation(
+                    at,
+                    f"function-failure-resumes: node '{node_id}' routes '{FAILURE_OUTCOME}' to a"
+                    " node, not to an interrupt binding",
+                )
+            )
+        elif not isinstance(graph.vocabulary.bindings.get(edge.binding), InterruptBinding):
+            found.append(
+                Violation(
+                    at,
+                    f"function-failure-resumes: node '{node_id}' binds '{FAILURE_OUTCOME}' to"
+                    f" '{edge.binding}', which is not an interrupt binding",
+                )
+            )
+        elif edge.resume != node_id:
+            found.append(
+                Violation(
+                    at,
+                    f"function-failure-resumes: node '{node_id}' resumes '{FAILURE_OUTCOME}' at"
+                    f" '{edge.resume}', not at itself",
+                )
+            )
+    return found
+
+
+def _function_park_violations(
+    graph: FlowGraph, generator: ReviewGenerator | None
+) -> list[Violation]:
+    """A park on `REVIEW_ASK_BINDING` resumes at `ANSWER_NODE`; every other at its own node."""
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, FunctionNode):
+            continue
+        owed = _OWED_PARK.get(node.function)
+        if owed is not None and owed not in node.outcomes:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.outcomes",
+                    f"function-park-resumes: function node '{node_id}' declares no '{owed}'"
+                    " outcome",
+                )
+            )
+        for outcome, edge in node.outcomes.items():
+            if outcome == FAILURE_OUTCOME:
+                continue
+            at = f"nodes.{node_id}.outcomes.{outcome}"
+            if not isinstance(edge, BindingEdge):
+                if outcome == owed:
+                    found.append(
+                        Violation(
+                            at,
+                            f"function-park-resumes: node '{node_id}' routes '{outcome}' to a"
+                            " node, not to an interrupt binding",
+                        )
+                    )
+                continue
+            if not isinstance(graph.vocabulary.bindings.get(edge.binding), InterruptBinding):
+                if outcome == owed:
+                    found.append(
+                        Violation(
+                            at,
+                            f"function-park-resumes: node '{node_id}' binds '{outcome}' to"
+                            f" '{edge.binding}', which is not an interrupt binding",
+                        )
+                    )
+                continue
+            if edge.binding == REVIEW_ASK_BINDING:
+                if edge.resume != ANSWER_NODE:
+                    found.append(
+                        Violation(
+                            at,
+                            f"function-park-resumes: node '{node_id}' parks '{outcome}' on"
+                            f" '{REVIEW_ASK_BINDING}' resuming at '{edge.resume}', not at"
+                            f" '{ANSWER_NODE}'",
+                        )
+                    )
+            elif edge.resume != node_id:
+                found.append(
+                    Violation(
+                        at,
+                        f"function-park-resumes: node '{node_id}' parks '{outcome}' resuming at"
+                        f" '{edge.resume}', not at itself",
+                    )
+                )
+    if generator is not None and generator.questions_origin is not None:
+        found.extend(_question_park_violations(graph))
+        if generator.verdicts:
+            found.extend(_pass_question_park_violations(graph))
+    return found
+
+
+def _pass_question_park_violations(graph: FlowGraph) -> list[Violation]:
+    """`GENERATE_NODE`'s and `ANSWER_NODE`'s `PASS_QUESTIONS_OUTCOME` each bind
+    `REVIEW_ASK_BINDING` resuming at `ANSWER_NODE`; a missing dispatch node is check 16's."""
+    found: list[Violation] = []
+    for node_id in (GENERATE_NODE, ANSWER_NODE):
+        node = graph.nodes.get(node_id)
+        if not isinstance(node, DispatchNode):
+            continue
+        edge = node.outcomes.get(PASS_QUESTIONS_OUTCOME)
+        at = f"nodes.{node_id}.outcomes.{PASS_QUESTIONS_OUTCOME}"
+        if edge is None:
+            found.append(
+                Violation(
+                    f"nodes.{node_id}.outcomes",
+                    f"function-park-resumes: dispatch node '{node_id}' declares no"
+                    f" '{PASS_QUESTIONS_OUTCOME}' outcome",
+                )
+            )
+        elif not isinstance(edge, BindingEdge) or edge.binding != REVIEW_ASK_BINDING:
+            target = (
+                f"binds '{PASS_QUESTIONS_OUTCOME}' to '{edge.binding}'"
+                if isinstance(edge, BindingEdge)
+                else f"routes '{PASS_QUESTIONS_OUTCOME}' to a node"
+            )
+            found.append(
+                Violation(
+                    at,
+                    f"function-park-resumes: node '{node_id}' {target}, not to"
+                    f" '{REVIEW_ASK_BINDING}' resuming at '{ANSWER_NODE}'",
+                )
+            )
+        elif edge.resume != ANSWER_NODE:
+            found.append(
+                Violation(
+                    at,
+                    f"function-park-resumes: node '{node_id}' parks '{PASS_QUESTIONS_OUTCOME}'"
+                    f" on '{REVIEW_ASK_BINDING}' resuming at '{edge.resume}', not at"
+                    f" '{ANSWER_NODE}'",
+                )
+            )
+    return found
+
+
+def _question_park_violations(graph: FlowGraph) -> list[Violation]:
+    """`QUESTIONS_PUSH_NODE`'s `pushed` binds `REVIEW_ASK_BINDING`; where it resumes is
+    `_function_park_violations`'."""
+    node = graph.nodes.get(QUESTIONS_PUSH_NODE)
+    if not isinstance(node, FunctionNode):
+        return [
+            Violation(
+                "nodes",
+                f"function-park-resumes: flow '{graph.flow}' has a question park and no"
+                f" '{QUESTIONS_PUSH_NODE}' function node",
+            )
+        ]
+    edge = node.outcomes.get(PUSHED_OUTCOME)
+    if edge is None:
+        return [
+            Violation(
+                f"nodes.{QUESTIONS_PUSH_NODE}.outcomes",
+                f"function-park-resumes: function node '{QUESTIONS_PUSH_NODE}' declares no"
+                f" '{PUSHED_OUTCOME}' outcome",
+            )
+        ]
+    if isinstance(edge, BindingEdge) and edge.binding == REVIEW_ASK_BINDING:
+        return []
+    target = (
+        f"binds '{PUSHED_OUTCOME}' to '{edge.binding}'"
+        if isinstance(edge, BindingEdge)
+        else f"routes '{PUSHED_OUTCOME}' to a node"
+    )
+    return [
+        Violation(
+            f"nodes.{QUESTIONS_PUSH_NODE}.outcomes.{PUSHED_OUTCOME}",
+            f"function-park-resumes: node '{QUESTIONS_PUSH_NODE}' {target}, not to"
+            f" '{REVIEW_ASK_BINDING}' resuming at '{ANSWER_NODE}'",
+        )
+    ]
+
+
+def _has_findings_folder(graph: FlowGraph) -> bool:
+    return any(
+        (isinstance(node, DispatchNode) and node.findings_folder is not None)
+        or (isinstance(node, RoundNode) and node.revision_note is not None)
+        for node in graph.nodes.values()
+    )
+
+
+def _has_cap(graph: FlowGraph) -> bool:
+    return bool(graph.counters) or any(
+        isinstance(node, RoundNode) and node.writer is not None for node in graph.nodes.values()
+    )
+
+
+def core_agreement_violations(
+    graph: FlowGraph, repo_root: Path, *, rows: Mapping[str, LoopRow] = LOOP_ROWS
+) -> list[Violation]:
+    found = _ledger_violations(graph, repo_root)
+    core = CORE_FOR_FLOW.get(graph.flow)
+    row = rows.get(graph.flow) if graph.flow in LOOP_FLOWS else None
+    generator = row.generator if row is not None else None
+    if core is None:
+        if _has_findings_folder(graph):
+            found.append(
+                Violation(
+                    "flow",
+                    f"findings-folder-in-core: flow '{graph.flow}' has no core in CORE_FOR_FLOW",
+                )
+            )
+        if _has_cap(graph):
+            found.append(
+                Violation(
+                    "flow", f"cap-matches-core: flow '{graph.flow}' has no core in CORE_FOR_FLOW"
+                )
+            )
+        found.append(
             Violation(
                 "flow",
                 f"prompt-source-in-core: flow '{graph.flow}' has no core in CORE_FOR_FLOW",
-            ),
-        ]
-    core_lines = _read(repo_root, core)
+            )
+        )
+    else:
+        core_lines = _read(repo_root, core)
+        if _has_findings_folder(graph):
+            found.extend(_findings_folder_violations(graph, core, core_lines))
+        if _has_cap(graph):
+            found.extend(_cap_violations(graph, core, core_lines, repo_root, generator))
+        if graph.flow in LOOP_FLOWS:
+            found.extend(_loop_dispatch_violations(graph, generator))
+            if row is not None and generator is not None:
+                sourced = frozenset(
+                    node_id
+                    for node_id in _sourced_nodes(generator)
+                    if isinstance(node := graph.nodes.get(node_id), DispatchNode)
+                    and node.prompt_source is not None
+                )
+                if sourced:
+                    found.extend(_prompt_source_violations(graph, core, repo_root, only=sourced))
+                found.extend(_generate_tokens_violations(graph, row, generator, repo_root))
+        else:
+            found.extend(_prompt_source_violations(graph, core, repo_root))
     return (
         found
-        + _findings_folder_violations(graph, core, core_lines)
-        + _cap_violations(graph, core, core_lines)
-        + _prompt_source_violations(graph, core, repo_root)
+        + _function_bound_violations(graph)
+        + _function_failure_violations(graph)
+        + _function_park_violations(graph, generator)
     )
+
+
+def _row_route_violations(at: str, row: Phase, graph: FlowGraph) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, (DispatchNode, FunctionNode, RoundNode)):
+            continue
+        for outcome, edge in node.outcomes.items():
+            if not isinstance(edge, RouteEdge) or edge.ledger is None:
+                continue
+            if edge.ledger not in row.entries:
+                found.append(
+                    Violation(
+                        at,
+                        f"phase-table: flow '{row.flow}' routes ledger '{edge.ledger}' at"
+                        f" nodes.{node_id}.outcomes.{outcome}, which its row does not own",
+                    )
+                )
+    return found
+
+
+def phase_table_violations(
+    repo_root: Path,
+    graphs: Mapping[str, FlowGraph],
+    *,
+    tables: Mapping[str, tuple[Phase, ...]] = PHASE_TABLES,
+    setup_tables: Mapping[str, tuple[Phase, ...]] = SETUP_TABLES,
+) -> list[Violation]:
+    """With no template block, the refusal replaces the engine's entry-in-template comparisons;
+    every other clause still runs."""
+    found: list[Violation] = []
+    for engine, table in tables.items():
+        ids = set(_template_ids(repo_root, engine))
+        if not ids:
+            found.append(
+                Violation(
+                    f"tables.{engine}",
+                    f"phase-table: {LEDGER_DOC} yields no '{engine}' engine template block;"
+                    " refusing to pass without it",
+                )
+            )
+        owner: dict[str, int] = {}
+        for index, row in enumerate(table):
+            at = f"tables.{engine}[{index}]"
+            if row.flow not in CORE_FOR_FLOW:
+                found.append(
+                    Violation(at, f"phase-table: flow '{row.flow}' has no core in CORE_FOR_FLOW")
+                )
+            for position, entry in enumerate(row.entries):
+                entry_at = f"{at}.entries[{position}]"
+                if ids and entry not in ids:
+                    found.append(
+                        Violation(
+                            entry_at,
+                            f"phase-table: ledger id '{entry}' is not a '{engine}' engine entry"
+                            f" of {LEDGER_DOC}",
+                        )
+                    )
+                if entry in owner and owner[entry] != index:
+                    found.append(
+                        Violation(
+                            entry_at,
+                            f"phase-table: ledger id '{entry}' is already owned by"
+                            f" tables.{engine}[{owner[entry]}]",
+                        )
+                    )
+                else:
+                    owner.setdefault(entry, index)
+            graph = graphs.get(row.flow)
+            if graph is None:
+                found.append(Violation(at, f"phase-table: flow '{row.flow}' has no graph to check"))
+            else:
+                found.extend(_row_route_violations(at, row, graph))
+    for engine, setup_rows in setup_tables.items():
+        if engine not in tables:
+            found.append(
+                Violation(
+                    f"setup.{engine}",
+                    f"phase-table: setup engine '{engine}' has no table in the phase tables",
+                )
+            )
+        for index, row in enumerate(setup_rows):
+            at = f"setup.{engine}[{index}]"
+            if row.flow not in CORE_FOR_FLOW:
+                found.append(
+                    Violation(at, f"phase-table: flow '{row.flow}' has no core in CORE_FOR_FLOW")
+                )
+            for position, entry in enumerate(row.entries):
+                found.append(
+                    Violation(
+                        f"{at}.entries[{position}]",
+                        f"phase-table: setup row '{row.flow}' owns ledger id '{entry}'",
+                    )
+                )
+            graph = graphs.get(row.flow)
+            if graph is None:
+                found.append(Violation(at, f"phase-table: flow '{row.flow}' has no graph to check"))
+            else:
+                found.extend(_row_route_violations(at, row, graph))
+    return found

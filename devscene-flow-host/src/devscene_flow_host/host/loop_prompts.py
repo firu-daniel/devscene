@@ -1,0 +1,673 @@
+"""`LoopPromptBuilder`, the per-entry loop's `AgentPromptBuilder`; `FindingsMemory`, each layer's
+last review `FAIL` findings file; and `EntryLoopExecutor`, the `graphscene.Executor` over the
+inner one that narrates each dispatch and carries the implementer's return into `UnitNotes`.
+
+The rule:
+- Each prompt is built from the readiness index's first open entry and the `layer` and
+  `iteration` counters the `Dispatch` carries: the unit's layer is
+  `entry.layers[counters[LAYER_COUNTER]]` and its `LayerConfig` the `devscene.config.json` row of
+  that name. The text is a `loop_templates/` file beside this module, read through
+  `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
+  `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
+  `<findings_file>` the `FindingsMemory` entry for that layer. `act_on_loop_exit`'s two park
+  bodies are `escalation_park.md` and `refused_park.md`, and `host/loop_answers.py`'s notes are
+  `answered_escalation.md`, each rendered the same way. A fix iteration
+  with no recorded findings file, a reviewer dispatch on a row with no findings folder, no open
+  entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
+  agent are each a `ValueError`; a `RecordError` propagates.
+- `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
+  detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
+  without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
+  newline and the row's `implementer_extras` rendered through `loop_path`. `<context_notes>`, on
+  an iteration-0 `layer-implementer` dispatch alone, is `""`, or a newline and what the builder's
+  `notes` returns for the unit's label; `notes` defaults to always `""`. `<review_index>` is
+  `records/round_files.py` → `next_review_index` over the rendered findings folder. The tokens
+  are replaced in one pass over the whole text, so a substituted value is never rescanned; every
+  other `<…>` stays literal.
+- A row with a `generator` takes its reviewer's prompt from the core: at construction the
+  `GENERATE_NODE` dispatch node of `graph` names a `promptSource`, read through
+  `records/prompt_blocks.py` under `plugin_dir`, whose heading carries exactly one fenced block;
+  `graph` or `plugin_dir` `None`, no such node, no `promptSource`, or any other block count is a
+  `ValueError`, and a `RecordError` propagates. A generator with a `meta` also cuts `META_NODE`'s
+  block, with the same refusals. A `Dispatch` at `GENERATE_NODE` whose agent is the generator's
+  is that block with `<default_branch>` the configuration's `default_branch`, `<branch>` the
+  branch and each `<name>` of `generator.tokens` its template through `loop_path`, in one pass,
+  then — when the builder's `notes` for `generator.label` is non-empty — a newline and those
+  notes. No unit is resolved for it.
+- On a generator with a `meta`: a `META_NODE` dispatch of `meta.agent` is the meta block with
+  each `meta.tokens` name, `<branch>` and `<meta_review_index>` —
+  `records/round_files.py` → `next_review_index` over the rendered `meta.folder`, never the loop
+  counter. A `REVISE_NODE` dispatch of the generator's agent is `review_revision.md` with
+  `<review_noun>`, `<index_path>` the rendered index, `<findings_dir>` its
+  `review_findings_dir` and `<findings_file>` `ReviewMemory.findings()`; none recorded is a
+  `ValueError`. An `ANSWER_NODE` dispatch of the generator's agent is `review_answers.md` with
+  `<park_pairs>` each `answer_pairs()` pair as `<question> + <answer>`, joined by `; `, then the
+  `notes` for `generator.label` as `generate` takes them; no pair is a `ValueError`. `revise`
+  and `meta` take no notes. `ReviewMemory` is one drive long: the last meta `FAIL`'s findings
+  file and the last `branch-reviewer` return's questions.
+- `EntryLoopExecutor.run` at `GENERATE_NODE` on a generator with no `meta` resolves no unit: it
+  narrates `[<row> · <generator.step> · iter <iteration>] → <agent>` and delegates. A
+  `Completed("FAIL")`
+  with a blank or absent `detail` is `Failed("infra", "FAIL carries no findings_file")`; one whose
+  `detail`, made repo-relative, is not the rendered `row.index` is
+  `Failed("agent", "<agent> FAIL names <detail>, not <index>")`, `<detail>` repo-relative; one
+  naming the index when it is not a file under `repo_root` is
+  `Failed("agent", "<agent> FAIL named <index> but wrote no file")`. A `Completed("PASS")` while
+  the rendered `row.index` is a file under `repo_root` is
+  `Failed("agent", "<agent> PASS left <index> on disk")`, the `generate` dispatch's own failure,
+  so `flip_review_entry` never runs over a written index. Each is the `generate` dispatch's own
+  failure, routed to its `error` outcome, so `commit_review` never runs without its index.
+- On a generator with a `meta`, `GENERATE_NODE`, `ANSWER_NODE` and `REVISE_NODE` dispatches of
+  the generator's agent, and `META_NODE` of `meta.agent`, resolve no unit. With `<phase>`
+  `generator.phase or row.row` and `<i>` the `iteration` counter — the meta-review loop's, per
+  the shipped graph — `generate` and `revise` narrate `[<phase> · <generator.step> · iter <i>]`,
+  `answer` `[<phase> · <generator.step> · answers · iter <i>]` and `meta`
+  `[<phase> · <meta.step> · iter <i>]`, each ending ` → <agent>`, then delegate.
+- A writer's return is read against its return document, read through `documents`, with
+  `<index>` the rendered `row.index`; `questions` are the document's string `questions` items.
+  Without `generator.verdicts`, only `Completed("returned")` is checked: no string `index_path` is
+  `Failed("infra", "returned carries no index_path")`; one, made repo-relative, that is not
+  `<index>` is `Failed("agent", "<agent> returned names <index_path>, not <index>")`; one naming
+  `<index>` when it is not a file is
+  `Failed("agent", "<agent> returned named <index> but wrote no file")`. A document carrying
+  integer `carried_over`, `skipped_covered` and `skipped_stale` narrates
+  `<phase>: Pass 2 reconciliation: carried_over <a>, skipped_covered <b>, skipped_stale <c>`.
+  The questions are recorded in `ReviewMemory`, and any make the result
+  `Completed("questions", <detail>)`. With `generator.verdicts`, every `Completed` records the
+  questions, and:
+  - `FAIL` takes the same three `index_path` checks, worded `FAIL` for `returned` and
+    `FAIL carries no index_path`; questions then make it `questions`.
+  - `PASS` at `generate` or `answer` with `<index>` not tracked by git
+    (`records/git_tracked.py` → `is_tracked`; its `RecordError` is `Failed("agent", <message>)`):
+    `<index>` a file is `Failed("agent", "<agent> PASS left <index> on disk")`; questions make it
+    `Completed("pass_questions", <detail>)`.
+  - `PASS` at `generate` or `answer` with `<index>` tracked — the committed findings of a `FAIL`
+    with questions, still owed their meta-review, met at `answer` once its park is answered and at
+    `generate` once an answered `commit_questions` or `questions_push` park re-enters there — is
+    `Completed("questions", <detail>)` with questions, else `Completed("FAIL", <detail>)`.
+  - `PASS` at `revise` with `<index>` not a file is
+    `Failed("agent", "<agent> PASS at revise left no <index> to meta-review")`; questions make it
+    `questions`.
+  Any other outcome passes through.
+- A meta `Completed("FAIL")` with a blank or absent `detail` is
+  `Failed("infra", "FAIL carries no findings_file")`; otherwise `ReviewMemory` records the
+  `detail`, repo-relative when it sits under `repo_root`, so the revision prompt names it as
+  every other dispatch prompt names a path. A `None` memory records nothing.
+- Elsewhere `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve is
+  `Failed("agent", <the cause>)` with nothing dispatched. Otherwise it narrates
+  `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>` and delegates. A
+  `layer-reviewer` `Completed("FAIL")` records its `detail` for the layer, repo-relative when it
+  sits under `repo_root`; one with a blank or absent `detail` becomes
+  `Failed("infra", "FAIL carries no findings_file")`, as `host/planning_executor.py` treats it.
+- After a `layer-implementer` `Completed`, each string item of the return's `flags` is added to
+  `UnitNotes`; a `prohibited` outcome adds `dispositioned: <cause>` and an `already_passing` one
+  `already passing: <cause>`. One clause per unit, `plugin/instructions/unit_loop_core.md` →
+  `## The unit loop` step 6's *"One clause, one cause"*: the first `dispositioned` clause wins,
+  and an `already passing` clause stands only while no layer of the unit was dispositioned — a
+  later `dispositioned` clause replaces it.
+- A `layer-implementer` `Completed("implemented")` calls `UnitNotes.report_implemented`, whether
+  or not the return carries a document. The one-clause memory is dropped when
+  `UnitNotes.generation` moved since it was recorded, so a redo of the same unit starts clean.
+
+Deliberately not covered:
+- Choosing the unit: `host/entry_loop.py` → `first_open_unit`.
+- The commit and its progress line: `host/entry_loop.py` → `EntryLoopFunctions`'s
+  `commit_entry` function node.
+- Which answered escalations reach a unit, and their rendering: `host/loop_answers.py`.
+- Which park pairs are pending, and marking them delivered: the `answer_pairs` callable's owner.
+- Writing the question park from the recorded questions, and choosing the drive's entry.
+"""
+
+import asyncio
+import functools
+import re
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import Final
+
+from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
+
+from devscene_flow_host.host.entry_loop import (
+    ANSWER_NODE,
+    GENERATE_NODE,
+    ITERATION_COUNTER,
+    LAYER_COUNTER,
+    META_NODE,
+    PASS_QUESTIONS_OUTCOME,
+    QUESTIONS_OUTCOME,
+    RETURNED_OUTCOME,
+    REVISE_NODE,
+    LoopRow,
+    MetaReview,
+    ReviewGenerator,
+    UnitNotes,
+    first_open_unit,
+    loop_path,
+    review_findings_dir,
+    unit_label,
+)
+from devscene_flow_host.records.config import LayerConfig, read_config
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import is_tracked
+from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
+from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
+from devscene_flow_host.records.review_park import ReviewParkPair
+from devscene_flow_host.records.round_files import next_review_index
+from devscene_flow_host.records.unit_heading import HEADING_PREFIX, read_unit_heading
+
+LOOP_TEMPLATE_DIRECTORY: Final = "loop_templates"
+IMPLEMENT_TEMPLATE: Final = "implement.md"
+FIX_TEMPLATE: Final = "fix.md"
+REVIEW_TEMPLATE: Final = "review.md"
+REVIEW_REVISION_TEMPLATE: Final = "review_revision.md"
+REVIEW_ANSWERS_TEMPLATE: Final = "review_answers.md"
+ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
+ANSWERED_ESCALATION_TEMPLATE: Final = "answered_escalation.md"
+REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
+IMPLEMENTER_AGENT: Final = "layer-implementer"
+REVIEWER_AGENT: Final = "layer-reviewer"
+FAIL_OUTCOME: Final = "FAIL"
+PASS_OUTCOME: Final = "PASS"
+IMPLEMENTED_OUTCOME: Final = "implemented"
+PROHIBITED_OUTCOME: Final = "prohibited"
+ALREADY_PASSING_OUTCOME: Final = "already_passing"
+DISPOSITIONED_PREFIX: Final = "dispositioned: "
+ALREADY_PASSING_PREFIX: Final = "already passing: "
+FLAGS_FIELD: Final = "flags"
+CAUSE_FIELD: Final = "cause"
+DEFAULT_BRANCH_TOKEN: Final = "default_branch"
+BRANCH_TOKEN: Final = "branch"
+META_REVIEW_INDEX_TOKEN: Final = "meta_review_index"
+INDEX_PATH_FIELD: Final = "index_path"
+QUESTIONS_FIELD: Final = "questions"
+PASS_2_FIELDS: Final = ("carried_over", "skipped_covered", "skipped_stale")
+PARK_PAIR_JOIN: Final = " + "
+PARK_PAIR_SEPARATOR: Final = "; "
+
+
+@functools.cache
+def loop_template(name: str) -> str:
+    resource = files("devscene_flow_host.host") / LOOP_TEMPLATE_DIRECTORY / name
+    text = resource.read_bytes().decode("utf-8")
+    return text.removesuffix("\n")
+
+
+class FindingsMemory:
+    def __init__(self) -> None:
+        self._last: dict[str, str] = {}
+
+    def record(self, layer: str, path: str) -> None:
+        self._last[layer] = path
+
+    def last(self, layer: str) -> str | None:
+        return self._last.get(layer)
+
+
+class ReviewMemory:
+    def __init__(self) -> None:
+        self._findings: str | None = None
+        self._questions: tuple[str, ...] = ()
+
+    def record_findings(self, path: str) -> None:
+        self._findings = path
+
+    def findings(self) -> str | None:
+        return self._findings
+
+    def record_questions(self, items: Sequence[str]) -> None:
+        self._questions = tuple(items)
+
+    def questions(self) -> tuple[str, ...]:
+        return self._questions
+
+
+@dataclass(frozen=True)
+class LoopUnit:
+    entry: ReadinessEntry
+    layer: LayerConfig
+    heading: str
+
+
+def loop_unit(
+    row: LoopRow, dispatch: Dispatch, *, repo_root: Path, state_dir: str, branch: str
+) -> LoopUnit:
+    index = loop_path(row.index, state_dir=state_dir, branch=branch)
+    entry = first_open_unit(read_readiness(repo_root / index))
+    if entry is None:
+        raise ValueError(f"{dispatch.agent} at '{dispatch.node}': {index} has no [ ] entry")
+    position = dispatch.counters.get(LAYER_COUNTER, 0)
+    label = unit_label(row, entry)
+    if not 0 <= position < len(entry.layers):
+        raise ValueError(f"{label} has no layer at layer counter {position}")
+    name = entry.layers[position]
+    layer = next((each for each in read_config(repo_root).layers if each.name == name), None)
+    if layer is None:
+        raise ValueError(f"{label} names layer '{name}', which devscene.config.json's layers lack")
+    k, n = entry.id, str(entry.position)
+    if row.heading_in_index:
+        source = loop_path(row.index, state_dir=state_dir, branch=branch, k=k, n=n)
+        prefix = f"{HEADING_PREFIX}{entry.id}. "
+    else:
+        source = loop_path(row.detail_file, state_dir=state_dir, branch=branch, k=k, n=n)
+        prefix = HEADING_PREFIX
+    return LoopUnit(entry, layer, read_unit_heading(repo_root / source, prefix))
+
+
+def render_loop_template(template: str, values: Mapping[str, str]) -> str:
+    pattern = re.compile("<(" + "|".join(re.escape(token) for token in values) + ")>")
+    return pattern.sub(lambda match: values[match.group(1)], template)
+
+
+class LoopPromptBuilder:
+    def __init__(
+        self,
+        row: LoopRow,
+        *,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        findings: FindingsMemory,
+        notes: Callable[[str], str] = lambda _label: "",
+        graph: FlowGraph | None = None,
+        plugin_dir: Path | None = None,
+        review: ReviewMemory | None = None,
+        answer_pairs: Callable[[], Sequence[ReviewParkPair]] = lambda: (),
+    ) -> None:
+        self._row = row
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._findings = findings
+        self._notes = notes
+        self._review = review
+        self._answer_pairs = answer_pairs
+        self._generate_block: str | None = None
+        self._meta_block: str | None = None
+        if row.generator is not None:
+            self._generate_block = _node_block(row, graph, plugin_dir, GENERATE_NODE)
+            if row.generator.meta is not None:
+                self._meta_block = _node_block(row, graph, plugin_dir, META_NODE)
+
+    def __call__(self, dispatch: Dispatch) -> str:
+        generator = self._row.generator
+        if generator is not None:
+            prompt = self._generator_prompt(dispatch, generator)
+            if prompt is not None:
+                return prompt
+        if dispatch.agent not in (IMPLEMENTER_AGENT, REVIEWER_AGENT):
+            raise ValueError(f"LoopPromptBuilder builds no prompt for agent '{dispatch.agent}'")
+        row = self._row
+        unit = loop_unit(
+            row, dispatch, repo_root=self._repo_root, state_dir=self._state_dir, branch=self._branch
+        )
+        entry, layer = unit.entry, unit.layer
+        k, n = entry.id, str(entry.position)
+        detail = self._path(row.detail_file, k, n)
+        values = {
+            "heading": unit.heading,
+            "detail_file": detail,
+            "layer": layer.name,
+            "layer_path": layer.path,
+            "layer_conventions": layer.conventions,
+        }
+        if dispatch.agent == REVIEWER_AGENT:
+            if row.findings_folder is None:
+                raise ValueError(f"row {row.row} has no findings folder for {REVIEWER_AGENT}")
+            folder = self._path(row.findings_folder, k, n)
+            values["review_first_line"] = row.review_first_line
+            values["findings_folder"] = folder
+            values["review_index"] = str(next_review_index(self._repo_root / folder))
+            return render_loop_template(loop_template(REVIEW_TEMPLATE), values)
+        if dispatch.counters.get(ITERATION_COUNTER, 0) == 0:
+            extras = row.implementer_extras
+            values["extras"] = "\n" + self._path(extras, k, n) if extras else ""
+            notes = self._notes(unit_label(row, entry))
+            values["context_notes"] = "\n" + notes if notes else ""
+            return render_loop_template(loop_template(IMPLEMENT_TEMPLATE), values)
+        findings = self._findings.last(layer.name)
+        if findings is None:
+            raise ValueError(
+                f"{unit_label(row, entry)} fix iteration on layer '{layer.name}' has no "
+                "recorded findings file"
+            )
+        values["findings_file"] = findings
+        return render_loop_template(loop_template(FIX_TEMPLATE), values)
+
+    def _generator_prompt(self, dispatch: Dispatch, generator: ReviewGenerator) -> str | None:
+        writer = dispatch.agent == generator.agent
+        if writer and dispatch.node == GENERATE_NODE and self._generate_block is not None:
+            return self._generate_prompt(generator, self._generate_block)
+        meta = generator.meta
+        if meta is None:
+            return None
+        if dispatch.node == META_NODE and dispatch.agent == meta.agent:
+            if self._meta_block is None:
+                return None
+            return self._meta_prompt(meta, self._meta_block)
+        if writer and dispatch.node == REVISE_NODE:
+            return self._revision_prompt(generator)
+        if writer and dispatch.node == ANSWER_NODE:
+            return self._answers_prompt(generator)
+        return None
+
+    def _generate_prompt(self, generator: ReviewGenerator, block: str) -> str:
+        values = {
+            DEFAULT_BRANCH_TOKEN: read_config(self._repo_root).default_branch,
+            BRANCH_TOKEN: self._branch,
+        }
+        for name, template in generator.tokens:
+            values[name] = self._row_path(template)
+        return self._with_notes(generator, render_loop_template(block, values))
+
+    def _meta_prompt(self, meta: MetaReview, block: str) -> str:
+        values = {name: self._row_path(template) for name, template in meta.tokens}
+        values[BRANCH_TOKEN] = self._branch
+        folder = self._repo_root / self._row_path(meta.folder)
+        values[META_REVIEW_INDEX_TOKEN] = str(next_review_index(folder))
+        return render_loop_template(block, values)
+
+    def _revision_prompt(self, generator: ReviewGenerator) -> str:
+        findings = None if self._review is None else self._review.findings()
+        if findings is None:
+            raise ValueError(
+                f"row {self._row.row} {REVISE_NODE} dispatch has no recorded meta-review "
+                "findings file"
+            )
+        values = self._index_values(generator)
+        values["findings_file"] = findings
+        return render_loop_template(loop_template(REVIEW_REVISION_TEMPLATE), values)
+
+    def _answers_prompt(self, generator: ReviewGenerator) -> str:
+        pairs = tuple(self._answer_pairs())
+        if not pairs:
+            raise ValueError(
+                f"row {self._row.row} {ANSWER_NODE} dispatch has no pending park answer"
+            )
+        values = self._index_values(generator)
+        values["park_pairs"] = PARK_PAIR_SEPARATOR.join(
+            pair.question + PARK_PAIR_JOIN + pair.answer for pair in pairs
+        )
+        prompt = render_loop_template(loop_template(REVIEW_ANSWERS_TEMPLATE), values)
+        return self._with_notes(generator, prompt)
+
+    def _index_values(self, generator: ReviewGenerator) -> dict[str, str]:
+        index = self._row_path(self._row.index)
+        return {
+            "review_noun": generator.review_noun,
+            "index_path": index,
+            "findings_dir": review_findings_dir(index),
+        }
+
+    def _with_notes(self, generator: ReviewGenerator, prompt: str) -> str:
+        notes = self._notes(generator.label)
+        return prompt + "\n" + notes if notes else prompt
+
+    def _row_path(self, template: str) -> str:
+        return loop_path(template, state_dir=self._state_dir, branch=self._branch)
+
+    def _path(self, template: str, k: str, n: str) -> str:
+        return loop_path(template, state_dir=self._state_dir, branch=self._branch, k=k, n=n)
+
+
+def _node_block(
+    row: LoopRow, graph: FlowGraph | None, plugin_dir: Path | None, node_name: str
+) -> str:
+    prefix = f"LoopPromptBuilder: row {row.row} has a review generator"
+    if graph is None:
+        raise ValueError(f"{prefix} but no graph")
+    if plugin_dir is None:
+        raise ValueError(f"{prefix} but no plugin directory")
+    node = graph.nodes.get(node_name)
+    if not isinstance(node, DispatchNode):
+        raise ValueError(f"{prefix} but graph '{graph.flow}' has no dispatch node '{node_name}'")
+    if node.prompt_source is None:
+        raise ValueError(f"{prefix} but dispatch node '{node_name}' declares no promptSource")
+    source = parse_prompt_source(node.prompt_source)
+    blocks = read_prompt_blocks(plugin_dir, source)
+    if len(blocks) != 1:
+        raise ValueError(
+            f"{prefix} but the heading '{source.heading}' carries {len(blocks)} fenced block(s) "
+            f"in '{source.document}', where node '{node_name}' needs 1"
+        )
+    return blocks[0]
+
+
+class EntryLoopExecutor:
+    def __init__(
+        self,
+        inner: Executor,
+        *,
+        row: LoopRow,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        notes: UnitNotes,
+        findings: FindingsMemory,
+        documents: Callable[[str], Mapping[str, object] | None],
+        narrate: Callable[[str], None],
+        review: ReviewMemory | None = None,
+    ) -> None:
+        self._inner = inner
+        self._row = row
+        self._repo_root = repo_root
+        self._state_dir = state_dir
+        self._branch = branch
+        self._notes = notes
+        self._findings = findings
+        self._documents = documents
+        self._narrate = narrate
+        self._review = review
+        self._clause_unit: tuple[str, str, int] | None = None
+        self._clause: tuple[str, str] | None = None
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        generator = self._row.generator
+        if generator is not None:
+            meta = generator.meta
+            if meta is None:
+                if dispatch.node == GENERATE_NODE:
+                    return await self._generate(dispatch, generator)
+            elif dispatch.node == META_NODE and dispatch.agent == meta.agent:
+                return await self._meta(dispatch, generator, meta)
+            elif dispatch.agent == generator.agent and dispatch.node in (
+                GENERATE_NODE,
+                ANSWER_NODE,
+                REVISE_NODE,
+            ):
+                return await self._writer(dispatch, generator)
+        try:
+            unit = await asyncio.to_thread(
+                loop_unit,
+                self._row,
+                dispatch,
+                repo_root=self._repo_root,
+                state_dir=self._state_dir,
+                branch=self._branch,
+            )
+        except (RecordError, ValueError) as error:
+            return Failed("agent", str(error))
+        entry, layer = unit.entry, unit.layer
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        self._narrate(
+            f"[{self._row.row} · {unit_label(self._row, entry)} · {layer.name} · iter "
+            f"{iteration}] → {dispatch.agent}"
+        )
+        result = await self._inner.run(dispatch)
+        if not isinstance(result, Completed):
+            return result
+        if dispatch.agent == REVIEWER_AGENT and result.outcome == FAIL_OUTCOME:
+            detail = result.detail
+            if detail is None or not detail.strip():
+                return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
+            self._findings.record(layer.name, self._repo_relative(detail))
+        elif dispatch.agent == IMPLEMENTER_AGENT:
+            if result.outcome == IMPLEMENTED_OUTCOME:
+                self._notes.report_implemented()
+            self._note(entry, result.outcome, self._documents(dispatch.node))
+        return result
+
+    async def _generate(self, dispatch: Dispatch, generator: ReviewGenerator) -> NodeResult:
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        self._narrate(f"[{self._row.row} · {generator.step} · iter {iteration}] → {dispatch.agent}")
+        result = await self._inner.run(dispatch)
+        if not isinstance(result, Completed):
+            return result
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+        if result.outcome == PASS_OUTCOME:
+            if (self._repo_root / index).is_file():
+                return Failed("agent", f"{dispatch.agent} {PASS_OUTCOME} left {index} on disk")
+            return result
+        if result.outcome != FAIL_OUTCOME:
+            return result
+        detail = result.detail
+        if detail is None or not detail.strip():
+            return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
+        named = self._repo_relative(detail)
+        if named != index:
+            return Failed("agent", f"{dispatch.agent} {FAIL_OUTCOME} names {named}, not {index}")
+        if not (self._repo_root / index).is_file():
+            return Failed(
+                "agent", f"{dispatch.agent} {FAIL_OUTCOME} named {index} but wrote no file"
+            )
+        return result
+
+    def _heartbeat(self, generator: ReviewGenerator, step: str, dispatch: Dispatch) -> None:
+        phase = generator.phase or self._row.row
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        answers = " · answers" if dispatch.node == ANSWER_NODE else ""
+        self._narrate(f"[{phase} · {step}{answers} · iter {iteration}] → {dispatch.agent}")
+
+    async def _writer(self, dispatch: Dispatch, generator: ReviewGenerator) -> NodeResult:
+        self._heartbeat(generator, generator.step, dispatch)
+        result = await self._inner.run(dispatch)
+        if generator.verdicts:
+            return await self._verdict(dispatch, result)
+        if not isinstance(result, Completed) or result.outcome != RETURNED_OUTCOME:
+            return result
+        agent = dispatch.agent
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+        document: Mapping[str, object] = self._documents(dispatch.node) or {}
+        index_path = document.get(INDEX_PATH_FIELD)
+        if not isinstance(index_path, str) or not index_path.strip():
+            return Failed("infra", f"{RETURNED_OUTCOME} carries no {INDEX_PATH_FIELD}")
+        named = self._repo_relative(index_path)
+        if named != index:
+            return Failed("agent", f"{agent} {RETURNED_OUTCOME} names {named}, not {index}")
+        if not (self._repo_root / index).is_file():
+            return Failed("agent", f"{agent} {RETURNED_OUTCOME} named {index} but wrote no file")
+        counts = [document.get(field) for field in PASS_2_FIELDS]
+        if all(isinstance(count, int) and not isinstance(count, bool) for count in counts):
+            carried, covered, stale = counts
+            self._narrate(
+                f"{generator.phase or self._row.row}: Pass 2 reconciliation: "
+                f"carried_over {carried}, skipped_covered {covered}, skipped_stale {stale}"
+            )
+        questions = self._questions(document)
+        if questions:
+            return Completed(QUESTIONS_OUTCOME, result.detail)
+        return result
+
+    async def _verdict(self, dispatch: Dispatch, result: NodeResult) -> NodeResult:
+        if not isinstance(result, Completed):
+            return result
+        agent = dispatch.agent
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+        document: Mapping[str, object] = self._documents(dispatch.node) or {}
+        questions = self._questions(document)
+        written = (self._repo_root / index).is_file()
+        if result.outcome == FAIL_OUTCOME:
+            index_path = document.get(INDEX_PATH_FIELD)
+            if not isinstance(index_path, str) or not index_path.strip():
+                return Failed("infra", f"{FAIL_OUTCOME} carries no {INDEX_PATH_FIELD}")
+            named = self._repo_relative(index_path)
+            if named != index:
+                return Failed("agent", f"{agent} {FAIL_OUTCOME} names {named}, not {index}")
+            if not written:
+                return Failed("agent", f"{agent} {FAIL_OUTCOME} named {index} but wrote no file")
+            return Completed(QUESTIONS_OUTCOME, result.detail) if questions else result
+        if result.outcome != PASS_OUTCOME:
+            return result
+        if dispatch.node == REVISE_NODE:
+            if not written:
+                return Failed(
+                    "agent", f"{agent} {PASS_OUTCOME} at revise left no {index} to meta-review"
+                )
+            return Completed(QUESTIONS_OUTCOME, result.detail) if questions else result
+        if dispatch.node in (GENERATE_NODE, ANSWER_NODE):
+            try:
+                tracked = await asyncio.to_thread(is_tracked, self._repo_root, index)
+            except RecordError as error:
+                return Failed("agent", str(error))
+            if tracked:
+                outcome = QUESTIONS_OUTCOME if questions else FAIL_OUTCOME
+                return Completed(outcome, result.detail)
+        if written:
+            return Failed("agent", f"{agent} {PASS_OUTCOME} left {index} on disk")
+        return Completed(PASS_QUESTIONS_OUTCOME, result.detail) if questions else result
+
+    def _questions(self, document: Mapping[str, object]) -> tuple[str, ...]:
+        listed = document.get(QUESTIONS_FIELD)
+        questions = (
+            tuple(item for item in listed if isinstance(item, str))
+            if isinstance(listed, list | tuple)
+            else ()
+        )
+        if self._review is not None:
+            self._review.record_questions(questions)
+        return questions
+
+    async def _meta(
+        self, dispatch: Dispatch, generator: ReviewGenerator, meta: MetaReview
+    ) -> NodeResult:
+        self._heartbeat(generator, meta.step, dispatch)
+        result = await self._inner.run(dispatch)
+        if not isinstance(result, Completed) or result.outcome != FAIL_OUTCOME:
+            return result
+        detail = result.detail
+        if detail is None or not detail.strip():
+            return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
+        if self._review is not None:
+            self._review.record_findings(self._repo_relative(detail))
+        return result
+
+    def _repo_relative(self, detail: str) -> str:
+        path = Path(detail)
+        if path.is_absolute() and path.is_relative_to(self._repo_root):
+            return path.relative_to(self._repo_root).as_posix()
+        return detail
+
+    def _note(
+        self, entry: ReadinessEntry, outcome: str, document: Mapping[str, object] | None
+    ) -> None:
+        if document is None:
+            return
+        flags = document.get(FLAGS_FIELD)
+        if isinstance(flags, list | tuple):
+            for item in flags:
+                if isinstance(item, str):
+                    self._notes.add(item)
+        cause = document.get(CAUSE_FIELD)
+        if outcome not in (PROHIBITED_OUTCOME, ALREADY_PASSING_OUTCOME) or not isinstance(
+            cause, str
+        ):
+            return
+        unit = (entry.word, entry.id, self._notes.generation)
+        if self._clause_unit != unit:
+            self._clause_unit, self._clause = unit, None
+        prefix = DISPOSITIONED_PREFIX if outcome == PROHIBITED_OUTCOME else ALREADY_PASSING_PREFIX
+        clause = prefix + cause
+        if self._clause is None:
+            self._notes.add(clause)
+            self._clause = (outcome, clause)
+            return
+        kept_outcome, kept = self._clause
+        if kept_outcome == ALREADY_PASSING_OUTCOME and outcome == PROHIBITED_OUTCOME:
+            remaining = list(self._notes.drain())
+            if kept in remaining:
+                remaining.remove(kept)
+            for item in remaining:
+                self._notes.add(item)
+            self._notes.add(clause)
+            self._clause = (outcome, clause)

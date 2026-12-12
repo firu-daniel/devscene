@@ -1,0 +1,368 @@
+"""The `devscene-run-driver` command: one drive of a branch's run over an engine's phase table,
+launched by the watcher, answering it with a status and its stdout lines.
+
+The rule: the command line is
+`--engine <engine> --branch --worktree --main-repo --plugin-dir --flows --log --formatter
+[--plugin-dir-added] [--remote-skipped <ids>] -- <agent_cli> [<shared session flag>…]`, each
+`REQUIRED_FLAGS` flag required with a non-empty value, a repeated flag keeping its last value, and
+an `--engine` not in `ENGINES` a usage fault. `--remote-skipped` is optional, with a non-empty
+value: `REMOTE_SKIPPED_NONE` is `()`, any other value is split on `,` and each id must be in
+`host/ledger_creation.py` → `REMOTE_SKIPPABLE`; the ids reach the setup row's `write_ledger` node,
+which records them on the ledger it creates. The command answers:
+- `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
+  newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
+- `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
+  one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
+  then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
+  then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
+  newline.
+- `2`: a fault — a `graph_stop` outcome, its cause the outcome's `detail`; a `UsageError`; a
+  `RecordError`, `GraphError`, `CommitPointError` or `OSError`; a `ValueError` or `LookupError`;
+  any other exception, as `internal error: <type>: <message>`. Stderr carries one
+  `run-driver: <cause>` line, a newline in the cause flattened, stdout nothing, and once `--log` is
+  known the cause is narrated to it.
+No exception but `KeyboardInterrupt` and `SystemExit` escapes `main`. The steps run in order: the
+command line; each setup row's and table row's graph, `graph_file(flows, phase)`, loaded and
+declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
+scratch directory, removed file by file and then itself, never recursively; `run_engine`; then
+always the session-table observation, when any session ran, and `Observations.flush`. Narration
+is appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup
+row, whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the
+planning row, `[impl-drive] ` for the implementation row, `[gates-drive] ` for the Run gates
+row — and the driver's own lines, a fault's cause included, under `DRIVE_NARRATION`,
+`[run-drive] `.
+
+Deliberately not covered:
+- The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
+- Reading any record: `records`'.
+"""
+
+import asyncio
+import contextlib
+import os
+import sys
+import tempfile
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Final, TextIO
+
+from graphscene import FlowGraph, GraphError, load_graph_file
+
+from devscene_flow_host.host.commit_points import CommitPointError, commit_wrapper_path
+from devscene_flow_host.host.engine_run import (
+    DRIVE_NARRATION,
+    EngineOutcome,
+    EngineRequest,
+    run_engine,
+)
+from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.phases import (
+    ENGINES,
+    PHASE_TABLES,
+    SETUP_TABLES,
+    Phase,
+    graph_file,
+    table_graph_files,
+)
+from devscene_flow_host.host.run_exits import StopKind
+from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.errors import RecordError
+
+PROGRAM: Final = "devscene-run-driver"
+PREFIX: Final = "run-driver: "
+ENGINE_FLAG: Final = "--engine"
+SEPARATOR: Final = "--"
+PLUGIN_DIR_ADDED: Final = "--plugin-dir-added"
+REMOTE_SKIPPED_FLAG: Final = "--remote-skipped"
+REMOTE_SKIPPED_NONE: Final = "none"
+UNKNOWN_REMOTE_SKIPPED: Final = "unknown " + REMOTE_SKIPPED_FLAG + " id '{id}' (known: {known})"
+REQUIRED_FLAGS: Final = (
+    ENGINE_FLAG,
+    "--branch",
+    "--worktree",
+    "--main-repo",
+    "--plugin-dir",
+    "--flows",
+    "--log",
+    "--formatter",
+)
+UNKNOWN_ENGINE: Final = "unknown engine '{engine}' (known: {known})"
+CONSUMED_LINE: Final = "consumed:"
+HELD_LINE: Final = "held:"
+NEXT_LINE: Final = "next: {entry}"
+STOPPED_LINE: Final = "stopped: {kind}"
+STOP_WORDS: Final[Mapping[StopKind, str]] = {
+    "park": "park",
+    "pause": "pause",
+    "budget": "budget",
+    "undelivered": "undelivered",
+    "stop": "stop",
+    "kill_switch": "kill-switch",
+}
+HANDED_OFF_STATUS: Final = 0
+FAULT_STATUS: Final = 2
+STOPPED_STATUS: Final = 3
+SESSIONS_CATEGORY: Final = "flow-efficiency"
+SESSIONS_PROBLEM: Final = "Script-driven planning node sessions (" + PROGRAM + " returned {status})"
+SESSIONS_EVIDENCE: Final = "seq node agent attempt result duration cost: {rows}"
+SESSIONS_COST: Final = "{count} node session(s)"
+ROW_SEPARATOR: Final = "; "
+
+
+class UsageError(Exception):
+    """A refused command line; its message is the cause without `PREFIX`."""
+
+
+class GraphStopped(Exception):
+    """A `graph_stop` outcome; its message is the outcome's `detail`."""
+
+
+@dataclass(frozen=True)
+class Invocation:
+    engine: str
+    branch: str
+    worktree: Path
+    main_repo: Path
+    plugin_dir: Path
+    flows: Path
+    log: Path
+    formatter: str
+    plugin_dir_added: bool
+    remote_skipped: tuple[str, ...]
+    command: tuple[str, ...]
+    shared_args: tuple[str, ...]
+
+
+def parse(argv: Sequence[str]) -> Invocation:
+    values: dict[str, str] = {}
+    added = False
+    rest = list(argv)
+    while rest and rest[0] != SEPARATOR:
+        flag = rest.pop(0)
+        if flag == PLUGIN_DIR_ADDED:
+            added = True
+            continue
+        if flag not in REQUIRED_FLAGS and flag != REMOTE_SKIPPED_FLAG:
+            raise UsageError(f"unknown flag '{flag}'")
+        if not rest or rest[0] == SEPARATOR:
+            raise UsageError(f"{flag} needs a value")
+        values[flag] = rest.pop(0)
+    if not rest:
+        raise UsageError(f"missing '{SEPARATOR}' and the agent CLI after it")
+    rest.pop(0)
+    if not rest or not rest[0]:
+        raise UsageError(f"missing the agent CLI after '{SEPARATOR}'")
+    for flag in REQUIRED_FLAGS:
+        if flag not in values:
+            raise UsageError(f"missing {flag}")
+        if not values[flag]:
+            raise UsageError(f"{flag} needs a non-empty value")
+    engine = values[ENGINE_FLAG]
+    if engine not in ENGINES:
+        raise UsageError(UNKNOWN_ENGINE.format(engine=engine, known=", ".join(ENGINES)))
+    remote_skipped = _remote_skipped(values.get(REMOTE_SKIPPED_FLAG))
+    return Invocation(
+        engine=engine,
+        branch=values["--branch"],
+        worktree=Path(values["--worktree"]),
+        main_repo=Path(values["--main-repo"]),
+        plugin_dir=Path(values["--plugin-dir"]),
+        flows=Path(values["--flows"]),
+        log=Path(values["--log"]),
+        formatter=values["--formatter"],
+        plugin_dir_added=added,
+        remote_skipped=remote_skipped,
+        command=(rest[0],),
+        shared_args=tuple(rest[1:]),
+    )
+
+
+def _remote_skipped(value: str | None) -> tuple[str, ...]:
+    if value is None or value == REMOTE_SKIPPED_NONE:
+        return ()
+    if not value:
+        raise UsageError(f"{REMOTE_SKIPPED_FLAG} needs a non-empty value")
+    ids = tuple(value.split(","))
+    for phase_id in ids:
+        if phase_id not in REMOTE_SKIPPABLE:
+            raise UsageError(
+                UNKNOWN_REMOTE_SKIPPED.format(id=phase_id, known=", ".join(REMOTE_SKIPPABLE))
+            )
+    return ids
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    stdout: TextIO | None = None,
+    stderr: TextIO | None = None,
+) -> int:
+    out = sys.stdout if stdout is None else stdout
+    err = sys.stderr if stderr is None else stderr
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    narrator: Callable[[str], Callable[[str], None]] | None = None
+    try:
+        invocation = parse(arguments)
+        narrator = _narrator(invocation.log)
+        status, text = _run(invocation, narrator)
+    except Exception as error:
+        cause = " ".join(failure(error).splitlines())
+        if narrator is not None:
+            with contextlib.suppress(OSError):
+                narrator(DRIVE_NARRATION)(cause)
+        err.write(PREFIX + cause + "\n")
+        return FAULT_STATUS
+    out.write(text)
+    return status
+
+
+def failure(error: BaseException) -> str:
+    if isinstance(error, GraphError):
+        return str(error.violations[0])
+    if isinstance(
+        error,
+        (
+            GraphStopped,
+            UsageError,
+            RecordError,
+            CommitPointError,
+            OSError,
+            ValueError,
+            LookupError,
+        ),
+    ):
+        return str(error)
+    return f"internal error: {type(error).__name__}: {error}"
+
+
+def answer(outcome: EngineOutcome) -> tuple[int, str]:
+    """Raises `GraphStopped` for a `graph_stop` outcome, which `main` answers as a fault."""
+    consumed = CONSUMED_LINE + "".join(f" {i}" for i in outcome.consumed) + "\n"
+    if outcome.kind == "graph_stop":
+        raise GraphStopped(outcome.detail or "")
+    if outcome.kind == "handed_off":
+        if outcome.next_entry is None:
+            raise ValueError("a handed_off outcome carries no next entry")
+        return HANDED_OFF_STATUS, consumed + NEXT_LINE.format(entry=outcome.next_entry) + "\n"
+    text = STOPPED_LINE.format(kind=STOP_WORDS[outcome.kind]) + "\n"
+    if outcome.consumed:
+        text += consumed
+    if outcome.held:
+        text += HELD_LINE + "".join(f" {i}" for i in outcome.held) + "\n"
+    return STOPPED_STATUS, text
+
+
+def _narrator(log: Path) -> Callable[[str], Callable[[str], None]]:
+    def narrator(prefix: str) -> Callable[[str], None]:
+        def narrate(line: str) -> None:
+            with log.open("a", encoding="utf-8") as handle:
+                handle.write(prefix + line + "\n")
+
+        return narrate
+
+    return narrator
+
+
+def _run(
+    invocation: Invocation, narrator: Callable[[str], Callable[[str], None]]
+) -> tuple[int, str]:
+    table = PHASE_TABLES[invocation.engine]
+    setup = SETUP_TABLES[invocation.engine]
+    graphs = {phase.flow: _graph(invocation.flows, phase) for phase in setup + table}
+    state_dir = read_config(invocation.worktree).state_dir
+    wrapper = commit_wrapper_path(invocation.main_repo)
+    scratch = Path(tempfile.mkdtemp(prefix=PROGRAM + "."))
+    try:
+        return asyncio.run(
+            _drive(invocation, setup, table, graphs, state_dir, wrapper, scratch, narrator)
+        )
+    finally:
+        _remove_scratch(scratch)
+
+
+async def _drive(
+    invocation: Invocation,
+    setup: tuple[Phase, ...],
+    table: tuple[Phase, ...],
+    graphs: Mapping[str, FlowGraph],
+    state_dir: str,
+    wrapper: Path,
+    scratch: Path,
+    narrator: Callable[[str], Callable[[str], None]],
+) -> tuple[int, str]:
+    observations = Observations()
+    request = EngineRequest(
+        branch=invocation.branch,
+        worktree=invocation.worktree,
+        main_repo=invocation.main_repo,
+        plugin_dir=invocation.plugin_dir,
+        log_path=invocation.log,
+        formatter=invocation.formatter,
+        plugin_dir_added=invocation.plugin_dir_added,
+        remote_skipped=invocation.remote_skipped,
+        command=invocation.command,
+        shared_args=invocation.shared_args,
+        environ=os.environ,
+        venv=Path(sys.prefix) if sys.prefix != sys.base_prefix else None,
+        scratch=scratch,
+        observations=observations,
+        engine=invocation.engine,
+        table=table,
+        setup=setup,
+        graphs=graphs,
+        graph_files=table_graph_files(invocation.flows, setup + table),
+        narrator=narrator,
+    )
+    rows: tuple[str, ...] = ()
+    status = FAULT_STATUS
+    try:
+        outcome = await run_engine(request)
+        rows = outcome.session_rows
+        status, text = answer(outcome)
+        return status, text
+    finally:
+        if rows:
+            observations.add(
+                SESSIONS_CATEGORY,
+                SESSIONS_PROBLEM.format(status=status),
+                SESSIONS_EVIDENCE.format(rows=ROW_SEPARATOR.join(rows)),
+                SESSIONS_COST.format(count=len(rows)),
+            )
+        await observations.flush(
+            repo_root=invocation.worktree,
+            main_repo=invocation.main_repo,
+            state_dir=state_dir,
+            branch=invocation.branch,
+            wrapper=wrapper,
+            home=os.environ.get("HOME"),
+            now=datetime.now(UTC),
+            log=narrator(DRIVE_NARRATION),
+        )
+
+
+def _graph(flows: Path, phase: Phase) -> FlowGraph:
+    path = graph_file(flows, phase)
+    if not path.is_file():
+        raise FileNotFoundError(f"no planning graph at {path}")
+    try:
+        graph = load_graph_file(path)
+    except GraphError as error:
+        raise ValueError(f"cannot load {path}: {failure(error)}") from None
+    if graph.flow != phase.flow:
+        raise ValueError(f"graph {path} declares flow '{graph.flow}', not '{phase.flow}'")
+    return graph
+
+
+def _remove_scratch(scratch: Path) -> None:
+    with contextlib.suppress(OSError):
+        for entry in scratch.iterdir():
+            with contextlib.suppress(OSError):
+                entry.unlink()
+        scratch.rmdir()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -23,7 +23,9 @@ The file reads and the lock run in a worker thread, so a set's other runs keep t
 Deliberately not covered:
 - Retrying a `Failed("infra")`: GraphScene's `AttemptBook`.
 - Constructing the inner executor: `host/planning_run.py`'s.
-- Closing a round: its `clear_revision_findings` call is `host/planning_run.py`'s.
+- Closing a round: its `clear_revision_findings` call is `host/planning_functions.py` →
+  `commit_round`'s, run by `PlanningFunctions` for `commit_plan_round` and by
+  `host/run_exits.py` for a capped round.
 """
 
 import asyncio

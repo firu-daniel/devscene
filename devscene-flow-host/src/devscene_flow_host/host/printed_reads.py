@@ -10,6 +10,11 @@ The rule:
   cap's index evidence. `read_printed` does those reads for a step; the store keeps them.
 - Every write happens while the caller holds `RefusalStore`'s lock; this module takes no lock of
   its own. `read` takes none, because `write` replaces the file whole.
+- The record also keeps the passages of the calls step mode passed on the way to the step
+  (`HostStep.carried`), written in the same call, so a `current` re-prints their lines. This is
+  the record's own format, not GraphScene's walk-state document: a top-level `carried` list of
+  tagged arrays in order — `["skip", <node>, <status>]`, `["round", <round>, <number>,
+  <verdict>]`, `["ledger", <entry>]`. A record with no `carried` key decodes as `()`.
 - The store writes only its file and its temporary files, all inside `printed_reads/`.
 
 Deliberately not covered:
@@ -29,7 +34,18 @@ from pathlib import Path
 from typing import Final
 from urllib.parse import quote
 
-from graphscene import Dispatch, DispatchNode, DispatchSet, FlowGraph, Step, Stop
+from graphscene import (
+    Dispatch,
+    DispatchNode,
+    DispatchSet,
+    FlowGraph,
+    LedgerPassage,
+    Passage,
+    RoundPassage,
+    SkipPassage,
+    Step,
+    Stop,
+)
 
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.reviewers import review_iteration
@@ -40,6 +56,7 @@ from devscene_flow_host.records.round_files import fail_count
 PRINTED_READS_DIRECTORY: Final = "printed_reads"
 _VERSION: Final = 1
 _DOCUMENT_KEYS: Final = ("version", "review_iterations", "round_counts", "index_evidence")
+_CARRIED_KEY: Final = "carried"
 _EVIDENCE_KEYS: Final = ("rejected_findings", "open_rejections", "scope_register")
 _EVIDENCE_FLAGS: Final = ("rejected_findings", "scope_register")
 
@@ -120,6 +137,10 @@ class PrintedReadsStore:
         self._path = printed_reads_path(repo_root, state_dir, branch)
 
     def read(self) -> PrintedReads | None:
+        record = self.read_record()
+        return None if record is None else record[0]
+
+    def read_record(self) -> tuple[PrintedReads, tuple[Passage, ...]] | None:
         try:
             raw = self._path.read_bytes()
         except FileNotFoundError:
@@ -129,9 +150,9 @@ class PrintedReadsStore:
         except ValueError as error:
             raise ValueError(f"{self._path}: {error}") from None
 
-    def write(self, reads: PrintedReads) -> None:
+    def write(self, reads: PrintedReads, carried: tuple[Passage, ...] = ()) -> None:
         evidence = reads.index_evidence
-        document = {
+        document: dict[str, object] = {
             "version": _VERSION,
             "review_iterations": [list(pair) for pair in reads.review_iterations],
             "round_counts": [list(pair) for pair in reads.round_counts],
@@ -142,6 +163,7 @@ class PrintedReadsStore:
                 "open_rejections": list(evidence.open_rejections),
                 "scope_register": evidence.scope_register,
             },
+            _CARRIED_KEY: [_encode_passage(passage) for passage in carried],
         }
         parent = self._path.parent
         parent.mkdir(parents=True, exist_ok=True)
@@ -168,22 +190,60 @@ class PrintedReadsStore:
         self._path.unlink(missing_ok=True)
 
 
-def _decode(raw: bytes) -> PrintedReads:
+def _encode_passage(passage: Passage) -> list[object]:
+    if isinstance(passage, SkipPassage):
+        return ["skip", passage.node, passage.status]
+    if isinstance(passage, RoundPassage):
+        return ["round", passage.round, passage.number, passage.verdict]
+    return ["ledger", passage.entry]
+
+
+def _decode(raw: bytes) -> tuple[PrintedReads, tuple[Passage, ...]]:
     try:
         document = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
         raise ValueError("not valid JSON") from None
     if not isinstance(document, dict):
         raise ValueError("the document is not an object")
-    _keys(document, _DOCUMENT_KEYS, "the document")
+    _keys(
+        document,
+        _DOCUMENT_KEYS + ((_CARRIED_KEY,) if _CARRIED_KEY in document else ()),
+        "the document",
+    )
     version = document["version"]
     if type(version) is not int or version != _VERSION:
         raise ValueError(f"version {json.dumps(version)} is not {_VERSION}")
-    return PrintedReads(
+    reads = PrintedReads(
         review_iterations=_pairs(document["review_iterations"], "review_iterations"),
         round_counts=_pairs(document["round_counts"], "round_counts"),
         index_evidence=_evidence(document["index_evidence"]),
     )
+    return reads, _carried(document.get(_CARRIED_KEY, []))
+
+
+def _carried(value: object) -> tuple[Passage, ...]:
+    if not isinstance(value, list):
+        raise ValueError("carried is not a list")
+    return tuple(_passage(item, index) for index, item in enumerate(value))
+
+
+def _passage(item: object, index: int) -> Passage:
+    if isinstance(item, list) and item:
+        tag, fields = item[0], item[1:]
+        if tag == "skip" and len(fields) == 2 and all(isinstance(f, str) for f in fields):
+            return SkipPassage(fields[0], fields[1])
+        if (
+            tag == "round"
+            and len(fields) == 3
+            and isinstance(fields[0], str)
+            and type(fields[1]) is int
+            and fields[1] >= 0
+            and fields[2] in ("pass", "fail")
+        ):
+            return RoundPassage(fields[0], fields[1], "pass" if fields[2] == "pass" else "fail")
+        if tag == "ledger" and len(fields) == 1 and isinstance(fields[0], str):
+            return LedgerPassage(fields[0])
+    raise ValueError(f"carried[{index}] is not a skip, round or ledger passage")
 
 
 def _keys(found: dict[str, object], expected: tuple[str, ...], owner: str) -> None:

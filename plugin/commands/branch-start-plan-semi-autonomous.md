@@ -34,7 +34,7 @@ You are the **orchestrator** for this phase. You do not draft the plan and you d
 
 1. **Determine the current git branch** with `git branch --show-current`.
 
-2. **Confirm the task prompt exists** at `<state_dir>/task_prompts/<branch>_task_prompt.md`, **and establish its run mode**. If missing, stop and tell the user. Having confirmed it exists, run `grep -nE '^#+ *Run mode' <state_dir>/task_prompts/<branch>_task_prompt.md`. **No hit → this run has no run mode**: carry `none` into the loop below, emit `📌 Run mode: none` at the disclosure site, and do not open `${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md`. **A hit →** read `${CLAUDE_PLUGIN_ROOT}/instructions/run_mode_instructions.md` and follow it; it owns everything else, and none of it is restated here.
+2. **Confirm the task prompt exists** at `<state_dir>/task_prompts/<branch>_task_prompt.md`. If missing, stop and tell the user.
 
 3. **Read `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_semi_autonomous.md`** and follow it. That file is this flow's **fork**: it carries the mode-specific binding values — including `<terminal_handoff>`, the "Present to user" hand-off and its approval gate — and runs the shared core by reference. **The loop's routing and its iteration caps are `<scripts_dir>/flow-walker.sh` over `<scripts_dir>/flows/task_plan_writing.graph.json`; Setup, the safety contract, the dispatch blocks, clarification handling and the convergence facts are `task_plan_writing_instructions_core.md`.** Enter through the fork; do not duplicate or reinterpret either here.
 

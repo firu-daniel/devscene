@@ -322,6 +322,7 @@ const ARTIFACT_ROWS = [
   ['ui-test-plan', '', '', '', `chore: Add UI-test plan for ${B}`, [`${S}/ui_test_plans/${B}_ui_test_plan.md`, `${S}/ui_test_plans/${B}/`]],
   ['ledger', '', '', '', `chore: Add flow-progress ledger for ${B}`, [`${S}/flow_progress/${B}_progress.md`]],
   ['ledger-flip', '', '', 'A1.5f', `chore: Flow progress A1.5f for ${B}`, [`${S}/flow_progress/${B}_progress.md`]],
+  ['graph-hash', '', '', '', `chore: Record graph hash for ${B}`, [`${S}/flow_progress/${B}_progress.md`]],
   ['statistics', '', '', '', `chore: Add branch statistics for ${B}`, [`${S}/branch_statistics/${B}/statistics.md`]],
   ['statistics-update', '', '', '', `chore: Update branch statistics for ${B}`, [`${S}/branch_statistics/${B}/statistics.md`]],
   ['observations', '', '', '', `chore: Log improvement observations for ${B}`, [`${S}/improvement_observations/${B}.md`]],

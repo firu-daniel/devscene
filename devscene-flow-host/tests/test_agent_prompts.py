@@ -4,12 +4,14 @@ wrong number of fenced blocks, each with its exact message; builds each dispatch
 graph's walk emits from that node's block, its tokens filled in `pnl_prompt`'s order and every
 other `<…>` left literal; returns the same text for an equal dispatch; and appends answered
 clarification pairs, between the untrusted-data markers, only to the first build, only when it is
-a writer's.
+a writer's, naming that build's dispatch in `consumed_dispatch`.
 
 The plugin's core and every record are planted under `tmp_path`; the graph is this checkout's
 `cli/templates/scripts/flows/task_plan_writing.graph.json`, read-only. Every dispatch is one
-`open_walker` emitted, and every expected text is a literal written from the planted blocks and the
-task plan's contract, never taken from the builder's output.
+`open_walker` emitted, walking each function node's `Call` by recording `committed` at a commit
+node and `pushed` at a push node, as the raw walker passes none itself, and every expected text is
+a literal written from the planted blocks and the task plan's contract, never taken from the
+builder's output.
 """
 
 import asyncio
@@ -19,7 +21,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 import pytest
-from graphscene import Dispatch, DispatchSet, FlowGraph, Wait, load_graph, load_graph_file
+from graphscene import Call, Dispatch, DispatchSet, FlowGraph, Wait, load_graph, load_graph_file
 
 from devscene_flow_host.host.agent_prompts import CorePromptBuilder
 from devscene_flow_host.host.claude_executor import ClaudeExecutor, SessionUsage
@@ -125,13 +127,17 @@ _WRITER_REVISION = _filled(
 
 
 def _walk_to_revision(root: Path) -> tuple[Dispatch, DispatchSet, Dispatch]:
-    walker = open_walker(root, _BRANCH, _graph(), skipped="none")
+    walker = open_walker(root, _BRANCH, _graph())
     initial = walker.start()
     assert isinstance(initial, Dispatch), initial
     gates = walker.next("returned")
     assert isinstance(gates, DispatchSet), gates
     assert isinstance(walker.next("FAIL", node="architecture_review", detail=_ARCH_FINDINGS), Wait)
-    revision = walker.next("FAIL", node="plan_review", detail=_PLAN_FINDINGS)
+    call = walker.next("FAIL", node="plan_review", detail=_PLAN_FINDINGS)
+    assert isinstance(call, Call) and call.node == "commit_round_fail", call
+    push = walker.next("committed", node="commit_round_fail")
+    assert isinstance(push, Call) and push.node == "push_round_fail", push
+    revision = walker.next("pushed", node="push_round_fail")
     assert isinstance(revision, Dispatch), revision
     return initial, gates, revision
 
@@ -165,11 +171,15 @@ def test_a_reviewer_outside_a_round_takes_its_next_review_index(tmp_path: Path) 
     folder = tmp_path / "state" / "ui_test_plan_reviews" / _BRANCH
     folder.mkdir(parents=True)
     (folder / "review_0.md").write_text("FAIL\n", encoding="utf-8")
-    walker = open_walker(tmp_path, _BRANCH, _graph(), skipped="none")
+    walker = open_walker(tmp_path, _BRANCH, _graph())
     walker.start()
     walker.next("returned")
     walker.next("PASS", node="architecture_review")
-    ui_writer = walker.next("PASS", node="plan_review")
+    commit = walker.next("PASS", node="plan_review")
+    assert isinstance(commit, Call) and commit.node == "commit_round_pass", commit
+    push = walker.next("committed")
+    assert isinstance(push, Call) and push.node == "push_round_pass", push
+    ui_writer = walker.next("pushed")
     assert isinstance(ui_writer, Dispatch), ui_writer
     ui_review = walker.next("returned")
     assert isinstance(ui_review, Dispatch), ui_review
@@ -218,7 +228,7 @@ def test_an_equal_dispatch_returns_the_text_built_before(tmp_path: Path) -> None
     builder = _builder(tmp_path, plugin_dir)
     assert builder(revision) == _WRITER_REVISION
     RevisionFindingsStore(tmp_path, "state", _BRANCH).write(("state/kept.md",))
-    resumed = open_walker(tmp_path, _BRANCH, _graph(), skipped="none").current()
+    resumed = open_walker(tmp_path, _BRANCH, _graph()).current()
 
     assert resumed == revision
     assert builder(resumed) == _WRITER_REVISION
@@ -243,9 +253,11 @@ def test_pairs_are_appended_to_the_first_writer_build_only(tmp_path: Path) -> No
 
     assert builder(initial) == expected
     assert builder.consumed == (1,)
+    assert builder.consumed_dispatch == initial
     assert builder(gates.dispatches[0]) == _filled("AR", iteration="0", mode="full")
     assert builder(initial) == expected
     assert builder.consumed == (1,)
+    assert builder.consumed_dispatch == initial
 
 
 def test_pairs_are_dropped_when_the_first_build_is_a_gate(tmp_path: Path) -> None:
@@ -257,6 +269,7 @@ def test_pairs_are_dropped_when_the_first_build_is_a_gate(tmp_path: Path) -> Non
     assert builder(gates.dispatches[1]) == _filled("PR", iteration="0", mode="full")
     assert builder(revision) == _WRITER_REVISION
     assert builder.consumed == ()
+    assert builder.consumed_dispatch is None
 
 
 def test_a_pair_file_carrying_the_end_marker_is_rendered_as_its_path(tmp_path: Path) -> None:

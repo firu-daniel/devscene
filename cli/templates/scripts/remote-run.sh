@@ -515,7 +515,7 @@
 # — the Actions setting and `DEVSCENE_GIT_TOKEN` on `PR_CREATE_FORBIDDEN`, else
 # gh's error — with the branch's compare URL; nowhere when neither is known.
 # Each names reviewing and requesting changes as the next action, and with
-# `phases.qa` true the local `branch-qa-test` still owed. Then
+# `phases.qa` true the `branch-qa-test` still owed from a terminal session. Then
 # `devscene: done` on the issue and the pull request, each when known. It
 # writes at most one pull request, one conversion back to a draft, one flip,
 # a round's thread replies and
@@ -537,8 +537,8 @@
 # no pull request, from --pr or else `forge_pr_var` (a failed lookup
 # included); the settledness read finding the
 # branch in flight — a newer run listed, or this run ending `parked`,
-# `park_loop` or `paused` (a budget chain's included), whose own end collects
-# next; `round_collect` finding no review requesting changes
+# `park_loop` or `paused` (a `budget` or `deadline` chain's included), whose
+# own end collects next; `round_collect` finding no review requesting changes
 # pending (inline comments alone start no round, as *Comment* starts none; they
 # ride along in the next), or failing, a `::warning::` line. Otherwise `review
 # <branch> --review-file <file> --allow-no-run --reviewers <logins> --source
@@ -1048,7 +1048,10 @@
 #   decision stop    nothing: job mode has already notified
 # A job killed by its step timeout re-dispatches, because job mode writes
 # `decision: continue` the moment it starts; `DEVSCENE_MAX_CHAIN` is what bounds
-# a job that is killed every time.
+# a job that is killed every time. A run the driver stopped before a unit that
+# did not fit the job's remaining time (`pause_reason: deadline`) also ends with
+# `decision: continue`, and is chained like the hosted self-pause, under the
+# same `DEVSCENE_MAX_CHAIN` bound.
 #
 # WHY RE-DISPATCH IS NOT LEFT TO `!cancelled()` ALONE. A user's `stop` cancels a
 # running job, so its `continue` step never runs — but a usage-paused run
@@ -1513,10 +1516,12 @@
 #
 #   restore and save run in the job's checkout; with that same "a bundle" stub
 #   (the bundle also carrying clarifications/feat_x/question_1.md and
-#   flow_walker_state/feat_x.json, the branch's walk) and GITHUB_RUN_ID set to another id:
+#   flow_walker_state/task_plan_writing/feat_x.json, the branch's planning walk) and
+#   GITHUB_RUN_ID set to another id:
 #   restore    bash scripts/remote-run.sh restore feat_x --resume none   -> 0; the
 #              checkout carries clarifications/feat_x/question_1.md,
-#              .flow_walker_state/feat_x.json and autonomous_logs/remote_status.json, and
+#              .flow_walker_state/task_plan_writing/feat_x.json and
+#              autonomous_logs/remote_status.json, and
 #              places the bundle's planning/ drafts where the checkout has none
 #   answer     HARNESS_INPUT_ANSWERS='{"1":"Use B.\n"}' ... --resume answer -> 0;
 #              clarifications/feat_x/answer_1.md holds exactly `Use B.` + newline
@@ -5657,7 +5662,7 @@ deliver_comment() {
   if hr_phase_enabled "$root" qa; then
     text="$text
 
-The interactive-test phase was skipped on GitHub Actions. Before merging, run \`/devscene:branch-qa-test $branch\` locally."
+The interactive-test phase was skipped on GitHub Actions. Before merging, run \`/devscene:branch-qa-test $branch\` from a terminal session."
   fi
   if [ -z "$tmp" ] || ! file=$(mktemp "$tmp/harness-deliver-comment.XXXXXX"); then
     echo "remote-run.sh: deliver: cannot create the comment file for #$number; no comment posted" >&2

@@ -1,5 +1,5 @@
 """Run mode's engine: `start_run` and `continue_run`, which drive a walk through the caller's
-`Executor` until it reaches a `RunExit`.
+`Executor` and `FunctionHost` until it reaches a `RunExit`.
 
 The rule:
 
@@ -11,18 +11,22 @@ The rule:
   `resume_outcome`), otherwise from `Walker.current()` (continuing after a `Halt` or a crash).
 - Every walker call runs through `asyncio.to_thread`, so the `StateStore` is never called on the
   event loop's thread.
-- A `Dispatch` runs as a set of one, a `DispatchSet` as its `dispatches`, each through
-  `execute_set`. A `Wait` is never dispatched: `Walker.current()`, the set of gates still out, is
-  taken in its place, and if that is itself a `Wait` the call returns `Refused("the saved walk's
-  pending action is a wait, which names no dispatch")`. An `End`, `Stop`, `Interrupt` or
-  `Refused` is returned.
+- A `Dispatch` or a `Call` runs as a set of one, a `DispatchSet` as its `dispatches`, each
+  through `execute_set` with the caller's `functions` and `call_sink`. A set is exempt from PAUSE
+  (`pause_exempt`) when its lone node is flagged `atomic_with_predecessor`, and a `DispatchSet`
+  only when every gate is; STOP is asked whatever the flag. A `Wait` is never dispatched:
+  `Walker.current()`, the set of gates still out, is taken in its place, and if that is itself a
+  `Wait` the call returns `Refused("the saved walk's pending action is a wait, which names no
+  dispatch")`. An `End`, `Stop`, `Interrupt` or `Refused` is returned.
 - After `execute_set`, every record of its `SetResult` is recorded through `Walker.next`, in order:
-  a gate of a set as `(outcome, node, detail)`, a lone dispatch as `(outcome, node)` with no
-  detail, because the walk records a detail only for a gate and the host already has it in the
-  `Launch` row. A refusal does not stop the remaining records from being recorded.
+  a gate of a set as `(outcome, node, detail)`, a lone dispatch or a call as `(outcome, node)`
+  with no detail, because the walk records a detail only for a gate and the host already has it in
+  the `Launch` or `CallRun` row. A refusal does not stop the remaining records from being
+  recorded.
 - Then the first `Refused` is returned if any record was refused; otherwise the `SetResult.halt`
   if set; otherwise the last record's step is the next step.
-- A `StateStore` error and an exception out of `Executor.run` propagate unchanged.
+- A `StateStore` error and an exception out of `Executor.run` or `FunctionHost.run` propagate
+  unchanged, and so does `execute_set`'s `ValueError` for a call's `undelivered` failure.
 - On `asyncio.CancelledError` during `execute_set`, that call cancels and awaits its runs and the
   loop re-raises, recording nothing of that set. During a walker call, the thread finishes its
   call and the loop re-raises: the saved walk is what a later `continue_run` reads.
@@ -32,6 +36,11 @@ The rule:
   `None`, for the first name, `the graph names hook '<name>' and no hook host was given`;
   otherwise for the first name `hooks.provides` refuses, `the graph names hook '<name>', which
   the hook host does not provide`. A graph naming no hook runs whatever `hooks` is.
+- Then, still before any walker call, each name in `vocabulary.functions`, in key order, raises
+  `ValueError` with the store unread and unwritten: with `functions` `None`, for the first name,
+  `the graph names function '<name>' and no function host was given`; otherwise for the first
+  name `functions.provides` refuses, `the graph names function '<name>', which the function host
+  does not provide`. A graph declaring no function runs whatever `functions` is.
 - A step is taken when it is the call's first step, the `current` step taken in place of a
   `Wait`, or the last record's step once no record was refused and the `SetResult` has no halt. A
   `Wait` and a `Refused` are never taken. Taking a step, before the loop acts on it, runs: for
@@ -41,9 +50,11 @@ The rule:
   `BeforeEnd(end)`.
 - `execute_set` is given a `before_dispatch` running the dispatched node's before-hooks with the
   `BeforeDispatch` it receives, once per attempt; `None` when no dispatch node declares `before`.
+  It is given a `before_call` running a function node's before-hooks with the `BeforeCall` it
+  receives, once per attempt; `None` when no function node declares `before`.
 - After each record is recorded through `Walker.next`, unless the step returned is `Refused`, the
   recorded node's after-hooks run with `AfterDispatch(record, step)`, before the next record is
-  recorded.
+  recorded; a function node's as a dispatch node's.
 - Each node's hooks run in declared order, awaited one at a time on the loop's thread, in the
   order above.
 - An exception out of a hook propagates unchanged, and what the walker saved stays saved: a later
@@ -55,16 +66,15 @@ Deliberately not covered:
 - Keeping the walk, the dispatch total and anything else across a pause, a stop or a crash: the
   host's, through its `StateStore` and `DispatchCounter`.
 - A helper for a synchronous executor: `graphscene.model.execution` is the guidance.
-- Offloading the synchronous host protocols `RunSignals`, `DispatchCounter` and `LaunchSink`: they
-  are called on the loop thread, and the host keeps them fast.
+- Offloading the synchronous host protocols `RunSignals`, `DispatchCounter`, `LaunchSink` and
+  `CallSink`: they are called on the loop thread, and the host keeps them fast.
 - An inactivity timeout: the executor's.
 - A deadline of the loop's own: it has none. The only time limit is `run_timeout_seconds`,
   applied by `execute_set`.
 - What a hook does: the host's.
 - Hooks in step mode: `Walker` runs none.
 - Re-running a dispatch after-hook lost to a crash after its record was saved: a host that must
-  not lose one makes it re-derivable from what `current` returns, as the harness's round and
-  ledger hooks are.
+  not lose one makes it re-derivable from what `current` returns.
 """
 
 import asyncio
@@ -74,11 +84,19 @@ from graphscene.engine.attempts import AttemptBook
 from graphscene.engine.breaker import UndeliveredBreaker
 from graphscene.engine.set_execution import execute_set
 from graphscene.engine.walker import Walker
-from graphscene.model.execution import Executor
-from graphscene.model.flow_graph import DispatchNode, FlowGraph, Node, RoundNode, TerminalNode
+from graphscene.model.execution import Executor, FunctionHost
+from graphscene.model.flow_graph import (
+    DispatchNode,
+    FlowGraph,
+    FunctionNode,
+    Node,
+    RoundNode,
+    TerminalNode,
+)
 from graphscene.model.hooks import (
     AfterDispatch,
     AfterRound,
+    BeforeCall,
     BeforeDispatch,
     BeforeEnd,
     BeforeRound,
@@ -86,6 +104,7 @@ from graphscene.model.hooks import (
     HookHost,
 )
 from graphscene.model.run_control import (
+    CallSink,
     DispatchCounter,
     ExecutionLimits,
     LaunchSink,
@@ -94,6 +113,7 @@ from graphscene.model.run_control import (
 )
 from graphscene.model.walk_actions import (
     Action,
+    Call,
     Dispatch,
     DispatchSet,
     End,
@@ -118,10 +138,12 @@ async def start_run(
     entry: str | None = None,
     resume: RoundResume | None = None,
     hooks: HookHost | None = None,
+    functions: FunctionHost | None = None,
+    call_sink: CallSink | None = None,
 ) -> RunExit:
     book = AttemptBook()
     breaker = UndeliveredBreaker(undelivered_limit)
-    _refuse_unprovided(walker.graph, hooks)
+    _refuse_unprovided(walker.graph, hooks, functions)
     step = await asyncio.to_thread(walker.start, entry, resume=resume)
     return await _drive(
         walker,
@@ -135,6 +157,8 @@ async def start_run(
         limits,
         failure_outcome,
         hooks,
+        functions,
+        call_sink,
     )
 
 
@@ -150,10 +174,12 @@ async def continue_run(
     undelivered_limit: int = 3,
     outcome: str | None = None,
     hooks: HookHost | None = None,
+    functions: FunctionHost | None = None,
+    call_sink: CallSink | None = None,
 ) -> RunExit:
     book = AttemptBook()
     breaker = UndeliveredBreaker(undelivered_limit)
-    _refuse_unprovided(walker.graph, hooks)
+    _refuse_unprovided(walker.graph, hooks, functions)
     if outcome is None:
         step = await asyncio.to_thread(walker.current)
     else:
@@ -170,6 +196,8 @@ async def continue_run(
         limits,
         failure_outcome,
         hooks,
+        functions,
+        call_sink,
     )
 
 
@@ -183,7 +211,9 @@ def _after(node: Node | None) -> tuple[str, ...]:
     return node.after or ()
 
 
-def _refuse_unprovided(graph: FlowGraph, hooks: HookHost | None) -> None:
+def _refuse_unprovided(
+    graph: FlowGraph, hooks: HookHost | None, functions: FunctionHost | None
+) -> None:
     asked: set[str] = set()
     for node in graph.nodes.values():
         for name in (*_before(node), *_after(node)):
@@ -196,6 +226,13 @@ def _refuse_unprovided(graph: FlowGraph, hooks: HookHost | None) -> None:
                 raise ValueError(
                     f"the graph names hook '{name}', which the hook host does not provide"
                 )
+    for name in graph.vocabulary.functions or {}:
+        if functions is None:
+            raise ValueError(f"the graph names function '{name}' and no function host was given")
+        if not functions.provides(name):
+            raise ValueError(
+                f"the graph names function '{name}', which the function host does not provide"
+            )
 
 
 async def _run_hooks(hooks: HookHost | None, names: tuple[str, ...], call: HookCall) -> None:
@@ -229,6 +266,23 @@ def _before_dispatch(
     return run
 
 
+def _before_call(
+    graph: FlowGraph, hooks: HookHost | None
+) -> Callable[[BeforeCall], Awaitable[None]] | None:
+    if not any(isinstance(n, FunctionNode) and n.before for n in graph.nodes.values()):
+        return None
+
+    async def run(call: BeforeCall) -> None:
+        await _run_hooks(hooks, _before(graph.nodes.get(call.call.node)), call)
+
+    return run
+
+
+def _atomic(graph: FlowGraph, node: str) -> bool:
+    found = graph.nodes.get(node)
+    return isinstance(found, DispatchNode | FunctionNode) and found.atomic_with_predecessor
+
+
 async def _drive(
     walker: Walker,
     executor: Executor,
@@ -241,9 +295,12 @@ async def _drive(
     limits: ExecutionLimits,
     failure_outcome: str,
     hooks: HookHost | None,
+    functions: FunctionHost | None,
+    call_sink: CallSink | None,
 ) -> RunExit:
     graph = walker.graph
     before_dispatch = _before_dispatch(graph, hooks)
+    before_call = _before_call(graph, hooks)
     while True:
         if isinstance(step, Wait):
             step = await asyncio.to_thread(walker.current)
@@ -252,16 +309,18 @@ async def _drive(
         if isinstance(step, Refused):
             return step
         await _take(graph, hooks, step)
-        if isinstance(step, Dispatch):
-            dispatches: tuple[Dispatch, ...] = (step,)
+        if isinstance(step, Dispatch | Call):
+            members: tuple[Dispatch | Call, ...] = (step,)
             is_set = False
+            pause_exempt = _atomic(graph, step.node)
         elif isinstance(step, DispatchSet):
-            dispatches = step.dispatches
+            members = step.dispatches
             is_set = True
+            pause_exempt = all(_atomic(graph, d.node) for d in step.dispatches)
         else:
             return step
         result = await execute_set(
-            dispatches,
+            members,
             executor,
             signals=signals,
             counter=counter,
@@ -271,6 +330,10 @@ async def _drive(
             limits=limits,
             failure_outcome=failure_outcome,
             before_dispatch=before_dispatch,
+            functions=functions,
+            call_sink=call_sink,
+            before_call=before_call,
+            pause_exempt=pause_exempt,
         )
         last: Step | None = None
         refused: Refused | None = None
@@ -288,6 +351,6 @@ async def _drive(
             return refused
         if result.halt is not None:
             return result.halt
-        # execute_set returns no halt only once every dispatch is recorded, so `last` is set.
+        # execute_set returns no halt only once every member is recorded, so `last` is set.
         assert last is not None
         step = last

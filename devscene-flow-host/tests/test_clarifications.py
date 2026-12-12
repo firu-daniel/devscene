@@ -1,9 +1,13 @@
 """The rule this file exists to enforce: `read_answered_pairs` returns a branch's top-level
 answered clarification pairs as `hr_top_level_answered_pairs` selects and orders them, each with the
 `Raised by: ` origin `pd_raised_by` reads off its question, and never opens an answer file;
-`read_pair_text` returns one pair file's text unchanged; `max_question_index` returns the highest
-question number at the top level and under `answered/` together, as `hr_max_question_index` reads
-it. Each unreadable shape raises `RecordError` with one exact line.
+`read_open_questions` returns the top-level questions with no answer, in numeric order, each with
+the same origin; `read_pair_text` returns one pair file's text unchanged; `max_question_index`
+returns the highest question number at the top level and under `answered/` together, as
+`hr_max_question_index` reads it; `pairs_naming` returns, sorted, the repo-relative path of every
+top-level and archived question naming a string whose answer sits beside it, as the
+`<park_answer_lookup>` row's `grep -rlF` selects them. Each unreadable shape raises `RecordError`
+with one exact line.
 
 Every case plants files under `tmp_path`. Every expected value is written from the task plan's
 rules, never taken from the reader's output.
@@ -19,8 +23,11 @@ import pytest
 
 from devscene_flow_host.records.clarifications import (
     AnsweredPair,
+    OpenQuestion,
     max_question_index,
+    pairs_naming,
     read_answered_pairs,
+    read_open_questions,
     read_pair_text,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -105,6 +112,36 @@ def test_an_answer_with_unreadable_bytes_still_yields_its_pair(tmp_path: Path) -
     assert read_answered_pairs(tmp_path, _STATE, _BRANCH) == (_pair(1, "Phase G"),)
 
 
+def _open(index: int, raised_by: str | None) -> OpenQuestion:
+    return OpenQuestion(index=index, question=f"{_REL}/question_{index}.md", raised_by=raised_by)
+
+
+def test_open_questions_are_the_unanswered_ones_in_numeric_order(tmp_path: Path) -> None:
+    for n in ("10", "2", "5"):
+        _plant(tmp_path, f"question_{n}.md", f"Raised by: Phase {n}\n\n## Question\n".encode())
+    _plant(tmp_path, "answer_5.md", b"yes\n")
+    _plant(tmp_path, "question_3.md", b"Raised by: setup.preflight\n")
+    _plant(tmp_path, "answer_3.md", b"no\n")
+    assert read_open_questions(tmp_path, _STATE, _BRANCH) == (
+        _open(2, "Phase 2"),
+        _open(10, "Phase 10"),
+    )
+
+
+def test_an_open_question_with_no_raised_by_line_gives_none(tmp_path: Path) -> None:
+    _plant(tmp_path, "question_1.md", b"# Q\n\n## Question\n")
+    assert read_open_questions(tmp_path, _STATE, _BRANCH) == (_open(1, None),)
+
+
+def test_an_open_question_under_answered_is_left_out(tmp_path: Path) -> None:
+    _plant(tmp_path, "answered/question_1.md", b"Raised by: Phase A\n")
+    assert read_open_questions(tmp_path, _STATE, _BRANCH) == ()
+
+
+def test_a_missing_directory_gives_no_open_questions(tmp_path: Path) -> None:
+    assert read_open_questions(tmp_path, _STATE, _BRANCH) == ()
+
+
 def test_max_question_index_with_no_directory_is_zero(tmp_path: Path) -> None:
     assert max_question_index(tmp_path, _STATE, _BRANCH) == 0
 
@@ -132,6 +169,44 @@ def test_max_question_index_ignores_a_name_that_does_not_match(tmp_path: Path) -
 def test_max_question_index_reads_a_zero_padded_number_base_10(tmp_path: Path) -> None:
     _plant(tmp_path, "question_010.md", b"q\n")
     assert max_question_index(tmp_path, _STATE, _BRANCH) == 10
+
+
+_INDEX = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
+
+
+def test_pairs_naming_finds_a_top_level_pair(tmp_path: Path) -> None:
+    _plant(tmp_path, "question_2.md", f"Raised by: Phase G gates\n\n{_INDEX}\n".encode())
+    _plant(tmp_path, "answer_2.md", b"yes\n")
+    assert pairs_naming(tmp_path, _STATE, _BRANCH, _INDEX) == (
+        "harness-runs/clarifications/feat_x/question_2.md",
+    )
+
+
+def test_pairs_naming_finds_an_archived_pair(tmp_path: Path) -> None:
+    _plant(tmp_path, "answered/question_1.md", f"{_INDEX}\n".encode())
+    _plant(tmp_path, "answered/answer_1.md", b"yes\n")
+    _plant(tmp_path, "question_3.md", f"{_INDEX}\n".encode())
+    _plant(tmp_path, "answer_3.md", b"yes\n")
+    assert pairs_naming(tmp_path, _STATE, _BRANCH, _INDEX) == (
+        "harness-runs/clarifications/feat_x/answered/question_1.md",
+        "harness-runs/clarifications/feat_x/question_3.md",
+    )
+
+
+def test_pairs_naming_leaves_out_a_question_with_no_answer(tmp_path: Path) -> None:
+    _plant(tmp_path, "question_1.md", f"{_INDEX}\n".encode())
+    _plant(tmp_path, "answered/answer_1.md", b"yes\n")
+    assert pairs_naming(tmp_path, _STATE, _BRANCH, _INDEX) == ()
+
+
+def test_pairs_naming_leaves_out_a_question_not_naming_the_text(tmp_path: Path) -> None:
+    _plant(tmp_path, "question_1.md", b"harness-runs/test_fix_plans/feat_x_task_round_2.md\n")
+    _plant(tmp_path, "answer_1.md", f"{_INDEX}\n".encode())
+    assert pairs_naming(tmp_path, _STATE, _BRANCH, _INDEX) == ()
+
+
+def test_pairs_naming_with_no_directory_is_empty(tmp_path: Path) -> None:
+    assert pairs_naming(tmp_path, _STATE, _BRANCH, _INDEX) == ()
 
 
 def test_read_pair_text_returns_the_file_text_unchanged(tmp_path: Path) -> None:

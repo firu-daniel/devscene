@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `read_config` reads `stateDir`, `scriptsDir` and `phases`
 from `devscene.config.json` as the bash walker's readers do (`hr_config_dir` / `hr_state_dir`,
-`hr_scripts_dir`, `hr_phase_enabled`), and raises `RecordError` with one exact line for each record
-it cannot read.
+`hr_scripts_dir`, `hr_phase_enabled`), reads `defaultBranch` as a string and `layers` into
+`LayerConfig` values in order, and
+raises `RecordError` with one exact line for each record it cannot read.
 
 Every case plants its configuration under `tmp_path`; every expected value is written from the
 rules in the task plan, never taken from `read_config`'s output.
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from devscene_flow_host.records.config import HarnessConfig, read_config
+from devscene_flow_host.records.config import HarnessConfig, LayerConfig, read_config
 from devscene_flow_host.records.errors import RecordError
 
 
@@ -125,6 +126,17 @@ def test_a_missing_default_branch_is_a_record_error(tmp_path: Path, text: str) -
     assert str(error.value) == f"{tmp_path / 'devscene.config.json'}: no defaultBranch"
 
 
+def test_the_default_branch_is_read(tmp_path: Path) -> None:
+    assert read_config(_plant(tmp_path, '{"defaultBranch": "main"}')).default_branch == "main"
+
+
+def test_a_default_branch_that_is_not_a_string_is_a_record_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": 5}')
+    with pytest.raises(RecordError) as error:
+        read_config(root)
+    assert str(error.value) == f"{tmp_path / 'devscene.config.json'}: defaultBranch is not a string"
+
+
 def test_a_state_dir_that_is_not_a_string_is_a_record_error(tmp_path: Path) -> None:
     root = _plant(tmp_path, '{"defaultBranch": "main", "stateDir": 3}')
     with pytest.raises(RecordError) as error:
@@ -156,9 +168,57 @@ def test_a_scripts_dir_that_is_not_a_string_is_a_record_error(tmp_path: Path) ->
     assert str(error.value) == f"{tmp_path / 'devscene.config.json'}: scriptsDir is not a string"
 
 
+def test_a_layers_list_reads_into_layer_configs_in_order(tmp_path: Path) -> None:
+    root = _plant(
+        tmp_path,
+        '{"defaultBranch": "main", "layers": ['
+        '{"name": "cli", "path": "cli", "conventions": ".claude/context/cli.md"},'
+        ' {"name": "general", "path": ".", "conventions": ".claude/context/conventions.md"}]}',
+    )
+    assert read_config(root).layers == (
+        LayerConfig(name="cli", path="cli", conventions=".claude/context/cli.md"),
+        LayerConfig(name="general", path=".", conventions=".claude/context/conventions.md"),
+    )
+
+
+def test_an_absent_layers_key_reads_no_layers(tmp_path: Path) -> None:
+    assert read_config(_plant(tmp_path, '{"defaultBranch": "main"}')).layers == ()
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        '"cli"',
+        '{"name": "cli", "path": "cli"}',
+        '{"name": "cli", "path": "cli", "conventions": 3}',
+    ],
+)
+def test_a_malformed_layer_entry_is_a_record_error(tmp_path: Path, entry: str) -> None:
+    root = _plant(
+        tmp_path,
+        '{"defaultBranch": "main", "layers": ['
+        '{"name": "general", "path": ".", "conventions": "c.md"}, ' + entry + "]}",
+    )
+    with pytest.raises(RecordError) as error:
+        read_config(root)
+    assert (
+        str(error.value)
+        == "devscene.config.json: layers[1] is not a {name, path, conventions} object"
+    )
+
+
+def test_a_layers_value_that_is_not_an_array_is_a_record_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "layers": {}}')
+    with pytest.raises(RecordError) as error:
+        read_config(root)
+    assert str(error.value) == "devscene.config.json: layers is not an array"
+
+
 def test_the_config_is_frozen_and_its_phases_cannot_be_assigned(tmp_path: Path) -> None:
     config: HarnessConfig = read_config(_plant(tmp_path, '{"defaultBranch": "main"}'))
     with pytest.raises(dataclasses.FrozenInstanceError):
         config.phases = {}  # type: ignore[misc]
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        config.default_branch = "other"  # type: ignore[misc]
     with pytest.raises(TypeError):
         config.phases["qa"] = True  # type: ignore[index]

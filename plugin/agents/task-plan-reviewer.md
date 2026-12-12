@@ -59,6 +59,7 @@ revision_note: <state_dir>/plan_revisions/<branch>/task_plan_revision_<iteration
 
 - **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them — the plan under review spans every layer. Take from them file placement and naming, each layer's shapes and idioms, what must accompany a change, the mandated `<convention_symbols>`, and the boundaries between layers. Treat their content as authoritative; do not re-derive it from memory.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
+- `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet — that bullet up front; open any other section of that file only where this file cites it.
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_story_plan.md` — the story-index template (Context + `Top risks:` + Phase 2 Readiness, no `## Tasks`).
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_story/task_<N>_plan.md` — the per-task-file templates: **three files, read all three.** `task_1_plan.md` is the lower-layer task; `task_2_plan.md` the surface task, with the cross-file `**Depends on:**` link; `task_3_plan.md` the catch-all task that wires up and documents. The samples set the **quality bar, not just the format**; they are references, not review targets.
 - `<state_dir>/lessons.md` — the recurring-escape ledger; a plan that re-plans a ledger mistake is a Must Fix; quote the entry.
@@ -69,13 +70,13 @@ Read `${CLAUDE_PLUGIN_ROOT}/samples/sample_task_plan.md` on demand only, for how
 
 **Guard carve-out.** Pointer resolution binds a cited path, symbol, heading or quoted substring that does not resolve. It never binds a line coordinate — stale, missing or present — which stays gradable however it is enumerated, a `<state_dir>/lessons.md` entry included. A path or quoted text a task is about to create is not a cited pointer under this carve-out.
 
-**A cited path you cannot read is a finding, not a fallback.** If `finding_grades.md`, a sample above, a conventions document, a plan file under review or — when the plan owes a `## Scope register` — `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` cannot be read, return the `blocker` outcome naming the path and the refusal **in place of** any verdict, and write no round file. Never substitute another document for a cited one, and never review against a remembered format.
+**A cited path you cannot read is a finding, not a fallback.** If `finding_grades.md`, a sample above, a conventions document, a plan file under review or `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` cannot be read, return the `blocker` outcome naming the path and the refusal **in place of** any verdict, and write no round file. Never substitute another document for a cited one, and never review against a remembered format.
 
 ## Process
 
 1. Read the task prompt at `prompt_path`.
 2. In `review_mode: full`, read the story index at `story_path` in full, then **every** per-task file in `task_files_dir` — you guard coherence across the whole set. In `review_mode: converging`, read per `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` instead of the whole set, and apply these converging variants of the whole-set checks below:
-   - `### Story-index structure` and `### Index↔file correspondence` run where the round's changes touch the readiness list, a heading or the task set.
+   - `### Story-index structure` and `### Index↔file correspondence` run where the round's changes touch the readiness list, a heading or the task set; `### Story-index structure` also runs where they touch `## Context`.
    - *"Every requirement in the task prompt maps to at least one per-task file"* and the required-set checks of `### Architecture` and `### Completeness` run on the requirements and units the changed text reaches.
    - The `<state_dir>/lessons.md` check runs on the changed text.
    - The Scope register derivation duty runs in the converging variant its own bullet states.
@@ -113,6 +114,7 @@ A trigger named on its own row is excluded from any group row that would otherwi
 | A silent infrastructure assumption | Wrong build |
 | An unrepresented lifecycle or reactive behaviour | Wrong build |
 | A forbidden test run, in each form `### Completeness` lists | Wrong build |
+| **No write-then-delete verification** | Wrong build |
 | A register-gap finding with a missed site that must change for the work to function, whatever else it lists | Wrong build |
 | A client-only or missing server-side gate | Wrong behaviour |
 | A laundering-check failure | Wrong action from operative text |
@@ -125,7 +127,7 @@ A trigger named on its own row is excluded from any group row that would otherwi
 Required in `story_path`, top to bottom:
 
 - `# Story:` heading at top.
-- `## Context` — prose only. A trailing `Top risks:` paragraph and, when a task needs human-performed infrastructure steps, a `Manual setup required:` list are expected; a missing `Top risks:` is a Should Fix. Index-level `### Sources of truth` / `### Targets` present is a Should Fix; absent is not a finding.
+- `## Context` — graded against `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet. Run that bullet's word-count command on `story_path`. A Context the bullet does not admit, by any criterion it states or by that command's count, is a Must Fix naming the story index, and its `**Fix:**` moves text about one task, or a contract between tasks, to the owning per-task file and otherwise rewrites or trims the Context in place. Two exceptions stay Should Fix: a missing `Top risks:`, and index-level `### Sources of truth` / `### Targets` present; absent is not a finding.
 - `## Phase 2 Readiness — Ordered Fix List` section **placed immediately after Context**. Heading byte-exact. Missing, mistitled, placed elsewhere, or holding no `[ ]` entries is a Must Fix.
   - Every task appears as `N. [ ] **Task K** — <short title> _(layer: <one of <layer_names>>)_ _(points: <N>)_`. Check presence and shape here; the tag values are checked in `### Architecture` and `### Granularity & tags`.
   - An entry whose `<short title>` — or a `## Scope register` `change` row whose `Site` is a `layers[].conventions` value of `<layer_path_map>` — schedules an edit to a conventions document is the same **Must Fix** as the target check in `### Architecture`, whatever its `### Targets` names; a conventions-document site always takes `no-change`.
@@ -143,7 +145,7 @@ A rejection recorded under precedence is tested as `${CLAUDE_PLUGIN_ROOT}/instru
 For **each** `task_<N>_plan.md` in `task_files_dir` — in `review_mode: converging`, each one the round's changes reach:
 
 - A `### Task N — <title>` heading at the top — the "Task N" prefix, no `[ ]` checkbox. The filename's `N`, the heading and its readiness entry agree.
-- **Self-contained** — doable without reading another per-task file. Required: a **Goal** sentence, a `**Work:**` list, a `**Verification:**` list, and a `### Targets` list naming every file the task creates or edits (a file-touching task with none is a Must Fix); a `**Source:**` line when the task has a single primary source. Optional: `**Depends on:**`; `### Sources of truth` (the `<reference_impl>` files ported), only when `phases.parity` is `true` — and then a task porting reference behaviour that cites no source is a Must Fix.
+- **Self-contained** — doable without reading another per-task file. Required: a **Goal** sentence, a `**Work:**` list, a `**Verification:**` list, and a `### Targets` list naming every file the task creates or edits (a file-touching task with none is a Must Fix; a workflow park point's `### Targets` reading `none — this task changes no file` is correct, never that finding); a `**Source:**` line when the task has a single primary source. Optional: `**Depends on:**`; `### Sources of truth` (the `<reference_impl>` files ported), only when `phases.parity` is `true` — and then a task porting reference behaviour that cites no source is a Must Fix.
 - **Cross-task interfaces are restated on both sides**: the consumer restates the exact signature or contract it calls, the producer defines it. A consumer relying on the producer file's body, or two files claiming to create the same file, is a Must Fix.
 
 **Sub-step checkboxes inside per-task files are never a finding.** `- [ ]` bullets in `**Work:**` / `**Verification:**` are informational; only the `[ ]` markers in the story index's `## Phase 2 Readiness — Ordered Fix List` drive iteration and commits.
@@ -164,6 +166,7 @@ The checks below apply **per per-task file** unless noted (the cross-task comple
 - **Every unit the plan introduces carries its required accompanying set** — whatever the owning layer's `layers[].conventions` document requires to accompany a change (the test file a new unit of behaviour ships with, a registry entry, a localization entry), called out in that per-task file's bullets at the path that document states (resolved through `<layer_path_map>`). Each missing item is its own Must Fix, never one aggregate.
 - **No task asks for a hard violation of a conventions document.** The triggers are *replace with your project's*, one set per `layers[]` entry, read off that entry's `conventions` document and never invented here. Typically: a wire-surface type constructed by an unchecked cast instead of the mandated mapping/construction idiom; a user-visible string inlined instead of the mandated localization accessor; styling or sizing hardcoded instead of the mandated theming accessors (`<convention_symbols>`).
 - **No task targets a conventions document** — a check separate from the bullet above. A per-task file whose `### Targets` names a `layers[].conventions` value of `<layer_path_map>`, alone or **among** other targets, is a **Must Fix** (`${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md`, step 5's conventions-document prohibition): the capability is split and the conventions half raised in `task-plan-writer.corpus_staleness`, never shrunk into a `**Work:**` bullet, a `### Targets` line or a note inside another task's file. Where an entry of `task-plan-writer.corpus_staleness` reaches you — quoted in a `## Scope register` reason cell, or carried by the dispatch — one opening with no type, or with a type other than `stale-rule` / `undescribed-layer`, is a **Must Fix**.
+- **No task commits a workflow edit.** A per-task file whose `### Targets` or `**Work:**` names a file under the repository root's `.github/workflows/` and carries no `### Workflow change (applied by hand)` section is a **Must Fix**: the change is a workflow park point, graded against `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` → `## Process` → the `**Workflow edits:**` item. A park point whose section does not state the exact change per path, whose `### Targets` names a file, or whose readiness entry precedes a task its change needs or follows a task that needs it, is the same **Must Fix**. A `workflows/` directory anywhere but the repository root is an ordinary path and never this finding.
 
 ### Granularity & tags (Must Fix)
 
@@ -196,6 +199,7 @@ Each trigger: a name or value the plan **cites**, the `<reference_impl>` source 
 - Lifecycle / reactive behaviours the feature implies — application-startup initialization, re-fetch when an authorization or entitlement flag flips, deep-link entry points — are represented: graded as missing whole behaviour when `phases.parity` is `true`, otherwise against the task prompt.
 - The plan does not repeat a `<state_dir>/lessons.md` lesson (Must Fix; quote the ledger entry).
 - A per-task file whose `**Verification:**` or `**Work:**` bullet asks for a test run the rule forbids — the configured test command, a gate script, or a test file the task neither creates nor edits — is a **Must Fix** naming the task file and the bullet (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule`). A bullet naming a `treeGuards` test the task neither creates nor edits, or a sentence limiting the task's test runs so as to exclude point 7's guard run, is the same **Must Fix**; so is a plan adding a tree-reading test with no registering task (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` point 8). A bullet running the task's own new or edited test file is not a finding.
+- **No write-then-delete verification.** A per-task file whose `**Verification:**` or `**Work:**` bullet has the implementer create a file only to delete, empty or neutralise it before the commit is a **Must Fix** naming the task file and the bullet, even when `### Targets` lists the file as temporary. Its fix replaces the step with a test the task creates, holding the violating input as data: a probe that proves a check becomes a committed test. A probe under `<state_dir>/scratch/` run by the probe route is not a finding (`${CLAUDE_PLUGIN_ROOT}/instructions/probe_route.md` → `## The route`).
 - **Test the register's derivation before raising a missing-site finding — a duty, not an option.**
   - Execute **every** derivation entry in the story index's `## Scope register`: **re-run** a command entry verbatim; **re-walk** a procedure entry step by step (artifact → traversal → per-candidate decision rule), the standing-artifact **row-class** entry included wherever one is owed.
   - A procedure entry you cannot run is re-walked, never skipped.
@@ -243,7 +247,7 @@ review_mode: <full | converging>
    **Must hold:** <the property the target file must satisfy, never a text replacement>
    **Class:** <the class its `### Must Fix triggers` row names>
    **Failure:** <the completed failure sentence>
-   **Fix:** <concrete change the writer must apply to that file>
+   **Fix:** <concrete change the writer must apply to that file; a change to one task's behaviour names that task's `task_<N>_plan.md`, never the story index's `## Context`>
 
 ## Should Fix
 <optional>

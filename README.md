@@ -88,7 +88,7 @@ flowchart TB
   W["autonomous-watcher.sh — route by filename,<br/>prepare a working copy with create-worktree.sh,<br/>place and commit the prompt, launch headless,<br/>classify the exit"]
   W -->|"one -p session under the generated profile"| E
   P -.->|"supplies the command, agents and instructions the session runs"| E
-  E["one run: plan → implement → review gates →<br/>interactive tests → docs, statistics, observations"]
+  E["one run: plan → implement → review gates →<br/>docs, statistics, observations"]
   E -->|"commit-on-branch.sh + push-branch.sh after every unit"| B["branch pushed,<br/>ready for a human review"]
   E -->|"writes its artifacts"| ST
   W -->|"registry.json + one notification per lifecycle event"| N["the operator"]
@@ -261,7 +261,13 @@ What this harness does not do, in three groups: the shape of the system as desig
 - **GitHub-coupled on request, and merging is always yours.** With `forge` set to `github` and runs on GitHub Actions, a labelled issue starts a run, comments and reviews steer it, and the run's draft pull request opens when it starts and is marked ready when it completes ([`docs/github-issue-trigger.md`](docs/github-issue-trigger.md), [`docs/github-run-control.md`](docs/github-run-control.md)). The flow never merges, and `push-branch.sh` still opens no pull request and consults no platform: the run workflow opens it ([`docs/watcher.md`](docs/watcher.md) §2). `gitlab` and `none` write nothing, and `doctor` reports the `forge` key ([`docs/config.md`](docs/config.md) §5). The configuration check speaks only when the key is present and holds none of those three.
 - **Design→code generation is out of scope.** Nothing in this release turns a design file into code. No phase reads a design file, so a design change reaches the code as text someone writes into a prompt. A `design.source` key (`figma`, `penpot` or `none`) is declared, but nothing reads it in this release ([`docs/config.md`](docs/config.md) §5). The configuration check speaks only when the key is present and holds none of those three. [`ARCHITECTURE.md`](ARCHITECTURE.md) `## 8. Declaring a seam before building it` states what that interface would be.
 - **A prompt-injection screen runs first, and it is a tripwire, not a boundary.** Every unattended launch screens the files a person added to the run (the task prompt, the user-review rounds, the clarification answers and the docs checklist), first with a deterministic pre-scan and then with a read-only agent, and parks the run on an `UNSAFE` verdict ([`plugin/instructions/prompt_injection_screen.md`](plugin/instructions/prompt_injection_screen.md)). An adaptive attacker can get past it. The containment is still the sandbox and the permission profile in the next bullet, and none of it is relaxed because the screen exists ([`docs/sandbox-record.md`](docs/sandbox-record.md)).
-- **An unattended run's Bash commands run in an OS sandbox; the file tools, hooks and MCP servers do not.** Every Bash command, and every process it starts, runs inside Claude Code's sandbox: Seatbelt on macOS, bubblewrap on Linux and WSL2. The file tools, hooks, local MCP servers and the rest run outside it with your full access, the file tools held by the profile's deny rules. Four scripts are excluded by design: the commit, push and refresh wrappers and the gate launcher. Results are recorded on macOS, a Linux container and a GitHub-hosted runner, none on WSL2, and the interactive-test phase is unmeasured under the sandbox. What it contains, what was measured and every residual are in [`docs/sandbox-record.md`](docs/sandbox-record.md).
+- **An unattended run's Bash commands run in an OS sandbox; the file tools, hooks and MCP servers do not.** Every Bash command, and every process it starts, runs inside Claude Code's sandbox: Seatbelt on macOS, bubblewrap on Linux and WSL2. The file tools, hooks, local MCP servers and the rest run outside it with your full access, the file tools held by the profile's deny rules. Four scripts are excluded by design: the commit, push and refresh wrappers and the gate launcher. Results are recorded on macOS, a Linux container and a GitHub-hosted runner, none on WSL2, and the interactive-test phase is unmeasured under the sandbox. A run the watcher launches therefore skips that phase: with `phases.qa` on, it still writes the UI-test plan, records the skip on its ledger and ends at "ready for review". Run the phase from a terminal session, which has no sandbox and a user present:
+
+  ```
+  /devscene:branch-qa-test <branch>
+  ```
+
+  What it contains, what was measured and every residual are in [`docs/sandbox-record.md`](docs/sandbox-record.md).
 
 ### What the shipped evidence covers, and what it does not
 

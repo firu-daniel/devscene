@@ -1263,6 +1263,13 @@ test('the scratch runner is written directly in scriptsDir, executable, and a re
 const WALKER_FILES = [
   ['flow-walker.sh', 0o755],
   ['flows/task_plan_writing.graph.json', 0o644],
+  ['flows/task_setup.graph.json', 0o644],
+  ['flows/task_implementation.graph.json', 0o644],
+  ['flows/task_parity_review.graph.json', 0o644],
+  ['flows/task_architecture_review.graph.json', 0o644],
+  ['flows/task_branch_review.graph.json', 0o644],
+  ['flows/task_skeptic_review.graph.json', 0o644],
+  ['flows/task_run_gates.graph.json', 0o644],
 ];
 
 test('the flow walker and its graph land verbatim under scriptsDir, and a re-run keeps them', async (t) => {
@@ -1302,8 +1309,8 @@ test('the flow walker and its graph land verbatim under scriptsDir, and a re-run
 });
 
 /**
- * The retired bash planning driver's three libraries, as paths under `scriptsDir`. The planning
- * driver is `devscene-planning-driver` in the flow host, so `init` ships none of them.
+ * The retired bash planning driver's three libraries, as paths under `scriptsDir`. The run
+ * driver `devscene-run-driver` in the flow host replaced it, so `init` ships none of them.
  */
 const RETIRED_PLANNING_LIBRARIES = ['lib/planning-node-lib.sh', 'lib/planning-record-lib.sh', 'lib/planning-driver-lib.sh'];
 

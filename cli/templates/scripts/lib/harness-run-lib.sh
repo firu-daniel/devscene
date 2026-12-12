@@ -15,7 +15,8 @@
 # (`hr_session_pass_env`) and which a profile's credentials deny
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
-# `hr_stream_has_credential`), records a push refused inside a session
+# `hr_stream_has_credential`), which commits a push would send and which
+# workflow paths they change (`hr_send_surface_var`), records a push refused inside a session
 # (`hr_push_refusal_dir`, `hr_push_refusal_record`, `hr_push_refusals_for_var`,
 # `hr_push_refusal_handled`), and whether this host has a definite missing sandbox
 # prerequisite (`hr_sandbox_prereq_probe_var`, judged by
@@ -257,6 +258,7 @@
 #   HR_REMOTE_STATE_ARTIFACT    mirrors  STATE_ARTIFACT_NAME
 #   hr_credential_values_var    mirrors  GIT_TOKEN_SECRET  (its `DEVSCENE_GIT_TOKEN` source)
 #   HR_REMOTE_WORKFLOWS_DIR     mirrors  WORKFLOWS_DIR
+#   hr_send_surface_var         mirrors  WORKFLOWS_DIR  (through `HR_REMOTE_WORKFLOWS_DIR`)
 #
 # MIRROR OF `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, which owns the flow-progress ledger's two header forms
@@ -498,13 +500,16 @@
 # and `HR_CREDENTIAL_HIT_FORM` (`hr_text_has_credential`,
 # `hr_stream_has_credential`), the push-refusal record's
 # `HR_PUSH_REFUSAL_FILES` and `HR_PUSH_REFUSAL_REASON`
-# (`hr_push_refusals_for_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
+# (`hr_push_refusals_for_var`), the send set's `HR_SEND_COMMITS` and
+# `HR_SEND_WORKFLOW_PATHS` (`hr_send_surface_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
 # host's `HR_FLOW_HOST_*` names (assigned at source time).
 # Every one of them is assigned
 # before it is read by the function that owns it, so an inherited value from a
 # parent process is overwritten rather than believed — except
 # `HR_RUN_TRUSTED_BASE`, which `hr_run_trusted_base_var` reuses when set and
-# `hr_run_main_set_var` clears, so a caller sets its main checkout first, and
+# `hr_run_main_set_var` clears, so a caller sets its main checkout first,
+# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` reads as
+# `hr_pinned_hooks_path` left it, so a caller calls that first, and
 # `HR_CREDENTIAL_VALUES`, `HR_CREDENTIAL_LABELS` and `HR_CREDENTIAL_FORMS`,
 # which `hr_text_has_credential` and `hr_stream_has_credential` read as
 # `hr_credential_values_var` left them, so a caller calls it first.
@@ -2677,6 +2682,27 @@ hr_placeholder_host_probe_var() {
   hr_host_kind_var "$uname_s" "$uname_r"
   case "$HR_HOST_KIND" in
     linux | wsl2) HR_PLACEHOLDER_HOST=1 ;;
+  esac
+  return 0
+}
+
+# Answer which sandbox the gate launcher builds on this host: `HR_GATE_SANDBOX`
+# is `bwrap` on `linux` and `wsl2`, `seatbelt` on `macos`, and `none` on `wsl1`,
+# `unsupported` and when `uname -s` or `uname -r` fails. `none` is the answer on
+# which the gate launcher refuses, so a host this cannot place never gets a
+# sandbox name. Not `hr_placeholder_host_probe_var`: that one answers whether a
+# killed session can leave `denyWrite` placeholders, and Seatbelt plants none,
+# so on `macos` it stays `0` while this answers `seatbelt`. Always 0. THE SEAM
+# TESTS OVERRIDE, as they override `hr_placeholder_host_probe_var`.
+hr_gate_sandbox_probe_var() {
+  local uname_s uname_r
+  HR_GATE_SANDBOX="none"
+  uname_s=$(uname -s 2>/dev/null) || return 0
+  uname_r=$(uname -r 2>/dev/null) || return 0
+  hr_host_kind_var "$uname_s" "$uname_r"
+  case "$HR_HOST_KIND" in
+    linux | wsl2) HR_GATE_SANDBOX="bwrap" ;;
+    macos) HR_GATE_SANDBOX="seatbelt" ;;
   esac
   return 0
 }
@@ -6209,8 +6235,77 @@ hr_push_refusal_handled() {
 }
 
 # Mirror of `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`; read by
-# `push-branch.sh`'s workflow-file check.
+# `hr_send_surface_var`.
 HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
+
+# hr_send_workflow_paths_filter — read NUL-separated paths on stdin, drain it,
+# and print each distinct one under `HR_REMOTE_WORKFLOWS_DIR` at the root,
+# `%q`-quoted, one per line, in first-seen order. A function because bash 3.2
+# cannot parse a `case` inside `$(…)`.
+hr_send_workflow_paths_filter() {
+  local p q seen="
+" nl='
+'
+  while IFS= read -r -d '' p || [ -n "$p" ]; do
+    case "$p" in
+      "$HR_REMOTE_WORKFLOWS_DIR"/*)
+        printf -v q '%q' "$p"
+        case "$seen" in *"$nl$q$nl"*) continue ;; esac
+        seen="$seen$q$nl"
+        printf '%s\n' "$q"
+        ;;
+    esac
+  done
+  return 0
+}
+
+# hr_send_surface_var <main_top> <branch> <remote> — the commits a push of
+# <branch> to <remote> would send, and the workflow paths they change: the one
+# definition `push-branch.sh`'s credential scan, its workflow refusal and its
+# `--hold-workflows` hold all read, so they cannot drift apart. Every git call
+# runs in <main_top> with `-c core.hooksPath=$HR_PINNED_HOOKS_PATH`, so a caller
+# calls `hr_pinned_hooks_path` first; an empty pin is the commits not listed.
+# The pipeline's `pipefail` is set inside its own command substitution, so the
+# sourcing shell's options are untouched.
+#   `HR_SEND_COMMITS`         `rev-list refs/heads/<branch> --not
+#                             refs/remotes/<remote>/<branch>`, or `--not
+#                             --remotes=<remote>` when that ref does not resolve
+#   `HR_SEND_WORKFLOW_PATHS`  every distinct path those commits change under
+#                             `HR_REMOTE_WORKFLOWS_DIR` at the root, `%q`-quoted,
+#                             one per line, first-seen order, from one `git log
+#                             --name-only --no-renames -m --first-parent -z`:
+#                             both sides of a rename, and a merge against its
+#                             first parent (`--diff-merges` needs git 2.31)
+# 0 when both are known, either possibly empty; 1, both empty, when the commits
+# could not be listed; 2, `HR_SEND_WORKFLOW_PATHS` empty, when the paths could
+# not be listed.
+hr_send_surface_var() {
+  local main_top="${1-}" branch="${2-}" remote="${3-}" pin exclusion
+  HR_SEND_COMMITS=""
+  HR_SEND_WORKFLOW_PATHS=""
+  pin="${HR_PINNED_HOOKS_PATH-}"
+  [ -n "$main_top" ] && [ -n "$branch" ] && [ -n "$remote" ] && [ -n "$pin" ] || return 1
+  if git -C "$main_top" -c core.hooksPath="$pin" rev-parse --verify --quiet "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    exclusion="refs/remotes/$remote/$branch"
+  else
+    exclusion="--remotes=$remote"
+  fi
+  if ! HR_SEND_COMMITS="$(git -C "$main_top" -c core.hooksPath="$pin" rev-list "refs/heads/$branch" --not "$exclusion" 2>/dev/null)"; then
+    HR_SEND_COMMITS=""
+    return 1
+  fi
+  # `log --stdin` with no revision would log HEAD.
+  [ -n "$HR_SEND_COMMITS" ] || return 0
+  if ! HR_SEND_WORKFLOW_PATHS="$(
+    set -o pipefail
+    git -C "$main_top" -c core.hooksPath="$pin" log --no-walk=unsorted --format= --name-only --no-renames -m --first-parent -z --stdin <<<"$HR_SEND_COMMITS" 2>/dev/null |
+      hr_send_workflow_paths_filter
+  )"; then
+    HR_SEND_WORKFLOW_PATHS=""
+    return 2
+  fi
+  return 0
+}
 
 # ---------------------------------------------------------------------------
 # THE REMOTE STATE BUNDLE.
@@ -6286,7 +6381,10 @@ HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
 #   schema                  a reader that does not recognise it treats the bundle as absent
 #   branch, engine          the run's branch; `task` | `user_review` | `docs`
 #   status                  `running` | `parked` | `park_loop` | `paused` | `completed` | `failed`
-#   pause_reason            `usage` | `budget` | `user` | `overload` | `unfinished` | empty.
+#   pause_reason            `usage` | `budget` | `deadline` | `user` | `overload` |
+#                           `unfinished` | empty.
+#                           `deadline` — the run driver's stop before a set or unit
+#                           that did not fit the job's remaining time.
 #                           `unfinished` — a session that exited 0 before its ledger
 #                           finished. The registry's
 #                           registry-only `killed` and `expired` are never written
@@ -6444,7 +6542,7 @@ hr_remote_status_write() {
   engine=$(hr_registry_get "$registry" "$branch" engine)
   reason=$(hr_registry_get "$registry" "$branch" pause_reason)
   case "$reason" in
-    usage|budget|user|overload|unfinished) ;;
+    usage|budget|deadline|user|overload|unfinished) ;;
     *) reason="" ;;
   esac
   chain="${HARNESS_INPUT_CHAIN-}"
@@ -7000,15 +7098,15 @@ EOF
 # library is sourced and read by the functions in this section and by
 # `flow-walker.sh`, which spell none of them. A rename at an owner is an edit
 # here, byte for byte. `cli/test/flow-host-provision.test.mjs` holds each
-# layout name equal to its owner; `devscene-flow-host`'s own suite holds
-# `HR_FLOW_HOST_DRIVER`:
+# layout name equal to its owner; `cli/test/watcher-planning-driver.test.mjs`
+# holds `HR_FLOW_HOST_DRIVER`:
 #   HR_FLOW_HOST_DIRNAME         'python'                    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_DIRNAME
 #   HR_FLOW_HOST_PROJECT         'devscene-flow-host'        mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PROJECT
 #   HR_FLOW_HOST_GRAPHSCENE      'graphscene'                mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, its entry other than FLOW_HOST_PROJECT
 #   HR_FLOW_HOST_ENV_DIRNAME     '.venv'                     mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_ENV_DIRNAME
 #   HR_FLOW_HOST_SOURCE_DIRNAME  'src'                       mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_SOURCE_DIRNAME
 #   HR_FLOW_HOST_ENV_MARKER      'pyvenv.cfg'                mirrors  cli/src/flowHost/provision.ts → ENV_MARKER_FILE
-#   HR_FLOW_HOST_DRIVER          'devscene-planning-driver'  mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the planning driver's entry
+#   HR_FLOW_HOST_DRIVER          'devscene-run-driver'       mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the run driver's entry
 # ---------------------------------------------------------------------------
 
 HR_FLOW_HOST_DIRNAME='python'
@@ -7017,7 +7115,7 @@ HR_FLOW_HOST_GRAPHSCENE='graphscene'
 HR_FLOW_HOST_ENV_DIRNAME='.venv'
 HR_FLOW_HOST_SOURCE_DIRNAME='src'
 HR_FLOW_HOST_ENV_MARKER='pyvenv.cfg'
-HR_FLOW_HOST_DRIVER='devscene-planning-driver'
+HR_FLOW_HOST_DRIVER='devscene-run-driver'
 
 # hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — sync the
 # project `<source_scripts_dir>/python/devscene-flow-host` into the environment
@@ -7468,7 +7566,8 @@ EOF
 # shapes. 0, printing nothing, when `envVars` is absent; 1, printing nothing,
 # when <profile> is empty, not a regular readable file, not parsable, or
 # `envVars` is not a list. Its callers: `launch-sandboxed-gates.sh` →
-# `lsg_bwrap_args_var` and `autonomous-watcher.sh` → `spawn_engine`.
+# `lsg_bwrap_args_var` and `lsg_seatbelt_env_args_var`, and
+# `autonomous-watcher.sh` → `spawn_engine`.
 hr_profile_env_var_names() {
   local profile="${1-}" list
   [ -n "$profile" ] && [ -f "$profile" ] && [ -r "$profile" ] || return 1
@@ -7485,7 +7584,7 @@ hr_profile_env_var_names() {
 # fails. Read by `jq`, never sourced. THE ONE HOME of the test, so a profile one
 # caller accepts the other cannot refuse. Its callers:
 # `autonomous-watcher.sh` → `run_profile_render` and `run_profile_check`, and
-# `launch-sandboxed-gates.sh` checks 5 and 8.
+# `launch-sandboxed-gates.sh` checks 4 and 8.
 hr_json_single_object() {
   [ "$(jq -s 'length == 1 and (.[0] | type) == "object"' "${1-}" 2>/dev/null)" = "true" ]
 }

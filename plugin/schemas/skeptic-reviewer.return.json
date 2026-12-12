@@ -9,7 +9,7 @@
       "description": "No net-new finding; no file was written.",
       "properties": {
         "outcome": { "const": "PASS", "description": "No net-new finding." },
-        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, naming the decision owed and who owes it; omitted when none." }
+        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, written for the user who answers it; omitted when none." }
       },
       "required": ["outcome"],
       "additionalProperties": false
@@ -21,7 +21,7 @@
         "outcome": { "const": "FAIL", "description": "Net-new findings were written." },
         "index_path": { "type": "string", "minLength": 1, "description": "The index path the caller supplied." },
         "must_fix_count": { "type": "integer", "minimum": 0, "description": "The number of Must Fix findings in the index." },
-        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, naming the decision owed and who owes it; omitted when none." }
+        "questions": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 }, "description": "One item per decision a finding could not take, written for the user who answers it; omitted when none." }
       },
       "required": ["outcome", "index_path", "must_fix_count"],
       "additionalProperties": false

@@ -7,9 +7,11 @@ the kept findings record unchanged, as its `current` re-prints `out=` built by `
 
 It also enforces that `start_walk` keeps a started step's printed reads in `PrintedReadsStore`
 and a refused start leaves them byte-identical, and that `current_step` returns the kept record
-rather than re-reading the folder, reading it only when no record exists.
+rather than re-reading the folder, reading it only when no record exists, and that
+`current_step` over a walk saved at a pending `Call` returns that `Call` as saved, writing
+nothing.
 
-The graph is the harness's own format-5 graph,
+The graph is the harness's own format-6 graph,
 `cli/templates/scripts/flows/task_plan_writing.graph.json`. Config, review files and git
 history are planted under `tmp_path` through `round_fixtures`. Every expected set's gates and
 round number are literals written from the `STATE` paragraph and `A REFUSED ROUND FILE`, never
@@ -23,7 +25,17 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from graphscene import Dispatch, DispatchSet, Refused, Stop, Walker, load_graph_file
+from graphscene import (
+    Call,
+    Dispatch,
+    DispatchSet,
+    GateRecord,
+    Refused,
+    RoundPassage,
+    Stop,
+    Walker,
+    load_graph_file,
+)
 
 from devscene_flow_host.host.printed_reads import (
     PrintedReads,
@@ -111,7 +123,7 @@ def _plant(root: Path, n: int, reviews: Mapping[str, str]) -> Walker:
     for folder, body in reviews.items():
         planted.append(plant_review(root / folder, n, body))
     commit(root, planted, f"round {n}")
-    return open_walker(root, _BRANCH, load_graph_file(_GRAPH), skipped="none")
+    return open_walker(root, _BRANCH, load_graph_file(_GRAPH))
 
 
 def _start(walker: Walker, root: Path, entry: str | None = "plan_round") -> HostStep:
@@ -131,10 +143,15 @@ def test_a_lost_walk_opens_only_the_missing_gate_at_counter_0(tmp_path: Path) ->
     walker.next("returned")
     walker.next("FAIL", "plan_review", "x")
     walker.next("PASS", "business_parity_review", "x")
-    revision = walker.next("PASS", "architecture_review", "x")
+    call = walker.next("PASS", "architecture_review", "x")
+    assert isinstance(call, Call), call
+    assert (call.node, call.counters) == ("commit_round_fail", {"iteration": 1})
+    push = walker.next("committed", "commit_round_fail")
+    assert isinstance(push, Call) and push.node == "push_round_fail", push
+    revision = walker.next("pushed", "push_round_fail")
     assert isinstance(revision, Dispatch), revision
-    assert revision.counters == {"iteration": 1}
-    walk = walk_state_path(tmp_path, "state", _BRANCH)
+    assert (revision.node, revision.counters) == ("plan_writer", {"iteration": 1})
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing")
     walk.unlink()
 
     assert _start(walker, tmp_path) == HostStep(DispatchSet("plan_round", 3, (_plan(3),), ()))
@@ -208,13 +225,41 @@ def _refused_wait(walker: Walker, root: Path) -> None:
 def test_current_during_a_refusal_wait_leaves_the_refused_gate_out(tmp_path: Path) -> None:
     walker = _plant(tmp_path, 0, {})
     _refused_wait(walker, tmp_path)
-    walk = walk_state_path(tmp_path, "state", _BRANCH).read_bytes()
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes()
     refusals = refusals_path(tmp_path, "state", _BRANCH).read_bytes()
 
     assert current_step(walker, tmp_path, _BRANCH) == HostStep(
         DispatchSet("plan_round", 0, (_parity(0), _arch(0)), ())
     )
-    assert walk_state_path(tmp_path, "state", _BRANCH).read_bytes() == walk
+    assert walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes() == walk
+    assert refusals_path(tmp_path, "state", _BRANCH).read_bytes() == refusals
+
+
+def test_current_at_a_saved_call_returns_the_call_and_writes_nothing(tmp_path: Path) -> None:
+    """The raw `Walker` closes the round past the refused gate, as a run-mode drive halted at the
+    call leaves it: the walk is saved at `commit_round_fail` with the refusal file still there."""
+    walker = _plant(tmp_path, 0, {})
+    _refused_wait(walker, tmp_path)
+    walker.next("PASS", "business_parity_review", "p.md")
+    walker.next("PASS", "architecture_review", "a.md")
+    walker.next("FAIL", "plan_review", "f.md")
+    walk = walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes()
+    refusals = refusals_path(tmp_path, "state", _BRANCH).read_bytes()
+
+    step = current_step(walker, tmp_path, _BRANCH)
+    assert step.action == Call(
+        node="commit_round_fail",
+        function="commit_plan_round",
+        args={},
+        counters={"iteration": 1},
+        closed_round=(
+            GateRecord("business_parity_review", "PASS", "p.md"),
+            GateRecord("architecture_review", "PASS", "a.md"),
+            GateRecord("plan_review", "FAIL", "f.md"),
+        ),
+        passed=(RoundPassage("plan_round", 0, "fail"),),
+    )
+    assert walk_state_path(tmp_path, "state", _BRANCH, "task_plan_writing").read_bytes() == walk
     assert refusals_path(tmp_path, "state", _BRANCH).read_bytes() == refusals
 
 

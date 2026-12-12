@@ -107,6 +107,8 @@ The literal a caller matched before becomes the outcome value it routes on. This
 
 **Cost.** An agent that fails its check every time costs three dispatches before `error`, and every retry counts against `MAX_TOTAL_DISPATCHES` on both paths. On the orchestrator path the consecutive count is followed as prose, not held by code.
 
+**Superseded 2026-12-03 (`feat_phase_driver`), in its count against `MAX_TOTAL_DISPATCHES`.** On the driver's path a retry now counts against no session-wide cap: the run driver, `devscene-run-driver`, sets none (`devscene-flow-host/src/devscene_flow_host/host/run_control.py` → `planning_limits`, `dispatch_cap=None`; `devscene-flow-host/README.md` → **No session-wide dispatch cap.**), so the three attempts per node are the bound there. On the orchestrator path a retry still counts against `MAX_TOTAL_DISPATCHES`. The rest of the decision stands.
+
 ### `--json-schema`, `structured_output` and `harness_friction` are dropped
 
 **Decision.** The driver launches a node with no `--json-schema` and reads no `structured_output` (`devscene-flow-host/src/devscene_flow_host/host/claude_executor.py` → the module docstring, *"`--json-schema` is never passed"*); the graph-built schema the driver once fed that flag is removed with them, and so is `harness_friction`, which existed only as a property of that schema. The remote mention control (`cli/templates/scripts/remote-run.sh` → `control_mention_session`) runs without `--agent`, still reads `structured_output`, and is unaffected.

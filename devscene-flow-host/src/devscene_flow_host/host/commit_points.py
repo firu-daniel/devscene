@@ -8,38 +8,81 @@ The rule:
   in the call spelling the autonomous fork gives
   (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 4 — commit
   the task plan after it converges`, **Commit mechanism**): `bash <wrapper> --repo <worktree>
-  --artifact <kind> [--round <n>] [--entry <id>] --push`, one fixed argument vector with no
-  shell, its working directory the worktree, stdout and stderr both captured. Exit `0` is `True`
-  (committed), exit `3` is `False` (nothing to commit), any other exit is a `CommitPointError`
-  naming the kind, the exit and the last stdout `error: ` line's cause, or `no message`. On
-  `asyncio.CancelledError` the child is killed and awaited, and the cancellation re-raised.
-- `flip_ledger_entry` is `prl_ledger_flip`'s file half: the first line opening an entry's mark
-  decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line kept and returns `True`;
-  `[x]` or `[-]` leaves the file untouched and returns `False`. The file is replaced atomically,
-  through a temporary file in its own directory and `os.replace`, with mode `0o644`. It writes the
-  file only; the `ledger-flip` commit is the caller's next `commit_artifact` call.
+  --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>] [--path <p>]… [--push]`, one
+  `--path` per `paths` item in order, `--push` only when `push` is true, one fixed argument vector
+  with no shell, its working directory the worktree, stdout and stderr both captured. Exit `0` and
+  exit `3` return a `CommitResult` read from the wrapper's return block (`commit-on-branch.sh` →
+  **THE RETURN**): each `_RETURN_KEYS` line by its prefix, in any order, the first occurrence
+  deciding; `committed` is `True` on exit `0`. Exit `4` (a ref lock, no commit made) is a
+  `CommitRefLockError`; exit `5` (`--require-work` found no work file, nothing ticked or committed)
+  a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
+  last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
+  killed and awaited, and the cancellation re-raised.
+- `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
+  its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
+  [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
+  never `--push`, `unit` `task` or `review_item` or a `ValueError` before any child runs. It
+  shares `commit_artifact`'s child, return-block read and exit mapping, the messages naming
+  `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are read from the
+  return block like every other key, `None` when absent.
+- `landed_wrong_reason` is `None` for an exit-`3` result and for a commit that landed as asked;
+  otherwise one line opening `commit_sha: <sha or "not reported">`, then the first cause found:
+  `files_committed` `0` or not reported; with `flip`, a `ledger_flipped:` value that is neither
+  `- [x] <flip>.…` nor `already-[x]: …`; a missing `commit_sha:`.
+- `unit_landed_wrong_reason` is `None` for an exit-`3` result; otherwise one line opening
+  `commit_sha: <sha or "not reported">`, then the first cause found: a missing `commit_sha:`; a
+  `plan_flipped:` value that neither contains `[x] **<word> <unit_id>** — ` nor opens
+  `already-[x]: `.
+- `commit_review_file` is the review index's commit, carrying the generating entry's tick when
+  `flip` is given: `bash <wrapper> --repo <worktree> --unit review_plan_file --plan <plan>
+  [--extra <extra>] [--flip <flip>]`, `--extra` only when `extra` is given, `--flip` only when
+  `flip` is not `None`, never `--push` or `--id`. It shares `commit_artifact`'s child,
+  return-block read and exit mapping, the messages naming `--unit review_plan_file`.
+- `flip_ledger_entry` is `prl_ledger_flip`'s file half, for the flip-alone form only — a flip
+  riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
+  loop row's ledger entry (`IMPLEMENTATION_ENTRY`), a review entry (`PARITY_REVIEW_ENTRIES`,
+  `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`, `SKEPTIC_REVIEW_ENTRIES`), the
+  code-review fix entry (`CODE_REVIEW_ENTRY`) or the Run gates entry (`RUN_GATES_ENTRY`), any
+  other a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
+  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves the file
+  untouched and returns `False`. The file is replaced atomically, through a temporary file in its
+  own directory and `os.replace`, with mode `0o644`. It writes the file only; the `ledger-flip`
+  commit is the caller's next `commit_artifact` call.
 
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
   main checkout.
-- Which artifact a step owes: `host/planning_hooks.py`'s.
+- Which artifact a step owes, and which outcome a `CommitResult` routes to:
+  `host/planning_functions.py`'s and `host/entry_loop.py` → `flip_row_entry`'s and
+  `commit_review`'s; for a unit
+  commit, and the push after it, `commit_entry`'s.
 - The wrapper's own subjects and path sets (`unit-commit-lib.sh` → `ucl_artifact`), its re-sync
-  of a commit that landed with exit 1, and its push.
+  of a commit that landed with exit 1, and its push; a push the caller runs apart from the commit
+  is `host/push_points.py`'s.
 """
 
 import asyncio
 import contextlib
 import os
 import tempfile
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
+    ARCHITECTURE_REVIEW_ENTRIES,
+    BRANCH_REVIEW_ENTRIES,
+    CODE_REVIEW_ENTRY,
     DONE_MARK,
+    IMPLEMENTATION_ENTRY,
     OPEN_MARK,
+    PARITY_REVIEW_ENTRIES,
     PLANNING_ENTRIES,
+    RUN_GATES_ENTRY,
+    SKEPTIC_REVIEW_ENTRIES,
     SKIPPED_MARK,
     ledger_path,
 )
@@ -47,13 +90,69 @@ from devscene_flow_host.records.ledger import (
 COMMIT_WRAPPER: Final = "commit-on-branch.sh"
 COMMITTED_EXIT: Final = 0
 NOTHING_TO_COMMIT_EXIT: Final = 3
+REF_LOCK_EXIT: Final = 4
+NO_WORK_EXIT: Final = 5
+COMMIT_SHA_KEY: Final = "commit_sha"
+SUBJECT_KEY: Final = "subject"
+FILES_COMMITTED_KEY: Final = "files_committed"
+PLAN_FLIPPED_KEY: Final = "plan_flipped"
+LEDGER_FLIPPED_KEY: Final = "ledger_flipped"
+PUSHED_KEY: Final = "pushed"
+STAGED_KEY: Final = "staged"
+INDEX_SYNC_KEY: Final = "index_sync"
+_RETURN_KEYS: Final = (
+    COMMIT_SHA_KEY,
+    SUBJECT_KEY,
+    FILES_COMMITTED_KEY,
+    PLAN_FLIPPED_KEY,
+    LEDGER_FLIPPED_KEY,
+    PUSHED_KEY,
+    STAGED_KEY,
+    INDEX_SYNC_KEY,
+)
+UNIT_KINDS: Final = ("task", "review_item")
+ALREADY_FLIPPED_PREFIX: Final = "already-[x]: "
+_NOT_REPORTED: Final = "not reported"
 _ERROR_PREFIX: Final = "error: "
 _NO_MESSAGE: Final = "no message"
 _LEDGER_MODE: Final = 0o644
+_FLIPPABLE_ENTRIES: Final = (
+    *PLANNING_ENTRIES,
+    IMPLEMENTATION_ENTRY,
+    *PARITY_REVIEW_ENTRIES,
+    *ARCHITECTURE_REVIEW_ENTRIES,
+    *BRANCH_REVIEW_ENTRIES,
+    *SKEPTIC_REVIEW_ENTRIES,
+    CODE_REVIEW_ENTRY,
+    RUN_GATES_ENTRY,
+)
+REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
 
 class CommitPointError(Exception):
     """A commit point's call failed; the message is one line naming the call and its cause."""
+
+
+class CommitRefLockError(CommitPointError):
+    """The wrapper exited `4`: a ref lock was held and no commit was made."""
+
+
+class CommitNoWorkError(CommitPointError):
+    """The wrapper exited `5`: `--require-work` found no work file; nothing was ticked or
+    committed."""
+
+
+@dataclass(frozen=True)
+class CommitResult:
+    committed: bool
+    commit_sha: str | None
+    subject: str | None
+    files_committed: int | None
+    plan_flipped: str | None
+    ledger_flipped: str | None
+    pushed: str | None
+    staged: str | None
+    index_sync: str | None
 
 
 def commit_wrapper_path(main_repo: Path) -> Path:
@@ -67,7 +166,10 @@ async def commit_artifact(
     *,
     round_number: int | None = None,
     entry: str | None = None,
-) -> bool:
+    flip: str | None = None,
+    paths: Sequence[str] = (),
+    push: bool = True,
+) -> CommitResult:
     argv = [
         "bash",
         str(wrapper),
@@ -77,8 +179,61 @@ async def commit_artifact(
         kind,
         *(["--round", str(round_number)] if round_number is not None else []),
         *(["--entry", entry] if entry is not None else []),
-        "--push",
+        *(["--flip", flip] if flip is not None else []),
+        *(argument for path in paths for argument in ("--path", path)),
+        *(["--push"] if push else []),
     ]
+    return await _run_wrapper(argv, worktree, f"--artifact {kind}")
+
+
+async def commit_unit(
+    wrapper: Path,
+    worktree: Path,
+    unit: str,
+    *,
+    plan: str,
+    unit_id: str,
+    findings: str | None = None,
+    require_work: bool = False,
+) -> CommitResult:
+    if unit not in UNIT_KINDS:
+        raise ValueError(f"commit_unit takes task or review_item, not '{unit}'")
+    argv = [
+        "bash",
+        str(wrapper),
+        "--repo",
+        str(worktree),
+        "--unit",
+        unit,
+        "--plan",
+        plan,
+        "--id",
+        unit_id,
+        *(["--findings", findings] if findings is not None else []),
+        *(["--require-work"] if require_work else []),
+    ]
+    return await _run_wrapper(argv, worktree, f"--unit {unit}")
+
+
+async def commit_review_file(
+    wrapper: Path, worktree: Path, *, plan: str, flip: str | None, extra: str | None = None
+) -> CommitResult:
+    argv = [
+        "bash",
+        str(wrapper),
+        "--repo",
+        str(worktree),
+        "--unit",
+        REVIEW_PLAN_FILE_UNIT,
+        "--plan",
+        plan,
+        *(["--extra", extra] if extra is not None else []),
+        *(["--flip", flip] if flip is not None else []),
+    ]
+    return await _run_wrapper(argv, worktree, f"--unit {REVIEW_PLAN_FILE_UNIT}")
+
+
+async def _run_wrapper(argv: Sequence[str], worktree: Path, form: str) -> CommitResult:
     process = await asyncio.create_subprocess_exec(
         *argv,
         cwd=worktree,
@@ -94,12 +249,69 @@ async def commit_artifact(
         await process.wait()
         raise
     rc = process.returncode
-    if rc == COMMITTED_EXIT:
-        return True
-    if rc == NOTHING_TO_COMMIT_EXIT:
-        return False
-    cause = _last_error(stdout.decode("utf-8", errors="replace"))
-    raise CommitPointError(f"{COMMIT_WRAPPER} --artifact {kind} exited {rc}: {cause}")
+    text = stdout.decode("utf-8", errors="replace")
+    if rc in (COMMITTED_EXIT, NOTHING_TO_COMMIT_EXIT):
+        return _read_return(text, committed=rc == COMMITTED_EXIT)
+    message = f"{COMMIT_WRAPPER} {form} exited {rc}: {_last_error(text)}"
+    if rc == REF_LOCK_EXIT:
+        raise CommitRefLockError(message)
+    if rc == NO_WORK_EXIT:
+        raise CommitNoWorkError(message)
+    raise CommitPointError(message)
+
+
+def _read_return(stdout: str, *, committed: bool) -> CommitResult:
+    values: dict[str, str] = {}
+    for line in stdout.splitlines():
+        for key in _RETURN_KEYS:
+            prefix = f"{key}: "
+            if key not in values and line.startswith(prefix):
+                values[key] = line[len(prefix) :]
+    files = values.get(FILES_COMMITTED_KEY)
+    return CommitResult(
+        committed=committed,
+        commit_sha=values.get(COMMIT_SHA_KEY),
+        subject=values.get(SUBJECT_KEY),
+        files_committed=int(files) if files is not None and files.isdigit() else None,
+        plan_flipped=values.get(PLAN_FLIPPED_KEY),
+        ledger_flipped=values.get(LEDGER_FLIPPED_KEY),
+        pushed=values.get(PUSHED_KEY),
+        staged=values.get(STAGED_KEY),
+        index_sync=values.get(INDEX_SYNC_KEY),
+    )
+
+
+def landed_wrong_reason(result: CommitResult, *, flip: str | None) -> str | None:
+    if not result.committed:
+        return None
+    opening = f"{COMMIT_SHA_KEY}: {result.commit_sha or _NOT_REPORTED}"
+    if result.files_committed is None:
+        return f"{opening} — {FILES_COMMITTED_KEY}: {_NOT_REPORTED}"
+    if result.files_committed == 0:
+        return f"{opening} — {FILES_COMMITTED_KEY}: 0"
+    if flip is not None:
+        flipped = result.ledger_flipped
+        if flipped is None or not (
+            flipped.startswith(DONE_MARK + f"{flip}.") or flipped.startswith(ALREADY_FLIPPED_PREFIX)
+        ):
+            return f"{opening} — {LEDGER_FLIPPED_KEY}: {flipped or _NOT_REPORTED}, not {flip}"
+    if result.commit_sha is None:
+        return f"{opening} — no {COMMIT_SHA_KEY}: line"
+    return None
+
+
+def unit_landed_wrong_reason(result: CommitResult, *, word: str, unit_id: str) -> str | None:
+    if not result.committed:
+        return None
+    opening = f"{COMMIT_SHA_KEY}: {result.commit_sha or _NOT_REPORTED}"
+    if result.commit_sha is None:
+        return f"{opening} — no {COMMIT_SHA_KEY}: line"
+    flipped = result.plan_flipped
+    if flipped is None or not (
+        f"[x] **{word} {unit_id}** — " in flipped or flipped.startswith(ALREADY_FLIPPED_PREFIX)
+    ):
+        return f"{opening} — {PLAN_FLIPPED_KEY}: {flipped or _NOT_REPORTED}, not {word} {unit_id}"
+    return None
 
 
 def _last_error(stdout: str) -> str:
@@ -111,8 +323,11 @@ def _last_error(stdout: str) -> str:
 
 
 def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) -> bool:
-    if entry not in PLANNING_ENTRIES:
-        raise ValueError(f"flip_ledger_entry takes P1, P2 or P3, not '{entry}'")
+    if entry not in _FLIPPABLE_ENTRIES:
+        raise ValueError(
+            "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
+            f" C or G, not '{entry}'"
+        )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()
     try:

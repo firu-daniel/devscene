@@ -9,7 +9,9 @@ keeps a node's attempt log only when its last attempt also failed for an infrast
 adds each per-session observation category once for its case; and observes and narrates an
 undelivered `Launch` with its `undelivered_strikes + 1` count, except the one reaching the limit;
 and, as a stream sink, writes a live session's node file and formatted log lines before the session
-ends, passing the formatter whole lines only when chunks of two streams interleave.
+ends, passing the formatter whole lines only when chunks of two streams interleave; and, as a call
+sink, keeps a function node's `CallRun` result and attempt log as a `Launch`'s, writing no file,
+row, observation or narration line.
 
 Every log path is under `tmp_path`; the formatter is `cat` or `true` on `PATH`; `Observations` is
 a recording stand-in; the live session is `fake_claude`, held open by a `wait_for` step. Every
@@ -25,7 +27,16 @@ import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
 
-from graphscene import Completed, Dispatch, Failed, Launch, LaunchSink, NodeResult
+from graphscene import (
+    CallRun,
+    CallSink,
+    Completed,
+    Dispatch,
+    Failed,
+    Launch,
+    LaunchSink,
+    NodeResult,
+)
 
 from devscene_flow_host.host.claude_executor import (
     ClaudeExecutor,
@@ -341,6 +352,36 @@ def test_a_node_that_recovers_after_an_infra_failure_keeps_no_attempt_log(
     sessions.record(_usage("plan_review", Completed("PASS", "r.md")))
     sessions.record(Launch(2, "plan_review", "plan_review-agent", 2, 3, Completed("PASS", "r.md")))
     assert sessions.exhausted_attempts("plan_review") is None
+
+
+def test_a_call_run_keeps_its_result_and_writes_no_line(tmp_path: Path) -> None:
+    sessions, observations, narrated = _sessions(tmp_path)
+    call_sink: CallSink = sessions
+    failed = Failed("agent", "commit_plan_round at 'commit_round_fail' carries no closed round")
+    call_sink.record_call(CallRun("commit_round_fail", "commit_plan_round", 1, 3, failed))
+    sessions.close()
+    assert sessions.launch_result("commit_round_fail") == failed
+    assert sessions.exhausted_attempts("commit_round_fail") is None
+    assert sessions.rows == ()
+    assert observations.added == []
+    assert narrated == []
+    assert not (tmp_path / "run.log").exists()
+    assert not (tmp_path / "run.stream.jsonl").exists()
+    assert not (tmp_path / "run.planning").exists()
+
+
+def test_a_call_whose_every_attempt_failed_for_infra_keeps_its_attempt_log(
+    tmp_path: Path,
+) -> None:
+    sessions, _, _ = _sessions(tmp_path)
+    for attempt in (1, 2):
+        sessions.record_call(
+            CallRun("flip_p2_no_ui", "flip_ledger", attempt, 2, Failed("infra", "disk full"))
+        )
+    assert sessions.exhausted_attempts("flip_p2_no_ui") == (
+        2,
+        ("attempt 1 of 2 (#-): disk full", "attempt 2 of 2 (#-): disk full"),
+    )
 
 
 def test_permission_denials_are_a_tooling_gap(tmp_path: Path) -> None:

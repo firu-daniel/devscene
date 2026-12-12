@@ -1,0 +1,848 @@
+"""The rule this file exists to enforce: the loop's unit is the readiness index's first `[ ]`
+entry, re-read on every call — `first_open_unit` gives it, or `None` when every entry is `[x]`;
+`pick_entry` answers `next` for it and `done` once none is open, fails a unit still `[ ]` after
+its commit and a layer `devscene.config.json` does not configure, and does not fail an entry that
+ticked; `advance_layer` answers `more_layers` until the `layer` counter reaches the entry's last
+layer; `commit_entry` runs the wrapper's `--unit` call and narrates `<unit label> committed: <sha>
+<subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
+saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
+`no_work` without tripping `pick`'s guard; `flip_row_entry` fails a row owning no ledger entry
+and an index keeping a `[ ]` entry without running the wrapper, and otherwise ticks the row's
+ledger entry and always makes one unpushed `ledger-flip` commit, mapped as every commit is; on a
+row with a review generator an absent index is no open entry once the generating entry is `[x]`
+and the readiness error before, `commit_review` commits the index with the generating tick and
+`flip_review_entry` ticks the generating entry alone, each refusing a row with no generator and
+the index's wrong presence, and `PARITY_ROW`'s `commit_review` passes no `--extra`; on a generator
+with a meta-review `commit_review` also passes the meta-review's folder as `--extra`,
+`commit_questions` commits the index with that `--extra` and no `--flip`, exit 3 included, and
+refuses a row with no question park and an absent index, and `flip_meta_entry` refuses a row
+with no meta-review and a generating entry still `[ ]`, and otherwise ticks the meta entry;
+`UnitNotes.require_work` is true on a fresh instance,
+false after `begin_unit` and true again after `report_implemented`; `UnitBoundary` answers only
+at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
+the call allowance alone when nothing is open, and at `generate` with one dispatch and one call,
+or at `generate` and `answer` with two dispatches and one call on a generator with a meta-review.
+
+Every wrapper is a fake planted under `tmp_path`, as `tests/test_commit_points.py` plants one,
+that logs its argv and, on exit 0, ticks the entry its `--id` names in the `--plan` file and
+prints a return block; a `--flip` call prints a return block with `ledger_flipped:` for the
+entry it names, and a `review_plan_file` call with no `--flip` the same block less that line; on
+exit 5 it prints the wrapper's `--require-work` error line; an
+`--artifact` call prints only `commit_sha:`, `subject:` and `files_committed:` on exit 0. Every
+index and configuration is planted under `tmp_path`. Every expected value is a literal written
+from the task plan's rules, never taken from the code under test.
+
+Deliberately not covered:
+- `push_branch`, and the commit result mapping's exits: `tests/test_planning_functions.py`, whose
+  mapping this module shares, and `tests/test_commit_points.py`.
+- A walk over the canonical loop graph: that graph's own suite.
+"""
+
+import asyncio
+import sys
+from collections.abc import Mapping
+from dataclasses import replace
+from pathlib import Path
+from types import MappingProxyType
+
+from graphscene import Call, Completed, Dispatch, Failed, NodeResult
+
+from devscene_flow_host.host.entry_loop import (
+    EntryLoopFunctions,
+    LoopRow,
+    MetaReview,
+    ReviewGenerator,
+    UnitBoundary,
+    UnitNotes,
+    first_open_unit,
+    review_findings_dir,
+)
+from devscene_flow_host.host.loop_rows import PARITY_ROW
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.readiness import ReadinessEntry
+
+_BRANCH = "feat_x"
+_STATE_DIR = "state"
+_INDEX_REL = "state/story_plans/feat_x_story_plan.md"
+_SHA = "0123456789abcdef0123456789abcdef01234567"
+_CONFIG = (
+    '{"defaultBranch": "main", "layers": ['
+    '{"name": "cli", "path": "cli", "conventions": "c.md"}, '
+    '{"name": "plugin", "path": "plugin", "conventions": "p.md"}, '
+    '{"name": "general", "path": ".", "conventions": "g.md"}]}\n'
+)
+_TASK_ROW = LoopRow(
+    row="A",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/task_plans/{branch}/task_{k}_plan.md",
+    word="Task",
+    heading_in_index=False,
+    commit_unit="task",
+    findings_folder=None,
+    review_first_line="Review the in-progress task.",
+    unit_label="Task {k}",
+)
+_FINDING_ROW = LoopRow(
+    row="C",
+    index="{state_dir}/story_plans/{branch}_story_plan.md",
+    detail_file="{state_dir}/reviews/finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder="{state_dir}/fixes/item_{n}/",
+    review_first_line="Review the in-progress review item.",
+    unit_label="Item {n}",
+)
+_TICK = """import pathlib, re, sys
+args = sys.argv[1:]
+value = {args[i]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
+here = pathlib.Path(sys.argv[0]).parent
+status = int((here / "status.txt").read_text())
+if "--artifact" in value:
+    if status == 0:
+        print("commit_sha: " + (here / "sha.txt").read_text())
+        print("subject: " + (here / "subject.txt").read_text())
+        print("files_committed: " + (here / "files.txt").read_text())
+    sys.exit(status)
+if "--flip" in value:
+    if status == 0:
+        print("commit_sha: " + (here / "sha.txt").read_text())
+        print("subject: " + (here / "subject.txt").read_text())
+        print("files_committed: " + (here / "files.txt").read_text())
+        print("ledger_flipped: - [x] " + value["--flip"] + ". Generated")
+    sys.exit(status)
+if value.get("--unit") == "review_plan_file":
+    if status == 0:
+        print("commit_sha: " + (here / "sha.txt").read_text())
+        print("subject: " + (here / "subject.txt").read_text())
+        print("files_committed: " + (here / "files.txt").read_text())
+    sys.exit(status)
+if status == 0:
+    plan = pathlib.Path(value["--repo"]) / value["--plan"]
+    lines = plan.read_text().split("\\n")
+    id = re.escape(value["--id"])
+    pattern = re.compile(r"([0-9]+\\. )\\[ \\]( \\*\\*[A-Za-z]+ " + id + r"\\*\\* — )")
+    for index, line in enumerate(lines):
+        if pattern.match(line):
+            lines[index] = pattern.sub(r"\\1[x]\\2", line, count=1)
+            flipped = lines[index]
+            break
+    plan.write_text("\\n".join(lines))
+    print("commit_sha: " + (here / "sha.txt").read_text())
+    print("subject: " + (here / "subject.txt").read_text())
+    print("plan_flipped: " + flipped)
+if status == 5:
+    print("error: --require-work: no work file in the stage set — " + value["--plan"]
+          + " was the whole diff")
+sys.exit(status)
+"""
+
+
+def _plant(
+    tmp_path: Path,
+    index: str,
+    *,
+    status: int = 0,
+    subject: str = "feat: Task 1 — t",
+    files: int = 1,
+) -> tuple[Path, Path]:
+    root = tmp_path / "repo"
+    (root / "state" / "story_plans").mkdir(parents=True, exist_ok=True)
+    (root / _INDEX_REL).write_text(index, encoding="utf-8")
+    (root / "devscene.config.json").write_text(_CONFIG, encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    (bin_dir / "tick.py").write_text(_TICK, encoding="utf-8")
+    (bin_dir / "status.txt").write_text(str(status), encoding="utf-8")
+    (bin_dir / "sha.txt").write_text(_SHA, encoding="utf-8")
+    (bin_dir / "subject.txt").write_text(subject, encoding="utf-8")
+    (bin_dir / "files.txt").write_text(str(files), encoding="utf-8")
+    wrapper = bin_dir / "commit-on-branch.sh"
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'printf \'%s\\n\' "bash $0 $*" >>"$here/calls.log"\n'
+        f'exec "{sys.executable}" "$here/tick.py" "$@"\n',
+        encoding="utf-8",
+    )
+    wrapper.chmod(0o755)
+    return root, wrapper
+
+
+def _index(*entries: str) -> str:
+    return "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n" + "\n".join(entries) + "\n"
+
+
+def _functions(
+    row: LoopRow,
+    root: Path,
+    wrapper: Path,
+    *,
+    narrated: list[str],
+    notes: UnitNotes,
+    committed: list[str] | None = None,
+) -> EntryLoopFunctions:
+    return EntryLoopFunctions(
+        row,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        commit_wrapper=wrapper,
+        push_script=wrapper.parent / "push-branch.sh",
+        observations=Observations(),
+        narrate=narrated.append,
+        notes=notes,
+        on_committed=(committed if committed is not None else []).append,
+    )
+
+
+def _call(node: str, function: str, counters: Mapping[str, int] | None = None) -> Call:
+    return Call(
+        node, function, MappingProxyType({}), MappingProxyType(dict(counters or {})), (), ()
+    )
+
+
+def _run(functions: EntryLoopFunctions, call: Call) -> NodeResult:
+    return asyncio.run(functions.run(call))
+
+
+def _entry(id: str, *, open: bool, position: int) -> ReadinessEntry:
+    return ReadinessEntry(
+        word="Task", id=id, open=open, title=f"t{id}", layers=("cli",), position=position
+    )
+
+
+# --- first_open_unit ----------------------------------------------------------------------------
+
+
+def test_first_open_unit_is_the_first_open_entry() -> None:
+    entries = (
+        _entry("1", open=False, position=1),
+        _entry("2", open=True, position=2),
+        _entry("3", open=True, position=3),
+    )
+
+    assert first_open_unit(entries) == _entry("2", open=True, position=2)
+
+
+def test_first_open_unit_is_none_when_every_entry_is_ticked() -> None:
+    entries = (_entry("1", open=False, position=1), _entry("2", open=False, position=2))
+
+    assert first_open_unit(entries) is None
+
+
+# --- pick_entry and its guard -------------------------------------------------------------------
+
+
+def test_pick_answers_next_then_done_across_a_tick(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    narrated: list[str] = []
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("done")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1"
+    ]
+
+
+def test_the_guard_fails_a_unit_still_open_after_its_commit(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"), status=3)
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert _run(functions, _call("pick", "pick_entry")) == Failed(
+        "agent", "Task 1 is still [ ] after its commit: the entry never ticked"
+    )
+
+
+def test_no_guard_fires_after_the_unit_ticked(tmp_path: Path) -> None:
+    root, wrapper = _plant(
+        tmp_path,
+        _index("1. [ ] **Task 1** — t _(layer: cli)_", "2. [ ] **Task 2** — u _(layer: cli)_"),
+    )
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+
+
+def test_pick_fails_a_layer_the_configuration_lacks(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: web)_"))
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Failed(
+        "agent",
+        "Task 1 in state/story_plans/feat_x_story_plan.md names layer 'web', which "
+        "devscene.config.json's layers lack",
+    )
+
+
+# --- advance_layer ------------------------------------------------------------------------------
+
+
+def test_advance_layer_answers_more_layers_then_last_layer_over_two_layers(tmp_path: Path) -> None:
+    root, wrapper = _plant(
+        tmp_path,
+        _index(
+            "1. [x] **Finding 1** — a _(layer: cli)_",
+            "2. [ ] **Finding 2** — b _(layer: cli, plugin)_",
+        ),
+    )
+    functions = _functions(_FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("advance", "advance_layer", {"layer": 0})) == Completed(
+        "more_layers"
+    )
+    assert _run(functions, _call("advance", "advance_layer", {"layer": 1})) == Completed(
+        "last_layer"
+    )
+
+
+# --- commit_entry's progress line ---------------------------------------------------------------
+
+
+def test_the_progress_line_carries_a_drained_note(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    narrated: list[str] = []
+    notes = UnitNotes()
+    notes.add("dispositioned: refused")
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=narrated, notes=notes)
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert narrated == [f"Task 1 committed: {_SHA} feat: Task 1 — t; dispositioned: refused"]
+    assert notes.drain() == ()
+
+
+def test_a_wrapper_exit_5_is_no_work_and_the_next_pick_redoes_the_unit(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"), status=5)
+    narrated: list[str] = []
+    notes = UnitNotes()
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=narrated, notes=notes)
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    notes.report_implemented()
+    notes.add("a flag")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed(
+        "no_work",
+        "commit-on-branch.sh --unit task exited 5: --require-work: no work file in the stage set"
+        " — state/story_plans/feat_x_story_plan.md was the whole diff",
+    )
+    assert narrated == [
+        "Task 1 not committed: no work file in the tree — redoing the unit from pick"
+    ]
+    assert notes.drain() == ()
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
+    ]
+
+
+def test_a_commit_with_no_pick_in_this_drive_requires_work(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
+    ]
+
+
+# --- flip_row_entry -----------------------------------------------------------------------------
+
+_LEDGER_REL = "state/flow_progress/feat_x_progress.md"
+_OWNING_ROW = replace(_TASK_ROW, ledger_entry="A")
+_ALL_TICKED = _index("1. [x] **Task 1** — t _(layer: cli)_")
+
+
+def _plant_ledger(root: Path, mark: str) -> Path:
+    ledger = root / _LEDGER_REL
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(f"# Progress\n\n- [{mark}] A. Implementation\n", encoding="utf-8")
+    return ledger
+
+
+def test_flip_fails_a_row_that_owns_no_ledger_entry(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_ledger(root, " ")
+    functions = _functions(_TASK_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Failed(
+        "agent", "flip_row_entry at 'flip': row A owns no ledger entry"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_flip_fails_while_the_index_keeps_an_open_entry(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli)_"))
+    ledger = _plant_ledger(root, " ")
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Failed(
+        "agent",
+        "flip_row_entry at 'flip': state/story_plans/feat_x_story_plan.md keeps a [ ] entry",
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+    assert ledger.read_text(encoding="utf-8") == "# Progress\n\n- [ ] A. Implementation\n"
+
+
+def test_flip_ticks_the_open_entry_and_commits_it_unpushed(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger A")
+    ledger = _plant_ledger(root, " ")
+    narrated: list[str] = []
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == "# Progress\n\n- [x] A. Implementation\n"
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A"
+    ]
+    assert narrated == [f"A: ledger entry A ticked: {_SHA} chore: ledger A"]
+
+
+def test_flip_of_a_ticked_entry_still_calls_the_wrapper(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, status=3)
+    ledger = _plant_ledger(root, "x")
+    narrated: list[str] = []
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == "# Progress\n\n- [x] A. Implementation\n"
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A"
+    ]
+    assert narrated == ["A: ledger entry A ticked: not reported"]
+
+
+def test_a_flip_commit_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, files=0)
+    _plant_ledger(root, " ")
+    narrated: list[str] = []
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed(
+        "landed_wrong", f"commit_sha: {_SHA} — files_committed: 0"
+    )
+    assert narrated == []
+
+
+# --- a row with a review generator --------------------------------------------------------------
+
+_REVIEW_REL = "state/reviews/feat_x_architecture_review.md"
+_REVIEW_ROW = LoopRow(
+    row="A2",
+    index="{state_dir}/reviews/{branch}_architecture_review.md",
+    detail_file="{state_dir}/reviews/{branch}_architecture_review/finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="Review the in-progress review item.",
+    unit_label="Finding {k}",
+    ledger_entry="A2f",
+    generator=ReviewGenerator(
+        agent="architecture-reviewer",
+        step="arch-review",
+        label="the architecture review",
+        review_entry="A2g",
+        tokens=(("review_file", "{state_dir}/reviews/{branch}_architecture_review.md"),),
+    ),
+)
+
+
+def _plant_review_ledger(root: Path, generated: str) -> Path:
+    ledger = root / _LEDGER_REL
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(
+        f"# Progress\n\n- [{generated}] A2g. Architecture review\n- [ ] A2f. Architecture fixes\n",
+        encoding="utf-8",
+    )
+    return ledger
+
+
+def _plant_review_index(root: Path) -> None:
+    review = root / _REVIEW_REL
+    review.parent.mkdir(parents=True, exist_ok=True)
+    review.write_text(_index("1. [ ] **Finding 1** — f _(layer: cli)_"), encoding="utf-8")
+
+
+def test_a_clean_pass_with_the_generating_entry_ticked_is_done_and_flips_the_fix_entry(
+    tmp_path: Path,
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger A2f")
+    ledger = _plant_review_ledger(root, "x")
+    narrated: list[str] = []
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("done")
+    assert _run(functions, _call("flip", "flip_row_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == (
+        "# Progress\n\n- [x] A2g. Architecture review\n- [x] A2f. Architecture fixes\n"
+    )
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A2f"
+    ]
+    assert narrated == [f"A2: ledger entry A2f ticked: {_SHA} chore: ledger A2f"]
+
+
+def test_an_absent_index_before_the_generating_entry_ticks_is_the_readiness_error(
+    tmp_path: Path,
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_review_ledger(root, " ")
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Failed(
+        "agent", f"the readiness index '{root / _REVIEW_REL}' does not exist"
+    )
+
+
+def test_commit_review_commits_the_index_with_the_generating_tick(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: architecture review")
+    _plant_review_ledger(root, " ")
+    _plant_review_index(root)
+    narrated: list[str] = []
+    committed: list[str] = []
+    functions = _functions(
+        _REVIEW_ROW, root, wrapper, narrated=narrated, notes=UnitNotes(), committed=committed
+    )
+
+    assert _run(functions, _call("commit_review", "commit_review")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_plan_file --plan {_REVIEW_REL} --flip A2g"
+    ]
+    assert narrated == [
+        f"A2: the architecture review committed with A2g ticked: {_SHA} chore: architecture review"
+    ]
+    assert committed == ["the architecture review"]
+
+
+def test_commit_review_fails_when_the_fail_wrote_no_index(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_review_ledger(root, " ")
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit_review", "commit_review")) == Failed(
+        "agent",
+        "commit_review at 'commit_review': the reviewer's FAIL wrote no "
+        "state/reviews/feat_x_architecture_review.md",
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_the_review_functions_fail_a_row_with_no_generator(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    functions = _functions(_OWNING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit_review", "commit_review")) == Failed(
+        "agent", "commit_review at 'commit_review': row A has no review generator"
+    )
+    assert _run(functions, _call("pass_flip", "flip_review_entry")) == Failed(
+        "agent", "flip_review_entry at 'pass_flip': row A has no review generator"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_flip_review_entry_fails_when_the_pass_left_an_index(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    ledger = _plant_review_ledger(root, " ")
+    _plant_review_index(root)
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("pass_flip", "flip_review_entry")) == Failed(
+        "agent",
+        "flip_review_entry at 'pass_flip': the reviewer passed yet left "
+        "state/reviews/feat_x_architecture_review.md on disk",
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+    assert ledger.read_text(encoding="utf-8") == (
+        "# Progress\n\n- [ ] A2g. Architecture review\n- [ ] A2f. Architecture fixes\n"
+    )
+
+
+def test_flip_review_entry_ticks_the_generating_entry_alone(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger A2g")
+    ledger = _plant_review_ledger(root, " ")
+    narrated: list[str] = []
+    committed: list[str] = []
+    functions = _functions(
+        _REVIEW_ROW, root, wrapper, narrated=narrated, notes=UnitNotes(), committed=committed
+    )
+
+    assert _run(functions, _call("pass_flip", "flip_review_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == (
+        "# Progress\n\n- [x] A2g. Architecture review\n- [ ] A2f. Architecture fixes\n"
+    )
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A2g"
+    ]
+    assert narrated == [f"A2: ledger entry A2g ticked: {_SHA} chore: ledger A2g"]
+    assert committed == ["the architecture review"]
+
+
+_PARITY_REL = "state/business_parity_branch_reviews/feat_x_parity_review.md"
+
+
+def test_the_parity_row_commit_review_carries_no_extra(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    review = root / _PARITY_REL
+    review.parent.mkdir(parents=True, exist_ok=True)
+    review.write_text(_index("1. [ ] **Finding 1** — f _(layer: cli)_"), encoding="utf-8")
+    functions = _functions(PARITY_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit_review", "commit_review")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_plan_file --plan {_PARITY_REL} --flip A1.5g"
+    ]
+
+
+# --- a review generator with a meta-review and a question park ---------------------------------
+
+_CODE_REVIEW_REL = "state/reviews/feat_x_code_review.md"
+_META_FOLDER_REL = "state/reviews/feat_x_code_review_meta/"
+_META_ROW = LoopRow(
+    row="B",
+    index="{state_dir}/reviews/{branch}_code_review.md",
+    detail_file="{state_dir}/reviews/{branch}_code_review/finding_{k}.md",
+    word="Finding",
+    heading_in_index=True,
+    commit_unit="review_item",
+    findings_folder=None,
+    review_first_line="Review the in-progress review item.",
+    unit_label="Finding {k}",
+    ledger_entry="C",
+    generator=ReviewGenerator(
+        agent="branch-reviewer",
+        step="code-review",
+        label="the code review",
+        review_entry="Bg",
+        tokens=(("review_file", "{state_dir}/reviews/{branch}_code_review.md"),),
+        phase="B",
+        meta=MetaReview(
+            agent="review-plan-reviewer",
+            step="meta-review",
+            entry="Bm",
+            folder="{state_dir}/reviews/{branch}_code_review_meta/",
+            tokens=(("meta_folder", "{state_dir}/reviews/{branch}_code_review_meta/"),),
+        ),
+        questions_origin="code-review",
+        review_noun="code-review",
+    ),
+)
+_META_LEDGER_OPEN = (
+    "# Progress\n\n- [ ] Bg. Code review\n- [ ] Bm. Meta-review\n- [ ] C. Code review fixes\n"
+)
+
+
+def _plant_meta_ledger(root: Path, generated: str) -> Path:
+    ledger = root / _LEDGER_REL
+    ledger.parent.mkdir(parents=True, exist_ok=True)
+    ledger.write_text(
+        f"# Progress\n\n- [{generated}] Bg. Code review\n- [ ] Bm. Meta-review\n"
+        "- [ ] C. Code review fixes\n",
+        encoding="utf-8",
+    )
+    return ledger
+
+
+def _plant_code_review_index(root: Path) -> None:
+    review = root / _CODE_REVIEW_REL
+    review.parent.mkdir(parents=True, exist_ok=True)
+    review.write_text(_index("1. [ ] **Finding 1** — f _(layer: cli)_"), encoding="utf-8")
+
+
+def test_review_findings_dir_is_the_index_less_its_suffix() -> None:
+    assert review_findings_dir(_CODE_REVIEW_REL) == "state/reviews/feat_x_code_review/"
+
+
+def test_commit_review_on_a_meta_row_carries_the_meta_folder_and_the_generating_tick(
+    tmp_path: Path,
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: code review")
+    _plant_meta_ledger(root, " ")
+    _plant_code_review_index(root)
+    narrated: list[str] = []
+    functions = _functions(_META_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("commit_review", "commit_review")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_plan_file --plan {_CODE_REVIEW_REL}"
+        f" --extra {_META_FOLDER_REL} --flip Bg"
+    ]
+    assert narrated == [f"B: the code review committed with Bg ticked: {_SHA} chore: code review"]
+
+
+def test_commit_questions_commits_the_index_with_no_tick(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: code review")
+    ledger = _plant_meta_ledger(root, " ")
+    _plant_code_review_index(root)
+    narrated: list[str] = []
+    committed: list[str] = []
+    functions = _functions(
+        _META_ROW, root, wrapper, narrated=narrated, notes=UnitNotes(), committed=committed
+    )
+
+    assert _run(functions, _call("park_commit", "commit_questions")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_plan_file --plan {_CODE_REVIEW_REL}"
+        f" --extra {_META_FOLDER_REL}"
+    ]
+    assert narrated == [
+        f"B: the code review committed before its questions park: {_SHA} chore: code review"
+    ]
+    assert committed == ["the code review"]
+    assert ledger.read_text(encoding="utf-8") == _META_LEDGER_OPEN
+
+
+def test_commit_questions_exit_3_is_committed(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, status=3)
+    _plant_meta_ledger(root, " ")
+    _plant_code_review_index(root)
+    narrated: list[str] = []
+    functions = _functions(_META_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("park_commit", "commit_questions")) == Completed("committed")
+    assert narrated == ["B: the code review committed before its questions park: not reported"]
+
+
+def test_commit_questions_refuses_a_row_with_no_question_park(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_review_ledger(root, " ")
+    _plant_review_index(root)
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("park_commit", "commit_questions")) == Failed(
+        "agent", "commit_questions at 'park_commit': row A2 has no question park"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_commit_questions_refuses_an_absent_index(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_meta_ledger(root, " ")
+    functions = _functions(_META_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("park_commit", "commit_questions")) == Failed(
+        "agent",
+        "commit_questions at 'park_commit': no state/reviews/feat_x_code_review.md to commit",
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_flip_meta_entry_refuses_a_row_with_no_meta_review(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_review_ledger(root, "x")
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("meta_flip", "flip_meta_entry")) == Failed(
+        "agent", "flip_meta_entry at 'meta_flip': row A2 has no meta-review"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+
+
+def test_flip_meta_entry_refuses_while_the_generating_entry_is_open(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    ledger = _plant_meta_ledger(root, " ")
+    functions = _functions(_META_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("meta_flip", "flip_meta_entry")) == Failed(
+        "agent", "flip_meta_entry at 'meta_flip': Bg is still [ ]"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
+    assert ledger.read_text(encoding="utf-8") == _META_LEDGER_OPEN
+
+
+def test_flip_meta_entry_ticks_the_meta_entry_once_the_generating_entry_is_ticked(
+    tmp_path: Path,
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger Bm")
+    ledger = _plant_meta_ledger(root, "x")
+    narrated: list[str] = []
+    committed: list[str] = []
+    functions = _functions(
+        _META_ROW, root, wrapper, narrated=narrated, notes=UnitNotes(), committed=committed
+    )
+
+    assert _run(functions, _call("meta_flip", "flip_meta_entry")) == Completed("committed")
+    assert ledger.read_text(encoding="utf-8") == (
+        "# Progress\n\n- [x] Bg. Code review\n- [x] Bm. Meta-review\n- [ ] C. Code review fixes\n"
+    )
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry Bm"
+    ]
+    assert narrated == [f"B: ledger entry Bm ticked: {_SHA} chore: ledger Bm"]
+    assert committed == []
+
+
+# --- UnitNotes ----------------------------------------------------------------------------------
+
+
+def test_a_fresh_unit_notes_requires_work() -> None:
+    assert UnitNotes().require_work is True
+
+
+def test_begin_unit_drops_the_requirement_and_an_implemented_layer_restores_it() -> None:
+    notes = UnitNotes()
+    notes.add("stale")
+
+    notes.begin_unit()
+    assert notes.require_work is False
+    assert notes.drain() == ()
+    notes.report_implemented()
+    assert notes.require_work is True
+    notes.begin_unit()
+    assert notes.require_work is False
+
+
+# --- UnitBoundary -------------------------------------------------------------------------------
+
+
+def _boundary(root: Path, row: LoopRow = _TASK_ROW) -> UnitBoundary:
+    return UnitBoundary(row, repo_root=root, state_dir=_STATE_DIR, branch=_BRANCH)
+
+
+def test_the_boundary_answers_none_away_from_pick(tmp_path: Path) -> None:
+    root, _ = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli, plugin)_"))
+    implement = Dispatch(
+        "implement", "layer-implementer", None, MappingProxyType({}), None, None, (), ()
+    )
+
+    assert _boundary(root).seconds([implement]) is None
+    assert _boundary(root).seconds([_call("commit", "commit_entry")]) is None
+
+
+def test_the_boundary_budgets_a_two_layer_unit_at_pick(tmp_path: Path) -> None:
+    root, _ = _plant(tmp_path, _index("1. [ ] **Task 1** — t _(layer: cli, plugin)_"))
+
+    assert _boundary(root).seconds([_call("pick", "pick_entry")]) == 2 * 960 + 60
+
+
+def test_the_boundary_is_one_call_with_nothing_open(tmp_path: Path) -> None:
+    root, _ = _plant(tmp_path, _index("1. [x] **Task 1** — t _(layer: cli)_"))
+
+    assert _boundary(root).seconds([_call("pick", "pick_entry")]) == 60
+
+
+def test_the_boundary_budgets_the_reviewer_at_generate(tmp_path: Path) -> None:
+    root, _ = _plant(tmp_path, _ALL_TICKED)
+    generate = Dispatch(
+        "generate", "architecture-reviewer", None, MappingProxyType({}), None, None, (), ()
+    )
+
+    assert _boundary(root, _REVIEW_ROW).seconds([generate]) == 960 + 60
+
+
+def test_the_boundary_budgets_the_writer_and_the_meta_review_at_generate_and_answer(
+    tmp_path: Path,
+) -> None:
+    root, _ = _plant(tmp_path, _ALL_TICKED)
+    generate = Dispatch(
+        "generate", "branch-reviewer", None, MappingProxyType({}), None, None, (), ()
+    )
+    answer = Dispatch("answer", "branch-reviewer", None, MappingProxyType({}), None, None, (), ())
+
+    assert _boundary(root, _META_ROW).seconds([generate]) == 2 * 960 + 60
+    assert _boundary(root, _META_ROW).seconds([answer]) == 2 * 960 + 60

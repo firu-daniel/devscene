@@ -1,15 +1,20 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads three keys, `stateDir`, `scriptsDir` and `phases`, and refuses a
-configuration with no `defaultBranch`, as `hr_config_load` does; each key is read as the bash
-walker's reader reads it in `cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as
-`hr_config_dir` / `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as
-`hr_phase_enabled`. It reads values and decides nothing about what they mean to the walk.
+The rule: `read_config` reads five keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases` and
+`layers`, and refuses a configuration with no `defaultBranch`, as `hr_config_load` does; a
+`defaultBranch` that is not a string is a `RecordError`. `stateDir`, `scriptsDir` and `phases` are
+read as the bash walker's reader reads them in `cli/templates/scripts/lib/harness-run-lib.sh`:
+`stateDir` as `hr_config_dir` / `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as
+`hr_phase_enabled`. `layers` is read into `LayerConfig` values in order; no bash reader of
+`layers[]` exists, so its shape is `schemas/devscene.config.schema.json`'s, and an absent or
+`null` `layers` is `()`. It reads values and decides nothing about what they mean to the walk.
 
 Deliberately not checked:
 - Every other key.
 - Whether `stateDir` is a safe repo-relative path, which is the schema's.
 - Whether `scriptsDir` is a safe repo-relative path, which is the schema's.
+- Whether `layers` holds a catch-all `"."` row, or an entry's keys beyond `name`, `path` and
+  `conventions`, which are the schema's.
 """
 
 import json
@@ -31,13 +36,22 @@ PHASES: Final = ("parity", "qa", "docs")
 
 
 @dataclass(frozen=True)
+class LayerConfig:
+    name: str
+    path: str
+    conventions: str
+
+
+@dataclass(frozen=True)
 class HarnessConfig:
     """`state_dir` and `scripts_dir` are repo-relative with no trailing `/`. `phases` holds
     exactly the `PHASES` keys, in that order: `True` on, `False` off, `None` unresolvable."""
 
     state_dir: str
     scripts_dir: str
+    default_branch: str
     phases: Mapping[str, bool | None]
+    layers: tuple[LayerConfig, ...] = ()
 
 
 def read_config(repo_root: Path) -> HarnessConfig:
@@ -53,12 +67,17 @@ def read_config(repo_root: Path) -> HarnessConfig:
     if not isinstance(document, dict):
         raise RecordError(f"{path}: not a JSON object")
     # The shapes `hr_config_load` does not emit; any other value passes through its `tostring`.
-    if document.get("defaultBranch") in (None, "", "null"):
+    default_branch = document.get("defaultBranch")
+    if default_branch in (None, "", "null"):
         raise RecordError(f"{path}: no defaultBranch")
+    if not isinstance(default_branch, str):
+        raise RecordError(f"{path}: defaultBranch is not a string")
     return HarnessConfig(
         state_dir=_state_dir(document, path),
         scripts_dir=_scripts_dir(document, path),
+        default_branch=default_branch,
         phases=_phases(document),
+        layers=_layers(document),
     )
 
 
@@ -96,3 +115,22 @@ def _phase(phases: dict[str, object], phase: str) -> bool | None:
     if isinstance(value, bool):
         return value
     return None
+
+
+def _layers(document: dict[str, object]) -> tuple[LayerConfig, ...]:
+    value = document.get("layers")
+    if value is None:
+        return ()
+    if not isinstance(value, list):
+        raise RecordError(f"{CONFIG_FILENAME}: layers is not an array")
+    return tuple(_layer(entry, index) for index, entry in enumerate(value))
+
+
+def _layer(entry: object, index: int) -> LayerConfig:
+    if isinstance(entry, dict):
+        name, path, conventions = (entry.get(key) for key in ("name", "path", "conventions"))
+        if isinstance(name, str) and isinstance(path, str) and isinstance(conventions, str):
+            return LayerConfig(name=name, path=path, conventions=conventions)
+    raise RecordError(
+        f"{CONFIG_FILENAME}: layers[{index}] is not a {{name, path, conventions}} object"
+    )

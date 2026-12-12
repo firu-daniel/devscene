@@ -1,0 +1,113 @@
+"""Each engine's phase table: which ledger entries each phase graph owns, in template order.
+
+The rule: every ledger id sits in at most one row of an engine's table; a row's graph file is
+`<flows>/<flow>.graph.json`; the table is the only list of phase graphs, and
+`tests/core_agreement.py` → `CORE_FOR_FLOW` keeps its own flow-to-core rows. That module's check
+15 `phase-table` holds each table to `autonomous_pause_and_ledger.md` → `### 1.3 Templates` and to
+its graphs. Nothing here reads a file, runs a phase or decides an entry.
+- `SETUP_TABLES` holds each engine's setup rows, keyed as `PHASE_TABLES` is. A setup row owns no
+  ledger entry, runs on every launch — after the graph-change gate when the ledger exists, before
+  it on a fresh drive, whose setup row creates the ledger — and its graph file follows the same
+  `<flows>/<flow>.graph.json` rule.
+
+Deliberately not covered:
+- The engines and ledger ids with no row yet — the task engine's ids from `E` on but `G`, and `D`
+  — which hand off to the engine session.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final
+
+from devscene_flow_host.host.loop_rows import (
+    ARCHITECTURE_REVIEW_FLOW,
+    BRANCH_REVIEW_FLOW,
+    IMPLEMENTATION_FLOW,
+    PARITY_REVIEW_FLOW,
+    SKEPTIC_REVIEW_FLOW,
+)
+from devscene_flow_host.records.ledger import (
+    ARCHITECTURE_REVIEW_ENTRIES,
+    BRANCH_REVIEW_ENTRIES,
+    CODE_REVIEW_ENTRY,
+    IMPLEMENTATION_ENTRY,
+    OPEN_VALUE,
+    PARITY_REVIEW_ENTRIES,
+    PLANNING_ENTRIES,
+    RUN_GATES_ENTRY,
+    SKEPTIC_REVIEW_ENTRIES,
+    LedgerEntry,
+)
+
+
+@dataclass(frozen=True)
+class Phase:
+    """`flow` is the graph's declared flow and its file's stem; `narration` keeps its trailing
+    space."""
+
+    flow: str
+    entries: tuple[str, ...]
+    narration: str
+
+
+# The prefix the planning driver already narrates with, so its log lines stay byte-identical.
+PLANNING_PHASE: Final = Phase("task_plan_writing", PLANNING_ENTRIES, "[plan-drive] ")
+
+IMPLEMENTATION_PHASE: Final = Phase(IMPLEMENTATION_FLOW, (IMPLEMENTATION_ENTRY,), "[impl-drive] ")
+
+PARITY_REVIEW_PHASE: Final = Phase(PARITY_REVIEW_FLOW, PARITY_REVIEW_ENTRIES, "[parity-drive] ")
+
+ARCHITECTURE_REVIEW_PHASE: Final = Phase(
+    ARCHITECTURE_REVIEW_FLOW, ARCHITECTURE_REVIEW_ENTRIES, "[arch-drive] "
+)
+
+BRANCH_REVIEW_PHASE: Final = Phase(
+    BRANCH_REVIEW_FLOW, (*BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY), "[review-drive] "
+)
+
+SKEPTIC_REVIEW_PHASE: Final = Phase(SKEPTIC_REVIEW_FLOW, SKEPTIC_REVIEW_ENTRIES, "[skeptic-drive] ")
+
+RUN_GATES_PHASE: Final = Phase("task_run_gates", (RUN_GATES_ENTRY,), "[gates-drive] ")
+
+PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
+    {
+        "task": (
+            PLANNING_PHASE,
+            IMPLEMENTATION_PHASE,
+            PARITY_REVIEW_PHASE,
+            ARCHITECTURE_REVIEW_PHASE,
+            BRANCH_REVIEW_PHASE,
+            SKEPTIC_REVIEW_PHASE,
+            RUN_GATES_PHASE,
+        )
+    }
+)
+ENGINES: Final = tuple(PHASE_TABLES)
+
+TASK_SETUP_PHASE: Final = Phase("task_setup", (), "[setup-drive] ")
+
+SETUP_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
+    {"task": (TASK_SETUP_PHASE,)}
+)
+SETUP_FLOWS: Final = frozenset(phase.flow for rows in SETUP_TABLES.values() for phase in rows)
+
+GRAPH_SUFFIX: Final = ".graph.json"
+
+
+def graph_file(flows: Path, phase: Phase) -> Path:
+    return flows / (phase.flow + GRAPH_SUFFIX)
+
+
+def table_graph_files(flows: Path, table: Sequence[Phase]) -> tuple[tuple[str, Path], ...]:
+    """Every row's graph, whichever phase `phases.*` skips, so a hash over them covers the table."""
+    return tuple((phase.flow, graph_file(flows, phase)) for phase in table)
+
+
+def owning_phase(table: Sequence[Phase], entry_id: str) -> Phase | None:
+    return next((phase for phase in table if entry_id in phase.entries), None)
+
+
+def first_open_entry(entries: Sequence[LedgerEntry]) -> str | None:
+    return next((entry.id for entry in entries if entry.mark == OPEN_VALUE), None)

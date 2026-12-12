@@ -382,6 +382,7 @@ test('gr_gate_line prints each line form byte-exact and nothing for another stat
       'gr_gate_line FAIL "unit 5" 2',
       'gr_gate_line BLOCKED "unit 6a" 0 "needs 2a"',
       'gr_gate_line SKIPPED "unit 16" 0 "not configured"',
+      'gr_gate_line REPORT "unit 6a" 1 "printed 2 line(s); report-only, never fails the round"',
       'gr_gate_line pass "unit 9" 0; echo "status=$?"',
     ].join('; '),
   );
@@ -393,6 +394,7 @@ test('gr_gate_line prints each line form byte-exact and nothing for another stat
       '  FAIL  unit 5 (2 s)\n' +
       '  BLOCKED unit 6a — needs 2a (0 s)\n' +
       '  SKIPPED unit 16 — not configured (0 s)\n' +
+      '  REPORT unit 6a — printed 2 line(s); report-only, never fails the round (1 s)\n' +
       'status=1\n',
   );
 });

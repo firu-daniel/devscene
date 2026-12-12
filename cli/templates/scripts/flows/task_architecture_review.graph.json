@@ -1,0 +1,318 @@
+{
+  "formatVersion": 6,
+  "flow": "task_architecture_review",
+  "description": "Phase A2: one architecture-reviewer dispatch over the implemented branch. A clean PASS writes no file and ticks A2g, then A2f; a FAIL commits the architecture-review index with the A2g tick, then walks the per-entry loop over its first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push — and, once no finding is open, the A2f ledger flip and its push.",
+  "vocabulary": {
+    "outcomes": {
+      "next": {},
+      "done": {},
+      "implemented": {},
+      "prohibited": {},
+      "already_passing": {},
+      "more_layers": {},
+      "last_layer": {},
+      "committed": {},
+      "no_work": {},
+      "landed_wrong": {},
+      "pushed": {},
+      "push_held": {},
+      "branch_gone": {},
+      "error": {
+        "held": true
+      },
+      "blocker": {
+        "held": true
+      },
+      "PASS": {
+        "verdict": "pass"
+      },
+      "FAIL": {
+        "verdict": "fail"
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<escalate>": {
+        "primitive": "stop",
+        "reasons": [
+          "cap",
+          "error",
+          "blocker",
+          "already_passing",
+          "branch_gone",
+          "no_work"
+        ]
+      },
+      "<loop_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "pick_entry": {},
+      "advance_layer": {},
+      "commit_entry": {},
+      "push_branch": {},
+      "flip_row_entry": {},
+      "commit_review": {},
+      "flip_review_entry": {}
+    }
+  },
+  "start": "generate",
+  "entries": [
+    "generate",
+    "pick"
+  ],
+  "counters": {
+    "layer": {
+      "cap": 20
+    },
+    "iteration": {
+      "cap": 5
+    },
+    "redo": {
+      "cap": 2
+    }
+  },
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "generate": {
+      "kind": "dispatch",
+      "agent": "architecture-reviewer",
+      "heartbeat": "[A2 · arch-review · iter {iteration}] → architecture-reviewer",
+      "promptSource": "instructions/plan_orchestration_instructions_core.md → ## Phase A2 — Architecture review of the implemented branch → ### A2.1 Generate the architecture review",
+      "outcomes": {
+        "PASS": {
+          "to": "pass_flip"
+        },
+        "FAIL": {
+          "to": "commit_review"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "commit_review": {
+      "kind": "function",
+      "function": "commit_review",
+      "outcomes": {
+        "committed": {
+          "to": "review_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit_review"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_review"
+        }
+      }
+    },
+    "review_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "pick"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "review_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "review_push"
+        }
+      }
+    },
+    "pass_flip": {
+      "kind": "function",
+      "function": "flip_review_entry",
+      "outcomes": {
+        "committed": {
+          "to": "close"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "pass_flip"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "pass_flip"
+        }
+      }
+    },
+    "pick": {
+      "kind": "function",
+      "function": "pick_entry",
+      "outcomes": {
+        "next": {
+          "to": "implement",
+          "reset": "layer"
+        },
+        "done": {
+          "to": "close"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "pick"
+        }
+      }
+    },
+    "implement": {
+      "kind": "dispatch",
+      "agent": "layer-implementer",
+      "heartbeat": "[entry-loop · iter {iteration}] → layer-implementer",
+      "outcomes": {
+        "implemented": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "prohibited": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "already_passing": {
+          "binding": "<escalate>",
+          "reason": "already_passing"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "advance": {
+      "kind": "function",
+      "function": "advance_layer",
+      "outcomes": {
+        "more_layers": {
+          "to": "implement",
+          "increment": "layer",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the unit names more layers than the {cap}-layer cap"
+          }
+        },
+        "last_layer": {
+          "to": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "advance"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_entry",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "push"
+        },
+        "no_work": {
+          "to": "pick",
+          "increment": "redo",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "no_work",
+            "summary": "the unit's commit found no work file {cap} times"
+          }
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "pick",
+          "reset": "redo"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "push"
+        }
+      }
+    },
+    "close": {
+      "kind": "function",
+      "function": "flip_row_entry",
+      "outcomes": {
+        "committed": {
+          "to": "close_push"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "close"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close"
+        }
+      }
+    },
+    "close_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "loop_end"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "close_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close_push"
+        }
+      }
+    },
+    "loop_end": {
+      "kind": "terminal",
+      "binding": "<loop_end>"
+    }
+  }
+}

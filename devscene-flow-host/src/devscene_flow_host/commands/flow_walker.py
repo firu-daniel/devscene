@@ -18,6 +18,9 @@ configuration's `stateDir`; the graph file, its loading and its `flow`; the save
 and `current`; then the verb. The walk is reached only through the host's entry points —
 `open_walker` with `start_walk`, `record_outcome` and `current_step` — never through `Walker`'s
 own methods, which would skip the round-file check, the refusal count and the `refused:` lines.
+`current` over a saved pending `Call`, which a run-mode drive leaves, records the call's
+step-mode outcome (`step_mode_outcome`) through `record_outcome`, on this command's own path and
+never `current_step`'s; it is the only `current` that writes the walk.
 
 Deliberately not covered:
 - The launch route and `uv`: `cli/templates/scripts/flow-walker.sh`'s.
@@ -35,10 +38,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final, TextIO
 
-from graphscene import FlowGraph, GraphError, Refused, Walker, load_graph_file
+from graphscene import Call, FlowGraph, GraphError, Refused, Walker, load_graph_file
 
 from devscene_flow_host.commands.arguments import Invocation, UsageError, parse
 from devscene_flow_host.commands.render import render
+from devscene_flow_host.host.calls import step_mode_outcome
+from devscene_flow_host.host.phases import GRAPH_SUFFIX
 from devscene_flow_host.host.predicates import HarnessPredicateHost
 from devscene_flow_host.host.re_entry import current_step, start_walk
 from devscene_flow_host.host.round_gates import HostStep, record_outcome
@@ -49,7 +54,6 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.round_files import round_file_path, round_file_problem
 
 PREFIX: Final = "flow-walker: "
-GRAPH_SUFFIX: Final = ".graph.json"
 NOT_IN_REPOSITORY: Final = "not inside a git repository"
 
 
@@ -114,10 +118,10 @@ def _run(argv: list[str], cwd: Path) -> str:
     state_dir = read_config(repo_root).state_dir
     graph = _graph(repo_root, _given(invocation.flows), flow)
     if invocation.command in ("next", "current"):
-        if walk_store(repo_root, state_dir, branch).read() is None:
-            path = walk_state_path(repo_root, state_dir, branch)
+        if walk_store(repo_root, state_dir, branch, graph.flow).read() is None:
+            path = walk_state_path(repo_root, state_dir, branch, graph.flow)
             raise _Exit(1, f"no walk in progress at {path}: run 'start' first")
-    walker = open_walker(repo_root, branch, graph, skipped=invocation.skipped)
+    walker = open_walker(repo_root, branch, graph)
     step = _step(invocation, walker, repo_root, branch)
     if isinstance(step.action, Refused):
         host = walker.host
@@ -138,7 +142,18 @@ def _step(invocation: Invocation, walker: Walker, repo_root: Path, branch: str) 
             node=invocation.node,
             findings=invocation.findings,
         )
-    return current_step(walker, repo_root, branch)
+    step = current_step(walker, repo_root, branch)
+    call = step.action
+    if not isinstance(call, Call):
+        return step
+    return record_outcome(
+        walker,
+        repo_root,
+        branch,
+        step_mode_outcome(call),
+        node=call.node,
+        carried_in=call.passed,
+    )
 
 
 def _repo_root(cwd: Path) -> Path:
