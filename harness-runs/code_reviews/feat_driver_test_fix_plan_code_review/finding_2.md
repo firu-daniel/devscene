@@ -1,0 +1,20 @@
+### 2. The two sentences the `fixable: 0` park copies from the core are not held to it by any check
+
+**File:** `devscene-flow-host/tests/test_run_gates_agreement.py` (`_route_mismatches`) — "routes = _route_lines(core.read_text(encoding=\"utf-8\").splitlines())"; copy site `devscene-flow-host/src/devscene_flow_host/host/gates_templates/not_fixable_park.md` — "Stopping the run is not an answer" and "Going on to Phase D with the gate failing is not a route"
+
+`host/gates_parks.py`'s docstring says the `fixable: 0` park offers *"the two routes and the two sentences after them as the core states them"*. `plan_orchestration_instructions_core.md` → **The `fixable: 0` park's routes.** owns four lines: two route bullets, then two sentences:
+
+- `Stopping the run is not an answer: a park left unanswered runs nothing, and a run is stopped through `<state_dir>/STOP` or the kill switch.`
+- `Going on to Phase D with the gate failing is not a route: `G` ticks only on `pass`, and Phase D halts while any entry is `[ ]`.`
+
+`not_fixable_park.md` copies all four byte for byte. But `test_run_gates_agreement.py` check 8 (`_route_lines` / `_route_mismatches`) collects only the lines that open with `- ` after the lead, and stops at the first non-bullet line. So it holds the two bullets and never reads the two sentences. If either sentence changes in the core, the park the driver writes keeps the old text and no test fails. The second sentence is the one this branch exists to fix: the task prompt's *"The `fixable: 0` park offers only routes the flow can carry out"* decision came from a park that offered Phase D. `test_gates_parks.py` asserts the rendered sentences against literals it holds, not against the core, so it would not catch the drift either. The planning round flagged this gap (`harness-runs/architecture_reviews/feat_driver_test_fix_plan/review_2.md` → `## Incidental findings (not gating)`, second bullet).
+
+Graded Should Fix, not as a lessons-ledger trigger. `harness-runs/lessons.md` → *Agent prose* → "When a change makes agent definitions state one rule in two places … ships the static check that holds the two aligned" names agent definitions, and the second copy here is a package-data template. The defect is the same kind: one rule stated twice, with only half of it checked.
+
+**Fix:** widen check 8 to the two sentences, keeping its shape.
+
+1. In `test_run_gates_agreement.py`, replace `_route_lines` with a helper that returns the lead's block: every non-blank line after the line starting with `_ROUTES_LEAD`, **skipping blank lines**, and stopping at the next line starting with `#`. In the core the lead paragraph is followed by a blank line, the two `- ` bullets, a second blank line, the two sentence lines, a blank line and then `### G.2.1 Architecture gate over the test fix plan` — so this rule collects exactly the two `- ` bullets plus the two sentence lines, and the blank lines between them never end the collection. Make `_route_mismatches` require exactly 4 such lines, with the count message `yields {n} line(s), not 4` in place of the current `yields {n} route line(s), not 2`, and report each collected line that is not a line of `gates_template(NOT_FIXABLE_TEMPLATE).splitlines()` in the current message form. Rename the helpers to match (e.g. `_park_lines`, `_park_line_mismatches`).
+2. Update the module docstring's item 8 to say that the two bullet lines **and the two sentences after them** under **The `fixable: 0` park's routes.** each occur, byte for byte, in `host/gates_templates/not_fixable_park.md`.
+3. Add a planted case beside the existing route case, using `_planted_core`: it changes `"Going on to Phase D with the gate failing is not a route"` to another wording and asserts the exact mismatch message for that line. This follows the file's rule that each check's planted case changes one literal, so no check can pass vacuously.
+
+Run only `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates_agreement.py`, the one file this fix edits. The full suite runs in the Run gates phase.

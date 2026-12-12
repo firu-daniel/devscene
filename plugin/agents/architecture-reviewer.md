@@ -63,7 +63,7 @@ You judge the *planned* architecture, before any code is written. The **key name
   revision_note: <state_dir>/plan_revisions/<branch>/fix_plan_<N>_revision_<fix_round>.md
   ```
 
-- **(c) Insertion point 4 — test fix plan.** Dispatched by `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` → `### G.2 Write and review the test fix plan`. The **test fix plan index plays the role of the story index** and its **per-finding folder plays the role of `task_files_dir`**.
+- **(c) Insertion point 4 — test fix plan.** Dispatched by `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` → `### G.2.1 Architecture gate over the test fix plan`. The **test fix plan index plays the role of the story index** and its **per-finding folder plays the role of `task_files_dir`**.
 
   ```
   story_path: <test_fix_plan_path>

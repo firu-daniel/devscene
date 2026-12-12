@@ -22,7 +22,12 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   generator row with a `meta`, whose loop counts on `iteration`, the cap also equals every
   `` `>= <N>` `` under the `### ` heading `META_NODE`'s `promptSource` names, in the document it
   names, up to the next `### ` — never the flow core; the finding names that heading. A meta
-  node with no parseable `promptSource` yields no value, a finding naming the node.
+  node with no parseable `promptSource` yields no value, a finding naming the node. For
+  `task_run_gates` the cap equals every `` `>= <N>` `` under the `### ` heading
+  `host/gates_dispatch.py` → `ARCH_NODE`'s `promptSource` names, read the same way, and the
+  core's `## Setup` step-4 and safety phrases, which state the planning loop's cap, are not
+  read; an `ARCH_NODE` with no parseable `promptSource`, or a heading yielding no value, is a
+  finding naming the node or the heading.
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
@@ -67,7 +72,8 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `FLIP_REVIEW_ENTRY`, `COMMIT_QUESTIONS` or
-  `FLIP_META_ENTRY`, owes a `LANDED_WRONG_OUTCOME` edge;
+  `FLIP_META_ENTRY`, or `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, owes a
+  `LANDED_WRONG_OUTCOME` edge;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
@@ -146,6 +152,7 @@ from devscene_flow_host.host.entry_loop import (
     LoopRow,
     ReviewGenerator,
 )
+from devscene_flow_host.host.gates_dispatch import ARCH_NODE
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
     DEFAULT_BRANCH_TOKEN,
@@ -173,7 +180,7 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
-from devscene_flow_host.host.run_gates import RUN_GATES_FUNCTIONS
+from devscene_flow_host.host.run_gates import COMMIT_TEST_FIX_PLAN, RUN_GATES_FUNCTIONS
 from devscene_flow_host.host.setup_functions import (
     CHECK_TASK_PROMPT,
     COMMIT_LEDGER,
@@ -185,6 +192,7 @@ from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_p
 from entry_loop_graph import QUESTIONS_PUSH_NODE
 
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
+RUN_GATES_FLOW: Final = "task_run_gates"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -195,7 +203,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
-        "task_run_gates": "plugin/instructions/plan_orchestration_instructions_core.md",
+        RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -230,7 +238,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
-        "task_run_gates": RUN_GATES_FUNCTIONS,
+        RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
     }
 )
 
@@ -273,6 +281,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         FLIP_REVIEW_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
+        COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
     }
 )
 
@@ -431,6 +440,8 @@ def _cap_violations(
     counter = graph.counters.get(_COUNTER)
     if counter is None:
         return [Violation("counters", "cap-matches-core: graph has no counters.iteration")]
+    if graph.flow == RUN_GATES_FLOW:
+        return _heading_cap_violations(graph, ARCH_NODE, counter.cap, repo_root)
     if graph.flow in LOOP_FLOWS:
         anchors = _LOOP_ANCHORS
         sources = {"review": "\n".join(_between(core_lines, _REVIEW_STEP_HEADING, "### "))}
@@ -463,14 +474,16 @@ def _cap_violations(
                     )
                 )
     if generator is not None and generator.meta is not None:
-        found.extend(_meta_cap_violations(graph, counter.cap, repo_root))
+        found.extend(_heading_cap_violations(graph, META_NODE, counter.cap, repo_root))
     return found
 
 
-def _meta_cap_violations(graph: FlowGraph, cap: int, repo_root: Path) -> list[Violation]:
-    """The meta-review's cap is read under the `### ` heading `META_NODE`'s `promptSource` names,
-    in the document it names, up to the next `### `."""
-    node = graph.nodes.get(META_NODE)
+def _heading_cap_violations(
+    graph: FlowGraph, node_id: str, cap: int, repo_root: Path
+) -> list[Violation]:
+    """The cap is read under the `### ` heading `node_id`'s `promptSource` names, in the document
+    it names, up to the next `### `."""
+    node = graph.nodes.get(node_id)
     source = None
     if isinstance(node, DispatchNode) and node.prompt_source is not None:
         try:
@@ -481,7 +494,7 @@ def _meta_cap_violations(graph: FlowGraph, cap: int, repo_root: Path) -> list[Vi
         return [
             Violation(
                 "",
-                f"cap-matches-core: node '{META_NODE}' promptSource `>= <N>` yields no value;"
+                f"cap-matches-core: node '{node_id}' promptSource `>= <N>` yields no value;"
                 " refusing to pass without it",
             )
         ]
