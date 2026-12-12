@@ -16,7 +16,7 @@ The script, the environment fix and the docs hold up. The two Must Fix findings 
 
 **This section is the single source of truth for the per-item fix loop.** The orchestrator walks the `[ ]` entries top to bottom, and only the committing role flips one to `[x]`. `[ ]` markers anywhere else are informational only. Each entry resolves to `harness-runs/code_reviews/fix_driver_gate_round_env_and_reuse_code_review/finding_<K>.md`.
 
-1. [ ] **Finding 3** — Name the device-link residual in the reuse header _(layer: cli)_
+1. [x] **Finding 3** — Name the device-link residual in the reuse header _(layer: cli)_
 2. [ ] **Finding 2** — Tell the supervised flows' user how to get a fresh run after an outside fix _(layer: plugin)_
 3. [ ] **Finding 1** — Say in G.2's `questions` park when an answer alone runs no gate _(layer: plugin, devscene-flow-host)_
 

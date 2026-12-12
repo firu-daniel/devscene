@@ -110,13 +110,15 @@
 # carries them, and the status query does not list them. Residuals: a gate that
 # scans the state directory's committable files does not re-scan a change made
 # there after the run; a gate that reads the commit history, rather than the
-# tree, is not re-run for a state-directory commit; and commits outside the
-# state directory that cancel out leave the verdict reusable, because the
-# content is the same. A session can write `.commit` as it can write `.verdict`,
-# so reuse adds no trust surface. Not reusing, the run form and the no-detach
-# form first move a finished run to `replaced/` (THE LOG IS VERSIONED PER
-# ROUND), then remove `.verdict`, `.commit` and `.start` before a run starts, so
-# a stale `.commit` never outlives its verdict.
+# tree, is not re-run for a state-directory commit; commits outside the state
+# directory that cancel out leave the verdict reusable, because the content is
+# the same; and an untracked link to a character device reads as a placeholder,
+# so it keeps the verdict until it is staged or committed. A session can write
+# `.commit` as it can write `.verdict`, so reuse adds no trust surface. Not
+# reusing, the run form and the no-detach form first move a finished run to
+# `replaced/` (THE LOG IS VERSIONED PER ROUND), then remove `.verdict`,
+# `.commit` and `.start` before a run starts, so a stale `.commit` never
+# outlives its verdict.
 # A run removes a `.running` file only while it still holds its own PID. `.running`'s
 # content is the worker's PID as an ownership token; its MTIME IS THE
 # HEARTBEAT, refreshed every HEARTBEAT_SECONDS while the worker is alive. A
