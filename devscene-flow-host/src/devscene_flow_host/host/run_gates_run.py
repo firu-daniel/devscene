@@ -157,6 +157,7 @@ from devscene_flow_host.records.clarifications import (
     read_answered_pairs,
     read_open_questions,
 )
+from devscene_flow_host.records.gate_lane import gate_commit_path
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
     RUN_GATES_ENTRY,
@@ -533,6 +534,7 @@ async def _gates_park(
         cap=request.graph.counters[ITERATION_COUNTER].cap,
         state_dir=state_dir,
         failure=_failure(sessions, exit_.node) if exit_.reason == ERROR_REASON else None,
+        commit_path=str(request.worktree / gate_commit_path(state_dir, branch, TASK_GATE_KEY, j)),
     )
     await _park(request, exit_.node, park.title, park.body)
 

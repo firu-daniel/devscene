@@ -388,6 +388,7 @@ def test_a_writer_questions_stop_with_no_index_parks_without_the_index_line(
         "Raised by: task_run_gates write (script-driven planning)\n"
     )
     assert "## Q1 — Which suite owns the flake?" in question
+    assert str(worktree / "harness-runs/test_run_logs/feat_x/task_round_1.commit") in question
     assert "Test fix plan:" not in question
     assert lines[-1] == "PARKED: feat_x — 1 question(s) at harness-runs/clarifications/feat_x/"
 

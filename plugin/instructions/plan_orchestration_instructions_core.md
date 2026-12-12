@@ -618,6 +618,7 @@ Branch on the verdict line:
 - `fail <log>` with `<gate_round>` ≥ `MAX_GATE_ROUNDS` → `<escalate>`, naming the origin `Phase G gates`: the gates are not converging. Name every round's log path — `<log>` with its round number replaced by each `j` ≤ `<gate_round>` whose log exists — and the latest test fix plan index. State also when an answer leads to a fresh gate run:
   - The resumed phase runs the gates again only after one of two acts, done before the park is answered: a commit on this branch that changes something outside the state directory; or, where the cause was cleared outside the branch, deleting `<log>` with `.log` replaced by `.commit`, in the checkout this run executes in. Give that file's resolved path.
   - With neither, the resumed phase collects this round's `fail` again and raises the same escalation.
+  - Both points above hold only where the checkout still holds that run's files. A run resumed in a new GitHub job starts from a new checkout, so it runs the gates again and needs neither act.
 
   Never delete that file yourself.
 - `fail <log>` otherwise → bind `<log>` to the printed path and go to **G.2**.
@@ -637,7 +638,7 @@ Write the test fix plan. Branch: <branch>. Test log: <log>. Earlier logs: <paths
 
 Read the return — on this dispatch and on every revision dispatch below alike — as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states. Every escalation below names the origin `Phase G test-fix-plan-writer`:
 
-- An `outcome` of `questions` or `blocker`, **without** the clause → `<escalate>`, carrying each `` `test-fix-plan-writer.questions` `` item verbatim or `` `test-fix-plan-writer.blocker` ``. It does not name the index — the planner wrote none.
+- An `outcome` of `questions` or `blocker`, **without** the clause → `<escalate>`, carrying each `` `test-fix-plan-writer.questions` `` item verbatim or `` `test-fix-plan-writer.blocker` ``. It does not name the index — the planner wrote none. For `questions`, state also what an answer does to the gates. Where the run resumes in this checkout, an answer alone runs no gate: no agent reads it, and the resumed phase collects this round's `fail` again unless one of the two acts G.1's round-cap bullet names is done before the park is answered. Give the resolved path of that bullet's `.commit` file. A run resumed in a new GitHub job starts from a new checkout, so it runs the gates again and needs neither act.
 - An `outcome` of `questions` or `blocker`, **under** the clause → `<escalate>` as above, also naming the index by its repo-relative `<test_fix_plan_path>`.
 - An `outcome` of `returned` with `` `test-fix-plan-writer.fixable` `` `0`, **without** the clause → **G.3**, then `<escalate>`: nothing on this round's plan is the branch's to fix. Name the index by its repo-relative `<test_fix_plan_path>` and its `## Not fixable on this branch` section, and offer the routes below. No architecture gate runs for a plan with no fixes.
 - An `outcome` of `returned` with `` `test-fix-plan-writer.fixable` `` `0`, **under** the clause → **G.3**, then **G.5** — the next round's G.1, with no escalation: the answer called for no code change, only a re-run.

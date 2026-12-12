@@ -18,7 +18,7 @@ The script, the environment fix and the docs hold up. The two Must Fix findings 
 
 1. [x] **Finding 3** — Name the device-link residual in the reuse header _(layer: cli)_
 2. [x] **Finding 2** — Tell the supervised flows' user how to get a fresh run after an outside fix _(layer: plugin)_
-3. [ ] **Finding 1** — Say in G.2's `questions` park when an answer alone runs no gate _(layer: plugin, devscene-flow-host)_
+3. [x] **Finding 1** — Say in G.2's `questions` park when an answer alone runs no gate _(layer: plugin, devscene-flow-host)_
 
 ---
 

@@ -4,11 +4,12 @@ index by `Test fix plan: <path>` and its `## Not fixable on this branch` section
 two routes and the two sentences `plan_orchestration_instructions_core.md` → **The `fixable: 0`
 park's routes.** states, and no third, naming the STOP file under the configured `stateDir`; a
 writer or gate park names the index exactly when it is raised under the `Park answer:` clause; a
-writer's questions become `## Q<k>` sections; a blocker is quoted; an `error` quotes the
-dispatch's recorded failure, else `not captured`, and never claims three failed checks; the gate's
-cap names the
-latest findings file and `## Rejected findings`; agent text carrying the untrusted end marker is
-never inlined; an unknown reason is a `ValueError`.
+writer's questions become `## Q<k>` sections, preceded by the note on when the gates run again
+exactly when the park is not raised under that clause, where a missing `.commit` path is a
+`ValueError`; a blocker is quoted; an `error` quotes the dispatch's recorded failure, else `not
+captured`, and never claims three failed checks; the gate's cap names the latest findings file and
+`## Rejected findings`; agent text carrying the untrusted end marker is never inlined; an unknown
+reason is a `ValueError`.
 
 Deliberately not covered: writing the question file and choosing the raising node, which are
 `host/run_records.py` → `write_park`'s and the driver's.
@@ -19,6 +20,22 @@ import pytest
 from devscene_flow_host.host.gates_parks import GatesPark, gates_park
 
 _INDEX = "harness-runs/code_reviews/feat_x/test_fix_round_2.md"
+_COMMIT_PATH = "/run/harness-runs/test_run_logs/feat_x/task_round_1.commit"
+_RERUN_NOTE = (
+    "No agent reads an answer to this park. What the gates do next depends on where the run "
+    "resumes.\n"
+    "\n"
+    "In the same checkout, as a local run does, an answer alone runs no gate: the resumed phase "
+    "collects round 1's `fail` again. To get a fresh gate run, do one of these before "
+    "answering:\n"
+    "\n"
+    "- Commit a change outside the state directory on this branch.\n"
+    "- Where the cause was cleared outside the branch, delete "
+    "`/run/harness-runs/test_run_logs/feat_x/task_round_1.commit`.\n"
+    "\n"
+    "In a new GitHub job, the run starts from a new checkout and runs the gates again. Neither "
+    "step is needed, and the file named above is not there to delete.\n"
+)
 
 
 def test_the_not_fixable_park_offers_the_two_routes_and_names_the_index() -> None:
@@ -75,6 +92,7 @@ def _writer_questions(*, under_clause: bool) -> GatesPark:
         cap=5,
         state_dir="harness-runs",
         failure=None,
+        commit_path=_COMMIT_PATH,
     )
 
 
@@ -85,6 +103,8 @@ def test_a_writer_questions_park_without_the_clause_names_no_index() -> None:
             "Origin: Phase G test-fix-plan-writer\n"
             "\n"
             "`test-fix-plan-writer` escalated at `write` in gate round 1, reason `questions`.\n"
+            "\n"
+            f"{_RERUN_NOTE}"
             "\n"
             "## Q1 — Is the flaky clock test ours?\n"
             "\n"
@@ -278,11 +298,14 @@ def test_writer_text_holding_the_end_marker_is_never_inlined() -> None:
         cap=5,
         state_dir="harness-runs",
         failure=None,
+        commit_path=_COMMIT_PATH,
     )
     assert park.body == (
         "Origin: Phase G test-fix-plan-writer\n"
         "\n"
         "`test-fix-plan-writer` escalated at `write` in gate round 1, reason `questions`.\n"
+        "\n"
+        f"{_RERUN_NOTE}"
         "\n"
         "## Q1 — the writer's text contains a reserved marker; see the run log"
     )
@@ -297,6 +320,25 @@ def test_an_unknown_reason_is_a_value_error() -> None:
             index_path=_INDEX,
             under_clause=False,
             questions=(),
+            blocker=None,
+            findings_file=None,
+            cap=5,
+            state_dir="harness-runs",
+            failure=None,
+        )
+
+
+def test_a_questions_park_without_the_clause_or_a_commit_path_is_a_value_error() -> None:
+    with pytest.raises(
+        ValueError, match="a questions park without the clause needs the commit path"
+    ):
+        gates_park(
+            "questions",
+            node="write",
+            gate_round=1,
+            index_path=_INDEX,
+            under_clause=False,
+            questions=("Is this ours?",),
             blocker=None,
             findings_file=None,
             cap=5,
