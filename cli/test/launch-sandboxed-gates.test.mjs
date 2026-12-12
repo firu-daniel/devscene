@@ -30,6 +30,8 @@
  * shadowing its `PATH` directory, never by dropping it, because `bash` may share it (F12).
  * The launcher has no stop form: `--stop` is refused as bad usage and starts nothing (case (v)), and
  * ending a round on PAUSE is the run driver's best-effort attempt (`host/gate_round.py`).
+ * A case that launches again first waits for the stub's exit marker, and on the `bwrap` arm for the
+ * sweep, then removes the marker, which persists between launches (case (x), `launchClone`).
  *
  * Not covered, because no suite can show it: whether the detached supervisor outlives a sandboxed
  * Bash call on Linux. That is the GS1 row's measurement. The stub emulates bubblewrap's placeholder
@@ -55,7 +57,7 @@
 
 import assert from 'node:assert/strict';
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { appendFile, chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, readdir, realpath, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -1240,5 +1242,60 @@ for (const arm of ['bwrap', 'seatbelt']) {
     if (arm === 'seatbelt') assert.equal(present(tmp), false, `TMPDIR ${tmp} outlived the supervisor`);
     else assert.deepEqual(placeholders.filter(present), [], 'placeholders left unswept');
     assert.equal(present(join(f.dir, LANE, `${LABEL}.verdict`)), false);
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// A label launched again: the reuse, and the run it replaces.
+// ---------------------------------------------------------------------------------------------
+
+for (const arm of ['bwrap', 'seatbelt']) {
+  test(`(x) ${arm}: a state-directory commit reuses the finished verdict, and a commit outside it runs again and keeps the replaced run`, async (t) => {
+    const f = await launcherFixture(t, { arm });
+    const lane = (name) => join(f.dir, LANE, name);
+    const head = async () => (await runGit(f.dir, ['rev-parse', 'HEAD'])).stdout.trim();
+    const commitFile = async (rel) => {
+      await writeFile(join(f.dir, rel), 'added\n');
+      await runGit(f.dir, ['add', '--', rel]);
+      await runGit(f.dir, ['commit', '--quiet', '--no-verify', '-m', `fixture: add ${rel}`]);
+    };
+    /** Launch, collect the verdict, and wait until the stub has exited and its placeholders are swept. */
+    const round = async (extra = {}) => {
+      await rm(f.exited, { force: true });
+      const r = await f.launch([f.dir, LABEL], extra);
+      assert.deepEqual([r.status, r.stdout, r.stderr], [3, 'pending\n', ''], output(r));
+      const verdict = await f.collect(f.dir);
+      await f.until(() => existsSync(f.exited), 'the sandbox stub to exit');
+      const placeholders = f.placeholders();
+      if (arm === 'bwrap') assert.ok(placeholders.length > 0, 'the stub mounted no placeholder');
+      await f.until(() => placeholders.every((p) => !present(p)), `the sweep of ${placeholders.join(', ')}`);
+      return [verdict.status, verdict.stdout];
+    };
+    // The fixture's own edits to the installed library would read as a dirty tree.
+    await runGit(f.dir, ['commit', '--quiet', '--no-verify', '-a', '-m', 'fixture: override the probe']);
+
+    const failed = [1, `fail ${LANE}/${LABEL}.log\n`];
+    assert.deepEqual(await round({ STUB_EXIT: '1' }), failed);
+    const first = await head();
+    assert.equal(readFileSync(lane(`${LABEL}.commit`), 'utf8'), `${first}\n`);
+    const log = readFileSync(lane(`${LABEL}.log`), 'utf8');
+    const verdictLine = readFileSync(lane(`${LABEL}.verdict`), 'utf8');
+
+    // The gate would pass now, so a `fail` here is the first run's.
+    await commitFile(`${STATE_DIR}/notes.md`);
+    assert.deepEqual(await round(), failed);
+    assert.deepEqual(f.gateRuns(), ['ran']);
+    assert.equal(present(lane('replaced')), false);
+
+    await commitFile('outside.txt');
+    // The launcher compares whole seconds: a verdict restamped in this one would read as the new run's.
+    const past = new Date(Date.now() - 60_000);
+    await utimes(lane(`${LABEL}.verdict`), past, past);
+    assert.deepEqual(await round(), [0, 'pass\n']);
+    assert.deepEqual(f.gateRuns(), ['ran', 'ran']);
+    assert.equal(readFileSync(lane(`replaced/${LABEL}.1.log`), 'utf8'), log);
+    assert.equal(readFileSync(lane(`replaced/${LABEL}.1.verdict`), 'utf8'), verdictLine);
+    assert.equal(readFileSync(lane(`replaced/${LABEL}.1.commit`), 'utf8'), `${first}\n`);
+    assert.equal(readFileSync(lane(`${LABEL}.commit`), 'utf8'), `${await head()}\n`);
   });
 }

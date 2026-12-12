@@ -19,7 +19,7 @@ Manual setup required:
 **This list is the single source of truth for the implementation loop.** The orchestrator walks the `[ ]` entries top to bottom. **Only the committing role flips a marker to `[x]`**: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker here, or edits any other line of this section, in an index a run is iterating. `[ ]` markers anywhere else, such as sub-step bullets in the per-task files, are informational only, and the commit step never touches them. Each entry resolves 1:1 to `harness-runs/task_plans/fix_driver_gate_round_env_and_reuse/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Reuse a verdict across state-directory commits and keep a replaced run's log _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Prove the reuse and the kept log through the launcher, and describe the lane _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Prove the reuse and the kept log through the launcher, and describe the lane _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Say in the plugin when a finished gate verdict is reused, and what an answered park then does _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Start the driver's gate round without the flow host's Python environment _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Record the gate round's environment, reuse and kept logs in the developer docs _(layer: general)_ _(points: 10)_
