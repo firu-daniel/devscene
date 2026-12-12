@@ -212,9 +212,10 @@
 #   its own foreground from <target>, removes the directory and exits with
 #   `sandbox-exec`'s status, printing nothing on stdout. It plants no
 #   placeholder. There is no PID namespace and no `--die-with-parent`: the
-#   worker, in the same group, takes the group's `TERM` itself, and the trap
-#   then removes the directory and exits 143; a process a gate moves out of
-#   the group, or leaves running past the worker, is not ended
+#   worker, in the same group, takes the group's `TERM` itself, which is what
+#   the run driver's attempt to end a round relies on, and the trap then
+#   removes the directory and exits 143. Ending a process a gate moves out of
+#   the group, or leaves running past the worker, is not attempted
 #   (`docs/sandbox-record.md` residual 13). A refusal removes it too. The
 #   launch form builds the same profile against a throwaway directory it
 #   removes, so a refusal the profile carries reaches the caller. Issued
@@ -223,7 +224,8 @@
 # foreground, so it needs no guard of its own.
 #
 # ENDING A ROUND. This script has no form that ends a round. The run driver
-# ends one on STOP, the kill switch or a PAUSE during its wait, itself
+# tries to end one on STOP, the kill switch or a PAUSE during its wait, itself,
+# and only as best effort
 # (`devscene-flow-host/src/devscene_flow_host/host/gate_round.py` →
 # `_end_round`). It finds the process whose `args` are exactly
 # `bash <this file's directory>/launch-sandboxed-gates.sh --supervise <target>
@@ -231,7 +233,12 @@
 # group leader the launch form makes on every host (START, SUPERVISE, WAIT).
 # It sends `TERM` to that
 # group, which runs the supervisor's trap (START, SUPERVISE, WAIT). That
-# `args` spelling is the driver's contract; keep the launch line's
+# `TERM` may not end every process — one a gate moved out of the group on the
+# Seatbelt arm is not in it (`docs/sandbox-record.md` residual 13) — and the
+# driver may be unable to confirm the end. Either way it narrates that and the
+# halt goes ahead: the next launch reuses a finished verdict, joins a live
+# round or starts a dead one (check 10, and `run-test-suite.sh`'s `ONE RUN PER
+# LABEL`). That `args` spelling is the driver's contract; keep the launch line's
 # `--supervise "$target" "$label"` as it is. The form is not offered here
 # because this file's `sandbox.excludedCommands` entry, `bash <path>:*`,
 # admits any arguments from any session, and nothing here can tie a target
