@@ -47,9 +47,17 @@
 #   <state_dir>/test_run_logs/<sanitized branch>/<label>.log
 # The caller passes `<gate_key>_round_<gate_round>` as the label, so each round
 # keeps its own log and a fix planned against round N still finds round N's
-# output after round N+1 ran. Only a re-run of the SAME label — a resumed round —
-# truncates that label's log, unless the run form reuses that label's finished
-# verdict (ONE RUN PER LABEL), which leaves the log as it is.
+# output after round N+1 ran. A re-run of the SAME label — a resumed round —
+# either reuses that label's finished verdict and leaves the log as it is (ONE
+# RUN PER LABEL), or replaces the finished run: before the new run starts, that
+# run's log, verdict and commit move to `replaced/<label>.<n>.log`, `.verdict`
+# and `.commit` in the same directory, `<n>` counting up from 1 per label. They
+# go in a subdirectory because `run-analytics.sh` reads every `.verdict` directly
+# in the lane as a round, and a replaced run is not one. A replaced
+# `.verdict` reading `fail <log path>` still names the LIVE log's path; its own
+# log is the `.log` beside it under `replaced/`. A run that ended with no
+# `.verdict` is not a finished run: its log is truncated. A gate's own records
+# (WHAT A GATE IS TOLD) are never moved.
 #
 # THE WAIT FORM, AND WHY IT EXISTS. The run form never runs the gates itself: it
 # re-invokes this script as a WORKER detached from the calling shell (a subshell
@@ -87,18 +95,29 @@
 # it re-run a label whose finished verdict was reached with nothing the gates
 # read changed since: it answers that verdict as the wait form would, starts
 # nothing, and leaves the log, `.verdict` and `.commit` as they are. "Nothing
-# the gates read has changed" means HEAD equals `.commit`'s line, and
-# `git status --porcelain --untracked-files=all` over the repository with the
-# state directory excluded printed nothing at the worker's start, at its finish
-# and at reuse time. The state directory is excluded because the session
-# writes run artifacts there during and between rounds, and the gates do not
-# test them. Ignored files do not count: no commit carries them, and the status
-# query does not list them. Residual: a gate that scans the state directory's
-# committable files does not re-scan a change made there after the run. A
-# session can write `.commit` as it can write `.verdict`, so reuse adds no trust
-# surface. Not reusing, the run form removes `.verdict`, `.commit` and `.start`
-# before it starts a run, so a stale `.commit` never outlives its verdict. A run
-# removes a `.running` file only while it still holds its own PID. `.running`'s
+# the gates read has changed" means the commit `.commit` names and HEAD have the
+# same content outside the state directory, and `git status --porcelain
+# --untracked-files=all` over the repository with the state directory excluded
+# listed nothing but sandbox placeholders at the worker's start, at its finish
+# and at reuse time. So a commit that touches only the state directory, made
+# during a run or after it, keeps the verdict. A commit git cannot compare, such
+# as one this checkout does not have, counts as changed. The state directory is
+# excluded because the session writes run artifacts there during and between
+# rounds, and the gates do not test them. A placeholder is an absent protected
+# path the launcher's `bwrap` pins to `/dev/null`: `status` lists it as
+# untracked although it is a character device there
+# (`docs/sandbox-verification.md` §5 F9). Ignored files do not count: no commit
+# carries them, and the status query does not list them. Residuals: a gate that
+# scans the state directory's committable files does not re-scan a change made
+# there after the run; a gate that reads the commit history, rather than the
+# tree, is not re-run for a state-directory commit; and commits outside the
+# state directory that cancel out leave the verdict reusable, because the
+# content is the same. A session can write `.commit` as it can write `.verdict`,
+# so reuse adds no trust surface. Not reusing, the run form and the no-detach
+# form first move a finished run to `replaced/` (THE LOG IS VERSIONED PER
+# ROUND), then remove `.verdict`, `.commit` and `.start` before a run starts, so
+# a stale `.commit` never outlives its verdict.
+# A run removes a `.running` file only while it still holds its own PID. `.running`'s
 # content is the worker's PID as an ownership token; its MTIME IS THE
 # HEARTBEAT, refreshed every HEARTBEAT_SECONDS while the worker is alive. A
 # reader judges liveness from the files alone: `.verdict` present means
@@ -217,14 +236,19 @@
 #                    finished, so a reader never sees half a line
 #   <label>.commit   the commit the gates ran against, one line, renamed into
 #                    place before `.verdict` and only by a worker that found the
-#                    tree clean outside the state directory on that same commit
-#                    at its start and its finish; what the reuse compares
+#                    tree clean outside the state directory at its start and its
+#                    finish, on commits with the same content outside it; the
+#                    line is the start commit; what the reuse compares
 #   <label>.start    the worker's stderr until it claims `.running`, then
 #                    removed by the worker; on the start-up refusal the run
 #                    form appends one line,
 #                    `== run-test-suite.sh: worker <pid> of <label> neither claimed .running nor wrote .verdict within <STALE_SECONDS>s ==`
+#   replaced/<label>.<n>.log, .verdict, .commit
+#                    a finished run of <label> that a later run replaced, its
+#                    files moved here unchanged; `.commit` only where it had one
 # A refusal writes none of these files, and no log — except `<label>.start` on
-# the start-up refusal.
+# the start-up refusal, and whatever a replaced run's move had already moved
+# when it failed.
 #
 # WHY NOT NOHUP. The worker was started with `nohup`, which in an unattended
 # macOS session's sandbox exits 127 before it runs anything, so every run form
@@ -257,7 +281,9 @@
 #      `commands.typecheck` or `commands.test` unset, no current branch,
 #      (wait form) no run in flight — no `.running`, or a heartbeat older than
 #      STALE_SECONDS — or (either form) a `.running` whose heartbeat cannot be
-#      read: `cannot read the heartbeat of '<path>'` — or (run form) a worker
+#      read: `cannot read the heartbeat of '<path>'` — or (run and no-detach
+#      forms) a finished run that cannot be moved aside, before any gate starts:
+#      `cannot keep the replaced run of '<label>' in '<dir>'` — or (run form) a worker
 #      that neither claimed `.running` nor wrote `.verdict` within STALE_SECONDS:
 #      `the detached run of <label> did not start`, its start-up stderr and
 #      marker line left in `<label>.start`
@@ -333,6 +359,11 @@ running_file="$log_dir/$label.running"
 verdict_file="$log_dir/$label.verdict"
 commit_file="$log_dir/$label.commit"
 start_file="$log_dir/$label.start"
+replaced_dir="$log_dir/replaced"
+
+# The state directory as a pathspec spells it, for both queries that exclude it.
+state_pathspec="$state_dir"
+while [ "${state_pathspec#./}" != "$state_pathspec" ]; do state_pathspec="${state_pathspec#./}"; done
 
 # Print a verdict file's line and exit with its status.
 emit_verdict() {
@@ -348,22 +379,48 @@ emit_verdict() {
 # clean_tree_commit_var <name> — set the variable <name> to HEAD's commit when
 # nothing outside the state directory is dirty, untracked files included, else
 # to empty; always empty for a state directory at the repository root, which
-# would exclude everything (ONE RUN PER LABEL). The only `status` call site.
+# would exclude everything (ONE RUN PER LABEL). An untracked path that reads as
+# a character device is a sandbox placeholder, not dirt; one git prints quoted
+# fails `-c` and stays dirty. The only `status` call site.
 # `--no-optional-locks`: under the launcher `.git` is bound read-only, and a
-# plain `status` tries to write `.git/index.lock`.
+# plain `status` tries to write `.git/index.lock`. The lines are split without a
+# here-string: bash 3.2 backs one with a temporary file, and where that cannot
+# be written the loop would read nothing and call a dirty tree clean.
 clean_tree_commit_var() {
-  local dir="$state_dir" head dirty
+  local head rest entry
   printf -v "$1" '%s' ''
-  while [ "${dir#./}" != "$dir" ]; do dir="${dir#./}"; done
-  case "$dir" in ''|.) return 0 ;; esac
+  case "$state_pathspec" in ''|.) return 0 ;; esac
   head="$(git rev-parse --verify -q HEAD 2>/dev/null)" || return 0
-  dirty="$(git --no-optional-locks status --porcelain --untracked-files=all -- . ":(exclude)$dir" 2>/dev/null)" || return 0
-  [ -z "$dirty" ] || return 0
+  rest="$(git --no-optional-locks status --porcelain --untracked-files=all -- . ":(exclude)$state_pathspec" 2>/dev/null)" || return 0
+  while [ -n "$rest" ]; do
+    entry="${rest%%$'\n'*}"
+    case "$rest" in
+      *$'\n'*) rest="${rest#*$'\n'}" ;;
+      *) rest='' ;;
+    esac
+    case "$entry" in
+      '?? '*) [ -c "${entry#'?? '}" ] || return 0 ;;
+      *) return 0 ;;
+    esac
+  done
   printf -v "$1" '%s' "$head"
 }
 
-# True when `.verdict` holds a verdict line and `.commit` names the commit a
-# clean tree is on now: that verdict answers this label without a run.
+# same_outside_state_dir <a> <b> — true when the two commits have the same
+# content outside the state directory. Anything git cannot answer is "not the
+# same". The full-hex check comes first because `.commit` is session-writable
+# and its line would otherwise reach git as an option or a moving name. `-r`:
+# without it a change inside the state directory reads as a difference.
+same_outside_state_dir() {
+  local hex='^([0-9a-f]{40}|[0-9a-f]{64})$'
+  [ "$1" != "$2" ] || return 0
+  [[ "$1" =~ $hex ]] && [[ "$2" =~ $hex ]] || return 1
+  git diff-tree -r --quiet --ignore-submodules=none "$1" "$2" -- . ":(exclude)$state_pathspec" >/dev/null 2>&1
+}
+
+# True when `.verdict` holds a verdict line, the tree is clean now, and `.commit`
+# names a commit with HEAD's content outside the state directory: that verdict
+# answers this label without a run.
 verdict_reusable() {
   local line recorded now
   [ -f "$verdict_file" ] && [ -f "$commit_file" ] || return 1
@@ -374,7 +431,26 @@ verdict_reusable() {
   esac
   recorded="$(cat "$commit_file" 2>/dev/null)" || return 1
   clean_tree_commit_var now
-  [ -n "$now" ] && [ "$recorded" = "$now" ]
+  [ -n "$now" ] && same_outside_state_dir "$recorded" "$now"
+}
+
+# Move a finished run of this label to `replaced/` before a new run clears the
+# lane (THE LOG IS VERSIONED PER ROUND); no `.verdict`, no finished run. `.commit`
+# goes first, so an interrupted move never leaves a verdict that is reused
+# without its log.
+keep_replaced_run() {
+  local n=1 suffix
+  [ -e "$verdict_file" ] || return 0
+  mkdir -p "$replaced_dir" 2>/dev/null || refuse "cannot keep the replaced run of '$label' in '$replaced_dir'"
+  while [ -e "$replaced_dir/$label.$n.commit" ] || [ -e "$replaced_dir/$label.$n.log" ] \
+    || [ -e "$replaced_dir/$label.$n.verdict" ]; do
+    n=$((n + 1))
+  done
+  for suffix in commit log verdict; do
+    [ -e "$log_dir/$label.$suffix" ] || continue
+    mv "$log_dir/$label.$suffix" "$replaced_dir/$label.$n.$suffix" 2>/dev/null \
+      || refuse "cannot keep the replaced run of '$label' in '$replaced_dir'"
+  done
 }
 
 run_alive() {
@@ -486,6 +562,7 @@ if [ "$mode" = nodetach ] && [ "$worker_marker" != "$label" ]; then
     emit_verdict
   fi
   mkdir -p "$log_dir" || refuse "cannot create '$log_dir'"
+  keep_replaced_run
   rm -f "$verdict_file" "$verdict_file.tmp" "$commit_file" "$commit_file.tmp" "$start_file"
   worker_marker="$label"
 fi
@@ -502,6 +579,7 @@ if [ "$worker_marker" != "$label" ]; then
   fi
 
   mkdir -p "$log_dir" || refuse "cannot create '$log_dir'"
+  keep_replaced_run
   rm -f "$verdict_file" "$verdict_file.tmp" "$commit_file" "$commit_file.tmp" "$start_file"
 
   # A lane that cannot take `.start` launches as before, so the refusal's bytes
@@ -520,7 +598,7 @@ if [ "$worker_marker" != "$label" ]; then
   worker_pid=$!
   disown
 
-  # A `.verdict` is this worker's: the stale one was removed above. A worker
+  # A `.verdict` is this worker's: the stale one was moved aside above. A worker
   # whose gates finish between two polls has already removed its `.running`.
   start_deadline=$((SECONDS + STALE_SECONDS))
   while :; do
@@ -582,7 +660,7 @@ fi
 
 trap - TERM INT HUP
 finish_signalled
-if [ -n "$start_commit" ] && [ "$start_commit" = "$finish_commit" ]; then
+if [ -n "$start_commit" ] && [ -n "$finish_commit" ] && same_outside_state_dir "$start_commit" "$finish_commit"; then
   printf '%s\n' "$start_commit" > "$commit_file.tmp" && mv -f "$commit_file.tmp" "$commit_file"
 fi
 printf '%s\n' "$verdict" > "$verdict_file.tmp" && mv -f "$verdict_file.tmp" "$verdict_file"

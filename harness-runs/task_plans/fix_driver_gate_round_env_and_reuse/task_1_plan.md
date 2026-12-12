@@ -35,3 +35,7 @@
 - `npm test --workspace cli -- test/run-test-suite.test.mjs` passes. Read the counts and the exit status.
 - `grep -nE '^# (THE LOG IS VERSIONED PER ROUND|ONE RUN PER LABEL|BESIDE THE LOG)' cli/templates/scripts/run-test-suite.sh` still finds each title.
 - `git diff --stat` touches only the two target files.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the claim "`npm test --workspace cli -- test/run-test-suite.test.mjs` passes" was not met by a foreground run. The tool layer moved the command to the background after 180 s, so by the test-run rule it counts as not run, and its counts were not read. The claim rests on the output returned before the move, which showed only `ok 48` to `ok 54` (the tool cut the lines before them; 54 is the "commit touching the state directory and a file outside it" case), and on the tool layer's own completion notice, which gave exit code 0. No result was read for the cases after 54: the other three "not reused" cases, the placeholder, the two kept-run cases. The Run gates phase's `commands.test` run verifies the file.

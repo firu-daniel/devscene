@@ -8,9 +8,11 @@
  * while one of the same label is live; each round keeps its log. Liveness is the heartbeat. The
  * no-detach form runs both gates in its own process, detaching nothing, and answers its verdict
  * itself, or `pending` at once for a live label. A finished verdict is reused — answered at once,
- * no gate run — by either form only while HEAD is the commit `.commit` records and the tree outside
- * the state directory is clean; `.commit` is written only by a run clean at its start and finish,
- * and the no-detach form's reuse restamps `.verdict`. Both gates are told the label and the log
+ * no gate run — by either form only while HEAD and the commit `.commit` records have the same content
+ * outside the state directory and the tree outside it is clean, a sandbox placeholder aside;
+ * `.commit` is written only by a run clean at its start and finish, on commits that agree that way,
+ * and the no-detach form's reuse restamps `.verdict`. A run that replaces a finished one first moves
+ * that run's log, verdict and commit to `replaced/<label>.<n>.*`, or refuses. Both gates are told the label and the log
  * directory. `<label>.start` holds a worker's own stderr until it claims `.running`, so it survives
  * only a worker that never started, ending in the run form's marker line; a run form that starts a
  * run clears a stale one, the no-detach form clears one and launches no worker, and a reuse leaves
@@ -27,7 +29,8 @@
  * paragraph records the heartbeat stopping with the worker while an orphaned gate may still run;
  * and the second `stat` spelling, as only one of BSD `stat -f %m`
  * and GNU `stat -c %Y` yields under `hr_lane_mtime`; and the reuse's `--no-optional-locks` status
- * read under a read-only `.git`, which only the launcher's `bwrap` sets up. Each fixture's one teardown hook releases the
+ * read under a read-only `.git`, which only the launcher's `bwrap` sets up; and a placeholder that is
+ * a real character device, for which `plantPlaceholder`'s link to `/dev/null` stands in. Each fixture's one teardown hook releases the
  * gate and outwaits `.running` before removing it. Runs the compiled `dist/cli.js`: build first.
  */
 
@@ -38,6 +41,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 import { createFixture, runBash, runCli, runGit, snapshotTree } from './helpers/fixture.mjs';
+import { plantPlaceholder } from './helpers/runner-git-shim.mjs';
 import { scaleBound } from './helpers/timing.mjs';
 
 const STATE_DIR = 'devscene';
@@ -365,7 +369,7 @@ async function headOf(dir) {
   return (await runGit(dir, ['rev-parse', 'HEAD'])).stdout.trim();
 }
 
-/** The wrapper's own cleanliness query, so a case's setup is judged as the reuse judges it. */
+/** The wrapper's own `status` query; unlike the wrapper, it counts a placeholder as dirt. */
 async function cleanOutsideStateDir(dir) {
   const { stdout } = await runGit(dir, ['status', '--porcelain', '--untracked-files=all', '--', '.', `:(exclude)${STATE_DIR}`]);
   return stdout === '';
@@ -379,11 +383,29 @@ async function commitClean(dir) {
   assert.equal(await cleanOutsideStateDir(dir), true, 'the fixture tree is not clean after its commit');
 }
 
-/** Commits one new tracked file, moving HEAD. */
-async function moveHead(dir) {
-  writeFileSync(join(dir, 'moved.txt'), `${Date.now()}\n`);
-  await runGit(dir, ['add', 'moved.txt']);
+/** A committable file under the state directory, outside the ignored lane. */
+const STATE_NOTE = `${STATE_DIR}/committed-note.md`;
+
+/** Writes new content to each of `paths` and commits exactly them, asserting HEAD moved. */
+async function commitPaths(dir, paths) {
+  const before = await headOf(dir);
+  for (const path of paths) appendFileSync(join(dir, path), `${before}\n`);
+  await runGit(dir, ['add', '--', ...paths]);
   await runGit(dir, ['commit', '--quiet', '--no-verify', '-m', 'fixture: move HEAD']);
+  assert.notEqual(await headOf(dir), before, 'the commit did not move HEAD');
+}
+
+/** Commits one tracked file outside the state directory, moving HEAD. */
+async function moveHead(dir) {
+  await commitPaths(dir, ['moved.txt']);
+}
+
+const REPLACED_DIR = `${LOG_DIR}/replaced`;
+const RUN_SUFFIXES = Object.freeze(['log', 'verdict', 'commit']);
+
+/** The bytes of one run's three files, `stem` being their path without the suffix. */
+function runFiles(dir, stem) {
+  return Object.fromEntries(RUN_SUFFIXES.map((suffix) => [suffix, text(dir, `${stem}.${suffix}`)]));
 }
 
 /** A collected run whose `.running` is gone, so a later run form cannot answer through the live-run path. */
@@ -1227,4 +1249,127 @@ test('--no-detach after a finished clean run reprints its verdict, runs no gate 
     Math.floor(statSync(join(dir, VERDICT)).mtimeMs / 1000) >= callStartSecond,
     '.verdict\'s mtime is before the call\'s start second',
   );
+});
+
+for (const [verdictName, stubExit, line, status] of [
+  ['pass', '0', 'pass\n', 0],
+  ['fail', '1', `fail ${LOG}\n`, 1],
+]) {
+  test(`a finished \`${verdictName}\` run is reused by both forms after a commit that touches only the state directory`, async (t) => {
+    const dir = await wiredFixture(t);
+    await commitClean(dir);
+    await finishedCleanRun(dir, { STUB_EXIT: stubExit });
+
+    await commitPaths(dir, [STATE_NOTE]);
+
+    await assertReused(dir, line, status);
+    const noDetach = await wrapper(dir, ['--no-detach', LABEL]);
+    assert.equal(noDetach.stdout, line);
+    assert.equal(noDetach.status, status);
+    assert.equal(noDetach.stderr, '');
+    assert.deepEqual(counterLines(dir), ['ran'], 'the no-detach form ran the command');
+    assert.equal(existsSync(join(dir, REPLACED_DIR)), false, 'a reuse created replaced/');
+  });
+}
+
+test('reused when a state-directory commit lands while the gate runs; `.commit` names the start commit', async (t) => {
+  const dir = await wiredFixture(t);
+  await commitClean(dir);
+  const startCommit = await headOf(dir);
+  await startRun(dir, { STUB_RELEASE: RELEASE });
+  await untilInFlight(dir);
+
+  await commitPaths(dir, [STATE_NOTE]);
+  writeFileSync(join(dir, RELEASE), '');
+  assert.equal((await collect(dir)).stdout, 'pass\n');
+  await pollUntil(() => !existsSync(join(dir, RUNNING)), '.running removed after the verdict');
+
+  assert.equal(text(dir, COMMIT), `${startCommit}\n`, '.commit does not name the start commit');
+  await assertReused(dir, 'pass\n', 0);
+});
+
+for (const [name, perturb] of [
+  ['after a commit touching the state directory and a file outside it', (dir) => commitPaths(dir, [STATE_NOTE, 'moved.txt'])],
+  ['after an uncommitted edit to a tracked file outside the state directory', (dir) => appendFileSync(join(dir, 'typecheck-stub.sh'), '# edited\n')],
+  ['with `.commit` holding `HEAD`', (dir) => writeFileSync(join(dir, COMMIT), 'HEAD\n')],
+  ['with `.commit` holding an id the repository does not have', (dir) => writeFileSync(join(dir, COMMIT), `${'f'.repeat(40)}\n`)],
+]) {
+  test(`not reused ${name}: the run form starts a fresh run`, async (t) => {
+    const dir = await wiredFixture(t);
+    await commitClean(dir);
+    await finishedCleanRun(dir);
+    await assertReused(dir, 'pass\n', 0);
+
+    await perturb(dir);
+    const run = await finishedRun(dir);
+
+    assert.equal(run.stdout, 'pass\n');
+    assert.deepEqual(counterLines(dir), ['ran', 'ran'], 'the run form did not start a fresh run');
+  });
+}
+
+test('reused with an untracked sandbox placeholder at the root, but not once an ordinary untracked file sits beside it', async (t) => {
+  const dir = await wiredFixture(t);
+  await commitClean(dir);
+  await plantPlaceholder(join(dir, '.placeholder'), 'device');
+  assert.equal(await cleanOutsideStateDir(dir), false, 'git does not list the placeholder, so the case proves nothing');
+  await finishedCleanRun(dir);
+  await assertReused(dir, 'pass\n', 0);
+
+  // Sorts after the placeholder, so the line following a skipped one is read too.
+  writeFileSync(join(dir, 'untracked.txt'), 'dirty\n');
+  const run = await finishedRun(dir);
+
+  assert.equal(run.stdout, 'pass\n');
+  assert.deepEqual(counterLines(dir), ['ran', 'ran'], 'the run form did not start a fresh run');
+  assert.equal(existsSync(join(dir, COMMIT)), false, 'a run on a dirty tree wrote .commit');
+});
+
+test('a replaced run keeps its log, verdict and commit under replaced/, numbered per label, by both forms', async (t) => {
+  const dir = await wiredFixture(t);
+  const live = `${LOG_DIR}/${LABEL}`;
+  const kept = (n) => `${REPLACED_DIR}/${LABEL}.${n}`;
+  const keptNames = (...ns) => ns.flatMap((n) => RUN_SUFFIXES.map((suffix) => `${LABEL}.${n}.${suffix}`)).sort();
+  await commitClean(dir);
+  assert.equal((await finishedCleanRun(dir, { STUB_EXIT: '1', STUB_TAG: 'first' })).stdout, `fail ${LOG}\n`);
+  const first = runFiles(dir, live);
+  assert.match(first.log, new RegExp(`${STDOUT_MARKER} first`));
+
+  await moveHead(dir);
+  assert.equal((await finishedCleanRun(dir, { STUB_TAG: 'second' })).stdout, 'pass\n');
+  const second = runFiles(dir, live);
+
+  assert.deepEqual(readdirSync(join(dir, REPLACED_DIR)).sort(), keptNames(1));
+  assert.deepEqual(runFiles(dir, kept(1)), first, 'the replaced run was not kept byte for byte');
+  assert.match(second.log, new RegExp(`${STDOUT_MARKER} second`));
+  assert.doesNotMatch(second.log, /first/, 'the live log still holds the replaced run');
+
+  await moveHead(dir);
+  const third = await wrapper(dir, ['--no-detach', LABEL], { STUB_TAG: 'third' });
+
+  assert.equal(third.stdout, 'pass\n');
+  assert.equal(third.stderr, '');
+  assert.deepEqual(readdirSync(join(dir, REPLACED_DIR)).sort(), keptNames(1, 2));
+  assert.deepEqual(runFiles(dir, kept(1)), first, 'the second replacement changed the first kept run');
+  assert.deepEqual(runFiles(dir, kept(2)), second, 'the second replaced run was not kept byte for byte');
+  assert.match(text(dir, LOG), new RegExp(`${STDOUT_MARKER} third`));
+  assert.equal(text(dir, VERDICT), 'pass\n');
+  assert.equal(text(dir, COMMIT), `${await headOf(dir)}\n`, 'the live .commit is not the newest run\'s');
+});
+
+test('a run that cannot keep the finished run it replaces refuses with exit 2, runs no gate and leaves that run as it was', async (t) => {
+  const dir = await wiredFixture(t);
+  await commitClean(dir);
+  await finishedCleanRun(dir, { STUB_EXIT: '1' });
+  writeFileSync(join(dir, REPLACED_DIR), 'a regular file\n');
+  await moveHead(dir);
+  const before = runFiles(dir, `${LOG_DIR}/${LABEL}`);
+
+  const refused = await wrapper(dir, [LABEL]);
+
+  assert.equal(refused.stdout, '');
+  assert.equal(refused.status, 2);
+  assert.equal(refused.stderr, `run-test-suite.sh: cannot keep the replaced run of '${LABEL}' in '${REPLACED_DIR}'\n`);
+  assert.deepEqual(counterLines(dir), ['ran'], 'the refusal ran the command');
+  assert.deepEqual(runFiles(dir, `${LOG_DIR}/${LABEL}`), before, 'the refusal touched the finished run');
 });
