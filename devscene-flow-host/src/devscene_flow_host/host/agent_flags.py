@@ -13,8 +13,9 @@ The rule: each function builds its value as the retired bash pilot did
   those named, in their given order. It writes nothing outside `scratch`.
 - `session_env` drops `FLOW_HOST_LAUNCH_VARIABLES` and, given the flow host's environment
   directory, the `PATH` entries equal to its `bin`: the variables the flow host's `uv` launch
-  adds (`cli/templates/scripts/lib/harness-run-lib.sh` → `hr_flow_host_exec`), so no node
-  session inherits the flow host's Python environment. Every other variable is kept.
+  adds (`cli/templates/scripts/lib/harness-run-lib.sh` → `hr_flow_host_exec`), so neither a node
+  session nor the Run gates launcher (`host/run_gates_run.py`) inherits the flow host's Python
+  environment. Every other variable is kept.
 
 Deliberately not covered:
 - Reading `.mcp.json`, which is `records/mcp_servers.py`'s.

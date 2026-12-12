@@ -8,7 +8,8 @@ pause record; STOP and the kill switch mid-wait try to end the round and halt; a
 `questions` stop parks once, naming the index only under the `Park answer:` clause; a round-1
 not-fixable stop parks naming round 1's index, which its answer then makes round 1's `answer` arm;
 an answered pair raised by a graph node off the `answer` arm is consumed; a pending answer pair is
-consumed only once G.3's commit lands.
+consumed only once G.3's commit lands; the launcher receives none of the flow host's Python
+variables nor its `<venv>/bin` `PATH` entry, and the rest of the environment unchanged.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the plugin the
 real `plugin/`, both read only. The worktree is a `git init` repository under `tmp_path` with its
@@ -184,6 +185,8 @@ def _drive(
     worktree: Path,
     *,
     on_heartbeat: Path | None = None,
+    environ: Mapping[str, str] | None = None,
+    venv: Path | None = None,
 ) -> tuple[RunGatesOutcome, list[str]]:
     lines: list[str] = []
 
@@ -204,13 +207,13 @@ def _drive(
         formatter="true",
         observations=Observations(),
         narrate=narrate,
-        environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
+        environ={**(os.environ if environ is None else environ), "PD_GATE_POLL_SECS": "0"},
         read_process_table=_empty_process_table,
         plugin_dir=_PLUGIN_DIR,
         plugin_dir_added=False,
         command=(sys.executable, "-c", _SESSION, str(tmp_path / "agents")),
         shared_args=(),
-        venv=None,
+        venv=venv,
         scratch=scratch,
     )
     return asyncio.run(run_gates_row(request)), lines
@@ -251,6 +254,35 @@ def test_a_pass_ticks_g_and_hands_off_with_no_entry(tmp_path: Path) -> None:
         "[G · gates · round 1] pass",
         f"G: ledger entry G ticked: {_SHA} chore: Flow progress G for feat_x",
     ]
+
+
+def test_the_launcher_receives_none_of_the_flow_hosts_python_environment(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
+    venv = tmp_path / "flow-host-venv"
+    path = os.environ["PATH"]
+    environ = {
+        **os.environ,
+        "VIRTUAL_ENV": str(venv),
+        "UV_PROJECT_ENVIRONMENT": str(venv),
+        "PYTHONPATH": str(tmp_path / "main-flow-host" / "src"),
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONHOME": str(tmp_path / "python-home"),
+        "PATH": f"{venv / 'bin'}{os.pathsep}{path}",
+        "GATES_UNRELATED": "kept as given",
+    }
+    outcome, _ = _drive(tmp_path, main, worktree, environ=environ, venv=venv)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    received = fake_launcher.received_environ(record)
+    flow_host_variables = {
+        "VIRTUAL_ENV",
+        "UV_PROJECT_ENVIRONMENT",
+        "PYTHONPATH",
+        "PYTHONDONTWRITEBYTECODE",
+        "PYTHONHOME",
+    }
+    assert flow_host_variables & received.keys() == set()
+    assert received["PATH"] == path
+    assert received["GATES_UNRELATED"] == "kept as given"
 
 
 def test_in_session_hands_off_at_g_with_the_ledger_untouched(tmp_path: Path) -> None:

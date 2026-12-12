@@ -21,7 +21,7 @@ Manual setup required:
 1. [x] **Task 1** — Reuse a verdict across state-directory commits and keep a replaced run's log _(layer: cli)_ _(points: 20)_
 2. [x] **Task 2** — Prove the reuse and the kept log through the launcher, and describe the lane _(layer: cli)_ _(points: 15)_
 3. [x] **Task 3** — Say in the plugin when a finished gate verdict is reused, and what an answered park then does _(layer: plugin)_ _(points: 10)_
-4. [ ] **Task 4** — Start the driver's gate round without the flow host's Python environment _(layer: devscene-flow-host)_ _(points: 15)_
+4. [x] **Task 4** — Start the driver's gate round without the flow host's Python environment _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Record the gate round's environment, reuse and kept logs in the developer docs _(layer: general)_ _(points: 10)_
 
 ## Scope register

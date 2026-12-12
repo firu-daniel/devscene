@@ -3,18 +3,19 @@ the kill switch or PAUSE, best effort.
 
 The rule: `run_gate_round` narrates `GATES_HEARTBEAT`, then runs the **main** checkout's launcher,
 `bash <launcher_path(main_repo)> <worktree> <label>`, as one fixed argument vector with no shell,
-the request's `environ`, stdout and stderr captured. Exit `3` with `pending` waits; exit `4` with
-`in-session` narrates `IN_SESSION_LINE` and returns `in_session`; exit `2` raises `GateRoundError`
-carrying the launcher's stderr line; any other exit or stdout raises naming both. The wait polls
-every `gate_poll_seconds` and, on each poll, checks in this order STOP
+the request's `environ` as given, stdout and stderr captured; clearing the flow host's own Python
+variables from it is the row runner's (`host/run_gates_run.py`). Exit `3` with `pending` waits; exit
+`4` with `in-session` narrates `IN_SESSION_LINE` and returns `in_session`; exit `2` raises
+`GateRoundError` carrying the launcher's stderr line; any other exit or stdout raises naming both.
+The wait polls every `gate_poll_seconds` and, on each poll, checks in this order STOP
 (`FileRunSignals.stop_requested`), the kill switch (`kill_switch_present`) and PAUSE
 (`<worktree>/<stateDir>/PAUSE`); each one runs `_end_round` naming that signal, then returns
 `interrupted`. Then the lane is read with `read_gate_lane`. A `pass` or `fail` narrates
 `GATES_VERDICT` with its line and is returned; a `pending` narrates `GATES_VERDICT` with `pending`
 once each `GATE_PENDING_SECONDS` since the last line, so the watcher's stall watchdog
-(`autonomous-watcher.sh` → `check_stalled_runs`) never reads the wait as silence; the first
-`no_run` of a call narrates `RELAUNCH_LINE` and launches once more with the same handling, and a
-second raises `GateRoundError`. A `RecordError` from the lane propagates.
+(`autonomous-watcher.sh` → `check_stalled_runs`) never reads the wait as silence; the first `no_run`
+of a call narrates `RELAUNCH_LINE` and launches once more with the same handling, and a second
+raises `GateRoundError`. A `RecordError` from the lane propagates.
 
 What tries to end the round, case by case:
 - STOP, the kill switch and PAUSE each try to end the round's process group, best effort. Each

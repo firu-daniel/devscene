@@ -32,7 +32,10 @@ The rule:
     builder's memory and `NodeSessions.return_document`. The stack is built at the first
     dispatch, so a walk that dispatches nothing never reads the plugin directory.
   - `RunGatesFunctions`, given the request's `read_process_table` (by default the real `ps`
-    read) and `on_plan_committed` calling `ReviewAnswers.review_committed(GATES_ANSWER_LABEL)`.
+    read), `on_plan_committed` calling `ReviewAnswers.review_committed(GATES_ANSWER_LABEL)`, and
+    `session_env(environ, venv=…)` as its environment: the gates must import the branch's own
+    packages, as they do when an engine session launches the round, never the main checkout's
+    that the flow host's `PYTHONPATH` names.
 - Acting on the exit:
   - `End` reads `G`'s ledger mark: resolved is `handed_off` with `next_entry` `None`; otherwise
     `HAND_OFF_LINE` is narrated and it is `handed_off` with `next_entry` `RUN_GATES_ENTRY`;
@@ -375,7 +378,7 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
             state_dir=state_dir,
             branch=branch,
             narrate=request.narrate,
-            environ=request.environ,
+            environ=session_env(request.environ, venv=request.venv),
             observations=request.observations,
             read_process_table=request.read_process_table,
             on_plan_committed=lambda: answers.review_committed(GATES_ANSWER_LABEL),
