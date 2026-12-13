@@ -2,7 +2,7 @@
 
 **Goal:** `commit_review` is the one way a review's generating entry is ticked, and a resolved review with no index is an error instead of a clean pass.
 
-**Depends on:** Tasks 20 and 21, which removed the last uses of `PASS_QUESTIONS_OUTCOME` and `FLIP_REVIEW_ENTRY` outside `host/entry_loop.py` and `tests/test_entry_loop.py`.
+**Depends on:** Tasks 20 and 21, which removed the last uses of `PASS_QUESTIONS_OUTCOME` and `FLIP_REVIEW_ENTRY` outside `host/entry_loop.py` and `tests/test_entry_loop.py`. Task 34, which planted a clean index for each ticked review in `tests/test_run_driver_command.py`, `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`; those three suites drive the whole table, are that task's files, and need no edit here.
 
 **No fallback for an older run.** The task prompt states that the graph-driven phases are released to no adopter and that a run paused before this change needs no fallback or migration. So the rule *"a row whose rendered index is not a file, while the ledger marks `review_entry` resolved, has no open entry"* is deleted, not kept beside the new one.
 

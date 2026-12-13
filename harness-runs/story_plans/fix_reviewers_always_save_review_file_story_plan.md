@@ -49,18 +49,19 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 19. [ ] **Task 19** — Return a review to its committed state before its reviewer is dispatched _(layer: devscene-flow-host)_ _(points: 20)_
 20. [ ] **Task 20** — Read a reviewer's return against the index it saved _(layer: devscene-flow-host)_ _(points: 20)_
 21. [ ] **Task 21** — Rebuild the canonical review graph and its agreement check on the one commit route _(layer: devscene-flow-host)_ _(points: 20)_
-22. [ ] **Task 22** — Remove the no-file pass from the entry loop's host functions _(layer: devscene-flow-host)_ _(points: 20)_
-23. [ ] **Task 23** — Narrate a clean review from its index _(layer: devscene-flow-host)_ _(points: 10)_
-24. [ ] **Task 24** — Teach the fake agent to save a clean review, and drive one row over it _(layer: devscene-flow-host)_ _(points: 15)_
-25. [ ] **Task 25** — Require the test fix plan gate's saved file, and drive both plan gates over a pass _(layer: devscene-flow-host)_ _(points: 20)_
-26. [ ] **Task 26** — Drive the architecture and parity reviews end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
-27. [ ] **Task 27** — Drive the skeptic review end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
-28. [ ] **Task 28** — Drive the branch review's meta-review on a pass, with and without advisory findings _(layer: devscene-flow-host)_ _(points: 15)_
-29. [ ] **Task 29** — Update the shipped ledger template and the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
-30. [ ] **Task 30** — Hold the reviewers' definitions and schemas to the one saving and verdict rule _(layer: cli)_ _(points: 15)_
-31. [ ] **Task 31** — Record the decision in the flow, return and watcher documents _(layer: general)_ _(points: 20)_
-32. [ ] **Task 32** — Bring this repository's live run-artifact READMEs up to their templates _(layer: general)_ _(points: 5)_
-33. [ ] **Task 33** — Register the review-files corpus test as a tree guard _(layer: general)_ _(points: 5)_
+22. [ ] **Task 34** — Plant a clean index for every ticked review in the run-driver suites _(layer: devscene-flow-host)_ _(points: 10)_
+23. [ ] **Task 22** — Remove the no-file pass from the entry loop's host functions _(layer: devscene-flow-host)_ _(points: 20)_
+24. [ ] **Task 23** — Narrate a clean review from its index _(layer: devscene-flow-host)_ _(points: 10)_
+25. [ ] **Task 24** — Teach the fake agent to save a clean review, and drive one row over it _(layer: devscene-flow-host)_ _(points: 15)_
+26. [ ] **Task 25** — Require the test fix plan gate's saved file, and drive both plan gates over a pass _(layer: devscene-flow-host)_ _(points: 20)_
+27. [ ] **Task 26** — Drive the architecture and parity reviews end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
+28. [ ] **Task 27** — Drive the skeptic review end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
+29. [ ] **Task 28** — Drive the branch review's meta-review on a pass, with and without advisory findings _(layer: devscene-flow-host)_ _(points: 15)_
+30. [ ] **Task 29** — Update the shipped ledger template and the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
+31. [ ] **Task 30** — Hold the reviewers' definitions and schemas to the one saving and verdict rule _(layer: cli)_ _(points: 15)_
+32. [ ] **Task 31** — Record the decision in the flow, return and watcher documents _(layer: general)_ _(points: 20)_
+33. [ ] **Task 32** — Bring this repository's live run-artifact READMEs up to their templates _(layer: general)_ _(points: 5)_
+34. [ ] **Task 33** — Register the review-files corpus test as a tree guard _(layer: general)_ _(points: 5)_
 
 ## Scope register
 
