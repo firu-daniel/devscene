@@ -16,6 +16,11 @@ The rule:
 - `LoopRow`'s fields are `plugin/instructions/unit_loop_core.md` → `## Substitution table`'s
   columns. `loop_path` renders a row template over `{state_dir}`, `{branch}`, `{k}` (the entry's
   `id`) and `{n}` (its `position`); the rendered index and findings folder are repo-relative.
+- A unit has two names. `unit_label(row, entry)` is the one heartbeats, progress lines and error
+  texts carry. `park_unit(row, entry)` is the one a park names it by and its answer is delivered
+  and consumed under: `LoopRow.park_label` over `{k}` and `{n}`, or `unit_label`'s text when that
+  is `""`. A row whose `unit_label` repeats across the indexes one drive walks sets `park_label`
+  to a name that does not.
 - `pick_entry` answers `DONE_OUTCOME` when no entry is open. Otherwise, when a `commit_entry`
   call reached a commit or exit 3 since `pick_entry` last answered `NEXT_OUTCOME` and the first
   open entry is still that entry, it is `Failed("agent", "<unit label> is still [ ] after its
@@ -37,7 +42,7 @@ The rule:
   <subject>`, `<sha>` `not reported` when the call printed none, with each of an
   `already-[x]` `plan_flipped:` report, a `staged:` line, an `index_sync:` line and every
   `UnitNotes.drain()` clause appended verbatim after `; `, in that order. A `committed` outcome
-  first calls the `on_committed` callback with the unit's label, a no-op by default.
+  first calls the `on_committed` callback with the unit's `park_unit`, a no-op by default.
 - `flip_row_entry` is checked before the index's first `[ ]` entry is taken: a row whose
   `ledger_entry` is `None` is `Failed("agent", "flip_row_entry at '<node>': row <row> owns no
   ledger entry")`, and an index keeping a `[ ]` entry `Failed("agent", "flip_row_entry at
@@ -230,7 +235,9 @@ class LoopRow:
     is `None` when per-unit review is off. `heading_in_index` `False` reads the detail file's
     first `### ` line, `True` the index's `### <k>. ` line. `ledger_entry` is the flow-progress
     ledger entry the row owns, `None` when it owns none. `generator` is the reviewer writing the
-    index, `None` when the index exists before the loop."""
+    index, `None` when the index exists before the loop. `park_label` is the template, over `{k}`
+    and `{n}`, of the unit's name in a park and in its answer's delivery, `""` meaning
+    `unit_label`."""
 
     row: str
     index: str
@@ -244,6 +251,7 @@ class LoopRow:
     implementer_extras: str = ""
     ledger_entry: str | None = None
     generator: ReviewGenerator | None = None
+    park_label: str = ""
 
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:
@@ -276,6 +284,12 @@ def open_unit(
 
 def unit_label(row: LoopRow, entry: ReadinessEntry) -> str:
     return row.unit_label.format(k=entry.id, n=entry.position)
+
+
+def park_unit(row: LoopRow, entry: ReadinessEntry) -> str:
+    if not row.park_label:
+        return unit_label(row, entry)
+    return row.park_label.format(k=entry.id, n=entry.position)
 
 
 class UnitNotes:
@@ -428,7 +442,7 @@ class EntryLoopFunctions:
             unit_landed_wrong_reason(result, word=entry.word, unit_id=entry.id)
         )
         if outcome.outcome == COMMITTED_OUTCOME:
-            self._on_committed(unit_label(row, entry))
+            self._on_committed(park_unit(row, entry))
             clauses: list[str] = []
             if result.plan_flipped is not None and result.plan_flipped.startswith(
                 ALREADY_FLIPPED_PREFIX

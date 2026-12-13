@@ -30,8 +30,8 @@ status:
   reason — `generator.label` for a stop at `GENERATE_NODE`, `ANSWER_NODE`, `REVISE_NODE` or
   `META_NODE` on a row with a `generator`, whether or not its rendered index is a file, so
   `UnitAnswers` keeps the answered pair for the reviewer's next dispatch; else
-  `entry_loop.open_unit`'s entry by the row's
-  `unit_label` — quoting the stopped node's return-document `blocker` for `blocker`, its `cause`
+  `entry_loop.open_unit`'s entry by its
+  `park_unit` — quoting the stopped node's return-document `blocker` for `blocker`, its `cause`
   for `already_passing` and its launch reason for `error`, and ending on the `## Q1` section of
   `loop_templates/escalation_park.md`; it is `park`.
 - A `Refused` parks raised by `PICK_NODE`, quoting the reason, observes `SILENT_FAILURE`, and is
@@ -81,7 +81,7 @@ from devscene_flow_host.host.entry_loop import (
     ReviewGenerator,
     loop_path,
     open_unit,
-    unit_label,
+    park_unit,
 )
 from devscene_flow_host.host.loop_prompts import (
     ALREADY_PASSING_OUTCOME,
@@ -446,7 +446,7 @@ class _Actor:
             unit = (
                 LOOP_NO_OPEN_UNIT.format(index=self._index)
                 if entry is None
-                else unit_label(self._row, entry)
+                else park_unit(self._row, entry)
             )
         quoted = self._quote(stop)
         quote = ""
