@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_d_statistics_driv
 10. [x] **Task 10** — Add `host/statistics_step.py`: the writer's log lines, the commit and the tick _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Add `run_statistics_row`: one drive of the statistics row, and its exits _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Hold the statistics graph to the core _(layer: devscene-flow-host)_ _(points: 10)_
-13. [ ] **Task 13** — Add the statistics row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 20)_
+13. [x] **Task 13** — Add the statistics row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Drive Phase D's statistics end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Describe the statistics row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 16. [ ] **Task 16** — Validate the new graph, and correct what the config and watcher documents say the driver covers _(layer: general)_ _(points: 15)_

@@ -26,15 +26,16 @@ cannot do; the commit wrapper is a fake logging each call's arguments after `--r
 printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
 recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
 carries the setup, planning, implementation, parity-review, architecture-review, branch-review,
-skeptic-review and Run gates graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`), so
-no case here commits one; the repository is on the run branch and carries the task prompt, so
-every drive passes its branch check and its setup row. The ledger's `A` is `[x]`, its `A1.5g` and
-`A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries and `G` `[x]`,
-each of the three ticked reviews has a clean index in the seed commit (`drive_scripts.py` →
-`plant_clean_review_indexes`), and the fake wrapper writes a finished story index on its
-`task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
-implementation, both review rows, the branch-review row, the skeptic-review row and the Run gates
-row (`[gates-drive] `) are resolved. Every
+skeptic-review, Run gates and branch-statistics graphs' `- graph-hash:` line (`drive_scripts.py` →
+`run_digest`), so no case here commits one; the repository is on the run branch and carries the
+task prompt, so every drive passes its branch check and its setup row. The ledger's `A` is `[x]`,
+its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries
+and `G` `[x]`, each of the three ticked reviews has a clean index in the seed commit
+(`drive_scripts.py` → `plant_clean_review_indexes`), and the fake wrapper writes a
+finished story index on its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`),
+so after planning the implementation, both review rows, the branch-review row, the skeptic-review
+row and the Run gates row (`[gates-drive] `) are resolved, and the open `E` precedes the statistics
+row's `Ds`. Every
 expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
 written here, never read from the graph or the code under test. Ordering is read from the calls
 log's `start` and `end` only.
@@ -111,6 +112,7 @@ _RUN_FLOWS: Final = (
     "task_branch_review",
     "task_skeptic_review",
     "task_run_gates",
+    "task_branch_statistics",
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -144,6 +146,15 @@ _LEDGER_TEXT: Final = (
     "- [x] C2f.    Skeptic findings fixed\n"
     "- [ ] E.      QA passed\n"
     "- [x] G.      Run gates passed\n"
+    "- [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the "
+    "cause logged)\n"
+    "- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
+    "cause logged)\n"
+    "- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or "
+    "failed with the cause logged)\n"
+    "- [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or "
+    "failed with the cause logged)\n"
+    "- [ ] D.      Run complete (completion check passed; the Done summary follows)\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",

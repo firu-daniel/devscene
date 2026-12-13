@@ -176,6 +176,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_branch_review": load_graph_file(_BRANCH_GRAPH),
         "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
         "task_run_gates": load_graph_file(_GATES_GRAPH),
+        "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
     }
 
 
@@ -1567,6 +1568,9 @@ def test_a_row_with_no_graph_is_found() -> None:
             "tables.task[5]", "phase-table: flow 'task_skeptic_review' has no graph to check"
         ),
         Violation("tables.task[6]", "phase-table: flow 'task_run_gates' has no graph to check"),
+        Violation(
+            "tables.task[7]", "phase-table: flow 'task_branch_statistics' has no graph to check"
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
     ]
 
@@ -1604,6 +1608,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
             "task_run_gates": load_graph_file(_GATES_GRAPH),
+            "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -1626,6 +1631,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_branch_review": load_graph_file(_BRANCH_GRAPH),
             "task_skeptic_review": load_graph_file(_SKEPTIC_GRAPH),
             "task_run_gates": load_graph_file(_GATES_GRAPH),
+            "task_branch_statistics": load_graph_file(_STATISTICS_GRAPH),
             "task_setup": load_graph(graph),
         },
     ) == [
