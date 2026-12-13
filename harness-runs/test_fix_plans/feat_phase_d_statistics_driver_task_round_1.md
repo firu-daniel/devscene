@@ -14,7 +14,7 @@ The log shows the detail of only one of the two failures, the one in `tests/test
 
 **This list is the single source of truth for the fix loop.** `[ ]` markers elsewhere, including inside the per-finding files, are informational only.
 
-1. [ ] **Finding 1** — Turn `phases.docs` on in the remote-skipped `qa` case of `test_setup_run.py`. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Turn `phases.docs` on in the remote-skipped `qa` case of `test_setup_run.py`. _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Turn `phases.docs` on in the remote-skipped `qa` case of `test_setup_functions.py`. _(layer: devscene-flow-host)_
 
 ---

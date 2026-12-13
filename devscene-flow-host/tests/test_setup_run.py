@@ -374,7 +374,7 @@ def test_a_resume_leaves_the_ledger_byte_identical_but_for_the_p0_mark(tmp_path:
 
 
 def test_a_remote_skipped_qa_with_qa_on_seeds_e_only(tmp_path: Path) -> None:
-    root = _plant(tmp_path, prompt=True, phases={"parity": True, "qa": True})
+    root = _plant(tmp_path, prompt=True, phases={"parity": True, "qa": True, "docs": True})
     log: list[str] = []
 
     assert _run(tmp_path, root, log, remote_skipped=("qa",)) == SetupOutcome("passed")

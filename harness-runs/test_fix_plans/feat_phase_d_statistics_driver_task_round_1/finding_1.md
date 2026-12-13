@@ -27,7 +27,7 @@ tests/test_setup_run.py:388: AssertionError
 
 **Fix:**
 
-- [ ] In `test_a_remote_skipped_qa_with_qa_on_seeds_e_only`, plant `phases={"parity": True, "qa": True, "docs": True}`.
-- [ ] Leave every assertion as it is: the exact-list assertion on `- [-] ` lines must keep expecting `E` alone.
+- [x] In `test_a_remote_skipped_qa_with_qa_on_seeds_e_only`, plant `phases={"parity": True, "qa": True, "docs": True}`.
+- [x] Leave every assertion as it is: the exact-list assertion on `- [-] ` lines must keep expecting `E` alone.
 
 Do not change `ledger_creation.py`, and do not add `Dd` to the expected list or loosen the comparison.
