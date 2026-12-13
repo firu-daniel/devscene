@@ -27,7 +27,7 @@ Tasks ship in the configured layer order, with the catch-all layer last. There i
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_d_statistics_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Ship the `task_branch_statistics` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
-2. [ ] **Task 2** — Count all five Phase D entries in `hr_ledger_phases` _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Count all five Phase D entries in `hr_ledger_phases` _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Give Phase D five entries in the canonical ledger document _(layer: plugin)_ _(points: 20)_
 4. [ ] **Task 4** — State the driver's statistics step in the core's Phase D and the flow document _(layer: plugin)_ _(points: 15)_
 5. [ ] **Task 5** — Tick each Phase D step's own entry in the autonomous task fork _(layer: plugin)_ _(points: 20)_

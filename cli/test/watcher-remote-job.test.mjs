@@ -1155,7 +1155,7 @@ test('report: a job whose sessions keep failing reports failed on its issue once
   assert.equal(calls.filter((c) => c.includes('labels[]=devscene: failed')).length, 1, calls.join('\n'));
 });
 
-const TASK_LEDGER_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'];
+const TASK_LEDGER_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
 
 /** A task-engine ledger in the template's shape: every id in `done` is `[x]`, every other `[ ]`. */
 function taskLedger(branch, done = []) {

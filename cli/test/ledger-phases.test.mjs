@@ -13,7 +13,7 @@
  * library, never by editing the tracked template, under the mutation it names:
  * - the engine test dropped → the task-ledger-for-`user_review` case;
  * - the round test dropped → the stale-round case;
- * - the all-phases test dropped → the `D`-left-open case;
+ * - the all-phases test dropped → the closing-entry-left-open cases;
  * - the entry test anchored at column 0 → the indented-entry case;
  * - the open-box test dropped → the one-open-entry docs case;
  * - the no-entry test dropped → the entry-less checklist case;
@@ -22,7 +22,10 @@
  *
  * And for `hr_ledger_phases`, under the same discipline:
  * - the present-only test on `P0` / `R0` dropped (the optional id always tested) → the two
- *   line-removed cases.
+ *   line-removed cases;
+ * - any one of `Dd`, `Ds`, `Do`, `Dc`, `D` dropped from the task engine's phase 4 set → that id's
+ *   left-open case, and for `Ds` the no-`Ds`-line case too;
+ * - `[-]` no longer settling an entry → the skipped-`Dd` case.
  *
  * The library is sourced out of an `init`-wired fixture, as `cli/test/branch-naming.test.mjs`
  * does, so the copy under test is the one an adopter receives. Every ledger is written into the
@@ -39,7 +42,7 @@ import { createFixture, INIT_SCRIPTS_DIR, runBash, runCli } from './helpers/fixt
 /** The library's path under the `scriptsDir` a configless `init` writes. */
 const LIB_PATH = `${INIT_SCRIPTS_DIR}/lib/harness-run-lib.sh`;
 
-const TASK_IDS = ['P0', 'P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'];
+const TASK_IDS = ['P0', 'P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
 const REVIEW_IDS = ['R0', 'R1', 'R2', 'R3', 'R4', 'RG', 'R5'];
 
 let fixture;
@@ -108,6 +111,12 @@ test('hr_ledger_phases settles a phase on [x] and [-] alike', async () => {
 test('hr_ledger_phases leaves phase 4 pending until D is settled', async () => {
   const marks = { ...allExcept(TASK_IDS, ['D']), E: '-', 'A1.5g': '-', 'A1.5f': '-' };
   const r = await phases(ledger(TASK_HEADER, TASK_IDS, marks));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'task - done done done pending\n');
+});
+
+test('hr_ledger_phases counts a closing phase with no Ds line as pending', async () => {
+  const r = await phases(ledger(TASK_HEADER, TASK_IDS, allExcept(TASK_IDS, ['Ds']), ['Ds']));
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, 'task - done done done pending\n');
 });
@@ -223,11 +232,20 @@ test('hr_run_ledger_state', async (t) => {
     assert.match(r.stdout, /^finished task /);
   });
 
-  await t.test('a task ledger with D left open is unfinished, carrying the phases line', async () => {
-    const r = await runState(stateTree({ [TASK_LEDGER]: ledger(TASK_HEADER, TASK_IDS, allExcept(TASK_IDS, ['D'])) }), 'task');
-    assert.equal(r.status, 1, r.stderr);
-    assert.equal(r.stdout, 'unfinished task - done done done pending\n');
+  await t.test('a task ledger with Dd skipped and the other closing entries done is finished', async () => {
+    const marks = { ...allExcept(TASK_IDS, []), Dd: '-' };
+    const r = await runState(stateTree({ [TASK_LEDGER]: ledger(TASK_HEADER, TASK_IDS, marks) }), 'task');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, 'finished task - done done done done\n');
   });
+
+  for (const id of ['Dd', 'Ds', 'Do', 'Dc', 'D']) {
+    await t.test(`a task ledger with only ${id} left open is unfinished, carrying the phases line`, async () => {
+      const r = await runState(stateTree({ [TASK_LEDGER]: ledger(TASK_HEADER, TASK_IDS, allExcept(TASK_IDS, [id])) }), 'task');
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stdout, 'unfinished task - done done done pending\n');
+    });
+  }
 
   await t.test('no ledger is absent', async () => {
     const r = await runState(stateTree(), 'task');

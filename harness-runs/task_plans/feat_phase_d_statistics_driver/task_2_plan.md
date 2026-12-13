@@ -32,3 +32,8 @@
 - Each of the four edited suites passes when run on its own: `ledger-phases`, `remote-progress`, `watcher-ledger-classification` and `watcher-remote-job`.
 - `git grep -n "'G', 'D'\]" -- cli/test` reaches no id constant outside `cli/test/watcher-planning-driver.test.mjs`, which is Task 8's. The missing-entry case in `ledger-phases.test.mjs`, which names `G` and `D` on purpose, may still match.
 - The user-review cases in `ledger-phases.test.mjs` pass unedited.
+
+**Deviations from plan:**
+
+- The plan words the best-effort rule for *"a closing step's entry"*. The README limits it to the four steps before `D`, because the story index's `## Context` makes only the first four best-effort. `D` keeps the ordinary `[x]` rule.
+- The mutations the `ledger-phases.test.mjs` header names for the new cases were run as a scratch probe. It called `hr_ledger_phases` on mutated copies of the library with ledgers equivalent to those cases. The committed suite itself was not run against a mutated library.
