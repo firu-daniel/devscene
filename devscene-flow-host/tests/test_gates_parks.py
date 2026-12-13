@@ -9,7 +9,9 @@ exactly when the park is not raised under that clause, where a missing `.commit`
 `ValueError`; a blocker is quoted; an `error` quotes the dispatch's recorded failure, else `not
 captured`, and never claims three failed checks; the gate's cap names the latest findings file and
 `## Rejected findings`; agent text carrying the untrusted end marker is never inlined; an unknown
-reason is a `ValueError`.
+reason is a `ValueError`. `round_cap_park` names every log it is given, in order, the latest index
+and the two steps that lead to a fresh gate run, never rescans a substituted value, and refuses an
+empty log list with a `ValueError`.
 
 Deliberately not covered: writing the question file and choosing the raising node, which are
 `host/run_records.py` → `write_park`'s and the driver's.
@@ -17,7 +19,7 @@ Deliberately not covered: writing the question file and choosing the raising nod
 
 import pytest
 
-from devscene_flow_host.host.gates_parks import GatesPark, gates_park
+from devscene_flow_host.host.gates_parks import GatesPark, gates_park, round_cap_park
 
 _INDEX = "harness-runs/code_reviews/feat_x/test_fix_round_2.md"
 _COMMIT_PATH = "/run/harness-runs/test_run_logs/feat_x/task_round_1.commit"
@@ -345,3 +347,70 @@ def test_a_questions_park_without_the_clause_or_a_commit_path_is_a_value_error()
             state_dir="harness-runs",
             failure=None,
         )
+
+
+_LOGS = "/run/harness-runs/test_run_logs/feat_x"
+
+
+def test_the_round_cap_park_names_every_log_the_latest_index_and_the_two_steps() -> None:
+    park = round_cap_park(
+        gate_round=5,
+        cap=5,
+        logs=(
+            f"{_LOGS}/task_round_1.log",
+            f"{_LOGS}/task_round_3.log",
+            f"{_LOGS}/task_round_5.log",
+        ),
+        index_path="harness-runs/code_reviews/feat_x/test_fix_round_4.md",
+        commit_path=f"{_LOGS}/task_round_5.commit",
+    )
+    assert park.title == "Phase G round 5: the gates failed at the round cap of 5"
+    assert park.body == (
+        "Origin: Phase G gates\n"
+        "\n"
+        "Round 5's gates failed at the cap of 5 gate runs, so the gates are not converging and "
+        "no further test fix plan is written.\n"
+        "\n"
+        "Logs:\n"
+        "\n"
+        "- `/run/harness-runs/test_run_logs/feat_x/task_round_1.log`\n"
+        "- `/run/harness-runs/test_run_logs/feat_x/task_round_3.log`\n"
+        "- `/run/harness-runs/test_run_logs/feat_x/task_round_5.log`\n"
+        "\n"
+        "Latest test fix plan: harness-runs/code_reviews/feat_x/test_fix_round_4.md\n"
+        "\n"
+        "No agent reads an answer to this park. What the gates do next depends on where the run "
+        "resumes.\n"
+        "\n"
+        "In the same checkout, as a local run does, an answer alone runs no gate: the resumed "
+        "phase collects round 5's `fail` again. To get a fresh gate run, do one of these before "
+        "answering:\n"
+        "\n"
+        "- Commit a change outside the state directory on this branch.\n"
+        "- Where the cause was cleared outside the branch, delete "
+        "`/run/harness-runs/test_run_logs/feat_x/task_round_5.commit`.\n"
+        "\n"
+        "In a new GitHub job, the run starts from a new checkout and runs the gates again. "
+        "Neither step is needed, and the file named above is not there to delete.\n"
+        "\n"
+        "## Q1 — How should Phase G continue?\n"
+        "\n"
+        "Answer once one of the steps above is done, or at once when the run resumes in a new "
+        "GitHub job."
+    )
+
+
+def test_a_token_in_the_round_cap_parks_commit_path_is_not_rescanned() -> None:
+    park = round_cap_park(
+        gate_round=5,
+        cap=7,
+        logs=(f"{_LOGS}/task_round_5.log",),
+        index_path=_INDEX,
+        commit_path="/run/<cap>/task_round_5.commit",
+    )
+    assert "delete `/run/<cap>/task_round_5.commit`." in park.body
+
+
+def test_a_round_cap_park_with_no_logs_is_a_value_error() -> None:
+    with pytest.raises(ValueError, match="a round-cap park needs at least one log"):
+        round_cap_park(gate_round=5, cap=5, logs=(), index_path=_INDEX, commit_path=_COMMIT_PATH)
