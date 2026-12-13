@@ -36,3 +36,8 @@
 - `git grep -l "review_files.md" -- plugin/instructions/autonomous_pause_and_ledger.md plugin/instructions/plan_orchestration_instructions_autonomous.md` lists both files.
 - The ledger block differs from its previous version in exactly the six lines above.
 - The autonomous fork's workflow-park-point text is untouched.
+
+**Deviations from plan:**
+
+- The first `**Verification:**` grep returns one hit, not none: `plan_orchestration_instructions_autonomous.md` → `## Override J`, the **D.2 Done summary.** bullet, *"omitted entirely when this session wrote none"*. It describes the clarification digest, not a review, and sits outside `## Override G`, so it is left unchanged.
+- **Assumption:** the zero-finding paragraph also names `C`, flipped right after `Bm`, because the rewritten text would otherwise drop the old paragraph's Phase B case — reversible, one clause of prose.
