@@ -25,7 +25,7 @@ Every "Done when" point of the task prompt is implemented, and each has a test o
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Add the work-intervals file to the watcher document's output table _(layer: general)_
+1. [x] **Finding 1** — Add the work-intervals file to the watcher document's output table _(layer: general)_
 
 ---
 
