@@ -60,7 +60,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 30. [x] **Task 29** — Update the shipped ledger template and the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
 31. [x] **Task 30** — Hold the reviewers' definitions and schemas to the one saving and verdict rule _(layer: cli)_ _(points: 15)_
 32. [x] **Task 31** — Record the decision in the flow, return and watcher documents _(layer: general)_ _(points: 20)_
-33. [ ] **Task 32** — Bring this repository's live run-artifact READMEs up to their templates _(layer: general)_ _(points: 5)_
+33. [x] **Task 32** — Bring this repository's live run-artifact READMEs up to their templates _(layer: general)_ _(points: 5)_
 34. [ ] **Task 33** — Register the review-files corpus test as a tree guard _(layer: general)_ _(points: 5)_
 
 ## Scope register
