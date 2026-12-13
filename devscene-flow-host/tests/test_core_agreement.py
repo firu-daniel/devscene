@@ -26,8 +26,10 @@ core, `### B.2 Meta-review the review plan` or `### C2.2 Meta-review the skeptic
 check 14 requiring the question commit's and meta flip's `landed_wrong`, and `questions_push`'s
 `pushed` — and, on the skeptic review graph, `generate`'s and `answer`'s `pass_questions` — to
 bind `<review_ask>` resuming at `answer`; for the Run gates graph check 7 reading only the `arch`
-node's heading, `### G.2.1 Architecture gate over the test fix plan`, and check 14 requiring
-`commit_plan`'s `landed_wrong` — and refuses to pass when an owner
+node's heading, `### G.2.1 Architecture gate over the test fix plan`, check 14 requiring
+`commit_plan`'s `landed_wrong`, check 16 in check 10's place on the fix loop's `implement` node
+alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
+`round_cap` — and refuses to pass when an owner
 document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
@@ -1359,6 +1361,110 @@ def test_a_test_fix_plan_commit_with_no_landed_wrong_edge_is_found() -> None:
             "nodes.commit_plan.outcomes",
             "function-park-resumes: function node 'commit_plan' declares no 'landed_wrong' outcome",
         )
+    ]
+
+
+def test_a_fix_loop_dispatching_another_agent_is_found() -> None:
+    graph = _gates_json()
+    graph["nodes"]["implement"]["agent"] = "layer-reviewer"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.implement.agent",
+            "loop-dispatch: dispatch node 'implement' dispatches 'layer-reviewer', not the fix"
+            " loop's 'layer-implementer'",
+        )
+    ]
+
+
+def test_a_fix_loop_dispatch_declaring_a_prompt_source_is_found() -> None:
+    graph = _gates_json()
+    graph["nodes"]["implement"]["promptSource"] = graph["nodes"]["write"]["promptSource"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.implement.promptSource",
+            "loop-dispatch: dispatch node 'implement' declares promptSource"
+            " 'instructions/plan_orchestration_instructions_core.md → ## Phase G — Run gates →"
+            " ### G.2 Write and review the test fix plan'; a loop flow's prompts are"
+            " host/loop_templates/'s",
+        )
+    ]
+
+
+def test_a_run_gates_graph_with_no_implement_dispatch_is_found() -> None:
+    graph = _gates_json()
+    nodes = graph["nodes"]
+    nodes["fix"] = nodes.pop("implement")
+    nodes["fix"]["promptSource"] = nodes["write"]["promptSource"]
+    nodes["pick"]["outcomes"]["next"]["to"] = "fix"
+    nodes["advance"]["outcomes"]["more_layers"]["to"] = "fix"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes",
+            "loop-dispatch: flow 'task_run_gates' has a fix loop and no 'implement' dispatch node",
+        )
+    ]
+
+
+def test_a_round_cap_routed_to_the_end_is_found() -> None:
+    graph = _gates_json()
+    graph["nodes"]["gates"]["outcomes"]["round_cap"] = {"to": "gates_end"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.gates.outcomes.round_cap",
+            "gate-stops: node 'gates' routes 'round_cap' to a node, not to a stop binding",
+        )
+    ]
+
+
+def test_a_round_cap_bound_to_an_interrupt_is_found() -> None:
+    graph = _gates_json()
+    graph["nodes"]["gates"]["outcomes"]["round_cap"] = {"binding": "<ask>", "resume": "gates"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.gates.outcomes.round_cap",
+            "gate-stops: node 'gates' binds 'round_cap' to '<ask>', which is not a stop binding",
+        )
+    ]
+
+
+def test_a_round_cap_stopping_with_another_reason_is_found() -> None:
+    graph = _gates_json()
+    graph["nodes"]["gates"]["outcomes"]["round_cap"]["reason"] = "cap"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.gates.outcomes.round_cap",
+            "gate-stops: node 'gates' stops 'round_cap' with reason 'cap', not 'round_cap'",
+        )
+    ]
+
+
+def test_a_gates_node_with_no_round_cap_edge_is_found() -> None:
+    graph = _gates_json()
+    del graph["nodes"]["gates"]["outcomes"]["round_cap"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.gates.outcomes",
+            "gate-stops: function node 'gates' declares no 'round_cap' outcome",
+        )
+    ]
+
+
+def test_a_run_gates_graph_with_no_gates_node_is_found() -> None:
+    graph = _gates_json()
+    nodes = graph["nodes"]
+    nodes["run"] = nodes.pop("gates")
+    nodes["run"]["outcomes"]["error"]["resume"] = "run"
+    nodes["resolve"]["outcomes"]["run"]["to"] = "run"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation("nodes", "gate-stops: flow 'task_run_gates' has no 'gates' function node")
     ]
 
 
