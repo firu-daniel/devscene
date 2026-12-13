@@ -6,8 +6,8 @@
 
 - Task 4 — `GateFixLoop(repo_root=, main_repo=, state_dir=, branch=, observations=, narrate=, answers=)` with `prompt` and `executor(inner, documents)`; `GateFixBoundary(inner, repo_root=, state_dir=, branch=)`; `FIX_LOOP_NODES`; `gate_fix_row(j)`; `fix_answers(pairs, graph, repo_root=)`; `open_fix_units(repo_root, state_dir, branch, gate_round)`.
 - Task 5 — `round_cap_park(gate_round=, cap=, logs=, index_path=, commit_path=) -> GatesPark`.
-- Task 6 — the required keywords `GatesPromptBuilder(fix_prompt=)` and `GatesExecutor(fix=)`.
-- Task 7 — the required keyword `RunGatesFunctions(fix_loop=)`, and the outcome `round_cap` (`ROUND_CAP_OUTCOME`), which Task 1's graph binds to a stop at `gates` with reason `round_cap`.
+- Task 6 — the keywords `GatesPromptBuilder(fix_prompt=)` and `GatesExecutor(fix=)`. Both default to `None`, which refuses an `implement` dispatch with a `ValueError`, so this task passes both.
+- Task 7 — the keyword `RunGatesFunctions(fix_loop=)`, which defaults to `None`, under which the three loop functions fail on the `fix` arm, so this task passes it; and the outcome `round_cap` (`ROUND_CAP_OUTCOME`), which Task 1's graph binds to a stop at `gates` with reason `round_cap`.
 
 **Where this task stops.** Naming the held pairs on a park is Task 9's. The end-to-end drives are Task 11's.
 
