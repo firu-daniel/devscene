@@ -6,7 +6,7 @@ returns the findings of these checks, in this order — check 16 in check 10's p
 `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
 `meta`, `META_NODE` alone, and check 17; for `task_run_gates`, check 10 then check 16 on
-`host/gates_dispatch.py` → `IMPLEMENT_NODE` alone:
+`host/fix_loop.py` → `IMPLEMENT_NODE` alone:
 
 - 4 — retired; its number is not reused.
 - 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
@@ -163,7 +163,8 @@ from devscene_flow_host.host.entry_loop import (
     LoopRow,
     ReviewGenerator,
 )
-from devscene_flow_host.host.gates_dispatch import ARCH_NODE, IMPLEMENT_NODE
+from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
+from devscene_flow_host.host.gates_dispatch import ARCH_NODE
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
     DEFAULT_BRANCH_TOKEN,

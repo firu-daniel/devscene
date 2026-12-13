@@ -6,7 +6,7 @@ Branch `feat_test_fix_loop_driver`, reviewed 2026-12-13 against `origin/dev`: th
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Import `IMPLEMENT_NODE` from its defining module, not through `gates_dispatch` _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Import `IMPLEMENT_NODE` from its defining module, not through `gates_dispatch` _(layer: devscene-flow-host)_
 
 ## Must Fix
 

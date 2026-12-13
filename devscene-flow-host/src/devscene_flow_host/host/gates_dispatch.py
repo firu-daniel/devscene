@@ -55,7 +55,7 @@ from typing import Final
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, QUESTIONS_OUTCOME
-from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE as IMPLEMENT_NODE
+from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
 from devscene_flow_host.host.loop_exits import BLOCKER_FIELD
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, QUESTIONS_FIELD
