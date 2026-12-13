@@ -41,7 +41,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_d_statistics_driv
 13. [x] **Task 13** — Add the statistics row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Drive Phase D's statistics end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
 15. [x] **Task 15** — Describe the statistics row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-16. [ ] **Task 16** — Validate the new graph, and correct what the config and watcher documents say the driver covers _(layer: general)_ _(points: 15)_
+16. [x] **Task 16** — Validate the new graph, and correct what the config and watcher documents say the driver covers _(layer: general)_ _(points: 15)_
 17. [ ] **Task 17** — Record the Phase D decisions and the 2026-12-13 driver walks in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 15)_
 
 ## Scope register
