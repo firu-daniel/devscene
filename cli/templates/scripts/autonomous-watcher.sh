@@ -4220,6 +4220,12 @@ planning_driver_run() {
 #   - De-duped via pgrep: on a resume the window from the original launch is
 #     usually still open and still following the same path, so only open one when
 #     nothing is following that log anymore.
+#   - The window colours the driver's `[<phase>-drive]` label at the start of a
+#     line, and the log itself stays plain text: an editor, a grep or another
+#     viewer reads no escape codes and styles the label its own way.
+#     `label_style` is the SGR code, `1;34` being bold blue. `sed -l` (BSD) is
+#     line-buffered, so a line shows as it is written; `LC_ALL=C` keeps a byte
+#     that is not valid UTF-8 from ending sed, and the window with it.
 # The whole function is a no-op off the one platform it is written for, and off
 # entirely when AUTO_TAIL_TERMINAL is 0.
 # -----------------------------------------------------------------------------
@@ -4232,8 +4238,10 @@ open_log_terminal() {
   fi
   touch "$log_path"
   local stub="$LOGS_DIR/.tail_$(printf '%s' "$branch" | tr '/' '-').command"
-  printf '#!/bin/zsh\necho "── %s · autonomous run: %s ──"\nexec tail -F %q\n' \
-    "${HARNESS_REPO_SLUG:-run}" "$branch" "$log_path" >"$stub"
+  local label_style='1;34' esc=$'\033'
+  local label_filter="s/^(\\[[a-z]+-drive\\])/${esc}[${label_style}m\\1${esc}[0m/"
+  printf '#!/bin/zsh\necho "── %s · autonomous run: %s ──"\ntail -F %q | LC_ALL=C sed -l -E %q\n' \
+    "${HARNESS_REPO_SLUG:-run}" "$branch" "$log_path" "$label_filter" >"$stub"
   chmod +x "$stub"
   if open -a Terminal "$stub" 2>/dev/null; then
     log "opened live-log terminal for '$branch' ($log_path)"
