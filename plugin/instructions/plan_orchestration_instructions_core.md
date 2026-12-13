@@ -186,17 +186,18 @@ iteration: 0
 Output: write the parity-review index to <parity_review_path> and one self-contained finding_<N>.md per finding to <parity_review_findings_dir>, then report back with the index path.
 ```
 
-(The `business-parity-reviewer` creates `<parity_review_findings_dir>` itself only when it has findings to write — do NOT `mkdir -p` here.)
+(The `business-parity-reviewer` writes the index on every review and creates `<parity_review_findings_dir>` itself with its first finding — do NOT `mkdir -p` here.)
 
 Parse the return — read it as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
 
-- An `outcome` of `PASS` (no parity findings — the agent wrote no file) → skip straight to **Phase A2** (the architecture review).
-- An `outcome` of `FAIL` (findings exist) → continue to **A1.5.2** with the index `` `business-parity-reviewer.findings_file` `` names.
+- An `outcome` of `PASS` (the index `` `business-parity-reviewer.findings_file` `` names lists no finding) → commit it at **A1.5.2**, then go to **Phase A2** (the architecture review) with no fix loop.
+- An `outcome` of `FAIL` (the index `` `business-parity-reviewer.findings_file` `` names lists any finding: a Must Fix, or only Should Fix and Nice to Have, with a `` `business-parity-reviewer.must_fix_count` `` of `0`) → commit it at **A1.5.2**, then run **A1.5.3**.
+- A `PASS` or `FAIL` the index's readiness list contradicts → `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review`.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, naming the origin `Phase A1.5 business-parity-reviewer` and quoting `` `business-parity-reviewer.blocker` `` or naming the check that failed.
 
 ### A1.5.2 Commit the parity-review file
 
-Issue, as **one** Bash call, alone (this stages the parity-review index + all per-finding files together; no checkbox flip), exactly as Phase A2.2 commits the architecture-review file:
+On `PASS` and `FAIL` alike, issue, as **one** Bash call, alone (this stages the parity-review index + all per-finding files together, on `PASS` the index alone; no checkbox flip), exactly as Phase A2.2 commits the architecture-review file:
 
 ```
 <commit_call> --unit review_plan_file --plan <parity_review_path>
@@ -208,7 +209,7 @@ Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` �
 
 When the loop ends — every `[ ]` entry inside the parity-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — proceed to **Phase A2**.
 
-On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_parity_review.graph.json` after Phase A — one headless `business-parity-reviewer` session given A1.5.1's dispatch block. On `PASS` it ticks `A1.5g` then `A1.5f` alone, with no artifact. On `FAIL` it commits the index with `<commit_call> --unit review_plan_file --plan <parity_review_path> --flip A1.5g`, runs the unit loop's row `A1.5.3` with no per-unit review step and one `review_item` commit per finding, then ticks `A1.5f`. With `phases.parity` off the ledger seeded both entries `[-]` and the driver runs nothing. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. Off that path, this phase runs as written above.
+On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_parity_review.graph.json` after Phase A — one headless `business-parity-reviewer` session given A1.5.1's dispatch block. On either verdict it commits the index with `<commit_call> --unit review_plan_file --plan <parity_review_path> --flip A1.5g`. On `FAIL` it then runs the unit loop's row `A1.5.3` with no per-unit review step and one `review_item` commit per finding; a `PASS` dispatches no implementer. Then it ticks `A1.5f`. With `phases.parity` off the ledger seeded both entries `[-]` and the driver runs nothing. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. Off that path, this phase runs as written above.
 
 ---
 
@@ -231,17 +232,18 @@ iteration: 0
 Output: write the architecture-review index to <arch_review_path> and one self-contained finding_<N>.md per finding to <arch_review_findings_dir>, then report back with the index path.
 ```
 
-(The `architecture-reviewer` creates `<arch_review_findings_dir>` itself only when it has findings to write — do NOT `mkdir -p` here.)
+(The `architecture-reviewer` writes the index on every review and creates `<arch_review_findings_dir>` itself with its first finding — do NOT `mkdir -p` here.)
 
 Parse the return — read it as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
 
-- An `outcome` of `PASS` (no architecture findings — the agent wrote no file) → skip straight to **Phase B**.
-- An `outcome` of `FAIL` (findings exist) → continue to **A2.2** with the index `` `architecture-reviewer.findings_file` `` names.
+- An `outcome` of `PASS` (the index `` `architecture-reviewer.findings_file` `` names lists no finding) → commit it at **A2.2**, then go to **Phase B** with no fix loop.
+- An `outcome` of `FAIL` (the index `` `architecture-reviewer.findings_file` `` names lists any finding: a Must Fix, or only Should Fix and Nice to Have, with a `` `architecture-reviewer.must_fix_count` `` of `0`) → commit it at **A2.2**, then run **A2.3**.
+- A `PASS` or `FAIL` the index's readiness list contradicts → `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review`.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, naming the origin `Phase A2 architecture-reviewer` and quoting `` `architecture-reviewer.blocker` `` or naming the check that failed.
 
 ### A2.2 Commit the architecture-review file
 
-Issue, as **one** Bash call, alone (this stages the architecture-review index + all per-finding files together; no checkbox flip), exactly as Phase B.3 commits the code-review file:
+On `PASS` and `FAIL` alike, issue, as **one** Bash call, alone (this stages the architecture-review index + all per-finding files together, on `PASS` the index alone; no checkbox flip), exactly as Phase B.3 commits the code-review file:
 
 ```
 <commit_call> --unit review_plan_file --plan <arch_review_path>
@@ -253,7 +255,7 @@ Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` �
 
 When the loop ends — every `[ ]` entry inside the architecture-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — proceed to **Phase B**.
 
-On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_architecture_review.graph.json` after Phase A1.5 — one headless `architecture-reviewer` session given A2.1's dispatch block. On `PASS` it ticks `A2g` then `A2f` alone, with no artifact. On `FAIL` it commits the index with `<commit_call> --unit review_plan_file --plan <arch_review_path> --flip A2g`, runs the unit loop's row `A2.3` with no per-unit review step and one `review_item` commit per finding, then ticks `A2f`. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. The engine session therefore enters at Phase B with `A2f` already resolved. Off that path, this phase runs as written above.
+On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_architecture_review.graph.json` after Phase A1.5 — one headless `architecture-reviewer` session given A2.1's dispatch block. On either verdict it commits the index with `<commit_call> --unit review_plan_file --plan <arch_review_path> --flip A2g`. On `FAIL` it then runs the unit loop's row `A2.3` with no per-unit review step and one `review_item` commit per finding; a `PASS` dispatches no implementer. Then it ticks `A2f`. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. The engine session therefore enters at Phase B with `A2f` already resolved. Off that path, this phase runs as written above.
 
 ---
 
@@ -263,8 +265,8 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
 
 **Commit, then ask.**
 
-- When the reviewer wrote an index — always in Phase B, on `FAIL` in Phase C2 — first issue that phase's closing call, once, alone: B.3's `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder>`, or C2.3's `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder>`. Exit 3 is no stop; exit 1 or 2 is the `## Stop conditions` commit entry.
-- This commit does not close the phase: B.2/B.3 and C2.2/C2.3 still run.
+- The reviewer wrote its index, findings or none, so first issue that phase's closing call, once, alone: B.3's `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder>`, or C2.3's `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder>`. Exit 3 is no stop; exit 1 or 2 is the `## Stop conditions` commit entry.
+- This commit does not close the phase: B.2/B.3 and C2.2/C2.3 still run, save for the clean `PASS` of **Its return.** below.
 - Then route every item verbatim through `<ask>`, with the origin `Phase B review questions` or `Phase C2 review questions` and the line `Review park: <index path>` — the index's repo-relative `<code_review_path>` or `<skeptic_review_path>`. Add nothing else from the review.
 
 **The answer re-dispatch.**
@@ -284,7 +286,8 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
 
 - Read it as B.1's or C2.1's when the park was raised there or this session re-entered after the park; as a B.2 or C2.2 re-dispatch's when the park was raised there.
 - Questions on it bring the flow back to this section.
-- An answer re-dispatch advances no meta-review `iteration`; the meta-review always runs over the adjusted index before the phase's closing commit.
+- A question-free `PASS` from `skeptic-reviewer` over an index that lists no finding, wherever the park was raised: issue C2.3's call and go to **Phase E**, with no meta-review and no fix loop. Over an index that lists a finding, `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` decides.
+- An answer re-dispatch advances no meta-review `iteration`; on every other question-free return the meta-review runs over the adjusted index before the phase's closing commit.
 - No cap of its own; `MAX_TOTAL_DISPATCHES` counts every re-dispatch.
 
 **A resumed session.**
@@ -293,8 +296,8 @@ On the opt-in script-driven planning path no session runs this phase: the run dr
   - `<park_answer_lookup>` is not `none`;
   - run for the string `Review park: <index path>`, it yields at least one complete pair whose answer file name, `answer_<n>.md`, ends no path on a `Park answer consumed:` line of the index's **committed version**.
 - Match the name, not the path: the watcher's archive moves pairs under `answered/`, and `<n>` is never reused.
-- Read the committed version as `### G.0 Resolve the round` → **Pending an answer.** reads one. A missing index names no answer file.
-- When pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair.
+- Read the committed version as `### G.0 Resolve the round` → **Pending an answer.** reads one. A missing index names no answer file: it is one not yet committed.
+- When pending, skip the generating dispatch and take **The answer re-dispatch.** with every such pair, then **Its return.**, a clean `PASS` included.
 ---
 
 ## Phase B — End-of-branch general review
