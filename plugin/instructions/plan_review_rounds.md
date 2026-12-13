@@ -34,6 +34,7 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/agents/user-review-fix-plan-writer.md`
 - `${CLAUDE_PLUGIN_ROOT}/agents/branch-reviewer.md`
 - `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
+- `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
 
 A citer **points and never restates**, and no plugin asset beyond this list points at this file. A new citer joins this list. An edit that rewords or moves a heading updates every roster member in the same change. A document outside the plugin cites this file by its repo-relative path and is not a roster member.
 
