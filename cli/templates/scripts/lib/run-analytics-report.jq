@@ -61,8 +61,15 @@
 #   {count, p50_ms, p90_ms, p99_ms, max_ms, over_threshold} over every session's
 #   requests.items pooled, nearest rank, each item against its own session's
 #   idle_threshold_s. slowest_subagent = {type, description, duration_ms,
-#   session (1-based position in .sessions)} or null. rate_limit_peak = max per
-#   window. network =
+#   session (1-based position in .sessions)} or null: the longest agent of two
+#   sources, an agent the run driver started, which is a planning node session,
+#   and an agent dispatched inside a session of either kind, which is a
+#   subagents[] entry. A driver-started agent carries its record's node as type,
+#   "agent started by the run driver" as description and its time.wall_ms as
+#   duration_ms, complete or not. An entry without a numeric length is skipped.
+#   On a tie the first wins, in session order, a session before its own
+#   subagents[]. An engine session is never a candidate. rate_limit_peak = max
+#   per window. network =
 #     {sessions_scanned, sessions_not_scanned,
 #      refusals: [{session, session_id, context, tool, command, host, port, line}],
 #      gate_logs_scanned,
@@ -372,7 +379,11 @@ def run_of($wi):
      subagents_failed: ($sh | num_sum(.subagents_failed)),
      subagents_killed: ($sh | num_sum(.subagents_killed)),
      slowest_subagent: ([range(0; $ss | length) as $i
-                         | ($ss[$i].subagents // [])[]
+                         | $ss[$i]
+                         | (select(is_node)
+                            | {type: .node, description: "agent started by the run driver",
+                               duration_ms: .time.wall_ms}),
+                           (.subagents // [])[]
                          | select((.duration_ms | type) == "number")
                          | {type, description, duration_ms, session: ($i + 1)}]
                         | if length == 0 then null else (sort_by(0 - .duration_ms) | .[0]) end),
