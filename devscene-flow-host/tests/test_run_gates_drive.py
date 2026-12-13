@@ -20,10 +20,11 @@ plan's order, and with none open the next round's gates run; a later round that 
 plan, and its findings their own files; an `already_passing` return is closed by a commit that
 requires no work file; a tracked plan with an open entry is fixed before any launch; a drive halted
 by STOP or PAUSE after a finding's commit resumes at the next open finding; a finding's `blocker`
-parks once, naming the finding with its round, and its answer reaches that finding alone. A `fail`
-at the round cap writes no plan and parks, naming the logs that exist; once answered, the round is
-launched again, and parks again on a `fail` or ticks `G` on a pass. The other suites test the
-parts; this one shows them composed.
+parks once, naming the finding with its round, and its answer reaches that finding alone. A finding
+whose commit twice finds no work file parks the same way, and its answer reaches its next
+implementer. A `fail` at the round cap writes no plan and parks, naming the logs that exist; once
+answered, the round is launched again, and parks again on a `fail` or ticks `G` on a pass. The
+other suites test the parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the prompts the
 real `plugin/` core, both read only. The worktree is a `git init` repository under `tmp_path` with
@@ -1022,6 +1023,38 @@ def test_an_answered_blocker_reaches_round_ones_finding_and_not_round_twos(tmp_p
         f"{worktree} task_round_2",
         f"{worktree} task_round_3",
     ]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+# `unit_loop_core.md` row `G.4` over `commit`'s `no_work`: two commits in a row with no work file
+# park the finding, and its answer reaches the same finding's next implementer.
+def test_a_finding_with_no_work_parks_and_its_answer_reaches_the_next_implementer(
+    tmp_path: Path,
+) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
+    _plant_index(worktree, _OPEN)
+    no_work: dict[str, object] = {"return": {"outcome": "implemented"}}
+    command = _agents(
+        tmp_path, {"layer-implementer": [no_work, no_work, _implemented("cli/a.txt")]}
+    )
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert lines[-1] == _PARKED
+    assert _questions(worktree) == ["question_1.md"]
+    question = _question(worktree, 1)
+    assert "Raised by: task_run_gates commit (script-driven planning)\n" in question
+    assert (
+        "The G loop escalated at `commit`, reason `no_work`, on Finding 1 of gate round 1.\n"
+    ) in question
+    assert _argv(record) == []
+    _write(worktree / _ANSWER_1, "Write the file.\n")
+
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    prompts = _prompts(tmp_path, "layer-implementer")
+    assert len(prompts) == 3
+    assert "\nWrite the file.\n" in prompts[2]
+    assert _argv(record) == [f"{worktree} task_round_2"]
     assert _committed_ledger(worktree) == _TICKED
 
 
