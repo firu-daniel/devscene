@@ -5,7 +5,8 @@
  *
  * **The rule this suite enforces: a refused push stops the run visibly.** A record for a `running`
  * run's branch stops its session at the next tick, sets it `failed` with `push refused: <reason>`,
- * sends one `failed` notification carrying the reason verbatim and moves the record to `handled/`;
+ * sends one `failed` notification carrying the reason verbatim, moves the record to `handled/` and
+ * closes the killed launch's work interval with a `stop`;
  * in a job it also prints an `::error title=Push refused::` annotation, stops the job with decision
  * `stop`, and writes nothing to `$GITHUB_STEP_SUMMARY`. A session that exits 0 after its push was
  * refused ends `failed`, not `completed`. A record for another branch changes nothing, and one
@@ -135,6 +136,12 @@ for (const [label, reason] of [
     // The other branch's record is still pending, and nothing names that branch.
     assert.equal(pending(f).length, 1, `pending: ${pending(f).join(' ')}`);
     assert.equal(f.notifications().some((n) => n.branch === 'other_branch'), false);
+    const events = readFileSync(join(f.dir, STATE_DIR, 'autonomous_logs', `${f.branch}.work-intervals.jsonl`), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line).event);
+    assert.equal(events.at(-1), 'stop', events.join(' '));
+    assert.equal(events.filter((event) => event === 'start').length, 1, events.join(' '));
   });
 }
 

@@ -23,7 +23,7 @@ Constraints on every task:
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_run_analytics_driver_time/task_<K>_plan.md`, in ship order.
 
 1. [x] **Task 1** — Record each launch's start and stop in the watcher _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Record the stop of a launch the watcher kills _(layer: cli)_ _(points: 8)_
+2. [x] **Task 2** — Record the stop of a launch the watcher kills _(layer: cli)_ _(points: 8)_
 3. [ ] **Task 3** — Copy the work intervals into the analytics record _(layer: cli)_ _(points: 20)_
 4. [ ] **Task 4** — Compute wall time from the work intervals _(layer: cli)_ _(points: 20)_
 5. [ ] **Task 5** — Pick the slowest sub-agent from driver-started agents too _(layer: cli)_ _(points: 10)_

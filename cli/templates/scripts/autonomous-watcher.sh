@@ -69,6 +69,10 @@
 # because a park, a pause by a person or a usage limit, and a completed run all
 # end the subshell, so the time between intervals is time the run was stopped.
 # The `stop` is written before run-analytics.sh runs, which reads the file.
+# A killed subshell never reaches its `stop` line, so the two teardown passes,
+# check_stalled_runs and check_push_refusals, write it for the launch they
+# kill. The time a hung launch was silent therefore counts as working time: the
+# run was neither parked nor paused.
 #
 # THE STALENESS WATCHDOG HEALS WHAT THE RECONCILE PASS CANNOT SEE. That pass
 # heals a run whose PROCESS IS ALREADY GONE. A run whose process is alive but
@@ -5363,6 +5367,8 @@ check_stalled_runs() {
     kill -9 "$pid" 2>/dev/null
     # shellcheck disable=SC2086 # one signal to the whole captured list
     [ -n "$descendants" ] && kill -9 $descendants 2>/dev/null
+    # Before every give-up `continue` and before the restart's own `start`.
+    record_work_event "$b" "$log_path" stop
 
     # A tree killed by `-9` leaves its placeholders on disk, and this is the one
     # point between the kill and the copy check below. Swept only once the
@@ -5544,15 +5550,16 @@ check_push_refusals() {
       continue
     fi
     pid="$(registry_get "$b" pid)"
+    log_path="$(registry_get "$b" log_path)"
+    [ -n "$log_path" ] || log_path="$LOGS_DIR/$b.log"
     log "push refusal: '$b' — stopping its session (pid ${pid:-none})"
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       descendants="$(collect_descendants "$pid")"
       kill -9 "$pid" 2>/dev/null
       # shellcheck disable=SC2086 # one signal to the whole captured list
       [ -n "$descendants" ] && kill -9 $descendants 2>/dev/null
+      record_work_event "$b" "$log_path" stop
     fi
-    log_path="$(registry_get "$b" log_path)"
-    [ -n "$log_path" ] || log_path="$LOGS_DIR/$b.log"
     push_refusal_fail "$b" "$log_path"
     registry_set "$b" push_refusing ""
   done <<EOF
