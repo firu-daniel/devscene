@@ -21,3 +21,7 @@
 
 - `npm test --workspace cli -- test/commit-on-branch-unit.test.mjs` passes, the existing no-`--extra` case unedited.
 - Every sentence in the script's header that states what `ui_test_pass` takes or stages names `--extra`.
+
+**Deviations from plan:**
+
+- The Work says to add no second `--extra` check. The existing ones judge only the path's spelling, and the staging loop skips an absent path with a warning, so a missing (or empty) `--extra` would have landed the tick alone, against the Goal. `ui_test_pass` therefore also refuses, before the tick, an `--extra` that is not a regular file; a folder is refused by the same check. `review_plan_file` is unchanged.
