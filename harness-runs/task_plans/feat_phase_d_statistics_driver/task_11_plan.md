@@ -39,3 +39,9 @@
 
 - `tests/test_statistics_run.py` passes. The writer's prompt is asserted as a literal: `Write branch statistics. Branch: feat_x. Story index: <state>/story_plans/feat_x_story_plan.md. Output: <state>/branch_statistics/feat_x/statistics.md.`, with the fixture's own state directory in place of `<state>`.
 - The `not_written` and failing-return cases write no question file.
+
+**Deviations from plan:**
+
+- `FirstDispatchExecutor`, the executor built at the first dispatch, was private to `host/run_gates_run.py`. It moved to `host/row_walk.py` so that both rows use one copy, which edits those two files beyond the plan's targets. `tests/test_statistics_run.py` exercises it; the Run gates phase runs the gates row's own suites.
+- **Assumption:** an answered park is matched on the flow name for the resume too, not only for `consumed`: `answered_function_interrupt` is given this graph's own pairs, because alone it also accepts a bare `commit` or `tick` origin. Reversible: it is one filter in `run_statistics_row`.
+- `tests/test_statistics_run.py` adds three cases the plan does not list: the kill switch, a budget stop before `tick`, and pairs raised by other flows.

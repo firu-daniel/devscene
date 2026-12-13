@@ -42,7 +42,8 @@ The rule:
     `read_mcp_servers` and the request's `scratch`, `session_env(environ, venv=…)`,
     `NODE_INACTIVITY_LIMIT_SECONDS` — wrapped in `GatesExecutor` over the same loaded graph, the
     builder's memory and `NodeSessions.return_document`. The stack is built at the first
-    dispatch, so a walk that dispatches nothing never reads the plugin directory.
+    dispatch (`host/row_walk.py` → `FirstDispatchExecutor`), so a walk that dispatches nothing
+    never reads the plugin directory.
   - `RunGatesFunctions`, given the request's `read_process_table` (by default the real `ps`
     read), `on_plan_committed` calling `ReviewAnswers.review_committed(GATES_ANSWER_LABEL)`, and
     `session_env(environ, venv=…)` as its environment: the gates must import the branch's own
@@ -124,7 +125,6 @@ from graphscene import (
     FunctionNode,
     Halt,
     Interrupt,
-    NodeResult,
     RunExit,
     Stop,
     Walker,
@@ -184,6 +184,7 @@ from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contract
 from devscene_flow_host.host.push_points import push_script_path
 from devscene_flow_host.host.row_walk import (
     NO_NODE,
+    FirstDispatchExecutor,
     KillSwitchSignals,
     open_park_nodes,
     park_once,
@@ -274,17 +275,6 @@ class RunGatesOutcome:
     kind: StopKind
     consumed: tuple[int, ...] = ()
     next_entry: str | None = None
-
-
-class _FirstDispatchExecutor:
-    def __init__(self, build: Callable[[], Executor]) -> None:
-        self._build = build
-        self._inner: Executor | None = None
-
-    async def run(self, dispatch: Dispatch) -> NodeResult:
-        if self._inner is None:
-            self._inner = self._build()
-        return await self._inner.run(dispatch)
 
 
 def _executor(
@@ -444,7 +434,7 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
             on_plan_committed=lambda: answers.review_committed(GATES_ANSWER_LABEL),
             fix_loop=fix_loop,
         )
-        executor = _FirstDispatchExecutor(
+        executor = FirstDispatchExecutor(
             lambda: _executor(request, sessions, memory, answers, fix_loop)
         )
         if continuing:

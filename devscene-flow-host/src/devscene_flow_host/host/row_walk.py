@@ -1,5 +1,6 @@
 """What the runners of single-walk engine rows share: the kill switch read as STOP, the row's open
-parks, a park written once, and the node a halted walk waits at.
+parks, a park written once, the node a halted walk waits at, and an executor built only when a walk
+dispatches.
 
 The rule:
 - `KillSwitchSignals` is `FileRunSignals` whose `stop_requested` is also true while
@@ -11,6 +12,8 @@ The rule:
   `already_parked`, as given, and writes nothing.
 - `pending_node` is the node of the saved `Call` or `Dispatch`; any other step, and a walk the
   store cannot read (its `ValueError`), is `NO_NODE`.
+- `FirstDispatchExecutor` calls `build` at its first `run` and keeps that executor for every later
+  one, so a walk that dispatches nothing never builds it.
 
 Deliberately not covered:
 - A park's title and body, the already-parked text, and when to park: the caller's.
@@ -23,7 +26,7 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call, Dispatch, FlowGraph, Walker
+from graphscene import Call, Dispatch, Executor, FlowGraph, NodeResult, Walker
 
 from devscene_flow_host.host.run_control import FileRunSignals, HaltedBy, kill_switch_present
 from devscene_flow_host.host.run_exits import PARKED_LINE
@@ -54,6 +57,17 @@ class KillSwitchSignals:
 
     def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         return self._inner.pause_requested(pending)
+
+
+class FirstDispatchExecutor:
+    def __init__(self, build: Callable[[], Executor]) -> None:
+        self._build = build
+        self._inner: Executor | None = None
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        if self._inner is None:
+            self._inner = self._build()
+        return await self._inner.run(dispatch)
 
 
 def open_park_nodes(
