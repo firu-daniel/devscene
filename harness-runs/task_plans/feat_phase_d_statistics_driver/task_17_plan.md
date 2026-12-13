@@ -39,3 +39,9 @@
 - `git diff docs/flow-graph-walker.md` shows no edit inside an existing dated **Decision** or **Changed** paragraph.
 - Each evidence path named is tracked: `git ls-files` prints it.
 - The Phase G owed list still names the round-cap park.
+
+**Deviations from plan:**
+
+- The **Not yet run.** paragraph under `### Phases B and C — the branch review row` also listed A2's `FAIL` path as still unwalked. The plan names only the two other paragraphs, but the story index's derivation entry D4 reaches this one by its own decision rule, so that one item was removed there too. Nothing else in the paragraph changed.
+- The Phase G owed list joined the G.2 and G.3 walk to *"then the plan's findings fixed and the next round's gates run on the driver"*. The run closed its one finding as already passing, so it did not show a fix with a code change. That part stays owed, reworded to stand alone.
+- **Assumption:** the new **Decision** and **Changed** paragraphs are dated 2026-12-14, the day they were written, because the plan gives no date for them. Reversible: only the dates would change.
