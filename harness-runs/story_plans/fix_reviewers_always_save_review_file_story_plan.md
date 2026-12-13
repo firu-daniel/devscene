@@ -56,7 +56,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 26. [x] **Task 25** — Require the test fix plan gate's saved file, and drive both plan gates over a pass _(layer: devscene-flow-host)_ _(points: 20)_
 27. [x] **Task 26** — Drive the architecture and parity reviews end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
 28. [x] **Task 27** — Drive the skeptic review end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
-29. [ ] **Task 28** — Drive the branch review's meta-review on a pass, with and without advisory findings _(layer: devscene-flow-host)_ _(points: 15)_
+29. [x] **Task 28** — Drive the branch review's meta-review on a pass, with and without advisory findings _(layer: devscene-flow-host)_ _(points: 15)_
 30. [ ] **Task 29** — Update the shipped ledger template and the flow host's README _(layer: devscene-flow-host)_ _(points: 20)_
 31. [ ] **Task 30** — Hold the reviewers' definitions and schemas to the one saving and verdict rule _(layer: cli)_ _(points: 15)_
 32. [ ] **Task 31** — Record the decision in the flow, return and watcher documents _(layer: general)_ _(points: 20)_
