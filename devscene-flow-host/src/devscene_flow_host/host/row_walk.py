@@ -1,6 +1,6 @@
 """What the runners of single-walk engine rows share: the kill switch read as STOP, the row's open
-parks, a park written once, the node a halted walk waits at, and an executor built only when a walk
-dispatches.
+parks, a park written once, the node a halted walk waits at, what a halt records, and an executor
+built only when a walk dispatches.
 
 The rule:
 - `KillSwitchSignals` is `FileRunSignals` whose `stop_requested` is also true while
@@ -12,6 +12,14 @@ The rule:
   `already_parked`, as given, and writes nothing.
 - `pending_node` is the node of the saved `Call` or `Dispatch`; any other step, and a walk the
   store cannot read (its `ValueError`), is `NO_NODE`.
+- `act_on_halt` acts on a `stop`, `pause` or `undelivered` `Halt`; its caller never passes it a
+  `cap` one:
+  - `stop` is `run_exits.act_on_exit` over `PlanningOutcome("kill_switch")` while the kill switch is
+    present, else `PlanningOutcome("stop_file")`;
+  - `pause` and `undelivered` write `run_records.write_pause` with the given phase and next step
+    `PAUSE_NEXT_STEP` over `pending_node`, narrate `run_exits.PAUSED_LINE`, and are the halt's own
+    reason; a pause the signals' budget raised writes `BUDGET_NEXT_STEP`, carrying their
+    `time_stop`, and is `budget`.
 - `FirstDispatchExecutor` calls `build` at its first `run` and keeps that executor for every later
   one, so a walk that dispatches nothing never builds it.
 
@@ -23,20 +31,28 @@ Deliberately not covered:
 
 import asyncio
 from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call, Dispatch, Executor, FlowGraph, NodeResult, Walker
+from graphscene import Call, Dispatch, Executor, FlowGraph, Halt, NodeResult, Walker
 
+from devscene_flow_host.host.commit_points import commit_wrapper_path
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.run_control import FileRunSignals, HaltedBy, kill_switch_present
-from devscene_flow_host.host.run_exits import PARKED_LINE
-from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park
+from devscene_flow_host.host.run_exits import PARKED_LINE, PAUSED_LINE, StopKind, act_on_exit
+from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park, write_pause
 from devscene_flow_host.records.clarifications import (
     CLARIFICATIONS_DIRECTORY,
     read_open_questions,
 )
 
 NO_NODE: Final = "none"
+ASK_BINDING: Final = "<ask>"
+PAUSE_NEXT_STEP: Final = "call {node}"
+BUDGET_NEXT_STEP: Final = "call {node}; {detail}"
+UNBOUND_EXIT: Final = "the walk of '{flow}' ended in {exit}, which this row does not act on"
 
 
 class KillSwitchSignals:
@@ -117,3 +133,52 @@ async def pending_node(walker: Walker) -> str:
     if isinstance(step, (Call, Dispatch)):
         return step.node
     return NO_NODE
+
+
+async def act_on_halt(
+    halt: Halt,
+    *,
+    graph: FlowGraph,
+    walker: Walker,
+    signals: KillSwitchSignals,
+    phase: str,
+    repo_root: Path,
+    main_repo: Path,
+    state_dir: str,
+    branch: str,
+    observations: Observations,
+    narrate: Callable[[str], None],
+) -> StopKind:
+    if halt.reason == "stop":
+        killed = kill_switch_present(main_repo)
+        return await act_on_exit(
+            PlanningOutcome("kill_switch" if killed else "stop_file"),
+            graph=graph,
+            repo_root=repo_root,
+            main_repo=main_repo,
+            state_dir=state_dir,
+            branch=branch,
+            wrapper=commit_wrapper_path(main_repo),
+            observations=observations,
+            narrate=narrate,
+            now=datetime.now(UTC),
+        )
+    pending = await pending_node(walker)
+    budget = halt.reason == "pause" and signals.halted_by == "budget"
+    if budget:
+        next_step = BUDGET_NEXT_STEP.format(node=pending, detail=signals.time_stop)
+    else:
+        next_step = PAUSE_NEXT_STEP.format(node=pending)
+    await asyncio.to_thread(
+        write_pause,
+        repo_root,
+        state_dir,
+        branch,
+        phase=phase,
+        next_step=next_step,
+        now=datetime.now(UTC),
+    )
+    narrate(PAUSED_LINE.format(branch=branch, phase=phase))
+    if halt.reason == "undelivered":
+        return "undelivered"
+    return "budget" if budget else "pause"

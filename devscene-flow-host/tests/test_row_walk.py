@@ -2,8 +2,8 @@
 the main checkout's kill switch as well as the run copy's `STOP`; `open_park_nodes` finds an open
 question by its exact raiser, `<flow> <node> (script-driven planning)`, in question order and
 without duplicates; `park_once` writes one park per raiser and, while it is open, narrates the text
-it was given and writes nothing; and `pending_node` is the saved call's or dispatch's node, else
-`none`.
+it was given and writes nothing; `pending_node` is the saved call's or dispatch's node, else `none`;
+and `act_on_halt` records a PAUSE halt under the given phase and the pending node.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json`, read only. Every
 record is planted under `tmp_path`; every expected value is a literal written from the task plan's
@@ -12,7 +12,9 @@ rules, never taken from the output of the code under test.
 Deliberately not covered:
 - PAUSE, the time check and what they record: `tests/test_run_control.py`.
 - A park file's bytes: `tests/test_run_records.py`.
-- What each runner does with these: `tests/test_run_gates_run.py` and `tests/test_setup_run.py`.
+- `act_on_halt`'s stop, kill-switch, budget and undelivered halts: `tests/test_run_gates_run.py` and
+  `tests/test_statistics_run.py`, through the runners.
+- What each runner does with these: those two files and `tests/test_setup_run.py`.
 """
 
 import asyncio
@@ -20,10 +22,12 @@ import json
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call, Dispatch, FlowGraph, RunSignals, load_graph_file
+from graphscene import Call, Dispatch, FlowGraph, Halt, RunSignals, load_graph_file
 
+from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.row_walk import (
     KillSwitchSignals,
+    act_on_halt,
     open_park_nodes,
     park_once,
     pending_node,
@@ -195,3 +199,40 @@ def test_the_pending_node_of_a_saved_dispatch_is_its_node(tmp_path: Path) -> Non
 def test_a_fresh_walk_has_no_pending_node(tmp_path: Path) -> None:
     walker = open_walker(_checkout(tmp_path), _BRANCH, _graph())
     assert asyncio.run(pending_node(walker)) == "none"
+
+
+# --- act_on_halt --------------------------------------------------------------------------------
+
+
+def test_a_standing_pause_is_recorded_under_the_given_phase_and_the_pending_node(
+    tmp_path: Path,
+) -> None:
+    main = _checkout(tmp_path / "main")
+    copy = _checkout(tmp_path / "copy")
+    (copy / _STATE / "PAUSE").write_text("", encoding="utf-8")
+    walker = open_walker(copy, _BRANCH, _graph())
+    walker.start()
+    signals = KillSwitchSignals(FileRunSignals(copy, _STATE), main)
+    assert signals.pause_requested([]) is True
+    lines: list[str] = []
+
+    kind = asyncio.run(
+        act_on_halt(
+            Halt("pause", ""),
+            graph=_graph(),
+            walker=walker,
+            signals=signals,
+            phase="X",
+            repo_root=copy,
+            main_repo=main,
+            state_dir=_STATE,
+            branch=_BRANCH,
+            observations=Observations(),
+            narrate=lines.append,
+        )
+    )
+
+    assert kind == "pause"
+    record = (copy / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
+    assert "\n- phase: X\n- next step: call resolve\n" in record
+    assert lines == ["PAUSED: feat_x — X"]

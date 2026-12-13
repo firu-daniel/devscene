@@ -11,7 +11,7 @@ Branch `feat_phase_d_statistics_driver`, reviewed 2026-12-14 against `origin/dev
 1. [x] **Finding 3** — Cite the statistics row's section in `docs/watcher.md` _(layer: general)_
 2. [x] **Finding 4** — Name the docs phase's endings as the ledger template does _(layer: plugin)_
 3. [x] **Finding 2** — Record an observation when the statistics writer reports a file it did not write _(layer: devscene-flow-host)_
-4. [ ] **Finding 1** — Share the row runners' halt handling in `host/row_walk.py` _(layer: devscene-flow-host)_
+4. [x] **Finding 1** — Share the row runners' halt handling in `host/row_walk.py` _(layer: devscene-flow-host)_
 
 ## Should Fix
 

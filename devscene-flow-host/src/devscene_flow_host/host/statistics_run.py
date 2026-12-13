@@ -27,11 +27,8 @@ The rule:
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`, its title and body
     `call_failures.function_failure_park`'s over the node's `launch_result`, written through
     `park_once`, raised by `task_branch_statistics <N>`;
-  - `Halt("stop")` is `run_exits.act_on_exit` over `PlanningOutcome("kill_switch")` while the kill
-    switch is present, else `PlanningOutcome("stop_file")`;
-  - `Halt("pause")` and `Halt("undelivered")` write `run_records.write_pause` with phase
-    `STATISTICS_PAUSE_PHASE` over `pending_node`, and narrate `run_exits.PAUSED_LINE`; a pause the
-    budget raised carries the signals' `time_stop` in its next step and is `budget`;
+  - `Halt("stop")`, `Halt("pause")` and `Halt("undelivered")` are `host/row_walk.py` →
+    `act_on_halt`'s, with phase `STATISTICS_PAUSE_PHASE`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`.
 - This graph's own answered pairs are those raised by exactly `<flow> <node>` +
   `run_records.RAISED_BY_SUFFIX`: `commit` is a node id other graphs use, so a bare or foreign
@@ -46,7 +43,6 @@ Deliberately not covered:
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -73,17 +69,18 @@ from devscene_flow_host.host.call_failures import (
     function_failure_park,
 )
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
-from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
+from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.row_walk import (
+    ASK_BINDING,
     NO_NODE,
+    UNBOUND_EXIT,
     FirstDispatchExecutor,
     KillSwitchSignals,
+    act_on_halt,
     open_park_nodes,
     park_once,
-    pending_node,
 )
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
@@ -91,22 +88,10 @@ from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
-    kill_switch_present,
     planning_limits,
 )
-from devscene_flow_host.host.run_exits import (
-    PAUSED_LINE,
-    STILL_PARKED_LINE,
-    StopKind,
-    act_on_exit,
-)
-from devscene_flow_host.host.run_gates_run import (
-    ASK_BINDING,
-    BUDGET_NEXT_STEP,
-    PAUSE_NEXT_STEP,
-    UNBOUND_EXIT,
-)
-from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_pause
+from devscene_flow_host.host.run_exits import STILL_PARKED_LINE, StopKind
+from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.host.statistics_step import StatisticsExecutor, StatisticsFunctions
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
@@ -312,40 +297,20 @@ async def _act(
                 already_parked=ALREADY_PARKED_NARRATION.format(node=node.id),
             )
             return "park"
-    if isinstance(exit_, Halt) and exit_.reason == "stop":
-        killed = kill_switch_present(request.main_repo)
-        return await act_on_exit(
-            PlanningOutcome("kill_switch" if killed else "stop_file"),
+    if isinstance(exit_, Halt) and exit_.reason in ("stop", "pause", "undelivered"):
+        return await act_on_halt(
+            exit_,
             graph=graph,
+            walker=walker,
+            signals=signals,
+            phase=STATISTICS_PAUSE_PHASE,
             repo_root=request.worktree,
             main_repo=request.main_repo,
             state_dir=state_dir,
             branch=branch,
-            wrapper=commit_wrapper_path(request.main_repo),
             observations=request.observations,
             narrate=request.narrate,
-            now=datetime.now(UTC),
         )
-    if isinstance(exit_, Halt) and exit_.reason in ("pause", "undelivered"):
-        pending = await pending_node(walker)
-        budget = exit_.reason == "pause" and signals.halted_by == "budget"
-        if budget:
-            next_step = BUDGET_NEXT_STEP.format(node=pending, detail=signals.time_stop)
-        else:
-            next_step = PAUSE_NEXT_STEP.format(node=pending)
-        await asyncio.to_thread(
-            write_pause,
-            request.worktree,
-            state_dir,
-            branch,
-            phase=STATISTICS_PAUSE_PHASE,
-            next_step=next_step,
-            now=datetime.now(UTC),
-        )
-        request.narrate(PAUSED_LINE.format(branch=branch, phase=STATISTICS_PAUSE_PHASE))
-        if exit_.reason == "undelivered":
-            return "undelivered"
-        return "budget" if budget else "pause"
     node_id = exit_.node if isinstance(exit_, (Interrupt, Stop)) else NO_NODE
     raise ValueError(
         UNBOUND_EXIT.format(flow=graph.flow, exit=f"{type(exit_).__name__} at '{node_id}'")
