@@ -12,7 +12,7 @@ The fix does what the task prompt asks. The park takes the derived round when th
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Correct the `commit_test_fix_plan` docstring's claim that a committed non-answer plan always reads complete _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Correct the `commit_test_fix_plan` docstring's claim that a committed non-answer plan always reads complete _(layer: devscene-flow-host)_
 
 ---
 
