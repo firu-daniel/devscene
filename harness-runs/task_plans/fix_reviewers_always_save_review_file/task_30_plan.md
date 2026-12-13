@@ -24,3 +24,7 @@
 - `npm test --workspace cli -- test/review-files-corpus.test.mjs` passes.
 - Each bad sample fails for the reason its case names.
 - The suite creates nothing in the checkout.
+
+**Deviations from plan:**
+
+- **Assumption:** the schema check holds each reviewer to a closed outcome list, so `docs-reviewer`'s `phase_disabled`, which the plan does not name, is listed with `blocker` as declaring no saved-file field, per `review_files.md` → `## The saving rule` (*"its phase is off"*). Reversible: it is one cell of the test's literal table.
