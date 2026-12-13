@@ -18,10 +18,10 @@ pair's index, in index order, before and after its unit commits.
 A row with a review generator takes its `generate` prompt from the core's dispatch block, its
 `<default_branch>` and generator path tokens filled and `finding_<N>.md` literal, with an answered
 `<flow> generate` park of its own graph appended and one of another graph's not; the executor
-narrates `[<row> · <step> · iter <iteration>] → <agent>` and passes a `FAIL` on only when it names
-the rendered index and that index is on disk, and a `PASS` on only when that index is not on
-disk; a builder for such a row with no plugin directory
-raises.
+narrates `[<row> · <step> · iter <iteration>] → <agent>` and takes a `PASS` or a `FAIL` only when
+it names the rendered index and that index is on disk. The index's readiness entries then settle
+the verdict: a `FAIL` over no entry is an `infra` failure, and a `PASS` over an entry is narrated
+and read as `FAIL`. A builder for such a row with no plugin directory raises.
 
 A meta-reviewed generator row's `generate` and `meta` prompts are the core's B.1 and B.2 blocks
 with their tokens filled, `iteration:` one past the meta folder's highest `review_<n>.md`; the
@@ -29,16 +29,14 @@ revision prompt names the recorded meta findings file and the answer prompt ever
 joined by `; `, each a `ValueError` with none. The executor narrates
 `[<phase> · <step> · iter <i>]`, ` · answers` before ` · iter ` on `answer`, passes on a
 `returned` only when its `index_path` is the written index, narrates the Pass 2 counts, turns a
-return with questions into `questions` with the memory recorded, and records a meta `FAIL`'s
-findings file repo-relative when it sits under the root, verbatim otherwise. The meta-row cases
-read this checkout's core under `plugin/`, read-only, through a graph built by
-`entry_loop_graph`.
+return with questions into `questions` with the memory recorded, refuses a meta `PASS` or `FAIL`
+naming no findings file on disk, and records only a meta `FAIL`'s findings file, repo-relative
+when it sits under the root, verbatim otherwise. The meta-row cases read this checkout's core
+under `plugin/`, read-only, through a graph built by `entry_loop_graph`.
 
-On a `verdicts` generator the same reader takes `PASS` / `FAIL`: a `FAIL` passes on only naming
-the written index, a `PASS` only with no index on disk, a `PASS` at `answer` over a committed
-index reads as `FAIL` and a `PASS` at `revise` needs the index; questions make `questions`, or
-`pass_questions` on a `PASS` that wrote no index, and are recorded. The `answer` cases plant a git
-repository under `tmp_path` with `git init`, committing the index for the tracked case.
+On a `verdicts` generator `PASS` and `FAIL` take the same index and entry checks on the return
+document's `index_path`, except that questions make either `questions`, recorded, before the
+entries are read, and `revise` takes no entry check.
 
 Every index, detail file, configuration and findings folder is planted under `tmp_path`, and every
 `Dispatch` is built by hand. Every expected prompt is a literal written from the
@@ -53,7 +51,6 @@ Deliberately not covered:
 
 import asyncio
 import dataclasses
-import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -631,6 +628,21 @@ def _plant_config(tmp_path: Path) -> Path:
     return root
 
 
+_CLEAN_REVIEW = "# Review\n\n## Phase 2 Readiness — Ordered Fix List\n\nNo findings.\n\n## Notes\n"
+_REVIEW_WITH_A_SHOULD_FIX = (
+    "# Review\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [ ] **Finding 1** — tidy _(layer: cli)_\n\n## Should Fix\n"
+)
+_REVIEW_WITH_NO_READINESS = "# Review\n"
+
+
+def _plant_file(root: Path, rel: str, text: str) -> str:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return str(path)
+
+
 def _generate() -> Dispatch:
     counters = MappingProxyType({"layer": 0, "iteration": 0})
     return Dispatch("generate", "architecture-reviewer", None, counters, None, None, (), ())
@@ -723,88 +735,124 @@ def test_a_generator_row_with_no_plugin_directory_raises(tmp_path: Path) -> None
 
 def test_the_generate_heartbeat_names_the_row_and_step(tmp_path: Path) -> None:
     root = _plant_config(tmp_path)
+    index = _plant_file(root, _ARCH_INDEX_REL, _CLEAN_REVIEW)
     narrated: list[str] = []
-    inner = _Inner(Completed("PASS"))
+    inner = _Inner(Completed("PASS", index))
     executor = _executor(inner, root, row=_ARCH_ROW, narrated=narrated)
 
     result = asyncio.run(executor.run(_generate()))
 
-    assert result == Completed("PASS")
+    assert result == Completed("PASS", index)
     assert narrated == ["[A2 · arch-review · iter 0] → architecture-reviewer"]
     assert inner.dispatched == [_generate()]
 
 
-def test_a_generate_fail_naming_another_path_fails_the_dispatch(tmp_path: Path) -> None:
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_generate_verdict_naming_another_path_fails_the_dispatch(
+    tmp_path: Path, outcome: str
+) -> None:
     root = _plant_config(tmp_path)
     other = str(root / "state" / "elsewhere.md")
-    executor = _executor(_Inner(Completed("FAIL", other)), root, row=_ARCH_ROW)
+    executor = _executor(_Inner(Completed(outcome, other)), root, row=_ARCH_ROW)
 
     result = asyncio.run(executor.run(_generate()))
 
     assert result == Failed(
         "agent",
-        "architecture-reviewer FAIL names state/elsewhere.md, not "
+        f"architecture-reviewer {outcome} names state/elsewhere.md, not "
         "state/architecture_branch_reviews/feat_x_arch_review.md",
     )
 
 
-def test_a_generate_fail_naming_the_index_with_no_file_fails_the_dispatch(tmp_path: Path) -> None:
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_generate_verdict_naming_the_index_with_no_file_fails_the_dispatch(
+    tmp_path: Path, outcome: str
+) -> None:
     root = _plant_config(tmp_path)
     index = str(root / _ARCH_INDEX_REL)
-    executor = _executor(_Inner(Completed("FAIL", index)), root, row=_ARCH_ROW)
+    executor = _executor(_Inner(Completed(outcome, index)), root, row=_ARCH_ROW)
 
     result = asyncio.run(executor.run(_generate()))
 
     assert result == Failed(
         "agent",
-        "architecture-reviewer FAIL named state/architecture_branch_reviews/feat_x_arch_review.md "
-        "but wrote no file",
+        f"architecture-reviewer {outcome} named "
+        "state/architecture_branch_reviews/feat_x_arch_review.md but wrote no file",
     )
 
 
-def test_a_generate_fail_naming_the_planted_index_passes_through(tmp_path: Path) -> None:
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_generate_verdict_with_no_detail_is_an_infra_failure(
+    tmp_path: Path, outcome: str
+) -> None:
     root = _plant_config(tmp_path)
-    (root / "state" / "architecture_branch_reviews").mkdir(parents=True)
-    (root / _ARCH_INDEX_REL).write_text("# Architecture review\n", encoding="utf-8")
-    index = str(root / _ARCH_INDEX_REL)
-    executor = _executor(_Inner(Completed("FAIL", index)), root, row=_ARCH_ROW)
+    _plant_file(root, _ARCH_INDEX_REL, _CLEAN_REVIEW)
+    executor = _executor(_Inner(Completed(outcome)), root, row=_ARCH_ROW)
+
+    result = asyncio.run(executor.run(_generate()))
+
+    assert result == Failed("infra", f"{outcome} carries no findings_file")
+
+
+def test_a_generate_fail_with_no_must_fix_over_a_should_fix_entry_passes_through(
+    tmp_path: Path,
+) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_file(root, _ARCH_INDEX_REL, _REVIEW_WITH_A_SHOULD_FIX)
+    documents = {"generate": {"findings_file": index, "must_fix_count": 0}}
+    inner = _Inner(Completed("FAIL", index))
+    executor = _executor(inner, root, row=_ARCH_ROW, documents=documents)
 
     result = asyncio.run(executor.run(_generate()))
 
     assert result == Completed("FAIL", index)
 
 
-def test_a_generate_pass_leaving_the_index_on_disk_fails_the_dispatch(tmp_path: Path) -> None:
+def test_a_generate_fail_over_an_index_with_no_entry_is_an_infra_failure(tmp_path: Path) -> None:
     root = _plant_config(tmp_path)
-    (root / "state" / "architecture_branch_reviews").mkdir(parents=True)
-    (root / _ARCH_INDEX_REL).write_text("# Architecture review\n", encoding="utf-8")
-    executor = _executor(_Inner(Completed("PASS")), root, row=_ARCH_ROW)
+    index = _plant_file(root, _ARCH_INDEX_REL, _CLEAN_REVIEW)
+    executor = _executor(_Inner(Completed("FAIL", index)), root, row=_ARCH_ROW)
 
     result = asyncio.run(executor.run(_generate()))
 
     assert result == Failed(
-        "agent",
-        "architecture-reviewer PASS left "
-        "state/architecture_branch_reviews/feat_x_arch_review.md on disk",
+        "infra",
+        "architecture-reviewer FAIL, but "
+        "state/architecture_branch_reviews/feat_x_arch_review.md lists no finding",
     )
 
 
-def test_a_generate_pass_with_no_index_passes_through(tmp_path: Path) -> None:
+def test_a_generate_pass_over_an_entry_is_narrated_and_reads_as_fail(tmp_path: Path) -> None:
     root = _plant_config(tmp_path)
-    executor = _executor(_Inner(Completed("PASS")), root, row=_ARCH_ROW)
+    index = _plant_file(root, _ARCH_INDEX_REL, _REVIEW_WITH_A_SHOULD_FIX)
+    narrated: list[str] = []
+    inner = _Inner(Completed("PASS", index))
+    executor = _executor(inner, root, row=_ARCH_ROW, narrated=narrated)
 
     result = asyncio.run(executor.run(_generate()))
 
-    assert result == Completed("PASS")
+    assert result == Completed("FAIL", index)
+    assert narrated == [
+        "[A2 · arch-review · iter 0] → architecture-reviewer",
+        "A2: architecture-reviewer returned PASS over "
+        "state/architecture_branch_reviews/feat_x_arch_review.md, which lists a finding; "
+        "read as FAIL",
+    ]
 
 
-def test_a_generate_fail_with_no_detail_is_an_infra_failure(tmp_path: Path) -> None:
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_generate_verdict_over_an_index_with_no_readiness_heading_fails_the_dispatch(
+    tmp_path: Path, outcome: str
+) -> None:
     root = _plant_config(tmp_path)
-    executor = _executor(_Inner(Completed("FAIL")), root, row=_ARCH_ROW)
+    index = _plant_file(root, _ARCH_INDEX_REL, _REVIEW_WITH_NO_READINESS)
+    executor = _executor(_Inner(Completed(outcome, index)), root, row=_ARCH_ROW)
 
     result = asyncio.run(executor.run(_generate()))
 
-    assert result == Failed("infra", "FAIL carries no findings_file")
+    assert result == Failed(
+        "agent", f"{index}: no '## Phase 2 Readiness — Ordered Fix List' section"
+    )
 
 
 def test_the_architecture_rows_generate_prompt_is_unchanged(tmp_path: Path) -> None:
@@ -1026,9 +1074,7 @@ def _meta_executor(
 
 
 def _plant_code_index(root: Path) -> str:
-    (root / "state" / "code_reviews").mkdir(parents=True)
-    (root / _CODE_INDEX_REL).write_text("# Code review\n", encoding="utf-8")
-    return str(root / _CODE_INDEX_REL)
+    return _plant_file(root, _CODE_INDEX_REL, "# Code review\n")
 
 
 def test_the_meta_rows_heartbeats_name_the_phase_step_and_iteration(tmp_path: Path) -> None:
@@ -1145,7 +1191,7 @@ def test_a_returned_with_no_index_path_is_an_infra_failure(tmp_path: Path) -> No
 def test_a_meta_fail_records_its_findings_file_repo_relative(tmp_path: Path) -> None:
     root = _plant_config(tmp_path)
     review = ReviewMemory()
-    absolute = str(root / "state" / "review_plan_reviews" / "feat_x" / "review_0.md")
+    absolute = _plant_file(root, "state/review_plan_reviews/feat_x/review_0.md", "# Meta\n")
     executor = _meta_executor(_Inner(Completed("FAIL", absolute)), root, review, {}, [])
 
     result = asyncio.run(executor.run(_meta_dispatch("meta")))
@@ -1159,7 +1205,7 @@ def test_a_meta_fail_outside_the_repository_records_its_findings_file_verbatim(
 ) -> None:
     root = _plant_config(tmp_path)
     review = ReviewMemory()
-    outside = str(tmp_path / "elsewhere" / "review_0.md")
+    outside = _plant_file(tmp_path, "elsewhere/review_0.md", "# Meta\n")
     executor = _meta_executor(_Inner(Completed("FAIL", outside)), root, review, {}, [])
 
     asyncio.run(executor.run(_meta_dispatch("meta")))
@@ -1167,14 +1213,49 @@ def test_a_meta_fail_outside_the_repository_records_its_findings_file_verbatim(
     assert review.findings() == outside
 
 
-def test_a_meta_fail_with_no_findings_file_is_an_infra_failure(tmp_path: Path) -> None:
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+@pytest.mark.parametrize("detail", [None, " "], ids=["absent", "blank"])
+def test_a_meta_verdict_with_no_findings_file_is_an_infra_failure(
+    tmp_path: Path, outcome: str, detail: str | None
+) -> None:
     root = _plant_config(tmp_path)
     review = ReviewMemory()
-    executor = _meta_executor(_Inner(Completed("FAIL", " ")), root, review, {}, [])
+    executor = _meta_executor(_Inner(Completed(outcome, detail)), root, review, {}, [])
 
     result = asyncio.run(executor.run(_meta_dispatch("meta")))
 
-    assert result == Failed("infra", "FAIL carries no findings_file")
+    assert result == Failed("infra", f"{outcome} carries no findings_file")
+    assert review.findings() is None
+
+
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_meta_verdict_naming_a_missing_file_fails_the_dispatch(
+    tmp_path: Path, outcome: str
+) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    missing = str(root / "state" / "review_plan_reviews" / "feat_x" / "review_0.md")
+    executor = _meta_executor(_Inner(Completed(outcome, missing)), root, review, {}, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("meta")))
+
+    assert result == Failed(
+        "agent",
+        f"review-plan-reviewer {outcome} named state/review_plan_reviews/feat_x/review_0.md "
+        "but wrote no file",
+    )
+    assert review.findings() is None
+
+
+def test_a_meta_pass_with_a_saved_file_passes_through_and_records_nothing(tmp_path: Path) -> None:
+    root = _plant_config(tmp_path)
+    review = ReviewMemory()
+    saved = _plant_file(root, "state/review_plan_reviews/feat_x/review_0.md", "# Meta\n")
+    executor = _meta_executor(_Inner(Completed("PASS", saved)), root, review, {}, [])
+
+    result = asyncio.run(executor.run(_meta_dispatch("meta")))
+
+    assert result == Completed("PASS", saved)
     assert review.findings() is None
 
 
@@ -1194,9 +1275,9 @@ def _skeptic(
     result: NodeResult,
     documents: Mapping[str, Mapping[str, object]] | None = None,
     review: ReviewMemory | None = None,
+    narrated: list[str] | None = None,
 ) -> NodeResult:
     returns = {} if documents is None else documents
-    narrated: list[str] = []
     executor = EntryLoopExecutor(
         _Inner(result),
         row=_verdicts_row(),
@@ -1206,7 +1287,7 @@ def _skeptic(
         notes=UnitNotes(),
         findings=FindingsMemory(),
         documents=returns.get,
-        narrate=narrated.append,
+        narrate=(narrated if narrated is not None else []).append,
         review=ReviewMemory() if review is None else review,
     )
     counters = MappingProxyType({"layer": 0, "iteration": 0, "redo": 0})
@@ -1214,208 +1295,160 @@ def _skeptic(
     return asyncio.run(executor.run(dispatch))
 
 
-def _git(root: Path, *words: str) -> None:
-    identity = ("-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false")
-    subprocess.run(["git", "-C", str(root), *identity, *words], check=True, capture_output=True)
-
-
-def _plant_committed_index(root: Path) -> None:
-    _git(root, "init", "-q")
-    _plant_code_index(root)
-    _git(root, "add", "state/code_reviews/feat_x_code_review.md")
-    _git(root, "commit", "-q", "-m", "questions")
-
-
-def test_a_verdicts_fail_naming_the_written_index_passes_through(tmp_path: Path) -> None:
+@pytest.mark.parametrize("node", ["generate", "answer"])
+def test_a_verdicts_fail_with_no_must_fix_over_a_should_fix_entry_passes_through(
+    tmp_path: Path, node: str
+) -> None:
     root = _plant_config(tmp_path)
-    index = _plant_code_index(root)
-    documents = {"generate": {"index_path": index, "must_fix_count": 2}}
+    index = _plant_file(root, _CODE_INDEX_REL, _REVIEW_WITH_A_SHOULD_FIX)
+    documents = {node: {"index_path": index, "must_fix_count": 0}}
 
-    result = _skeptic(root, "generate", Completed("FAIL"), documents)
+    result = _skeptic(root, node, Completed("FAIL"), documents)
 
     assert result == Completed("FAIL")
 
 
-def test_a_verdicts_fail_with_questions_becomes_questions_and_is_recorded(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-    index = _plant_code_index(root)
-    review = ReviewMemory()
-    documents = {"generate": {"index_path": index, "questions": ["Which cache?", 3]}}
-
-    result = _skeptic(root, "generate", Completed("FAIL"), documents, review)
-
-    assert result == Completed("questions")
-    assert review.questions() == ("Which cache?",)
-
-
-def test_a_verdicts_fail_with_no_index_path_is_an_infra_failure(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-    _plant_code_index(root)
-
-    result = _skeptic(root, "generate", Completed("FAIL"), {"generate": {"index_path": " "}})
-
-    assert result == Failed("infra", "FAIL carries no index_path")
-
-
-def test_a_verdicts_fail_naming_another_path_fails_the_dispatch(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-    _plant_code_index(root)
-    documents = {"generate": {"index_path": str(root / "state" / "elsewhere.md")}}
-
-    result = _skeptic(root, "generate", Completed("FAIL"), documents)
-
-    assert result == Failed(
-        "agent",
-        "skeptic-reviewer FAIL names state/elsewhere.md, not "
-        "state/code_reviews/feat_x_code_review.md",
-    )
-
-
-def test_a_verdicts_fail_naming_the_unwritten_index_fails_the_dispatch(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-    documents = {"generate": {"index_path": "state/code_reviews/feat_x_code_review.md"}}
-
-    result = _skeptic(root, "generate", Completed("FAIL"), documents)
-
-    assert result == Failed(
-        "agent",
-        "skeptic-reviewer FAIL named state/code_reviews/feat_x_code_review.md but wrote no file",
-    )
-
-
-def test_a_verdicts_pass_with_no_index_passes_through_and_clears_the_questions(
-    tmp_path: Path,
+@pytest.mark.parametrize("node", ["generate", "answer"])
+def test_a_verdicts_fail_over_an_index_with_no_entry_is_an_infra_failure(
+    tmp_path: Path, node: str
 ) -> None:
     root = _plant_config(tmp_path)
-    _git(root, "init", "-q")
+    index = _plant_file(root, _CODE_INDEX_REL, _CLEAN_REVIEW)
+
+    result = _skeptic(root, node, Completed("FAIL"), {node: {"index_path": index}})
+
+    assert result == Failed(
+        "infra",
+        "skeptic-reviewer FAIL, but state/code_reviews/feat_x_code_review.md lists no finding",
+    )
+
+
+@pytest.mark.parametrize("node", ["generate", "answer"])
+def test_a_verdicts_pass_over_a_clean_index_passes_through_and_clears_the_questions(
+    tmp_path: Path, node: str
+) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_file(root, _CODE_INDEX_REL, _CLEAN_REVIEW)
     review = ReviewMemory()
     review.record_questions(("Earlier?",))
 
-    result = _skeptic(root, "generate", Completed("PASS"), {}, review)
+    result = _skeptic(root, node, Completed("PASS"), {node: {"index_path": index}}, review)
 
     assert result == Completed("PASS")
     assert review.questions() == ()
 
 
-def test_a_verdicts_pass_with_questions_becomes_pass_questions_and_is_recorded(
-    tmp_path: Path,
+@pytest.mark.parametrize(
+    ("node", "answers"), [("generate", ""), ("answer", " · answers")], ids=["generate", "answer"]
+)
+def test_a_verdicts_pass_over_an_entry_is_narrated_and_reads_as_fail(
+    tmp_path: Path, node: str, answers: str
 ) -> None:
     root = _plant_config(tmp_path)
-    _git(root, "init", "-q")
+    index = _plant_file(root, _CODE_INDEX_REL, _REVIEW_WITH_A_SHOULD_FIX)
+    documents = {node: {"index_path": index}}
+    narrated: list[str] = []
+
+    result = _skeptic(root, node, Completed("PASS"), documents, narrated=narrated)
+
+    assert result == Completed("FAIL")
+    assert narrated == [
+        f"[Bp · review-plan{answers} · iter 0] → skeptic-reviewer",
+        "Bp: skeptic-reviewer returned PASS over state/code_reviews/feat_x_code_review.md, "
+        "which lists a finding; read as FAIL",
+    ]
+
+
+@pytest.mark.parametrize("node", ["generate", "answer", "revise"])
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+@pytest.mark.parametrize(
+    "text", [_CLEAN_REVIEW, _REVIEW_WITH_A_SHOULD_FIX], ids=["clean", "finding"]
+)
+def test_a_verdict_with_questions_becomes_questions_before_the_entry_checks(
+    tmp_path: Path, node: str, outcome: str, text: str
+) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_file(root, _CODE_INDEX_REL, text)
     review = ReviewMemory()
-    documents = {"generate": {"questions": ["Is the cap 30?"]}}
+    documents = {node: {"index_path": index, "questions": ["Is the cap 30?", 3]}}
 
-    result = _skeptic(root, "generate", Completed("PASS"), documents, review)
+    result = _skeptic(root, node, Completed(outcome), documents, review)
 
-    assert result == Completed("pass_questions")
+    assert result == Completed("questions")
     assert review.questions() == ("Is the cap 30?",)
 
 
-def test_a_verdicts_pass_at_generate_leaving_the_index_on_disk_fails_the_dispatch(
-    tmp_path: Path,
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_verdict_over_an_index_with_no_readiness_heading_fails_the_dispatch(
+    tmp_path: Path, outcome: str
 ) -> None:
     root = _plant_config(tmp_path)
-    _git(root, "init", "-q")
-    _plant_code_index(root)
+    index = _plant_file(root, _CODE_INDEX_REL, _REVIEW_WITH_NO_READINESS)
 
-    result = _skeptic(root, "generate", Completed("PASS"))
+    result = _skeptic(root, "generate", Completed(outcome), {"generate": {"index_path": index}})
 
     assert result == Failed(
-        "agent", "skeptic-reviewer PASS left state/code_reviews/feat_x_code_review.md on disk"
+        "agent", f"{index}: no '## Phase 2 Readiness — Ordered Fix List' section"
     )
 
 
-def test_a_verdicts_pass_at_answer_over_an_untracked_index_fails_the_dispatch(
-    tmp_path: Path,
+@pytest.mark.parametrize("node", ["generate", "revise"])
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_verdict_with_no_index_path_is_an_infra_failure(
+    tmp_path: Path, node: str, outcome: str
 ) -> None:
     root = _plant_config(tmp_path)
-    _git(root, "init", "-q")
-    _plant_code_index(root)
+    _plant_file(root, _CODE_INDEX_REL, _CLEAN_REVIEW)
 
-    result = _skeptic(root, "answer", Completed("PASS"))
+    result = _skeptic(root, node, Completed(outcome), {node: {"index_path": " "}})
 
-    assert result == Failed(
-        "agent", "skeptic-reviewer PASS left state/code_reviews/feat_x_code_review.md on disk"
-    )
+    assert result == Failed("infra", f"{outcome} carries no index_path")
 
 
-def test_a_verdicts_pass_at_generate_over_a_committed_index_reads_as_fail(
-    tmp_path: Path,
-) -> None:
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_verdict_naming_another_path_fails_the_dispatch(tmp_path: Path, outcome: str) -> None:
     root = _plant_config(tmp_path)
-    _plant_committed_index(root)
+    _plant_file(root, _CODE_INDEX_REL, _CLEAN_REVIEW)
+    documents = {"generate": {"index_path": str(root / "state" / "elsewhere.md")}}
 
-    result = _skeptic(root, "generate", Completed("PASS"))
-
-    assert result == Completed("FAIL")
-
-
-def test_a_verdicts_pass_at_generate_over_a_committed_index_with_questions_is_questions(
-    tmp_path: Path,
-) -> None:
-    root = _plant_config(tmp_path)
-    _plant_committed_index(root)
-    review = ReviewMemory()
-    documents = {"generate": {"questions": ["Still 30?"]}}
-
-    result = _skeptic(root, "generate", Completed("PASS"), documents, review)
-
-    assert result == Completed("questions")
-    assert review.questions() == ("Still 30?",)
-
-
-def test_a_verdicts_pass_at_answer_over_a_committed_index_reads_as_fail(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-    _plant_committed_index(root)
-
-    result = _skeptic(root, "answer", Completed("PASS"))
-
-    assert result == Completed("FAIL")
-
-
-def test_a_verdicts_pass_at_answer_over_a_committed_index_with_questions_is_questions(
-    tmp_path: Path,
-) -> None:
-    root = _plant_config(tmp_path)
-    _plant_committed_index(root)
-    review = ReviewMemory()
-    documents = {"answer": {"questions": ["Still 30?"]}}
-
-    result = _skeptic(root, "answer", Completed("PASS"), documents, review)
-
-    assert result == Completed("questions")
-    assert review.questions() == ("Still 30?",)
-
-
-def test_a_verdicts_pass_at_revise_with_the_index_passes_through(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-    _plant_code_index(root)
-
-    assert _skeptic(root, "revise", Completed("PASS")) == Completed("PASS")
-
-
-def test_a_verdicts_pass_at_revise_without_the_index_fails_the_dispatch(tmp_path: Path) -> None:
-    root = _plant_config(tmp_path)
-
-    result = _skeptic(root, "revise", Completed("PASS"))
+    result = _skeptic(root, "generate", Completed(outcome), documents)
 
     assert result == Failed(
         "agent",
-        "skeptic-reviewer PASS at revise left no state/code_reviews/feat_x_code_review.md to "
-        "meta-review",
+        f"skeptic-reviewer {outcome} names state/elsewhere.md, not "
+        "state/code_reviews/feat_x_code_review.md",
     )
 
 
-def test_a_verdicts_pass_at_revise_with_questions_is_questions(tmp_path: Path) -> None:
+@pytest.mark.parametrize("node", ["generate", "answer", "revise"])
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+def test_a_verdict_naming_the_unwritten_index_fails_the_dispatch(
+    tmp_path: Path, node: str, outcome: str
+) -> None:
     root = _plant_config(tmp_path)
-    _plant_code_index(root)
-    review = ReviewMemory()
-    documents = {"revise": {"questions": ["Why?"]}}
+    documents = {node: {"index_path": "state/code_reviews/feat_x_code_review.md"}}
 
-    result = _skeptic(root, "revise", Completed("PASS"), documents, review)
+    result = _skeptic(root, node, Completed(outcome), documents)
 
-    assert result == Completed("questions")
-    assert review.questions() == ("Why?",)
+    assert result == Failed(
+        "agent",
+        f"skeptic-reviewer {outcome} named state/code_reviews/feat_x_code_review.md "
+        "but wrote no file",
+    )
+
+
+@pytest.mark.parametrize(
+    ("outcome", "text"),
+    [("PASS", _REVIEW_WITH_A_SHOULD_FIX), ("FAIL", _CLEAN_REVIEW)],
+    ids=["pass-over-a-finding", "fail-over-none"],
+)
+def test_a_revise_verdict_takes_no_entry_check(tmp_path: Path, outcome: str, text: str) -> None:
+    root = _plant_config(tmp_path)
+    index = _plant_file(root, _CODE_INDEX_REL, text)
+
+    result = _skeptic(root, "revise", Completed(outcome), {"revise": {"index_path": index}})
+
+    assert result == Completed(outcome)
 
 
 def test_a_branch_reviewer_returned_on_the_existing_row_still_reads_as_before(

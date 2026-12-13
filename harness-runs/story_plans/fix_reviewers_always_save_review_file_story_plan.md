@@ -47,7 +47,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 17. [x] **Task 17** — Resolve a review's ledger entry by its committed index only _(layer: plugin)_ _(points: 20)_
 18. [x] **Task 18** — Keep the round counts and the flow documents true now that a pass saves a file _(layer: plugin)_ _(points: 15)_
 19. [x] **Task 19** — Return a review to its committed state before its reviewer is dispatched _(layer: devscene-flow-host)_ _(points: 20)_
-20. [ ] **Task 20** — Read a reviewer's return against the index it saved _(layer: devscene-flow-host)_ _(points: 20)_
+20. [x] **Task 20** — Read a reviewer's return against the index it saved _(layer: devscene-flow-host)_ _(points: 20)_
 21. [ ] **Task 21** — Rebuild the canonical review graph and its agreement check on the one commit route _(layer: devscene-flow-host)_ _(points: 20)_
 22. [ ] **Task 34** — Plant a clean index for every ticked review in the run-driver suites _(layer: devscene-flow-host)_ _(points: 10)_
 23. [ ] **Task 22** — Remove the no-file pass from the entry loop's host functions _(layer: devscene-flow-host)_ _(points: 20)_

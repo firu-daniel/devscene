@@ -47,16 +47,20 @@ The rule:
   file and the last `branch-reviewer` return's questions.
 - `EntryLoopExecutor.run` at `GENERATE_NODE` on a generator with no `meta` resolves no unit: it
   narrates `[<row> · <generator.step> · iter <iteration>] → <agent>` and delegates. A
-  `Completed("FAIL")`
-  with a blank or absent `detail` is `Failed("infra", "FAIL carries no findings_file")`; one whose
-  `detail`, made repo-relative, is not the rendered `row.index` is
-  `Failed("agent", "<agent> FAIL names <detail>, not <index>")`, `<detail>` repo-relative; one
-  naming the index when it is not a file under `repo_root` is
-  `Failed("agent", "<agent> FAIL named <index> but wrote no file")`. A `Completed("PASS")` while
-  the rendered `row.index` is a file under `repo_root` is
-  `Failed("agent", "<agent> PASS left <index> on disk")`, the `generate` dispatch's own failure,
-  so `flip_review_entry` never runs over a written index. Each is the `generate` dispatch's own
-  failure, routed to its `error` outcome, so `commit_review` never runs without its index.
+  `Completed("PASS")` or `Completed("FAIL")` takes the saved-index checks with its `detail`, the
+  field `findings_file`, then the entry checks.
+- The saved-index checks, with `<index>` the rendered `row.index` and `<named>` the returned path
+  made repo-relative: a blank or absent path is `Failed("infra", "<outcome> carries no <field>")`;
+  another path is `Failed("agent", "<agent> <outcome> names <named>, not <index>")`; `<index>` not
+  a file under `repo_root` is
+  `Failed("agent", "<agent> <outcome> named <index> but wrote no file")`. Each is the dispatch's
+  own failure, so `commit_review` never runs without its index.
+- The entry checks decide from `<index>`'s readiness entries, read through `read_readiness`, whose
+  `RecordError` is `Failed("agent", <its message>)`; that the file exists decides nothing. `FAIL`
+  over no entry is `Failed("infra", "<agent> FAIL, but <index> lists no finding")`, so the
+  reviewer is dispatched again. `PASS` over an entry narrates
+  `<phase>: <agent> returned PASS over <index>, which lists a finding; read as FAIL`, `<phase>`
+  as the heartbeat spells it, and is `Completed("FAIL", <detail>)`. Any other passes through.
 - On a generator with a `meta`, `GENERATE_NODE`, `ANSWER_NODE` and `REVISE_NODE` dispatches of
   the generator's agent, and `META_NODE` of `meta.agent`, resolve no unit. With `<phase>`
   `generator.phase or row.row` and `<i>` the `iteration` counter — the meta-review loop's, per
@@ -74,25 +78,16 @@ The rule:
   `<phase>: Pass 2 reconciliation: carried_over <a>, skipped_covered <b>, skipped_stale <c>`.
   The questions are recorded in `ReviewMemory`, and any make the result
   `Completed("questions", <detail>)`. With `generator.verdicts`, every `Completed` records the
-  questions, and:
-  - `FAIL` takes the same three `index_path` checks, worded `FAIL` for `returned` and
-    `FAIL carries no index_path`; questions then make it `questions`.
-  - `PASS` at `generate` or `answer` with `<index>` not tracked by git
-    (`records/git_tracked.py` → `is_tracked`; its `RecordError` is `Failed("agent", <message>)`):
-    `<index>` a file is `Failed("agent", "<agent> PASS left <index> on disk")`; questions make it
-    `Completed("pass_questions", <detail>)`.
-  - `PASS` at `generate` or `answer` with `<index>` tracked — the committed findings of a `FAIL`
-    with questions, still owed their meta-review, met at `answer` once its park is answered and at
-    `generate` once an answered `commit_questions` or `questions_push` park re-enters there — is
-    `Completed("questions", <detail>)` with questions, else `Completed("FAIL", <detail>)`.
-  - `PASS` at `revise` with `<index>` not a file is
-    `Failed("agent", "<agent> PASS at revise left no <index> to meta-review")`; questions make it
-    `questions`.
-  Any other outcome passes through.
-- A meta `Completed("FAIL")` with a blank or absent `detail` is
-  `Failed("infra", "FAIL carries no findings_file")`; otherwise `ReviewMemory` records the
-  `detail`, repo-relative when it sits under `repo_root`, so the revision prompt names it as
-  every other dispatch prompt names a path. A `None` memory records nothing.
+  questions, and `PASS` and `FAIL` alike take the saved-index checks with the document's
+  `index_path`; questions then make either `Completed("questions", <detail>)`. With none,
+  `generate` and `answer` take the entry checks and `revise` does not: both of its verdicts go to
+  `meta`. Any other outcome passes through.
+- A meta `Completed("PASS")` or `Completed("FAIL")` with a blank or absent `detail` is
+  `Failed("infra", "<outcome> carries no findings_file")`; one whose `detail` names no file is
+  `Failed("agent", "<agent> <outcome> named <path> but wrote no file")`, `<path>` repo-relative
+  when it sits under `repo_root`. `ReviewMemory` records a `FAIL`'s `<path>` alone, so the
+  revision prompt names it as every other dispatch prompt names a path. A `None` memory records
+  nothing.
 - Elsewhere `EntryLoopExecutor.run` resolves the unit first, and a unit it cannot resolve is
   `Failed("agent", <the cause>)` with nothing dispatched. Otherwise it narrates
   `[<row> · <unit label> · <layer> · iter <iteration>] → <agent>` and delegates. A
@@ -135,7 +130,6 @@ from devscene_flow_host.host.entry_loop import (
     ITERATION_COUNTER,
     LAYER_COUNTER,
     META_NODE,
-    PASS_QUESTIONS_OUTCOME,
     QUESTIONS_OUTCOME,
     RETURNED_OUTCOME,
     REVISE_NODE,
@@ -151,7 +145,6 @@ from devscene_flow_host.host.entry_loop import (
 )
 from devscene_flow_host.records.config import LayerConfig, read_config
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import is_tracked
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 from devscene_flow_host.records.review_park import ReviewParkPair
@@ -171,6 +164,7 @@ IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
 FAIL_OUTCOME: Final = "FAIL"
 PASS_OUTCOME: Final = "PASS"
+VERDICT_OUTCOMES: Final = (PASS_OUTCOME, FAIL_OUTCOME)
 IMPLEMENTED_OUTCOME: Final = "implemented"
 PROHIBITED_OUTCOME: Final = "prohibited"
 ALREADY_PASSING_OUTCOME: Final = "already_passing"
@@ -182,6 +176,7 @@ DEFAULT_BRANCH_TOKEN: Final = "default_branch"
 BRANCH_TOKEN: Final = "branch"
 META_REVIEW_INDEX_TOKEN: Final = "meta_review_index"
 INDEX_PATH_FIELD: Final = "index_path"
+FINDINGS_FILE_FIELD: Final = "findings_file"
 QUESTIONS_FIELD: Final = "questions"
 PASS_2_FIELDS: Final = ("carried_over", "skipped_covered", "skipped_stale")
 PARK_PAIR_JOIN: Final = " + "
@@ -501,7 +496,7 @@ class EntryLoopExecutor:
         if dispatch.agent == REVIEWER_AGENT and result.outcome == FAIL_OUTCOME:
             detail = result.detail
             if detail is None or not detail.strip():
-                return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
+                return Failed("infra", f"{FAIL_OUTCOME} carries no {FINDINGS_FILE_FIELD}")
             self._findings.record(layer.name, self._repo_relative(detail))
         elif dispatch.agent == IMPLEMENTER_AGENT:
             if result.outcome == IMPLEMENTED_OUTCOME:
@@ -513,25 +508,43 @@ class EntryLoopExecutor:
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
         self._narrate(f"[{self._row.row} · {generator.step} · iter {iteration}] → {dispatch.agent}")
         result = await self._inner.run(dispatch)
-        if not isinstance(result, Completed):
+        if not isinstance(result, Completed) or result.outcome not in VERDICT_OUTCOMES:
             return result
         index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
-        if result.outcome == PASS_OUTCOME:
-            if (self._repo_root / index).is_file():
-                return Failed("agent", f"{dispatch.agent} {PASS_OUTCOME} left {index} on disk")
-            return result
-        if result.outcome != FAIL_OUTCOME:
-            return result
-        detail = result.detail
-        if detail is None or not detail.strip():
-            return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
-        named = self._repo_relative(detail)
+        failed = self._saved_index_failure(
+            dispatch.agent, result.outcome, FINDINGS_FILE_FIELD, result.detail, index
+        )
+        if failed is not None:
+            return failed
+        return await self._against_entries(dispatch.agent, result, index, self._row.row)
+
+    def _saved_index_failure(
+        self, agent: str, outcome: str, field: str, path: object, index: str
+    ) -> Failed | None:
+        if not isinstance(path, str) or not path.strip():
+            return Failed("infra", f"{outcome} carries no {field}")
+        named = self._repo_relative(path)
         if named != index:
-            return Failed("agent", f"{dispatch.agent} {FAIL_OUTCOME} names {named}, not {index}")
+            return Failed("agent", f"{agent} {outcome} names {named}, not {index}")
         if not (self._repo_root / index).is_file():
-            return Failed(
-                "agent", f"{dispatch.agent} {FAIL_OUTCOME} named {index} but wrote no file"
+            return Failed("agent", f"{agent} {outcome} named {index} but wrote no file")
+        return None
+
+    async def _against_entries(
+        self, agent: str, result: Completed, index: str, phase: str
+    ) -> NodeResult:
+        try:
+            entries = await asyncio.to_thread(read_readiness, self._repo_root / index)
+        except RecordError as error:
+            return Failed("agent", str(error))
+        if result.outcome == FAIL_OUTCOME and not entries:
+            return Failed("infra", f"{agent} {FAIL_OUTCOME}, but {index} lists no finding")
+        if result.outcome == PASS_OUTCOME and entries:
+            self._narrate(
+                f"{phase}: {agent} returned {PASS_OUTCOME} over {index}, which lists a finding; "
+                f"read as {FAIL_OUTCOME}"
             )
+            return Completed(FAIL_OUTCOME, result.detail)
         return result
 
     def _heartbeat(self, generator: ReviewGenerator, step: str, dispatch: Dispatch) -> None:
@@ -544,7 +557,7 @@ class EntryLoopExecutor:
         self._heartbeat(generator, generator.step, dispatch)
         result = await self._inner.run(dispatch)
         if generator.verdicts:
-            return await self._verdict(dispatch, result)
+            return await self._verdict(dispatch, generator, result)
         if not isinstance(result, Completed) or result.outcome != RETURNED_OUTCOME:
             return result
         agent = dispatch.agent
@@ -570,43 +583,28 @@ class EntryLoopExecutor:
             return Completed(QUESTIONS_OUTCOME, result.detail)
         return result
 
-    async def _verdict(self, dispatch: Dispatch, result: NodeResult) -> NodeResult:
+    async def _verdict(
+        self, dispatch: Dispatch, generator: ReviewGenerator, result: NodeResult
+    ) -> NodeResult:
         if not isinstance(result, Completed):
             return result
-        agent = dispatch.agent
-        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
         document: Mapping[str, object] = self._documents(dispatch.node) or {}
         questions = self._questions(document)
-        written = (self._repo_root / index).is_file()
-        if result.outcome == FAIL_OUTCOME:
-            index_path = document.get(INDEX_PATH_FIELD)
-            if not isinstance(index_path, str) or not index_path.strip():
-                return Failed("infra", f"{FAIL_OUTCOME} carries no {INDEX_PATH_FIELD}")
-            named = self._repo_relative(index_path)
-            if named != index:
-                return Failed("agent", f"{agent} {FAIL_OUTCOME} names {named}, not {index}")
-            if not written:
-                return Failed("agent", f"{agent} {FAIL_OUTCOME} named {index} but wrote no file")
-            return Completed(QUESTIONS_OUTCOME, result.detail) if questions else result
-        if result.outcome != PASS_OUTCOME:
+        if result.outcome not in VERDICT_OUTCOMES:
             return result
+        index = loop_path(self._row.index, state_dir=self._state_dir, branch=self._branch)
+        index_path = document.get(INDEX_PATH_FIELD)
+        failed = self._saved_index_failure(
+            dispatch.agent, result.outcome, INDEX_PATH_FIELD, index_path, index
+        )
+        if failed is not None:
+            return failed
+        if questions:
+            return Completed(QUESTIONS_OUTCOME, result.detail)
         if dispatch.node == REVISE_NODE:
-            if not written:
-                return Failed(
-                    "agent", f"{agent} {PASS_OUTCOME} at revise left no {index} to meta-review"
-                )
-            return Completed(QUESTIONS_OUTCOME, result.detail) if questions else result
-        if dispatch.node in (GENERATE_NODE, ANSWER_NODE):
-            try:
-                tracked = await asyncio.to_thread(is_tracked, self._repo_root, index)
-            except RecordError as error:
-                return Failed("agent", str(error))
-            if tracked:
-                outcome = QUESTIONS_OUTCOME if questions else FAIL_OUTCOME
-                return Completed(outcome, result.detail)
-        if written:
-            return Failed("agent", f"{agent} {PASS_OUTCOME} left {index} on disk")
-        return Completed(PASS_QUESTIONS_OUTCOME, result.detail) if questions else result
+            return result
+        phase = generator.phase or self._row.row
+        return await self._against_entries(dispatch.agent, result, index, phase)
 
     def _questions(self, document: Mapping[str, object]) -> tuple[str, ...]:
         listed = document.get(QUESTIONS_FIELD)
@@ -624,13 +622,18 @@ class EntryLoopExecutor:
     ) -> NodeResult:
         self._heartbeat(generator, meta.step, dispatch)
         result = await self._inner.run(dispatch)
-        if not isinstance(result, Completed) or result.outcome != FAIL_OUTCOME:
+        if not isinstance(result, Completed) or result.outcome not in VERDICT_OUTCOMES:
             return result
         detail = result.detail
         if detail is None or not detail.strip():
-            return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
-        if self._review is not None:
-            self._review.record_findings(self._repo_relative(detail))
+            return Failed("infra", f"{result.outcome} carries no {FINDINGS_FILE_FIELD}")
+        named = self._repo_relative(detail)
+        if not (self._repo_root / named).is_file():
+            return Failed(
+                "agent", f"{dispatch.agent} {result.outcome} named {named} but wrote no file"
+            )
+        if result.outcome == FAIL_OUTCOME and self._review is not None:
+            self._review.record_findings(named)
         return result
 
     def _repo_relative(self, detail: str) -> str:
