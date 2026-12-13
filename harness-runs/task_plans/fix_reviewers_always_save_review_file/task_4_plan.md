@@ -17,6 +17,11 @@ Task 32 copies the edited files over this repository's live copies under `harnes
 - [ ] `task_plan_point_reviews/`: replace *"only when it has findings to write, so a task that passed on the first review leaves no folder behind"*. State that the branch reviewer collects Should Fix and Nice to Have items from every `review_<n>.md` of a task, so an item an earlier review raised is not lost when a later file lacks it.
 - [ ] Leave each file's other paragraphs as they are, the layer-title and `findings_file:` hand-off sentences included.
 
+**Deviations from plan:**
+
+- The plan leaves the other paragraphs as they are. Two kinds of sentence in them contradicted the rule above and were corrected, nothing else. In the six files the first bullet names, the opening paragraph's "per re-check that reports" is now "per re-check that ran". In `user_review_fix_plan_point_reviews/`, the last paragraph said a Should Fix fails the re-check; it now says only a Must Fix does, and that the Done summary lists the files carrying observations (Task 6 makes that change to the summary).
+- `skeptic_review_point_reviews/`, third paragraph: "writes no index" for a skeptic pass that found nothing is now "leaves an index with no readiness entry", which Task 9 makes true.
+
 **Verification:**
 
 - `git grep -nE "only when a re-check has something to report|has something to report|per failed unit review|only when it has findings to write" -- cli/templates/state-dir` returns no hit under the eight folders.
