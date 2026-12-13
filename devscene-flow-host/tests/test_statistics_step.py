@@ -162,6 +162,15 @@ def test_not_written_logs_its_cause_on_one_line_and_is_observed() -> None:
     ]
 
 
+def test_a_carriage_return_in_the_cause_reads_the_same_in_the_log_and_the_observation() -> None:
+    lines, observations = _write(
+        Completed("not_written"),
+        {"outcome": "not_written", "cause": "the story index\r\nis missing"},
+    )
+    assert lines == [_HEARTBEAT, "D: no branch statistics: the story index  is missing"]
+    assert [evidence for _, _, evidence, _ in observations.added] == ["the story index  is missing"]
+
+
 def test_not_written_with_no_document_says_the_cause_is_not_reported() -> None:
     lines, observations = _write(Completed("not_written"))
     assert lines == [_HEARTBEAT, "D: no branch statistics: not reported"]

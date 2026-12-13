@@ -62,7 +62,7 @@ from devscene_flow_host.host.commit_points import (
     landed_wrong_reason,
 )
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import Observations, one_line
 from devscene_flow_host.host.planning_functions import (
     COMMITTED_OUTCOME,
     commit_failure,
@@ -100,10 +100,6 @@ def statistics_path(state_dir: str, branch: str) -> str:
     return f"{state_dir}/{STATISTICS_DIRECTORY}/{branch}/{STATISTICS_FILENAME}"
 
 
-def _one_line(text: str) -> str:
-    return " ".join(text.splitlines())
-
-
 class StatisticsExecutor:
     def __init__(
         self,
@@ -129,14 +125,14 @@ class StatisticsExecutor:
         result = await self._inner.run(dispatch)
         if isinstance(result, Failed):
             if result.failure != "undelivered":
-                self._narrate(WRITER_FAILED_LINE.format(reason=_one_line(result.reason)))
+                self._narrate(WRITER_FAILED_LINE.format(reason=one_line(result.reason)))
         elif result.outcome == NOT_WRITTEN_OUTCOME:
             self._not_written(dispatch.node)
         return result
 
     def _not_written(self, node: str) -> None:
         reported = (self._documents(node) or {}).get(CAUSE_FIELD)
-        cause = _one_line(reported) if isinstance(reported, str) else _NOT_REPORTED
+        cause = one_line(reported) if isinstance(reported, str) else _NOT_REPORTED
         self._narrate(NOT_WRITTEN_LINE.format(cause=cause))
         self._observations.add(
             "silent-failure",
@@ -214,7 +210,7 @@ class StatisticsFunctions:
                 await asyncio.sleep(backoff_seconds())
 
     def _not_committed(self, cause: str) -> Completed:
-        cause = _one_line(cause)
+        cause = one_line(cause)
         self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
         self._observations.add(
             "silent-failure",
