@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_d_statistics_driv
 7. [x] **Task 7** — Create the five Phase D entries in the flow host's ledger, and name the one it owns _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Launch the run driver while the statistics entry is open _(layer: cli)_ _(points: 15)_
 9. [x] **Task 9** — Extract what two row runners share into `host/row_walk.py` _(layer: devscene-flow-host)_ _(points: 10)_
-10. [ ] **Task 10** — Add `host/statistics_step.py`: the writer's log lines, the commit and the tick _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Add `host/statistics_step.py`: the writer's log lines, the commit and the tick _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Add `run_statistics_row`: one drive of the statistics row, and its exits _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Hold the statistics graph to the core _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Add the statistics row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 20)_
