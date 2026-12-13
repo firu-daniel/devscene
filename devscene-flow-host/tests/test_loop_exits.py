@@ -10,8 +10,10 @@ quoting the stopped node's `blocker`, `cause` or launch reason, ending on its `#
 `Refused` parks raised by `pick`; every park is raised by `<flow> <node>`, which
 `call_failures.origin_node` reads back as a node id of the loop graph; and no arm calls the commit
 wrapper. For a row with a review generator and no index on disk, a `Stop` names the review by its
-label, which `loop_answers.escalation_unit` reads back; a PAUSE pending `generate` names the
-reviewer's dispatch as the next step; and an `End` narrates that the review passed. A `Stop` at
+label, which `loop_answers.escalation_unit` reads back, and a PAUSE pending `generate` names the
+reviewer's dispatch as the next step. An `End` on such a row narrates that the review passed when
+its index lists no entry, and that no open entry is left when every entry is ticked; an absent
+index is the readiness `RecordError`. A `Stop` at
 `generate` names the review while its index is on disk too, whether or not that index carries a
 readiness section (`test_a_reviewer_error_names_the_review_while_its_index_is_on_disk`,
 `test_a_reviewer_error_names_the_review_while_an_index_with_no_readiness_is_on_disk`). On a row
@@ -65,6 +67,8 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.records.clarifications import RAISED_BY_PREFIX
+from devscene_flow_host.records.errors import RecordError
+from drive_scripts import CLEAN_REVIEW_INDEX
 from entry_loop_graph import entry_loop_graph
 from loop_plants import BRANCH, INDEX, TASK_ROW, plant_loop_repo
 
@@ -230,6 +234,11 @@ class _Run:
         )
         assert not (self.root / "bin").exists(), "no loop exit calls the commit wrapper"
         return kind_
+
+    def plant_index(self, rel: str, text: str) -> None:
+        index = self.root / rel
+        index.parent.mkdir(parents=True, exist_ok=True)
+        index.write_text(text, encoding="utf-8")
 
     def question(self, n: int) -> str:
         path = self.root / "state" / "clarifications" / BRANCH / f"question_{n}.md"
@@ -636,13 +645,11 @@ _LEFT_INDEX = "state/architecture_branch_reviews/feat_x_arch_review.md"
 
 def _reviewer_error_with_index_on_disk(tmp_path: Path, text: str) -> _Run:
     run = _Run(tmp_path, generator_row=True)
-    index = run.root / _LEFT_INDEX
-    index.parent.mkdir(parents=True, exist_ok=True)
-    index.write_text(text, encoding="utf-8")
+    run.plant_index(_LEFT_INDEX, text)
     run.session(
         "generate",
-        Failed("agent", f"architecture-reviewer PASS left {_LEFT_INDEX} on disk"),
-        {"outcome": "PASS"},
+        Failed("agent", f"architecture-reviewer FAIL names state/elsewhere.md, not {_LEFT_INDEX}"),
+        {"outcome": "FAIL", "index_path": "state/elsewhere.md"},
     )
     assert run.act(_stop("generate", "error")) == "park"
     return run
@@ -693,11 +700,44 @@ def test_a_time_stop_before_the_reviewer_adds_its_detail(tmp_path: Path) -> None
     ]
 
 
-def test_an_end_with_no_index_narrates_the_clean_pass(tmp_path: Path) -> None:
+# --- The end of a review row -------------------------------------------------------------------
+
+
+def test_an_end_over_a_clean_index_narrates_the_clean_pass(tmp_path: Path) -> None:
     run = _Run(tmp_path, generator_row=True)
+    run.plant_index(_LEFT_INDEX, CLEAN_REVIEW_INDEX)
     assert run.act(End("<loop_end>", "loop_end", (), ())) == "handed_off"
-    assert run.narrated == ["A2: the architecture review passed with no findings; no index to walk"]
+    assert run.narrated == ["A2: the architecture review passed with no findings; nothing to fix"]
     assert run.no_park()
+
+
+def test_the_branch_review_row_narrates_the_same_clean_pass(tmp_path: Path) -> None:
+    run = _Run(tmp_path, row=_REVIEW_ROW, graph_file=_REVIEW_GRAPH)
+    run.plant_index(_REVIEW_INDEX, CLEAN_REVIEW_INDEX)
+    assert run.act(None, kind="done") == "handed_off"
+    assert run.narrated == ["B: the code review passed with no findings; nothing to fix"]
+
+
+def test_an_end_over_a_ticked_index_narrates_that_no_entry_is_open(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    run.plant_index(
+        _LEFT_INDEX,
+        "## Phase 2 Readiness — Ordered Fix List\n\n"
+        "1. [x] **Finding 1** — Move x _(layer: cli)_\n"
+        "2. [x] **Finding 2** — Move y _(layer: cli)_\n",
+    )
+    assert run.act(End("<loop_end>", "loop_end", (), ())) == "handed_off"
+    assert run.narrated == [
+        "A2: no open entry left in state/architecture_branch_reviews/feat_x_arch_review.md"
+    ]
+    assert run.no_park()
+
+
+def test_an_end_with_no_index_is_a_record_error(tmp_path: Path) -> None:
+    run = _Run(tmp_path, generator_row=True)
+    with pytest.raises(RecordError, match=r"feat_x_arch_review\.md' does not exist"):
+        run.act(End("<loop_end>", "loop_end", (), ()))
+    assert run.narrated == []
 
 
 # --- The review-question park ------------------------------------------------------------------
