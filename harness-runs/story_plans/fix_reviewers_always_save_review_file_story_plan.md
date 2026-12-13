@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 3. [x] **Task 3** — State the saving rule in the README templates of the branch, meta, plan and QA reviews _(layer: cli)_ _(points: 15)_
 4. [x] **Task 4** — State the saving rule in the README templates of the per-item layer reviews _(layer: cli)_ _(points: 10)_
 5. [x] **Task 5** — Add `review_files.md`, the one owner of the saving and verdict rules _(layer: plugin)_ _(points: 20)_
-6. [ ] **Task 6** — Make the per-unit layer review always save its file _(layer: plugin)_ _(points: 20)_
+6. [x] **Task 6** — Make the per-unit layer review always save its file _(layer: plugin)_ _(points: 20)_
 7. [ ] **Task 7** — Make `architecture-reviewer` fail the branch review on any finding and always save its file _(layer: plugin)_ _(points: 20)_
 8. [ ] **Task 8** — Make `business-parity-reviewer` fail the branch review on any finding and always save its file _(layer: plugin)_ _(points: 15)_
 9. [ ] **Task 9** — Make `skeptic-reviewer` save its index on every dispatch _(layer: plugin)_ _(points: 20)_
