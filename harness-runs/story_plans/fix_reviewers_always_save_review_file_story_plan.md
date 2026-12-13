@@ -52,7 +52,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 22. [x] **Task 34** — Plant a clean index for every ticked review in the run-driver suites _(layer: devscene-flow-host)_ _(points: 10)_
 23. [x] **Task 22** — Remove the no-file pass from the entry loop's host functions _(layer: devscene-flow-host)_ _(points: 20)_
 24. [x] **Task 23** — Narrate a clean review from its index _(layer: devscene-flow-host)_ _(points: 10)_
-25. [ ] **Task 24** — Teach the fake agent to save a clean review, and drive one row over it _(layer: devscene-flow-host)_ _(points: 15)_
+25. [x] **Task 24** — Teach the fake agent to save a clean review, and drive one row over it _(layer: devscene-flow-host)_ _(points: 15)_
 26. [ ] **Task 25** — Require the test fix plan gate's saved file, and drive both plan gates over a pass _(layer: devscene-flow-host)_ _(points: 20)_
 27. [ ] **Task 26** — Drive the architecture and parity reviews end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
 28. [ ] **Task 27** — Drive the skeptic review end to end on every verdict _(layer: devscene-flow-host)_ _(points: 20)_
