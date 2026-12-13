@@ -221,3 +221,23 @@
 - **cost this run:** 55 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 review rounds to converge
+- **category:** optimization
+- **evidence:** Convergence churn trip-wire, by finding title against the same root's predecessor. `harness-runs/task_plan_reviews/fix_reviewers_always_save_review_file/` and `harness-runs/architecture_reviews/fix_reviewers_always_save_review_file/` each hold `review_0.md`–`review_2.md`: 3 distinct rounds (the business-parity root was not run, `phases.parity` is false). Task-plan root: round 0 FAIL, 4 findings; round 1 FAIL, 2 net-new and 2 re-raised (the scope-register Should Fix and the `task_20_plan.md` Nice to Have); round 2 PASS, 0 findings. Architecture root: round 0 FAIL, 3 findings; round 1 PASS, 2 net-new and 1 re-raised (the `task_29_plan.md` Should Fix); round 2 PASS, 0 findings.
+- **cost this run:** 4 plan-review dispatches after round 0 and 2 writer revisions; 3 of the 7 round-1 findings were re-raised, and all 3 were Should Fix or Nice to Have.
+
+## Both plan reviewers raised the same roster finding in round 0
+- **category:** optimization
+- **evidence:** Reviewer overlap trip-wire, from finding titles. Must Fix 2 of `harness-runs/task_plan_reviews/fix_reviewers_always_save_review_file/review_0.md` (task-plan-reviewer) and Must Fix 2 of `harness-runs/architecture_reviews/fix_reviewers_always_save_review_file/review_0.md` (architecture-reviewer) both say that the `review_files.md` roster lists documents no task tells to cite it.
+- **cost this run:** 1 duplicated finding among the 7 raised in round 0.
+
+## Document statements left false by the branch's own changes: 5 of 6 branch-review findings
+- **category:** optimization
+- **evidence:** Repeated defect class trip-wire, categorised from readiness-index titles. Code review (branch-reviewer), `harness-runs/code_reviews/fix_reviewers_always_save_review_file_code_review.md`: Finding 2 and Finding 3. Skeptic review (skeptic-reviewer), `harness-runs/skeptic_reviews/fix_reviewers_always_save_review_file_skeptic_review.md`: Findings 1, 2 and 3. Each title corrects a sentence or list in a README or an instruction document. The sixth finding (code review Finding 1) adds an agent output instead.
+- **cost this run:** 5 fix dispatches and 5 fix commits (`2b1aaf60`, `e10ab939`, `4f87e3fc`, `7cc44f36`, `f980bee9`).
+
+## The branch architecture review and both meta-reviews produced no change
+- **category:** optimization
+- **evidence:** Zero-yield phase trip-wire, from the driver's node list above: #45 `generate` architecture-reviewer PASS (1 unit, the branch), #47 and #52 `meta` review-plan-reviewer PASS (2 units, the code review and the skeptic review). No architecture-fix commit and no second meta-review dispatch exists in the branch's history or that list.
+- **cost this run:** 3 node sessions, 173 s in total.
