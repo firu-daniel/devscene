@@ -27,3 +27,7 @@
 
 - `tests/test_statistics_drive.py` passes, every expected line, commit subject and file list a literal.
 - The writer's session count is read from the fake agent's call log in every case, never inferred from the log text.
+
+**Deviations from plan:**
+
+- The harness bullet asks for a planted process table. `EngineRequest` carries no process-table reader, so none can be planted through `run_engine` without a source change, which this task excludes. None is needed: `gate_round.py` reads the table only to end a round, and every round in this suite passes at once. The suite's header says so.
