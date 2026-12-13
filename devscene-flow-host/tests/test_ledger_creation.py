@@ -3,10 +3,11 @@ byte-equal to the task-engine fenced block of `plugin/instructions/autonomous_pa
 → `### 1.3 Templates`, and `ledger_template("task")` returns it; `render_ledger` substitutes the
 branch, the `phases:` values and the `remote-skipped:` value, puts the `- graph-hash:` line
 directly after `- remote-skipped:`, and seeds `[-]` on exactly the entries §1.3's *"Which switch
-reaches which entry"* items 1–3 reach — a remote-skipped `qa` reaching `E` and never `P2`; a `None`
-phase is a `RecordError` with its exact message, an unknown remote-skipped id a `ValueError` and an
-engine with no template a `LookupError`; and `create_ledger` writes a mode-`0o644` ledger and
-returns `True` when none exists, and returns `False` leaving an existing one byte-identical.
+reaches which entry"* items 1–4 reach — `phases.docs` reaching `Dd` alone, and a remote-skipped
+`qa` reaching `E` and never `P2`; a `None` phase is a `RecordError` with its exact message, an
+unknown remote-skipped id a `ValueError` and an engine with no template a `LookupError`; and
+`create_ledger` writes a mode-`0o644` ledger and returns `True` when none exists, and returns
+`False` leaving an existing one byte-identical.
 
 Every ledger is planted under `tmp_path`; every expected text is a literal written from §1.3, never
 taken from the code under test. The template is read from the checkout read-only.
@@ -88,7 +89,15 @@ _ALL_OFF_LEDGER = (
     "- [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)\n"
     "- [ ] G.      Run gates passed"
     " (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)\n"
-    "- [ ] D.      Branch statistics committed & pushed\n"
+    "- [-] Dd.     Docs phase resolved"
+    " (docs committed, nothing to write, or failed with the cause logged)\n"
+    "- [ ] Ds.     Branch statistics resolved"
+    " (committed & pushed, or none written with the cause logged)\n"
+    "- [ ] Do.     Improvement observations resolved"
+    " (committed & pushed, none to write, or failed with the cause logged)\n"
+    "- [ ] Dc.     Clarification digest resolved"
+    " (committed & pushed, nothing to digest, or failed with the cause logged)\n"
+    "- [ ] D.      Run complete (completion check passed; the Done summary follows)\n"
 )
 
 
@@ -138,6 +147,23 @@ def test_a_remote_skipped_qa_seeds_e_and_never_p2() -> None:
     assert marks["E"] == "-"
     assert marks["P2"] == " "
     assert sorted(entry for entry, mark in marks.items() if mark == "-") == ["E"]
+
+
+def test_docs_on_leaves_the_five_phase_d_entries_open_in_order() -> None:
+    rendered = render_ledger(
+        "task",
+        _BRANCH,
+        phases={"parity": False, "qa": False, "docs": True},
+        remote_skipped=(),
+        digest=_DIGEST,
+    )
+    assert list(_marks(rendered).items())[-5:] == [
+        ("Dd", " "),
+        ("Ds", " "),
+        ("Do", " "),
+        ("Dc", " "),
+        ("D", " "),
+    ]
 
 
 def test_an_unresolvable_phase_is_a_record_error() -> None:

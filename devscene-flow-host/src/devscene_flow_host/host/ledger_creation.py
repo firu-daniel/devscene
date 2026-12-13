@@ -7,10 +7,10 @@ The rule:
   placeholders and parenthetical comments included, with one trailing newline. The file ships as
   package data, and `ledger_template` reads it through `importlib.resources` byte for byte, never by
   a repository path. Only the task engine has a row.
-- `SEEDED_BY_PHASE` and `SEEDED_BY_REMOTE` are §1.3's *"Which switch reaches which entry"* items 1–3
-  per engine: `phases.parity` reaches `A1.5g` and `A1.5f`, `phases.qa` reaches `P2` and `E`, and a
-  remote-skipped `qa` reaches `E` only, never `P2`. `REMOTE_SKIPPABLE` is the phase ids the
-  `- remote-skipped:` line may carry.
+- `SEEDED_BY_PHASE` and `SEEDED_BY_REMOTE` are §1.3's *"Which switch reaches which entry"* items 1–4
+  per engine: `phases.parity` reaches `A1.5g` and `A1.5f`, `phases.qa` reaches `P2` and `E`,
+  `phases.docs` reaches `Dd`, and a remote-skipped `qa` reaches `E` only, never `P2`.
+  `REMOTE_SKIPPABLE` is the phase ids the `- remote-skipped:` line may carry.
 - `render_ledger` substitutes `<branch>`, every `records/config.py` → `PHASES` name's
   `<name>=<true|false>` by name, and the remote-skipped placeholder (`none` when empty, else the ids
   joined by `,`); inserts `GRAPH_HASH_PREFIX` + the digest as the line after `- remote-skipped:`;
@@ -53,7 +53,7 @@ from devscene_flow_host.records.ledger import (
 LEDGER_TEMPLATE_DIRECTORY: Final = "ledger_templates"
 LEDGER_TEMPLATE_FILES: Final[Mapping[str, str]] = MappingProxyType({"task": "task.md"})
 SEEDED_BY_PHASE: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = MappingProxyType(
-    {"task": MappingProxyType({"parity": ("A1.5g", "A1.5f"), "qa": ("P2", "E")})}
+    {"task": MappingProxyType({"parity": ("A1.5g", "A1.5f"), "qa": ("P2", "E"), "docs": ("Dd",)})}
 )
 SEEDED_BY_REMOTE: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = MappingProxyType(
     {"task": MappingProxyType({"qa": ("E",)})}
