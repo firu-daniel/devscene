@@ -5,7 +5,8 @@ to `<ask>` resuming at itself; the shipped
 own `flow` and `description`; the shipped `task_parity_review.graph.json` and
 `task_architecture_review.graph.json` are its `closes_row` variant with `generator` set to their
 reviewer's agent, heartbeat and promptSource, written here as literals, and `generator` without
-`closes_row` is refused; the shipped `task_branch_review.graph.json` is its `closes_row` variant
+`closes_row` is refused; no generator graph has a `pass_flip` node, and `PASS` reaches
+`commit_review`; the shipped `task_branch_review.graph.json` is its `closes_row` variant
 with `generator` and `meta_review` set to its writer's and meta-reviewer's three values, written
 here as literals, loads through `graphscene.load_graph`, and `meta_review` without `generator` is
 refused, and still equals that variant with `verdicts` and `meta_cap_summary` at their defaults;
@@ -19,18 +20,20 @@ stops for PAUSE and the time check only at `pick` after a whole unit, and parks 
 never ticks; a commit park answered over a fresh host set, in a tree that lost the unit's work,
 is refused by `--require-work` with the entry still `[ ]`, redoes the unit from `pick` and lands
 its work and tick in one commit; a redo whose implementer returns `prohibited` commits with its
-`dispositioned:` clause; a second refusal in a row stops with reason `no_work`; and the
-`closes_row` variant ticks the row's ledger entry `A` once no entry is open, then pushes and ends.
+`dispositioned:` clause; a second refusal in a row stops with reason `no_work`; the
+`closes_row` variant ticks the row's ledger entry `A` once no entry is open, then pushes and ends;
+and the `generator` variant, on a `PASS` over an index with no entry, commits the review with its
+tick and closes the row with no `implement`.
 
 Each run case plants a run copy under `tmp_path`: a `devscene.config.json` with two layers, a
 readiness index carrying the `### <id>. ` headings a finding row reads, detail files, a fake
 commit wrapper that ticks the entry its `--id` names and removes the work file it committed (or,
 given status 3, exits 3 without ticking; given `--require-work` with no work file, prints the
 wrapper's `--require-work` error line and exits 5 without ticking; given `--artifact`, prints
-only `commit_sha:`, `subject:` and `files_committed: 1`), a flow-progress ledger with `A` open
-and a fake push script
-answering `pushed`. The inner executor returns scripted outcomes per agent, writes the work file
-`work.txt` at the planted root on each `implemented` unless told not to, and is wrapped in
+only `commit_sha:`, `subject:` and `files_committed: 1`; given `--flip`, ticks that ledger entry
+and prints the same lines with `ledger_flipped:`), a flow-progress ledger with `A` open and a fake
+push script answering `pushed`. The inner executor returns scripted outcomes per agent, writes the
+work file `work.txt` at the planted root on each `implemented` unless told not to, and is wrapped in
 `EntryLoopExecutor`. Every case sets `PD_BACKOFF_SECS=0`. Every expected call
 order and exit is a literal written from the graph in the task plan, never taken from the output of
 the code under test.
@@ -53,6 +56,7 @@ from graphscene import (
     Call,
     Completed,
     Dispatch,
+    DispatchNode,
     End,
     FileStateStore,
     FunctionNode,
@@ -60,6 +64,7 @@ from graphscene import (
     Interrupt,
     Launch,
     NodeResult,
+    RouteEdge,
     RunExit,
     Stop,
     Walker,
@@ -68,7 +73,13 @@ from graphscene import (
 )
 
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
-from devscene_flow_host.host.entry_loop import EntryLoopFunctions, LoopRow, UnitBoundary, UnitNotes
+from devscene_flow_host.host.entry_loop import (
+    EntryLoopFunctions,
+    LoopRow,
+    ReviewGenerator,
+    UnitBoundary,
+    UnitNotes,
+)
 from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, FindingsMemory
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import FileRunSignals, planning_limits
@@ -119,6 +130,18 @@ _FINDING_ROW = LoopRow(
     unit_label="Finding {k}",
 )
 _OWNING_TASK_ROW = replace(_TASK_ROW, ledger_entry="A")
+_REVIEW_ROW = replace(
+    _FINDING_ROW,
+    row="A2",
+    ledger_entry="A2f",
+    generator=ReviewGenerator(
+        agent="architecture-reviewer",
+        step="arch-review",
+        label="the architecture review",
+        review_entry="A2g",
+        tokens=(),
+    ),
+)
 _LEDGER_REL = "state/flow_progress/feat_x_progress.md"
 _FLOWS = Path(__file__).resolve().parents[2] / "cli/templates/scripts/flows"
 _SHIPPED = _FLOWS / "task_implementation.graph.json"
@@ -179,6 +202,17 @@ if "--artifact" in value:
     print("commit_sha: " + (here / "sha.txt").read_text())
     print("subject: " + (here / "subject.txt").read_text())
     print("files_committed: 1")
+    sys.exit(0)
+if "--flip" in value:
+    ledger = pathlib.Path(value["--repo"]) / "state/flow_progress/feat_x_progress.md"
+    lines = ledger.read_text().split("\\n")
+    at = next(i for i, l in enumerate(lines) if l.startswith("- [ ] " + value["--flip"] + "."))
+    lines[at] = lines[at].replace("- [ ] ", "- [x] ", 1)
+    ledger.write_text("\\n".join(lines))
+    print("commit_sha: " + (here / "sha.txt").read_text())
+    print("subject: " + (here / "subject.txt").read_text())
+    print("files_committed: 1")
+    print("ledger_flipped: " + lines[at])
     sys.exit(0)
 work = pathlib.Path(value["--repo"]) / "work.txt"
 if "--require-work" in args and not work.exists():
@@ -343,6 +377,7 @@ def _walk(
     review: bool,
     already_passing_closes: bool = False,
     closes_row: bool = False,
+    generator: tuple[str, str, str] | None = None,
     budget: TimeBudget | None = None,
     during: Callable[[Dispatch], None] = lambda dispatch: None,
     documents: Mapping[str, Mapping[str, object]] | None = None,
@@ -353,7 +388,10 @@ def _walk(
     narrated: list[str] = []
     notes = UnitNotes()
     graph = entry_loop_graph(
-        review=review, already_passing_closes=already_passing_closes, closes_row=closes_row
+        review=review,
+        already_passing_closes=already_passing_closes,
+        closes_row=closes_row,
+        generator=generator,
     )
     walker = Walker(graph, FileStateStore(tmp_path / "walk.json"), _NoPredicates())
     inner = _Scripted(script, trail, during, copy.root / _WORK if writes_work else None)
@@ -490,6 +528,8 @@ def test_a_shipped_review_graph_is_the_generating_variant(flow: str) -> None:
         review=False, already_passing_closes=False, closes_row=True, generator=generator
     )
     assert graph.start == "generate"
+    assert "pass_flip" not in graph.nodes
+    assert shipped["nodes"]["generate"]["outcomes"]["PASS"] == {"to": "commit_review"}
 
 
 def test_a_generator_without_closes_row_is_refused() -> None:
@@ -531,6 +571,10 @@ def test_the_meta_review_variant_loads() -> None:
     assert graph.start == "generate"
     assert "pass_flip" not in graph.nodes
     assert "answer" in graph.nodes
+    meta = graph.nodes["meta"]
+    assert isinstance(meta, DispatchNode)
+    passed = meta.outcomes["PASS"]
+    assert isinstance(passed, RouteEdge) and passed.to == "commit_review"
 
 
 def test_a_meta_review_without_a_generator_is_refused() -> None:
@@ -588,7 +632,9 @@ def test_the_shipped_skeptic_review_graph_is_the_clean_pass_variant() -> None:
         verdicts=True,
     )
     assert graph.start == "generate"
-    assert "pass_flip" in graph.nodes
+    assert "pass_flip" not in graph.nodes
+    for node in ("generate", "answer"):
+        assert shipped["nodes"][node]["outcomes"]["PASS"] == {"to": "commit_review"}
 
 
 def test_verdicts_without_a_meta_review_is_refused() -> None:
@@ -808,6 +854,39 @@ def test_a_closing_walk_runs_both_tasks_then_the_flip(tmp_path: Path) -> None:
         "1. [x] **Task 1** — t _(layer: cli)_", "2. [x] **Task 2** — u _(layer: cli)_"
     )
     assert copy.ledger() == "# Progress\n\n- [x] A. Implementation\n"
+
+
+def test_a_generated_pass_commits_the_review_and_closes_the_row(tmp_path: Path) -> None:
+    copy = _plant(tmp_path)
+    (copy.root / _LEDGER_REL).write_text(
+        "# Progress\n\n- [ ] A2g. Generate\n- [ ] A2f. Fix\n", encoding="utf-8"
+    )
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _REVIEW_ROW,
+        {"architecture-reviewer": [Completed("PASS", _INDEX_REL)]},
+        review=False,
+        closes_row=True,
+        generator=_GENERATORS["task_architecture_review"],
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [
+        "generate",
+        "commit_review",
+        "review_push",
+        "pick",
+        "close",
+        "close_push",
+    ]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --unit review_plan_file --plan {_INDEX_REL}"
+        " --flip A2g",
+        f"bash {copy.wrapper} --repo {copy.root} --artifact ledger-flip --entry A2f",
+    ]
+    assert copy.ledger() == "# Progress\n\n- [x] A2g. Generate\n- [x] A2f. Fix\n"
 
 
 # --- stops --------------------------------------------------------------------------------------

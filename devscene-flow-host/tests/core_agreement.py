@@ -76,9 +76,8 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
-  `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `FLIP_REVIEW_ENTRY`, `COMMIT_QUESTIONS` or
-  `FLIP_META_ENTRY`, or `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, owes a
-  `LANDED_WRONG_OUTCOME` edge;
+  `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
+  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, owes a `LANDED_WRONG_OUTCOME` edge;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
@@ -87,12 +86,8 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   `tests/entry_loop_graph.py` → `QUESTIONS_PUSH_NODE`'s `PUSHED_OUTCOME` edge binds
   `REVIEW_ASK_BINDING`, reported at `nodes.questions_push.outcomes.pushed`, at
   `nodes.questions_push.outcomes` when the edge is missing, and at `nodes` when the function
-  node is. On such a row whose generator also has `verdicts`, `GENERATE_NODE` and `ANSWER_NODE`
-  each owe a `host/entry_loop.py` → `PASS_QUESTIONS_OUTCOME` edge binding `REVIEW_ASK_BINDING`
-  resuming at `ANSWER_NODE`, reported at `nodes.<id>.outcomes` when it is missing and at
-  `nodes.<id>.outcomes.pass_questions` when it routes to a node, binds elsewhere or resumes
-  elsewhere. The `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported
-  once.
+  node is; with `verdicts`, that one park covers the questions of both verdicts. The
+  `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported once.
 - 18 `gate-stops`, for `task_run_gates` only: the `gates` function node's `host/run_gates.py` →
   `ROUND_CAP_OUTCOME` edge is a binding edge to a stop binding with the reason `round_cap`,
   reported at `nodes.gates.outcomes.round_cap` when it routes to a node, binds elsewhere or
@@ -152,12 +147,10 @@ from devscene_flow_host.host.entry_loop import (
     COMMIT_QUESTIONS,
     COMMIT_REVIEW,
     FLIP_META_ENTRY,
-    FLIP_REVIEW_ENTRY,
     FLIP_ROW_ENTRY,
     GENERATE_NODE,
     ITERATION_COUNTER,
     META_NODE,
-    PASS_QUESTIONS_OUTCOME,
     REVIEW_ASK_BINDING,
     REVISE_NODE,
     LoopRow,
@@ -296,7 +289,6 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
         FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_REVIEW: LANDED_WRONG_OUTCOME,
-        FLIP_REVIEW_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
@@ -965,51 +957,6 @@ def _function_park_violations(
                 )
     if generator is not None and generator.questions_origin is not None:
         found.extend(_question_park_violations(graph))
-        if generator.verdicts:
-            found.extend(_pass_question_park_violations(graph))
-    return found
-
-
-def _pass_question_park_violations(graph: FlowGraph) -> list[Violation]:
-    """`GENERATE_NODE`'s and `ANSWER_NODE`'s `PASS_QUESTIONS_OUTCOME` each bind
-    `REVIEW_ASK_BINDING` resuming at `ANSWER_NODE`; a missing dispatch node is check 16's."""
-    found: list[Violation] = []
-    for node_id in (GENERATE_NODE, ANSWER_NODE):
-        node = graph.nodes.get(node_id)
-        if not isinstance(node, DispatchNode):
-            continue
-        edge = node.outcomes.get(PASS_QUESTIONS_OUTCOME)
-        at = f"nodes.{node_id}.outcomes.{PASS_QUESTIONS_OUTCOME}"
-        if edge is None:
-            found.append(
-                Violation(
-                    f"nodes.{node_id}.outcomes",
-                    f"function-park-resumes: dispatch node '{node_id}' declares no"
-                    f" '{PASS_QUESTIONS_OUTCOME}' outcome",
-                )
-            )
-        elif not isinstance(edge, BindingEdge) or edge.binding != REVIEW_ASK_BINDING:
-            target = (
-                f"binds '{PASS_QUESTIONS_OUTCOME}' to '{edge.binding}'"
-                if isinstance(edge, BindingEdge)
-                else f"routes '{PASS_QUESTIONS_OUTCOME}' to a node"
-            )
-            found.append(
-                Violation(
-                    at,
-                    f"function-park-resumes: node '{node_id}' {target}, not to"
-                    f" '{REVIEW_ASK_BINDING}' resuming at '{ANSWER_NODE}'",
-                )
-            )
-        elif edge.resume != ANSWER_NODE:
-            found.append(
-                Violation(
-                    at,
-                    f"function-park-resumes: node '{node_id}' parks '{PASS_QUESTIONS_OUTCOME}'"
-                    f" on '{REVIEW_ASK_BINDING}' resuming at '{edge.resume}', not at"
-                    f" '{ANSWER_NODE}'",
-                )
-            )
     return found
 
 
