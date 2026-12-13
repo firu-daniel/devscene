@@ -1,7 +1,7 @@
 {
   "formatVersion": 6,
   "flow": "task_skeptic_review",
-  "description": "Phase C2: one skeptic-reviewer dispatch over the fixed branch. A question-free PASS writes no file and ticks C2g, C2m, then C2f. A FAIL has review-plan-reviewer meta-review the skeptic-review index, a meta FAIL re-dispatching the reviewer under a 5-iteration cap. Questions on a FAIL commit the index with no tick and push it; questions on a PASS commit nothing; either parks until answered, and the answer re-dispatch is read as the first dispatch. A meta PASS commits the index and the meta-review findings with the C2g tick, ticks C2m, then walks the per-entry loop over the skeptic-review index's first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push — and, once no finding is open, the C2f ledger flip and its push.",
+  "description": "Phase C2: one skeptic-reviewer dispatch over the fixed branch. A question-free PASS commits the skeptic-review index with the C2g tick and runs no meta-review, then ticks C2m and, with no finding to walk, C2f. A FAIL has review-plan-reviewer meta-review the skeptic-review index, a meta FAIL re-dispatching the reviewer under a 5-iteration cap. Questions on either verdict commit the index with no tick, push it and park until answered, and the answer re-dispatch is read as the first dispatch. A meta PASS commits the index and the meta-review findings with the C2g tick, ticks C2m, then walks the per-entry loop over the skeptic-review index's first [ ] finding with no per-unit review — one implementer dispatch per unit, one unit commit and a push — and, once no finding is open, the C2f ledger flip and its push.",
   "vocabulary": {
     "outcomes": {
       "next": {},
@@ -29,8 +29,7 @@
       "FAIL": {
         "verdict": "fail"
       },
-      "questions": {},
-      "pass_questions": {}
+      "questions": {}
     },
     "bindings": {
       "<ask>": {
@@ -64,7 +63,6 @@
       "push_branch": {},
       "flip_row_entry": {},
       "commit_review": {},
-      "flip_review_entry": {},
       "commit_questions": {},
       "flip_meta_entry": {}
     }
@@ -97,17 +95,13 @@
       "promptSource": "instructions/plan_orchestration_instructions_core.md → ## Phase C2 — Adversarial skeptic review of the implemented branch → ### C2.1 Generate the skeptic review",
       "outcomes": {
         "PASS": {
-          "to": "pass_flip"
+          "to": "commit_review"
         },
         "FAIL": {
           "to": "meta"
         },
         "questions": {
           "to": "commit_questions"
-        },
-        "pass_questions": {
-          "binding": "<review_ask>",
-          "resume": "answer"
         },
         "blocker": {
           "binding": "<escalate>",
@@ -125,17 +119,13 @@
       "heartbeat": "[C2 · skeptic-review · answers · iter {iteration}] → skeptic-reviewer",
       "outcomes": {
         "PASS": {
-          "to": "pass_flip"
+          "to": "commit_review"
         },
         "FAIL": {
           "to": "meta"
         },
         "questions": {
           "to": "commit_questions"
-        },
-        "pass_questions": {
-          "binding": "<review_ask>",
-          "resume": "answer"
         },
         "blocker": {
           "binding": "<escalate>",
@@ -253,23 +243,6 @@
         "error": {
           "binding": "<ask>",
           "resume": "commit_review"
-        }
-      }
-    },
-    "pass_flip": {
-      "kind": "function",
-      "function": "flip_review_entry",
-      "outcomes": {
-        "committed": {
-          "to": "meta_flip"
-        },
-        "landed_wrong": {
-          "binding": "<ask>",
-          "resume": "pass_flip"
-        },
-        "error": {
-          "binding": "<ask>",
-          "resume": "pass_flip"
         }
       }
     },
