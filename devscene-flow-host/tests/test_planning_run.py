@@ -5,7 +5,9 @@ to its `RunExit` through `PlanningFunctions`, after the drive start publishes an
 fresh walk reaches the convergence `End` with each flip riding its commit — `plan-round --flip
 P1`, with QA `ui-test-plan --flip P2`, `task-plan --flip P3` — one push before the walk and one
 after each commit, and on the `no_ui` path a `ledger-flip --entry P2` between the round and the
-task plan; a `FAIL` round is committed and its findings handed to the writer's revision,
+task plan; a round whose gates both pass, one with no finding and one with none above Should Fix,
+keeps both saved round files and revises nothing; a `FAIL` round is committed and its findings
+handed to the writer's revision,
 `last_round` is the last committed round, a STOP planted after a commit halts with its push node
 pending, a planted PAUSE halts with the pending dispatch's round and node and no dispatch cap, a
 `HARNESS_JOB_DEADLINE_EPOCH` long past dispatches the first set and halts before the second with
@@ -304,6 +306,37 @@ def test_a_fresh_walk_runs_to_the_end_committing_in_order(tmp_path: Path) -> Non
     assert outcome.sessions is not None
     assert len(outcome.sessions.rows) == 3
     assert (root / "state" / ".dispatch_counter").read_text(encoding="utf-8") == "3\n"
+
+
+def test_a_round_passing_with_no_must_fix_keeps_both_files_and_revises_nothing(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    _plant_wrapper(root)
+    clean = "# Architecture review — round 0\n\nverdict: PASS\nreview_mode: full\n\nNo findings.\n"
+    minor = (
+        "# Task plan review — round 0\n\nverdict: PASS\nreview_mode: full\n\n"
+        "## Should Fix\n\n1. **s** — a\n\n## Nice to Have\n\n1. **n** — b\n"
+    )
+    returns: dict[str, object] = {
+        "architecture-reviewer": [{"review_text": clean}],
+        "task-plan-reviewer": [{"review_text": minor}],
+    }
+    outcome = _run(_request(tmp_path, root, returns))
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _wrapper_calls(root) == ["plan-round --round 0 --flip P1", "task-plan --flip P3"]
+    assert outcome.last_round == 0
+    assert sorted(str(call["agent"]) for call in _agent_calls(tmp_path)) == [
+        "architecture-reviewer",
+        "task-plan-reviewer",
+        "task-plan-writer",
+    ]
+    state = root / "state"
+    architecture = state / "architecture_reviews" / _BRANCH / "review_0.md"
+    plan = state / "task_plan_reviews" / _BRANCH / "review_0.md"
+    assert architecture.read_text(encoding="utf-8") == clean
+    assert plan.read_text(encoding="utf-8") == minor
 
 
 def test_a_fail_round_is_committed_then_revised_with_its_findings(tmp_path: Path) -> None:

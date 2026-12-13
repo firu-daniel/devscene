@@ -34,8 +34,11 @@ plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSou
     file under `repo_root` is `Failed("agent")`; `fixable` 0 is `Completed(NOT_FIXABLE_OUTCOME)`.
   - writer `questions` records the document's string `questions` items; a writer or gate `blocker`
     records its `blocker` string.
-  - gate `FAIL`: a blank or absent `detail` is `Failed("infra")`; otherwise it is recorded,
-    repo-relative when under `repo_root`, as `findings()`.
+  - gate `PASS` or `FAIL`: a blank or absent `detail` is
+    `Failed("infra", "<outcome> carries no findings_file")`; one that is not a file is
+    `Failed("agent", "architecture-reviewer <outcome> named <path> but wrote no file")`, `<path>`
+    repo-relative when under `repo_root`. Only a `FAIL`'s path is recorded, as `findings()`, so a
+    pass never reaches `revise`.
   - every other result passes through unchanged.
 
 Deliberately not covered:
@@ -58,7 +61,12 @@ from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, QUESTIONS_OUTC
 from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
 from devscene_flow_host.host.loop_exits import BLOCKER_FIELD
-from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, QUESTIONS_FIELD
+from devscene_flow_host.host.loop_prompts import (
+    FAIL_OUTCOME,
+    FINDINGS_FILE_FIELD,
+    QUESTIONS_FIELD,
+    VERDICT_OUTCOMES,
+)
 from devscene_flow_host.records.gate_lane import gate_log_path
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.review_park import ReviewParkPair
@@ -275,7 +283,7 @@ class GatesExecutor:
         if dispatch.node in _WRITER_NODES:
             return await self._writer(dispatch, result)
         if dispatch.node == ARCH_NODE:
-            return self._gate(dispatch, result)
+            return await self._gate(dispatch, result)
         return result
 
     async def _writer(self, dispatch: Dispatch, result: Completed) -> NodeResult:
@@ -303,16 +311,20 @@ class GatesExecutor:
             return Completed(NOT_FIXABLE_OUTCOME, result.detail)
         return result
 
-    def _gate(self, dispatch: Dispatch, result: Completed) -> NodeResult:
+    async def _gate(self, dispatch: Dispatch, result: Completed) -> NodeResult:
         if result.outcome == BLOCKER_OUTCOME:
             self._record_blocker(self._documents(dispatch.node) or {})
             return result
-        if result.outcome != FAIL_OUTCOME:
+        if result.outcome not in VERDICT_OUTCOMES:
             return result
         detail = result.detail
         if detail is None or not detail.strip():
-            return Failed("infra", f"{FAIL_OUTCOME} carries no findings_file")
-        self._memory.record_findings(self._repo_relative(detail))
+            return Failed("infra", f"{result.outcome} carries no {FINDINGS_FILE_FIELD}")
+        named = self._repo_relative(detail)
+        if not await asyncio.to_thread((self._repo_root / named).is_file):
+            return Failed("agent", f"{GATE_AGENT} {result.outcome} named {named} but wrote no file")
+        if result.outcome == FAIL_OUTCOME:
+            self._memory.record_findings(named)
         return result
 
     def _record_blocker(self, document: Mapping[str, object]) -> None:

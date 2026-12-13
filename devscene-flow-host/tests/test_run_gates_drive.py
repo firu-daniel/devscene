@@ -7,12 +7,13 @@ answered; PAUSE tries to end the round and a resumed drive launches it again; ST
 round and halts; a run that never starts is relaunched once, then parks. And `### G.2 Write and
 review the test fix plan` through `### G.3 Commit the test fix plan`, run by the driver: a `fail`
 below the cap writes, gates, commits and pushes the plan; a gate `FAIL` revises against its
-findings file; a `fixable: 0` plan is committed, pushed and parked, and the park answered is
-written in answer mode, committed and followed by the next round's gates. That park names the round
-and index just committed: on round 1, on a later round, and where an answered question keeps the
-index pending an answer — the answer-mode write left out its `Park answer consumed:` line, or an
-earlier answered park quotes the index path. A writer return with no index parks quoting the failed
-check.
+findings file; a gate `PASS`, with no finding or with none above Should Fix, commits its saved
+review with the plan and revises nothing; a `fixable: 0` plan is committed, pushed and parked, and
+the park answered is written in answer mode, committed and followed by the next round's gates. That
+park names the round and index just committed: on round 1, on a later round, and where an
+answered question keeps the index pending an answer — the answer-mode write left out its
+`Park answer consumed:` line, or an earlier answered park quotes the index path. A writer return
+with no index parks quoting the failed check.
 
 And `### G.4 Fix loop` and `### G.5 Re-run, and the round cap`, run by the driver too: each open
 finding of the committed plan gets one `layer-implementer` session, one commit and one push, in the
@@ -500,6 +501,53 @@ def test_a_gate_fail_revises_against_its_findings_file_and_regates_at_the_next_i
         _ARCH_BEAT,
         "[G · test-fix-plan · iter 1] → test-fix-plan-writer",
         "[G · test-fix-plan · arch · iter 1] → architecture-reviewer",
+        _PLAN_COMMITTED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 1),
+        *_ROUND_2_PASSES,
+    ]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+# Route 2, the gate's saved file — G.2.1 "`PASS` → **G.3**", whose commit carries the review folder.
+@pytest.mark.parametrize(
+    "review",
+    [
+        "# Architecture review — iteration 0\n\nNo findings.\n",
+        "# Architecture review — iteration 0\n\n## Should Fix\n\n1. **s** — a\n\n"
+        "## Nice to Have\n\n1. **n** — b\n",
+    ],
+    ids=["no-finding", "no-must-fix"],
+)
+def test_a_gate_pass_commits_its_saved_review_with_the_plan_and_the_findings_are_fixed(
+    tmp_path: Path, review: str
+) -> None:
+    main, worktree, _ = _setup(
+        tmp_path, [fake_launcher.pending(_FAIL), fake_launcher.pending("pass")]
+    )
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [_returned(1, _OPEN)],
+            "architecture-reviewer": [{"review_text": review}],
+            "layer-implementer": [_implemented("cli/a.txt")],
+        },
+    )
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == [
+        "test-fix-plan-writer",
+        "architecture-reviewer",
+        "layer-implementer",
+    ]
+    # `HEAD` is the ledger's tick and `HEAD~1` the finding's commit.
+    assert _committed_files(worktree, "HEAD~2") == [f"{_REVIEWS_1}review_0.md", _INDEX_1]
+    assert git(worktree, "show", f"HEAD~2:{_REVIEWS_1}review_0.md") == review
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _DONE
+    assert lines[3:] == [
+        _WRITE_BEAT,
+        _ARCH_BEAT,
         _PLAN_COMMITTED,
         _FIX_LINE,
         _ITEM_1_BEAT,
