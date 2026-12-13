@@ -5,7 +5,8 @@ duplicates, and its flow's function table binds its functions. `core_agreement_v
 returns the findings of these checks, in this order — check 16 in check 10's place for a flow in
 `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
-`meta`, `META_NODE` alone, and check 17:
+`meta`, `META_NODE` alone, and check 17; for `task_run_gates`, check 10 then check 16 on
+`host/fix_loop.py` → `IMPLEMENT_NODE` alone:
 
 - 4 — retired; its number is not reused.
 - 5 `ledger-id-known`: every route edge's `ledger` is a task-engine entry of `LEDGER_DOC` →
@@ -32,8 +33,9 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
   `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s, save on a generator row's
-  `GENERATE_NODE` and its meta-review's `META_NODE`.
-- 16 `loop-dispatch`, for a flow in `LOOP_FLOWS` only: every dispatch node's `agent` is
+  `GENERATE_NODE` and its meta-review's `META_NODE`; nor, for the same reason, on
+  `task_run_gates`' `IMPLEMENT_NODE`.
+- 16 `loop-dispatch`, for a flow in `LOOP_FLOWS`: every dispatch node's `agent` is
   `host/loop_prompts.py` → `IMPLEMENTER_AGENT` or `REVIEWER_AGENT`, reported at
   `nodes.<id>.agent`, and it declares no `promptSource`, reported at `nodes.<id>.promptSource`.
   For a generator row, `host/entry_loop.py` → `GENERATE_NODE` instead dispatches the
@@ -42,6 +44,9 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   and `REVISE_NODE` dispatch the generator's `agent` and declare none. A graph lacking any of
   these dispatch nodes is reported at `nodes`. Check 10 then runs on `GENERATE_NODE` and
   `META_NODE` when they declare one, accepting `GENERATOR_CORE` through `PROMPT_SOURCE_DOCUMENTS`.
+  For `task_run_gates`, `IMPLEMENT_NODE` alone is held: it dispatches `IMPLEMENTER_AGENT` and
+  declares no `promptSource`, reported at the same paths, and a graph with no such dispatch node
+  is reported at `nodes`.
 - 17 `generate-tokens`, for a generator row only, two ways over the block `GENERATE_NODE`'s
   `promptSource` cuts: every `<name>` of the generator's `tokens` occurs in it, and every
   lower-case `<name>` in it is `<default_branch>`, `<branch>` or a generator token — any other
@@ -88,6 +93,11 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   `nodes.<id>.outcomes.pass_questions` when it routes to a node, binds elsewhere or resumes
   elsewhere. The `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported
   once.
+- 18 `gate-stops`, for `task_run_gates` only: the `gates` function node's `host/run_gates.py` →
+  `ROUND_CAP_OUTCOME` edge is a binding edge to a stop binding with the reason `round_cap`,
+  reported at `nodes.gates.outcomes.round_cap` when it routes to a node, binds elsewhere or
+  carries another reason, at `nodes.gates.outcomes` when the edge is missing, and at `nodes` when
+  the function node is.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
@@ -130,6 +140,7 @@ from graphscene import (
     InterruptBinding,
     RoundNode,
     RouteEdge,
+    StopBinding,
     Violation,
 )
 
@@ -152,6 +163,7 @@ from devscene_flow_host.host.entry_loop import (
     LoopRow,
     ReviewGenerator,
 )
+from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
 from devscene_flow_host.host.gates_dispatch import ARCH_NODE
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
@@ -180,7 +192,11 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
-from devscene_flow_host.host.run_gates import COMMIT_TEST_FIX_PLAN, RUN_GATES_FUNCTIONS
+from devscene_flow_host.host.run_gates import (
+    COMMIT_TEST_FIX_PLAN,
+    ROUND_CAP_OUTCOME,
+    RUN_GATES_FUNCTIONS,
+)
 from devscene_flow_host.host.setup_functions import (
     CHECK_TASK_PROMPT,
     COMMIT_LEDGER,
@@ -265,6 +281,8 @@ _REVIEW_STEP_HEADING: Final = "### Per-unit review step"
 _META_CAP: Final = re.compile(r"`>= [0-9]+`")
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
+_GATES_NODE: Final = "gates"
+_ROUND_CAP_REASON: Final = "round_cap"
 _PLUGIN_DIRECTORY: Final = "plugin"
 _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -660,6 +678,36 @@ def _loop_dispatch_violations(
     return found
 
 
+def _fix_loop_dispatch_violations(graph: FlowGraph) -> list[Violation]:
+    node = graph.nodes.get(IMPLEMENT_NODE)
+    if not isinstance(node, DispatchNode):
+        return [
+            Violation(
+                "nodes",
+                f"loop-dispatch: flow '{graph.flow}' has a fix loop and no '{IMPLEMENT_NODE}'"
+                " dispatch node",
+            )
+        ]
+    found: list[Violation] = []
+    if node.agent != IMPLEMENTER_AGENT:
+        found.append(
+            Violation(
+                f"nodes.{IMPLEMENT_NODE}.agent",
+                f"loop-dispatch: dispatch node '{IMPLEMENT_NODE}' dispatches '{node.agent}',"
+                f" not the fix loop's '{IMPLEMENTER_AGENT}'",
+            )
+        )
+    if node.prompt_source is not None:
+        found.append(
+            Violation(
+                f"nodes.{IMPLEMENT_NODE}.promptSource",
+                f"loop-dispatch: dispatch node '{IMPLEMENT_NODE}' declares promptSource"
+                f" '{node.prompt_source}'; a loop flow's prompts are host/loop_templates/'s",
+            )
+        )
+    return found
+
+
 def _cut_block(graph: FlowGraph, node_id: str, repo_root: Path) -> tuple[str, str] | None:
     """The node's prompt source's heading and its blocks joined; `None` when the node declares no
     readable source, which checks 16 and 10 report."""
@@ -1002,6 +1050,41 @@ def _question_park_violations(graph: FlowGraph) -> list[Violation]:
     ]
 
 
+def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
+    node = graph.nodes.get(_GATES_NODE)
+    if not isinstance(node, FunctionNode):
+        return [
+            Violation(
+                "nodes", f"gate-stops: flow '{graph.flow}' has no '{_GATES_NODE}' function node"
+            )
+        ]
+    edge = node.outcomes.get(ROUND_CAP_OUTCOME)
+    if edge is None:
+        return [
+            Violation(
+                f"nodes.{_GATES_NODE}.outcomes",
+                f"gate-stops: function node '{_GATES_NODE}' declares no '{ROUND_CAP_OUTCOME}'"
+                " outcome",
+            )
+        ]
+    if not isinstance(edge, BindingEdge):
+        problem = f"routes '{ROUND_CAP_OUTCOME}' to a node, not to a stop binding"
+    elif not isinstance(graph.vocabulary.bindings.get(edge.binding), StopBinding):
+        problem = f"binds '{ROUND_CAP_OUTCOME}' to '{edge.binding}', which is not a stop binding"
+    elif edge.reason != _ROUND_CAP_REASON:
+        problem = (
+            f"stops '{ROUND_CAP_OUTCOME}' with reason '{edge.reason}', not '{_ROUND_CAP_REASON}'"
+        )
+    else:
+        return []
+    return [
+        Violation(
+            f"nodes.{_GATES_NODE}.outcomes.{ROUND_CAP_OUTCOME}",
+            f"gate-stops: node '{_GATES_NODE}' {problem}",
+        )
+    ]
+
+
 def _has_findings_folder(graph: FlowGraph) -> bool:
     return any(
         (isinstance(node, DispatchNode) and node.findings_folder is not None)
@@ -1061,6 +1144,10 @@ def core_agreement_violations(
                 if sourced:
                     found.extend(_prompt_source_violations(graph, core, repo_root, only=sourced))
                 found.extend(_generate_tokens_violations(graph, row, generator, repo_root))
+        elif graph.flow == RUN_GATES_FLOW:
+            sourced = frozenset(graph.nodes) - {IMPLEMENT_NODE}
+            found.extend(_prompt_source_violations(graph, core, repo_root, only=sourced))
+            found.extend(_fix_loop_dispatch_violations(graph))
         else:
             found.extend(_prompt_source_violations(graph, core, repo_root))
     return (
@@ -1068,6 +1155,7 @@ def core_agreement_violations(
         + _function_bound_violations(graph)
         + _function_failure_violations(graph)
         + _function_park_violations(graph, generator)
+        + (_gate_stop_violations(graph) if graph.flow == RUN_GATES_FLOW else [])
     )
 
 

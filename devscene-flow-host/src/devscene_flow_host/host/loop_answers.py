@@ -16,6 +16,10 @@ The rule:
   `ReviewGenerator.label`. Only those questions are
   opened at construction; an answer is opened when its pair is delivered. A `RecordError`
   propagates.
+- With `function_parks=True`, `UnitAnswers` also keeps a pair whose origin is a `FunctionNode` of
+  that graph, such as `commit`'s `no_work` escalation, under the same condition on its question
+  text. A failed call's park (`call_failures.function_failure_park`) does not match the
+  escalation template, so neither setting keeps it.
 - `notes_for(label)` renders that unit's undelivered pairs, in index order, each through
   `loop_templates/answered_escalation.md` in one pass, the blocks joined by a newline; `""` when
   there are none. A pair file's text goes in less one trailing newline.
@@ -31,6 +35,7 @@ The rule:
   whole re-run on the next drive.
 - `kept()` is the index of every kept pair, in index order, whether or not its unit committed;
   `host/engine_run.py` reads it on a park to name the escalations the drive is still holding.
+  `kept(units=…)` is only those whose unit is in `units`; an empty `units` is `()`.
 - `ReviewAnswers` keeps a review park's pairs, raised by the function node `questions_push`,
   which `UnitAnswers` never keeps; they reach the reviewer only as the `Park answer:` clause.
   `deliver()` returns the pairs and marks them delivered, every later call returning the same
@@ -50,12 +55,12 @@ Deliberately not covered:
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
-from graphscene import DispatchNode, FlowGraph
+from graphscene import DispatchNode, FlowGraph, FunctionNode
 
 from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
 from devscene_flow_host.host.call_failures import origin_node
@@ -105,14 +110,21 @@ class _KeptPair:
 
 class UnitAnswers:
     def __init__(
-        self, pairs: Sequence[AnsweredPair], graph: FlowGraph, row: str, *, repo_root: Path
+        self,
+        pairs: Sequence[AnsweredPair],
+        graph: FlowGraph,
+        row: str,
+        *,
+        repo_root: Path,
+        function_parks: bool = False,
     ) -> None:
         self._repo_root = repo_root
         self._kept: list[_KeptPair] = []
         self._consumed: list[int] = []
         self._rendered: dict[str, str] = {}
+        origins = (DispatchNode, FunctionNode) if function_parks else (DispatchNode,)
         for pair in pairs:
-            if not isinstance(graph.nodes.get(origin_node(graph, pair.raised_by)), DispatchNode):
+            if not isinstance(graph.nodes.get(origin_node(graph, pair.raised_by)), origins):
                 continue
             text = read_pair_text(repo_root, pair.question)
             unit = escalation_unit(text, row)
@@ -157,8 +169,8 @@ class UnitAnswers:
     def consumed(self) -> tuple[int, ...]:
         return tuple(self._consumed)
 
-    def kept(self) -> tuple[int, ...]:
-        return tuple(kept.pair.index for kept in self._kept)
+    def kept(self, units: Collection[str] | None = None) -> tuple[int, ...]:
+        return tuple(kept.pair.index for kept in self._kept if units is None or kept.unit in units)
 
 
 class ReviewAnswers:

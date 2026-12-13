@@ -21,19 +21,27 @@ the run driver's copies of the core's literals stay equal to
 8. Each of the two bullet lines and the two sentences after them under **The `fixable: 0` park's
    routes.** occurs, byte for byte, in `host/gates_templates/not_fixable_park.md`, read through
    `host/gates_parks.py` → `gates_template`.
+9. The graph's `pick`, `implement`, `advance`, `commit` and `fix_push` are the canonical loop's
+   (`tests/entry_loop_graph.py` → `entry_loop_document(review=False,
+   already_passing_closes=True)`), its `push` renamed `fix_push` and `pick`'s `done` going to
+   `resolve`.
+10. `implement`'s `already_passing` goes to `advance` here alone: each flow of `LOOP_FLOWS` binds
+    it to `<escalate>` with the reason `already_passing`.
+11. `host/fix_loop.py` → `gate_fix_row(3)` is row `G.4` of `plugin/instructions/unit_loop_core.md`
+    → `## Substitution table`: its index and detail file, rendered, are the row's cells resolved
+    through the core's `## Setup` step 2 table, and its review first line, commit unit and
+    heartbeat label are the row's.
 
 Checks 7 and 10 run on the graph's `write`, `revise` and `arch` dispatch nodes and its
 `counters`, check 7 reading the cap under `### G.2.1`; check 6 still finds nothing by its own run
 condition, since no dispatch node declares a `findingsFolder`. A graph-side case plants one
 changed copy of the graph under `tmp_path`. The literal checks are a source guard, the last resort
 `.claude/context/conventions.md` → `## The testing bar` permits: no behavioural test starts a
-session that reads the core. The core is read through one helper per check taking its path; each
-check's planted case copies it under `tmp_path` with one literal changed, so no check can pass
+session that reads the core. Each document is read through one helper per check taking its path; a
+check's planted case copies it under `tmp_path` with one literal changed, so no such check can pass
 vacuously. A mismatch is fixed in the copy that drifted, never here.
 
 Deliberately not covered:
-- The graph's row in `host/phases.py` → `PHASE_TABLES` and check 15: the row joins in a later
-  change, with its `tests/test_core_agreement.py` expectations.
 - Whether a live engine session prints the core's lines as written.
 """
 
@@ -45,7 +53,9 @@ from typing import Any
 
 from graphscene import DispatchNode, Violation, load_graph_file
 
-from core_agreement import core_agreement_violations
+from core_agreement import LOOP_FLOWS, core_agreement_violations
+from devscene_flow_host.host.entry_loop import loop_path
+from devscene_flow_host.host.fix_loop import FIX_LOOP_NODES, gate_fix_row
 from devscene_flow_host.host.gate_round import GATES_HEARTBEAT, GATES_VERDICT
 from devscene_flow_host.host.gate_rounds import MAX_GATE_ROUNDS, TASK_GATE_KEY
 from devscene_flow_host.host.gates_dispatch import ARCH_NODE, REVISE_NODE, WRITE_NODE
@@ -59,11 +69,15 @@ from devscene_flow_host.records.test_fix_plans import (
 from devscene_flow_host.records.test_fix_plans import (
     test_fix_review_folder as fix_review_folder,
 )
+from entry_loop_graph import entry_loop_document
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
-_GRAPH = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows" / "task_run_gates.graph.json"
+_FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
+_GRAPH = _FLOWS / "task_run_gates.graph.json"
 _CORE_RELATIVE = "plugin/instructions/plan_orchestration_instructions_core.md"
 _CORE = _REPO_ROOT / _CORE_RELATIVE
+_LOOP_CORE_RELATIVE = "plugin/instructions/unit_loop_core.md"
+_LOOP_CORE = _REPO_ROOT / _LOOP_CORE_RELATIVE
 
 _G1_HEADING = "### G.1 Run the gates"
 _SETUP_HEADING = "## Setup (once per session)"
@@ -82,6 +96,16 @@ _HEARTBEAT_LEAD = "Heartbeat: `"
 _DISPATCH_SUFFIX = "  (#<total_dispatches>)"
 _MAX_GATE_ROUNDS = re.compile(r"`MAX_GATE_ROUNDS = ([0-9]+)`")
 _ROUTES_LEAD = "**The `fixable: 0` park's routes.**"
+_TABLE_HEADING = "## Substitution table"
+_TABLE_HEADER = "| Row | "
+_G4_ROW = "| `G.4` | "
+_INDEX_COLUMN = "Readiness index (sole iteration source)"
+_DETAIL_COLUMN = "Detail file"
+_FIRST_LINE_COLUMN = "Review prompt first line"
+_COMMIT_UNIT_COLUMN = "commit unit"
+_LABEL_COLUMN = "Heartbeat unit label"
+_DETAIL_LEAD = "`<finding_file>` = "
+_PLACEHOLDER = re.compile(r"<[a-z_]+>")
 
 
 @dataclass(frozen=True)
@@ -258,9 +282,78 @@ def _park_line_mismatches(core: Path) -> list[str]:
     ]
 
 
-def _planted_core(root: Path, old: str, new: str) -> Path:
-    text = _CORE.read_text(encoding="utf-8")
-    assert old in text, f"{_CORE_RELATIVE} no longer carries {old!r}; this case needs a new change"
+def _g4_cells(loop_core: Path) -> dict[str, str]:
+    """Row `G.4`'s cells by column name, empty when the table has no such row."""
+    table = _section(loop_core.read_text(encoding="utf-8").splitlines(), _TABLE_HEADING, "## ")
+    header = next((line for line in table if line.startswith(_TABLE_HEADER)), None)
+    row = next((line for line in table if line.startswith(_G4_ROW)), None)
+    if header is None or row is None:
+        return {}
+    names, cells = (line.strip().strip("|").split(" | ") for line in (header, row))
+    return {name.strip(): cell.strip() for name, cell in zip(names, cells, strict=True)}
+
+
+def _rendered(cell: str, setup: list[str]) -> str | None:
+    """The path of a cell's leading backticked span, its placeholders read from `## Setup`."""
+    if not cell.startswith("`"):
+        return None
+    span = cell.split("`", 2)[1]
+    for token in _PLACEHOLDER.findall(span):
+        stated = _cell(setup, f"| `{token}` | ")
+        if stated is not None:
+            span = span.replace(token, stated.strip("`"))
+    return _substituted(span).replace("<K>", "7")
+
+
+def _g4_mismatches(loop_core: Path) -> list[str]:
+    cells = _g4_cells(loop_core)
+    setup = _section(_CORE.read_text(encoding="utf-8").splitlines(), _SETUP_HEADING, "## ")
+    row = gate_fix_row(3)
+    rows = (
+        (
+            _INDEX_COLUMN,
+            _rendered(cells.get(_INDEX_COLUMN, ""), setup),
+            loop_path(row.index, state_dir="harness-runs", branch="feat_x"),
+        ),
+        (
+            _DETAIL_COLUMN,
+            _rendered(cells.get(_DETAIL_COLUMN, "").removeprefix(_DETAIL_LEAD), setup),
+            loop_path(row.detail_file, state_dir="harness-runs", branch="feat_x", k="7", n="2"),
+        ),
+        (_FIRST_LINE_COLUMN, cells.get(_FIRST_LINE_COLUMN), f"`{row.review_first_line}`"),
+        (_COMMIT_UNIT_COLUMN, cells.get(_COMMIT_UNIT_COLUMN), f"`{row.commit_unit}`"),
+        (
+            _LABEL_COLUMN,
+            cells.get(_LABEL_COLUMN, "").split(" — ", 1)[0],
+            f"`{row.unit_label.format(k='<K>', n='<N>')}`",
+        ),
+    )
+    return [
+        f"{_LOOP_CORE_RELATIVE} {_TABLE_HEADING} row `G.4` `{column}` states {stated!r};"
+        f" host/fix_loop.py → gate_fix_row gives {derived!r}"
+        for column, stated, derived in rows
+        if stated != derived
+    ]
+
+
+def _canonical_fix_loop() -> dict[str, Any]:
+    """The canonical loop's nodes, renamed and re-routed as the Run gates graph holds them."""
+    document: dict[str, Any] = entry_loop_document(review=False, already_passing_closes=True)
+    nodes: dict[str, Any] = document["nodes"]
+    del nodes["loop_end"]
+    nodes["fix_push"] = nodes.pop("push")
+    for node in nodes.values():
+        for edge in node["outcomes"].values():
+            for key in ("to", "resume"):
+                if edge.get(key) == "push":
+                    edge[key] = "fix_push"
+    nodes["pick"]["outcomes"]["done"] = {"to": "resolve"}
+    return nodes
+
+
+def _planted_core(root: Path, old: str, new: str, *, source: Path = _CORE) -> Path:
+    text = source.read_text(encoding="utf-8")
+    assert old in text, f"{source.name} no longer carries {old!r}; this case needs a new change"
     planted = root / "core.md"
     planted.write_text(text.replace(old, new), encoding="utf-8")
     return planted
@@ -311,6 +404,54 @@ def test_an_unbound_flip_function_is_found(tmp_path: Path) -> None:
             "function-bound: node 'flip' names function 'flip_elsewhere', which the flow host's"
             " function table does not hold",
         )
+    ]
+
+
+def test_the_fix_loop_nodes_are_the_canonical_loops() -> None:
+    nodes = _graph_json()["nodes"]
+
+    assert {name: nodes.get(name) for name in FIX_LOOP_NODES} == _canonical_fix_loop()
+
+
+def test_already_passing_closes_a_finding_here_and_escalates_in_every_loop_flow() -> None:
+    routes = {
+        flow: json.loads((_FLOWS / f"{flow}.graph.json").read_text(encoding="utf-8"))["nodes"][
+            "implement"
+        ]["outcomes"]["already_passing"]
+        for flow in LOOP_FLOWS
+    }
+    escalates = {"binding": "<escalate>", "reason": "already_passing"}
+
+    assert routes == {
+        "task_implementation": escalates,
+        "task_parity_review": escalates,
+        "task_architecture_review": escalates,
+        "task_branch_review": escalates,
+        "task_skeptic_review": escalates,
+    }
+    assert _graph_json()["nodes"]["implement"]["outcomes"]["already_passing"] == {
+        "to": "advance",
+        "reset": "iteration",
+    }
+
+
+def test_row_g4_is_gate_fix_row() -> None:
+    mismatches = _g4_mismatches(_LOOP_CORE)
+    assert mismatches == [], "\n".join(mismatches)
+
+
+def test_a_row_g4_cell_the_host_does_not_hold_is_reported(tmp_path: Path) -> None:
+    planted = _planted_core(
+        tmp_path,
+        "`<test_fix_findings_dir>finding_<K>.md`",
+        "`<test_fix_findings_dir>item_<K>.md`",
+        source=_LOOP_CORE,
+    )
+
+    assert _g4_mismatches(planted) == [
+        "plugin/instructions/unit_loop_core.md ## Substitution table row `G.4` `Detail file`"
+        " states 'harness-runs/test_fix_plans/feat_x_task_round_3/item_7.md'; host/fix_loop.py →"
+        " gate_fix_row gives 'harness-runs/test_fix_plans/feat_x_task_round_3/finding_7.md'"
     ]
 
 

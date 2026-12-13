@@ -20,7 +20,7 @@ The rule:
   without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
   newline and the row's `implementer_extras` rendered through `loop_path`. `<context_notes>`, on
   an iteration-0 `layer-implementer` dispatch alone, is `""`, or a newline and what the builder's
-  `notes` returns for the unit's label; `notes` defaults to always `""`. `<review_index>` is
+  `notes` returns for the unit's `park_unit`; `notes` defaults to always `""`. `<review_index>` is
   `records/round_files.py` → `next_review_index` over the rendered findings folder. The tokens
   are replaced in one pass over the whole text, so a substituted value is never rescanned; every
   other `<…>` stays literal.
@@ -145,6 +145,7 @@ from devscene_flow_host.host.entry_loop import (
     UnitNotes,
     first_open_unit,
     loop_path,
+    park_unit,
     review_findings_dir,
     unit_label,
 )
@@ -323,7 +324,7 @@ class LoopPromptBuilder:
         if dispatch.counters.get(ITERATION_COUNTER, 0) == 0:
             extras = row.implementer_extras
             values["extras"] = "\n" + self._path(extras, k, n) if extras else ""
-            notes = self._notes(unit_label(row, entry))
+            notes = self._notes(park_unit(row, entry))
             values["context_notes"] = "\n" + notes if notes else ""
             return render_loop_template(loop_template(IMPLEMENT_TEMPLATE), values)
         findings = self._findings.last(layer.name)

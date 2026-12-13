@@ -1,5 +1,5 @@
 """The rule this file exists to enforce: `RunGatesFunctions` derives the gate round from the tree on
-every call; `resolve_gate_round` answers `run`, `answer` or `hand_off` with G's narrated line per
+every call; `resolve_gate_round` answers `run`, `answer` or `fix` with G's narrated line per
 arm; `run_gate_round` maps the gate round's four results to `passed` / `failed` / `in_session` /
 `interrupted`, a `fail` at the round cap to `round_cap`, a launcher refusal to `Failed("agent", …)`,
 and a non-`run` arm to `interrupted` without launching; `commit_test_fix_plan` makes G.3's one
@@ -8,7 +8,10 @@ no `Park answer consumed:` line and `committed` otherwise, refuses a missing ind
 the wrapper, reads an already-landed commit as landed, and calls `on_plan_committed` once per
 landed commit; `flip_run_gates` refuses a round with no `pass` verdict before touching the ledger,
 and otherwise ticks `G` and makes one unpushed `--artifact ledger-flip --entry G` commit;
-`RUN_GATES_FUNCTIONS` binds exactly the graph's five function names.
+`pick_entry`, `advance_layer` and `commit_entry` run over the open round's index through the given
+fix loop, fail without one, and with no open finding answer `done`, a failure and `no_work`; a
+`pick_entry` that finds no readiness entry on the `fix` arm fails instead of answering `done`; and
+`RUN_GATES_FUNCTIONS` binds exactly the graph's eight function names.
 
 The worktree is a `git init` repository under `tmp_path`, the main checkout's launcher is planted
 through `fake_launcher.plant_launcher` and its commit wrapper is a stub logging its argv, with
@@ -18,10 +21,12 @@ taken from the output of the code under test.
 Deliberately not covered:
 - `push_branch`: its mapping is `host/planning_functions.py` → `push_outcome`'s, asserted by
   `tests/test_planning_functions.py`.
+- The loop functions' own outcomes past the routing here: `tests/test_entry_loop.py`.
 - The gate round's launch, wait and round-ending step: `tests/test_gate_round.py`.
 """
 
 import asyncio
+import json
 import os
 import sys
 from collections.abc import Callable, Sequence
@@ -29,9 +34,10 @@ from pathlib import Path
 from types import MappingProxyType
 
 import pytest
-from graphscene import Call, Completed, Failed, NodeResult
+from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
 
 import fake_launcher
+from devscene_flow_host.host.fix_loop import GateFixLoop, fix_answers
 from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_gates import (
@@ -43,15 +49,25 @@ from devscene_flow_host.records.gate_lane import gate_lane_dir
 from fake_launcher import LauncherStep
 from round_fixtures import commit, git
 
+_GRAPH = load_graph_file(
+    Path(__file__).resolve().parents[2]
+    / "cli"
+    / "templates"
+    / "scripts"
+    / "flows"
+    / "task_run_gates.graph.json"
+)
 _STATE = "harness-runs"
 _BRANCH = "feat_x"
 _INDEX_1 = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
+_INDEX_2 = "harness-runs/test_fix_plans/feat_x_task_round_2.md"
 _REVIEWS_1 = "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/"
 _OPEN = "# Index\n\nEach entry opens `[ ]`.\n\n1. [ ] **Fix 1** — a\n"
 _NOT_FIXABLE = "# Index\n\nEach entry opens `[ ]`.\n\n## Not fixable on this branch\n\n- a\n"
 _CONSUMED = (
     _NOT_FIXABLE + "\nPark answer consumed: harness-runs/clarifications/feat_x/answer_1.md\n"
 )
+_READINESS = "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
 _SUBJECT = "chore: Flow progress G for feat_x"
 _LEDGER_REL = "harness-runs/flow_progress/feat_x_progress.md"
 _LEDGER = "# Flow progress\n\n- [x] C. Code review\n- [ ] G.      Run gates passed\n"
@@ -64,6 +80,9 @@ if status == 0:
     print("commit_sha: 0123456789abcdef0123456789abcdef01234567")
     print("subject: chore: Flow progress G for feat_x")
     print("files_committed: 1")
+    if "--id" in sys.argv:
+        id = sys.argv[sys.argv.index("--id") + 1]
+        print("plan_flipped: 1. [x] **Finding " + id + "** \\u2014 a")
 sys.exit(status)
 """
 
@@ -120,8 +139,20 @@ def _run(
     node: str,
     function: str,
     on_plan_committed: Callable[[], None] = lambda: None,
+    *,
+    with_fix_loop: bool = False,
 ) -> tuple[NodeResult, list[str]]:
     lines: list[str] = []
+    observations = Observations()
+    fix_loop = GateFixLoop(
+        repo_root=worktree,
+        main_repo=main,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        observations=observations,
+        narrate=lines.append,
+        answers=fix_answers((), _GRAPH, repo_root=worktree),
+    )
     functions = RunGatesFunctions(
         repo_root=worktree,
         main_repo=main,
@@ -129,9 +160,10 @@ def _run(
         branch=_BRANCH,
         narrate=lines.append,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
-        observations=Observations(),
+        observations=observations,
         read_process_table=_empty_process_table,
         on_plan_committed=on_plan_committed,
+        fix_loop=fix_loop if with_fix_loop else None,
     )
     call = Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
     return asyncio.run(functions.run(call)), lines
@@ -149,13 +181,16 @@ def _wrapper_calls(main: Path) -> list[str]:
 # --- the tables ---------------------------------------------------------------------------------
 
 
-def test_the_table_binds_exactly_the_graphs_five_functions() -> None:
+def test_the_table_binds_exactly_the_graphs_eight_functions() -> None:
     assert dict(RUN_GATES_FUNCTIONS) == {
         "resolve_gate_round": "run",
         "run_gate_round": "passed",
         "flip_run_gates": "committed",
         "push_branch": "pushed",
         "commit_test_fix_plan": "committed",
+        "pick_entry": "next",
+        "advance_layer": "last_layer",
+        "commit_entry": "committed",
     }
     assert RUN_GATES_EXEMPT == frozenset({"run_gate_round"})
 
@@ -197,12 +232,12 @@ def test_resolve_pending_an_answer_answers_answer(tmp_path: Path) -> None:
     ]
 
 
-def test_resolve_with_a_fix_plan_in_flight_hands_off_to_g4(tmp_path: Path) -> None:
+def test_resolve_with_open_findings_answers_fix(tmp_path: Path) -> None:
     main, worktree, _ = _setup(tmp_path)
     commit(worktree, [_write(worktree, _INDEX_1, _OPEN)], "plant index")
     result, lines = _run(main, worktree, "resolve", "resolve_gate_round")
-    assert result == Completed("hand_off")
-    assert lines == ["G: round 1's test fix plan is in flight; the engine session resumes at G.4"]
+    assert result == Completed("fix")
+    assert lines == ["G: round 1's test fix plan has open findings; the driver fixes them"]
 
 
 # --- run_gate_round -----------------------------------------------------------------------------
@@ -238,9 +273,7 @@ def test_a_fail_at_the_round_cap_is_round_cap(tmp_path: Path) -> None:
     result, lines = _run(main, worktree, "gates", "run_gate_round")
     assert result == Completed("round_cap")
     assert _argv(record) == [f"{worktree} task_round_5"]
-    assert lines[-1] == (
-        "G: round 5 failed at the round cap of 5; the engine session runs Phase G from here"
-    )
+    assert lines[-1] == "G: round 5 failed at the round cap of 5; the run parks"
 
 
 def test_a_fail_below_the_round_cap_is_failed(tmp_path: Path) -> None:
@@ -369,6 +402,118 @@ def test_a_rerun_after_an_unfixable_commit_landed_reads_the_previous_round(tmp_p
     assert _wrapper_calls(main) == []
     assert lines == ["G: round 1's test fix plan committed: not reported"]
     assert len(calls) == 1
+
+
+# --- the fix loop's functions -------------------------------------------------------------------
+
+
+def _plant_findings(worktree: Path, rel: str, entries: str) -> None:
+    _write(
+        worktree,
+        "devscene.config.json",
+        json.dumps(
+            {
+                "defaultBranch": "main",
+                "stateDir": _STATE,
+                "scriptsDir": "scripts",
+                "layers": [{"name": "general", "path": ".", "conventions": "g.md"}],
+            }
+        ),
+    )
+    commit(worktree, [_write(worktree, rel, f"{_READINESS}{entries}\n")], f"plant {rel}")
+
+
+def test_pick_on_an_open_round_one_is_next(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: general)_")
+    result, lines = _run(main, worktree, "pick", "pick_entry", with_fix_loop=True)
+    assert result == Completed("next")
+    assert lines == []
+
+
+def test_pick_takes_the_open_round_not_a_complete_one(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [x] **Finding 1** — a _(layer: general)_")
+    _plant_findings(worktree, _INDEX_2, "1. [ ] **Finding 4** — b _(layer: general)_")
+    picked, _ = _run(main, worktree, "pick", "pick_entry", with_fix_loop=True)
+    assert picked == Completed("next")
+
+    # An untagged entry is refused by name, which shows the index the pick read.
+    _write(worktree, _INDEX_2, f"{_READINESS}1. [ ] **Finding 4** — b\n")
+    refused, _ = _run(main, worktree, "pick", "pick_entry", with_fix_loop=True)
+    assert refused == Failed("agent", f"Item 1 in {_INDEX_2} carries no layer tag")
+
+
+def test_advance_on_an_open_finding_is_last_layer(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: general)_")
+    result, _ = _run(main, worktree, "advance", "advance_layer", with_fix_loop=True)
+    assert result == Completed("last_layer")
+
+
+def test_commit_on_an_open_finding_calls_the_wrapper_for_its_round(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [x] **Finding 1** — a _(layer: general)_")
+    _plant_findings(worktree, _INDEX_2, "1. [ ] **Finding 4** — b _(layer: general)_")
+    result, lines = _run(main, worktree, "commit", "commit_entry", with_fix_loop=True)
+    assert result == Completed("committed")
+    # A drive entered past `pick` requires work.
+    assert _wrapper_calls(main) == [
+        f"--repo {worktree} --unit review_item --plan {_INDEX_2} --id 4 --require-work"
+    ]
+    assert lines == [f"Item 1 committed: {_SHA} {_SUBJECT}"]
+
+
+@pytest.mark.parametrize(
+    ("node", "function", "expected"),
+    [
+        ("pick", "pick_entry", Completed("done")),
+        ("commit", "commit_entry", Completed("no_work")),
+        (
+            "advance",
+            "advance_layer",
+            Failed("agent", "advance_layer at 'advance': round 2 has no open finding"),
+        ),
+    ],
+)
+def test_a_loop_function_with_no_open_finding(
+    tmp_path: Path, node: str, function: str, expected: NodeResult
+) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [x] **Finding 1** — a _(layer: general)_")
+    result, lines = _run(main, worktree, node, function, with_fix_loop=True)
+    assert result == expected
+    assert lines == []
+    assert _wrapper_calls(main) == []
+
+
+@pytest.mark.parametrize(
+    ("node", "function", "message"),
+    [
+        ("pick", "pick_entry", "pick_entry at 'pick': no fix loop was given"),
+        ("advance", "advance_layer", "advance_layer at 'advance': no fix loop was given"),
+        ("commit", "commit_entry", "commit_entry at 'commit': no fix loop was given"),
+    ],
+)
+def test_an_open_finding_with_no_fix_loop_fails(
+    tmp_path: Path, node: str, function: str, message: str
+) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: general)_")
+    result, lines = _run(main, worktree, node, function)
+    assert result == Failed("agent", message)
+    assert lines == []
+    assert _wrapper_calls(main) == []
+
+
+def test_pick_fails_on_an_open_entry_the_readiness_list_does_not_hold(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _INDEX_1, "1. [ ] **Fix 1** — a")
+    result, _ = _run(main, worktree, "pick", "pick_entry", with_fix_loop=True)
+    assert result == Failed(
+        "agent",
+        f"pick_entry at 'pick': {_INDEX_1} has an open entry its readiness list does not hold",
+    )
 
 
 # --- flip_run_gates -----------------------------------------------------------------------------
