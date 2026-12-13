@@ -27,3 +27,5 @@
 - `tests/test_run_gates.py` passes, and no case asserts `hand_off`.
 - The configured type check passes with `host/run_gates_run.py` unedited.
 - `git grep -n "HAND_OFF_OUTCOME" -- devscene-flow-host` prints nothing.
+
+**Deviations from plan:** The plan gives the `commit_entry` wrapper call as `--unit review_item --plan <index> --id <K>`. The test asserts that call with `--require-work` appended, which `UnitNotes.require_work` adds whenever the commit is entered without a `pick_entry` in the same drive, as this case does.
