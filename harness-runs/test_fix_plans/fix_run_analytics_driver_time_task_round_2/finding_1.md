@@ -52,3 +52,11 @@ and, from the slowest-files table:
 - [ ] Pass `{ timeoutMs: ROUND_BOUND_MS }` as the third argument of all three `runRound` calls listed under **Site**.
 - [ ] Keep every case and every assertion unchanged: none is deleted, skipped or weakened.
 - [ ] Stay inside `cli/test/gate12-sandbox-round-grade.test.mjs`. Do not edit the shared helpers, `scripts/gate12-sandbox-round.sh` or `scripts/lib/gate12-sandbox-round/` under this finding.
+
+## Already passing
+
+**Cause:** already passing on a single-file run (42 of 42), with no earlier fix identified; the hang did not recur and the three driver calls are still unbounded
+
+- **(a) Test run:** the file-level test `test/gate12-sandbox-round-grade.test.mjs`, the one file the finding names, before any edit.
+- **(b) Command and result:** `npm test --workspace cli -- test/gate12-sandbox-round-grade.test.mjs` from the repository root printed `# tests 42`, `# pass 42`, `# fail 0`, `# cancelled 0`, `# duration_ms 52801.1455`. The case the diagnosis suspects, `SB2 pause-note: a paused status with the refusal question is not run, not parked, the question kept in its record`, passed in 1265.981458 ms. This was one run of the file alone, not under the full suite's load, so it does not show the intermittent block is gone.
+- **(c) No code file was edited.** The **Fix** above is not applied: none of the three `runRound` calls passes a `timeoutMs`, so a recurrence would again cost the whole file.

@@ -13,7 +13,7 @@ Every test file that failed in round 1 passed this round, both in the focused ru
 
 This list is the **single source of truth** for the fix loop: its entries, in this order, are the units the loop walks. `[ ]` markers elsewhere in this plan are informational only.
 
-1. [ ] **Finding 1** — Bound the grade suite's driver calls so a hang fails one case, not the whole file. _(layer: cli)_
+1. [x] **Finding 1** — Bound the grade suite's driver calls so a hang fails one case, not the whole file. _(layer: cli)_
 
 ## Must Fix
 
