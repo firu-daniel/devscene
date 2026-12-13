@@ -17,7 +17,10 @@ skeletons from the adopted repository's real code.
 script, rather than a person or the watcher's flow launch, runs:
 `remote-run.sh control` runs it on GitHub Actions as a read-only session's first
 message, to read a mention of the harness handle, and it loads
-`mention_reading.md` from the instructions directory. Each command body reaches its
+`mention_reading.md` from the instructions directory.
+`/devscene:write-task-prompt` writes a task prompt for a future run and saves it
+where the project keeps its prompts; it loads `task_prompt_writing.md` from the
+same directory and starts no run. Each command body reaches its
 instruction, sample and script assets as `${CLAUDE_PLUGIN_ROOT}/<dir>/<file>`,
 the only form that resolves under both a git-sourced install and a
 directory-sourced one.

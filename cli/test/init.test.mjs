@@ -865,6 +865,16 @@ test('a first init writes the context files and the settings wiring with no toke
     offer.includes(`${plugin.name}:branch-prompt`),
     `${TASK_OFFER_FILE} does not name the skill \`${plugin.name}:branch-prompt\`, so the offer sends its reader at a plugin slug that is not the one shipped`,
   );
+
+  // The always-loaded file's other skill pointer, checked on both halves: the slug and the command file.
+  assert.ok(
+    text(dir, CLAUDE_MD).includes(`${plugin.name}:write-task-prompt`),
+    `${CLAUDE_MD} does not name the skill \`${plugin.name}:write-task-prompt\``,
+  );
+  assert.ok(
+    existsSync(join(WORKSPACE_ROOT, 'plugin', 'commands', 'write-task-prompt.md')),
+    `${CLAUDE_MD} points at a \`write-task-prompt\` command the plugin does not ship`,
+  );
 });
 
 /** The sweep document's row-table header, exactly as `review-sweep.sh` parses it. */

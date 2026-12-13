@@ -51,4 +51,10 @@ All four hold: read `.claude/devscene-task-offer.md`, at the root of the checkou
 
 ---
 
+## Writing a task prompt
+
+When you are asked to write or revise a task prompt for a future harness run, or you propose a new one to the user yourself, including an issue or ticket that will become one, invoke the `Skill` tool on `{{pluginName}}:write-task-prompt` before drafting, and follow it.
+
+---
+
 _Written by `devscene init`, and yours from there on: edit it freely, a re-run keeps your copy._

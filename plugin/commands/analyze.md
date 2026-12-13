@@ -294,7 +294,7 @@ docs/analyze.md — at that repository's root, outside the plugin — and are no
    no writer may touch this file (`${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## Scope`). **It is
    applied only inside a section this run itself wrote or merged**; a finding landing in a section this run
    classified **`skip`**, or anywhere else in the file — the generated routing table, the ledger-path block, the
-   agent-authoring section, the `## Where a change request runs` section — is **not applied and is carried to
+   agent-authoring section, the `## Where a change request runs` section, the `## Writing a task prompt` section — is **not applied and is carried to
    step 6 as outstanding**, naming the finding and whether the line is the adopter's own skip answer or `init`'s
    output. On **`context`** it is applied by nobody and carried to step 6 as outstanding. **A corpus finding this
    session declines on the merits** — not one the fence above bars it from applying — is reported as this
@@ -308,7 +308,7 @@ docs/analyze.md — at that repository's root, outside the plugin — and are no
    `<!-- /devscene:setup-pending -->` inclusive, **only** when every target of a no-argument run, `sweep` included, has completed;
    a single-target run leaves it alone.
 
-   The rest of that file — the generated routing table, the ledger-path block, the agent-authoring section, the `## Where a change request runs` section —
+   The rest of that file — the generated routing table, the ledger-path block, the agent-authoring section, the `## Where a change request runs` section, the `## Writing a task prompt` section —
    is not this target's to edit, with one exception, named here so this step and step 5 cannot be read as
    contradicting each other: step 5's applied-proposal path re-renders the routing table to match the new
    layer list. Outside that path the routing table is left as generated.

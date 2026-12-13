@@ -189,6 +189,8 @@ Two direct routes reach the same drop. The first is the command itself, typed in
 
 The second is a file named `<branch>_task_prompt.md` written into `<state_dir>/autonomous_inbox/` ([`docs/config.md`](docs/config.md) §3). The next poll pass acts on either, as [`docs/watcher.md`](docs/watcher.md) §1 describes.
 
+To write a prompt now and run it later, use `/devscene:write-task-prompt`: it drafts the prompt to the harness's rules, saves it where your project keeps its prompts, and starts nothing.
+
 **F. A teammate clones.** `git clone` → open the repository in Claude Code → **accept the workspace trust dialog** → the plugin resolves from the keys `init` committed into `.claude/settings.json`, with `/reload-plugins` for a session that was already open. Then generate this clone's permission profile — it carries one checkout's absolute paths, so it is ignored rather than committed and each clone makes its own:
 
 ```bash
