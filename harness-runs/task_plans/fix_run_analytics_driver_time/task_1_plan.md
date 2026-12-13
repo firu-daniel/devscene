@@ -36,3 +36,7 @@
   - with `run-analytics.sh` replaced by a recorder that copies the intervals file, the copy already ends in `stop`;
   - with the intervals path made a directory, the run's status and notifications equal those of an undisturbed run, and one watcher-log line names the failure.
 - `watcher-planning-driver.test.mjs` passes, the new case showing that time the driver works with no session open lies inside an interval.
+
+**Deviations from plan:**
+
+- **Assumption:** "one watcher-log line names the failure" is read per failed append, as the Work bullet states it. With the intervals path a directory, both the `start` and the `stop` fail, so a launch logs two lines, each naming its event, and the test asserts exactly those two. Reversible: only the log line and that assertion would change.
