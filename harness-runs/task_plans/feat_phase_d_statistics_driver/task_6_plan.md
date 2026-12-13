@@ -34,3 +34,9 @@
 - `grep -n -e "flip of its own" -e "flow-progress-ledger entry" plugin/instructions/improvement_observations_instructions.md plugin/instructions/clarification_digest_instructions.md` shows only lines limited to an engine whose step owns no entry.
 - Read each module with the user-review fork's overrides: its behaviour is the same as before, with one `R5` and no new flip.
 - The rule for what resolves an entry is cited from `autonomous_pause_and_ledger.md` §1.2, not defined a second time.
+
+**Deviations from plan:**
+
+- The plan names three sections per module. Other lines in the observations and digest modules also said an unchanged file always reaches the wrapper and exits 3, or that a skipped step issues no call. Those are now limited to a step that owns no entry: in the observations module, `## Where it runs & the non-blocking rule`, `## Where it is written` and `## Push`; in the digest module, `## Where it is written` and `## Surfacing it in the Done summary`.
+- The re-stage call after a refusal carries no `--flip`. The plan did not say so; with the flag, `commit-on-branch.sh` would tick and commit the ledger instead of returning exit 3.
+- **Assumption:** a file an interrupted session left uncommitted counts as changed, so it rides on the step's commit instead of being stranded by a lone flip. Reversible: one sentence in each module.

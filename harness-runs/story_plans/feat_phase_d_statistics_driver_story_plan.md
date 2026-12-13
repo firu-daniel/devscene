@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_phase_d_statistics_driv
 3. [x] **Task 3** — Give Phase D five entries in the canonical ledger document _(layer: plugin)_ _(points: 20)_
 4. [x] **Task 4** — State the driver's statistics step in the core's Phase D and the flow document _(layer: plugin)_ _(points: 15)_
 5. [x] **Task 5** — Tick each Phase D step's own entry in the autonomous task fork _(layer: plugin)_ _(points: 20)_
-6. [ ] **Task 6** — State each engine's ledger entry in the docs, observations and digest modules _(layer: plugin)_ _(points: 15)_
+6. [x] **Task 6** — State each engine's ledger entry in the docs, observations and digest modules _(layer: plugin)_ _(points: 15)_
 7. [ ] **Task 7** — Create the five Phase D entries in the flow host's ledger, and name the one it owns _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Launch the run driver while the statistics entry is open _(layer: cli)_ _(points: 15)_
 9. [ ] **Task 9** — Extract what two row runners share into `host/row_walk.py` _(layer: devscene-flow-host)_ _(points: 10)_
