@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_loop_driver/ta
 6. [x] **Task 6** — Route the `implement` dispatch to the fix loop in `host/gates_dispatch.py` _(layer: devscene-flow-host)_ _(points: 10)_
 7. [x] **Task 7** — Give `RunGatesFunctions` the `fix` arm and the loop's three functions _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Drive the fix loop, its parks and its resume in `run_gates_row` _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Hold an unfinished finding's answer on a park in `run_engine` _(layer: devscene-flow-host)_ _(points: 10)_
+9. [x] **Task 9** — Hold an unfinished finding's answer on a park in `run_engine` _(layer: devscene-flow-host)_ _(points: 10)_
 10. [ ] **Task 10** — Hold the gates graph's fix loop to the canonical loop and the core _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Drive the fix loop and the round-cap park end to end _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Describe the fix loop in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_

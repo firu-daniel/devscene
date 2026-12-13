@@ -45,8 +45,10 @@ off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[
 the runner is handed the request's agent CLI, plugin and session fields. With the real Run gates
 runner on an `answer` tree — round 1's index tracked with no entry and one answered pair naming
 it — and the fake `test-fix-plan-writer` returning `questions`, the drive parks holding that pair
-and consuming nothing; on a `run` tree, an answered pair raised by `task_run_gates write` is not
-held.
+and consuming nothing; on a round with an open finding, an answered `task_run_gates implement`
+park naming that finding, whose implementer returns `blocker` again, is held and not consumed,
+while one naming a finding already closed is consumed and not held; on a `run` tree, an answered
+pair raised by `task_run_gates write` is not held.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
@@ -1267,6 +1269,48 @@ def test_a_gates_park_on_an_answer_tree_holds_the_pending_pair_and_consumes_noth
     assert (outcome.kind, outcome.held, outcome.consumed) == ("park", (1,), ())
     assert _agents_called(tmp_path) == ["test-fix-plan-writer"]
     assert _questions(root) == ["question_1.md", "question_2.md"]
+
+
+@pytest.mark.parametrize(("finding", "held", "consumed"), [("2", (1,), ()), ("1", (), (1,))])
+def test_a_gates_park_at_a_finding_holds_only_an_open_findings_answer(
+    tmp_path: Path, finding: str, held: tuple[int, ...], consumed: tuple[int, ...]
+) -> None:
+    """Round 1's index has finding 1 closed and finding 2 open; the answered park names
+    `finding`."""
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    config_path = root / "devscene.config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["layers"] = [{"name": "general", "path": ".", "conventions": "g.md"}]
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    index = root / _GATES_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text(
+        "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+        "1. [x] **Finding 1** — a _(layer: general)_\n"
+        "2. [ ] **Finding 2** — b _(layer: general)_\n\n"
+        "## Must Fix\n\n### 1. a\n\n### 2. b\n",
+        encoding="utf-8",
+    )
+    commit(root, [config_path, index], "plant index")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True, exist_ok=True)
+    (pairs / "question_1.md").write_text(
+        "# G loop escalated at implement (blocker)\n\n"
+        "Raised by: task_run_gates implement (script-driven planning)\n\n"
+        "The G loop escalated at `implement`, reason `blocker`, "
+        f"on Finding {finding} of gate round 1.\n\n"
+        "## Q1 — How should the G loop continue?\n",
+        encoding="utf-8",
+    )
+    (pairs / "answer_1.md").write_text("Use the stub.\n", encoding="utf-8")
+    command = _agent(tmp_path, [{"return": {"outcome": "blocker", "blocker": "symbol missing"}}])
+    outcome = _run(replace(_gates_request(tmp_path, root, []), command=command))
+    assert (outcome.kind, outcome.held, outcome.consumed) == ("park", held, consumed)
+    assert _agents_called(tmp_path) == ["layer-implementer"]
+    assert _questions(root) == ["question_1.md", "question_2.md"]
+    second = (pairs / "question_2.md").read_text(encoding="utf-8")
+    assert "on Finding 2 of gate round 1.\n" in second
+    assert (pairs / "answer_1.md").is_file()
 
 
 def test_a_gates_park_on_a_run_tree_holds_nothing_for_the_row(
