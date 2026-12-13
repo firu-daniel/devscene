@@ -15,8 +15,9 @@ would repeat the step.
     observation, which `NodeSessions` records.
   A node that is not a `DispatchNode` is a `ValueError`.
 - `commit_statistics` answers only `Completed`. With no `statistics_path` file it is
-  `Completed(NOT_COMMITTED_OUTCOME)` before any effect. Otherwise one `statistics` commit carries
-  the file, the `STATISTICS_ENTRY` tick and the push, a ref lock retried by
+  `Completed(NOT_COMMITTED_OUTCOME)` with one `silent-failure` observation, and the wrapper is not
+  called. Otherwise one `statistics` commit carries the file, the `STATISTICS_ENTRY` tick and the
+  push, a ref lock retried by
   `host/commit_points.py` → `commit_artifact_retrying`. A commit as asked, or the wrapper's
   nothing-to-commit, is `COMMITTED_OUTCOME`; a last ref lock, another `CommitPointError`, a
   `RecordError` or a `landed_wrong_reason` is `NOT_COMMITTED_OUTCOME` with one `silent-failure`
@@ -175,7 +176,14 @@ class StatisticsFunctions:
     async def _commit(self) -> Completed:
         path = statistics_path(self._state_dir, self._branch)
         if not (self._repo_root / path).is_file():
-            self._narrate(NOT_COMMITTED_LINE.format(cause=NO_FILE_CAUSE.format(path=path)))
+            cause = NO_FILE_CAUSE.format(path=path)
+            self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
+            self._observations.add(
+                "silent-failure",
+                "The statistics writer reported a file it did not write",
+                cause,
+                "the run closes without branch statistics",
+            )
             return Completed(NOT_COMMITTED_OUTCOME)
         try:
             result = await self._commit_file()

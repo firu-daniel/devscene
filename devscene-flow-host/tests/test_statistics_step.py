@@ -337,6 +337,15 @@ def test_a_missing_file_is_not_committed_before_any_effect(tmp_path: Path) -> No
         "the writer returned written and wrote no "
         "harness-runs/branch_statistics/feat_x/statistics.md"
     ]
+    assert run.observations.added == [
+        (
+            "silent-failure",
+            "The statistics writer reported a file it did not write",
+            "the writer returned written and wrote no "
+            "harness-runs/branch_statistics/feat_x/statistics.md",
+            "the run closes without branch statistics",
+        )
+    ]
 
 
 def test_nothing_to_commit_is_committed(tmp_path: Path) -> None:
