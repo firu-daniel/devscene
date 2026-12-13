@@ -13,7 +13,9 @@
 - **Files the branch cannot affect failed the same way.** `test/wrapper-clone-arm.test.mjs` and `test/wrapper-clone-config-refusal.test.mjs` drive `commit-on-branch.sh`, `push-branch.sh` and `refresh-branch.sh`, never the watcher or the analytics scripts. The branch changed neither those files, those three scripts, `lib/harness-run-lib.sh`, nor anything under `cli/test/helpers/`. On an earlier dev run (`<home>/Work/devscene/harness-runs/test_run_logs/dev/analyze-graphscene-docs.full.tests.tsv`) they passed in 93.0 s and 37.6 s.
 - **The branch's watcher change has no wait in it.** The branch does change `cli/templates/scripts/autonomous-watcher.sh`, which the other seven files drive. The addition is `record_work_event`: one `date`, one `printf` appended to a file, and always `return 0`. Other suites that launch through the same code passed this round, among them `watcher-planning-driver`, `watcher-keep-awake`, `watcher-run-analytics`, `watcher-stall-host-sleep` and `watcher-push-refusal`.
 
-**What is not established.** The host sleep is inferred from the timings; the host's power log could not be read from this run. The branch's own new suite, `cli/test/watcher-work-intervals.test.mjs`, did not complete, so this round gives no passing evidence for it. The re-run below has to supply that.
+**What the park answer adds.** `harness-runs/clarifications/fix_run_analytics_driver_time/answer_1.md` reports that "The host's power log shows it slept from 18:41:34 to 19:20:40 on 2026-12-13 (lid closed, on battery)", that the host is awake again, and that no code changes. This agrees with the diagnosis above: the watcher log quoted in entry 8 stops at 18:41:28, six seconds before the reported sleep. No entry is converted to a fix.
+
+**What is not established.** The sleep interval is the operator's reading of the power log; this run did not read that log itself. The branch's own new suite, `cli/test/watcher-work-intervals.test.mjs`, did not complete, so this round gives no passing evidence for it. The re-run below has to supply that.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -47,6 +49,8 @@ None.
 12. **`test/wrapper-clone-arm.test.mjs`, file-level** — `not ok 242`, `error: 'test timed out after 1800000ms'`, `duration_ms: 2016767.415`.
 13. **`test/wrapper-clone-config-refusal.test.mjs`, file-level** — `not ok 243`, `error: 'test timed out after 1800000ms'`, `duration_ms: 2012278.275708`.
 14. **Gate 4 itself** — `FAIL  4 npm test (exit 1, 4602 s)`. This is the aggregate of entries 1 to 13.
+
+Park answer consumed: harness-runs/clarifications/fix_run_analytics_driver_time/answer_1.md
 
 ## Source failures
 
