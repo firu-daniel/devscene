@@ -31,3 +31,7 @@
 
 - `tests/test_core_agreement.py` and `tests/test_statistics_agreement.py` pass.
 - Each planted case fails its check for the stated literal only.
+
+**Deviations from plan:**
+
+- Plan compared the graph's `write` heartbeat with D.1's inline one less its counter suffix alone. Task 1 shipped the heartbeat with ` · iter {iteration}`, which the flow-graph schema requires, so the check also drops that tag from the graph's side, as Task 1's deviation note asks.
