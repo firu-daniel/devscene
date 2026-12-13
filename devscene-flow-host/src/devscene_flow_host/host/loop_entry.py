@@ -7,8 +7,8 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
 - an open question (`read_open_questions`) whose origin, read against `walker.graph` as
   `call_failures.origin_node` reads one, is a node id of `walker.graph` is `LoopStillParked`
   naming that node: a park is left only by its answer, and nothing is run. An unanswered review
-  question, raised by `<flow> questions_push`, or by `<flow> generate` or `<flow> answer` when a
-  reviewer's `PASS` carries questions and parks with no commit, is caught here;
+  question, raised by `<flow> questions_push` once the index is committed, on a reviewer's `PASS`
+  as on its `FAIL`, is caught here;
 - `planning_entry.answered_park` holding — a saved `Interrupt` at a function node resuming at
   itself, answered — is `ContinueLoop` with its `resume_outcome`, re-running that node alone.
   On a row with a `generator`, a park at `commit_questions` or `questions_push` is not continued:
@@ -21,8 +21,7 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
   - open, or no line, is `StartLoop(ANSWER_NODE)` when the generator has a `questions_origin`
     and `records/review_park.py` → `pending_review_answers` over the rendered index is non-empty,
     else `StartLoop(GENERATE_NODE)`; the pairs are read only here, so a committed review never
-    re-runs its writer, and a resolved generating entry never reaches `ANSWER_NODE`: a pair still
-    pending against a missing index is never re-dispatched;
+    re-runs its writer, and a resolved generating entry never reaches `ANSWER_NODE`;
   - `[-]` is `LoopDone` when every other entry the row owns — `meta.entry` when there is a
     `meta`, then `row.ledger_entry` — is `[-]` too, else
     `RecordError("the ledger '<path>' has <review_entry> [-] but <first such entry> not")`,
@@ -32,7 +31,8 @@ are checked before the index is read as finished. `decide_loop_entry` decides, i
     its reviewer again;
 - no open entry (`entry_loop.open_unit`) is `LoopDone` when `row.ledger_entry` is `None` or its
   `read_ledger_entries` mark is one of `RESOLVED_VALUES`; a ledger with no line for the entry
-  counts as open;
+  counts as open. A clean review's index has no open entry; an absent index is the readiness
+  `RecordError`, whatever the ledger marks;
 - otherwise `StartLoop(PICK_NODE)`, whatever the saved walk holds — with no open entry, `pick`
   answers `done` and the graph routes to `flip_row_entry`; a saved walk the store cannot read
   counts as none.

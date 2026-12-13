@@ -5,8 +5,10 @@ line, which starts at `pick` — except that an open question raised by a node o
 is `LoopStillParked` naming that node, and an answered park at a function node resuming at itself
 is `ContinueLoop` with `answered`; both parks are checked before the index is read as finished.
 `loop_resolved` holds exactly for `LoopDone`. A row with a review generator starts at `generate`
-while its generating entry is open, never again once it is `[x]`, is `LoopDone` with both entries
-`[-]`, and is a `RecordError` with the generating entry alone `[-]`; a park is read against its own
+while its generating entry is open, never again once it is `[x]`: a clean index then starts at
+`pick` until the fix entry is ticked too, and an absent one is a `RecordError`. It is `LoopDone`
+with both entries `[-]`, and is a `RecordError` with the generating entry alone `[-]`, neither
+reading the index; a park is read against its own
 graph, so a question qualified with another flow's name parks nothing. A meta-reviewed row with a
 question origin starts at `answer` while its generating entry is open and an answered review-park
 pair not on the committed index's consumed line names its index, at `generate` otherwise, at
@@ -45,6 +47,7 @@ from devscene_flow_host.host.loop_rows import PARITY_ROW
 from devscene_flow_host.host.store import walk_state_path
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
+from drive_scripts import CLEAN_REVIEW_INDEX
 from entry_loop_graph import entry_loop_document, entry_loop_graph
 from round_fixtures import commit, git
 
@@ -226,6 +229,7 @@ def test_an_open_question_from_a_node_wins_over_the_open_ledger_entry(tmp_path: 
 # --- A row with a review generator --------------------------------------------------------------
 
 _FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts" / "flows"
+_ARCH_INDEX: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
 _ARCH_ROW: Final = LoopRow(
     row="A2",
     index="{state_dir}/architecture_branch_reviews/{branch}_arch_review.md",
@@ -264,14 +268,23 @@ def test_an_open_generating_entry_starts_at_generate(tmp_path: Path) -> None:
     assert _decide(walker, tmp_path, _ARCH_ROW) == StartLoop("generate")
 
 
-def test_a_ticked_generating_entry_with_no_index_starts_at_pick(tmp_path: Path) -> None:
+def test_a_ticked_generating_entry_with_a_clean_index_starts_at_pick(tmp_path: Path) -> None:
     walker = _plant_arch(tmp_path, "x", " ")
+    _write(tmp_path / _ARCH_INDEX, CLEAN_REVIEW_INDEX)
     assert _decide(walker, tmp_path, _ARCH_ROW) == StartLoop("pick")
 
 
-def test_both_entries_ticked_with_no_index_is_loop_done(tmp_path: Path) -> None:
+def test_both_entries_ticked_with_a_clean_index_is_loop_done(tmp_path: Path) -> None:
     walker = _plant_arch(tmp_path, "x", "x")
+    _write(tmp_path / _ARCH_INDEX, CLEAN_REVIEW_INDEX)
     assert _decide(walker, tmp_path, _ARCH_ROW) == LoopDone()
+
+
+def test_both_entries_ticked_with_no_index_is_a_record_error(tmp_path: Path) -> None:
+    walker = _plant_arch(tmp_path, "x", "x")
+    with pytest.raises(RecordError) as raised:
+        decide_loop_entry(walker, tmp_path, _STATE_DIR, _BRANCH, _ARCH_ROW)
+    assert str(raised.value) == f"the readiness index '{tmp_path / _ARCH_INDEX}' does not exist"
 
 
 def test_both_entries_skipped_is_loop_done(tmp_path: Path) -> None:

@@ -53,7 +53,7 @@ On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row'
 keeps, and of every `records/review_park.py` → `pending_review_answers` pair over the rendered
 index of a row whose generator has a `questions_origin` and whose `generator.review_entry` is
 open or has no line in `read_ledger_entries` — a missing ledger has none — so a pair a resolved
-generating entry consumed with no index is never held, and of every `host/gate_rounds.py` →
+generating entry consumed is never held, and of every `host/gate_rounds.py` →
 `resolve_gate_round(…, TASK_GATE_KEY).pairs` pair for the Run gates row, delivered or not, since
 the row consumes one only once G.3's commit lands, and of every answered park of that row naming
 a finding still open in the same round (`host/fix_loop.py` → `fix_answers`, `open_fix_units`),
