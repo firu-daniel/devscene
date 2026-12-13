@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 12. [x] **Task 12** — Make `qa-tester` save its file for a passing test _(layer: plugin)_ _(points: 10)_
 13. [x] **Task 13** — Make the branch review collect unfixed items from every layer review of a unit _(layer: plugin)_ _(points: 10)_
 14. [x] **Task 14** — Commit and route every verdict in Phases A1.5 and A2 and in the review-question section _(layer: plugin)_ _(points: 20)_
-15. [ ] **Task 15** — Commit and route every verdict in Phases B.2, C2 and G.2 _(layer: plugin)_ _(points: 20)_
+15. [x] **Task 15** — Commit and route every verdict in Phases B.2, C2 and G.2 _(layer: plugin)_ _(points: 20)_
 16. [ ] **Task 16** — Commit a passing interactive test's file with its tick _(layer: plugin)_ _(points: 20)_
 17. [ ] **Task 17** — Resolve a review's ledger entry by its committed index only _(layer: plugin)_ _(points: 20)_
 18. [ ] **Task 18** — Keep the round counts and the flow documents true now that a pass saves a file _(layer: plugin)_ _(points: 15)_
