@@ -338,7 +338,7 @@ A local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH` — its launc
 |---|---|
 | `watcher.log` | the watcher's own line-per-decision log — what it routed, deferred, launched, killed |
 | `watcher.out.log` / `watcher.err.log` | the service manager's capture of the process's stdout and stderr, named by the unit templates |
-| `<branch>.log` | one run's readable transcript, formatted live and tailable while the run is going |
+| `<branch>.log` | one run's readable transcript, formatted live and tailable while the run is going. Plain text: on macOS the live-log window colours the driver's `[<phase>-drive]` label, the file carries no escape codes |
 | `<branch>.stream.jsonl` | that run's raw `stream-json` events — the deep-debug copy, and what the usage gate reads |
 
 The refusal lines a watcher prints when it will not start at all — an unreadable library, a location outside a repository, an unresolvable `devscene.config.json` — go to **stderr**, and therefore to `watcher.err.log`, precisely because the log location is the thing that could not be resolved.
