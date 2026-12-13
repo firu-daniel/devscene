@@ -14,4 +14,4 @@ The fix is one decision in the `devscene-flow-host` layer, with tests that drive
 
 **This section is the single source of truth for the implementation loop.** The loop walks the `[ ]` entries below top to bottom. Only the committing role flips a marker to `[x]`: the commit step — `commit-on-branch.sh --unit` — in every flow that runs the unit loop, the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers elsewhere (sub-step bullets in per-task files) are informational only, and the commit step never touches them.
 
-1. [ ] **Task 1** — Name the committed round in the `fixable: 0` park _(layer: devscene-flow-host)_ _(points: 10)_
+1. [x] **Task 1** — Name the committed round in the `fixable: 0` park _(layer: devscene-flow-host)_ _(points: 10)_
