@@ -32,6 +32,10 @@ what the fakes record.
   finds the implementation row resolved and runs no unit. A drive that walks planning plants it
   from its commit wrapper's `task-plan` call instead (`finished_index_on_task_plan`), since a story
   index present before the walk is read as a plan already written.
+- `plant_clean_review_indexes` plants `CLEAN_REVIEW_INDEX`, a review index listing no finding, at
+  the architecture-review, code-review and skeptic-review index paths under `<stateDir>`, and
+  returns them relative to the root: a ledger that marks a review resolved has that review's
+  index committed.
 - `plant_run_branch` makes the root a git repository on the run branch, with one empty commit and
   `git` isolated as `round_fixtures.py` → `git` runs it, and plants the task prompt at
   `<stateDir>/task_prompts/<branch>_task_prompt.md`, `stateDir` read from the planted
@@ -68,6 +72,17 @@ _RESTORE_OUT: Final = "restore-run-copy.out"
 _SHA: Final = "0123456789abcdef0123456789abcdef01234567"
 FINISHED_STORY_INDEX: Final = (
     "# Story\n\n## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Task 1** — t1\n"
+)
+CLEAN_REVIEW_INDEX: Final = (
+    "# Review\n"
+    "\n"
+    "## Context\n"
+    "\n"
+    "The review found nothing to fix.\n"
+    "\n"
+    "## Phase 2 Readiness — Ordered Fix List\n"
+    "\n"
+    "No findings.\n"
 )
 
 
@@ -223,6 +238,21 @@ def plant_finished_story_index(root: Path, branch: str) -> None:
     index = root / config.get("stateDir", "devscene") / "story_plans" / f"{branch}_story_plan.md"
     index.parent.mkdir(parents=True, exist_ok=True)
     index.write_text(FINISHED_STORY_INDEX, encoding="utf-8")
+
+
+def plant_clean_review_indexes(root: Path, branch: str) -> tuple[str, ...]:
+    config = json.loads((root / CONFIG_FILE).read_text(encoding="utf-8"))
+    state_dir = config.get("stateDir", "devscene")
+    indexes = (
+        f"{state_dir}/architecture_branch_reviews/{branch}_arch_review.md",
+        f"{state_dir}/code_reviews/{branch}_code_review.md",
+        f"{state_dir}/skeptic_reviews/{branch}_skeptic_review.md",
+    )
+    for relative in indexes:
+        index = root / relative
+        index.parent.mkdir(parents=True, exist_ok=True)
+        index.write_text(CLEAN_REVIEW_INDEX, encoding="utf-8")
+    return indexes
 
 
 def finished_index_on_task_plan(index: str) -> str:

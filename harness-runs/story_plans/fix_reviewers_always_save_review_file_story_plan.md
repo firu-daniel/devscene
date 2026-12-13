@@ -49,7 +49,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_re
 19. [x] **Task 19** — Return a review to its committed state before its reviewer is dispatched _(layer: devscene-flow-host)_ _(points: 20)_
 20. [x] **Task 20** — Read a reviewer's return against the index it saved _(layer: devscene-flow-host)_ _(points: 20)_
 21. [x] **Task 21** — Rebuild the canonical review graph and its agreement check on the one commit route _(layer: devscene-flow-host)_ _(points: 20)_
-22. [ ] **Task 34** — Plant a clean index for every ticked review in the run-driver suites _(layer: devscene-flow-host)_ _(points: 10)_
+22. [x] **Task 34** — Plant a clean index for every ticked review in the run-driver suites _(layer: devscene-flow-host)_ _(points: 10)_
 23. [ ] **Task 22** — Remove the no-file pass from the entry loop's host functions _(layer: devscene-flow-host)_ _(points: 20)_
 24. [ ] **Task 23** — Narrate a clean review from its index _(layer: devscene-flow-host)_ _(points: 10)_
 25. [ ] **Task 24** — Teach the fake agent to save a clean review, and drive one row over it _(layer: devscene-flow-host)_ _(points: 15)_
