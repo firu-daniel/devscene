@@ -32,3 +32,7 @@
 
 - `tests/test_fix_loop.py` passes, every expected value a literal written from the rules above.
 - `fix_loop.py` imports neither `run_gates.py`, `run_gates_run.py`, `gates_dispatch.py` nor `engine_run.py`, which import it.
+
+**Deviations from plan:**
+
+- **Assumption:** a round the executor cannot read (a `RecordError`) is `Failed("agent", <its message>)` with nothing dispatched, as `EntryLoopExecutor` treats an unreadable index; `prompt` lets it propagate. The plan names only the arm other than `fix`. Reversible: one `except` clause.
