@@ -12,8 +12,8 @@
  * `cli/test/watcher-remote-job.test.mjs`; and the metrics themselves (`cli/test/run-analytics.test.mjs`).
  *
  * The cases share one fixture and run in order: the launch commits and pushes through the real
- * `push-branch.sh`, a resume over the same session commits nothing and pushes nothing, a resume whose
- * push the fixture's `origin` refuses commits, logs the one WARNING and is held to that resume's
+ * `push-branch.sh`, a resume that adds no session commits its own work interval and pushes once, a
+ * resume whose push the fixture's `origin` refuses commits, logs the one WARNING and is held to that resume's
  * outcome, and two failing resumes are held to it too. From the second case on, `push-branch.sh` is a
  * recorder that counts its calls and then runs the real script, so the refused push is a real one and
  * the real script exits 0 on it, as it does on every path. A resume's outcome is compared with a
@@ -194,19 +194,31 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
 
   let resumeBaseline;
 
+  const recordOf = async () => JSON.parse(await readFile(join(f.clone, OUT_REL, 'run-analytics.json'), 'utf8'));
+
   // A session_id seen again is recorded as a resume occurrence, so a resume reprinting the launch's
-  // session is new data; only a session that adds nothing leaves both blobs identical.
-  await t.test('a resume that adds no session adds no analytics commit and pushes nothing', async () => {
+  // session is new data; a stub printing nothing leaves the launch's own interval as the only change.
+  await t.test('a resume that adds no session commits its one work interval and pushes once', async () => {
     await f.stubPush();
     const before = await f.analyticsCommits(f.clone);
+    const recordBefore = await recordOf();
+    assert.equal(recordBefore.work_intervals.length, 1, JSON.stringify(recordBefore.work_intervals));
     const notified = f.notifications().length;
     await f.setStub(':');
     await f.parkClone(1);
     await f.tick(PASS_ENV, PASS_OPTIONS);
 
     assert.equal(f.prompts().length, 2, `the parked run was not resumed:\n${f.watcherLog()}`);
-    assert.deepEqual(await f.analyticsCommits(f.clone), before, f.watcherLog());
-    assert.deepEqual(await f.pushCalls(), [], f.watcherLog());
+    const record = await recordOf();
+    assert.deepEqual(record.sessions, recordBefore.sessions);
+    assert.equal(record.work_intervals.length, 2, JSON.stringify(record.work_intervals));
+    assert.deepEqual(record.work_intervals[0], recordBefore.work_intervals[0]);
+    const after = await f.analyticsCommits(f.clone);
+    assert.ok(after.length > before.length, `no analytics commit was added:\n${f.watcherLog()}`);
+    const status = await runGit(f.clone, ['status', '--porcelain', '--', `${STATE_DIR}/run_analytics/`]);
+    assert.equal(status.stdout, '');
+    assert.deepEqual(await f.pushCalls(), [f.clone], f.watcherLog());
+    assert.equal(await f.originTip(), after[0][0], `origin lacks the analytics commit:\n${f.watcherLog()}`);
     resumeBaseline = outcome(f, notified);
     assert.notEqual(resumeBaseline.status, 'failed', f.watcherLog());
   });
@@ -216,6 +228,7 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
     assert.ok(resumeBaseline, 'the resume case did not run');
     const before = await f.analyticsCommits(f.clone);
     const originBefore = await f.originTip();
+    const pushedBefore = await f.pushCalls();
     const notified = f.notifications().length;
     const logBefore = f.watcherLog().length;
     await f.refusePushes(true);
@@ -229,7 +242,7 @@ test('the session\'s analytics are committed and pushed on the run\'s branch, an
     const after = await f.analyticsCommits(f.clone);
     assert.ok(after.length > before.length, `no analytics commit was added:\n${f.watcherLog()}`);
     // One push for the call, however many of the two files it committed, handed the run's copy.
-    assert.deepEqual(await f.pushCalls(), [f.clone], f.watcherLog());
+    assert.deepEqual(await f.pushCalls(), [...pushedBefore, f.clone], f.watcherLog());
     assert.equal(await f.originTip(), originBefore, 'origin accepted the push the lock refuses');
     // The refusal is origin's own, reported by the real push in the run's log.
     const runLog = await readFile(join(f.dir, STATE_DIR, 'autonomous_logs', `${f.branch}.log`), 'utf8');

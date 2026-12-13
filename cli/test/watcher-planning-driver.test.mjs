@@ -74,6 +74,7 @@ const LEDGER = `${STATE_DIR}/flow_progress/${BRANCH}_progress.md`;
 const TASK_PROMPT = `${STATE_DIR}/task_prompts/${BRANCH}_task_prompt.md`;
 const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
+const WORK_INTERVALS = `${STATE_DIR}/autonomous_logs/${BRANCH}.work-intervals.jsonl`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
 const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
 const PAUSE_TS = '2026-12-05T00:00:00Z';
@@ -119,7 +120,8 @@ if (existsSync(join(cwd, '${LEDGER}'))) {
 /**
  * The `uv` stub. argv[2] is its own directory; the rest is the watcher's argv. Every call is
  * recorded with the four environment values, the names of its whole environment and, as the engine
- * stub does, the clarification channel's top level; a `run` call then writes the task ledger with only
+ * stub does, the clarification channel's top level; a `run` call copies the run's work-intervals file,
+ * as it stands at the call, to `intervals-at-call.jsonl`, then writes the task ledger with only
  * `P0` closed when none exists — the driver's setup row on a fresh drive, its `- remote-skipped:`
  * line and `E` entry following `--remote-skipped` — and plays `mode.json`'s `driver` answer:
  * first, with `waitFor` set, waiting up to `waitMs` for that working-copy path to exist; then
@@ -127,7 +129,7 @@ if (existsSync(join(cwd, '${LEDGER}'))) {
  * returned. Any other call exits 0.
  */
 const UV_STUB_SOURCE = String.raw`
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 const dir = process.argv[2];
@@ -140,6 +142,8 @@ for (const name of ['DEVSCENE_MAIN_REPO', 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS'
 }
 appendFileSync(join(dir, 'calls.log'), JSON.stringify({ kind: 'uv', argv, env, envNames: Object.keys(process.env), topLevel: names('${CLAR}') }) + '\n');
 if (argv[0] !== 'run') process.exit(0);
+const intervals = join(env.DEVSCENE_MAIN_REPO, '${WORK_INTERVALS}');
+if (existsSync(intervals)) copyFileSync(intervals, join(dir, 'intervals-at-call.jsonl'));
 const put = (rel, text) => { mkdirSync(dirname(join(cwd, rel)), { recursive: true }); writeFileSync(join(cwd, rel), text); };
 if (!existsSync(join(cwd, '${LEDGER}'))) {
   const config = JSON.parse(readFileSync(join(cwd, 'devscene.config.json'), 'utf8'));
@@ -313,6 +317,8 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
             .filter(Boolean)
             .map((line) => JSON.parse(line))
         : [],
+    /** The work-intervals file as the last `uv run` call found it. */
+    intervalsAtCall: () => readFileSync(join(stubDir, 'intervals-at-call.jsonl'), 'utf8'),
     passStderr: '',
     /** One pass with the stub as the agent CLI and the fixture's own `CLAUDE_CONFIG_DIR`. */
     async pass({ env = {}, placeholderHost = false } = {}) {
@@ -562,6 +568,26 @@ test('a hand-off of next: done archives the consumed pair and launches no engine
     show(f),
   );
   assert.equal(watcherLines(f, `planning driver failed for '${BRANCH}'`).length, 0, show(f));
+});
+
+test('a driver that hands off next: done works inside one interval, though no engine session opens', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await f.setDriver({
+    status: 0,
+    stdout: 'consumed:\nnext: done',
+    files: { [LEDGER]: PLANNED_LEDGER.replaceAll('- [ ] ', '- [x] ') },
+  });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+
+  const atCall = f.intervalsAtCall();
+  const after = readFileSync(join(f.dir, WORK_INTERVALS), 'utf8');
+  const events = (text) => text.split('\n').filter(Boolean).map((line) => JSON.parse(line).event);
+  assert.deepEqual(events(atCall), ['start'], show(f));
+  assert.ok(after.startsWith(atCall), `the open start was rewritten:\n${after}`);
+  assert.deepEqual(events(after), ['start', 'stop'], show(f));
 });
 
 test('the driver stops on a park: no engine session, and the run is parked from the question on disk', async (t) => {
