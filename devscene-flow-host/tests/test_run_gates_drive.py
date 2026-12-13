@@ -1,31 +1,42 @@
 """The rule this file exists to enforce: the shipped `task_run_gates` graph, driven through
 `host/run_gates_run.py` → `run_gates_row` over a planted repository, takes every route
 `plugin/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` and
-`### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; a fail or an in-session
-answer hands off at `G`; a G.0 arm of `fix` hands off without launching; a complete round 1
-launches round 2; a refusal parks until answered; PAUSE tries to end the round and a resumed drive
-launches it again; STOP tries to end the round and halts; a run that never starts is relaunched
-once, then parks. And `### G.2 Write and review the test fix plan` through `### G.3 Commit the test
-fix plan`, run by the driver: a `fail` below the cap writes, gates, commits and pushes the plan,
-then hands off at G.4; a gate `FAIL` revises against its findings file; a `fixable: 0` plan is
-committed, pushed and parked, and the park answered is written in answer mode, committed and
-followed by the next round's gates. That park names the round and index just committed: on round 1,
-on a later round, and where an answered question keeps the index pending an answer — the
-answer-mode write left out its `Park answer consumed:` line, or an earlier answered park quotes the
-index path. A writer return with no index parks quoting the failed check; a `fail` at the round cap
-dispatches nothing. The other suites test the parts; this one shows them composed.
+`### G.1 Run the gates` settle — a pass commits `G` `[x]` then pushes; an in-session answer hands
+off at `G`, the one route that does; a complete round 1 launches round 2; a refusal parks until
+answered; PAUSE tries to end the round and a resumed drive launches it again; STOP tries to end the
+round and halts; a run that never starts is relaunched once, then parks. And `### G.2 Write and
+review the test fix plan` through `### G.3 Commit the test fix plan`, run by the driver: a `fail`
+below the cap writes, gates, commits and pushes the plan; a gate `FAIL` revises against its
+findings file; a `fixable: 0` plan is committed, pushed and parked, and the park answered is
+written in answer mode, committed and followed by the next round's gates. That park names the round
+and index just committed: on round 1, on a later round, and where an answered question keeps the
+index pending an answer — the answer-mode write left out its `Park answer consumed:` line, or an
+earlier answered park quotes the index path. A writer return with no index parks quoting the failed
+check.
+
+And `### G.4 Fix loop` and `### G.5 Re-run, and the round cap`, run by the driver too: each open
+finding of the committed plan gets one `layer-implementer` session, one commit and one push, in the
+plan's order, and with none open the next round's gates run; a later round that fails gets its own
+plan, and its findings their own files; an `already_passing` return is closed by a commit that
+requires no work file; a tracked plan with an open entry is fixed before any launch; a drive halted
+by STOP or PAUSE after a finding's commit resumes at the next open finding; a finding's `blocker`
+parks once, naming the finding with its round, and its answer reaches that finding alone. A `fail`
+at the round cap writes no plan and parks, naming the logs that exist; once answered, the round is
+launched again, and parks again on a `fail` or ticks `G` on a pass. The other suites test the
+parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the prompts the
 real `plugin/` core, both read only. The worktree is a `git init` repository under `tmp_path` with
 its `devscene.config.json` and ledger committed; the main checkout's launcher is planted through
-`fake_launcher.plant_launcher`, its commit wrapper is a stub that commits the ledger, or the
-`--plan` index with its per-finding and `--extra` folders, and its push script a stub, both logging
-their argv to one `calls.log`, with `PD_GATE_POLL_SECS=0`. Every node session is
-`fake_planning_agent.py`. PAUSE and STOP are planted by the narrator when the gates heartbeat is
-narrated, so each lands at the wait's first poll. The process table is `_empty_process_table`,
-never the host's `ps`: the fake launcher starts no supervisor. Every expected line is a literal
-written from the task plan's rules, never taken from the output of the code under test, and no case
-asserts a duration.
+`fake_launcher.plant_launcher`, its commit wrapper is a stub that commits the ledger, the `--plan`
+index with its per-finding and `--extra` folders, or, with `--unit review_item`, the index with its
+`--id` entry ticked and the work files under `cli/`; its push and restore scripts are stubs. The
+three log their argv to one `calls.log`, with `PD_GATE_POLL_SECS=0`. Every node session is
+`fake_planning_agent.py`. PAUSE and STOP are planted by the narrator: when the gates heartbeat is
+narrated, so each lands at the wait's first poll, or when a finding's commit is. The process table
+is `_empty_process_table`, never the host's `ps`: the fake launcher starts no supervisor. Every
+expected line is a literal written from the task plan's rules, never taken from the output of the
+code under test, and no case asserts a duration.
 
 Deliberately not covered:
 - A real `bwrap` round: the launcher is the fake; a sandboxed round is recorded by hand from a
@@ -74,8 +85,23 @@ _LEDGER: Final = "# Flow progress\n\n- [x] C. Code review\n- [ ] G.      Run gat
 _TICKED: Final = "# Flow progress\n\n- [x] C. Code review\n- [x] G.      Run gates passed\n"
 _INDEX_1: Final = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
 _INDEX_2: Final = "harness-runs/test_fix_plans/feat_x_task_round_2.md"
-_OPEN: Final = "# Index\n\nEach entry opens `[ ]`.\n\n1. [ ] **Fix 1** — a\n"
-_DONE: Final = "# Index\n\nEach entry opens `[ ]`.\n\n1. [x] **Fix 1** — a\n"
+_LEAD: Final = "# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\nEach entry opens `[ ]`.\n\n"
+_OPEN: Final = f"{_LEAD}1. [ ] **Finding 1** — a _(layer: cli)_\n\n## Must Fix\n\n### 1. a\n"
+_DONE: Final = f"{_LEAD}1. [x] **Finding 1** — a _(layer: cli)_\n\n## Must Fix\n\n### 1. a\n"
+# Two findings whose ids differ from their positions.
+_TWO_HEADINGS: Final = "\n## Must Fix\n\n### 1. a\n\n### 3. c\n"
+_OPEN_TWO: Final = (
+    f"{_LEAD}1. [ ] **Finding 3** — c _(layer: cli)_\n2. [ ] **Finding 1** — a _(layer: cli)_\n"
+    f"{_TWO_HEADINGS}"
+)
+_HALF_TWO: Final = (
+    f"{_LEAD}1. [x] **Finding 3** — c _(layer: cli)_\n2. [ ] **Finding 1** — a _(layer: cli)_\n"
+    f"{_TWO_HEADINGS}"
+)
+_DONE_TWO: Final = (
+    f"{_LEAD}1. [x] **Finding 3** — c _(layer: cli)_\n2. [x] **Finding 1** — a _(layer: cli)_\n"
+    f"{_TWO_HEADINGS}"
+)
 _NOT_FIXABLE: Final = (
     "# Index\n\nfixable: 0\n\nEach entry opens `[ ]`.\n\n## Not fixable on this branch\n\n- a\n"
 )
@@ -94,7 +120,23 @@ _PLAN_COMMIT: Final = f"--unit review_plan_file --plan {_INDEX_1} --extra {_REVI
 _PLAN_COMMITTED: Final = f"G: round 1's test fix plan committed: {_SHA} {_PLAN_SUBJECT}"
 _WRITE_BEAT: Final = "[G · test-fix-plan · iter 0] → test-fix-plan-writer"
 _ARCH_BEAT: Final = "[G · test-fix-plan · arch · iter 0] → architecture-reviewer"
-_FIX_LINE: Final = "G: round 1's test fix plan is in flight; the engine session resumes at G.4"
+_PLAN_COMMIT_2: Final = (
+    f"--unit review_plan_file --plan {_INDEX_2} "
+    "--extra harness-runs/test_fix_plan_reviews/feat_x_task_round_2/"
+)
+_FIX_LINE: Final = "G: round 1's test fix plan has open findings; the driver fixes them"
+_ITEM_1_BEAT: Final = "[G · Item 1 · cli · iter 0] → layer-implementer"
+_ITEM_2_BEAT: Final = "[G · Item 2 · cli · iter 0] → layer-implementer"
+_PUBLISHED: Final = "publish: pushed"
+_ROUND_2_PASSES: Final = (
+    "G: round 2 runs its gates",
+    "[G · gates · round 2] → run-test-suite.sh",
+    "[G · gates · round 2] pass",
+    f"G: ledger entry G ticked: {_SHA} {_SUBJECT}",
+)
+_LOGS: Final = "harness-runs/test_run_logs/feat_x"
+_INDEX_4: Final = "harness-runs/test_fix_plans/feat_x_task_round_4.md"
+_CAP_TITLE: Final = "# Phase G round 5: the gates failed at the round cap of 5"
 _QUESTION_1: Final = "harness-runs/clarifications/feat_x/question_1.md"
 _ANSWER_1: Final = "harness-runs/clarifications/feat_x/answer_1.md"
 _QUESTION_2: Final = "harness-runs/clarifications/feat_x/question_2.md"
@@ -103,22 +145,43 @@ _ANSWERED: Final = (
     "Park answer consumed: harness-runs/clarifications/feat_x/question_1.md + "
     "harness-runs/clarifications/feat_x/answer_1.md\n"
 )
-# A `--plan` call commits the index with its per-finding folder and the `--extra` folder, each
-# skipped when absent, under G.3's fixed subject; any other call commits the ledger.
+# With `--unit review_item` the stub exits 5 on `--require-work` with no changed file under `cli/`;
+# otherwise it ticks the `--id` entry and commits the index with those files. Any other `--plan`
+# call commits the index with its per-finding folder and the `--extra` folder, each skipped when
+# absent, under G.3's fixed subject; any other call commits the ledger.
 _WRAPPER: Final = (
     "#!/usr/bin/env bash\n"
     'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
     'printf \'commit %s\\n\' "$*" >>"$here/calls.log"\n'
+    'unit=""\n'
     'plan=""\n'
     'extra=""\n'
+    'id=""\n'
+    'require_work=""\n'
     'previous=""\n'
     'for word in "$@"; do\n'
+    '  if [ "$previous" = --unit ]; then unit="$word"; fi\n'
     '  if [ "$previous" = --plan ]; then plan="$word"; fi\n'
     '  if [ "$previous" = --extra ]; then extra="$word"; fi\n'
+    '  if [ "$previous" = --id ]; then id="$word"; fi\n'
+    '  if [ "$word" = --require-work ]; then require_work=1; fi\n'
     '  previous="$word"\n'
     "done\n"
     'g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@" >&2; }\n'
-    'if [ -n "$plan" ]; then\n'
+    'if [ "$unit" = review_item ]; then\n'
+    '  work="$(git status --porcelain --untracked-files=all -- cli)"\n'
+    '  if [ -n "$require_work" ] && [ -z "$work" ]; then\n'
+    "    echo 'error: no work file'\n"
+    "    exit 5\n"
+    "  fi\n"
+    '  subject="fix: Test fix $id"\n'
+    '  entry="\\*\\*Finding $id\\*\\* — "\n'
+    '  sed "s/^\\([0-9]*\\. \\)\\[ \\] \\($entry\\)/\\1[x] \\2/" "$plan" >"$here/ticked.md"\n'
+    '  cat "$here/ticked.md" >"$plan"\n'
+    '  g add -- "$plan"\n'
+    '  if [ -n "$work" ]; then g add -- cli; fi\n'
+    '  printf \'plan_flipped: %s\\n\' "$(grep "^[0-9]*\\. \\[x\\] $entry" "$plan")"\n'
+    'elif [ -n "$plan" ]; then\n'
     f"  subject='{_PLAN_SUBJECT}'\n"
     '  g add -- "$plan"\n'
     '  if [ -d "${plan%.md}" ]; then g add -- "${plan%.md}"; fi\n'
@@ -133,6 +196,11 @@ _WRAPPER: Final = (
 _PUSH: Final = """#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
 printf 'push %s\\n' "$*" >>"$here/calls.log"
+"""
+_RESTORE: Final = """#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd -P)"
+printf 'restore %s\\n' "$*" >>"$here/calls.log"
+echo 'restored: none'
 """
 
 
@@ -159,7 +227,14 @@ def _setup(
     worktree = tmp_path / "copy"
     config = _write(
         worktree / _CONFIG_REL,
-        json.dumps({"defaultBranch": "main", "stateDir": _STATE, "scriptsDir": "scripts"}),
+        json.dumps(
+            {
+                "defaultBranch": "main",
+                "stateDir": _STATE,
+                "scriptsDir": "scripts",
+                "layers": [{"name": "cli", "path": "cli", "conventions": "c.md"}],
+            }
+        ),
     )
     ledger = _write(worktree / _LEDGER_REL, ledger_text)
     git(worktree, "init", "-q", "-b", _BRANCH)
@@ -168,6 +243,7 @@ def _setup(
     scripts = main / fake_launcher.SCRIPTS_DIR
     _executable(scripts / "commit-on-branch.sh", _WRAPPER)
     _executable(scripts / "push-branch.sh", _PUSH)
+    _executable(scripts / "restore-run-copy.sh", _RESTORE)
     return main, worktree, record
 
 
@@ -187,6 +263,7 @@ def _drive(
     worktree: Path,
     *,
     on_heartbeat: Path | None = None,
+    on_item_1_committed: Path | None = None,
     command: tuple[str, ...] = ("false",),
 ) -> tuple[RunGatesOutcome, list[str]]:
     lines: list[str] = []
@@ -195,6 +272,8 @@ def _drive(
         lines.append(line)
         if on_heartbeat is not None and line.endswith("] → run-test-suite.sh"):
             _write(on_heartbeat, "")
+        if on_item_1_committed is not None and line.startswith("Item 1 committed:"):
+            _write(on_item_1_committed, "")
 
     request = RunGatesRequest(
         branch=_BRANCH,
@@ -240,6 +319,34 @@ def _returned(fixable: int, writes: str, index: str = _INDEX_1) -> dict[str, obj
     return {"return": document, "writes": {index: writes}}
 
 
+def _implemented(work_file: str) -> dict[str, object]:
+    return {"return": {"outcome": "implemented"}, "writes": {work_file: "fixed\n"}}
+
+
+def _implement_prompt(index: str, finding: int, title: str) -> str:
+    """The whole prompt of a finding with no answered escalation."""
+    return (
+        f"Implement {finding}. {title} from {index.removesuffix('.md')}/finding_{finding}.md.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def _fix_commit(worktree: Path, index: str, finding: int) -> str:
+    return (
+        f"commit --repo {worktree} --unit review_item --plan {index} --id {finding} --require-work"
+    )
+
+
+def _committed(item: int, finding: int) -> str:
+    return f"Item {item} committed: {_SHA} fix: Test fix {finding}"
+
+
+def _committed_files(worktree: Path, revision: str) -> list[str]:
+    return git(worktree, "show", "--format=", "--name-only", revision).splitlines()
+
+
 def _argv(record: Path) -> list[str]:
     return record.read_text(encoding="utf-8").splitlines()
 
@@ -261,8 +368,8 @@ def _questions(worktree: Path) -> list[str]:
     return sorted(path.name for path in (worktree / _CLARIFICATIONS).glob("question_*.md"))
 
 
-def _plant_index(worktree: Path, text: str) -> None:
-    commit(worktree, [_write(worktree / _INDEX_1, text)], f"plant {_INDEX_1}")
+def _plant_index(worktree: Path, text: str, index: str = _INDEX_1) -> None:
+    commit(worktree, [_write(worktree / index, text)], f"plant {index}")
 
 
 # Route 1 — G.0 "**None** → run **G.1**"; G.1 "`pass` → leave the phase for **Phase D**".
@@ -285,25 +392,55 @@ def test_no_index_and_a_pass_commits_g_ticked_then_pushes(tmp_path: Path) -> Non
 
 
 # Route 2 — G.1 "`fail <log>` otherwise → … go to **G.2**"; G.2.1 "`PASS` → **G.3**"; G.3 "Then run
-# **G.4** when the index has `[ ]` entries"; the driver paragraph "hands the engine session off at
-# `G` only on G.0's tracked-with-a-`[ ]`-entry arm". The story index's second top risk.
-def test_a_fail_writes_gates_commits_and_pushes_the_plan_then_hands_off_at_g4(
+# **G.4** when the index has `[ ]` entries"; the driver paragraph "one commit and one push per
+# finding"; G.5 "Increment `<gate_round>` … and return to **G.1**".
+def test_a_fail_is_planned_fixed_one_commit_per_finding_and_regated_in_one_drive(
     tmp_path: Path,
 ) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(_FAIL)])
-    command = _agents(tmp_path, {"test-fix-plan-writer": [_returned(1, _OPEN)]})
+    main, worktree, record = _setup(
+        tmp_path, [fake_launcher.pending(_FAIL), fake_launcher.pending("pass")]
+    )
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [_returned(2, _OPEN_TWO)],
+            "layer-implementer": [_implemented("cli/c.txt"), _implemented("cli/a.txt")],
+        },
+    )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _argv(record) == [f"{worktree} task_round_1"]
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_2"]
     assert _calls(main) == [
         f"commit --repo {worktree} {_PLAN_COMMIT}",
         f"push --hold-workflows {worktree}",
+        _fix_commit(worktree, _INDEX_1, 3),
+        f"push --hold-workflows {worktree}",
+        _fix_commit(worktree, _INDEX_1, 1),
+        f"push --hold-workflows {worktree}",
+        f"commit --repo {worktree} --artifact ledger-flip --entry G",
+        f"push --hold-workflows {worktree}",
     ]
-    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _OPEN
-    assert _committed_ledger(worktree) == _LEDGER
+    assert git(worktree, "log", "-4", "--format=%s").splitlines() == [
+        _SUBJECT,
+        "fix: Test fix 1",
+        "fix: Test fix 3",
+        _PLAN_SUBJECT,
+    ]
+    assert git(worktree, "show", f"HEAD~3:{_INDEX_1}") == _OPEN_TWO
+    assert git(worktree, "show", f"HEAD~2:{_INDEX_1}") == _HALF_TWO
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _DONE_TWO
+    assert _committed_files(worktree, "HEAD~2") == ["cli/c.txt", _INDEX_1]
+    assert _committed_files(worktree, "HEAD~1") == ["cli/a.txt", _INDEX_1]
+    assert _committed_ledger(worktree) == _TICKED
     assert [call["agent"] for call in _agent_calls(tmp_path)] == [
         "test-fix-plan-writer",
         "architecture-reviewer",
+        "layer-implementer",
+        "layer-implementer",
+    ]
+    assert _prompts(tmp_path, "layer-implementer") == [
+        _implement_prompt(_INDEX_1, 3, "c"),
+        _implement_prompt(_INDEX_1, 1, "a"),
     ]
     assert _prompts(tmp_path, "test-fix-plan-writer") == [
         "Write the test fix plan. Branch: feat_x. Test log: "
@@ -318,7 +455,11 @@ def test_a_fail_writes_gates_commits_and_pushes_the_plan_then_hands_off_at_g4(
         _ARCH_BEAT,
         _PLAN_COMMITTED,
         _FIX_LINE,
-        _HAND_OFF,
+        _ITEM_1_BEAT,
+        _committed(1, 3),
+        _ITEM_2_BEAT,
+        _committed(2, 1),
+        *_ROUND_2_PASSES,
     ]
 
 
@@ -327,17 +468,20 @@ def test_a_fail_writes_gates_commits_and_pushes_the_plan_then_hands_off_at_g4(
 def test_a_gate_fail_revises_against_its_findings_file_and_regates_at_the_next_index(
     tmp_path: Path,
 ) -> None:
-    main, worktree, _ = _setup(tmp_path, [fake_launcher.pending(_FAIL)])
+    main, worktree, _ = _setup(
+        tmp_path, [fake_launcher.pending(_FAIL), fake_launcher.pending("pass")]
+    )
     revised = _OPEN.replace("— a", "— a, revised")
     command = _agents(
         tmp_path,
         {
             "test-fix-plan-writer": [_returned(1, _OPEN), _returned(1, revised)],
             "architecture-reviewer": [{"return": {"outcome": "FAIL", "must_fix_count": 1}}],
+            "layer-implementer": [_implemented("cli/a.txt")],
         },
     )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
+    assert outcome == RunGatesOutcome("handed_off", (), None)
     writer = _prompts(tmp_path, "test-fix-plan-writer")
     assert writer[1] == (
         f"Revise the test fix plan at {_INDEX_1} per architecture findings: "
@@ -348,14 +492,20 @@ def test_a_gate_fail_revises_against_its_findings_file_and_regates_at_the_next_i
     assert (worktree / _REVIEWS_1 / "review_0.md").is_file()
     assert "\niteration: 0" in gate[0]
     assert "\niteration: 1" in gate[1]
-    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == revised
-    assert lines[3:8] == [
+    # `HEAD` is the ledger's tick and `HEAD~1` the finding's commit.
+    assert git(worktree, "show", f"HEAD~2:{_INDEX_1}") == revised
+    assert lines[3:] == [
         _WRITE_BEAT,
         _ARCH_BEAT,
         "[G · test-fix-plan · iter 1] → test-fix-plan-writer",
         "[G · test-fix-plan · arch · iter 1] → architecture-reviewer",
         _PLAN_COMMITTED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 1),
+        *_ROUND_2_PASSES,
     ]
+    assert _committed_ledger(worktree) == _TICKED
 
 
 def _not_fixable_park(tmp_path: Path) -> tuple[Path, Path, Path]:
@@ -633,27 +783,332 @@ def test_a_writer_return_with_no_index_parks_quoting_the_failed_check(tmp_path: 
     assert lines[-1] == _PARKED
 
 
-# Route 2e — G.5 "a `fail` on round 5 escalates without a fifth" fix loop; the driver paragraph
-# hands off "on a `fail` at `MAX_GATE_ROUNDS` or later, where the session's G.1 raises the
-# round-cap park".
-def test_a_fail_at_the_round_cap_dispatches_nothing_and_hands_off_at_g(tmp_path: Path) -> None:
-    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(_FAIL_5)])
-    for j in range(1, 5):
-        index = f"harness-runs/test_fix_plans/feat_x_task_round_{j}.md"
-        commit(worktree, [_write(worktree / index, _DONE)], f"plant {index}")
-    command = _agents(tmp_path, {})
+# G.5 "Increment `<gate_round>`, re-resolve the four test-fix paths through it, and return to
+# **G.1**".
+def test_a_second_failed_round_gets_its_own_plan_and_its_own_finding_file(tmp_path: Path) -> None:
+    main, worktree, record = _setup(
+        tmp_path,
+        [
+            fake_launcher.pending(_FAIL),
+            fake_launcher.pending(_FAIL_2),
+            fake_launcher.pending("pass"),
+        ],
+    )
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [_returned(1, _OPEN), _returned(1, _OPEN, index=_INDEX_2)],
+            "layer-implementer": [_implemented("cli/a.txt"), _implemented("cli/b.txt")],
+        },
+    )
     outcome, lines = _drive(tmp_path, main, worktree, command=command)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _argv(record) == [f"{worktree} task_round_5"]
-    assert _agent_calls(tmp_path) == []
-    assert _calls(main) == []
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(record) == [
+        f"{worktree} task_round_1",
+        f"{worktree} task_round_2",
+        f"{worktree} task_round_3",
+    ]
+    assert _prompts(tmp_path, "layer-implementer") == [
+        _implement_prompt(_INDEX_1, 1, "a"),
+        _implement_prompt(_INDEX_2, 1, "a"),
+    ]
+    assert _calls(main)[4:8] == [
+        f"commit --repo {worktree} {_PLAN_COMMIT_2}",
+        f"push --hold-workflows {worktree}",
+        _fix_commit(worktree, _INDEX_2, 1),
+        f"push --hold-workflows {worktree}",
+    ]
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _DONE
+    assert git(worktree, "show", f"HEAD:{_INDEX_2}") == _DONE
+    assert _committed_ledger(worktree) == _TICKED
+    assert lines[9:] == [
+        "G: round 2 runs its gates",
+        "[G · gates · round 2] → run-test-suite.sh",
+        f"[G · gates · round 2] {_FAIL_2}",
+        _WRITE_BEAT,
+        _ARCH_BEAT,
+        f"G: round 2's test fix plan committed: {_SHA} {_PLAN_SUBJECT}",
+        "G: round 2's test fix plan has open findings; the driver fixes them",
+        _ITEM_1_BEAT,
+        _committed(1, 1),
+        "G: round 3 runs its gates",
+        "[G · gates · round 3] → run-test-suite.sh",
+        "[G · gates · round 3] pass",
+        f"G: ledger entry G ticked: {_SHA} {_SUBJECT}",
+    ]
+
+
+# The driver paragraph: "one commit and one push per finding, the `already_passing` close included".
+def test_an_already_passing_finding_is_committed_without_work_and_the_next_round_runs(
+    tmp_path: Path,
+) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
+    _plant_index(worktree, _OPEN_TWO)
+    cause = "already passing after an earlier fix"
+    command = _agents(
+        tmp_path,
+        {
+            "layer-implementer": [
+                _implemented("cli/c.txt"),
+                {"return": {"outcome": "already_passing", "cause": cause}},
+            ]
+        },
+    )
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(record) == [f"{worktree} task_round_2"]
+    assert _calls(main) == [
+        f"push --hold-workflows {worktree}",
+        f"restore {worktree}",
+        _fix_commit(worktree, _INDEX_1, 3),
+        f"push --hold-workflows {worktree}",
+        f"commit --repo {worktree} --unit review_item --plan {_INDEX_1} --id 1",
+        f"push --hold-workflows {worktree}",
+        f"commit --repo {worktree} --artifact ledger-flip --entry G",
+        f"push --hold-workflows {worktree}",
+    ]
+    assert _committed_files(worktree, "HEAD~1") == [_INDEX_1]
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _DONE_TWO
+    assert _questions(worktree) == []
+    assert lines == [
+        _PUBLISHED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 3),
+        _ITEM_2_BEAT,
+        f"{_committed(2, 1)}; already passing: {cause}",
+        *_ROUND_2_PASSES,
+    ]
+
+
+def _halting_drive(
+    tmp_path: Path, signal: str
+) -> tuple[RunGatesOutcome, list[str], Path, Path, Path, tuple[str, ...]]:
+    """Two open findings, with `signal` planted once the first one's commit is narrated, then
+    cleared."""
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
+    _plant_index(worktree, _OPEN_TWO)
+    command = _agents(
+        tmp_path,
+        {"layer-implementer": [_implemented("cli/c.txt"), _implemented("cli/a.txt")]},
+    )
+    planted = worktree / _STATE / signal
+    outcome, lines = _drive(tmp_path, main, worktree, on_item_1_committed=planted, command=command)
+    assert _argv(record) == []
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == _HALF_TWO
+    planted.unlink()
+    return outcome, lines, main, worktree, record, command
+
+
+def _assert_resumes_at_finding_two(
+    tmp_path: Path, main: Path, worktree: Path, record: Path, command: tuple[str, ...]
+) -> None:
+    before = len(_calls(main))
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(record) == [f"{worktree} task_round_2"]
+    assert _calls(main)[before:] == [
+        f"push --hold-workflows {worktree}",
+        f"restore {worktree}",
+        _fix_commit(worktree, _INDEX_1, 1),
+        f"push --hold-workflows {worktree}",
+        f"commit --repo {worktree} --artifact ledger-flip --entry G",
+        f"push --hold-workflows {worktree}",
+    ]
+    assert _prompts(tmp_path, "layer-implementer") == [
+        _implement_prompt(_INDEX_1, 3, "c"),
+        _implement_prompt(_INDEX_1, 1, "a"),
+    ]
+    assert lines == [_PUBLISHED, _FIX_LINE, _ITEM_2_BEAT, _committed(2, 1), *_ROUND_2_PASSES]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+# G.0 "**Tracked, with a `[ ]` entry** — … Resume at **G.4** on it". STOP is asked before every
+# node, so the halt falls before finding 1's push, which the next drive's opening publish makes.
+def test_stop_after_a_findings_commit_resumes_at_the_next_finding(tmp_path: Path) -> None:
+    outcome, lines, main, worktree, record, command = _halting_drive(tmp_path, "STOP")
+    assert outcome == RunGatesOutcome("stop", (), None)
+    assert _calls(main) == [
+        f"push --hold-workflows {worktree}",
+        f"restore {worktree}",
+        _fix_commit(worktree, _INDEX_1, 3),
+    ]
+    assert lines == [
+        _PUBLISHED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 3),
+        "Halted by STOP file at harness-runs/STOP. Delete the file and re-run "
+        "/devscene:branch-start-plan-autonomous to continue.",
+    ]
+    _assert_resumes_at_finding_two(tmp_path, main, worktree, record, command)
+
+
+# The same arm of G.0. A PAUSE waits for `pick`, the loop's one stopping point, so finding 1's push
+# is made before the halt.
+def test_pause_after_a_findings_commit_resumes_at_the_next_finding(tmp_path: Path) -> None:
+    outcome, lines, main, worktree, record, command = _halting_drive(tmp_path, "PAUSE")
+    assert outcome == RunGatesOutcome("pause", (), None)
+    assert _calls(main) == [
+        f"push --hold-workflows {worktree}",
+        f"restore {worktree}",
+        _fix_commit(worktree, _INDEX_1, 3),
+        f"push --hold-workflows {worktree}",
+    ]
+    progress = (worktree / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
+    assert "- phase: G\n- next step: call pick\n" in progress
+    assert lines == [
+        _PUBLISHED,
+        _FIX_LINE,
+        _ITEM_1_BEAT,
+        _committed(1, 3),
+        "PAUSED: feat_x — G",
+    ]
+    _assert_resumes_at_finding_two(tmp_path, main, worktree, record, command)
+
+
+# The driver paragraph: "An answered park of a finding reaches that finding's next implementer, and
+# is consumed once that finding's commit lands." Round 2's finding carries the same id.
+def test_an_answered_blocker_reaches_round_ones_finding_and_not_round_twos(tmp_path: Path) -> None:
+    main, worktree, record = _setup(
+        tmp_path,
+        [
+            fake_launcher.pending(_FAIL),
+            fake_launcher.pending(_FAIL_2),
+            fake_launcher.pending("pass"),
+        ],
+    )
+    blocked: dict[str, object] = {
+        "return": {"outcome": "blocker", "blocker": "the fixture's owner is unknown"}
+    }
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [_returned(1, _OPEN), _returned(1, _OPEN, index=_INDEX_2)],
+            "layer-implementer": [
+                blocked,
+                _implemented("cli/a.txt"),
+                _implemented("cli/b.txt"),
+            ],
+        },
+    )
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert _questions(worktree) == ["question_1.md"]
+    question = _question(worktree, 1)
+    assert "Raised by: task_run_gates implement (script-driven planning)\n" in question
+    assert (
+        "The G loop escalated at `implement`, reason `blocker`, on Finding 1 of gate round 1.\n"
+    ) in question
+    assert "\nthe fixture's owner is unknown\n" in question
+    assert lines[-2:] == [_ITEM_1_BEAT, _PARKED]
+    _write(worktree / _ANSWER_1, "The cli team owns it.\n")
+
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert _questions(worktree) == ["question_1.md"]
+    prompts = _prompts(tmp_path, "layer-implementer")
+    assert len(prompts) == 3
+    assert prompts[0] == _implement_prompt(_INDEX_1, 1, "a")
+    assert prompts[1].startswith(
+        f"{_implement_prompt(_INDEX_1, 1, 'a')}\n"
+        "context_notes: answered escalation of Finding 1 of gate round 1 — "
+        f"{_QUESTION_1}, {_ANSWER_1}\n"
+    )
+    assert "\nThe cli team owns it.\n" in prompts[1]
+    assert prompts[2] == _implement_prompt(_INDEX_2, 1, "a")
+    assert _argv(record) == [
+        f"{worktree} task_round_1",
+        f"{worktree} task_round_2",
+        f"{worktree} task_round_3",
+    ]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+def _round_cap(
+    tmp_path: Path, script: Sequence[LauncherStep]
+) -> tuple[Path, Path, Path, tuple[str, ...]]:
+    """Rounds 1 to 4 complete, with the logs of rounds 1, 2 and 5 alone on disk."""
+    main, worktree, record = _setup(tmp_path, script)
+    for j in range(1, 5):
+        _plant_index(worktree, _DONE, f"harness-runs/test_fix_plans/feat_x_task_round_{j}.md")
+    for j in (1, 2, 5):
+        _write(worktree / _LOGS / f"task_round_{j}.log", "failed\n")
+    return main, worktree, record, _agents(tmp_path, {})
+
+
+# Route 2e — G.5 "a `fail` on round 5 escalates without a fifth" fix loop; the driver paragraph "On
+# a `fail` at `MAX_GATE_ROUNDS` or later it raises G.1's round-cap park itself, and writes no plan."
+def test_a_fail_at_the_round_cap_parks_and_stays_parked(tmp_path: Path) -> None:
+    main, worktree, record, command = _round_cap(tmp_path, [fake_launcher.pending(_FAIL_5)])
+    head = git(worktree, "rev-parse", "HEAD")
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
     assert lines == [
         "G: round 5 runs its gates",
         "[G · gates · round 5] → run-test-suite.sh",
         f"[G · gates · round 5] {_FAIL_5}",
-        "G: round 5 failed at the round cap of 5; the engine session runs Phase G from here",
-        _HAND_OFF,
+        "G: round 5 failed at the round cap of 5; the run parks",
+        _PARKED,
     ]
+    assert _questions(worktree) == ["question_1.md"]
+    question = _question(worktree, 1)
+    assert question.startswith(f"{_CAP_TITLE}\n")
+    assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
+    assert (
+        f"Logs:\n\n- `{_LOGS}/task_round_1.log`\n- `{_LOGS}/task_round_2.log`\n"
+        f"- `{_LOGS}/task_round_5.log`\n\n"
+    ) in question
+    assert "task_round_3" not in question
+    assert "task_round_4.log" not in question
+    assert f"\nLatest test fix plan: {_INDEX_4}\n" in question
+    assert f"delete `{worktree}/{_LOGS}/task_round_5.commit`." in question
+
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert lines == ["PARKED: feat_x — the park at gates is still unanswered; no node ran"]
+    assert _argv(record) == [f"{worktree} task_round_5"]
+    assert _questions(worktree) == ["question_1.md"]
+    assert _agent_calls(tmp_path) == []
+    assert _calls(main) == []
+    assert git(worktree, "rev-parse", "HEAD") == head
+
+
+# G.5 "**An answered park never buys a fresh cap.** … Either way a `fail` escalates again without
+# another fix loop."
+def test_an_answered_round_cap_park_that_fails_again_parks_again(tmp_path: Path) -> None:
+    main, worktree, record, command = _round_cap(
+        tmp_path, [fake_launcher.pending(_FAIL_5), fake_launcher.pending(_FAIL_5)]
+    )
+    _drive(tmp_path, main, worktree, command=command)
+    _write(worktree / _ANSWER_1, "Run it again.\n")
+
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert _argv(record) == [f"{worktree} task_round_5", f"{worktree} task_round_5"]
+    assert _questions(worktree) == ["question_1.md", "question_2.md"]
+    question = _question(worktree, 2)
+    assert question.startswith(f"{_CAP_TITLE}\n")
+    assert "Raised by: task_run_gates gates (script-driven planning)\n" in question
+    assert lines[-1] == _PARKED
+    assert _agent_calls(tmp_path) == []
+    assert _calls(main) == []
+    assert _committed_ledger(worktree) == _LEDGER
+
+
+# G.1 "`pass` → leave the phase for **Phase D**", on the round the answered park launched again.
+def test_an_answered_round_cap_park_that_passes_ticks_g(tmp_path: Path) -> None:
+    main, worktree, record, command = _round_cap(
+        tmp_path, [fake_launcher.pending(_FAIL_5), fake_launcher.pending("pass")]
+    )
+    _drive(tmp_path, main, worktree, command=command)
+    _write(worktree / _ANSWER_1, "The runner image was fixed.\n")
+
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (1,), None)
+    assert _argv(record) == [f"{worktree} task_round_5", f"{worktree} task_round_5"]
+    assert _agent_calls(tmp_path) == []
+    assert _committed_ledger(worktree) == _TICKED
 
 
 # Route 3 — G.1 step 2 "`in-session` — issue the run form below".
@@ -673,16 +1128,16 @@ def test_an_in_session_answer_hands_off_at_g_launching_once(tmp_path: Path) -> N
 
 # Route 4 — G.0 "**Tracked, with a `[ ]` entry** — … Resume at **G.4** on it; do not re-run the
 # gates for this round."
-def test_a_tracked_open_index_hands_off_to_g4_without_launching(tmp_path: Path) -> None:
+def test_a_tracked_open_index_is_fixed_before_any_launch(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
     _plant_index(worktree, _OPEN)
-    outcome, lines = _drive(tmp_path, main, worktree)
-    assert outcome == RunGatesOutcome("handed_off", (), "G")
-    assert _argv(record) == []
-    assert lines == [
-        "G: round 1's test fix plan is in flight; the engine session resumes at G.4",
-        _HAND_OFF,
-    ]
+    command = _agents(tmp_path, {"layer-implementer": [_implemented("cli/a.txt")]})
+    outcome, lines = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (), None)
+    assert _argv(record) == [f"{worktree} task_round_2"]
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["layer-implementer"]
+    assert lines == [_PUBLISHED, _FIX_LINE, _ITEM_1_BEAT, _committed(1, 1), *_ROUND_2_PASSES]
+    assert _committed_ledger(worktree) == _TICKED
 
 
 # Route 6 — G.0 "`<gate_round>` = 1 + the number of complete indices."
