@@ -6,7 +6,7 @@ Branch `fix_run_analytics_driver_time`, reviewed 2026-12-13 against `origin/dev`
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Add no_session_ms to the fixed names branch-status reads _(layer: cli)_
+1. [x] **Finding 1** — Add no_session_ms to the fixed names branch-status reads _(layer: cli)_
 
 ## Should Fix
 

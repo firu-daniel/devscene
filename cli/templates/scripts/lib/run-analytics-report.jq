@@ -80,8 +80,8 @@
 #   flattens every gate-log entry's matches in document order; gate_logs_scanned
 #   = number of gate-log entries, 0 without `.gate_logs`. Nothing is cut or
 #   sorted. branch-status reads wall_ms, active_ms, host_suspended_ms, idle_ms,
-#   sessions, engine_sessions, node_sessions, total_cost_usd, cache_hit_ratio,
-#   slowest_subagent and network: fixed names.
+#   no_session_ms, sessions, engine_sessions, node_sessions, total_cost_usd,
+#   cache_hit_ratio, slowest_subagent and network: fixed names.
 #
 # RUN TIME. wall_ms is the run's working time: from its start to its completion,
 # less the time it was parked or paused and the time between a completed run and
