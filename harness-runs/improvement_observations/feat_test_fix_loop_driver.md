@@ -143,3 +143,8 @@
 - **cost this run:** 7 node session(s)
 
 # Task run (Phase D)
+
+## The statistics commit call outlived the 120 s foreground limit and was moved to the background
+- **category:** tooling-gap
+- **evidence:** `bash scripts/commit-on-branch.sh (main checkout) --repo <run copy> --artifact statistics --push` returned "Command did not complete within its 120s timeout and was moved to the background"; it later completed with exit code 0, commit `cf81f5df`, `pushed: yes`
+- **cost this run:** over 2 minutes on a one-file commit and push, and one extra turn to collect its return block
