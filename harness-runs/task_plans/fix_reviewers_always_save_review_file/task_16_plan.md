@@ -25,3 +25,8 @@
 - `git grep -nE "only when it has findings to write" -- plugin/instructions` returns no hit.
 - `git grep -n "review_files.md" -- plugin/instructions/qa_test_instructions.md` shows the citation, and the same command over `plugin/instructions/task_plan_writing_instructions_autonomous.md` returns no hit: that file is not on the module's roster.
 - No call contains a `$`, and each is still issued once, alone.
+
+**Deviations from plan:**
+
+- `### E.4 Re-test` (inside the `## Phase E — QA testing` target, not named in Work) quoted `noop: UI test N already marked` as the duplicate call's answer. With `--extra` that answer no longer occurs, so the sentence now points at E.1's exit 3.
+- Left unedited because they sit outside `### Targets`: the `<qa_review_findings_dir>` row of `## Setup` in `plan_orchestration_instructions_core.md` still says the folder is created *"on the first round QA finds issues"*; and the `<commit_call>` notes in `plan_orchestration_instructions_autonomous.md` and `user_review_fixes_instructions_autonomous.md` still describe the already-`[x]` `noop:`, which the wrapper gives only to a call without `--extra`.
