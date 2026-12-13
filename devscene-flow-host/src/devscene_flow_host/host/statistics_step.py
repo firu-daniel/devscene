@@ -16,11 +16,11 @@ would repeat the step.
   A node that is not a `DispatchNode` is a `ValueError`.
 - `commit_statistics` answers only `Completed`. With no `statistics_path` file it is
   `Completed(NOT_COMMITTED_OUTCOME)` before any effect. Otherwise one `statistics` commit carries
-  the file, the `STATISTICS_ENTRY` tick and the push. A `CommitRefLockError` alone is retried, up to
-  `MAX_ATTEMPTS` attempts with `backoff_seconds()` between them, as `host/graph_change.py` →
-  `_record` does. A commit as asked, or the wrapper's nothing-to-commit, is `COMMITTED_OUTCOME`; a
-  last ref lock, another `CommitPointError`, a `RecordError` or a `landed_wrong_reason` is
-  `NOT_COMMITTED_OUTCOME` with one `silent-failure` observation.
+  the file, the `STATISTICS_ENTRY` tick and the push, a ref lock retried by
+  `host/commit_points.py` → `commit_artifact_retrying`. A commit as asked, or the wrapper's
+  nothing-to-commit, is `COMMITTED_OUTCOME`; a last ref lock, another `CommitPointError`, a
+  `RecordError` or a `landed_wrong_reason` is `NOT_COMMITTED_OUTCOME` with one `silent-failure`
+  observation.
 - `tick_statistics` flips `STATISTICS_ENTRY` with `flip_ledger_entry` and always makes the pushed
   `ledger-flip` commit, so an entry already `[x]` but uncommitted still lands. Its result is
   `commit_outcome`'s or `commit_failure`'s, a ref lock left to GraphScene's attempt rules.
@@ -54,9 +54,9 @@ from graphscene import (
 
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
-    CommitRefLockError,
     CommitResult,
     commit_artifact,
+    commit_artifact_retrying,
     commit_wrapper_path,
     flip_ledger_entry,
     landed_wrong_reason,
@@ -68,7 +68,6 @@ from devscene_flow_host.host.planning_functions import (
     commit_failure,
     commit_outcome,
 )
-from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import STATISTICS_ENTRY
 
@@ -192,22 +191,13 @@ class StatisticsFunctions:
         return outcome
 
     async def _commit_file(self) -> CommitResult:
-        wrapper = commit_wrapper_path(self._main_repo)
-        attempt = 1
-        while True:
-            try:
-                return await commit_artifact(
-                    wrapper,
-                    self._repo_root,
-                    STATISTICS_ARTIFACT,
-                    flip=STATISTICS_ENTRY,
-                    push=True,
-                )
-            except CommitRefLockError:
-                if attempt >= MAX_ATTEMPTS:
-                    raise
-                attempt += 1
-                await asyncio.sleep(backoff_seconds())
+        return await commit_artifact_retrying(
+            commit_wrapper_path(self._main_repo),
+            self._repo_root,
+            STATISTICS_ARTIFACT,
+            flip=STATISTICS_ENTRY,
+            push=True,
+        )
 
     def _not_committed(self, cause: str) -> Completed:
         cause = one_line(cause)

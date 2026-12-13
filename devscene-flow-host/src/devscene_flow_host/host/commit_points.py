@@ -18,6 +18,10 @@ The rule:
   a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
   last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
   killed and awaited, and the cancellation re-raised.
+- `commit_artifact_retrying` is the one home of the ref-lock retry for a caller with no GraphScene
+  attempt rules behind it: it calls `commit_artifact`, retries a `CommitRefLockError` alone up to
+  `MAX_ATTEMPTS` attempts with `backoff_seconds()` between them, and raises the last one. Any other
+  error propagates at once.
 - `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
   its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
   [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
@@ -71,6 +75,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -187,6 +192,20 @@ async def commit_artifact(
         *(["--push"] if push else []),
     ]
     return await _run_wrapper(argv, worktree, f"--artifact {kind}")
+
+
+async def commit_artifact_retrying(
+    wrapper: Path, worktree: Path, kind: str, *, flip: str | None = None, push: bool = True
+) -> CommitResult:
+    attempt = 1
+    while True:
+        try:
+            return await commit_artifact(wrapper, worktree, kind, flip=flip, push=push)
+        except CommitRefLockError:
+            if attempt >= MAX_ATTEMPTS:
+                raise
+            attempt += 1
+            await asyncio.sleep(backoff_seconds())
 
 
 async def commit_unit(

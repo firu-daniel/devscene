@@ -5,6 +5,7 @@ order before `--push` and none when no path is given, and `--push` only when ask
 reads exit `0` and exit `3` into a `CommitResult` from the return block's prefixed lines in any
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
+`commit_artifact_retrying` retries a ref lock alone, up to three calls, and raises the last one;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
 only when given, `--require-work` last and only when asked, and never `--push`, maps its exits as
@@ -42,6 +43,7 @@ from devscene_flow_host.host.commit_points import (
     CommitRefLockError,
     CommitResult,
     commit_artifact,
+    commit_artifact_retrying,
     commit_review_file,
     commit_unit,
     commit_wrapper_path,
@@ -237,6 +239,49 @@ def test_exit_2_without_an_error_line_raises_with_no_message(tmp_path: Path) -> 
     with pytest.raises(CommitPointError) as caught:
         _commit(wrapper, _worktree(tmp_path), "plan-round", round_number=1)
     assert str(caught.value) == "commit-on-branch.sh --artifact plan-round exited 2: no message"
+
+
+_LOCKED_ONCE = (
+    'if [ "$(wc -l <"$here/calls.log")" -eq 1 ]; then\n'
+    "  echo 'error: ref lock held'\n"
+    "  exit 4\n"
+    "fi\n"
+)
+_STATISTICS_CALL = "--repo\t{worktree}\t--artifact\tstatistics\t--flip\tDs\t--push"
+
+
+def test_a_ref_lock_that_clears_on_the_second_call_returns_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout="commit_sha: abc\n", body=_LOCKED_ONCE)
+    worktree = _worktree(tmp_path)
+    result = asyncio.run(commit_artifact_retrying(wrapper, worktree, "statistics", flip="Ds"))
+    assert result.committed is True
+    assert result.commit_sha == "abc"
+    assert _calls(wrapper) == [_STATISTICS_CALL.format(worktree=worktree)] * 2
+
+
+def test_a_ref_lock_that_never_clears_raises_after_three_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout="error: ref lock held\n", status=4)
+    worktree = _worktree(tmp_path)
+    with pytest.raises(CommitRefLockError) as caught:
+        asyncio.run(commit_artifact_retrying(wrapper, worktree, "graph-hash", push=False))
+    assert str(caught.value) == "commit-on-branch.sh --artifact graph-hash exited 4: ref lock held"
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\tgraph-hash"] * 3
+
+
+def test_another_refusal_is_not_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout="error: refused\n", status=1)
+    with pytest.raises(CommitPointError) as caught:
+        asyncio.run(commit_artifact_retrying(wrapper, _worktree(tmp_path), "statistics"))
+    assert type(caught.value) is CommitPointError
+    assert str(caught.value) == "commit-on-branch.sh --artifact statistics exited 1: refused"
+    assert len(_calls(wrapper)) == 1
 
 
 def _result(

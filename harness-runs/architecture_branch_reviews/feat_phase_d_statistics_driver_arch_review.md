@@ -7,7 +7,7 @@ Branch `feat_phase_d_statistics_driver`, reviewed 2026-12-14 against `origin/dev
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Use one line-flattening helper in the flow host _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Share the ref-lock retry of an artifact commit _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Share the ref-lock retry of an artifact commit _(layer: devscene-flow-host)_
 
 ## Should Fix
 

@@ -16,3 +16,5 @@
 - In `statistics_step.py`, replace the loop in `_commit_file` with one call passing `STATISTICS_ARTIFACT`, `flip=STATISTICS_ENTRY` and `push=True`. Drop the imports this leaves unused, and point the docstring at the new function instead of `graph_change.py`.
 - In `graph_change.py` → `_record`, replace the loop with one call passing `GRAPH_HASH_ARTIFACT` and `push=False`. Catch `CommitPointError`, which covers the final `CommitRefLockError`, and return `str(error)` as today. Drop the imports this leaves unused.
 - Add cases to `tests/test_commit_points.py`, with `PD_BACKOFF_SECS` set to `0`: a lock that clears on the second call returns the result; a lock that never clears raises `CommitRefLockError` after three calls; another refusal raises after one call.
+
+**Deviations from plan:** The fix names no README change; `devscene-flow-host/README.md` describes `commit_artifact` and its errors, so one sentence on `commit_artifact_retrying` was added beside it.
