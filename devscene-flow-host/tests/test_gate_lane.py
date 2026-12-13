@@ -2,8 +2,8 @@
 `run-test-suite.sh` → `wait_for_verdict` does on one pass — a verdict first, then a heartbeat no
 older than 30 seconds as `pending`, then the verdict once more, else `no_run` — and
 `gate_lane_dir` composes the lane as `hr_test_run_lane_dir` does, and `gate_log_path` names the
-round's `<label>.log` in it, repo-relative. Its two mirrored constants equal
-`harness-run-lib.sh`'s assignments.
+round's `<label>.log` in it and `gate_commit_path` its `<label>.commit`, repo-relative.
+Its two mirrored constants equal `harness-run-lib.sh`'s assignments.
 
 Every lane file is planted under `tmp_path` and `now` is passed explicitly; every expected value
 is a literal written from the rules in the task plan, never taken from the output of the code
@@ -27,6 +27,7 @@ from devscene_flow_host.records.gate_lane import (
     GATE_RUN_STALE_SECONDS,
     LANE_DIRECTORY,
     GateLane,
+    gate_commit_path,
     gate_label,
     gate_lane_dir,
     gate_log_path,
@@ -130,6 +131,12 @@ def test_the_label_is_the_gate_key_and_round() -> None:
 def test_the_log_path_of_a_branch_with_a_slash_names_its_lane_with_a_dash() -> None:
     assert gate_log_path("harness-runs", "feat/x", "task", 2) == (
         "harness-runs/test_run_logs/feat-x/task_round_2.log"
+    )
+
+
+def test_the_commit_path_sits_beside_the_log_in_the_same_lane() -> None:
+    assert gate_commit_path("harness-runs", "feat/x", "task", 2) == (
+        "harness-runs/test_run_logs/feat-x/task_round_2.commit"
     )
 
 

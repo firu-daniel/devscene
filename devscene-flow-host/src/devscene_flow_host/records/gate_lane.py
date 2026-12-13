@@ -9,9 +9,10 @@ removes `.running`, and with none the answer is `no_run`. The age is `hr_heartbe
 at 0 for an mtime in the future. `gate_lane_dir` composes the lane as `hr_test_run_lane_dir` with
 `hr_sanitize_branch` does (`cli/templates/scripts/lib/harness-run-lib.sh`). `gate_log_path` is the
 repo-relative `<label>.log` in that lane for label `gate_label(gate_key, j)`, the shape
-`run-test-suite.sh`'s header comment opening `THE LOG IS VERSIONED PER ROUND` states. A verdict
-file is judged as bytes with every trailing newline removed, as `$(cat …)` removes them. These
-functions return values and decide nothing about the walk.
+`run-test-suite.sh`'s header comment opening `THE LOG IS VERSIONED PER ROUND` states, and
+`gate_commit_path` is the repo-relative `<label>.commit` in the same lane for the same label. A
+verdict file is judged as bytes with every trailing newline removed, as `$(cat …)` removes them.
+These functions return values and decide nothing about the walk.
 
 Deliberately not covered:
 - The wait slice: the caller polls, so one call is one pass of `wait_for_verdict`'s loop.
@@ -61,6 +62,12 @@ def gate_label(gate_key: str, gate_round: int) -> str:
 def gate_log_path(state_dir: str, branch: str, gate_key: str, j: int) -> str:
     # An empty root keeps `gate_lane_dir`'s composition while leaving the path repo-relative.
     return (gate_lane_dir(Path(), state_dir, branch) / f"{gate_label(gate_key, j)}.log").as_posix()
+
+
+def gate_commit_path(state_dir: str, branch: str, gate_key: str, j: int) -> str:
+    return (
+        gate_lane_dir(Path(), state_dir, branch) / f"{gate_label(gate_key, j)}.commit"
+    ).as_posix()
 
 
 def _verdict(path: Path) -> GateLane | None:

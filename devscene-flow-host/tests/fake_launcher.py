@@ -4,9 +4,12 @@
 writer's PID, `.verdict` renamed into place whole from `.verdict.tmp`, then `.running` removed.
 
 `plant_launcher` writes the main checkout's `devscene.config.json` and an executable
-`<scriptsDir>/launch-sandboxed-gates.sh` that runs this file under `sys.executable`. Each
+`<scriptsDir>/launch-sandboxed-gates.sh` that runs this file under `sys.executable -I`, so
+a received `PYTHONHOME` or `PYTHONPATH` is recorded rather than breaking the fake. Each
 invocation appends its argument vector, space-joined, as one line of the record file
-`plant_launcher` returns, then plays the next step:
+`plant_launcher` returns, writes the environment it received, as one JSON object, to `environ.json`
+beside that file, and plays the next step. `received_environ` returns the last invocation's, given
+the record file. The steps:
 - `pending(line, after)`: `.running` now and `pending` with exit 3; with a `line`, `.verdict`
   holding it after `after` of `POLL_SLICE_SECONDS` slices — at once when `after` is 0, else from a
   detached writer. The fake cannot see the driver's reads, so a poll here is one slice.
@@ -93,12 +96,22 @@ def plant_launcher(
     launcher = launcher_of(main_repo)
     launcher.write_text(
         "#!/usr/bin/env bash\n"
-        f"exec {_quote(sys.executable)} {_quote(str(Path(__file__).resolve()))} "
+        f"exec {_quote(sys.executable)} -I {_quote(str(Path(__file__).resolve()))} "
         f'{_quote(str(spec))} "$@"\n',
         encoding="utf-8",
     )
     launcher.chmod(0o755)
     return record
+
+
+def received_environ(record: Path) -> dict[str, str]:
+    loaded: object = json.loads(_environ_file(record).read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict)
+    return {str(name): str(value) for name, value in loaded.items()}
+
+
+def _environ_file(record: Path) -> Path:
+    return record.with_name("environ.json")
 
 
 def launcher_of(main_repo: Path) -> Path:
@@ -129,6 +142,7 @@ def _claim(running: Path, pid: int) -> None:
 def _play(spec: dict[str, object], arguments: list[str]) -> int:
     with open(str(spec["record"]), "a", encoding="utf-8") as record:
         record.write(" ".join(arguments) + "\n")
+    _write_whole(_environ_file(Path(str(spec["record"]))), json.dumps(dict(os.environ)))
     counter = Path(str(spec["counter"]))
     index = int(counter.read_text(encoding="utf-8")) if counter.exists() else 0
     counter.write_text(str(index + 1), encoding="utf-8")

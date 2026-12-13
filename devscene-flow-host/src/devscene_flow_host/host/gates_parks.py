@@ -18,6 +18,10 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   way and closing on the `## Q1 — How should Phase G continue?` section: `blocker_detail.md`,
   `error_detail.md` with `WRITER_FAILED` or `GATE_FAILED` as its `<cause>`, and
   `cap_detail.md`.
+- A writer's `questions` park without the clause puts `rerun_note.md` before the questions: no
+  agent reads its answer, so the note states when a resumed run runs the gates again and names
+  `commit_path`, the round's `.commit` file. Under the clause the answer is read, and no note is
+  added.
 - Each `questions` item is `## Q<k> — <first line>`, its remaining lines, leading blank lines
   dropped, as the body, as `host/run_exits.py` renders an ask park. A `blocker` is quoted; `error`
   quotes the dispatch's recorded failure reason, `failure`, else `call_failures.NOT_CAPTURED`;
@@ -25,8 +29,8 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
   text holding `UNTRUSTED_END_MARKER` is never inlined: `RESERVED_MARKER_TEXT` (the writer's) or
   `GATE_RESERVED_MARKER_TEXT` (the gate's) stands in its place.
 - An unknown reason, a node outside `write`/`revise`/`arch`/`unfixable_push`, a reason the node
-  does not raise, `questions` with no item, `blocker` with none, or `cap` with no `findings_file`
-  is a `ValueError`.
+  does not raise, `questions` with no item, `blocker` with none, `cap` with no `findings_file`,
+  or `questions` without the clause and with no `commit_path` is a `ValueError`.
 
 Deliberately not covered:
 - Writing the question file, its `# <title>` and `Raised by:` lines: `host/run_records.py` →
@@ -60,6 +64,7 @@ GATE_TEMPLATE: Final = "gate_park.md"
 BLOCKER_DETAIL_TEMPLATE: Final = "blocker_detail.md"
 ERROR_DETAIL_TEMPLATE: Final = "error_detail.md"
 CAP_DETAIL_TEMPLATE: Final = "cap_detail.md"
+RERUN_NOTE_TEMPLATE: Final = "rerun_note.md"
 UNFIXABLE_PUSH_NODE: Final = "unfixable_push"
 ERROR_REASON: Final = "error"
 CAP_REASON: Final = "cap"
@@ -161,6 +166,7 @@ def gates_park(
     cap: int,
     state_dir: str,
     failure: str | None,
+    commit_path: str | None = None,
 ) -> GatesPark:
     if reason not in _REASONS:
         raise ValueError(f"unknown Phase G park reason '{reason}'")
@@ -188,6 +194,14 @@ def gates_park(
         cap=cap,
         failure=failure,
     )
+    if writer and reason == QUESTIONS_OUTCOME and not under_clause:
+        if commit_path is None:
+            raise ValueError("a questions park without the clause needs the commit path")
+        note = _render(
+            gates_template(RERUN_NOTE_TEMPLATE),
+            {"gate_round": str(gate_round), "commit_path": commit_path},
+        )
+        detail = f"{note}\n\n{detail}"
     values = {
         "index_line": INDEX_LINE.format(index_path=index_path) if under_clause else "",
         "node": node,
