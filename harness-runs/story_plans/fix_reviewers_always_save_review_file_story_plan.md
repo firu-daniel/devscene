@@ -29,7 +29,7 @@ Today a reviewer's `PASS` sometimes leaves a file and sometimes not, and the arc
 Each entry resolves 1:1 to `harness-runs/task_plans/fix_reviewers_always_save_review_file/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Let `--unit ui_test_pass` commit the passing test's review file with its tick _(layer: cli)_ _(points: 15)_
-2. [ ] **Task 2** — Route a review's `PASS` through the review commit in the three verdict graphs _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Route a review's `PASS` through the review commit in the three verdict graphs _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — State the saving rule in the README templates of the branch, meta, plan and QA reviews _(layer: cli)_ _(points: 15)_
 4. [ ] **Task 4** — State the saving rule in the README templates of the per-item layer reviews _(layer: cli)_ _(points: 10)_
 5. [ ] **Task 5** — Add `review_files.md`, the one owner of the saving and verdict rules _(layer: plugin)_ _(points: 20)_
