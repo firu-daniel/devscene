@@ -9,7 +9,7 @@ Branch `feat_phase_d_statistics_driver`, reviewed 2026-12-14 against `origin/dev
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Cite the statistics row's section in `docs/watcher.md` _(layer: general)_
-2. [ ] **Finding 4** — Name the docs phase's endings as the ledger template does _(layer: plugin)_
+2. [x] **Finding 4** — Name the docs phase's endings as the ledger template does _(layer: plugin)_
 3. [ ] **Finding 2** — Record an observation when the statistics writer reports a file it did not write _(layer: devscene-flow-host)_
 4. [ ] **Finding 1** — Share the row runners' halt handling in `host/row_walk.py` _(layer: devscene-flow-host)_
 
