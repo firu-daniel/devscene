@@ -46,11 +46,12 @@ The rule:
     for `error` only, the node's failure as `run_exits.py` → `_session_detail` reads it: the
     `Failed.reason` or `Completed.detail` of its `launch_result`, then each `exhausted_attempts`
     line, one per line; every other reason passes no failure. The round is re-resolved from the
-    tree, never carried in memory: `not_fixable` names round `resolved.number − 1`, not under the
-    clause, because `commit_test_fix_plan` already committed that round's index with no entry
-    and no `Park answer consumed:` line, so the tree reads it complete; every other reason names
-    `resolved.number`, under the clause when the arm is `answer`, since its index is absent,
-    untracked or still pending;
+    tree, never carried in memory: `not_fixable`, never under the clause, names the round whose
+    index `commit_test_fix_plan` just committed with no entry and no `Park answer consumed:`
+    line. The tree reads that index either complete, so the round is `resolved.number − 1`, or
+    still pending an answer because an answered question names it, so the arm is `answer` and the
+    round is `resolved.number`. Every other reason names `resolved.number`, under the clause when
+    the arm is `answer`, since its index is absent, untracked or still pending;
   - each park above is written through `run_records.write_park`, raised by `task_run_gates <N>`,
     unless an open question already carries that raiser, when `ALREADY_PARKED_NARRATION` is
     narrated and nothing written; then `run_exits.PARKED_LINE`;
@@ -519,7 +520,8 @@ async def _gates_park(
         resolve_gate_round, request.worktree, state_dir, branch, TASK_GATE_KEY
     )
     if exit_.reason == NOT_FIXABLE_OUTCOME:
-        j, under_clause = resolved.number - 1, False
+        still_pending = resolved.arm == ANSWER_ARM
+        j, under_clause = resolved.number if still_pending else resolved.number - 1, False
     else:
         j, under_clause = resolved.number, resolved.arm == ANSWER_ARM
     park = gates_park(

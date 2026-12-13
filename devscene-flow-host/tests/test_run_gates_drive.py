@@ -9,9 +9,11 @@ once, then parks. And `### G.2 Write and review the test fix plan` through `### 
 fix plan`, run by the driver: a `fail` below the cap writes, gates, commits and pushes the plan,
 then hands off at G.4; a gate `FAIL` revises against its findings file; a `fixable: 0` plan is
 committed, pushed and parked, and the park answered is written in answer mode, committed and
-followed by the next round's gates; a writer return with no index parks quoting the failed
-check; a `fail` at the round cap dispatches nothing. The other suites
-test the parts; this one shows them composed.
+followed by the next round's gates. That park names the round and index just committed: on round 1,
+on a later round, and where an answered question keeps the index pending an answer — the
+answer-mode write left out its `Park answer consumed:` line, or an earlier answered park quotes the
+index path. A writer return with no index parks quoting the failed check; a `fail` at the round cap
+dispatches nothing. The other suites test the parts; this one shows them composed.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json` and the prompts the
 real `plugin/` core, both read only. The worktree is a `git init` repository under `tmp_path` with
@@ -45,6 +47,7 @@ from graphscene import load_graph_file
 import fake_launcher
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
 from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
+from devscene_flow_host.host.gate_rounds import GateRound, resolve_gate_round
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import RUN_GATES_PHASE, table_graph_files
 from devscene_flow_host.host.run_gates_run import (
@@ -52,6 +55,7 @@ from devscene_flow_host.host.run_gates_run import (
     RunGatesRequest,
     run_gates_row,
 )
+from devscene_flow_host.records.review_park import ReviewParkPair
 from drive_scripts import run_digest
 from fake_launcher import LauncherStep
 from fake_planning_agent import plant as plant_agent
@@ -69,6 +73,7 @@ _LEDGER_REL: Final = "harness-runs/flow_progress/feat_x_progress.md"
 _LEDGER: Final = "# Flow progress\n\n- [x] C. Code review\n- [ ] G.      Run gates passed\n"
 _TICKED: Final = "# Flow progress\n\n- [x] C. Code review\n- [x] G.      Run gates passed\n"
 _INDEX_1: Final = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
+_INDEX_2: Final = "harness-runs/test_fix_plans/feat_x_task_round_2.md"
 _OPEN: Final = "# Index\n\nEach entry opens `[ ]`.\n\n1. [ ] **Fix 1** — a\n"
 _DONE: Final = "# Index\n\nEach entry opens `[ ]`.\n\n1. [x] **Fix 1** — a\n"
 _NOT_FIXABLE: Final = (
@@ -78,10 +83,11 @@ _CLARIFICATIONS: Final = "harness-runs/clarifications/feat_x"
 _SHA: Final = "0123456789abcdef0123456789abcdef01234567"
 _SUBJECT: Final = "chore: Flow progress G for feat_x"
 _FAIL: Final = "fail harness-runs/test_run_logs/feat_x/task_round_1.log"
+_FAIL_2: Final = "fail harness-runs/test_run_logs/feat_x/task_round_2.log"
 _FAIL_5: Final = "fail harness-runs/test_run_logs/feat_x/task_round_5.log"
 _HAND_OFF: Final = "G: the engine session runs Phase G from here"
 _PARKED: Final = "PARKED: feat_x — 1 question(s) at harness-runs/clarifications/feat_x/"
-_FINDINGS_1: Final = "harness-runs/test_fix_plans/feat_x_task_round_1/"
+_TITLE_1: Final = "# Phase G round 1: nothing on the test fix plan is the branch's to fix"
 _REVIEWS_1: Final = "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/"
 _PLAN_SUBJECT: Final = "chore: add code review for feat_x"
 _PLAN_COMMIT: Final = f"--unit review_plan_file --plan {_INDEX_1} --extra {_REVIEWS_1}"
@@ -91,6 +97,8 @@ _ARCH_BEAT: Final = "[G · test-fix-plan · arch · iter 0] → architecture-rev
 _FIX_LINE: Final = "G: round 1's test fix plan is in flight; the engine session resumes at G.4"
 _QUESTION_1: Final = "harness-runs/clarifications/feat_x/question_1.md"
 _ANSWER_1: Final = "harness-runs/clarifications/feat_x/answer_1.md"
+_QUESTION_2: Final = "harness-runs/clarifications/feat_x/question_2.md"
+_ANSWER_2: Final = "harness-runs/clarifications/feat_x/answer_2.md"
 _ANSWERED: Final = (
     "Park answer consumed: harness-runs/clarifications/feat_x/question_1.md + "
     "harness-runs/clarifications/feat_x/answer_1.md\n"
@@ -221,15 +229,15 @@ def _prompts(tmp_path: Path, agent: str) -> list[str]:
     return [str(call["prompt"]) for call in _agent_calls(tmp_path) if call["agent"] == agent]
 
 
-def _returned(fixable: int, writes: str) -> dict[str, object]:
+def _returned(fixable: int, writes: str, index: str = _INDEX_1) -> dict[str, object]:
     document = {
         "outcome": "returned",
-        "fix_plan_file": _INDEX_1,
-        "fix_plan_dir": _FINDINGS_1,
+        "fix_plan_file": index,
+        "fix_plan_dir": index.removesuffix(".md") + "/",
         "fixable": fixable,
         "not_fixable": 0 if fixable else 1,
     }
-    return {"return": document, "writes": {_INDEX_1: writes}}
+    return {"return": document, "writes": {index: writes}}
 
 
 def _argv(record: Path) -> list[str]:
@@ -372,6 +380,7 @@ def test_a_not_fixable_plan_is_committed_pushed_then_parked_and_stays_parked(
     assert [call["agent"] for call in _agent_calls(tmp_path)] == ["test-fix-plan-writer"]
     assert _questions(worktree) == ["question_1.md"]
     question = _question(worktree, 1)
+    assert question.startswith(f"{_TITLE_1}\n")
     assert "Raised by: task_run_gates unfixable_push (script-driven planning)\n" in question
     assert f"Origin: Phase G test-fix-plan-writer\nTest fix plan: {_INDEX_1}\n" in question
     assert (
@@ -437,6 +446,113 @@ def test_an_answered_not_fixable_park_is_written_in_answer_mode_then_round_two_r
         "[G · gates · round 2] pass",
         f"G: ledger entry G ticked: {_SHA} {_SUBJECT}",
     ]
+
+
+# Route 2c, the missing line — G.0's **Pending an answer.** holds while the index has no entry and
+# no `Park answer consumed:` line, so round 1 is still pending when its second park is written.
+def test_an_answer_mode_plan_without_the_consumed_line_parks_again_on_round_one(
+    tmp_path: Path,
+) -> None:
+    main, worktree, record = _not_fixable_park(tmp_path)
+    archived_question = "harness-runs/clarifications/feat_x/answered/question_1.md"
+    archived_answer = "harness-runs/clarifications/feat_x/answered/answer_1.md"
+    unmarked = _NOT_FIXABLE + "- b\n"
+    marked = (
+        f"{_NOT_FIXABLE}\nPark answer consumed: {archived_question} + {archived_answer}, "
+        f"{_QUESTION_2} + {_ANSWER_2}\n"
+    )
+    command = _agents(
+        tmp_path,
+        {
+            "test-fix-plan-writer": [
+                _returned(0, _NOT_FIXABLE),
+                _returned(0, unmarked),
+                _returned(0, marked),
+            ]
+        },
+    )
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert _questions(worktree) == ["question_1.md"]
+    _write(worktree / _ANSWER_1, "The runner image was fixed.\n")
+
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert len(_prompts(tmp_path, "test-fix-plan-writer")) == 2
+    assert _argv(record) == [f"{worktree} task_round_1"]
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == unmarked
+    question = _question(worktree, 2)
+    assert question.startswith(f"{_TITLE_1}\n")
+    assert f"\nTest fix plan: {_INDEX_1}\n" in question
+    assert "round 0" not in question
+    assert "round_0" not in question
+
+    (worktree / archived_question).parent.mkdir()
+    (worktree / _QUESTION_1).rename(worktree / archived_question)
+    (worktree / _ANSWER_1).rename(worktree / archived_answer)
+    _write(worktree / _ANSWER_2, "The runner image was fixed, again.\n")
+
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("handed_off", (1, 2), None)
+    writer = _prompts(tmp_path, "test-fix-plan-writer")
+    assert len(writer) == 3
+    assert writer[2].endswith(
+        f" Park answer: {archived_question} + {archived_answer}; {_QUESTION_2} + {_ANSWER_2}."
+    )
+    assert git(worktree, "show", f"HEAD:{_INDEX_1}") == marked
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_2"]
+    assert _committed_ledger(worktree) == _TICKED
+
+
+# Route 2b after an earlier park — an answered `error` park quoting the index path already names
+# round 1's index, so the index reads pending an answer as soon as it is committed.
+def test_a_not_fixable_plan_after_an_answered_error_park_parks_on_round_one(
+    tmp_path: Path,
+) -> None:
+    main, worktree, record = _setup(
+        tmp_path, [fake_launcher.pending(_FAIL), fake_launcher.pending(_FAIL)]
+    )
+    unwritten = {**_returned(1, _OPEN), "writes": {}}
+    command = _agents(tmp_path, {"test-fix-plan-writer": [unwritten, _returned(0, _NOT_FIXABLE)]})
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert _INDEX_1 in _question(worktree, 1)
+    _write(worktree / _ANSWER_1, "Run it again.\n")
+
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (1,), None)
+    assert _argv(record) == [f"{worktree} task_round_1", f"{worktree} task_round_1"]
+    question = _question(worktree, 2)
+    assert question.startswith(f"{_TITLE_1}\n")
+    assert "Raised by: task_run_gates unfixable_push (script-driven planning)\n" in question
+    assert f"\nTest fix plan: {_INDEX_1}\n" in question
+
+    _write(worktree / _ANSWER_2, "The runner image was fixed.\n")
+    assert resolve_gate_round(worktree, _STATE, _BRANCH, "task") == GateRound(
+        1,
+        "answer",
+        (ReviewParkPair(1, _QUESTION_1, _ANSWER_1), ReviewParkPair(2, _QUESTION_2, _ANSWER_2)),
+    )
+
+
+# Route 2b on a later round — with no answered pair the committed index reads complete, so the
+# tree already resolves to round 3 when the park is written.
+def test_a_not_fixable_plan_on_round_two_parks_naming_round_two(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending(_FAIL_2)])
+    _plant_index(worktree, _DONE)
+    command = _agents(
+        tmp_path, {"test-fix-plan-writer": [_returned(0, _NOT_FIXABLE, index=_INDEX_2)]}
+    )
+    outcome, _ = _drive(tmp_path, main, worktree, command=command)
+    assert outcome == RunGatesOutcome("park", (), None)
+    assert _argv(record) == [f"{worktree} task_round_2"]
+    assert git(worktree, "show", f"HEAD:{_INDEX_2}") == _NOT_FIXABLE
+    assert _questions(worktree) == ["question_1.md"]
+    question = _question(worktree, 1)
+    assert question.startswith(
+        "# Phase G round 2: nothing on the test fix plan is the branch's to fix\n"
+    )
+    assert f"\nTest fix plan: {_INDEX_2}\n" in question
 
 
 _ENGINE_LEDGER: Final = (

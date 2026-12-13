@@ -21,12 +21,13 @@ every call, never carried in memory (G.0).
 - `commit_test_fix_plan` is `plan_orchestration_instructions_core.md` → `### G.3 Commit the test
   fix plan`, over the round `j` resolved once, before any effect. When round `j`'s index is not a
   file and round `j − 1`'s is tracked and unmodified, round `j − 1`'s commit already landed — a
-  committed non-answer plan with no open entry reads complete — and no wrapper runs. Otherwise a
-  missing index is `Failed("agent", "commit_test_fix_plan at '<node>': round <j> has no test fix
-  plan at <path>")` before any effect, and an existing one is committed by `commit_review_file`
-  with `plan` the index, `extra` `test_fix_review_folder(…, j)` always and no flip, mapped by
-  `commit_outcome` over `landed_wrong_reason` with no flip. The wrapper's nothing-to-commit exit
-  is the commit already landed when the index is tracked and unmodified, and otherwise
+  committed plan with no open entry reads complete unless it is pending an answer, when the round
+  is still `j` and its index is a file — and no wrapper runs. Otherwise a missing index is
+  `Failed("agent", "commit_test_fix_plan at '<node>': round <j> has no test fix plan at <path>")`
+  before any effect, and an existing one is committed by `commit_review_file` with `plan` the
+  index, `extra` `test_fix_review_folder(…, j)` always and no flip, mapped by `commit_outcome`
+  over `landed_wrong_reason` with no flip. The wrapper's nothing-to-commit exit is the commit
+  already landed when the index is tracked and unmodified, and otherwise
   `Completed(LANDED_WRONG_OUTCOME, …)`. A landed index's text — read from the working file, which
   every landed path leaves equal to the commit — with no readiness entry and no `Park answer
   consumed:` line answers `Completed(UNFIXABLE_OUTCOME)`, any other `Completed(COMMITTED_OUTCOME)`;
