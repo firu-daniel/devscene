@@ -28,3 +28,10 @@
 - The rule for which QA round folder counts is stated in `improvement_observations_instructions.md` alone, and the user-review fork gains no citation of the task fork.
 - The thresholds (≥3 rounds, ≥3 units, ≥70%) are unchanged.
 - Walk one case through the text: layer A `FAIL`, layer A `PASS`, layer B `PASS` in one `item_<N>/` folder counts one round.
+
+**Deviations from plan:**
+
+- The narrow read exception's axis 2 barred any findings read before a threshold fired, which the `## Must Fix` heading test would break. It now admits that one test, only on a unit whose saved rounds already number at least three by path.
+- Neither flow document states what makes a review of the implemented branch fail, so that part of the last Work bullet changed no sentence.
+- **Assumption:** a suffixed review index whose readiness list holds no entry is not counted as a round either. The plan names only the `## Must Fix` test, but a clean branch review now saves such an index and the goal is to count failed reviews. Reversible: one sentence in the round-count rule.
+- **Assumption:** the instruction-file counts in `AUTONOMOUS_FLOW_WHITEBOARD.md` were raised by one, because Task 5 added `review_files.md`. Reversible: three number words.
