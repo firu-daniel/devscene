@@ -15,7 +15,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Say in the QA folder's Setup row that the first test that passes or fails creates it. _(layer: plugin)_
-2. [ ] **Finding 2** — Replace the `noop:` sentence in both autonomous forks' `<commit_call>` notes with the exit 3 the call now gives. _(layer: plugin)_
+2. [x] **Finding 2** — Replace the `noop:` sentence in both autonomous forks' `<commit_call>` notes with the exit 3 the call now gives. _(layer: plugin)_
 3. [ ] **Finding 3** — Quote the Done summary's renamed observations line in the user-review autonomous fork. _(layer: plugin)_
 
 ---
