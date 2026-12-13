@@ -29,11 +29,15 @@ escalation is answered, delivers it to the unit's re-run and consumes both. With
 graph in the request, an answered `Review park:` pair of its index, no index, and an implementer
 park, the outcome's `held` omits the pair while `C2g` is `[x]` and names it while `[ ]`. With the
 parity and architecture review rows after row `A`: parity entries `[-]` narrate `[run-drive] phase
-task_parity_review: resolved` and run no parity session; an architecture `PASS` ticks `A2g` then
-`A2f` in two ledger-flip commits with no review file committed; a `FAIL` commits the index with
-`A2g` ticked, fixes its finding in one `review_item` commit and ticks `A2f`; `A2g` `[x]` with no
-index runs no session and ticks `A2f`; parity on runs the parity reviewer, its prompt carrying
-`diff_base: origin/main` and the parity index path, before the architecture row; a reviewer
+task_parity_review: resolved` and run no parity session; an architecture `PASS` commits its index
+with `A2g` ticked, then ticks `A2f`, with no implementer and no question; a `FAIL` commits the
+index with `A2g` ticked, fixes its finding in one `review_item` commit and ticks `A2f`; on either
+review a `FAIL` with no Must Fix fixes its Should Fix and its Nice to Have, one commit each in
+readiness order, before the fix entry ticks; a drive stopped once the clean index is committed
+resumes with no session and ticks `A2f`; an uncommitted index a killed drive left is replaced by
+the next reviewer's; a drive stopped after the first of two findings resumes at the second with no
+reviewer; parity on runs the parity reviewer, its prompt carrying `diff_base: origin/main` and the
+parity index path, before the architecture row; a reviewer
 `blocker` parks `Raised by: task_architecture_review generate`, and once answered the next
 drive's reviewer prompt ends with its `context_notes:` block and the pair is consumed. Each review
 drive's ledger plants `Bg`, `Bm` and `C` `[x]`, so it hands off `C2g`. With the Run gates row
@@ -67,7 +71,8 @@ commit the wrapper ticks the `--id` entry in the `--plan` index and commits it a
 `feat: Task <id>` for `task`, or as `unit-commit-lib.sh`'s `fix: <Kind> review finding <id> —
 <title>` for `review_item`; a `--unit review_plan_file` commit ticks the `--flip` ledger entry and
 commits it with the index and its findings folder as `ucl_review_kind_subject`'s `chore: add code
-review for feat_x`. No planning node session starts: the agent command is `false`, never launched,
+review for feat_x`. A STOP that lands mid-row is planted by the narrator, on the line its case
+names. No planning node session starts: the agent command is `false`, never launched,
 except in the loop and review rows' cases, where every node session is
 `fake_planning_agent.py`. Every
 expected value is a literal written from the task plan's contract, never taken from the code
@@ -83,7 +88,7 @@ import asyncio
 import json
 import os
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Final
 
@@ -873,6 +878,7 @@ _REVIEW_FLOWS: Final = (
 )
 _ARCH_INDEX: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
 _ARCH_FINDING: Final = "state/architecture_branch_reviews/feat_x_arch_review/finding_1.md"
+_PARITY_INDEX: Final = "state/business_parity_branch_reviews/feat_x_parity_review.md"
 _PARITY_RESOLVED: Final = "[run-drive] phase task_parity_review: resolved"
 _ARCH_RESOLVED: Final = "[run-drive] phase task_architecture_review: resolved"
 _ARCH_HEARTBEAT: Final = "[arch-drive] [A2 · arch-review · iter 0] → architecture-reviewer"
@@ -896,7 +902,7 @@ _REVIEW_LEDGER: Final = (
     "- [{pg}] A1.5g. Branch parity review resolved\n"
     "- [{pf}] A1.5f. Parity findings fixed\n"
     "- [{ag}] A2g. Branch architecture review resolved\n"
-    "- [ ] A2f. Architecture findings fixed\n"
+    "- [{af}] A2f. Architecture findings fixed\n"
     "- [x] Bg. Branch review generated & committed\n"
     "- [x] Bm. Review-plan meta-review PASS (B.2)\n"
     "- [x] C. Code-review findings fixed\n"
@@ -913,21 +919,109 @@ _FAIL_INDEX: Final = (
     "\n"
     "1. [ ] **Finding 1** — f1 _(layer: general)_\n"
 )
+_TWO_FINDINGS_INDEX: Final = (
+    "# Architecture review\n"
+    "\n"
+    "verdict: FAIL\n"
+    "\n"
+    "### 1. f1\n"
+    "\n"
+    "### 2. f2\n"
+    "\n"
+    "## Phase 2 Readiness — Ordered Fix List\n"
+    "\n"
+    "1. [ ] **Finding 1** — f1 _(layer: general)_\n"
+    "2. [ ] **Finding 2** — f2 _(layer: general)_\n"
+)
+# The readiness order is not the findings' number order, so a walk by number fails the case.
+_ADVISORY_INDEX: Final = (
+    "# Review\n"
+    "\n"
+    "verdict: FAIL\n"
+    "\n"
+    "## Nice to Have\n"
+    "\n"
+    "### 1. tidy\n"
+    "\n"
+    "## Should Fix\n"
+    "\n"
+    "### 2. guard\n"
+    "\n"
+    "## Phase 2 Readiness — Ordered Fix List\n"
+    "\n"
+    "1. [ ] **Finding 2** — guard _(layer: general)_\n"
+    "2. [ ] **Finding 1** — tidy _(layer: general)_\n"
+)
+_OWN_CLEAN_INDEX: Final = (
+    "# Architecture review\n"
+    "\n"
+    "This drive's reviewer found nothing to fix.\n"
+    "\n"
+    "## Phase 2 Readiness — Ordered Fix List\n"
+    "\n"
+    "No findings.\n"
+)
 _TAIL_SUBJECTS: Final = ["chore: Add flow-progress ledger for feat_x", "fixture: run branch"]
 
 
+@dataclass(frozen=True)
+class _Review:
+    """One review row: its reviewer and index, its two ledger entries with their lines, the label
+    its findings' commits carry, and the marks that leave this row the only open one."""
+
+    agent: str
+    index: str
+    review_entry: str
+    review_line: str
+    fix_entry: str
+    fix_line: str
+    finding_label: str
+    parity: bool
+    marks: dict[str, str]
+
+
+_PARITY_CASE: Final = _Review(
+    agent="business-parity-reviewer",
+    index=_PARITY_INDEX,
+    review_entry="A1.5g",
+    review_line="A1.5g. Branch parity review resolved",
+    fix_entry="A1.5f",
+    fix_line="A1.5f. Parity findings fixed",
+    finding_label="Parity review finding",
+    parity=True,
+    marks={"pg": " ", "pf": " ", "ag": "-", "af": "-"},
+)
+_ARCH_CASE: Final = _Review(
+    agent="architecture-reviewer",
+    index=_ARCH_INDEX,
+    review_entry="A2g",
+    review_line="A2g. Branch architecture review resolved",
+    fix_entry="A2f",
+    fix_line="A2f. Architecture findings fixed",
+    finding_label="Architecture review finding",
+    parity=False,
+    marks={},
+)
+
+
 def _plant_reviews(
-    tmp_path: Path, *, parity: bool = False, pg: str = "-", pf: str = "-", ag: str = " "
+    tmp_path: Path,
+    *,
+    parity: bool = False,
+    pg: str = "-",
+    pf: str = "-",
+    ag: str = " ",
+    af: str = " ",
 ) -> Path:
-    """Planning and row `A` resolved, the review entries marked as given, `A2f` open, `Bg`, `Bm`
-    and `C` resolved and `C2g` the next open entry past the table; `parity` is `phases.parity`."""
+    """Planning and row `A` resolved, the review entries marked as given, `Bg`, `Bm` and `C`
+    resolved and `C2g` the next open entry past the table; `parity` is `phases.parity`."""
     root = _plant_loop(tmp_path, {"1": "x"}, a="x", flows=_REVIEW_FLOWS)
     config_path = root / "devscene.config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
     config["phases"]["parity"] = parity
     config_path.write_text(json.dumps(config), encoding="utf-8")
     (root / _LEDGER).write_text(
-        _REVIEW_LEDGER.format(digest=run_digest(_FLOWS, _REVIEW_FLOWS), pg=pg, pf=pf, ag=ag),
+        _REVIEW_LEDGER.format(digest=run_digest(_FLOWS, _REVIEW_FLOWS), pg=pg, pf=pf, ag=ag, af=af),
         encoding="utf-8",
     )
     return root
@@ -943,6 +1037,45 @@ def _subjects(root: Path) -> list[str]:
 
 def _flip_call(root: Path, entry: str) -> str:
     return f"--repo {root} --artifact ledger-flip --entry {entry}"
+
+
+def _review_call(root: Path, index: str, entry: str) -> str:
+    return f"--repo {root} --unit review_plan_file --plan {index} --flip {entry}"
+
+
+def _finding_call(root: Path, index: str, k: str) -> str:
+    return f"--repo {root} --unit review_item --plan {index} --id {k} --require-work"
+
+
+def _finding_files(index: str) -> dict[str, str]:
+    folder = index.removesuffix(".md")
+    return {f"{folder}/finding_{k}.md": f"### Finding {k}\n" for k in ("1", "2")}
+
+
+def _assert_review_commit(root: Path, ref: str, review: _Review) -> None:
+    """The commit holds the index and ticks the review entry, the fix entry still open."""
+    assert review.index in git(root, "show", "--name-only", "--format=", ref).splitlines()
+    before = git(root, "show", f"{ref}~1:{_LEDGER}").split("\n")
+    assert f"- [ ] {review.review_line}" in before
+    ledger = git(root, "show", f"{ref}:{_LEDGER}").split("\n")
+    assert f"- [x] {review.review_line}" in ledger
+    assert f"- [ ] {review.fix_line}" in ledger
+
+
+def _stopping_narrator(
+    log: list[str], root: Path, start: str
+) -> Callable[[str], Callable[[str], None]]:
+    """`_narrator`, planting STOP when a line begins with `start`."""
+
+    def narrator(prefix: str) -> Callable[[str], None]:
+        def narrate(line: str) -> None:
+            log.append(prefix + line)
+            if (prefix + line).startswith(start):
+                (root / "state" / "STOP").write_text("", encoding="utf-8")
+
+        return narrate
+
+    return narrator
 
 
 def _review_log_tail() -> list[str]:
@@ -961,14 +1094,18 @@ def test_parity_off_resolves_its_row_and_an_architecture_pass_ticks_both_entries
     assert log[:4] == [_SETUP_PASSED, _PLANNING_RESOLVED, _IMPL_RESOLVED, _PARITY_RESOLVED]
     assert log.count(_ARCH_HEARTBEAT) == 1
     assert log[-5:] == _review_log_tail()
-    assert _wrapper_calls(root)[-2:] == [_flip_call(root, "A2g"), _flip_call(root, "A2f")]
+    assert _wrapper_calls(root)[-2:] == [
+        _review_call(root, _ARCH_INDEX, "A2g"),
+        _flip_call(root, "A2f"),
+    ]
     assert _subjects(root) == [
         "chore: Flow progress A2f for feat_x",
-        "chore: Flow progress A2g for feat_x",
+        "chore: add code review for feat_x",
         *_TAIL_SUBJECTS,
     ]
-    assert not (root / _ARCH_INDEX).exists()
-    assert git(root, "ls-files", "state/architecture_branch_reviews") == ""
+    _assert_review_commit(root, "HEAD~1", _ARCH_CASE)
+    assert git(root, "ls-files", "state/architecture_branch_reviews").splitlines() == [_ARCH_INDEX]
+    assert _questions(root) == []
     ledger = _ledger_lines(root)
     assert "- [-] A1.5g. Branch parity review resolved" in ledger
     assert "- [x] A2g. Branch architecture review resolved" in ledger
@@ -992,8 +1129,8 @@ def test_an_architecture_fail_commits_its_index_with_a2g_then_fixes_the_finding(
     assert _agents_called(tmp_path) == ["architecture-reviewer", "layer-implementer"]
     assert log[-5:] == _review_log_tail()
     assert _wrapper_calls(root)[-3:] == [
-        f"--repo {root} --unit review_plan_file --plan {_ARCH_INDEX} --flip A2g",
-        f"--repo {root} --unit review_item --plan {_ARCH_INDEX} --id 1 --require-work",
+        _review_call(root, _ARCH_INDEX, "A2g"),
+        _finding_call(root, _ARCH_INDEX, "1"),
         _flip_call(root, "A2f"),
     ]
     assert _subjects(root) == [
@@ -1014,19 +1151,145 @@ def test_an_architecture_fail_commits_its_index_with_a2g_then_fixes_the_finding(
     assert "- [x] A2f. Architecture findings fixed" in _ledger_lines(root)
 
 
-def test_a_resume_with_a2g_ticked_and_no_index_runs_no_session_and_ticks_a2f(
-    tmp_path: Path,
+@pytest.mark.parametrize("review", [_PARITY_CASE, _ARCH_CASE], ids=["parity", "architecture"])
+def test_a_fail_with_only_advisory_findings_fixes_each_then_ticks_the_fix_entry(
+    tmp_path: Path, review: _Review
 ) -> None:
-    root = _plant_reviews(tmp_path, ag="x")
-    command = _agents(tmp_path, {})
+    root = _plant_reviews(tmp_path, parity=review.parity, **review.marks)
+    fail: dict[str, object] = {
+        "return": {"outcome": "FAIL", "findings_file": review.index, "must_fix_count": 0},
+        "writes": {review.index: _ADVISORY_INDEX, **_finding_files(review.index)},
+    }
+    command = _agents(
+        tmp_path, {review.agent: [fail], "layer-implementer": [_IMPLEMENTED, _IMPLEMENTED]}
+    )
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
-    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
-    assert _agents_called(tmp_path) == []
+    assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "C2g", ())
+    assert _agents_called(tmp_path) == [review.agent, "layer-implementer", "layer-implementer"]
+    assert log[-5:] == _review_log_tail()
+    assert _questions(root) == []
+    assert _wrapper_calls(root)[-4:] == [
+        _review_call(root, review.index, review.review_entry),
+        _finding_call(root, review.index, "2"),
+        _finding_call(root, review.index, "1"),
+        _flip_call(root, review.fix_entry),
+    ]
+    assert _subjects(root) == [
+        f"chore: Flow progress {review.fix_entry} for feat_x",
+        f"fix: {review.finding_label} 1 — tidy",
+        f"fix: {review.finding_label} 2 — guard",
+        "chore: add code review for feat_x",
+        *_TAIL_SUBJECTS,
+    ]
+    _assert_review_commit(root, "HEAD~3", review)
+    ledger_after_both = git(root, "show", f"HEAD~1:{_LEDGER}").split("\n")
+    assert f"- [ ] {review.fix_line}" in ledger_after_both
+    assert f"- [x] {review.fix_line}" in _ledger_lines(root)
+    index = (root / review.index).read_text(encoding="utf-8").split("\n")
+    assert "1. [x] **Finding 2** — guard _(layer: general)_" in index
+    assert "2. [x] **Finding 1** — tidy _(layer: general)_" in index
+
+
+def test_a_stop_after_the_clean_reviews_commit_resumes_with_no_session_and_ticks_a2f(
+    tmp_path: Path,
+) -> None:
+    root = _plant_reviews(tmp_path)
+    command = _agents(tmp_path, {"architecture-reviewer": [_PASS]})
+    line = "[arch-drive] A2: the architecture review committed with A2g ticked: "
+    stopped: list[str] = []
+    request = _request(tmp_path, root, stopped, table=_REVIEW_TABLE, command=command)
+
+    first = _run(replace(request, narrator=_stopping_narrator(stopped, root, line)))
+
+    assert (first.kind, first.next_entry) == ("stop", None)
+    assert stopped[-2].startswith(line)
+    assert _subjects(root) == ["chore: add code review for feat_x", *_TAIL_SUBJECTS]
+    _assert_review_commit(root, "HEAD", _ARCH_CASE)
+
+    (root / "state" / "STOP").unlink()
+    log: list[str] = []
+    second = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
+
+    assert (second.kind, second.next_entry) == ("handed_off", "C2g")
+    assert _agents_called(tmp_path) == ["architecture-reviewer"]
     assert _ARCH_HEARTBEAT not in log
     assert log[-5:] == _review_log_tail()
     assert _wrapper_calls(root)[-1] == _flip_call(root, "A2f")
-    assert _subjects(root) == ["chore: Flow progress A2f for feat_x", *_TAIL_SUBJECTS]
+    assert _subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "chore: add code review for feat_x",
+        *_TAIL_SUBJECTS,
+    ]
+    assert "- [x] A2f. Architecture findings fixed" in _ledger_lines(root)
+
+
+def test_an_uncommitted_index_a_killed_drive_left_is_replaced_by_the_next_reviewers(
+    tmp_path: Path,
+) -> None:
+    root = _plant_reviews(tmp_path)
+    (root / _ARCH_FINDING).parent.mkdir(parents=True)
+    (root / _ARCH_INDEX).write_text(_FAIL_INDEX, encoding="utf-8")
+    (root / _ARCH_FINDING).write_text("### Finding 1 — f1\n", encoding="utf-8")
+    clean: dict[str, object] = {**_PASS, "writes": {_ARCH_INDEX: _OWN_CLEAN_INDEX}}
+    command = _agents(tmp_path, {"architecture-reviewer": [clean]})
+    log: list[str] = []
+    outcome = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
+    assert (outcome.kind, outcome.next_entry) == ("handed_off", "C2g")
+    assert _agents_called(tmp_path) == ["architecture-reviewer"]
+    assert log[-5:] == _review_log_tail()
+    assert _subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "chore: add code review for feat_x",
+        *_TAIL_SUBJECTS,
+    ]
+    _assert_review_commit(root, "HEAD~1", _ARCH_CASE)
+    assert git(root, "show", f"HEAD~1:{_ARCH_INDEX}") == _OWN_CLEAN_INDEX
+    assert git(root, "ls-files", "state/architecture_branch_reviews").splitlines() == [_ARCH_INDEX]
+    assert not (root / _ARCH_FINDING).exists()
+
+
+def test_a_stop_after_the_first_findings_commit_resumes_at_the_second_with_no_reviewer(
+    tmp_path: Path,
+) -> None:
+    root = _plant_reviews(tmp_path)
+    fail: dict[str, object] = {
+        "return": {"outcome": "FAIL", "findings_file": _ARCH_INDEX, "must_fix_count": 2},
+        "writes": {_ARCH_INDEX: _TWO_FINDINGS_INDEX, **_finding_files(_ARCH_INDEX)},
+    }
+    command = _agents(
+        tmp_path,
+        {"architecture-reviewer": [fail], "layer-implementer": [_IMPLEMENTED, _IMPLEMENTED]},
+    )
+    line = "[arch-drive] Item 1 committed: "
+    stopped: list[str] = []
+    request = _request(tmp_path, root, stopped, table=_REVIEW_TABLE, command=command)
+
+    first = _run(replace(request, narrator=_stopping_narrator(stopped, root, line)))
+
+    assert (first.kind, first.next_entry) == ("stop", None)
+    assert stopped[-2].startswith(line)
+    assert _agents_called(tmp_path) == ["architecture-reviewer", "layer-implementer"]
+    assert "- [ ] A2f. Architecture findings fixed" in _ledger_lines(root)
+
+    (root / "state" / "STOP").unlink()
+    log: list[str] = []
+    second = _run(_request(tmp_path, root, log, table=_REVIEW_TABLE, command=command))
+
+    assert (second.kind, second.next_entry) == ("handed_off", "C2g")
+    calls = read_calls(tmp_path / "agent" / "calls.jsonl")
+    assert [call["agent"] for call in calls[2:]] == ["layer-implementer"]
+    assert str(calls[2]["prompt"]).split("\n")[0] == (
+        "Implement 2. f2 from state/architecture_branch_reviews/feat_x_arch_review/finding_2.md."
+    )
+    assert log[-5:] == _review_log_tail()
+    assert _subjects(root) == [
+        "chore: Flow progress A2f for feat_x",
+        "fix: Architecture review finding 2 — f2",
+        "fix: Architecture review finding 1 — f1",
+        "chore: add code review for feat_x",
+        *_TAIL_SUBJECTS,
+    ]
     assert "- [x] A2f. Architecture findings fixed" in _ledger_lines(root)
 
 
@@ -1048,17 +1311,25 @@ def test_parity_on_runs_the_parity_reviewer_then_the_architecture_row(tmp_path: 
     assert "[parity-drive] [A1.5 · parity-review · iter 0] → business-parity-reviewer" in log
     assert log[-5:] == _review_log_tail()
     assert _wrapper_calls(root)[-4:] == [
-        _flip_call(root, "A1.5g"),
+        _review_call(root, _PARITY_INDEX, "A1.5g"),
         _flip_call(root, "A1.5f"),
-        _flip_call(root, "A2g"),
+        _review_call(root, _ARCH_INDEX, "A2g"),
         _flip_call(root, "A2f"),
     ]
-    assert _subjects(root)[:4] == [
+    assert _subjects(root) == [
         "chore: Flow progress A2f for feat_x",
-        "chore: Flow progress A2g for feat_x",
+        "chore: add code review for feat_x",
         "chore: Flow progress A1.5f for feat_x",
-        "chore: Flow progress A1.5g for feat_x",
+        "chore: add code review for feat_x",
+        *_TAIL_SUBJECTS,
     ]
+    _assert_review_commit(root, "HEAD~3", _PARITY_CASE)
+    _assert_review_commit(root, "HEAD~1", _ARCH_CASE)
+    assert git(root, "ls-files", _PARITY_INDEX, _ARCH_INDEX).splitlines() == [
+        _ARCH_INDEX,
+        _PARITY_INDEX,
+    ]
+    assert _questions(root) == []
 
 
 def test_a_reviewer_blocker_parks_and_its_answer_reaches_the_next_drives_reviewer(
