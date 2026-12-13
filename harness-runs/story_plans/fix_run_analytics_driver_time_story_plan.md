@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_run_analytics_driver_tim
 3. [x] **Task 3** — Copy the work intervals into the analytics record _(layer: cli)_ _(points: 20)_
 4. [x] **Task 4** — Compute wall time from the work intervals _(layer: cli)_ _(points: 20)_
 5. [x] **Task 5** — Pick the slowest sub-agent from driver-started agents too _(layer: cli)_ _(points: 10)_
-6. [ ] **Task 6** — Describe the new figures in the branch-status digest _(layer: plugin)_ _(points: 8)_
+6. [x] **Task 6** — Describe the new figures in the branch-status digest _(layer: plugin)_ _(points: 8)_
 7. [ ] **Task 7** — Describe the new figures in the watcher document _(layer: general)_ _(points: 10)_
 
 ## Scope register

@@ -16,12 +16,16 @@ The record's `schema` is still `4`, so the list of schemas the digest accepts do
 
 **Work:**
 
-- [ ] Step 4, **Run analytics**, the `Time:` line: add ` · no session open <h>h<mm>m` after the idle figure, from `no_session_ms`, and leave that part out when the field is absent. State in one clause what `wall_ms` counts and what it leaves out.
-- [ ] The same item, the `Slowest sub-agent:` line: keep its format and its `none` form, and state in one clause that the field covers both kinds of agent.
-- [ ] Keep both figures read from `.run`, never derived from `.sessions` or `work_intervals`. Add only the words the new behaviour needs.
+- [x] Step 4, **Run analytics**, the `Time:` line: add ` · no session open <h>h<mm>m` after the idle figure, from `no_session_ms`, and leave that part out when the field is absent. State in one clause what `wall_ms` counts and what it leaves out.
+- [x] The same item, the `Slowest sub-agent:` line: keep its format and its `none` form, and state in one clause that the field covers both kinds of agent.
+- [x] Keep both figures read from `.run`, never derived from `.sessions` or `work_intervals`. Add only the words the new behaviour needs.
 
 **Verification:**
 
 - Each field named in the two lines exists under that name in the field list of `cli/templates/scripts/lib/run-analytics-report.jq`'s header, and the stated meaning of `wall_ms` matches that header's `RUN TIME`.
 - `git grep -n 'no_session_ms\|slowest_subagent' -- plugin` shows hits in `plugin/commands/branch-status.md` only.
 - The file's frontmatter, headings and the other digest lines are unchanged in the diff.
+
+**Deviations from plan:**
+
+- **Assumption:** the `no session open` part is also left out when `no_session_ms` is `null`, not only when it is absent. The header's `RUN TIME` gives `null` when the sessions give no wall, and there is then no figure to print. Reversible: one word in the `Time:` line.
