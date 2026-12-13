@@ -266,11 +266,11 @@ findings_folder: <state_dir>/ui_test_plan_reviews/<branch>/
 iteration: <iteration>
 ```
 
-(The reviewer creates `<state_dir>/ui_test_plan_reviews/<branch>/` itself only when it has findings to write — do NOT `mkdir -p` here.)
+(The reviewer creates `<state_dir>/ui_test_plan_reviews/<branch>/` itself and saves a file on every review, by `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule` — do NOT `mkdir -p` here.)
 
 ### 3. Parse the reviewer's return
 
-Pass the reviewer's `outcome` to the walker — with `` `ui-tests-plan-reviewer.findings_file` `` as `<findings_file>` on an `outcome` of `FAIL` — and act on what it prints, including a `ledger:` line, as `## Loop` step 5 states.
+Pass the reviewer's `outcome` to the walker — with `` `ui-tests-plan-reviewer.findings_file` `` as `<findings_file>` on an `outcome` of `FAIL` only — and act on what it prints, including a `ledger:` line, as `## Loop` step 5 states. Do not pass the file a `PASS` names: no loop acts on it.
 
 ---
 
