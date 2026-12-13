@@ -30,10 +30,11 @@ skeptic-review and Run gates graphs' `- graph-hash:` line (`drive_scripts.py` �
 no case here commits one; the repository is on the run branch and carries the task prompt, so
 every drive passes its branch check and its setup row. The ledger's `A` is `[x]`, its `A1.5g` and
 `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries and `G` `[x]`,
-and the fake wrapper writes a finished story index on its `task-plan` call (`drive_scripts.py` →
-`finished_index_on_task_plan`), so after planning the implementation, both review rows, the
-branch-review row, the skeptic-review row and the Run gates row (`[gates-drive] `) are resolved.
-Every
+each of the three ticked reviews has a clean index in the seed commit (`drive_scripts.py` →
+`plant_clean_review_indexes`), and the fake wrapper writes a finished story index on its
+`task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
+implementation, both review rows, the branch-review row, the skeptic-review row and the Run gates
+row (`[gates-drive] `) are resolved. Every
 expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
 written here, never read from the graph or the code under test. Ordering is read from the calls
 log's `start` and `end` only.
@@ -66,6 +67,7 @@ import pytest
 from devscene_flow_host.commands.run_driver import main
 from drive_scripts import (
     finished_index_on_task_plan,
+    plant_clean_review_indexes,
     plant_drive_scripts,
     return_block,
     run_digest,
@@ -129,14 +131,11 @@ _LEDGER_TEXT: Final = (
     "\n"
     "## Implementation\n"
     "- [x] A.      Tasks implemented (story-index readiness all [x])\n"
-    "- [-] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no "
-    "file written)\n"
-    "- [-] A1.5f.  Parity findings fixed (findings index all [x] — or no index, the review having "
-    "passed clean)\n"
-    "- [x] A2g.    Branch architecture review resolved (index committed — or PASS with no "
-    "findings, no file written)\n"
-    "- [x] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review "
-    "having passed clean)\n"
+    "- [-] A1.5g.  Branch parity review resolved (index committed, with or without findings)\n"
+    "- [-] A1.5f.  Parity findings fixed (findings index all [x], or listing none)\n"
+    "- [x] A2g.    Branch architecture review resolved (index committed, with or without "
+    "findings)\n"
+    "- [x] A2f.    Architecture findings fixed (findings index all [x], or listing none)\n"
     "- [x] Bg.     Branch review generated & committed\n"
     "- [x] Bm.     Review-plan meta-review PASS (B.2)\n"
     "- [x] C.      Code-review findings fixed\n"
@@ -251,6 +250,7 @@ def _plant_repo(tmp_path: Path) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     _plant_wrapper(repo, tmp_path, repo / _QUESTION)
+    reviews = plant_clean_review_indexes(repo, _BRANCH)
     _git(repo, "init", "-q", "-b", _BRANCH)
     _git(
         repo,
@@ -259,6 +259,7 @@ def _plant_repo(tmp_path: Path) -> Path:
         "devscene.config.json",
         _LEDGER,
         _PROMPT,
+        *reviews,
         "bin/commit-on-branch.sh",
         "bin/push-branch.sh",
         "bin/restore-run-copy.sh",

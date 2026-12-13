@@ -24,9 +24,8 @@ ways and to `plugin/instructions/plan_orchestration_instructions_core.md` → `#
 branch review and skeptic review graphs check 7 also reading the meta node's own heading of that
 core, `### B.2 Meta-review the review plan` or `### C2.2 Meta-review the skeptic review`, and
 check 14 requiring the question commit's and meta flip's `landed_wrong`, and `questions_push`'s
-`pushed` — and, on the skeptic review graph, `generate`'s and `answer`'s `pass_questions` — to
-bind `<review_ask>` resuming at `answer`; for the Run gates graph check 7 reading only the `arch`
-node's heading, `### G.2.1 Architecture gate over the test fix plan`, check 14 requiring
+`pushed` to bind `<review_ask>` resuming at `answer`; for the Run gates graph check 7 reading only
+the `arch` node's heading, `### G.2.1 Architecture gate over the test fix plan`, check 14 requiring
 `commit_plan`'s `landed_wrong`, check 16 in check 10's place on the fix loop's `implement` node
 alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
 `round_cap` — and refuses to pass when an owner
@@ -1272,43 +1271,16 @@ def test_unchanged_planted_documents_yield_no_skeptic_review_finding(tmp_path: P
     assert core_agreement_violations(load_graph_file(_SKEPTIC_GRAPH), tmp_path) == []
 
 
-def test_a_pass_question_routed_to_a_node_is_found() -> None:
+def test_a_skeptic_question_push_routed_to_a_node_is_found() -> None:
     graph = _skeptic_json()
-    graph["nodes"]["generate"]["outcomes"]["pass_questions"] = {"to": "commit_questions"}
+    graph["nodes"]["questions_push"]["outcomes"]["pushed"] = {"to": "pick"}
+    graph["nodes"]["generate"]["outcomes"]["questions"] = {"to": "answer"}
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
-            "nodes.generate.outcomes.pass_questions",
-            "function-park-resumes: node 'generate' routes 'pass_questions' to a node, not to"
+            "nodes.questions_push.outcomes.pushed",
+            "function-park-resumes: node 'questions_push' routes 'pushed' to a node, not to"
             " '<review_ask>' resuming at 'answer'",
-        )
-    ]
-
-
-def test_an_answer_with_no_pass_question_edge_is_found() -> None:
-    graph = _skeptic_json()
-    del graph["nodes"]["answer"]["outcomes"]["pass_questions"]
-
-    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
-        Violation(
-            "nodes.answer.outcomes",
-            "function-park-resumes: dispatch node 'answer' declares no 'pass_questions' outcome",
-        )
-    ]
-
-
-def test_a_pass_question_park_resuming_at_generate_is_found() -> None:
-    graph = _skeptic_json()
-    graph["nodes"]["generate"]["outcomes"]["pass_questions"] = {
-        "binding": "<review_ask>",
-        "resume": "generate",
-    }
-
-    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
-        Violation(
-            "nodes.generate.outcomes.pass_questions",
-            "function-park-resumes: node 'generate' parks 'pass_questions' on '<review_ask>'"
-            " resuming at 'generate', not at 'answer'",
         )
     ]
 

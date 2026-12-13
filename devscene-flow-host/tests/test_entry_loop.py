@@ -9,10 +9,10 @@ saw the unit begin with no layer reporting `implemented`, and answers a wrapper'
 `no_work` without tripping `pick`'s guard; `flip_row_entry` fails a row owning no ledger entry
 and an index keeping a `[ ]` entry without running the wrapper, and otherwise ticks the row's
 ledger entry and always makes one unpushed `ledger-flip` commit, mapped as every commit is; on a
-row with a review generator an absent index is no open entry once the generating entry is `[x]`
-and the readiness error before, `commit_review` commits the index with the generating tick and
-`flip_review_entry` ticks the generating entry alone, each refusing a row with no generator and
-the index's wrong presence, and `PARITY_ROW`'s `commit_review` passes no `--extra`; on a generator
+row with a review generator an absent index is the readiness error whatever the generating entry's
+mark, an index with no entry has no open unit, `commit_review` commits the index with the
+generating tick, with or without a finding in it, and refuses a row with no generator and an
+absent index, and `PARITY_ROW`'s `commit_review` passes no `--extra`; on a generator
 with a meta-review `commit_review` also passes the meta-review's folder as `--extra`,
 `commit_questions` commits the index with that `--extra` and no `--flip`, exit 3 included, and
 refuses a row with no question park and an absent index, and `flip_meta_entry` refuses a row
@@ -463,10 +463,10 @@ def _plant_review_ledger(root: Path, generated: str) -> Path:
     return ledger
 
 
-def _plant_review_index(root: Path) -> None:
+def _plant_review_index(root: Path, entry: str = "1. [ ] **Finding 1** — f _(layer: cli)_") -> None:
     review = root / _REVIEW_REL
     review.parent.mkdir(parents=True, exist_ok=True)
-    review.write_text(_index("1. [ ] **Finding 1** — f _(layer: cli)_"), encoding="utf-8")
+    review.write_text(_index(entry), encoding="utf-8")
 
 
 def test_a_clean_pass_with_the_generating_entry_ticked_is_done_and_flips_the_fix_entry(
@@ -474,6 +474,7 @@ def test_a_clean_pass_with_the_generating_entry_ticked_is_done_and_flips_the_fix
 ) -> None:
     root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger A2f")
     ledger = _plant_review_ledger(root, "x")
+    _plant_review_index(root, "No findings.")
     narrated: list[str] = []
     functions = _functions(_REVIEW_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
 
@@ -500,6 +501,36 @@ def test_an_absent_index_before_the_generating_entry_ticks_is_the_readiness_erro
     )
 
 
+def test_an_absent_index_after_the_generating_entry_ticks_is_the_readiness_error(
+    tmp_path: Path,
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED)
+    _plant_review_ledger(root, "x")
+    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("pick", "pick_entry")) == Failed(
+        "agent", f"the readiness index '{root / _REVIEW_REL}' does not exist"
+    )
+
+
+def test_commit_review_commits_an_index_with_no_entry_with_the_generating_tick(
+    tmp_path: Path,
+) -> None:
+    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: architecture review")
+    _plant_review_ledger(root, " ")
+    _plant_review_index(root, "No findings.")
+    committed: list[str] = []
+    functions = _functions(
+        _REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes(), committed=committed
+    )
+
+    assert _run(functions, _call("commit_review", "commit_review")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_plan_file --plan {_REVIEW_REL} --flip A2g"
+    ]
+    assert committed == ["the architecture review"]
+
+
 def test_commit_review_commits_the_index_with_the_generating_tick(tmp_path: Path) -> None:
     root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: architecture review")
     _plant_review_ledger(root, " ")
@@ -520,67 +551,27 @@ def test_commit_review_commits_the_index_with_the_generating_tick(tmp_path: Path
     assert committed == ["the architecture review"]
 
 
-def test_commit_review_fails_when_the_fail_wrote_no_index(tmp_path: Path) -> None:
+def test_commit_review_fails_when_the_review_wrote_no_index(tmp_path: Path) -> None:
     root, wrapper = _plant(tmp_path, _ALL_TICKED)
     _plant_review_ledger(root, " ")
     functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
 
     assert _run(functions, _call("commit_review", "commit_review")) == Failed(
         "agent",
-        "commit_review at 'commit_review': the reviewer's FAIL wrote no "
+        "commit_review at 'commit_review': the review wrote no "
         "state/reviews/feat_x_architecture_review.md",
     )
     assert not (wrapper.parent / "calls.log").exists()
 
 
-def test_the_review_functions_fail_a_row_with_no_generator(tmp_path: Path) -> None:
+def test_commit_review_fails_a_row_with_no_generator(tmp_path: Path) -> None:
     root, wrapper = _plant(tmp_path, _ALL_TICKED)
     functions = _functions(_OWNING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
 
     assert _run(functions, _call("commit_review", "commit_review")) == Failed(
         "agent", "commit_review at 'commit_review': row A has no review generator"
     )
-    assert _run(functions, _call("pass_flip", "flip_review_entry")) == Failed(
-        "agent", "flip_review_entry at 'pass_flip': row A has no review generator"
-    )
     assert not (wrapper.parent / "calls.log").exists()
-
-
-def test_flip_review_entry_fails_when_the_pass_left_an_index(tmp_path: Path) -> None:
-    root, wrapper = _plant(tmp_path, _ALL_TICKED)
-    ledger = _plant_review_ledger(root, " ")
-    _plant_review_index(root)
-    functions = _functions(_REVIEW_ROW, root, wrapper, narrated=[], notes=UnitNotes())
-
-    assert _run(functions, _call("pass_flip", "flip_review_entry")) == Failed(
-        "agent",
-        "flip_review_entry at 'pass_flip': the reviewer passed yet left "
-        "state/reviews/feat_x_architecture_review.md on disk",
-    )
-    assert not (wrapper.parent / "calls.log").exists()
-    assert ledger.read_text(encoding="utf-8") == (
-        "# Progress\n\n- [ ] A2g. Architecture review\n- [ ] A2f. Architecture fixes\n"
-    )
-
-
-def test_flip_review_entry_ticks_the_generating_entry_alone(tmp_path: Path) -> None:
-    root, wrapper = _plant(tmp_path, _ALL_TICKED, subject="chore: ledger A2g")
-    ledger = _plant_review_ledger(root, " ")
-    narrated: list[str] = []
-    committed: list[str] = []
-    functions = _functions(
-        _REVIEW_ROW, root, wrapper, narrated=narrated, notes=UnitNotes(), committed=committed
-    )
-
-    assert _run(functions, _call("pass_flip", "flip_review_entry")) == Completed("committed")
-    assert ledger.read_text(encoding="utf-8") == (
-        "# Progress\n\n- [x] A2g. Architecture review\n- [ ] A2f. Architecture fixes\n"
-    )
-    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
-        f"bash {wrapper} --repo {root} --artifact ledger-flip --entry A2g"
-    ]
-    assert narrated == [f"A2: ledger entry A2g ticked: {_SHA} chore: ledger A2g"]
-    assert committed == ["the architecture review"]
 
 
 _PARITY_REL = "state/business_parity_branch_reviews/feat_x_parity_review.md"

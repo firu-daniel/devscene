@@ -12,16 +12,16 @@
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
-- [ ] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no file written)
-- [ ] A1.5f.  Parity findings fixed (findings index all [x] — or no index, the review having passed clean)
-- [ ] A2g.    Branch architecture review resolved (index committed — or PASS with no findings, no file written)
-- [ ] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [ ] A1.5g.  Branch parity review resolved (index committed, with or without findings)
+- [ ] A1.5f.  Parity findings fixed (findings index all [x], or listing none)
+- [ ] A2g.    Branch architecture review resolved (index committed, with or without findings)
+- [ ] A2f.    Architecture findings fixed (findings index all [x], or listing none)
 - [ ] Bg.     Branch review generated & committed
 - [ ] Bm.     Review-plan meta-review PASS (B.2)
 - [ ] C.      Code-review findings fixed
-- [ ] C2g.    Skeptic review resolved (index committed — or PASS with no net-new findings, no file written)
+- [ ] C2g.    Skeptic review resolved (index committed, with or without findings)
 - [ ] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)
-- [ ] C2f.    Skeptic findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [ ] C2f.    Skeptic findings fixed (findings index all [x], or listing none)
 - [ ] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] G.      Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
 - [ ] D.      Branch statistics committed & pushed

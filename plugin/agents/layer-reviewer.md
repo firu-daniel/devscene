@@ -1,6 +1,6 @@
 ---
 name: layer-reviewer
-description: Reviews the uncommitted changes one unit of work made inside a single layer, against that unit's detail file and against that layer's conventions document. The layer arrives as a dispatch argument, together with its path scope and its conventions document. Read-only — saves findings to a file and returns a PASS/FAIL verdict. Invoked only by the unit loop's per-unit review step, wherever per-unit review is on — the semi-autonomous plan and user-review flows and the autonomous user-review flow; never the autonomous plan flow or a supervised flow — not for ad-hoc chats.
+description: Reviews the uncommitted changes one unit of work made inside a single layer, against that unit's detail file and against that layer's conventions document. The layer arrives as a dispatch argument, together with its path scope and its conventions document. Read-only — saves its review to a file, whatever the verdict, and returns a PASS/FAIL verdict. Invoked only by the unit loop's per-unit review step, wherever per-unit review is on — the semi-autonomous plan and user-review flows and the autonomous user-review flow; never the autonomous plan flow or a supervised flow — not for ad-hoc chats.
 tools: Read, Glob, Grep, Bash, Write
 model: inherit
 ---
@@ -54,7 +54,7 @@ iteration: <review_index>
 | `findings_folder` | You write `<findings_folder>/review_{iteration}.md`. |
 | `iteration` | Integer from the caller — the index your findings file is named and titled with; never re-derive it. It is the next free index in `findings_folder`, which every layer of the unit shares. |
 
-**You create `<findings_folder>` yourself, and only when you have findings to write.** Branch 1 of `## Output contract` touches no disk.
+**You create `<findings_folder>` yourself and save a file on every review**, by `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule`.
 
 ## Read first
 
@@ -62,7 +62,9 @@ Read the file the dispatched `layers[].conventions` value names and review again
 
 Read `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md`: it says what each grade means. Grade every finding by it; never restate it.
 
-**A cited path you cannot read is a finding, not a fallback.** If that document, `finding_grades.md` or any other input your dispatch names cannot be read, return an `outcome` of `blocker` naming the path and the refusal, write no findings file, and stop.
+Read `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule` and `## A file with no finding`.
+
+**A cited path you cannot read is a finding, not a fallback.** If that document, `finding_grades.md`, `review_files.md` or any other input your dispatch names cannot be read, return an `outcome` of `blocker` naming the path and the refusal, write no findings file, and stop.
 
 ## Process
 
@@ -171,17 +173,17 @@ End your reply with your return object: one fenced code block whose info string 
 
 Pick exactly one of the three cases below.
 
-**Branches 2 and 3 write a findings file:** run `mkdir -p <findings_folder>` before the `Write` — the caller does not pre-create it. Branch 1 touches no disk.
+**Every case writes the review file:** run `mkdir -p <findings_folder>` before the `Write` — the caller does not pre-create it.
 
 ### 1. No findings at all
 
-Save no file. Return an `outcome` of `PASS`.
+Save `<findings_folder>/review_{iteration}.md` under case 3's title line, by `review_files.md` → `## A file with no finding`. Then return an `outcome` of `PASS`.
 
 ### 2. Only Should Fix and/or Nice to Have findings (no Must Fix)
 
-Save `<findings_folder>/review_{iteration}.md` with only the Should Fix and/or Nice to Have sections of branch 3's template — no `## Must Fix`. Then return an `outcome` of `PASS`.
+Save `<findings_folder>/review_{iteration}.md` with only the Should Fix and/or Nice to Have sections of case 3's template — no `## Must Fix`. Then return an `outcome` of `PASS`.
 
-The caller does not loop on this verdict. `branch-reviewer`'s Pass 2 reads these files: **skip the file and the items are lost.**
+The caller does not loop on this verdict; `branch-reviewer`'s Pass 2 reads these items later.
 
 ### 3. At least one Must Fix
 
@@ -210,7 +212,7 @@ An optional `## Unsolicited dispatch guidance` section precedes your return obje
 
 ### Return fields
 
-- `outcome` — `PASS` in cases 1 and 2; `FAIL` after writing the findings file in case 3; `blocker` in place of any case when a dispatch value is missing (`## Invocation contract`) or a cited input cannot be read (`## Read first`).
-- `findings_file` — `FAIL` only: the findings file's full path, non-empty.
+- `outcome` — `PASS` in cases 1 and 2; `FAIL` in case 3; `blocker`, with no file saved, in place of any case when a dispatch value is missing (`## Invocation contract`) or a cited input cannot be read (`## Read first`).
+- `findings_file` — `PASS` and `FAIL`: the saved file's full path, non-empty.
 - `must_fix_count` (integer) — `FAIL` only: the number of Must Fix findings, at least 1.
 - `blocker` — `blocker` only: one line naming the missing value, or the path and the refusal, non-empty.

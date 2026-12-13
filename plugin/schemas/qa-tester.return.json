@@ -6,11 +6,12 @@
   "oneOf": [
     {
       "type": "object",
-      "description": "Every assertion held and no part of the test was blocked; no file was written.",
+      "description": "Every assertion held and no part of the test was blocked; the QA review index was written and lists no finding.",
       "properties": {
-        "outcome": { "const": "PASS", "description": "Every assertion held and no part of the test was blocked." }
+        "outcome": { "const": "PASS", "description": "Every assertion held and no part of the test was blocked." },
+        "findings_file": { "type": "string", "minLength": 1, "description": "The full path of the index written: qa_review_<iteration>_t<T>.md per single test, qa_review_<iteration>.md in the full-run mode." }
       },
-      "required": ["outcome"],
+      "required": ["outcome", "findings_file"],
       "additionalProperties": false
     },
     {

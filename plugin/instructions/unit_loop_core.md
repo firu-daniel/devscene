@@ -107,7 +107,7 @@ This is the **one and only** statement of the per-unit review body. It runs betw
 
 **The pre-dispatch rule of `## The unit loop` applies here too**: apply the **flow's entry core's** `## Safety contract` before the reviewer dispatch, and again before each fix re-dispatch of the implementer, with the heartbeat label taken from the row's `Heartbeat unit label` cell and the layer under review.
 
-Dispatch `layer-reviewer` — with the same `<layer>` and `<layer_path_map>` dispatch arguments the implementer took — with this fenced block, whose first line and whose `task_file:` / `task_heading:` / `findings_folder:` values all come from the **active substitution row**; `iteration:` carries `<review_index>`, the **next free index** in that `Per-item findings folder` — list the folder, take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none. Resolve it immediately before **each** reviewer dispatch: the previous layer or the previous iteration may just have added a file, a PASS-with-Should/Nice file included, and every layer of a multi-layer unit writes into the same folder:
+Dispatch `layer-reviewer` — with the same `<layer>` and `<layer_path_map>` dispatch arguments the implementer took — with this fenced block, whose first line and whose `task_file:` / `task_heading:` / `findings_folder:` values all come from the **active substitution row**; `iteration:` carries `<review_index>`, the **next free index** in that `Per-item findings folder` — list the folder, take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none. Resolve it immediately before **each** reviewer dispatch: the previous layer or the previous iteration may just have added a file — every review saves one — and every layer of a multi-layer unit writes into the same folder:
 
 ```
 <the row's `Review prompt first line`>
@@ -120,11 +120,11 @@ context_notes: <omit entirely when you have no fact to pass — see ${CLAUDE_PLU
 
 Anything added to this block outside that last line is a violation the record `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` defines must show.
 
-(The reviewer creates the findings folder itself only when it has findings to write — do **NOT** `mkdir -p` here.)
+(The reviewer creates the findings folder itself and saves a file on every review, by `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule` — do **NOT** `mkdir -p` here.)
 
 Read the reviewer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
 
-- An `outcome` of `PASS` → leave this layer and continue the loop (the next layer in scope, or step 5 if this was the last).
+- An `outcome` of `PASS` → whatever the saved file holds, leave this layer and continue the loop (the next layer in scope, or step 5 if this was the last).
 - An `outcome` of `FAIL` → increment `iteration`. **If `iteration >= 5`, `<escalate>`** with the `` `layer-reviewer.findings_file` `` path this return carries and a one-paragraph summary of the situation — `5 review iterations on …, layer X, did not converge`, naming the unit with the row's `Heartbeat unit label` (row `A`: `5 review iterations on Task N, layer X, did not converge`). Otherwise loop back to **step 3's implementer dispatch** with the fix prompt, its `<findings_file>` being that same `` `layer-reviewer.findings_file` `` path — step 3's `iteration = 0` reset is per layer, per unit, and is **not** re-applied on a fix iteration.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, quoting `` `layer-reviewer.blocker` `` or naming the check that failed.
 

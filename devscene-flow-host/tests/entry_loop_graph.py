@@ -15,23 +15,22 @@ The rule:
   variant with its own `flow` and `description`.
 - With `generator=(agent, heartbeat, promptSource)`, valid only with `closes_row` (a `ValueError`
   otherwise), the document starts at `generate`, `entries` `generate` then `pick`; outcomes `PASS`
-  and `FAIL` follow `blocker`, and functions `commit_review` and `flip_review_entry` follow
-  `flip_row_entry`. Nodes `generate`, `commit_review`, `review_push` and `pass_flip` come first:
-  `generate` (a dispatch carrying the three values) routes `PASS` to `pass_flip`, `FAIL` to
-  `commit_review`, `blocker` and `error` to `<escalate>`; `commit_review` (`commit_review`) routes
-  `committed` to `review_push`, `landed_wrong` and `error` to `<ask>` resuming at itself;
-  `review_push` (`push_branch`) routes `pushed` to `pick`, `push_held` and `error` to `<ask>`
-  resuming at itself, `branch_gone` to `<escalate>`; `pass_flip` (`flip_review_entry`) routes
-  `committed` to `close`, `landed_wrong` and `error` to `<ask>` resuming at itself. A shipped
-  generating graph is this variant with its own `flow` and `description`.
+  and `FAIL` follow `blocker`, and function `commit_review` follows `flip_row_entry`. Nodes
+  `generate`, `commit_review` and `review_push` come first: `generate` (a dispatch carrying the
+  three values) routes `PASS` and `FAIL` to `commit_review`, `blocker` and `error` to
+  `<escalate>`; `commit_review` (`commit_review`) routes `committed` to `review_push`,
+  `landed_wrong` and `error` to `<ask>` resuming at itself; `review_push` (`push_branch`) routes
+  `pushed` to `pick`, `push_held` and `error` to `<ask>` resuming at itself, `branch_gone` to
+  `<escalate>`. A `PASS` index lists no entry, so `pick` answers `done` and the row closes. A
+  shipped generating graph is this variant with its own `flow` and `description`.
 - With `meta_review=(agent, heartbeat, promptSource)`, valid only with `generator` (a `ValueError`
   otherwise), outcomes `returned` then `questions` follow `FAIL`; binding `<review_ask>`
   (`resumeOutcome` `answered`) follows `<ask>`; functions `commit_questions` then
-  `flip_meta_entry` follow `commit_review` in place of `flip_review_entry`; `entries` are
+  `flip_meta_entry` follow `commit_review`; `entries` are
   `generate`, `answer`, `meta_flip`, `pick`; the counters are unchanged, the meta-review loop
   counting on `iteration`. Nodes `generate`, `answer`, `revise`, `meta`, `commit_questions`,
-  `questions_push`, `commit_review`, `meta_flip` and `review_push` come first, and there is no
-  `pass_flip`. `generate`, `answer` and `revise` dispatch the generator's agent, routing
+  `questions_push`, `commit_review`, `meta_flip` and `review_push` come first. `generate`,
+  `answer` and `revise` dispatch the generator's agent, routing
   `returned` to `meta`, `questions` to `commit_questions`, `blocker` and `error` to `<escalate>`;
   only `generate` carries the `promptSource`; `revise` takes the generator's heartbeat and
   `answer` the same with ` · answers` inserted before ` · iter ` (a `ValueError` when absent).
@@ -46,15 +45,11 @@ The rule:
   routes `landed_wrong` and `error` to `<ask>` resuming at itself. A shipped meta-reviewed graph
   is this variant with its own `flow` and `description`.
 - With `verdicts=True`, valid only with `meta_review` (a `ValueError` otherwise), outcomes
-  `questions` then `pass_questions` follow `FAIL` in place of `returned` and `questions`, and
-  function `flip_review_entry` sits between `commit_review` and `commit_questions`. `generate` and
-  `answer` route `PASS` to `pass_flip`, `FAIL` to `meta`, `questions` to `commit_questions`,
-  `pass_questions` to `<review_ask>` resuming at `answer`, `blocker` and `error` to `<escalate>`;
-  `revise` routes `PASS` and `FAIL` to `meta`, `questions` to `commit_questions`, `blocker` and
-  `error` to `<escalate>`. Node `pass_flip` (`flip_review_entry`) sits after `commit_review`,
-  routing `committed` to `meta_flip`, `landed_wrong` and `error` to `<ask>` resuming at itself.
-  Everything else is the meta-reviewed variant's. A shipped clean-pass meta-reviewed graph is this
-  variant with its own `flow` and `description`.
+  `questions` alone follows `FAIL`, and the writer nodes route `PASS` and `FAIL` in place of
+  `returned`: `generate` and `answer` route `PASS` to `commit_review`, skipping `meta`, and `FAIL`
+  to `meta`; `revise` routes both to `meta`. `questions` covers both verdicts. Everything else,
+  the functions and nodes included, is the meta-reviewed variant's. A shipped clean-pass
+  meta-reviewed graph is this variant with its own `flow` and `description`.
 - With `meta_cap_summary=`, valid only with `meta_review` (a `ValueError` otherwise), `meta`'s
   `FAIL` `onCap` `summary` is that string; left `None` it is
   `"the review plan did not pass its meta-review in {cap} iterations"`.
@@ -92,7 +87,6 @@ from devscene_flow_host.host.entry_loop import (
     COMMIT_REVIEW,
     DONE_OUTCOME,
     FLIP_META_ENTRY,
-    FLIP_REVIEW_ENTRY,
     FLIP_ROW_ENTRY,
     GENERATE_NODE,
     ITERATION_COUNTER,
@@ -103,7 +97,6 @@ from devscene_flow_host.host.entry_loop import (
     MORE_LAYERS_OUTCOME,
     NEXT_OUTCOME,
     NO_WORK_OUTCOME,
-    PASS_QUESTIONS_OUTCOME,
     PICK_ENTRY,
     PICK_NODE,
     QUESTIONS_OUTCOME,
@@ -141,7 +134,6 @@ COMMIT_REVIEW_NODE: Final = "commit_review"
 COMMIT_QUESTIONS_NODE: Final = "commit_questions"
 QUESTIONS_PUSH_NODE: Final = "questions_push"
 REVIEW_PUSH_NODE: Final = "review_push"
-PASS_FLIP_NODE: Final = "pass_flip"
 END_NODE: Final = "loop_end"
 ASK: Final = "<ask>"
 ESCALATE: Final = "<escalate>"
@@ -177,7 +169,7 @@ def _generator_nodes(generator: tuple[str, str, str]) -> dict[str, object]:
             "heartbeat": heartbeat,
             "promptSource": prompt_source,
             "outcomes": {
-                PASS_OUTCOME: {"to": PASS_FLIP_NODE},
+                PASS_OUTCOME: {"to": COMMIT_REVIEW_NODE},
                 FAIL_OUTCOME: {"to": COMMIT_REVIEW_NODE},
                 BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
                 FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
@@ -202,15 +194,6 @@ def _generator_nodes(generator: tuple[str, str, str]) -> dict[str, object]:
                 FAILURE_OUTCOME: _ask(REVIEW_PUSH_NODE),
             },
         },
-        PASS_FLIP_NODE: {
-            "kind": "function",
-            "function": FLIP_REVIEW_ENTRY,
-            "outcomes": {
-                COMMITTED_OUTCOME: {"to": CLOSE_NODE},
-                LANDED_WRONG_OUTCOME: _ask(PASS_FLIP_NODE),
-                FAILURE_OUTCOME: _ask(PASS_FLIP_NODE),
-            },
-        },
     }
 
 
@@ -220,10 +203,8 @@ def _writer_outcomes(*, verdicts: bool, revising: bool) -> dict[str, object]:
     elif revising:
         routes = {PASS_OUTCOME: {"to": META_NODE}, FAIL_OUTCOME: {"to": META_NODE}}
     else:
-        routes = {PASS_OUTCOME: {"to": PASS_FLIP_NODE}, FAIL_OUTCOME: {"to": META_NODE}}
+        routes = {PASS_OUTCOME: {"to": COMMIT_REVIEW_NODE}, FAIL_OUTCOME: {"to": META_NODE}}
     routes[QUESTIONS_OUTCOME] = {"to": COMMIT_QUESTIONS_NODE}
-    if verdicts and not revising:
-        routes[PASS_QUESTIONS_OUTCOME] = {"binding": REVIEW_ASK_BINDING, "resume": ANSWER_NODE}
     routes[BLOCKER_OUTCOME] = _escalate(BLOCKER_OUTCOME)
     routes[FAILURE_OUTCOME] = _escalate(FAILURE_OUTCOME)
     return routes
@@ -241,7 +222,7 @@ def _meta_generator_nodes(
     if _ITER_MARK not in heartbeat:
         raise ValueError(f"the generator's heartbeat carries no {_ITER_MARK!r} to mark answers at")
     answers_heartbeat = heartbeat.replace(_ITER_MARK, f" · answers{_ITER_MARK}", 1)
-    nodes: dict[str, object] = {
+    return {
         GENERATE_NODE: {
             "kind": "dispatch",
             "agent": agent,
@@ -313,18 +294,6 @@ def _meta_generator_nodes(
                 FAILURE_OUTCOME: _ask(COMMIT_REVIEW_NODE),
             },
         },
-    }
-    if verdicts:
-        nodes[PASS_FLIP_NODE] = {
-            "kind": "function",
-            "function": FLIP_REVIEW_ENTRY,
-            "outcomes": {
-                COMMITTED_OUTCOME: {"to": META_FLIP_NODE},
-                LANDED_WRONG_OUTCOME: _ask(PASS_FLIP_NODE),
-                FAILURE_OUTCOME: _ask(PASS_FLIP_NODE),
-            },
-        }
-    return nodes | {
         META_FLIP_NODE: {
             "kind": "function",
             "function": FLIP_META_ENTRY,
@@ -387,11 +356,9 @@ def entry_loop_document(
     if review or generator is not None:
         outcomes[PASS_OUTCOME] = {"verdict": "pass"}
         outcomes[FAIL_OUTCOME] = {"verdict": "fail"}
-    if verdicts:
-        outcomes[QUESTIONS_OUTCOME] = {}
-        outcomes[PASS_QUESTIONS_OUTCOME] = {}
-    elif meta_review is not None:
-        outcomes[RETURNED_OUTCOME] = {}
+    if meta_review is not None:
+        if not verdicts:
+            outcomes[RETURNED_OUTCOME] = {}
         outcomes[QUESTIONS_OUTCOME] = {}
     already_passing: dict[str, object] = (
         _into_advance() if already_passing_closes else _escalate(ALREADY_PASSING_OUTCOME)
@@ -525,13 +492,9 @@ def entry_loop_document(
         functions[FLIP_ROW_ENTRY] = {}
     if generator is not None:
         functions[COMMIT_REVIEW] = {}
-    if verdicts:
-        functions[FLIP_REVIEW_ENTRY] = {}
     if meta_review is not None:
         functions[COMMIT_QUESTIONS] = {}
         functions[FLIP_META_ENTRY] = {}
-    elif generator is not None:
-        functions[FLIP_REVIEW_ENTRY] = {}
     bindings: dict[str, object] = {
         ASK: {"primitive": "interrupt", "resumeOutcome": ANSWERED_OUTCOME},
     }

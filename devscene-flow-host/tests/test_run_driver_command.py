@@ -22,8 +22,9 @@ planted repository is a git repository on the run branch carrying the task promp
 (`drive_scripts.py` → `plant_run_branch`), so a drive passes its branch check and its setup row,
 and a finished story index under a ledger whose `A` is `[x]` (`plant_finished_story_index`), `A1.5g`
 and `A1.5f` `[-]` and `A2g`, `A2f`, `Bg`, `Bm`, `C`, the three skeptic-review entries and `G`
-`[x]`, so the implementation, both review rows, the branch-review row, the skeptic-review row and
-the Run gates row (`[gates-drive] `) are resolved and the hand-off is the one open entry, `E`.
+`[x]`, each of the three ticked reviews with a clean index on disk (`plant_clean_review_indexes`),
+so the implementation, both review rows, the branch-review row, the skeptic-review row and the Run
+gates row (`[gates-drive] `) are resolved and the hand-off is the one open entry, `E`.
 
 Deliberately not covered:
 - Walks that dispatch: `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
@@ -47,6 +48,7 @@ from devscene_flow_host.host.engine_run import EngineOutcome
 from devscene_flow_host.host.run_exits import StopKind
 from drive_scripts import (
     drive_record,
+    plant_clean_review_indexes,
     plant_drive_scripts,
     plant_finished_story_index,
     plant_run_branch,
@@ -148,6 +150,7 @@ def _plant_repo(
     plant_drive_scripts(wrapper.parent, _records(root), branch=_BRANCH)
     plant_run_branch(root, _BRANCH)
     plant_finished_story_index(root, _BRANCH)
+    plant_clean_review_indexes(root, _BRANCH)
 
 
 def _records(root: Path) -> Path:

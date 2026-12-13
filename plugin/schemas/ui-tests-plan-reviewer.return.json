@@ -6,11 +6,12 @@
   "oneOf": [
     {
       "type": "object",
-      "description": "No Must Fix, or no plan to review; any advisory findings file is not returned.",
+      "description": "No Must Fix; the findings file was written.",
       "properties": {
-        "outcome": { "const": "PASS", "description": "No Must Fix, or no plan to review." }
+        "outcome": { "const": "PASS", "description": "No Must Fix." },
+        "findings_file": { "type": "string", "minLength": 1, "description": "The findings file's full path." }
       },
-      "required": ["outcome"],
+      "required": ["outcome", "findings_file"],
       "additionalProperties": false
     },
     {
@@ -26,10 +27,10 @@
     },
     {
       "type": "object",
-      "description": "A cited input could not be read; no findings file was written.",
+      "description": "No plan to review, or a cited input could not be read; no findings file was written.",
       "properties": {
-        "outcome": { "const": "blocker", "description": "A cited input could not be read." },
-        "blocker": { "type": "string", "minLength": 1, "description": "The unreadable path and the refusal, on one line." }
+        "outcome": { "const": "blocker", "description": "No plan to review, or a cited input could not be read." },
+        "blocker": { "type": "string", "minLength": 1, "description": "The absent index, or the unreadable path and the refusal, on one line." }
       },
       "required": ["outcome", "blocker"],
       "additionalProperties": false

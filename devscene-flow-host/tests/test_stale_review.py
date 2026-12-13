@@ -1,9 +1,10 @@
-"""The rule this file exists to enforce: on a row with a generator, `clear_stale_review` unlinks the
-rendered review index when it is a file git does not track, and removes the index's findings folder
-— the index less `.md`, plus `/` — whole when it is a directory git does not track, where a folder
-is tracked when git tracks any file under it. Each removal narrates `<row>: removed <path>, which
-git does not track, before <generator.label>'s dispatch`, and the removed repo-relative paths are
-returned, index first. A tracked path is never touched; a row with no generator removes nothing.
+"""The rule this file exists to enforce: on a row with a generator, `clear_stale_review` returns the
+rendered review index and its findings folder — the index less `.md`, plus `/` — to what `HEAD`
+holds. When `HEAD` holds neither, both are removed whole, each narrating `<row>: removed <path>,
+which git does not track, before <generator.label>'s dispatch`. When it holds either, the files it
+does not hold are removed and those it holds are rewritten where missing or different, narrating one
+`restored` line only when something changed. The changed repo-relative paths are returned, index
+first; nothing outside the two is touched, and a row with no generator changes nothing.
 
 Every repository is a real `git init` under `tmp_path` with the machine's `git` configuration shut
 out, and the `LoopRow` is planted here; every expected value is a literal written from the task
@@ -28,6 +29,10 @@ from round_fixtures import commit, init_repo
 
 _INDEX: Final = "state/reviews/feat_x_code_review.md"
 _FOLDER: Final = "state/reviews/feat_x_code_review/"
+_RESTORED: Final = (
+    "B: restored state/reviews/feat_x_code_review.md and its findings folder to their committed "
+    "state, before the code review's dispatch"
+)
 _ROW: Final = LoopRow(
     row="B",
     index="{state_dir}/reviews/{branch}_code_review.md",
@@ -118,24 +123,70 @@ def test_a_committed_index_and_folder_are_both_kept(tmp_path: Path) -> None:
     assert lines == []
 
 
-def test_a_folder_holding_a_tracked_file_keeps_its_untracked_new_files(tmp_path: Path) -> None:
+def test_a_committed_index_with_no_committed_folder_drops_the_folders_files(
+    tmp_path: Path,
+) -> None:
     _repo(tmp_path)
     _plant_review(tmp_path)
+    commit(tmp_path, [tmp_path / _INDEX], "review")
+    (tmp_path / _INDEX).write_text("index\n- [ ] Finding 1\n", encoding="utf-8")
+    lines: list[str] = []
+    assert _clear(_ROW, tmp_path, lines) == (
+        "state/reviews/feat_x_code_review.md",
+        "state/reviews/feat_x_code_review/finding_1.md",
+    )
+    assert (tmp_path / _INDEX).read_text(encoding="utf-8") == "index\n"
+    assert not (tmp_path / "state/reviews/feat_x_code_review/finding_1.md").exists()
+    assert lines == [_RESTORED]
+
+
+def test_changed_and_deleted_committed_findings_are_restored_and_a_new_one_removed(
+    tmp_path: Path,
+) -> None:
+    _repo(tmp_path)
+    _plant_review(tmp_path)
+    folder = tmp_path / _FOLDER
+    (folder / "finding_2.md").write_text("two\n", encoding="utf-8")
     commit(
         tmp_path,
-        [
-            tmp_path / "state/reviews/feat_x_code_review.md",
-            tmp_path / "state/reviews/feat_x_code_review/finding_1.md",
-        ],
+        [tmp_path / _INDEX, folder / "finding_1.md", folder / "finding_2.md"],
         "review",
     )
-    (tmp_path / "state/reviews/feat_x_code_review/finding_2.md").write_text(
-        "two\n", encoding="utf-8"
-    )
+    (folder / "finding_1.md").write_text("changed\n", encoding="utf-8")
+    (folder / "finding_2.md").unlink()
+    (folder / "finding_3.md").write_text("three\n", encoding="utf-8")
+    beside = tmp_path / "state/reviews/feat_x_code_review_2.md"
+    beside.write_text("beside\n", encoding="utf-8")
     lines: list[str] = []
-    assert _clear(_ROW, tmp_path, lines) == ()
-    assert (tmp_path / "state/reviews/feat_x_code_review/finding_2.md").is_file()
-    assert lines == []
+    assert _clear(_ROW, tmp_path, lines) == (
+        "state/reviews/feat_x_code_review/finding_1.md",
+        "state/reviews/feat_x_code_review/finding_2.md",
+        "state/reviews/feat_x_code_review/finding_3.md",
+    )
+    assert (folder / "finding_1.md").read_text(encoding="utf-8") == "one\n"
+    assert (folder / "finding_2.md").read_text(encoding="utf-8") == "two\n"
+    assert not (folder / "finding_3.md").exists()
+    assert beside.read_text(encoding="utf-8") == "beside\n"
+    assert lines == [_RESTORED]
+
+
+def test_a_link_in_place_of_a_committed_finding_is_replaced_not_written_through(
+    tmp_path: Path,
+) -> None:
+    _repo(tmp_path)
+    _plant_review(tmp_path)
+    finding = tmp_path / "state/reviews/feat_x_code_review/finding_1.md"
+    commit(tmp_path, [tmp_path / _INDEX, finding], "review")
+    outside = tmp_path / "outside.md"
+    outside.write_text("outside\n", encoding="utf-8")
+    finding.unlink()
+    finding.symlink_to(outside)
+    lines: list[str] = []
+    assert _clear(_ROW, tmp_path, lines) == ("state/reviews/feat_x_code_review/finding_1.md",)
+    assert not finding.is_symlink()
+    assert finding.read_text(encoding="utf-8") == "one\n"
+    assert outside.read_text(encoding="utf-8") == "outside\n"
+    assert lines == [_RESTORED]
 
 
 def test_no_index_and_no_folder_removes_nothing(tmp_path: Path) -> None:

@@ -4,8 +4,9 @@ the earlier logs present or `none`, the round's plan, findings and review paths,
 folder's next free index at `arch` and the recorded findings at `revise` — sending the `Park
 answer:` clause only on the `answer` arm, its pairs joined by `; `, and refusing a block count
 other than 1, an unknown dispatch node and a `revise` with no findings recorded. `GatesExecutor`
-narrates the graph's own heartbeat and maps the writer's and the gate's returns. Both pass an
-`implement` dispatch to what was injected for it, and refuse it when nothing was.
+narrates the graph's own heartbeat and maps the writer's and the gate's returns: a gate `PASS` or
+`FAIL` needs its saved file, and only a `FAIL`'s is recorded as findings. Both pass an `implement`
+dispatch to what was injected for it, and refuse it when nothing was.
 
 The graph is a copy of this checkout's `cli/templates/scripts/flows/task_run_gates.graph.json` and
 the core a minimal one carrying the three headings, both planted under `tmp_path`, so no case
@@ -41,6 +42,7 @@ _GRAPH = _ROOT / "cli" / "templates" / "scripts" / "flows" / "task_run_gates.gra
 _STATE = "harness-runs"
 _BRANCH = "feat_x"
 _INDEX_1 = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
+_REVIEW_0 = "harness-runs/test_fix_plan_reviews/feat_x_task_round_1/review_0.md"
 _DONE = "# Index\n\n1. [x] **Fix 1** — a\n"
 _NOT_FIXABLE = "# Index\n\n## Not fixable on this branch\n\n- a\n"
 _WRITE = (
@@ -431,14 +433,69 @@ def test_a_returned_writer_that_wrote_no_index_fails(tmp_path: Path) -> None:
     )
 
 
-def test_a_gate_fail_with_no_detail_fails_as_infra(tmp_path: Path) -> None:
+@pytest.mark.parametrize("detail", [None, " "])
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        ("PASS", "PASS carries no findings_file"),
+        ("FAIL", "FAIL carries no findings_file"),
+    ],
+)
+def test_a_gate_verdict_with_no_detail_fails_as_infra(
+    tmp_path: Path, outcome: str, reason: str, detail: str | None
+) -> None:
+    memory = GatesMemory()
     result, _ = _run(
         tmp_path,
         _repo(tmp_path),
         _dispatch("arch", "architecture-reviewer", 0),
-        Completed("FAIL"),
+        Completed(outcome, detail),
+        memory=memory,
     )
-    assert result == Failed("infra", "FAIL carries no findings_file")
+    assert result == Failed("infra", reason)
+    assert memory.findings() is None
+
+
+@pytest.mark.parametrize("absolute", [True, False])
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        ("PASS", f"architecture-reviewer PASS named {_REVIEW_0} but wrote no file"),
+        ("FAIL", f"architecture-reviewer FAIL named {_REVIEW_0} but wrote no file"),
+    ],
+)
+def test_a_gate_verdict_naming_no_file_fails_as_the_agents(
+    tmp_path: Path, outcome: str, reason: str, absolute: bool
+) -> None:
+    root = _repo(tmp_path)
+    memory = GatesMemory()
+    result, _ = _run(
+        tmp_path,
+        root,
+        _dispatch("arch", "architecture-reviewer", 0),
+        Completed(outcome, str(root / _REVIEW_0) if absolute else _REVIEW_0),
+        memory=memory,
+    )
+    assert result == Failed("agent", reason)
+    assert memory.findings() is None
+
+
+@pytest.mark.parametrize(("outcome", "findings"), [("PASS", None), ("FAIL", _REVIEW_0)])
+def test_a_gate_verdict_with_its_file_passes_through_and_only_a_fail_records_it(
+    tmp_path: Path, outcome: str, findings: str | None
+) -> None:
+    root = _repo(tmp_path)
+    saved = str(_write(root, _REVIEW_0, "# Architecture review\n"))
+    memory = GatesMemory()
+    result, _ = _run(
+        tmp_path,
+        root,
+        _dispatch("arch", "architecture-reviewer", 0),
+        Completed(outcome, saved),
+        memory=memory,
+    )
+    assert result == Completed(outcome, saved)
+    assert memory.findings() == findings
 
 
 def test_the_heartbeat_is_the_graphs_own(tmp_path: Path) -> None:

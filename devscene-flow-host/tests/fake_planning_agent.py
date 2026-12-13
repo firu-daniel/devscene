@@ -1,6 +1,6 @@
 """The rule this module exists to enforce: it stands in for the agent CLI a planning node session
 runs, answering each call as the scripted planning agent named by its `--agent` would, and writes
-only the paths its script names and the findings file its prompt names.
+only the paths its script names, the findings file its prompt names and the index its prompt names.
 
 Run as `python fake_planning_agent.py <script.json> <argv…>`, where `<argv…>` is what
 `ClaudeExecutor` passes. The script is a JSON object:
@@ -12,15 +12,23 @@ Run as `python fake_planning_agent.py <script.json> <argv…>`, where `<argv…>
 An entry is an object of optional keys: `return`, the return object; `sleep`, seconds slept
 before answering; `no_init`, no `init` event; `is_error`, a result with `is_error`;
 `no_return_block`, a result text with no return block; `writes`, an object of paths, relative to
-the working directory, to the text written there before answering.
+the working directory, to the text written there before answering; `review_text`, the whole text
+of the `review_<n>.md` a flat review saves, in place of the one below.
 
 The agent is read from `--agent <plugin>:<agent>`, and its `tools:` line from
 `<--plugin-dir>/agents/<agent>.md`; the `init` event grants exactly those tools. The default
 return is `_WRITER_DEFAULTS`' for a writer and `PASS` for a reviewer — an agent whose name holds
-`reviewer`. A reviewer whose prompt carries `findings_folder: <dir>` and `iteration: <n>` lines
-writes `<dir>review_<n>.md`, under the working directory, with its return's verdict line and, for
-`FAIL`, one Must Fix entry; its return carries `findings_file` when the branch of
-`<--plugin-dir>/schemas/<agent>.return.json` for its outcome declares that property.
+`reviewer`. What a reviewer saves on `PASS` and `FAIL` follows its prompt's lines:
+- A branch review, `index_path: <path>`: no `review_<n>.md`. On `PASS`, unless the entry's `writes`
+  names `<path>`, `drive_scripts.CLEAN_REVIEW_INDEX` is written there; a `FAIL`'s index is the
+  script's to write. The return's `findings_file` or `index_path` is `<path>` as the prompt spells
+  it.
+- A flat review, `findings_folder: <dir>` and `iteration: <n>` with no `index_path:`:
+  `<dir>review_<n>.md`, under the working directory, holding the entry's `review_text`, or without
+  it the return's verdict line and, for `FAIL`, one Must Fix entry. The return's `findings_file` is
+  that file's full path.
+Either field is set only when the script left it out and the branch of
+`<--plugin-dir>/schemas/<agent>.return.json` for the outcome declares it.
 
 `plant` writes a script under a directory and returns the command prefix that runs it.
 """
@@ -34,6 +42,8 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Final
+
+from drive_scripts import CLEAN_REVIEW_INDEX
 
 _WRITER_DEFAULTS: Final[Mapping[str, Mapping[str, object]]] = {
     "task-plan-writer": {
@@ -53,6 +63,7 @@ _WRITER_DEFAULTS: Final[Mapping[str, Mapping[str, object]]] = {
 _FAIL_BODY: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   **Failure:** x\n"
 _FINDINGS_FOLDER: Final = "findings_folder: "
 _ITERATION: Final = "iteration: "
+_INDEX_PATH: Final = "index_path: "
 
 
 def plant(directory: Path, script: Mapping[str, object]) -> tuple[str, ...]:
@@ -107,15 +118,22 @@ def _prompt_line(prompt: str, prefix: str) -> str | None:
     return None
 
 
-def _declares_findings_file(plugin_dir: Path, agent: str, outcome: object) -> bool:
+def _declares(plugin_dir: Path, agent: str, outcome: object, field: str) -> bool:
     schema = json.loads(
         (plugin_dir / "schemas" / f"{agent}.return.json").read_text(encoding="utf-8")
     )
     for branch in schema.get("oneOf", []):
         properties = branch.get("properties", {})
         if properties.get("outcome", {}).get("const") == outcome:
-            return "findings_file" in properties
+            return field in properties
     return False
+
+
+def _write(relative: str, text: str) -> Path:
+    path = Path.cwd() / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 def _answer(
@@ -130,13 +148,24 @@ def _answer(
     else:
         document = dict(_WRITER_DEFAULTS.get(agent, {"outcome": "returned"}))
     outcome = document.get("outcome")
+    if not reviewer or outcome not in ("PASS", "FAIL"):
+        return document
+    index = _prompt_line(prompt, _INDEX_PATH)
     folder = _prompt_line(prompt, _FINDINGS_FOLDER)
     iteration = _prompt_line(prompt, _ITERATION)
-    if reviewer and folder and iteration and outcome in ("PASS", "FAIL"):
-        path = Path.cwd() / folder / f"review_{iteration}.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("verdict: PASS\n" if outcome == "PASS" else _FAIL_BODY, encoding="utf-8")
-        if "findings_file" not in document and _declares_findings_file(plugin_dir, agent, outcome):
+    if index:
+        writes = entry.get("writes")
+        if outcome == "PASS" and not (isinstance(writes, dict) and index in writes):
+            _write(index, CLEAN_REVIEW_INDEX)
+        for field in ("findings_file", "index_path"):
+            if field not in document and _declares(plugin_dir, agent, outcome, field):
+                document[field] = index
+    elif folder and iteration:
+        default = "verdict: PASS\n" if outcome == "PASS" else _FAIL_BODY
+        path = _write(f"{folder}/review_{iteration}.md", str(entry.get("review_text", default)))
+        if "findings_file" not in document and _declares(
+            plugin_dir, agent, outcome, "findings_file"
+        ):
             document["findings_file"] = str(path)
     return document
 
@@ -164,9 +193,7 @@ def main(arguments: list[str]) -> int:
         time.sleep(sleep)
     writes = entry.get("writes")
     for relative, text in writes.items() if isinstance(writes, dict) else ():
-        path = Path.cwd() / str(relative)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(str(text), encoding="utf-8")
+        _write(str(relative), str(text))
     session_id = f"fake-{agent}-{os.getpid()}"
     if not entry.get("no_init"):
         _emit(

@@ -2,10 +2,13 @@
 `task_branch_review` row end to end along each route the branch review settled, and on a `park`
 holds a review-question pair still pending for the row's index.
 
-- A clean review: `generate` returns, `meta` passes, `commit_review` commits the index, its
-  findings folder and the meta-review folder with `Bg` ticked, `meta_flip` ticks `Bm`, the
-  index's one finding lands in one `review_item` commit, `close` ticks `C`, and the drive hands
-  off `C2g`.
+- A meta `PASS`, whether its saved file carries advisory findings or none: `branch-reviewer` is
+  dispatched once, `commit_review` commits the index, its findings folder and the meta-reviewer's
+  `review_0.md` as it wrote it, with `Bg` ticked, `meta_flip` ticks `Bm`, the index's one finding
+  lands in one `review_item` commit, `close` ticks `C`, and the drive hands off `C2g`.
+- A branch review that found nothing: `returned` over an index with no entry is still
+  meta-reviewed, the index and the meta file are committed with `Bg` ticked, no implementer runs,
+  `Bm` and `C` tick, and the drive hands off `C2g`.
 - A meta `FAIL`: `revise` is dispatched naming the meta findings file repo-relative, the second
   meta-review writes `review_1.md`, and the drive reaches the same hand-off.
 - A question park: a return with questions commits the index with `Bg` still `[ ]`, pushes, and
@@ -14,7 +17,8 @@ holds a review-question pair still pending for the row's index.
   pair. A drive that delivers the answer and then parks at `meta` before the review commit lands
   holds the pair.
 - An untracked index planted before the first drive is removed before `generate`; a committed one
-  is kept.
+  is kept, and one a killed drive modified is put back to its committed text, its findings folder
+  with it.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json` and
 `task_branch_review.graph.json`, read-only, and the `table` holds the branch review `Phase` alone.
@@ -42,13 +46,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
+import pytest
 from graphscene import load_graph_file
 
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
 from devscene_flow_host.host.loop_rows import BRANCH_REVIEW_FLOW
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import SETUP_TABLES, Phase, table_graph_files
-from drive_scripts import plant_drive_scripts, plant_run_branch, run_digest
+from drive_scripts import (
+    CLEAN_REVIEW_INDEX,
+    plant_drive_scripts,
+    plant_run_branch,
+    run_digest,
+)
 from fake_planning_agent import plant as plant_agent
 from fake_planning_agent import read_calls
 from round_fixtures import git
@@ -64,6 +74,7 @@ _INDEX: Final = "state/code_reviews/feat_x_code_review.md"
 _FINDINGS_DIR: Final = "state/code_reviews/feat_x_code_review/"
 _FINDING: Final = "state/code_reviews/feat_x_code_review/finding_1.md"
 _META_DIR: Final = "state/review_plan_reviews/feat_x/"
+_META_FILE: Final = "state/review_plan_reviews/feat_x/review_0.md"
 _PHASE: Final = Phase(BRANCH_REVIEW_FLOW, ("Bg", "Bm", "C"), "[review-drive] ")
 _TABLE: Final = (_PHASE,)
 _LEDGER_TEXT: Final = (
@@ -109,6 +120,10 @@ _WRITTEN: Final[dict[str, object]] = {
     "return": _WRITTEN_RETURN,
     "writes": {_INDEX: _INDEX_TEXT, _FINDING: "### Finding 1 — f1\n"},
 }
+_FOUND_NOTHING: Final[dict[str, object]] = {
+    "return": {**_WRITTEN_RETURN, "finding_count": 0},
+    "writes": {_INDEX: CLEAN_REVIEW_INDEX},
+}
 _REVISED: Final[dict[str, object]] = {"return": _WRITTEN_RETURN}
 _QUESTION: Final = "Which layer owns f1?\n\nThe finding spans two layers."
 _ASKED: Final[dict[str, object]] = {
@@ -116,6 +131,16 @@ _ASKED: Final[dict[str, object]] = {
     "writes": {_INDEX: _INDEX_TEXT, _FINDING: "### Finding 1 — f1\n"},
 }
 _PASS: Final[dict[str, object]] = {"return": {"outcome": "PASS"}}
+_ADVISORY_META: Final = (
+    "verdict: PASS\n"
+    "\n"
+    "## Should Fix\n"
+    "1. **Finding 1 names no test**\n"
+    "\n"
+    "## Nice to Have\n"
+    "1. **Finding 1 could quote its site**\n"
+)
+_EMPTY_META: Final = "verdict: PASS\n\nNo findings.\n"
 _FAIL: Final[dict[str, object]] = {"return": {"outcome": "FAIL", "must_fix_count": 1}}
 _IMPLEMENTED: Final[dict[str, object]] = {"return": {"outcome": "implemented"}}
 _GENERATE_BLOCKER: Final[dict[str, object]] = {
@@ -125,6 +150,11 @@ _SUBJECT_TAIL: Final = ["chore: Add flow-progress ledger for feat_x", "fixture: 
 _RESOLVED: Final = "[run-drive] phase task_branch_review: resolved"
 _HANDOFF: Final = "[run-drive] hand-off: next C2g"
 _PARKED: Final = "[review-drive] PARKED: feat_x — 1 question(s) at state/clarifications/feat_x/"
+_LOOP_PASSED: Final = "[review-drive] C: the code review passed with no findings; nothing to fix"
+_RESTORED: Final = (
+    "[review-drive] C: restored state/code_reviews/feat_x_code_review.md and its findings folder "
+    "to their committed state, before the code review's dispatch"
+)
 _GENERATE_HEARTBEAT: Final = "[review-drive] [B · review-plan · iter 0] → branch-reviewer"
 _REVISE_PROMPT: Final = (
     "Adjust the code-review index at state/code_reviews/feat_x_code_review.md and the "
@@ -373,15 +403,24 @@ def _assert_ticked(root: Path) -> None:
     assert "1. [x] **Finding 1** — f1 _(layer: general)_" in index
 
 
-def test_a_clean_review_commits_the_index_ticks_bg_bm_and_c_and_hands_off_c2g(
-    tmp_path: Path,
+def _assert_review_commit(root: Path, commit: str, paths: list[str]) -> None:
+    committed = git(root, "show", "--name-only", "--format=", commit).splitlines()
+    assert sorted(committed) == sorted(paths)
+    ledger_then = git(root, "show", f"{commit}:{_LEDGER}").split("\n")
+    assert "- [x] Bg. Branch review generated & committed" in ledger_then
+    assert "- [ ] Bm. Review-plan meta-review PASS (B.2)" in ledger_then
+
+
+@pytest.mark.parametrize("meta_text", [_ADVISORY_META, _EMPTY_META], ids=["advisory", "nothing"])
+def test_a_meta_pass_commits_its_file_beside_the_index_and_the_finding_is_fixed(
+    tmp_path: Path, meta_text: str
 ) -> None:
     root = _plant(tmp_path)
     command = _agents(
         tmp_path,
         {
             "branch-reviewer": [_WRITTEN],
-            "review-plan-reviewer": [_PASS],
+            "review-plan-reviewer": [{**_PASS, "review_text": meta_text}],
             "layer-implementer": [_IMPLEMENTED],
         },
     )
@@ -407,14 +446,53 @@ def test_a_clean_review_commits_the_index_ticks_bg_bm_and_c_and_hands_off_c2g(
     _assert_ticked(root)
     assert _wrapper_calls(root) == [*_setup_calls(root), *_review_tail_calls(root)]
     assert _subjects(root) == [*_review_tail_subjects(), *_SUBJECT_TAIL]
-    review_commit = "HEAD~3"
-    committed = git(root, "show", "--name-only", "--format=", review_commit).splitlines()
-    assert sorted(committed) == sorted(
-        [_INDEX, _FINDING, "state/review_plan_reviews/feat_x/review_0.md", _LEDGER]
+    _assert_review_commit(root, "HEAD~3", [_INDEX, _FINDING, _META_FILE, _LEDGER])
+    assert git(root, "show", f"HEAD~3:{_META_FILE}") == meta_text
+
+
+def test_a_branch_review_that_found_nothing_is_meta_reviewed_and_no_implementer_runs(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path)
+    command = _agents(
+        tmp_path,
+        {
+            "branch-reviewer": [_FOUND_NOTHING],
+            "review-plan-reviewer": [{**_PASS, "review_text": _EMPTY_META}],
+        },
     )
-    ledger_then = git(root, "show", f"{review_commit}:{_LEDGER}").split("\n")
-    assert "- [x] Bg. Branch review generated & committed" in ledger_then
-    assert "- [ ] Bm. Review-plan meta-review PASS (B.2)" in ledger_then
+    log: list[str] = []
+
+    outcome = _run(tmp_path, root, log, command)
+
+    assert (outcome.kind, outcome.next_entry, outcome.consumed, outcome.held) == (
+        "handed_off",
+        "C2g",
+        (),
+        (),
+    )
+    assert _agents_called(tmp_path) == ["branch-reviewer", "review-plan-reviewer"]
+    assert log[-3:] == [_LOOP_PASSED, _RESOLVED, _HANDOFF]
+    ledger = _ledger_lines(root)
+    assert "- [x] Bg. Branch review generated & committed" in ledger
+    assert "- [x] Bm. Review-plan meta-review PASS (B.2)" in ledger
+    assert "- [x] C. Code-review findings fixed" in ledger
+    assert "- [ ] C2g. Skeptic review resolved" in ledger
+    assert _wrapper_calls(root) == [
+        *_setup_calls(root),
+        f"--repo {root} --unit review_plan_file --plan {_INDEX} --extra {_META_DIR} --flip Bg",
+        f"--repo {root} --artifact ledger-flip --entry Bm",
+        f"--repo {root} --artifact ledger-flip --entry C",
+    ]
+    assert _subjects(root) == [
+        "chore: Flow progress C for feat_x",
+        "chore: Flow progress Bm for feat_x",
+        "chore: add code review for feat_x",
+        *_SUBJECT_TAIL,
+    ]
+    _assert_review_commit(root, "HEAD~2", [_INDEX, _META_FILE, _LEDGER])
+    assert git(root, "show", f"HEAD~2:{_INDEX}") == CLEAN_REVIEW_INDEX
+    assert git(root, "show", f"HEAD~2:{_META_FILE}") == _EMPTY_META
 
 
 def test_a_meta_fail_revises_per_its_findings_file_and_the_second_meta_writes_review_1(
@@ -587,13 +665,40 @@ def test_an_untracked_index_is_removed_before_generate(tmp_path: Path) -> None:
     assert _agents_called(tmp_path) == ["branch-reviewer"]
 
 
-def test_a_committed_index_is_kept_before_generate(tmp_path: Path) -> None:
-    root = _plant(tmp_path)
+def _commit_review(root: Path) -> None:
     (root / _FINDING).parent.mkdir(parents=True)
     (root / _INDEX).write_text(_INDEX_TEXT, encoding="utf-8")
     (root / _FINDING).write_text("### Finding 1 — kept\n", encoding="utf-8")
     git(root, "add", "--", _INDEX, _FINDING)
     git(root, "commit", "-q", "-m", "fixture: committed review")
+
+
+def test_a_committed_index_a_killed_drive_modified_is_put_back_before_generate(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path)
+    _commit_review(root)
+    stray = root / _FINDINGS_DIR / "finding_2.md"
+    (root / _INDEX).write_text(CLEAN_REVIEW_INDEX, encoding="utf-8")
+    (root / _FINDING).write_text("### Finding 1 — half-written\n", encoding="utf-8")
+    stray.write_text("### Finding 2 — half-written\n", encoding="utf-8")
+    command = _agents(tmp_path, {"branch-reviewer": [_GENERATE_BLOCKER]})
+    log: list[str] = []
+
+    outcome = _run(tmp_path, root, log, command)
+
+    assert outcome.kind == "park"
+    assert log.count(_RESTORED) == 1
+    assert log.index(_RESTORED) < log.index(_GENERATE_HEARTBEAT)
+    assert (root / _INDEX).read_text(encoding="utf-8") == _INDEX_TEXT
+    assert (root / _FINDING).read_text(encoding="utf-8") == "### Finding 1 — kept\n"
+    assert not stray.exists()
+    assert _agents_called(tmp_path) == ["branch-reviewer"]
+
+
+def test_a_committed_index_is_kept_before_generate(tmp_path: Path) -> None:
+    root = _plant(tmp_path)
+    _commit_review(root)
     command = _agents(tmp_path, {"branch-reviewer": [_GENERATE_BLOCKER]})
     log: list[str] = []
 
@@ -602,6 +707,7 @@ def test_a_committed_index_is_kept_before_generate(tmp_path: Path) -> None:
     assert outcome.kind == "park"
     assert _GENERATE_HEARTBEAT in log
     assert not any(" which git does not track, " in line for line in log)
+    assert _RESTORED not in log
     assert (root / _INDEX).read_text(encoding="utf-8") == _INDEX_TEXT
     assert (root / _FINDING).read_text(encoding="utf-8") == "### Finding 1 — kept\n"
     assert _agents_called(tmp_path) == ["branch-reviewer"]

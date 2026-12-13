@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: `devscene-run-driver` walks the planning graph the host
 routes, launching a round's three gates as one concurrent set that closes once, and a session
-whose return it cannot take — a return failing its schema, a gate `PASS` whose schema-valid return
-omits the `findings_file` the round needs, no `init` event, or a round file with no verdict line,
+whose return it cannot take — a return failing its schema, a gate `PASS` whose schema-valid
+`findings_file` is blank, no `init` event, or a round file with no verdict line,
 on each of its three attempts — is held as `error` while its siblings run to their end, then
 parks; one whose `init` event merely lacks declared tools is not refused, and is logged. A
 converging walk's function nodes make one commit per artifact with its flip riding on it —
@@ -31,10 +31,11 @@ carries the setup, planning, implementation, parity-review, architecture-review,
 skeptic-review and Run gates graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`); the
 repository is on the run branch and carries the task prompt, so the setup row passes. The ledger's
 `A` is `[x]`, its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three
-skeptic-review entries and `G` `[x]`, and the fake wrapper writes a finished story index on its
-`task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after planning the
-implementation, both review rows, the branch-review row, the skeptic-review row and the Run gates
-row (`[gates-drive] `) are resolved and a converging walk hands off `E`. Every
+skeptic-review entries and `G` `[x]`, each of the three ticked reviews has a clean index in the seed
+commit (`drive_scripts.py` → `plant_clean_review_indexes`), and the fake wrapper writes a finished
+story index on its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after
+planning the implementation, both review rows, the branch-review row, the skeptic-review row and
+the Run gates row (`[gates-drive] `) are resolved and a converging walk hands off `E`. Every
 expected literal —
 a wrapper call, a prompt's first line, a `held:` section, a log line — is
 written here, never read from the graph or the code under test.
@@ -66,6 +67,7 @@ from devscene_flow_host.commands.run_driver import main
 from drive_scripts import (
     drive_record,
     finished_index_on_task_plan,
+    plant_clean_review_indexes,
     plant_drive_scripts,
     return_block,
     run_digest,
@@ -125,14 +127,11 @@ _LEDGER_TEMPLATE: Final = (
     "\n"
     "## Implementation\n"
     "- [x] A.      Tasks implemented (story-index readiness all [x])\n"
-    "- [-] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no "
-    "file written)\n"
-    "- [-] A1.5f.  Parity findings fixed (findings index all [x] — or no index, the review having "
-    "passed clean)\n"
-    "- [x] A2g.    Branch architecture review resolved (index committed — or PASS with no "
-    "findings, no file written)\n"
-    "- [x] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review "
-    "having passed clean)\n"
+    "- [-] A1.5g.  Branch parity review resolved (index committed, with or without findings)\n"
+    "- [-] A1.5f.  Parity findings fixed (findings index all [x], or listing none)\n"
+    "- [x] A2g.    Branch architecture review resolved (index committed, with or without "
+    "findings)\n"
+    "- [x] A2f.    Architecture findings fixed (findings index all [x], or listing none)\n"
     "- [x] Bg.     Branch review generated & committed\n"
     "- [x] Bm.     Review-plan meta-review PASS (B.2)\n"
     "- [x] C.      Code-review findings fixed\n"
@@ -222,6 +221,7 @@ def _plant_repo(tmp_path: Path, *, qa: bool = False, recorded: bool = True) -> P
     )
     wrapper.chmod(0o755)
     plant_drive_scripts(wrapper.parent, tmp_path / "scripts", branch=_BRANCH)
+    reviews = plant_clean_review_indexes(repo, _BRANCH)
     _git(repo, "init", "-q", "-b", _BRANCH)
     _git(
         repo,
@@ -230,6 +230,7 @@ def _plant_repo(tmp_path: Path, *, qa: bool = False, recorded: bool = True) -> P
         "devscene.config.json",
         _LEDGER,
         _PROMPT,
+        *reviews,
         "bin/commit-on-branch.sh",
         "bin/push-branch.sh",
         "bin/restore-run-copy.sh",
@@ -511,32 +512,24 @@ def test_a_rounds_gates_run_as_one_set_that_closes_once_after_its_last_gate(
     assert closed > max(_time(call, "end") for call in round_0)
 
 
-def _omit_pass_findings_file(plugin: Path) -> None:
-    path = plugin / "schemas" / "architecture-reviewer.return.json"
-    schema = json.loads(path.read_text(encoding="utf-8"))
-    del schema["oneOf"][0]["properties"]["findings_file"]
-    path.write_text(json.dumps(schema), encoding="utf-8")
-
-
 _NO_VERDICT_FILE: Final = "no-verdict-round-file.md"
 
 
 @pytest.mark.parametrize(
-    ("agent", "node", "entries", "edit", "reason"),
+    ("agent", "node", "entries", "reason"),
     [
         pytest.param(
             "task-plan-reviewer",
             "plan_review",
             [{"return": {"outcome": "PASS", "stray": True}}] * 3,
-            None,
             "the return fails its schema: ",
             id="schema",
         ),
         pytest.param(
             "architecture-reviewer",
             "architecture_review",
-            [],
-            _omit_pass_findings_file,
+            # One space meets the schema's `minLength` 1, so the driver's own check refuses it.
+            [{"return": {"outcome": "PASS", "findings_file": " "}}] * 3,
             "PASS carries no findings_file",
             id="no-findings-file",
         ),
@@ -544,7 +537,6 @@ _NO_VERDICT_FILE: Final = "no-verdict-round-file.md"
             "business-parity-reviewer",
             "business_parity_review",
             [{"no_init": True}] * 3,
-            None,
             "the agent did not resolve: no init event",
             id="no-init",
         ),
@@ -552,7 +544,6 @@ _NO_VERDICT_FILE: Final = "no-verdict-round-file.md"
             "task-plan-reviewer",
             "plan_review",
             [{"return": {"outcome": "PASS", "findings_file": _NO_VERDICT_FILE}}] * 3,
-            None,
             "the round file was refused: no single verdict line",
             id="no-verdict-line",
         ),
@@ -563,7 +554,6 @@ def test_a_session_the_driver_cannot_take_is_held_while_its_siblings_finish_then
     agent: str,
     node: str,
     entries: list[dict[str, object]],
-    edit: Callable[[Path], None] | None,
     reason: str,
 ) -> None:
     siblings = [gate for gate in _GATES if gate != agent]
@@ -573,7 +563,6 @@ def test_a_session_the_driver_cannot_take_is_held_while_its_siblings_finish_then
     drive = _drive(
         tmp_path,
         returns,
-        fake_plugin_edit=edit,
         repo_files={_NO_VERDICT_FILE: "# review\n"},
     )
 

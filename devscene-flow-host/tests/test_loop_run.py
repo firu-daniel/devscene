@@ -8,16 +8,19 @@ halts at `pick` before the second with its `time_stop`, while the same index wit
 units; an answered escalation raised by `implement` reaches that unit's implementer and its index
 is the outcome's `consumed` only once that unit commits in the drive, `()` when the unit stops
 before its commit and `()` with none; and no node session inherits `VIRTUAL_ENV` or `PYTHONPATH`.
-A review row enters at its reviewer while `A2g` is open: a `PASS` ticks `A2g` then `A2f` by two
-`ledger-flip` commits and writes no index; a `FAIL` commits the index with `A2g`, runs one
-`review_item` unit and ticks `A2f`; with `A2g` `[x]` and no index the drive runs no session and
-ticks `A2f`; an untracked index left on disk is removed, and narrated, before the reviewer runs.
+A review row enters at its reviewer while `A2g` is open: a `PASS` commits its clean index with
+`A2g`, dispatches no implementer and ticks `A2f` by a `ledger-flip` commit; a `FAIL` commits the
+index with `A2g`, runs one `review_item` unit and ticks `A2f`; with `A2g` `[x]` and a clean index
+the drive runs no session and ticks `A2f`; an untracked index a killed review left, listing an open
+finding, is removed, and narrated, before the reviewer runs again, and the index committed is the
+new one.
 A meta-reviewed row removes and narrates an untracked index and findings folder before `generate`,
 and before `answer` when a pending answered review pair has no committed index; with a committed
-index and folder and a pending answered review pair it enters at `answer`, removing nothing, and
-that dispatch's prompt ends with the ` Park answer: <q> + <a>.` clause; the pair is `consumed`
-once the drive's `commit_review` lands; and a `branch-reviewer` return carrying questions ends at
-the `<review_ask>` interrupt with `review_questions` holding them verbatim.
+index and a pending answered review pair it enters at `answer`, changing nothing when the review
+is as committed and otherwise restoring it, narrated, first, and that dispatch's prompt ends with
+the ` Park answer: <q> + <a>.` clause; a meta `PASS` leaves its saved file, and the pair is
+`consumed` once the drive's `commit_review` lands; and a `branch-reviewer` return carrying
+questions ends at the `<review_ask>` interrupt with `review_questions` holding them verbatim.
 
 The graph is `entry_loop_graph(review=False, already_passing_closes=False)`, or for the review
 row the shipped `task_architecture_review.graph.json`, or for the meta-reviewed row
@@ -47,7 +50,7 @@ from devscene_flow_host.host.entry_loop import LoopRow, MetaReview, ReviewGenera
 from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
 from devscene_flow_host.host.loop_run import LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
-from drive_scripts import drive_record
+from drive_scripts import CLEAN_REVIEW_INDEX, drive_record
 from entry_loop_graph import entry_loop_graph
 from fake_planning_agent import plant, read_calls
 from loop_plants import (
@@ -384,12 +387,16 @@ def _ledger_flip(entry: str) -> str:
     return f"commit-on-branch.sh --artifact ledger-flip --entry {entry}"
 
 
+def _index_commit(entry: str) -> str:
+    return f"commit-on-branch.sh --unit review_plan_file --plan {_ARCH_INDEX} --flip {entry}"
+
+
 def _review_ticked(root: Path) -> bool:
     ledger = (root / _LEDGER).read_text(encoding="utf-8")
     return "- [x] A2g. " in ledger and "- [x] A2f. " in ledger
 
 
-def test_a_passing_review_ticks_both_entries_and_writes_no_index(tmp_path: Path) -> None:
+def test_a_passing_review_commits_its_clean_index_and_ticks_both_entries(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     _plant_review_repo(root, " ")
 
@@ -406,12 +413,13 @@ def test_a_passing_review_ticks_both_entries_and_writes_no_index(tmp_path: Path)
     assert drive_record(records(root)) == [
         _push(root),
         _restore(root),
-        _ledger_flip("A2g"),
+        _index_commit("A2g"),
+        _push(root),
         _ledger_flip("A2f"),
         _push(root),
     ]
     assert wrapper_calls(root) == []
-    assert not (root / _ARCH_INDEX).exists()
+    assert (root / _ARCH_INDEX).read_text(encoding="utf-8") == CLEAN_REVIEW_INDEX
     assert _review_ticked(root)
 
 
@@ -448,7 +456,7 @@ def test_a_failing_review_commits_its_index_then_fixes_its_finding(tmp_path: Pat
     assert drive_record(records(root)) == [
         _push(root),
         _restore(root),
-        f"commit-on-branch.sh --unit review_plan_file --plan {_ARCH_INDEX} --flip A2g",
+        _index_commit("A2g"),
         _push(root),
         _push(root),
         _ledger_flip("A2f"),
@@ -466,6 +474,8 @@ def test_a_resumed_review_with_its_generating_entry_ticked_runs_no_session(
 ) -> None:
     root = tmp_path / "repo"
     _plant_review_repo(root, "x")
+    (root / _ARCH_INDEX).parent.mkdir(parents=True)
+    (root / _ARCH_INDEX).write_text(CLEAN_REVIEW_INDEX, encoding="utf-8")
 
     outcome = _run(_review_request(tmp_path, root))
 
@@ -514,7 +524,10 @@ def test_an_architecture_drive_removes_an_untracked_index_before_its_reviewer(
     outcome = _run(replace(request, narrate=narrated.append))
 
     assert isinstance(outcome.exit, End), outcome.exit
-    assert not (root / _ARCH_INDEX).exists()
+    assert [call["agent"] for call in _agent_calls(tmp_path)] == ["architecture-reviewer"]
+    assert wrapper_calls(root) == []
+    assert _index_commit("A2g") in drive_record(records(root))
+    assert (root / _ARCH_INDEX).read_text(encoding="utf-8") == CLEAN_REVIEW_INDEX
     removed = (
         f"A2: removed {_ARCH_INDEX}, which git does not track, "
         "before the architecture review's dispatch"
@@ -642,6 +655,10 @@ def _removals(narrated: list[str]) -> list[str]:
     return [line for line in narrated if "which git does not track" in line]
 
 
+def _restores(narrated: list[str]) -> list[str]:
+    return [line for line in narrated if "to their committed state" in line]
+
+
 @pytest.mark.usefixtures("_isolated_git")
 def test_a_meta_drive_removes_an_untracked_index_and_its_folder_before_generate(
     tmp_path: Path,
@@ -723,6 +740,39 @@ def test_an_answer_drive_keeps_a_committed_index_and_its_folder(tmp_path: Path) 
     assert (root / _CODE_INDEX).read_text(encoding="utf-8") == _TICKED_CODE_INDEX
     assert finding.read_text(encoding="utf-8") == "### Finding 1 — one\n"
     assert _removals(narrated) == []
+    assert _restores(narrated) == []
+
+
+@pytest.mark.usefixtures("_isolated_git")
+def test_an_answer_drive_restores_a_committed_index_a_killed_drive_changed(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_meta_repo(root)
+    _plant_answered_review_pair(root)
+    (root / _CODE_INDEX).write_text(
+        _TICKED_CODE_INDEX + "2. [ ] **Finding 2** — two _(layer: general)_\n", encoding="utf-8"
+    )
+    leftover = root / _CODE_FINDINGS / "finding_2.md"
+    leftover.parent.mkdir(parents=True)
+    leftover.write_text("### Finding 2 — two\n", encoding="utf-8")
+    narrated: list[str] = []
+
+    outcome = _run(
+        _meta_request(tmp_path, root, {"branch-reviewer": [{"return": _BLOCKED}]}, narrated)
+    )
+
+    assert isinstance(outcome.exit, Stop), outcome.exit
+    assert outcome.exit.node == "answer"
+    assert (root / _CODE_INDEX).read_text(encoding="utf-8") == _TICKED_CODE_INDEX
+    assert not leftover.exists()
+    assert _removals(narrated) == []
+    assert _restores(narrated) == [
+        f"B: restored {_CODE_INDEX} and its findings folder to their committed state, "
+        "before the code review's dispatch"
+    ]
+    heartbeats = [line for line in narrated if line.endswith("→ branch-reviewer")]
+    assert narrated.index(_restores(narrated)[0]) < narrated.index(heartbeats[0])
 
 
 @pytest.mark.usefixtures("_isolated_git")
@@ -744,6 +794,7 @@ def test_a_pending_answered_review_pair_enters_at_answer_with_its_park_answer(
     assert len(prompts) == 1
     assert prompts[0].endswith(f" Park answer: {_QUESTION} + {_ANSWER}.")
     assert _removals(narrated) == []
+    assert _restores(narrated) == []
     assert (root / _CODE_INDEX).is_file()
     assert outcome.consumed == ()
 
@@ -784,6 +835,8 @@ def test_a_delivered_review_pair_is_consumed_once_its_review_commit_lands(
         "commit-on-branch.sh --unit review_plan_file --plan "
         f"{_CODE_INDEX} --extra state/review_plan_reviews/feat_x/ --flip Bg"
     ) in drive_record(records(root))
+    meta_file = root / "state/review_plan_reviews/feat_x/review_0.md"
+    assert meta_file.read_text(encoding="utf-8") == "verdict: PASS\n"
     assert outcome.consumed == (1,)
     assert outcome.review_questions == ()
     ledger = (root / _LEDGER).read_text(encoding="utf-8")

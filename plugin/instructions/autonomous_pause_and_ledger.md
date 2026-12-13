@@ -48,8 +48,10 @@ recreate a run copy) and reach origin like every other autonomous commit.
   task list, each review's findings index, the UI-test index. Authoritative for **which item within a phase**.
 
 A phase entry flips `[x]` **only after** its phase reached one of the **recorded outcomes** the entry names:
-its underlying detail checklist fully `[x]` **and** its artifact committed where the phase produces one, or
-the clean-pass outcome where it correctly produces none — never merely "the phase ended". A flip that
+for a review's `*g` entry, its index committed by the phase's closing commit, whatever the verdict — its one
+recorded outcome; for any other entry, its underlying detail checklist fully `[x]` **and** its artifact
+committed where the phase produces one, or the no-artifact outcome the entry names where it correctly produces
+none, such as a QA phase with `no_ui` — never merely "the phase ended". A flip that
 carries an artifact therefore lands **in** the commit that makes the phase's last artifact durable, so a
 crash or pause can never leave the work committed with the entry still `[ ]`. A phase whose closing step
 writes nothing flips alone.
@@ -72,16 +74,16 @@ writes nothing flips alone.
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
-- [ ] A1.5g.  Branch parity review resolved (index committed — or PASS with no findings, no file written)
-- [ ] A1.5f.  Parity findings fixed (findings index all [x] — or no index, the review having passed clean)
-- [ ] A2g.    Branch architecture review resolved (index committed — or PASS with no findings, no file written)
-- [ ] A2f.    Architecture findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [ ] A1.5g.  Branch parity review resolved (index committed, with or without findings)
+- [ ] A1.5f.  Parity findings fixed (findings index all [x], or listing none)
+- [ ] A2g.    Branch architecture review resolved (index committed, with or without findings)
+- [ ] A2f.    Architecture findings fixed (findings index all [x], or listing none)
 - [ ] Bg.     Branch review generated & committed
 - [ ] Bm.     Review-plan meta-review PASS (B.2)
 - [ ] C.      Code-review findings fixed
-- [ ] C2g.    Skeptic review resolved (index committed — or PASS with no net-new findings, no file written)
+- [ ] C2g.    Skeptic review resolved (index committed, with or without findings)
 - [ ] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)
-- [ ] C2f.    Skeptic findings fixed (findings index all [x] — or no index, the review having passed clean)
+- [ ] C2f.    Skeptic findings fixed (findings index all [x], or listing none)
 - [ ] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] G.      Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
 - [ ] D.      Branch statistics committed & pushed
@@ -127,10 +129,10 @@ forms, so renaming or removing either is an edit to that command in the same cha
 
 **The three markers.** Every phase entry carries exactly one of:
 - `[ ]` — **not yet done.** The first one is the resume point (§1.7).
-- `[x]` — **done**, on §1.2's terms: its phase reached a recorded outcome the entry names — detail checklist
-  fully `[x]` **and** artifact committed, or, where the phase correctly writes no file, the clean-pass outcome.
-  Where an entry names more than one admissible outcome — a `*g` entry's committed index **or** its clean pass
-  with no file, say — its `[x]` asserts that one of them was reached, **not which**: *which* is answerable from
+- `[x]` — **done**, on §1.2's terms: its phase reached a recorded outcome the entry names. A review's `*g`
+  entry has one, its committed index; whether the review found anything is read from that index.
+  Where an entry names more than one admissible outcome — `E`'s passed QA **or** `no_ui`, say — its `[x]`
+  asserts that one of them was reached, **not which**: *which* is answerable from
   the branch, the artifact being there or not, whereas *whether the phase ran at all* is answerable only here,
   and that is the distinction this marker set exists to carry.
 - `[-]` — **skipped before the run began.** The phase never ran, no artifact exists, and none is owed. Two
@@ -217,7 +219,8 @@ the round's gates together, as one set), so there is no durable "parity passed b
 mid-state to checkpoint. The **Implementation** review phases *do* split into generate/fix (`*g` / `*f`),
 which is where resume precision pays off: resume between "review generated + committed" and "findings fixed"
 **skips regeneration** (no reviewer re-dispatch) and resumes the fix loop from the findings index. `Bm`/`C2m`
-(meta-reviews): `*g` = "a review is committed, or the reviewer passed clean and wrote none" — a review
+(meta-reviews): `*g` = "the review's index is committed, whatever the verdict", that index read as
+`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states — a review
 committed before a review-question park resolves neither `Bg` nor `C2g`, so that entry stays `[ ]` and §1.7
 re-enters the phase, where `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
 `## Review questions — every one parks` → **A resumed session.** decides between the answer re-dispatch and a fresh generation; `Bm` = "the
@@ -387,7 +390,9 @@ what is wrong with it.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
    re-commit.
 4. Within the resume-point phase, the phase's **detail index** drives within-phase resume, exactly as the
-   per-task / per-finding / per-test loops already do today (find the first `[ ]` item). The planning
+   per-task / per-finding / per-test loops already do today (find the first `[ ]` item). A review phase is
+   resumed from its ledger mark and its index's `[ ]` entries, never from a file's existence: an index on
+   disk whose `*g` is still `[ ]` is regenerated, unless an answered review question is pending for it (§1.3). The planning
    entries `P1` and `P2` have no detail index: their within-phase position is the planning walker's
    saved walk, as `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` →
    `## Override 2 — resumability` applies it. That walk is machine-local and never a second record — where it

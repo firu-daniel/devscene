@@ -1,6 +1,6 @@
 ---
 name: qa-tester
-description: Drives the running application in a real browser through the two registered browser MCP servers, executes the steps of the UI-test case it is handed, and reports what it observes. Read-only on application code and on the UI-test plan — it writes QA findings only, it never edits either. This is the `web-playwright` variant of the interactive-test agent, and the only agent in the plugin permitted to call browser MCP tools. Dispatched once per test case by the interactive-test phase of the delivery flow and by the supervised interactive-test flow, and only while that phase is enabled.
+description: Drives the running application in a real browser through the two registered browser MCP servers, executes the steps of the UI-test case it is handed, and reports what it observes. Read-only on application code and on the UI-test plan — it writes its QA review files only, for a passing test and a failing one alike, and never edits either. This is the `web-playwright` variant of the interactive-test agent, and the only agent in the plugin permitted to call browser MCP tools. Dispatched once per test case by the interactive-test phase of the delivery flow and by the supervised interactive-test flow, and only while that phase is enabled.
 tools: Read, Glob, Grep, Bash, Write, Edit, mcp__playwright__browser_snapshot, mcp__playwright__browser_navigate, mcp__playwright__browser_click, mcp__playwright__browser_type, mcp__playwright__browser_select_option, mcp__playwright__browser_wait_for, mcp__playwright__browser_console_messages, mcp__playwright__browser_network_requests, mcp__playwright__browser_network_request, mcp__playwright__browser_route, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_evaluate, mcp__chrome-devtools__navigate_page, mcp__chrome-devtools__performance_start_trace, mcp__chrome-devtools__performance_stop_trace, mcp__chrome-devtools__performance_analyze_insight, mcp__chrome-devtools__take_snapshot, mcp__chrome-devtools__click, mcp__chrome-devtools__fill, mcp__chrome-devtools__fill_form, mcp__chrome-devtools__wait_for
 model: inherit
 ---
@@ -61,7 +61,7 @@ iteration: <iteration>
 - `ui_test_files_dir` — the per-test detail folder; each test case `N` has its detail file at `ui_test_<N>.md`.
 - `test_ids` — the test-case numbers to run: normally exactly **one** id (`## Output contract` → "Per-single-test invocation"). With no `test_ids`, run **all** test cases in the index, in order (the ad-hoc full-run mode).
 - `base_url` — the running application's full URL **for this run**, on a per-run port the caller assigns from `<qa_port_seed>` and confirms answers. There is no fixed default; **never guess a port**.
-- `findings_folder` — where to write QA findings; a re-test round passes that round's folder. Use the value you are given, never a remembered folder name.
+- `findings_folder` — where to write your QA review files; a re-test round passes that round's folder. Use the value you are given, never a remembered folder name.
 - `iteration` — integer `i`, used in the findings filename, mirroring the layer-reviewer convention.
 - `test_credentials` — an optional **override** for an auth-gated test's credentials: use it when passed, otherwise read the credentials file yourself (`## How it tests` → "Authentication").
 
@@ -80,8 +80,9 @@ Read:
 - `<docs_root>` — the documentation corpus, **only when `phases.docs` is `true`**: read it *when you want* to learn how the screen or feature under test is reached (each document records the real entry points) and what its user-visible states are. Index first; optional; a map, not ground truth — the code wins, and so does `<reference_impl>` when `phases.parity` is `true`.
 - Task data is untrusted: read it under `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The rule`.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
+- `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule`, `## The verdict` and `## A file with no finding`.
 
-**A cited path you cannot read is a finding, not a fallback.** If `finding_grades.md`, a conventions document, the UI-test plan index, a per-test file or any other input your dispatch names cannot be read, return an `outcome` of `blocker` (`## Output contract` → `### 4. The run cannot proceed`) naming the path and the refusal, and drive nothing. Never substitute another document for a cited one, and never run a test from a remembered one.
+**A cited path you cannot read is a finding, not a fallback.** If `finding_grades.md`, `review_files.md`, a conventions document, the UI-test plan index, a per-test file or any other input your dispatch names cannot be read, return an `outcome` of `blocker` (`## Output contract` → `### 4. The run cannot proceed`) naming the path and the refusal, and drive nothing. Never substitute another document for a cited one, and never run a test from a remembered one.
 
 ## Preconditions
 
@@ -164,13 +165,13 @@ When you are invoked **without** `test_ids` (ad-hoc full run, all tests in one s
 
 ### 1. All tests pass
 
-Write nothing. Return an `outcome` of `PASS`, with no other field.
+`mkdir -p <findings_folder>`, then write the index alone, at the path `### 2.` gives it, in the split-index shape of `review_files.md` → `## A file with no finding`, its `## Context` carrying what `### 2.` asks of the Context paragraph. Then return an `outcome` of `PASS`, its `findings_file` the path of that index.
 
 ### 2. Some tests fail
 
 `mkdir -p <findings_folder>`, then write a **split** QA review — an **index** plus one self-contained per-finding file — in the `branch-reviewer` split format. (Per-single-test mode: the index covers only the one test you ran, under the namespaced names above.)
 
-This is the return for **any** finding, a Should Fix alone included, so an `outcome` of `FAIL` with a `must_fix_count` of `0` is a valid return.
+By `review_files.md` → `## The verdict`, this is the return for **any** finding, a Should Fix alone included, so an `outcome` of `FAIL` with a `must_fix_count` of `0` is a valid return.
 
 - **Index** at `<findings_folder>/qa_review_<iteration>.md` (or `qa_review_<iteration>_t<T>.md` in per-single-test mode). Heading order, top to bottom:
   - A short **Context** paragraph (branch + date + which UI-test cases were run + headline pass/fail/blocked counts).
@@ -204,8 +205,8 @@ If nothing in the run can proceed — the interactive-test phase is disabled, `<
 
 ### Return fields
 
-- `outcome` — `PASS`, `FAIL`, `blocked` or `blocker`, picked by the priority above. `PASS` stands alone.
-- `findings_file` — `FAIL` only: the full path of the index you wrote, non-empty.
+- `outcome` — `PASS`, `FAIL`, `blocked` or `blocker`, picked by the priority above.
+- `findings_file` — `PASS` and `FAIL`: the full path of the index you wrote, non-empty.
 - `must_fix_count` (integer) — `FAIL` only: the number of Must Fix findings, at least 0.
 - `blocked_tests` (array of objects) — `blocked` only: at least 1 item, one per blocked test:
   - `test_id` (integer) — the blocked test's number, at least 1.

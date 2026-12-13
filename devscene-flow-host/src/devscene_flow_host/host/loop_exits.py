@@ -2,7 +2,8 @@
 `act_on_exit` acts on the planning row's, returning the stop kind the command turns into its
 status:
 - `done` and an `End` narrate `LOOP_DONE_LINE` and are `handed_off`; for a row with a `generator`
-  whose rendered index is not a file they narrate `LOOP_PASSED_LINE` instead.
+  whose rendered index lists no readiness entry, open or ticked (`records/readiness.py` →
+  `read_readiness`), they narrate `LOOP_PASSED_LINE` instead.
 - `kill_switch` narrates `KILL_SWITCH_LINE` and observes `LOOP_KILL_SWITCH_PROBLEM`.
 - A STOP (`stop_file` or `Halt("stop")`) narrates `LOOP_STOP_LINE`, observes `LOOP_STOP_PROBLEM`
   and is `stop`.
@@ -120,13 +121,14 @@ from devscene_flow_host.host.run_exits import (
 from devscene_flow_host.host.run_records import write_park, write_pause
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
 from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.readiness import read_readiness
 from devscene_flow_host.records.review_park import REVIEW_PARK_PREFIX
 
 BLOCKER_REASON: Final = "blocker"
 BLOCKER_FIELD: Final = "blocker"
 
 LOOP_DONE_LINE: Final = "{row}: no open entry left in {index}"
-LOOP_PASSED_LINE: Final = "{row}: {label} passed with no findings; no index to walk"
+LOOP_PASSED_LINE: Final = "{row}: {label} passed with no findings; nothing to fix"
 LOOP_STOP_LINE: Final = (
     "Halted by STOP file at {state_dir}/"
     + STOP_FILE
@@ -259,18 +261,12 @@ class _Actor:
     # --- The end and the halts -----------------------------------------------------------------
 
     def _done(self) -> StopKind:
-        generator = self._unwritten_generator()
-        if generator is not None:
+        generator = self._row.generator
+        if generator is not None and not read_readiness(self._repo_root / self._index):
             self._narrate(LOOP_PASSED_LINE.format(row=self._row.row, label=generator.label))
         else:
             self._narrate(LOOP_DONE_LINE.format(row=self._row.row, index=self._index))
         return "handed_off"
-
-    def _unwritten_generator(self) -> ReviewGenerator | None:
-        generator = self._row.generator
-        if generator is None or (self._repo_root / self._index).is_file():
-            return None
-        return generator
 
     def _generating(self) -> ReviewGenerator | None:
         if self._outcome.pending_nodes not in ((GENERATE_NODE,), (ANSWER_NODE,)):

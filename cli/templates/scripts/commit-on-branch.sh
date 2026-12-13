@@ -279,8 +279,10 @@
 # is absolute, has a `..` segment, does not sit under `<stateDir>/`, is reached
 # through a symbolic link at any component under the target, or is not a
 # regular file; a `--findings`, `--extra` or `--path` that is absolute or has
-# a `..` segment; a `--findings` or `--extra` outside `<stateDir>/`; an index
-# the library cannot classify; and an index whose kind the unit does not take
+# a `..` segment; a `--findings` or `--extra` outside `<stateDir>/`; on
+# `ui_test_pass`, an `--extra` that is not a regular file, since a path the
+# staging loop skips would let the tick land without it; an index the library
+# cannot classify; and an index whose kind the unit does not take
 # (`task` takes a story index, `ui_test_pass` a UI-test index, `review_item`
 # and `review_plan_file` every review index). A detail file reached through a
 # symbolic link is refused the same way before its cause is read. Residual: a
@@ -294,8 +296,10 @@
 # entry in <plan>`, exit 1. The tick is the last step before the commit: every
 # refusal above it leaves the index untouched, and a commit refused after it
 # restores the index from a copy taken first. An entry already `[x]` is not
-# edited; on `ui_test_pass` it is `noop: UI test K already marked`, exit 0,
-# no commit and no push, unless `--flip` has a ledger line to tick.
+# edited; on `ui_test_pass` without `--extra` it is `noop: UI test K already
+# marked`, exit 0, no commit and no push, unless `--flip` has a ledger line to
+# tick. With `--extra` the call goes on to the commit: a file that differs from
+# the tip is committed, and an unchanged one is exit 3.
 #
 # `--flip <id>` ticks the flow-progress ledger in the same commit, so a phase's
 # closing work and its ledger tick land together or not at all. The ledger is
@@ -335,9 +339,10 @@
 # file is exit 5, before either tick. An already-`[x]` entry with nothing
 # changed is `error: nothing to commit`, exit 3.
 # `review_plan_file` stages the plan, its findings folder and `--extra`;
-# `ui_test_pass` the plan; `--artifact` its table's paths, or for
-# `rescreened-input` the `--path` values, at least one. The resulting list goes
-# through the same staging loop and commit as the plain form's paths, so
+# `ui_test_pass` the plan and `--extra`, the passing test's review file, so the
+# tick and the file land together or not at all; `--artifact` its table's paths,
+# or for `rescreened-input` the `--path` values, at least one. The resulting list
+# goes through the same staging loop and commit as the plain form's paths, so
 # every path refusal, the filter-driver refusal and the no-hook commit hold.
 #
 # THE SUBJECT AND ITS RECORD. Built by the library from the index and its
@@ -390,7 +395,7 @@
 #        commit-on-branch.sh --repo <root> --unit task --plan <index> --id <K> [--findings <dir>] [--flip <id>] [--require-work] [--push]
 #        commit-on-branch.sh --repo <root> --unit review_item --plan <index> --id <K> [--findings <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
 #        commit-on-branch.sh --repo <root> --unit review_plan_file --plan <index> [--extra <dir>] [--flip <id>] [--push]
-#        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--flip <id>] [--push]
+#        commit-on-branch.sh --repo <root> --unit ui_test_pass --plan <index> --id <K> [--extra <file>] [--flip <id>] [--push]
 #        commit-on-branch.sh --repo <root> --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push]
 #   --repo <repo-dir>  the main checkout, a run copy (a clone), or a linked
 #                      worktree made by hand, to operate in (default: $PWD)
@@ -475,6 +480,11 @@
 #                     … --unit ui_test_pass --plan devscene/ui_test_plans/feat_w_ui_test_plan.md --id 1
 #                     -> `subject: chore: Mark UI test 1 passing for feat_w`;
 #                     again -> `noop: UI test 1 already marked`, exit 0
+#                     mkdir -p "$w/devscene/qa_reviews/feat_w_qa_review"
+#                     printf 'ok\n' > "$w/devscene/qa_reviews/feat_w_qa_review/qa_review_0_t1.md"
+#                     again with --extra devscene/qa_reviews/feat_w_qa_review/qa_review_0_t1.md
+#                     -> exit 0, `plan_flipped: already-[x]: …`, that file alone
+#                     committed; same call again -> exit 3
 #   artifact          … --artifact ledger-flip --entry P1
 #                     -> `subject: chore: Flow progress P1 for feat_w`
 #   --flip            mkdir -p "$w/devscene/flow_progress"
@@ -558,7 +568,7 @@ fail() {
   exit "$code"
 }
 FE_USAGE="  usage: commit-on-branch.sh [--repo <dir>] <path>... -- <subject> [<body-line>...]
-         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <dir>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
+         commit-on-branch.sh [--repo <dir>] --unit task|review_item|review_plan_file|ui_test_pass --plan <index> [--id <K>] [--findings <dir>] [--extra <path>] [--prefix refactor|chore] [--flip <id>] [--require-work] [--push]
          commit-on-branch.sh [--repo <dir>] --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--path <p>]... [--flip <id>] [--push]"
 fe_usage() {
   fail 1 "commit-on-branch.sh: $1" "$FE_USAGE"
@@ -648,7 +658,7 @@ if [ "$fe" -eq 1 ]; then
     task) fe_takes=" --unit --plan --id --findings --flip --require-work --push " ;;
     review_item) fe_takes=" --unit --plan --id --findings --prefix --flip --require-work --push " ;;
     review_plan_file) fe_takes=" --unit --plan --extra --flip --push " ;;
-    ui_test_pass) fe_takes=" --unit --plan --id --flip --push " ;;
+    ui_test_pass) fe_takes=" --unit --plan --id --extra --flip --push " ;;
     '')
       [ -n "$opt_artifact" ] || fe_usage "--artifact needs a kind"
       fe_takes=" --artifact --round --iteration --entry --push "
@@ -1004,13 +1014,24 @@ if [ "$fe" -eq 1 ]; then
 
   case "$opt_unit" in
     ui_test_pass)
-      if [ "$entry_state" = done ] && [ "$ledger_state" != open ]; then
+      # THE PLAN PATH IS NOT TRUSTED (header). An empty `--extra` value tests
+      # `$top/`, a directory, so it is refused too.
+      case "$fe_seen" in
+        *" --extra "*)
+          [ -f "$top/$extra_rel" ] || fail 1 "commit-on-branch.sh: refusing to commit: --extra '$opt_extra' is not a regular file"
+          ;;
+      esac
+      if [ "$entry_state" = done ] && [ -z "$extra_rel" ] && [ "$ledger_state" != open ]; then
         echo "noop: UI test $opt_id already marked"
         exit 0
       fi
       ucl ucl_ui_pass_subject "$opt_id" "$branch" || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
       msgs=("$UCL_SUBJECT")
       paths=("$plan_rel")
+      if [ -n "$extra_rel" ]; then
+        paths+=("$extra_rel")
+        [ "$entry_state" != done ] || plan_flipped="already-[x]: $entry_line — not flipped by this call"
+      fi
       ;;
     task | review_item)
       # THE SUBJECT AND ITS RECORD (header): settled before the tick, so every

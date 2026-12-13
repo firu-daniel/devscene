@@ -19,7 +19,7 @@ Record the command and what the probe showed, never a pointer to the file: nothi
 
 ## A reviewer's probe
 
-A reviewer's probe reads and computes; it never writes into the tree under review. Its probe file under `<state_dir>/scratch/` is the one file a citing reviewer writes beyond those its own definition names: every sentence in a citing reviewer's definition that bounds what it writes, or that has a `PASS` touch no disk, excepts that file, whether or not the sentence carries a citation to this heading. Nothing under that directory is committed, so the clean tree a `PASS` leaves still holds.
+A reviewer's probe reads and computes; it never writes into the tree under review. Its probe file under `<state_dir>/scratch/` is the one file a citing reviewer writes beyond those its own definition names: every sentence in a citing reviewer's definition that bounds what it writes, or that has a `PASS` save only its review file, excepts that file, whether or not the sentence carries a citation to this heading. Nothing under that directory is committed, so a probe file never joins the review's commit.
 
 A probe the tool layer moves to the background is not waited on (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` point 6), and a finding resting on it is disclosed under `## A confirmation you did not execute`.
 

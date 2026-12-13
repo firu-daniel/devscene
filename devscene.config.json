@@ -211,6 +211,14 @@
     {
       "test": "test/probe-becomes-test-corpus.test.mjs",
       "covers": "cli/templates/claude/context/conventions.md"
+    },
+    {
+      "test": "test/review-files-corpus.test.mjs",
+      "covers": "plugin/**/*.md"
+    },
+    {
+      "test": "test/review-files-corpus.test.mjs",
+      "covers": "plugin/schemas/**"
     }
   ],
   "execution": {

@@ -14,11 +14,11 @@ The rule: in `run_planning`'s order —
    `FAILURE_OUTCOME` and `UNDELIVERED_LIMIT`, under `planning_limits()`;
 5. a `StartLoop(GENERATE_NODE)` or `StartLoop(ANSWER_NODE)` on a row with a `generator` first
    runs `host/stale_review.py` → `clear_stale_review` with the drive's narrator, before
-   `start_run`, whatever the row — so a killed drive's untracked index is never read as this
-   drive's review. An answer entry may remove because its dispatch also generates: with no
-   committed index the answer may write one, and the pending answer it carries lives under
-   `<stateDir>/clarifications/<branch>/`, which `clear_stale_review` never touches; a tracked
-   index is kept. A `ContinueLoop`, or a `StartLoop` at `pick` or `meta_flip`, removes nothing.
+   `start_run`, whatever the row: it returns the index and its findings folder to their committed
+   state, so nothing a killed drive left is read as this drive's review. The pending answer an
+   answer entry carries lives under `<stateDir>/clarifications/<branch>/`, which
+   `clear_stale_review` never touches. A `ContinueLoop`, or a `StartLoop` at `pick` or
+   `meta_flip`, changes nothing.
 The executor is `ClaudeExecutor`, its prompts from a `LoopPromptBuilder` given the graph and the
 plugin directory, its environment
 `session_env(request.environ, venv=request.venv)`, wrapped in an `EntryLoopExecutor` sharing the
