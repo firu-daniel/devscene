@@ -34,3 +34,5 @@
 - `grep -n -e "no ledger entry of its own" -e "statistics bookkeeping" plugin/instructions/autonomous_pause_and_ledger.md` shows no line that claims a task-engine Phase D step has no entry.
 - Each new template line matches `^- \[ \] [A-Za-z0-9.]+\.\s`, the form every reader parses.
 - Each rule above appears once; §1.5 and §1.8 point to §1.2 for what resolves a step.
+
+**Deviations from plan:** The plan has §1.8's check run when `D` is the only open entry. Implemented as "the only **Phase D** entry still `[ ]`", because the fail arm, which the plan keeps, exists for an earlier entry left open, and the plan's wording would make it unreachable.
