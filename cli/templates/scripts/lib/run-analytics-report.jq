@@ -514,7 +514,7 @@ def whole_run($b; $wi):
           | if . == null then null
             else "\(.type | fmt) — \(.description | fmt) — \(.duration_ms | fmt_dur) (session \(.session))" end)],
         ["Rate-limit peak", ($r.rate_limit_peak | fmt_map)]])
-    + ["", "Wall runs from the run's start to its completion, less the time it was parked or paused and the time between a completed run and a later fix round. Overlapping time counts once. Wall is Active plus Idle plus No session open, the last being the driver's own work, such as gate rounds and function nodes. A session recorded without a work interval counts by its own span. The summed session wall counts each session's wall in full."]
+    + ["", "Wall runs from the run's start to its completion, less the time it was parked or paused and the time between a completed run and a later fix round. Span runs from the first session's start to the last session's end, stopped time included, so Wall can exceed it. Overlapping time counts once. Wall is Active plus Idle plus No session open, the last being the driver's own work, such as gate rounds and function nodes. A session recorded without a work interval counts by its own span. The summed session wall counts each session's wall in full."]
     + (if ($r.planning_nodes | length) == 0 then []
        else ["", "## Planning node sessions", ""]
             + table(["Session", "Node", "Wall", "Active", "Idle", "duration_ms", "Cost"];

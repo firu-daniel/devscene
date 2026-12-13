@@ -17,7 +17,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Say how the digest prints a time figure that is null _(layer: plugin)_
-2. [ ] **Finding 1** — Explain in the report why Wall can exceed Span _(layer: cli)_
+2. [x] **Finding 1** — Explain in the report why Wall can exceed Span _(layer: cli)_
 
 ---
 

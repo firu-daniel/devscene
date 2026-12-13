@@ -106,6 +106,8 @@ const GATE = doc([session('10:00', '10:20', 2), session('11:08', '11:30', 3)], [
 test('two 30-minute parks are left out of the wall time', () => {
   assert.deepEqual(figures(PARKS), { wall_ms: 7200000, active_ms: 1500000, idle_ms: 300000, no_session_ms: 5400000 });
   assert.match(markdown(PARKS), /^\| Wall \| 2h00m \|$/m);
+  assert.match(markdown(PARKS), /^\| Span \| 30m 00s \|$/m);
+  assert.match(markdown(PARKS), /so Wall can exceed it/);
 });
 
 test('a gate round between two sessions is wall time with no session open, not idle time', () => {
