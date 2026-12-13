@@ -22,3 +22,8 @@
 - `git grep -n "highest-numbered" -- plugin/agents/branch-reviewer.md` returns no hit.
 - The empty or absent `per_task_findings_root` is still a no-op, not an error.
 - Reading the section with two files, `review_0.md` raising a Should Fix and `review_1.md` reading `No findings.`, gives one candidate, carried over unless Pass 1 covers it or the diff no longer shows it.
+
+**Deviations from plan:**
+
+- `## Invocation contract` → **Re-dispatch with answers.** also gains the sentence `skeptic-reviewer.md` carries: the first finding added to an index with none replaces its `No findings.` line. Without it an answered question would leave that line above a live readiness entry.
+- **Assumption:** an index with no finding keeps a call-out section that holds an item, because `review_files.md` → `## A file with no finding` excludes only severity sections and an intentional divergence would otherwise be lost; reversible, as it is one clause of prose.
