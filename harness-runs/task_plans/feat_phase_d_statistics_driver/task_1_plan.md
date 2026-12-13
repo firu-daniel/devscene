@@ -15,7 +15,7 @@
 - [ ] **The graph's head.** `formatVersion` 6, `flow` `task_branch_statistics`, `start` and the one `entries` item `write`, and empty `counters`, `paths`, `reports` and `vocabulary.predicates`, in the shape of `cli/templates/scripts/flows/task_run_gates.graph.json`. The `description` says what each node does, that only `devscene-run-driver` walks it, and that a failed writer or a refused statistics commit is logged and ticked, never parked. Bindings: `<ask>`, an `interrupt` with `resumeOutcome` `answered`, and `<statistics_end>`, an `end`. Functions: `commit_statistics` and `tick_statistics`. Outcomes: `written`, `not_written`, `committed`, `not_committed`, `landed_wrong`, and `error` with `held` `true`.
 - [ ] **The nodes.**
   - `write`: a dispatch of `statistics-plan-writer`, heartbeat `[D · statistics] → statistics-plan-writer`, `promptSource` `instructions/plan_orchestration_instructions_core.md → ## Phase D — Done → ### D.1 Write the first branch-statistics file (pre-user-review)`. `written` goes to `commit`; `not_written` and `error` go to `tick`.
-  - `commit`: the function `commit_statistics`. `committed` goes to `statistics_end`, `not_committed` to `tick`, and `error` binds `<ask>` resuming at `commit`.
+  - `commit`: the function `commit_statistics`, with `"atomicWithPredecessor": true`, so neither PAUSE nor the time budget can stop the drive between `write` and the commit. A stop there would leave `statistics.md` uncommitted, and a GitHub job's next checkout would not have it. `committed` goes to `statistics_end`, `not_committed` to `tick`, and `error` binds `<ask>` resuming at `commit`.
   - `tick`: the function `tick_statistics`. `committed` goes to `statistics_end`; `landed_wrong` and `error` bind `<ask>` resuming at `tick`.
   - `statistics_end`: the terminal, bound `<statistics_end>`.
 - [ ] **The shipped row.** `OUTER_LOOP_SCRIPTS` gains `task_branch_statistics.graph.json`, `subdir` `flows`, `mode` `0o644`, `agentInvocable` `false`, directly after the `task_run_gates.graph.json` row, with the same two-line comment those rows carry, naming the branch-statistics graph.
@@ -25,4 +25,5 @@
 
 - `cli/test/outer-loop-scripts.test.mjs` passes: the file lands byte for byte under `scriptsDir`, and a second `init` keeps it.
 - The graph validates against `graphscene/src/graphscene/schemas/flow-graph.schema.json` with `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/task_branch_statistics.graph.json`.
+- `commit` is the only node flagged `atomicWithPredecessor`. Its one predecessor other than itself is `write`, which is unflagged, as GraphScene's static check `atomic-one-predecessor` requires.
 - No edge out of `write`, and no `not_committed` edge, reaches a park or a stop.

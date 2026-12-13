@@ -4,7 +4,7 @@
 
 **Depends on:**
 
-- Task 1, the graph `task_branch_statistics`: `write` (dispatch), `commit` and `tick` (functions), each function node's `error` bound `<ask>` resuming at itself, and the terminal `<statistics_end>`.
+- Task 1, the graph `task_branch_statistics`: `write` (dispatch), `commit` and `tick` (functions), each function node's `error` bound `<ask>` resuming at itself, `commit` flagged `atomicWithPredecessor` so that PAUSE and the time budget never stop the drive between `write` and `commit` while STOP still does, and the terminal `<statistics_end>`.
 - Task 4, after which the core's D.1 heading holds exactly one fenced block. `CorePromptBuilder` cuts it and fills `<branch>` and `<state_dir>`.
 - Task 9, `host/row_walk.py`: `KillSwitchSignals(inner, main_repo)`, `open_park_nodes(graph, repo_root, state_dir, branch)`, `park_once(*, graph, node, title, body, repo_root, state_dir, branch, narrate, already_parked)`, `pending_node(walker)` and `NO_NODE`.
 - Task 10, `host/statistics_step.py`: `StatisticsExecutor(inner, *, graph, documents, narrate, observations)` and `StatisticsFunctions`.
@@ -33,7 +33,7 @@
   - Any other exit is a `ValueError` naming it.
 
   `consumed` is every answered pair raised by `<flow> <node>` of this graph, matched on the flow name too because `commit` is a node id other graphs use. `session_rows` is the sessions' rows.
-- [ ] **`test_statistics_run.py`**, over the shipped graph, the real `plugin/`, `fake_planning_agent.py` and stub scripts. Cases: written and committed; `not_written`; a return that fails its schema on every attempt; a refused tick that parks once, stays parked unanswered, and once answered re-runs the tick with no writer session; a saved call at `commit`; STOP; PAUSE before the commit, then a resume that commits with no new writer session; an undelivered writer.
+- [ ] **`test_statistics_run.py`**, over the shipped graph, the real `plugin/`, `fake_planning_agent.py` and stub scripts. Cases: written and committed; `not_written`; a return that fails its schema on every attempt; a refused tick that parks once, stays parked unanswered, and once answered re-runs the tick with no writer session; a saved call at `commit`, left by STOP or by a killed drive, that commits with no new writer session; STOP; a PAUSE raised while the writer runs, where the commit still lands and the drive ends `handed_off`; a PAUSE standing before `write`, which dispatches nothing and writes the pause record; an undelivered writer.
 
 **Verification:**
 

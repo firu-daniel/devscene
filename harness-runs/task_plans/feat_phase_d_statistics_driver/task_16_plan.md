@@ -26,6 +26,7 @@
 - [ ] **`docs/watcher.md`, the sequence.** In **The sequence: the driver, then the engine session, in one launch subshell.**: eight rows, the new one after the Run gates row with its one writer session, and the hand-off as stated above.
 **Verification:**
 
-- `npm run validate:graphscene-schema`, `npm run validate:config` and `npm run validate:config:negative` exit zero.
+- `jq -r '.scripts["validate:graphscene-schema"]' package.json` shows one `-d cli/templates/scripts/flows/task_branch_statistics.graph.json`, directly after the `task_run_gates.graph.json` one.
+- `jq empty schemas/devscene.config.schema.json` exits zero, and `git diff schemas/devscene.config.schema.json` shows only the `scriptDrivenPlanning` description changed. The schema validation itself is gate legs `3a`, `3b` and `3g`, left to the Run gates phase.
 - `git grep -n -e "the skeptic review and the Run gates phase are all done" -e "seven rows" -- docs/watcher.md docs/config.md schemas` prints nothing.
 - The off reason in `docs/watcher.md` matches the literal in `cli/templates/scripts/autonomous-watcher.sh`.
