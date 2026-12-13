@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `is_tracked` is true when `git ls-files -- <rel>` prints
 any line, so a folder is tracked when any file under it is; `committed_text` is `None` for a path
-`HEAD` does not hold, and otherwise the path's text at `HEAD`, never the working copy's. A non-zero
+`HEAD` does not hold, and otherwise the path's text at `HEAD`, never the working copy's;
+`committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
 and committed bytes that are not UTF-8 raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
 
@@ -21,7 +22,7 @@ from pathlib import Path
 import pytest
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_text, is_tracked
+from devscene_flow_host.records.git_tracked import committed_files, committed_text, is_tracked
 from round_fixtures import commit, git
 
 
@@ -66,6 +67,23 @@ def test_a_modified_tracked_file_returns_the_committed_text(tmp_path: Path) -> N
     _repo(root)
     (root / "docs/index.md").write_text("working copy\n", encoding="utf-8")
     assert committed_text(root, "docs/index.md") == "committed\n"
+
+
+def test_the_committed_files_of_a_folder_leave_out_an_untracked_one(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/sub").mkdir()
+    (root / "docs/sub/é one.md").write_text("two\n", encoding="utf-8")
+    commit(root, [root / "docs/sub/é one.md"], "two")
+    (root / "docs/new.md").write_text("new\n", encoding="utf-8")
+    assert committed_files(root, "docs/") == ("docs/index.md", "docs/sub/é one.md")
+    assert committed_files(root, "docs/index.md") == ("docs/index.md",)
+
+
+def test_a_path_head_does_not_hold_has_no_committed_files(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert committed_files(root, "absent/") == ()
 
 
 def test_a_directory_outside_any_repository_is_a_record_error(
