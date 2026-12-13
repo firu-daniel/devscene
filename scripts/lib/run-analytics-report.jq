@@ -1,9 +1,10 @@
 # run-analytics-report.jq — the whole-run roll-up and run-analytics.md.
 #
-# Owns: recomputing a run-analytics document's `.run` from its `.sessions` and
-# its `.gate_logs`, and rendering the document as Markdown. It reads no stream, file or host, and
-# builds no document: merging sessions, ordering them and writing either file
-# are run-analytics.sh's, its only caller. Same document in, same bytes out.
+# Owns: recomputing a run-analytics document's `.run` from its `.sessions`, its
+# `.work_intervals` and its `.gate_logs`, and rendering the document as
+# Markdown. It reads no stream, file or host, and builds no document: merging
+# sessions, ordering them and writing either file are run-analytics.sh's, its
+# only caller. Same document in, same bytes out.
 #
 # Floor: jq 1.5 — no regex, no ceil/round/abs, no unary minus, no $__loc__, no
 # jq keyword as a $ variable, . field or object key (jq 1.7 accepts one, jq 1.6
@@ -13,7 +14,11 @@
 #   - schema 1: neither `rounds` nor `gate_logs`.
 #   - schema 2: a `rounds` array, no `gate_logs`.
 #   - schema 3: a `gate_logs` array and a `rounds` array, which may be empty.
-#   - schema 4: as schema 3; its session records carry `kind` and `node`.
+#   - schema 4: as schema 3; its session records carry `kind` and `node`, and it
+#     may carry `work_intervals`: [{start_at, end_at}, …] (ISO UTC), one per
+#     launch of the run, as lib/run-analytics.jq's mode `work_intervals` states
+#     them. A document without the key was written before it existed and reads
+#     as having none. It may hold intervals and no session.
 # Sessions oldest first, each record as lib/run-analytics.jq's header states it;
 # each round record as its mode `rounds` states it, each gate-log entry as its
 # mode `gate_logs` states it. A session record without `network_refusals`
@@ -21,15 +26,16 @@
 # engine session. A schema other than 1, 2, 3 or 4 is an error naming it; so is
 # a schema-1 document carrying `rounds`, a schema-1 or schema-2 one carrying
 # `gate_logs`, or a schema-2, 3 or 4 one whose `rounds` (or, on schema 3 and 4,
-# `gate_logs`) is not an array.
+# `gate_logs`) is not an array, or one whose `work_intervals` is present and not
+# an array.
 #
 # Mode `rollup`:   jq -S -f run-analytics-report.jq --arg mode rollup
-#   document in -> the same document with `.run` replaced, `.rounds` and
-#   `.gate_logs` untouched:
+#   document in -> the same document with `.run` replaced, `.rounds`,
+#   `.gate_logs` and `.work_intervals` untouched:
 #   {sessions, engine_sessions, node_sessions, complete_sessions, first_at,
 #    last_at, span_ms, wall_ms, session_wall_sum_ms, duration_ms,
-#    duration_api_ms, host_suspended_ms, idle_ms, active_ms, planning_nodes,
-#    total_cost_usd, input_tokens, output_tokens, thinking_tokens,
+#    duration_api_ms, host_suspended_ms, idle_ms, active_ms, no_session_ms,
+#    planning_nodes, total_cost_usd, input_tokens, output_tokens, thinking_tokens,
 #    cache_read_tokens, cache_write_tokens, cache_write_5m_tokens,
 #    cache_write_1h_tokens, token_sessions, cache_hit_ratio, requests,
 #    api_retries, permission_denials, subagents_failed, subagents_killed,
@@ -39,9 +45,10 @@
 #   {session (1-based position in .sessions), node, session_id, complete,
 #   wall_ms, active_ms, idle_ms, duration_ms, total_cost_usd (its share)} per
 #   planning node session, in session order: each node's own figures.
-#   wall_ms, idle_ms, active_ms and host_suspended_ms are the run's own, as RUN
-#   TIME below states; session_wall_sum_ms sums every session's time.wall_ms,
-#   and duration_ms and duration_api_ms are sums over sessions too.
+#   wall_ms, idle_ms, active_ms, no_session_ms and host_suspended_ms are the
+#   run's own, as RUN TIME below states; session_wall_sum_ms sums every
+#   session's time.wall_ms, and duration_ms and duration_api_ms are sums over
+#   sessions too.
 #   Sums skip null (null when every session's value is null). first_at and
 #   last_at are the earliest first_at and the latest last_at by time (the first
 #   and last session's when none parses); span_ms = last_at - first_at. input_tokens, output_tokens,
@@ -54,8 +61,15 @@
 #   {count, p50_ms, p90_ms, p99_ms, max_ms, over_threshold} over every session's
 #   requests.items pooled, nearest rank, each item against its own session's
 #   idle_threshold_s. slowest_subagent = {type, description, duration_ms,
-#   session (1-based position in .sessions)} or null. rate_limit_peak = max per
-#   window. network =
+#   session (1-based position in .sessions)} or null: the longest agent of two
+#   sources, an agent the run driver started, which is a planning node session,
+#   and an agent dispatched inside a session of either kind, which is a
+#   subagents[] entry. A driver-started agent carries its record's node as type,
+#   "agent started by the run driver" as description and its time.wall_ms as
+#   duration_ms, complete or not. An entry without a numeric length is skipped.
+#   On a tie the first wins, in session order, a session before its own
+#   subagents[]. An engine session is never a candidate. rate_limit_peak = max
+#   per window. network =
 #     {sessions_scanned, sessions_not_scanned,
 #      refusals: [{session, session_id, context, tool, command, host, port, line}],
 #      gate_logs_scanned,
@@ -66,23 +80,31 @@
 #   flattens every gate-log entry's matches in document order; gate_logs_scanned
 #   = number of gate-log entries, 0 without `.gate_logs`. Nothing is cut or
 #   sorted. branch-status reads wall_ms, active_ms, host_suspended_ms, idle_ms,
-#   sessions, engine_sessions, node_sessions, total_cost_usd, cache_hit_ratio,
-#   slowest_subagent and network: fixed names.
+#   no_session_ms, sessions, engine_sessions, node_sessions, total_cost_usd,
+#   cache_hit_ratio, slowest_subagent and network: fixed names.
 #
-# RUN TIME. The planning driver runs node sessions at the same time, so the
-# run's time is not the sum of its sessions'. A session with a parsing first_at
-# and last_at is the interval [first_at, last_at]; overlapping intervals (one
-# starting before another ends) form a cluster, and the clusters' figures are
-# summed with every untimed session's own time figures, the fallback.
+# RUN TIME. wall_ms is the run's working time: from its start to its completion,
+# less the time it was parked or paused and the time between a completed run and
+# a later fix round, all of which lies between work intervals. It is the time
+# with a session open plus no_session_ms, the time with none open (function
+# nodes, gate rounds, the steps between sessions), so
+# wall_ms = active_ms + idle_ms + no_session_ms.
+#
+# Time with a session open. The planning driver runs node sessions at the same
+# time, so this is not the sum of the sessions'. A session with a parsing
+# first_at and last_at is the interval [first_at, last_at]; overlapping intervals
+# (one starting before another ends) form a cluster, and the clusters' figures
+# are summed with every untimed session's own time figures, the fallback.
+# active_ms, idle_ms and host_suspended_ms are these sums.
 #   - A cluster of one session takes that session's own wall_ms, idle_ms,
 #     active_ms and host_suspended_ms, so sessions that never overlap — the
-#     orchestrated path's — roll up to exactly their sums.
-#   - A larger cluster's wall_ms is the length of its intervals' union. Each
+#     orchestrated path's — give exactly their sums.
+#   - A larger cluster's wall is the length of its intervals' union. Each
 #     member's non-idle stretches are its interval less its idle_gaps (start_at
 #     + length_ms, clipped to the interval; a gap whose start_at does not parse
 #     counts as non-idle); active_ms is the length of the union of every
-#     member's stretches, idle_ms = wall_ms - active_ms: time in which no
-#     member was active, exactly.
+#     member's stretches, idle_ms = the cluster's wall - active_ms: time in
+#     which no member was active, exactly.
 #   - A larger cluster's host_suspended_ms is the largest of its members'.
 #     This is an approximation: a session's figure is wall_ms - duration_ms and
 #     names no interval, and a host_asleep gap class marks a gap that overlaps
@@ -90,6 +112,22 @@
 #     at once, so a member spanning every suspend in the cluster gives the
 #     exact figure; suspends falling in different members' spans with no one
 #     member spanning them all are undercounted.
+#
+# Time with no session open. S is the timed sessions' intervals, W the work
+# intervals whose ends both parse, end_at at or after start_at.
+#   - no_session_ms is the length of the union of S and W less the length of the
+#     union of S. A session outside every work interval therefore counts in
+#     wall_ms by its own span.
+#   - With W empty, wall_ms is the sessions' figure and no_session_ms is 0; both
+#     are null when the sessions give no wall.
+#   - With W not empty and no wall from the sessions, the sessions' figure counts
+#     as 0. With no session at all, wall_ms and no_session_ms are both the length
+#     of the union of W, and active_ms and idle_ms stay null.
+# Two limits:
+#   - A host suspend with no session open is in wall_ms and no_session_ms but not
+#     in host_suspended_ms.
+#   - A run recorded before work intervals existed has no figure for its time
+#     without a session: its no_session_ms of 0 means not measured.
 #
 # Mode `markdown`: jq -r -f run-analytics-report.jq --arg mode markdown
 #   document in -> Markdown text: `## Whole run`, `## Planning node sessions`
@@ -99,7 +137,8 @@
 #   `## Session <k>` per session, oldest first. `.run` is recomputed, never read.
 #   Nothing in the text varies between two renders of one document.
 #   - `## Whole run` shows the split session counts, the run's Wall, Active,
-#     Host-suspended and Idle, and session_wall_sum_ms labelled as a sum.
+#     Host-suspended, Idle and No session open, and session_wall_sum_ms labelled
+#     as a sum.
 #   - `## Planning node sessions`: one row per planning_nodes entry. A node's
 #     `## Session <k>` names its node under its session id.
 #   - `## Network refusals` always renders: `<scanned> of <sessions> sessions
@@ -253,9 +292,10 @@ def active_iv($a; $z):
       (if $g[0] > .cur then .out += [[.cur, $g[0]]] else . end) | .cur = ([.cur, $g[1]] | max))
   | .out + (if .cur < $z then [[.cur, $z]] else [] end);
 
-# Input: .sessions. Output: {wall_ms, idle_ms, active_ms, host_suspended_ms},
-# the run perspective the header's RUN TIME states.
-def run_time:
+# Input: .sessions; $wi: the document's work intervals. Output: {wall_ms,
+# no_session_ms, idle_ms, active_ms, host_suspended_ms}, as the header's RUN TIME
+# states.
+def run_time($wi):
   . as $ss
   | [range(0; $ss | length) as $i | ($ss[$i].first_at | ts_ms) as $a | ($ss[$i].last_at | ts_ms) as $z
      | {i: $i, a: $a, z: $z}] as $all
@@ -277,11 +317,19 @@ def run_time:
                                 | if length == 0 then null else max end)}
        end] as $parts
   | ($parts + $untimed) as $p
-  | {wall_ms: ($p | num_sum(.wall_ms)), idle_ms: ($p | num_sum(.idle_ms)),
+  | ($p | num_sum(.wall_ms)) as $open
+  | [$timed[] | [.a, .z]] as $s
+  | [$wi[] | objects | [(.start_at | ts_ms), (.end_at | ts_ms)]
+     | select(.[0] != null and .[1] != null and .[1] >= .[0])] as $w
+  | (if $open == null and ($w | length) == 0 then null
+     else ($s + $w | iv_len) - ($s | iv_len) end) as $none_open
+  | {wall_ms: (if $none_open == null then null else ($open // 0) + $none_open end),
+     no_session_ms: $none_open, idle_ms: ($p | num_sum(.idle_ms)),
      active_ms: ($p | num_sum(.active_ms)), host_suspended_ms: ($p | num_sum(.host_suspended_ms))};
 
-# Input: .sessions. Output: the `.run` object the header lists.
-def run_of:
+# Input: .sessions; $wi: the document's work intervals. Output: the `.run` object
+# the header lists, without `network`.
+def run_of($wi):
   . as $ss
   | shares as $sh
   | ($sh | num_sum(.input_tokens)) as $in
@@ -293,7 +341,7 @@ def run_of:
   | ([$ends[] | select(.z != null)] | if length == 0 then null else (max_by(.z) | .l) end) as $last_t
   | (if $first_t != null then $first_t elif ($ss | length) == 0 then null else $ss[0].first_at end) as $first
   | (if $last_t != null then $last_t elif ($ss | length) == 0 then null else $ss[-1].last_at end) as $last
-  | ($ss | run_time) as $rt
+  | ($ss | run_time($wi)) as $rt
   | {sessions: ($ss | length),
      engine_sessions: ([$ss[] | select(is_node | not)] | length),
      node_sessions: ([$ss[] | select(is_node)] | length),
@@ -309,6 +357,7 @@ def run_of:
      host_suspended_ms: $rt.host_suspended_ms,
      idle_ms: $rt.idle_ms,
      active_ms: $rt.active_ms,
+     no_session_ms: $rt.no_session_ms,
      planning_nodes: [range(0; $ss | length) as $i | $ss[$i] | select(is_node)
                       | {session: ($i + 1), node, session_id, complete,
                          wall_ms: .time.wall_ms, active_ms: .time.active_ms,
@@ -330,7 +379,11 @@ def run_of:
      subagents_failed: ($sh | num_sum(.subagents_failed)),
      subagents_killed: ($sh | num_sum(.subagents_killed)),
      slowest_subagent: ([range(0; $ss | length) as $i
-                         | ($ss[$i].subagents // [])[]
+                         | $ss[$i]
+                         | (select(is_node)
+                            | {type: .node, description: "agent started by the run driver",
+                               duration_ms: .time.wall_ms}),
+                           (.subagents // [])[]
                          | select((.duration_ms | type) == "number")
                          | {type, description, duration_ms, session: ($i + 1)}]
                         | if length == 0 then null else (sort_by(0 - .duration_ms) | .[0]) end),
@@ -368,6 +421,8 @@ def check_doc:
     error("run-analytics-report.jq: schema \(.schema) document's .rounds is not an array")
   elif .schema >= 3 and (.gate_logs | type) != "array" then
     error("run-analytics-report.jq: schema \(.schema) document's .gate_logs is not an array")
+  elif has("work_intervals") and (.work_intervals | type) != "array" then
+    error("run-analytics-report.jq: .work_intervals is not an array")
   elif (.sessions | type) != "array" then error("run-analytics-report.jq: .sessions is not an array")
   else . end;
 
@@ -422,8 +477,8 @@ def diff3($a; $b; $c):
   if ($a | type) == "number" and ($b | type) == "number" and ($c | type) == "number"
   then $a - $b - $c else null end;
 
-def whole_run($b):
-  run_of as $r
+def whole_run($b; $wi):
+  run_of($wi) as $r
   | [shares[] | in_total(.input_tokens; .cache_read_tokens; .cache_write_tokens)] as $tots
   | ["# Run analytics — \($b | fmt)", "", "## Whole run", ""]
     + table(["Measure", "Value"]; [
@@ -435,6 +490,7 @@ def whole_run($b):
         ["Active", ($r.active_ms | fmt_dur)],
         ["Host-suspended", ($r.host_suspended_ms | fmt_dur)],
         ["Idle", ($r.idle_ms | fmt_dur)],
+        ["No session open", ($r.no_session_ms | fmt_dur)],
         ["Cost", ($r.total_cost_usd | fmt_usd)],
         ["Input tokens (uncached)", ($r.input_tokens | run_tokens($r))],
         ["Total input tokens (incl. cache)",
@@ -458,7 +514,7 @@ def whole_run($b):
           | if . == null then null
             else "\(.type | fmt) — \(.description | fmt) — \(.duration_ms | fmt_dur) (session \(.session))" end)],
         ["Rate-limit peak", ($r.rate_limit_peak | fmt_map)]])
-    + ["", "Wall, Active, Host-suspended and Idle are the run's own: overlapping sessions' time counts once. The summed session wall counts each session's wall in full."]
+    + ["", "Wall runs from the run's start to its completion, less the time it was parked or paused and the time between a completed run and a later fix round. Span runs from the first session's start to the last session's end, stopped time included, so Wall can exceed it. Overlapping time counts once. Wall is Active plus Idle plus No session open, the last being the driver's own work, such as gate rounds and function nodes. A session recorded without a work interval counts by its own span. The summed session wall counts each session's wall in full."]
     + (if ($r.planning_nodes | length) == 0 then []
        else ["", "## Planning node sessions", ""]
             + table(["Session", "Node", "Wall", "Active", "Idle", "duration_ms", "Cost"];
@@ -672,15 +728,19 @@ def network_md:
 def markdown:
   .branch as $b
   | .sessions as $ss
+  | (.work_intervals // []) as $wi
   | ($ss | shares) as $sh
-  | ($ss | whole_run($b))
+  | ($ss | whole_run($b; $wi))
     + network_md
     + gate_rounds($ss)
     + [range(0; $ss | length) as $i | ([""] + ($ss[$i] | session_md($i + 1; $sh[$i])))[]]
   | join("\n");
 
 check_doc
-| if $mode == "rollup" then network_of as $n | .run = ((.sessions | run_of) + {network: $n})
+| if $mode == "rollup" then
+    network_of as $n
+    | (.work_intervals // []) as $wi
+    | .run = ((.sessions | run_of($wi)) + {network: $n})
   elif $mode == "markdown" then markdown
   else error("run-analytics-report.jq: unknown --arg mode \"\($mode)\"; expected rollup or markdown")
   end
