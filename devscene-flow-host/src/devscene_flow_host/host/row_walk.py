@@ -1,0 +1,105 @@
+"""What the runners of single-walk engine rows share: the kill switch read as STOP, the row's open
+parks, a park written once, and the node a halted walk waits at.
+
+The rule:
+- `KillSwitchSignals` is `FileRunSignals` whose `stop_requested` is also true while
+  `kill_switch_present(main_repo)`; `halted_by`, `time_stop` and `pause_requested` pass through.
+- `open_park_nodes` is the graph's nodes with an open question (`read_open_questions`) raised by
+  exactly `<flow> <node>` + `run_records.RAISED_BY_SUFFIX`, in question order, without duplicates.
+- `park_once` writes one park through `run_records.write_park`, raised by `<flow> <node>`, then
+  narrates `run_exits.PARKED_LINE`. While an open question already carries that raiser it narrates
+  `already_parked`, as given, and writes nothing.
+- `pending_node` is the node of the saved `Call` or `Dispatch`; any other step, and a walk the
+  store cannot read (its `ValueError`), is `NO_NODE`.
+
+Deliberately not covered:
+- A park's title and body, the already-parked text, and when to park: the caller's.
+- The setup row's parks, whose title and body depend on the node's result: `host/setup_run.py`.
+- A loop row's parks and its several pending nodes: `host/loop_exits.py` and `host/loop_run.py`.
+"""
+
+import asyncio
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Final
+
+from graphscene import Call, Dispatch, FlowGraph, Walker
+
+from devscene_flow_host.host.run_control import FileRunSignals, HaltedBy, kill_switch_present
+from devscene_flow_host.host.run_exits import PARKED_LINE
+from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park
+from devscene_flow_host.records.clarifications import (
+    CLARIFICATIONS_DIRECTORY,
+    read_open_questions,
+)
+
+NO_NODE: Final = "none"
+
+
+class KillSwitchSignals:
+    def __init__(self, inner: FileRunSignals, main_repo: Path) -> None:
+        self._inner = inner
+        self._main_repo = main_repo
+
+    @property
+    def halted_by(self) -> HaltedBy | None:
+        return self._inner.halted_by
+
+    @property
+    def time_stop(self) -> str | None:
+        return self._inner.time_stop
+
+    def stop_requested(self) -> bool:
+        return self._inner.stop_requested() or kill_switch_present(self._main_repo)
+
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
+        return self._inner.pause_requested(pending)
+
+
+def open_park_nodes(
+    graph: FlowGraph, repo_root: Path, state_dir: str, branch: str
+) -> tuple[str, ...]:
+    raisers = {f"{graph.flow} {node}{RAISED_BY_SUFFIX}": node for node in graph.nodes}
+    standing = read_open_questions(repo_root, state_dir, branch)
+    nodes = (raisers.get(question.raised_by or "") for question in standing)
+    return tuple(dict.fromkeys(node for node in nodes if node is not None))
+
+
+async def park_once(
+    *,
+    graph: FlowGraph,
+    node: str,
+    title: str,
+    body: str,
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    narrate: Callable[[str], None],
+    already_parked: str,
+) -> None:
+    raised_by = f"{graph.flow} {node}"
+    standing = read_open_questions(repo_root, state_dir, branch)
+    if any(question.raised_by == raised_by + RAISED_BY_SUFFIX for question in standing):
+        narrate(already_parked)
+        return
+    await asyncio.to_thread(
+        write_park,
+        repo_root,
+        state_dir,
+        branch,
+        raised_by=raised_by,
+        title=title,
+        body=body,
+    )
+    directory = f"{state_dir}/{CLARIFICATIONS_DIRECTORY}/{branch}"
+    narrate(PARKED_LINE.format(branch=branch, directory=directory))
+
+
+async def pending_node(walker: Walker) -> str:
+    try:
+        step = await asyncio.to_thread(walker.current)
+    except ValueError:
+        return NO_NODE
+    if isinstance(step, (Call, Dispatch)):
+        return step.node
+    return NO_NODE

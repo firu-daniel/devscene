@@ -30,3 +30,10 @@
 - `tests/test_row_walk.py` passes, and `bash scripts/python-service.sh --package devscene-flow-host typecheck` is clean.
 - `git grep -n -e "class _Signals" -e "def _open_park_nodes" -e "def _pending_node" -- devscene-flow-host/src` prints nothing.
 - The diff of `run_gates_run.py` and `setup_run.py` only removes the moved code and changes the calls; their module docstrings name the new owner where they described a moved piece.
+
+**Deviations from plan:**
+
+- The plan has `setup_run.py` import `NO_NODE` as well as `pending_node`. Its only use of `NO_NODE` was inside the moved function, so the import would be unused and fail `ruff` (`F401`). It imports `pending_node` alone.
+- The plan's `git grep` check was to print nothing. It prints one line, `host/loop_run.py` → `async def _pending_nodes(`, because `def _pending_node` is a prefix of that name. That function predates this task, answers a set of nodes and is not one of the moved pieces, so it stays. None of the three moved definitions is left in `run_gates_run.py` or `setup_run.py`.
+- **Assumption:** `park_once` narrates `already_parked` exactly as given, so the caller formats the node into it; reversible, since `run_gates_run.py` is its only caller until Task 11.
+- `run_gates_run.py` keeps a `_park` that only binds the request's fields and its already-parked text to `park_once`, because three exits call it; it holds no copy of the moved logic.

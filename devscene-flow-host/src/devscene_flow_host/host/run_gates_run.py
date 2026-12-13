@@ -5,8 +5,7 @@ dispatch nodes `write`, `revise`, `arch` and the fix loop's `implement`.
 The rule:
 - The entry, from the row's saved walk, a walk the store cannot read (its `ValueError`) counting
   as none:
-  - first, any open question (`read_open_questions`) raised by `task_run_gates <node>` +
-    `run_records.RAISED_BY_SUFFIX`, for any node of the graph, is `park`: `run_exits.
+  - first, any node of the graph in `host/row_walk.py` → `open_park_nodes` is `park`: `run_exits.
     STILL_PARKED_LINE` is narrated with those nodes, joined by `, `, and nothing runs or is
     written (`harness-runs/lessons.md` → "A park is left only by its answer"). This holds the
     `<escalate>` parks, whose saved walk is a `Stop`, as well as the function interrupts;
@@ -27,7 +26,7 @@ The rule:
   drive neither publishes nor restores here.
 - The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES, exempt=RUN_GATES_EXEMPT)`,
   wrapped in `GateFixBoundary`, as its boundary and a `TimeBudget` over `read_deadline(environ)`,
-  wrapped so `stop_requested` is also true while `kill_switch_present(main_repo)`; a
+  wrapped in `host/row_walk.py` → `KillSwitchSignals` over the main checkout; a
   `FileDispatchCounter` never reset, created at `0` when its file is absent; `planning_limits()`;
   `call_failures.FAILURE_OUTCOME`; a `NodeSessions` as launch, call, usage and stream sink, closed
   in a `finally`.
@@ -75,17 +74,17 @@ The rule:
     round is `resolved.number`. Every other reason names `resolved.number`, under the clause when
     the arm is `answer`, since its index is absent, untracked or still pending;
   - each park above but the fix loop's, which `act_on_loop_exit` writes, is written through
-    `run_records.write_park`, raised by `task_run_gates <N>`, unless an open question already
-    carries that raiser, when `ALREADY_PARKED_NARRATION` is narrated and nothing written; then
-    `run_exits.PARKED_LINE`;
+    `host/row_walk.py` → `park_once`, raised by `task_run_gates <N>`, with
+    `ALREADY_PARKED_NARRATION` as its already-parked text;
   - any other `Stop` bound `ESCALATE_BINDING`, `branch_gone`, is `run_exits.act_on_exit` over a
     `run` `PlanningOutcome` carrying the exit and the sessions;
   - `Halt("stop")` is `act_on_exit` over `PlanningOutcome("kill_switch")` while the kill switch is
     present, else `PlanningOutcome("stop_file")`;
   - `Halt("pause")` and `Halt("undelivered")` write `run_records.write_pause` with phase
-    `RUN_GATES_PAUSE_PHASE` and next step `PAUSE_NEXT_STEP` over the pending call's node, narrate
-    `run_exits.PAUSED_LINE`, and are `undelivered` for the latter; a pause the signals' budget
-    raised writes `BUDGET_NEXT_STEP`, carrying their `time_stop`, and is `budget`, else `pause`;
+    `RUN_GATES_PAUSE_PHASE` and next step `PAUSE_NEXT_STEP` over `host/row_walk.py` →
+    `pending_node`, narrate `run_exits.PAUSED_LINE`, and are `undelivered` for the latter; a pause
+    the signals' budget raised writes `BUDGET_NEXT_STEP`, carrying their `time_stop`, and is
+    `budget`, else `pause`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`.
 - `consumed`, whenever a walk ran and whatever its exit, is ascending and without duplicates:
   every answered pair whose `call_failures.origin_node` is any node of the graph and which is not
@@ -108,7 +107,7 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -183,18 +182,23 @@ from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
+from devscene_flow_host.host.row_walk import (
+    NO_NODE,
+    KillSwitchSignals,
+    open_park_nodes,
+    park_once,
+    pending_node,
+)
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
     MAX_CONCURRENT_DISPATCHES,
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
     FileRunSignals,
-    HaltedBy,
     kill_switch_present,
     planning_limits,
 )
 from devscene_flow_host.host.run_exits import (
-    PARKED_LINE,
     PAUSED_LINE,
     STILL_PARKED_LINE,
     StopKind,
@@ -205,14 +209,10 @@ from devscene_flow_host.host.run_gates import (
     RUN_GATES_EXEMPT,
     RunGatesFunctions,
 )
-from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park, write_pause
+from devscene_flow_host.host.run_records import write_pause
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
-from devscene_flow_host.records.clarifications import (
-    CLARIFICATIONS_DIRECTORY,
-    read_answered_pairs,
-    read_open_questions,
-)
+from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.gate_lane import gate_commit_path, gate_log_path
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
@@ -242,7 +242,6 @@ ALREADY_PARKED_NARRATION: Final = (
     "G: the park raised by {node} is still unanswered; not written again"
 )
 UNBOUND_EXIT: Final = "the walk of '{flow}' ended in {exit}, which this row does not act on"
-NO_NODE: Final = "none"
 
 
 @dataclass(frozen=True)
@@ -277,28 +276,6 @@ class RunGatesOutcome:
     next_entry: str | None = None
 
 
-class _Signals:
-    """`FileRunSignals`, with the main checkout's kill switch also read as STOP."""
-
-    def __init__(self, inner: FileRunSignals, main_repo: Path) -> None:
-        self._inner = inner
-        self._main_repo = main_repo
-
-    @property
-    def halted_by(self) -> HaltedBy | None:
-        return self._inner.halted_by
-
-    @property
-    def time_stop(self) -> str | None:
-        return self._inner.time_stop
-
-    def stop_requested(self) -> bool:
-        return self._inner.stop_requested() or kill_switch_present(self._main_repo)
-
-    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
-        return self._inner.pause_requested(pending)
-
-
 class _FirstDispatchExecutor:
     def __init__(self, build: Callable[[], Executor]) -> None:
         self._build = build
@@ -308,14 +285,6 @@ class _FirstDispatchExecutor:
         if self._inner is None:
             self._inner = self._build()
         return await self._inner.run(dispatch)
-
-
-def _open_park_nodes(request: RunGatesRequest) -> tuple[str, ...]:
-    graph = request.graph
-    raisers = {f"{graph.flow} {node}{RAISED_BY_SUFFIX}": node for node in graph.nodes}
-    standing = read_open_questions(request.worktree, request.state_dir, request.branch)
-    nodes = (raisers.get(question.raised_by or "") for question in standing)
-    return tuple(dict.fromkeys(node for node in nodes if node is not None))
 
 
 def _executor(
@@ -379,7 +348,7 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
     except ValueError:
         saved = None
 
-    standing = await asyncio.to_thread(_open_park_nodes, request)
+    standing = await asyncio.to_thread(open_park_nodes, graph, worktree, state_dir, branch)
     if standing:
         request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=", ".join(standing)))
         return RunGatesOutcome("park")
@@ -444,7 +413,7 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
         backoff_seconds=limits.backoff_seconds,
         undelivered_limit=UNDELIVERED_LIMIT,
     )
-    signals = _Signals(
+    signals = KillSwitchSignals(
         FileRunSignals(
             worktree,
             state_dir,
@@ -516,7 +485,7 @@ async def _act(
     request: RunGatesRequest,
     walker: Walker,
     sessions: NodeSessions,
-    signals: _Signals,
+    signals: KillSwitchSignals,
     memory: GatesMemory,
     exit_: RunExit,
     consumed: tuple[int, ...],
@@ -555,7 +524,7 @@ async def _act(
         )
         return RunGatesOutcome(kind, consumed)
     if isinstance(exit_, Halt) and exit_.reason in ("pause", "undelivered"):
-        pending = await _pending_node(walker)
+        pending = await pending_node(walker)
         budget = exit_.reason == "pause" and signals.halted_by == "budget"
         if budget:
             next_step = BUDGET_NEXT_STEP.format(node=pending, detail=signals.time_stop)
@@ -676,31 +645,14 @@ async def _gates_park(
 
 
 async def _park(request: RunGatesRequest, node: str, title: str, body: str) -> None:
-    branch = request.branch
-    state_dir = request.state_dir
-    raised_by = f"{request.graph.flow} {node}"
-    standing = read_open_questions(request.worktree, state_dir, branch)
-    if any(question.raised_by == raised_by + RAISED_BY_SUFFIX for question in standing):
-        request.narrate(ALREADY_PARKED_NARRATION.format(node=node))
-        return
-    await asyncio.to_thread(
-        write_park,
-        request.worktree,
-        state_dir,
-        branch,
-        raised_by=raised_by,
+    await park_once(
+        graph=request.graph,
+        node=node,
         title=title,
         body=body,
+        repo_root=request.worktree,
+        state_dir=request.state_dir,
+        branch=request.branch,
+        narrate=request.narrate,
+        already_parked=ALREADY_PARKED_NARRATION.format(node=node),
     )
-    directory = f"{state_dir}/{CLARIFICATIONS_DIRECTORY}/{branch}"
-    request.narrate(PARKED_LINE.format(branch=branch, directory=directory))
-
-
-async def _pending_node(walker: Walker) -> str:
-    try:
-        step = await asyncio.to_thread(walker.current)
-    except ValueError:
-        return NO_NODE
-    if isinstance(step, (Call, Dispatch)):
-        return step.node
-    return NO_NODE
