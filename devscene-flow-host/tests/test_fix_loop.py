@@ -8,6 +8,7 @@ findings and no other round's.
 - The boundary stops at `pick` alone among the loop's nodes, and leaves every other node to the
   inner rule.
 - With no open finding, `prompt` raises and the executor fails, dispatching nothing.
+- `open_fix_units` is `None`, not an error, for an index with no readiness heading.
 
 Every repository is planted under `tmp_path` with `git init`, with the machine's `git` configuration
 shut out. The graph is the shipped `task_run_gates.graph.json`, read-only. Every expected value is a
@@ -271,6 +272,18 @@ def test_the_open_units_are_the_open_entries_of_a_fix_round(tmp_path: Path) -> N
     fix = open_fix_units(root, "state", "feat_x", GateRound(1, "fix"))
     assert fix == frozenset({"Finding 1 of gate round 1"})
     assert open_fix_units(root, "state", "feat_x", GateRound(1, "run")) == frozenset()
+
+
+def test_the_open_units_of_an_index_with_no_readiness_heading_are_none(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = root / _INDEX_1
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "# Test fix plan\n\n1. [ ] **Finding 1** — a _(layer: cli)_\n\n## Must Fix\n\n### 1. a\n",
+        encoding="utf-8",
+    )
+    commit(root, [path], "plant index")
+    assert open_fix_units(root, "state", "feat_x", GateRound(1, "fix")) is None
 
 
 # --- The functions ------------------------------------------------------------------------------

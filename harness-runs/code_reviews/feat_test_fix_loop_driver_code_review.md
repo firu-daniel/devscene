@@ -11,7 +11,7 @@
 **This section is the single source of truth for the per-item fix loop.** Only the committing role flips a marker. Each entry resolves to `feat_test_fix_loop_driver_code_review/finding_<K>.md`.
 
 1. [x] **Finding 2** — Drive the fix loop's `no_work` park and the delivery of its answer in a test _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Park, not fault, on a test fix plan index with no readiness heading _(layer: devscene-flow-host)_
+2. [x] **Finding 1** — Park, not fault, on a test fix plan index with no readiness heading _(layer: devscene-flow-host)_
 
 ## Must Fix
 

@@ -9,7 +9,9 @@ The rule:
   round, so its `park_label` carries the round: `Finding {k} of gate round <j>`.
 - `fix_answers` keeps the parks of the loop's function nodes too, under row `G`. `open_fix_units`
   is the `park_unit` of every open entry of the round's index on the `fix` arm, and empty on any
-  other; a kept pair naming no such unit is read by no agent. A `RecordError` propagates.
+  other; a kept pair naming no such unit is read by no agent. It is `None` when the index's
+  readiness list cannot be read, so `UnitAnswers.kept` holds every kept pair and `pick_entry`
+  raises the park.
 - `GateFixLoop` is one drive long, and so are its `UnitNotes` and `FindingsMemory`. A round's pieces
   are built on first use and cached by `j`, because `EntryLoopFunctions` keeps its "never ticked"
   guard in the instance. `functions(j)` takes the round from its caller; `prompt` and the executor
@@ -98,12 +100,16 @@ def fix_answers(pairs: Sequence[AnsweredPair], graph: FlowGraph, *, repo_root: P
 
 def open_fix_units(
     repo_root: Path, state_dir: str, branch: str, gate_round: GateRound
-) -> frozenset[str]:
+) -> frozenset[str] | None:
     if gate_round.arm != FIX_ARM:
         return frozenset()
     row = gate_fix_row(gate_round.number)
     index = repo_root / loop_path(row.index, state_dir=state_dir, branch=branch)
-    return frozenset(park_unit(row, entry) for entry in read_readiness(index) if entry.open)
+    try:
+        entries = read_readiness(index)
+    except RecordError:
+        return None
+    return frozenset(park_unit(row, entry) for entry in entries if entry.open)
 
 
 class GateFixLoop:

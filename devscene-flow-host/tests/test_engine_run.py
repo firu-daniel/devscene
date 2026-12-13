@@ -47,8 +47,9 @@ runner on an `answer` tree — round 1's index tracked with no entry and one ans
 it — and the fake `test-fix-plan-writer` returning `questions`, the drive parks holding that pair
 and consuming nothing; on a round with an open finding, an answered `task_run_gates implement`
 park naming that finding, whose implementer returns `blocker` again, is held and not consumed,
-while one naming a finding already closed is consumed and not held; on a `run` tree, an answered
-pair raised by `task_run_gates write` is not held.
+while one naming a finding already closed is consumed and not held; an index with an open entry and
+no readiness heading parks at `pick` with no session; on a `run` tree, an answered pair raised by
+`task_run_gates write` is not held.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
@@ -1311,6 +1312,26 @@ def test_a_gates_park_at_a_finding_holds_only_an_open_findings_answer(
     second = (pairs / "question_2.md").read_text(encoding="utf-8")
     assert "on Finding 2 of gate round 1.\n" in second
     assert (pairs / "answer_1.md").is_file()
+
+
+def test_a_gates_index_with_no_readiness_heading_parks_at_pick(tmp_path: Path) -> None:
+    root = _plant_gates(tmp_path, e="x", g=" ")
+    index = root / _GATES_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text(
+        "# Test fix plan\n\n1. [ ] **Finding 1** — a _(layer: general)_\n\n"
+        "## Must Fix\n\n### 1. a\n",
+        encoding="utf-8",
+    )
+    commit(root, [index], "plant index")
+    command = _agent(tmp_path, [_IMPLEMENTED])
+    outcome = _run(replace(_gates_request(tmp_path, root, []), command=command))
+    assert (outcome.kind, outcome.held) == ("park", ())
+    assert _agents_called(tmp_path) == []
+    assert _questions(root) == ["question_1.md"]
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert "Raised by: task_run_gates pick (script-driven planning)\n" in question
+    assert "no '## Phase 2 Readiness — Ordered Fix List' section" in question
 
 
 def test_a_gates_park_on_a_run_tree_holds_nothing_for_the_row(
