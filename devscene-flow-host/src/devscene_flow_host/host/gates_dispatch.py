@@ -1,17 +1,21 @@
 """`GatesPromptBuilder`, the Run gates graph's `AgentPromptBuilder` for its `write`, `revise` and
-`arch` dispatches; `GatesExecutor`, a `graphscene.Executor` over an inner one that narrates each
-dispatch and maps `test-fix-plan-writer`'s and `architecture-reviewer`'s returns; `GatesMemory`,
-what one drive's returns leave for its park.
+`arch` dispatches; `GatesExecutor`, a `graphscene.Executor` over an inner one that narrates each of
+those three and maps `test-fix-plan-writer`'s and `architecture-reviewer`'s returns; `GatesMemory`,
+what one drive's returns leave for its park. Both pass an `implement` dispatch to the fix loop.
 
 The rule: the prompts and returns are `plugin/instructions/plan_orchestration_instructions_core.md`
 → `### G.2 Write and review the test fix plan`, `### G.2.1 Architecture gate over the test fix
 plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSource`.
-- Construction cuts one fenced block per dispatch node through `records/prompt_blocks.py`. A node
-  other than the three, one with no `promptSource`, a block count other than 1, or a `write` or
-  `revise` block not ending in `PARK_ANSWER_SUFFIX` is a `ValueError` naming the node and heading;
-  a `RecordError` propagates.
-- Each call reads `resolve_gate_round` for `TASK_GATE_KEY` and fills the block in one pass, so a
-  substituted value is never rescanned: `<branch>`; `<log>`, the round's `gate_log_path`;
+- `IMPLEMENT_NODE` is the fix loop's. The builder returns `fix_prompt(dispatch)` without touching
+  its retry cache, and the executor returns `fix.run(dispatch)` unmapped, narrating nothing, since
+  the loop's executor prints its own heartbeat. Without `fix_prompt`, or without `fix`, that
+  dispatch is a `ValueError` naming what is missing; construction never tests either.
+- For the other three, construction cuts one fenced block per dispatch node through
+  `records/prompt_blocks.py`. A node other than the three and `IMPLEMENT_NODE`, one of the three
+  with no `promptSource`, a block count other than 1, or a `write` or `revise` block not ending in
+  `PARK_ANSWER_SUFFIX` is a `ValueError` naming the node and heading; a `RecordError` propagates.
+- Each of their calls reads `resolve_gate_round` for `TASK_GATE_KEY` and fills the block in one
+  pass, so a substituted value is never rescanned: `<branch>`; `<log>`, the round's `gate_log_path`;
   `<paths or none>`, each earlier round's log present under `repo_root`, joined by `, `, or `none`;
   `<test_fix_plan_path>`, `<test_fix_findings_dir>`, `<test_fix_review_folder>` at the round;
   at `arch`, `<test_fix_review_index>`, the review folder's `next_review_index`, never the counter;
@@ -21,11 +25,11 @@ plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSou
   <answer_file>` becomes each `answer_pairs()` pair as `<question> + <answer>`, joined by `; `, an
   empty list a `ValueError`; on any other arm the suffix is removed. `answer_pairs()` is called only
   on an `answer`-arm build, since calling it marks the pairs delivered.
-- A call whose dispatch and round equal the previous call's returns the previous text, so a retried
-  session gets the same prompt and delivers no pair twice.
-- `GatesExecutor.run` narrates `graph.nodes[dispatch.node].heartbeat` with `{iteration}` from
-  `dispatch.counters` (0 when absent), a node that is not a `DispatchNode` a `ValueError`, then
-  delegates and maps the result:
+- A call of theirs whose dispatch and round equal the previous one's returns the previous text, so
+  a retried session gets the same prompt and delivers no pair twice.
+- For the three, `GatesExecutor.run` narrates `graph.nodes[dispatch.node].heartbeat` with
+  `{iteration}` from `dispatch.counters` (0 when absent), then delegates and maps the result. A
+  node that is not a `DispatchNode` is a `ValueError`. The mapping:
   - writer `returned`: a non-integer `fixable` is `Failed("infra")`; no `<test_fix_plan_path>`
     file under `repo_root` is `Failed("agent")`; `fixable` 0 is `Completed(NOT_FIXABLE_OUTCOME)`.
   - writer `questions` records the document's string `questions` items; a writer or gate `blocker`
@@ -36,6 +40,7 @@ plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSou
 
 Deliberately not covered:
 - Writing a park: the caller reads `GatesMemory` when the walk stops.
+- The implementer's prompt and return: `host/fix_loop.py` → `GateFixLoop`.
 - Consuming a delivered pair: `host/loop_answers.py` → `ReviewAnswers`, after the commit.
 - The commit: `commit_test_fix_plan`'s.
 - Which pairs are pending: `host/gate_rounds.py` → `resolve_gate_round`.
@@ -50,6 +55,7 @@ from typing import Final
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, QUESTIONS_OUTCOME
+from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE as IMPLEMENT_NODE
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, GateRound, resolve_gate_round
 from devscene_flow_host.host.loop_exits import BLOCKER_FIELD
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, QUESTIONS_FIELD
@@ -144,16 +150,18 @@ class GatesPromptBuilder:
         branch: str,
         memory: GatesMemory,
         answer_pairs: Callable[[], Sequence[ReviewParkPair]],
+        fix_prompt: Callable[[Dispatch], str] | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
         self._memory = memory
         self._answer_pairs = answer_pairs
+        self._fix_prompt = fix_prompt
         self._blocks: dict[str, str] = {}
         self._last: tuple[Dispatch, GateRound, str] | None = None
         for name, node in graph.nodes.items():
-            if not isinstance(node, DispatchNode):
+            if not isinstance(node, DispatchNode) or name == IMPLEMENT_NODE:
                 continue
             if name not in _NODES:
                 raise ValueError(f"GatesPromptBuilder: dispatch node '{name}' is not one it builds")
@@ -176,6 +184,13 @@ class GatesPromptBuilder:
             self._blocks[name] = blocks[0]
 
     def __call__(self, dispatch: Dispatch) -> str:
+        if dispatch.node == IMPLEMENT_NODE:
+            if self._fix_prompt is None:
+                raise ValueError(
+                    "GatesPromptBuilder: no fix_prompt was given for dispatch node "
+                    f"'{IMPLEMENT_NODE}'"
+                )
+            return self._fix_prompt(dispatch)
         block = self._blocks.get(dispatch.node)
         if block is None:
             raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
@@ -230,6 +245,7 @@ class GatesExecutor:
         memory: GatesMemory,
         documents: Callable[[str], Mapping[str, object] | None],
         narrate: Callable[[str], None],
+        fix: Executor | None = None,
     ) -> None:
         self._inner = inner
         self._graph = graph
@@ -239,11 +255,18 @@ class GatesExecutor:
         self._memory = memory
         self._documents = documents
         self._narrate = narrate
+        self._fix = fix
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         node = self._graph.nodes.get(dispatch.node)
         if not isinstance(node, DispatchNode):
             raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        if dispatch.node == IMPLEMENT_NODE:
+            if self._fix is None:
+                raise ValueError(
+                    f"GatesExecutor: no fix executor was given for dispatch node '{IMPLEMENT_NODE}'"
+                )
+            return await self._fix.run(dispatch)
         iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
         self._narrate(node.heartbeat.replace("{iteration}", str(iteration)))
         result = await self._inner.run(dispatch)

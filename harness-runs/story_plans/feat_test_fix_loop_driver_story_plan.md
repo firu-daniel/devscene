@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_test_fix_loop_driver/ta
 3. [x] **Task 3** — Give a loop row its own park unit name and let `UnitAnswers` keep a commit node's escalation _(layer: devscene-flow-host)_ _(points: 15)_
 4. [x] **Task 4** — Add `host/fix_loop.py`: row `G.4` per round, its pieces and its boundary rule _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 5** — Add the round-cap park text to `host/gates_parks.py` _(layer: devscene-flow-host)_ _(points: 10)_
-6. [ ] **Task 6** — Route the `implement` dispatch to the fix loop in `host/gates_dispatch.py` _(layer: devscene-flow-host)_ _(points: 10)_
+6. [x] **Task 6** — Route the `implement` dispatch to the fix loop in `host/gates_dispatch.py` _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Give `RunGatesFunctions` the `fix` arm and the loop's three functions _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Drive the fix loop, its parks and its resume in `run_gates_row` _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Hold an unfinished finding's answer on a park in `run_engine` _(layer: devscene-flow-host)_ _(points: 10)_

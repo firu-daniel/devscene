@@ -18,6 +18,8 @@
 - [ ] **The docstring.** State both routes, and the two refusals without a callable, under *"The rule:"*.
 - [ ] **`tests/test_gates_dispatch.py`.** Pass the new arguments in the existing helpers. Add: an `implement` dispatch returns the injected prompt and runs the injected executor, narrating nothing itself and never reaching the inner executor; a builder and an executor built without `fix_prompt` and `fix` each refuse an `implement` dispatch with the message above; a graph with a fourth unknown dispatch node is still refused by name; a `write` dispatch before and after an `implement` one still gets its own text.
 
+**Deviations from plan:** The plan adds `IMPLEMENT_NODE: Final = "implement"` here, but `host/fix_loop.py` already owns that constant, and the layer's conventions (`## Shared code and constants`) have another module import a literal from its owner. `host/gates_dispatch.py` re-exports it (`import IMPLEMENT_NODE as IMPLEMENT_NODE`), so Task 10's `gates_dispatch.IMPLEMENT_NODE` still resolves under `mypy` `strict`.
+
 **Verification:**
 
 - `tests/test_gates_dispatch.py` passes.

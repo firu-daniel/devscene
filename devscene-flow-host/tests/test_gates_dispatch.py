@@ -3,8 +3,9 @@ prompts from their G.2 headings and fills them from the tree at each dispatch â€
 the earlier logs present or `none`, the round's plan, findings and review paths, the review
 folder's next free index at `arch` and the recorded findings at `revise` â€” sending the `Park
 answer:` clause only on the `answer` arm, its pairs joined by `; `, and refusing a block count
-other than 1 and a `revise` with no findings recorded. `GatesExecutor` narrates the graph's own
-heartbeat and maps the writer's and the gate's returns.
+other than 1, an unknown dispatch node and a `revise` with no findings recorded. `GatesExecutor`
+narrates the graph's own heartbeat and maps the writer's and the gate's returns. Both pass an
+`implement` dispatch to what was injected for it, and refuse it when nothing was.
 
 The graph is a copy of this checkout's `cli/templates/scripts/flows/task_run_gates.graph.json` and
 the core a minimal one carrying the three headings, both planted under `tmp_path`, so no case
@@ -14,16 +15,18 @@ the task plan's rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - The builder against the shipped core and graph: the core-agreement suite's.
+- The fix loop's own prompt, heartbeat and return mapping: the `host/fix_loop.py` suite's.
 """
 
 import asyncio
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from graphscene import Completed, Dispatch, Failed, NodeResult, load_graph_file
+from graphscene import Completed, Dispatch, Executor, Failed, NodeResult, load_graph_file
 
 from devscene_flow_host.host.gates_dispatch import (
     GatesExecutor,
@@ -131,8 +134,16 @@ class _Pairs:
         return _PAIRS
 
 
+def _fix_prompt(dispatch: Dispatch) -> str:
+    return f"fix prompt for {dispatch.node}"
+
+
 def _builder(
-    tmp_path: Path, root: Path, memory: GatesMemory, pairs: _Pairs | None = None
+    tmp_path: Path,
+    root: Path,
+    memory: GatesMemory,
+    pairs: _Pairs | None = None,
+    fix_prompt: Callable[[Dispatch], str] | None = _fix_prompt,
 ) -> GatesPromptBuilder:
     return GatesPromptBuilder(
         load_graph_file(_graph(tmp_path)),
@@ -142,6 +153,7 @@ def _builder(
         branch=_BRANCH,
         memory=memory,
         answer_pairs=pairs or _Pairs(),
+        fix_prompt=fix_prompt,
     )
 
 
@@ -256,12 +268,90 @@ def test_revise_with_no_recorded_findings_is_refused(tmp_path: Path) -> None:
     assert str(raised.value) == "no architecture findings are recorded for 'revise'"
 
 
+def test_an_implement_dispatch_gets_the_injected_prompt(tmp_path: Path) -> None:
+    builder = _builder(tmp_path, _repo(tmp_path), GatesMemory())
+    assert builder(_dispatch("implement", "layer-implementer", 0)) == "fix prompt for implement"
+
+
+def test_a_builder_without_a_fix_prompt_refuses_an_implement_dispatch(tmp_path: Path) -> None:
+    builder = _builder(tmp_path, _repo(tmp_path), GatesMemory(), fix_prompt=None)
+    with pytest.raises(ValueError) as raised:
+        builder(_dispatch("implement", "layer-implementer", 0))
+    assert str(raised.value) == (
+        "GatesPromptBuilder: no fix_prompt was given for dispatch node 'implement'"
+    )
+
+
+def test_a_fourth_unknown_dispatch_node_is_refused_by_name(tmp_path: Path) -> None:
+    graph = load_graph_file(_graph(tmp_path))
+    with pytest.raises(ValueError) as raised:
+        GatesPromptBuilder(
+            replace(graph, nodes={**graph.nodes, "extra": graph.nodes["implement"]}),
+            plugin_dir=_plugin(tmp_path),
+            repo_root=tmp_path,
+            state_dir=_STATE,
+            branch=_BRANCH,
+            memory=GatesMemory(),
+            answer_pairs=_Pairs(),
+            fix_prompt=_fix_prompt,
+        )
+    assert str(raised.value) == "GatesPromptBuilder: dispatch node 'extra' is not one it builds"
+
+
+def test_a_write_dispatch_around_an_implement_one_keeps_its_own_text(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _answer_arm(root)
+    pairs = _Pairs()
+    builder = _builder(tmp_path, root, GatesMemory(), pairs)
+    expected = (
+        "Write the test fix plan. Branch: feat_x. "
+        "Test log: harness-runs/test_run_logs/feat_x/task_round_1.log. Earlier logs: none. "
+        "Output: harness-runs/test_fix_plans/feat_x_task_round_1.md. "
+        "Park answer: harness-runs/clarifications/feat_x/question_1.md + "
+        "harness-runs/clarifications/feat_x/answer_1.md; "
+        "harness-runs/clarifications/feat_x/answered/question_2.md + "
+        "harness-runs/clarifications/feat_x/answered/answer_2.md."
+    )
+    write = _dispatch("write", "test-fix-plan-writer", 0)
+    assert builder(write) == expected
+    assert builder(_dispatch("implement", "layer-implementer", 0)) == "fix prompt for implement"
+    assert builder(write) == expected
+    # One delivery over both writes: the `implement` call left the retry cache alone.
+    assert pairs.calls == 1
+
+
 class _Stub:
     def __init__(self, result: NodeResult) -> None:
         self._result = result
+        self.dispatched: list[Dispatch] = []
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
+        self.dispatched.append(dispatch)
         return self._result
+
+
+def _executor(
+    tmp_path: Path,
+    root: Path,
+    inner: Executor,
+    fix: Executor | None,
+    lines: list[str],
+    document: Mapping[str, object] | None = None,
+    *,
+    write_heartbeat: str | None = None,
+    memory: GatesMemory | None = None,
+) -> GatesExecutor:
+    return GatesExecutor(
+        inner,
+        graph=load_graph_file(_graph(tmp_path, write_heartbeat)),
+        repo_root=root,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        memory=memory or GatesMemory(),
+        documents=lambda node: document,
+        narrate=lines.append,
+        fix=fix,
+    )
 
 
 def _run(
@@ -275,17 +365,42 @@ def _run(
     memory: GatesMemory | None = None,
 ) -> tuple[NodeResult, list[str]]:
     lines: list[str] = []
-    executor = GatesExecutor(
+    executor = _executor(
+        tmp_path,
+        root,
         _Stub(result),
-        graph=load_graph_file(_graph(tmp_path, write_heartbeat)),
-        repo_root=root,
-        state_dir=_STATE,
-        branch=_BRANCH,
-        memory=memory or GatesMemory(),
-        documents=lambda node: document,
-        narrate=lines.append,
+        _Stub(Completed("implemented")),
+        lines,
+        document,
+        write_heartbeat=write_heartbeat,
+        memory=memory,
     )
     return asyncio.run(executor.run(dispatch)), lines
+
+
+def test_an_implement_dispatch_runs_the_injected_executor_alone(tmp_path: Path) -> None:
+    inner = _Stub(Completed("returned"))
+    fix = _Stub(Completed("blocker", "no layer"))
+    lines: list[str] = []
+    dispatch = _dispatch("implement", "layer-implementer", 0)
+    result = asyncio.run(_executor(tmp_path, tmp_path, inner, fix, lines).run(dispatch))
+    assert result == Completed("blocker", "no layer")
+    assert fix.dispatched == [dispatch]
+    assert inner.dispatched == []
+    assert lines == []
+
+
+def test_an_executor_without_a_fix_refuses_an_implement_dispatch(tmp_path: Path) -> None:
+    inner = _Stub(Completed("implemented"))
+    lines: list[str] = []
+    executor = _executor(tmp_path, tmp_path, inner, None, lines)
+    with pytest.raises(ValueError) as raised:
+        asyncio.run(executor.run(_dispatch("implement", "layer-implementer", 0)))
+    assert str(raised.value) == (
+        "GatesExecutor: no fix executor was given for dispatch node 'implement'"
+    )
+    assert inner.dispatched == []
+    assert lines == []
 
 
 def test_a_returned_plan_with_nothing_fixable_is_not_fixable(tmp_path: Path) -> None:
