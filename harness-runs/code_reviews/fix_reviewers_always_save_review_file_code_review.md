@@ -25,7 +25,7 @@ The three findings are all Should Fix: one place where a clean review meets a me
 
 1. [x] **Finding 3** — Add `committed_files` to the two lists of `records` readers in the flow host's README. _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — Correct the supervised fix-plan hand-off's reason for an absent plan-gate folder. _(layer: plugin)_
-3. [ ] **Finding 1** — Have `branch-reviewer` write a clean-pass line for each touched layer with no finding. _(layer: plugin)_
+3. [x] **Finding 1** — Have `branch-reviewer` write a clean-pass line for each touched layer with no finding. _(layer: plugin)_
 
 ---
 
