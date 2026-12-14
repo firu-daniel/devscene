@@ -29,3 +29,7 @@
 
 - `cli/test/unit-commit-lib.test.mjs` and `cli/test/commit-on-branch-unit.test.mjs` pass, their existing cases unedited.
 - The case for `--artifact observations` in `commit-on-branch-unit.test.mjs` still commits the file.
+
+**Deviations from plan:**
+
+- `ucl_stage_set` also sets `UCL_CHANGED_COUNT`, the number of listed paths without the observations file, and the wrapper's "nothing changed" test for an already-`[x]` entry reads it instead of the raw listing's size. With the raw listing, an already-`[x]` entry whose only change is the observations file would exit `5` under `--require-work`, not `3`. The exit-`3` case covers both forms.
