@@ -18,8 +18,10 @@ entry would repeat the step.
   nothing-to-commit, is `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or
   a `landed_wrong_reason` is `NOT_COMMITTED_LINE`, one `silent-failure` observation and
   `NOT_COMMITTED_OUTCOME`. The digest then goes back to its bytes at `HEAD`, because
-  `refresh-branch.sh` refuses a dirty tracked file; an untracked one stays. A failure to put it back
-  is `NOT_PUT_BACK_LINE` and changes nothing else.
+  `refresh-branch.sh` refuses a dirty tracked file; an untracked one stays. After a ref lock, which
+  leaves the refused digest staged, one more wrapper call with no flip and no push stages the
+  restored bytes; a digest `HEAD` does not hold stays staged, since no wrapper call can clear it. A
+  failure to put it back is `NOT_PUT_BACK_LINE` and changes nothing else.
 - `tick_clarification_digest` is `host/entry_ticks.py` → `tick_entry` over
   `CLARIFICATION_DIGEST_ENTRY`, an error `commit_failure`'s result, a ref lock left to GraphScene's
   attempt rules.
@@ -47,7 +49,9 @@ from devscene_flow_host.host.atomic_file import replace_file
 from devscene_flow_host.host.clarification_digest import append_blocks
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
+    CommitRefLockError,
     CommitResult,
+    commit_artifact,
     commit_artifact_retrying,
     commit_wrapper_path,
     landed_wrong_reason,
@@ -186,7 +190,9 @@ class ClarificationDigestFunctions:
         try:
             result = await self._commit_file()
         except (CommitPointError, RecordError, OSError) as error:
-            return await self._not_committed(str(error))
+            return await self._not_committed(
+                str(error), left_staged=isinstance(error, CommitRefLockError)
+            )
         wrong = landed_wrong_reason(result, flip=CLARIFICATION_DIGEST_ENTRY)
         if wrong is not None:
             outcome = await self._not_committed(wrong)
@@ -205,7 +211,7 @@ class ClarificationDigestFunctions:
             push=True,
         )
 
-    async def _not_committed(self, cause: str) -> Completed:
+    async def _not_committed(self, cause: str, *, left_staged: bool = False) -> Completed:
         cause = one_line(cause)
         self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
         self._observations.add(
@@ -215,12 +221,23 @@ class ClarificationDigestFunctions:
             _MISSING_COST,
         )
         try:
-            await asyncio.to_thread(self._put_back_committed)
+            put_back = await asyncio.to_thread(self._put_back_committed)
+            if put_back and left_staged:
+                # Exit 4 left the refused bytes staged; this call exits 3 and syncs the index.
+                await commit_artifact(
+                    commit_wrapper_path(self._main_repo),
+                    self._repo_root,
+                    CLARIFICATION_DIGEST_ARTIFACT,
+                    push=False,
+                )
         except Exception as error:
             self._narrate(NOT_PUT_BACK_LINE.format(cause=one_line(str(error))))
         return Completed(NOT_COMMITTED_OUTCOME)
 
-    def _put_back_committed(self) -> None:
+    def _put_back_committed(self) -> bool:
+        """Whether `HEAD` holds the digest, which is then put back."""
         committed = committed_bytes(self._repo_root, self._rel)
-        if committed is not None:
-            replace_file(self._repo_root / self._rel, committed)
+        if committed is None:
+            return False
+        replace_file(self._repo_root / self._rel, committed)
+        return True

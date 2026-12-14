@@ -430,6 +430,27 @@ def test_a_refused_commit_puts_a_tracked_digest_back(tmp_path: Path) -> None:
     assert git(run.worktree, "status", "--porcelain", "--", _DIGEST_REL) == ""
 
 
+def test_a_lasting_ref_lock_puts_a_tracked_digest_back_and_stages_it_again(
+    tmp_path: Path,
+) -> None:
+    locked = (4, "error: a ref lock is held\n")
+    run = _Run(tmp_path, [locked, locked, locked, (3, "error: nothing to commit\n")])
+    run.plant_digest("# Digest\n", committed=True)
+    run.plant_digest(f"# Digest\n\n{_DIGEST}", committed=False)
+    assert run.commit() == Completed("not_committed")
+    restage = f"--repo {run.worktree} --artifact clarification-digest"
+    assert run.wrapper_calls == [run.commit_call] * 3 + [restage]
+    assert run.text == "# Digest\n"
+
+
+def test_a_lasting_ref_lock_on_an_untracked_digest_makes_no_further_call(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [(4, "error: a ref lock is held\n")] * 3)
+    run.plant_digest(_DIGEST, committed=False)
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call] * 3
+    assert run.text == _DIGEST
+
+
 def test_a_refused_commit_keeps_an_untracked_digest(tmp_path: Path) -> None:
     run = _Run(tmp_path, [_REFUSED])
     run.plant_digest(_DIGEST, committed=False)

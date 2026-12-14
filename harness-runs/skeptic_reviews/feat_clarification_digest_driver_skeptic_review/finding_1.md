@@ -85,3 +85,5 @@ That the real wrapper stages on exit `4`, and the refusal of `refresh-branch.sh`
    ```
 
 **Fix probe:** `bash scripts/python-service.sh --package devscene-flow-host probe harness-runs/scratch/skeptic_restage_probe.py` applied steps 2 to 4 in memory against a stub that stages on every call. The wrapper was called three times with `--flip Dc --push`, then once without either, and `git status --porcelain` was empty. The two new tests, the lint and the typecheck were not run.
+
+**Deviations from plan:** Step 3's comment is one character over the 100-column lint limit at its indentation; written as "this call exits 3 and syncs the index".

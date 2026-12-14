@@ -21,7 +21,7 @@ No test suite was run in this review.
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Re-stage the restored digest after a lasting ref lock _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Re-stage the restored digest after a lasting ref lock _(layer: devscene-flow-host)_
 
 ---
 
