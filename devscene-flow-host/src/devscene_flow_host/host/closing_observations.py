@@ -55,7 +55,16 @@ from devscene_flow_host.records.test_fix_plans import (
     list_fix_plan_indices,
     test_fix_review_folder,
 )
-from devscene_flow_host.records.unit_commits import UnitCommit, read_unit_commits
+from devscene_flow_host.records.unit_commits import (
+    ARCHITECTURE_FINDING_LABEL,
+    CODE_FINDING_LABEL,
+    PARITY_FINDING_LABEL,
+    SKEPTIC_FINDING_LABEL,
+    TASK_LABEL,
+    TEST_FIX_LABEL,
+    UnitCommit,
+    read_unit_commits,
+)
 
 ROUNDS_PROBLEM: Final = "A unit needed three or more review rounds"
 NO_CHANGE_PROBLEM: Final = "A phase or reviewer changed nothing"
@@ -77,17 +86,16 @@ _PLAN_ROUND_FOLDERS: Final[Mapping[str, str]] = MappingProxyType(
 PLAN_REVIEW_FOLDERS: Final[Mapping[str, str]] = MappingProxyType(
     {**_PLAN_ROUND_FOLDERS, "the UI-test plan review": _UI_TEST_PLAN_REVIEWS}
 )
-# The words a row's unit commits open their label with (`unit-commit-lib.sh` → `ucl_unit_label`).
+# The words each row's unit commits open their label with.
 _LABEL_WORDS: Final[Mapping[str, str]] = MappingProxyType(
     {
-        IMPLEMENTATION_FLOW: "Task",
-        PARITY_REVIEW_FLOW: "Parity review finding",
-        ARCHITECTURE_REVIEW_FLOW: "Architecture review finding",
-        BRANCH_REVIEW_FLOW: "Code review finding",
-        SKEPTIC_REVIEW_FLOW: "Skeptic review finding",
+        IMPLEMENTATION_FLOW: TASK_LABEL,
+        PARITY_REVIEW_FLOW: PARITY_FINDING_LABEL,
+        ARCHITECTURE_REVIEW_FLOW: ARCHITECTURE_FINDING_LABEL,
+        BRANCH_REVIEW_FLOW: CODE_FINDING_LABEL,
+        SKEPTIC_REVIEW_FLOW: SKEPTIC_FINDING_LABEL,
     }
 )
-_TEST_FIX_WORDS: Final = "Test fix"
 
 
 @dataclass(frozen=True)
@@ -220,7 +228,7 @@ def _no_fix(run: _Run) -> ClosingEntry | None:
 def _own_commits(run: _Run) -> list[UnitCommit]:
     """The commits of the units this run's own indices list."""
     indices = [(run.path(row.index), _LABEL_WORDS[flow]) for flow, row in LOOP_ROWS.items()]
-    indices += [(index.rel, _TEST_FIX_WORDS) for index in run.fix_plans()]
+    indices += [(index.rel, TEST_FIX_LABEL) for index in run.fix_plans()]
     labels = {label for index, words in indices for label in run.labels(index, words) or ()}
     return [commit for commit in run.commits() if commit.label in labels]
 

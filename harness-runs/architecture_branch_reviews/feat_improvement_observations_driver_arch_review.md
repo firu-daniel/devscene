@@ -6,7 +6,7 @@ Branch `feat_improvement_observations_driver`, reviewed 2026-12-14 against `orig
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Import the unit-commit label words from their record module _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Import the unit-commit label words from their record module _(layer: devscene-flow-host)_
 
 ## Should Fix
 

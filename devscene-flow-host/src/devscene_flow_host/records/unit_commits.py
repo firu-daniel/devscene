@@ -26,14 +26,22 @@ from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
 
+# The words each unit commit's label opens with (`unit-commit-lib.sh` → `ucl_unit_label`).
+TASK_LABEL: Final = "Task"
+PARITY_FINDING_LABEL: Final = "Parity review finding"
+ARCHITECTURE_FINDING_LABEL: Final = "Architecture review finding"
+CODE_FINDING_LABEL: Final = "Code review finding"
+SKEPTIC_FINDING_LABEL: Final = "Skeptic review finding"
+TEST_FIX_LABEL: Final = "Test fix"
+
 # Each label's words, and the word its record token carries in place of them.
 _TOKEN_WORDS: Final = {
-    "Task": "Task",
-    "Parity review finding": "Finding",
-    "Architecture review finding": "Finding",
-    "Code review finding": "Finding",
-    "Skeptic review finding": "Finding",
-    "Test fix": "Finding",
+    TASK_LABEL: "Task",
+    PARITY_FINDING_LABEL: "Finding",
+    ARCHITECTURE_FINDING_LABEL: "Finding",
+    CODE_FINDING_LABEL: "Finding",
+    SKEPTIC_FINDING_LABEL: "Finding",
+    TEST_FIX_LABEL: "Finding",
 }
 _SUBJECT: Final = re.compile(
     "[a-z]+: (?P<words>" + "|".join(_TOKEN_WORDS) + ") (?P<id>[A-Za-z0-9.]+)(?: — .*)?"
