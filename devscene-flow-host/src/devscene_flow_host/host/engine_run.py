@@ -28,16 +28,17 @@ The rule: one drive, in this order —
 6. Each row in table order: a resolved row narrates `phase <flow>: resolved` and runs nothing — no
    publish, no restore, no session. The planning row is resolved by `planning_resolved`; a loop
    row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`; the
-   Run gates and statistics rows by `_function_row_resolved`: the row's entry, `G` or `Ds`,
-   resolved in `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode` resuming at
-   itself, a saved walk the store cannot read (its `ValueError`) counting as none — the Run gates
-   graph parks after `G` is ticked, so a parked row reaches its runner whatever `G`'s mark says.
-   The statistics row is unresolved on a saved `Call` too: its commit ticks `Ds` before the walk
-   leaves the node, and the re-run finds the commit landed and dispatches nothing. Any other row
+   Run gates, statistics and observations rows by `_function_row_resolved`: the row's entry, `G`,
+   `Ds` or `Do`, resolved in `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode`
+   resuming at itself, a saved walk the store cannot read (its `ValueError`) counting as none — the
+   Run gates graph parks after `G` is ticked, so a parked row reaches its runner whatever `G`'s
+   mark says. The statistics and observations rows are unresolved on a saved `Call` too: each one's
+   commit ticks its entry before the walk leaves the node, and the re-run finds the commit landed
+   and dispatches nothing. Any other row
    runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
-   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates
-   and statistics rows are handed the request's agent CLI, plugin and session fields as a loop row
-   is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
+   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates,
+   statistics and observations rows are handed the request's agent CLI, plugin and session fields
+   as a loop row is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
    with its own `G` still open, which it does only on an `in-session` gate round — is handed off
    at that entry at once, narrated as step 9 narrates, and the table is not restarted; any other
    `handed_off` row starts the table again from its first row, so the committed ledger is re-read;
@@ -99,7 +100,9 @@ from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import LOOP_ROWS
 from devscene_flow_host.host.loop_run import LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.phases import (
+    OBSERVATIONS_PHASE,
     PLANNING_PHASE,
     RUN_GATES_PHASE,
     STATISTICS_PHASE,
@@ -121,12 +124,14 @@ from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
-from devscene_flow_host.host.statistics_run import StatisticsRequest, run_statistics_row
+from devscene_flow_host.host.single_row import RowRequest
+from devscene_flow_host.host.statistics_run import run_statistics_row
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
+    OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
     RUN_GATES_ENTRY,
@@ -509,27 +514,34 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
     return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
 
 
-async def _run_statistics_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
-    outcome = await run_statistics_row(
-        StatisticsRequest(
-            branch=request.branch,
-            worktree=request.worktree,
-            main_repo=request.main_repo,
-            state_dir=state_dir,
-            graph=request.graphs[phase.flow],
-            log_path=request.log_path,
-            formatter=request.formatter,
-            observations=request.observations,
-            narrate=request.narrator(phase.narration),
-            environ=request.environ,
-            plugin_dir=request.plugin_dir,
-            plugin_dir_added=request.plugin_dir_added,
-            command=request.command,
-            shared_args=request.shared_args,
-            venv=request.venv,
-            scratch=request.scratch,
-        )
+def _single_row_request(request: EngineRequest, phase: Phase, state_dir: str) -> RowRequest:
+    return RowRequest(
+        branch=request.branch,
+        worktree=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        graph=request.graphs[phase.flow],
+        log_path=request.log_path,
+        formatter=request.formatter,
+        observations=request.observations,
+        narrate=request.narrator(phase.narration),
+        environ=request.environ,
+        plugin_dir=request.plugin_dir,
+        plugin_dir_added=request.plugin_dir_added,
+        command=request.command,
+        shared_args=request.shared_args,
+        venv=request.venv,
+        scratch=request.scratch,
     )
+
+
+async def _run_statistics_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    outcome = await run_statistics_row(_single_row_request(request, phase, state_dir))
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
+async def _run_observations_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    outcome = await run_observations_row(_single_row_request(request, phase, state_dir))
     return _RowResult(outcome.kind, outcome.consumed)
 
 
@@ -539,6 +551,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         **{flow: _run_loop_row for flow in LOOP_ROWS},
         RUN_GATES_PHASE.flow: _run_gates_row,
         STATISTICS_PHASE.flow: _run_statistics_row,
+        OBSERVATIONS_PHASE.flow: _run_observations_row,
     }
 )
 
@@ -551,6 +564,10 @@ def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, bran
     if phase.flow == STATISTICS_PHASE.flow:
         return _function_row_resolved(
             walker, worktree, state_dir, branch, STATISTICS_ENTRY, call_is_open=True
+        )
+    if phase.flow == OBSERVATIONS_PHASE.flow:
+        return _function_row_resolved(
+            walker, worktree, state_dir, branch, OBSERVATIONS_ENTRY, call_is_open=True
         )
     row = LOOP_ROWS.get(phase.flow)
     if row is None:
