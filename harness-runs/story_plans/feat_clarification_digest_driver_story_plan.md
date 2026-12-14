@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_clarification_digest_dr
 6. [x] **Task 6** — Launch the run driver while the digest entry is open _(layer: cli)_ _(points: 10)_
 7. [x] **Task 7** — Read every question file of a branch, and a file's committed bytes _(layer: devscene-flow-host)_ _(points: 10)_
 8. [x] **Task 8** — Let the path scrub leave alone a path this machine does not have _(layer: devscene-flow-host)_ _(points: 8)_
-9. [ ] **Task 9** — Build the digest's blocks from the question files _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Build the digest's blocks from the question files _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Add the digest step's functions: write, commit and tick _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Add the digest row's runner and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 15)_
 12. [ ] **Task 12** — Add the digest row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 20)_

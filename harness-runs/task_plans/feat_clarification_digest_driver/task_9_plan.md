@@ -49,4 +49,9 @@ The heading carries no problem statement, because that text would come from the 
 - `tests/test_clarification_digest.py` passes.
 - The three absent-answer literals in the module are byte-equal to the instruction file's: search each one in both with `git grep -F`.
 
+**Deviations from plan:**
+
+- The plan takes the screen-park literal where `raised_by` **is** `SCREEN_ORIGIN`; `## The entry format` says the file **opens** with that line, and origins with a suffix exist (`host/setup_run.py` and `host/planning_entry.py` both compare with `startswith`). Implemented as `startswith(SCREEN_ORIGIN)`.
+- **Assumption:** an unclosed BEGIN line outside quoted text in the existing digest, which only a hand or an engine session can leave, is closed by a later block that quotes the END line of its source, and the keys between are read as quoted, so their blocks would be appended again. The specified reading rule gives this, and existing text may not be changed; the module's docstring lists it as not covered. Reversible: it is one function's reading rule.
+
 > Assumption: `plugin/instructions/untrusted_input.md` → `## The markers` tells agents to pass a path instead of inlining text that holds an END marker. The driver inlines it, because the files do not survive the run and the digest must hold every question and the whole answer. The numbered `<source>` keeps the text marked. Reversible: it is this module's one function.
