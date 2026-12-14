@@ -2,6 +2,8 @@
 it — `review_verdict` as `fw_review_verdict`, `round_file_problem` as `fw_round_file_check` with
 its exact reason texts and precedence, `next_review_index` as `fw_next_review_index`,
 `fail_count` as `fw_fail_count`, and `round_file_path` as `flow-walker.sh`'s `round_file_path`.
+`review_numbers`, `must_fix_count` and `fail_verdict_count` read only the files they are given,
+never a folder, and ignore a name that is not `review_<n>.md`.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the rules
 in the task plan, never taken from the output of the code under test.
@@ -15,7 +17,10 @@ from pathlib import Path
 
 from devscene_flow_host.records.round_files import (
     fail_count,
+    fail_verdict_count,
+    must_fix_count,
     next_review_index,
+    review_numbers,
     review_verdict,
     round_file_path,
     round_file_problem,
@@ -156,6 +161,62 @@ def test_fail_count_counts_only_fail_round_files(tmp_path: Path) -> None:
 
 def test_fail_count_of_an_absent_folder_is_zero(tmp_path: Path) -> None:
     assert fail_count(tmp_path / "nope") == 0
+
+
+def test_the_review_numbers_are_sorted_distinct_and_keep_a_gap(tmp_path: Path) -> None:
+    files = [
+        plant_review(tmp_path / "a", 10, PASS_BODY),
+        plant_review(tmp_path / "a", 2, PASS_BODY),
+        plant_review(tmp_path / "a", 0, PASS_BODY),
+        plant_review(tmp_path / "b", 2, PASS_BODY),
+    ]
+    assert review_numbers(files) == (0, 2, 10)
+
+
+def test_files_sharing_a_number_in_two_folders_are_each_counted(tmp_path: Path) -> None:
+    files = [
+        plant_review(tmp_path / "a", 1, FAIL_BODY),
+        plant_review(tmp_path / "b", 1, FAIL_BODY),
+    ]
+    assert must_fix_count(files) == 2
+    assert fail_verdict_count(files) == 2
+
+
+def test_only_a_file_with_the_exact_heading_line_counts_as_must_fix(tmp_path: Path) -> None:
+    files = [
+        plant_review(tmp_path, 0, "# Review\n## Must Fix\n\n### 1. a\n"),
+        plant_review(tmp_path, 1, "# Review\n## Should Fix\n\n### 1. a\n"),
+        plant_review(tmp_path, 2, "### Must Fix\nsee ## Must Fix\n## Must Fix later\n"),
+    ]
+    assert must_fix_count(files) == 1
+
+
+def test_a_pass_beside_a_fail_leaves_one_fail_verdict(tmp_path: Path) -> None:
+    files = [plant_review(tmp_path, 0, FAIL_BODY), plant_review(tmp_path, 1, PASS_BODY)]
+    assert fail_verdict_count(files) == 1
+
+
+def test_a_name_that_is_not_a_review_file_is_ignored(tmp_path: Path) -> None:
+    files = [tmp_path / name for name in ("notes.md", "review_x.md", "review_1.txt", "review_.md")]
+    for path in files:
+        path.write_text(FAIL_BODY, encoding="utf-8")
+    assert review_numbers(files) == ()
+    assert must_fix_count(files) == 0
+    assert fail_verdict_count(files) == 0
+
+
+def test_no_files_give_no_rounds() -> None:
+    assert review_numbers([]) == ()
+    assert must_fix_count([]) == 0
+    assert fail_verdict_count([]) == 0
+
+
+def test_a_review_file_on_disk_that_was_not_passed_is_not_counted(tmp_path: Path) -> None:
+    given = plant_review(tmp_path, 0, FAIL_BODY)
+    plant_review(tmp_path, 1, FAIL_BODY)
+    assert review_numbers([given]) == (0,)
+    assert must_fix_count([given]) == 1
+    assert fail_verdict_count([given]) == 1
 
 
 def test_a_relative_round_file_path_resolves_under_the_root(tmp_path: Path) -> None:
