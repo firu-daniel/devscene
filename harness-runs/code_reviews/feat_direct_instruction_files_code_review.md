@@ -8,7 +8,7 @@ Layer with no finding — `general` (`.claude/context/conventions.md`): the two 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Let the task-plan writer plan the script facts a file's reader needs _(layer: plugin)_
+1. [x] **Finding 1** — Let the task-plan writer plan the script facts a file's reader needs _(layer: plugin)_
 2. [ ] **Finding 2** — Make the new suite check the grades in `finding_grades.md` _(layer: cli)_
 
 ## Should Fix
