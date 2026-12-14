@@ -22,5 +22,6 @@
 
 **Verification:**
 
-- `tests/test_single_row.py` passes, and `tests/test_statistics_run.py` and `tests/test_statistics_drive.py` pass unedited.
+- `tests/test_single_row.py` passes.
+- Read off the diff: `StatisticsRequest`, `StatisticsOutcome` and `run_statistics_row` stay importable from `host/statistics_run.py`, the two types with the same fields, and neither `host/engine_run.py` nor a statistics suite is among the changed files.
 - `host/statistics_run.py` no longer imports `start_run` or `continue_run`.

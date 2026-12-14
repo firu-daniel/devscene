@@ -30,4 +30,5 @@
 
 **Verification:**
 
-- `tests/test_observations_step.py` passes, and so does `tests/test_statistics_step.py`, unedited.
+- `tests/test_observations_step.py` passes.
+- Read off the diff: every log line and observation text `host/statistics_step.py` produced before the move is still there or in `host/entry_ticks.py`, word for word, and no statistics suite is among the changed files.
