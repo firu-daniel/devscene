@@ -15,6 +15,10 @@ The rule:
 - `session_started` and `session_ended` keep one `flow-efficiency` entry per drive through `put`,
   the session table: a session's row is `<seq> <node> <agent> running` until `session_ended`
   replaces it. An end with no seq, or whose seq has no row, appends its row.
+- The drive's work redone after a resume is one `flow-efficiency` entry through `put`. `start` puts
+  it when `interrupted()` is not empty. Only the first `note_restore` of a drive acts, also when its
+  line is `None`: a line joins that evidence, or makes the entry alone. A later row's restore
+  follows work this same drive did, so later calls do nothing.
 - `bind` does no I/O. Until `start`, entries stay in memory. After it, each change writes the record
   and then the file before the call returns, with no `await` between, so concurrent tasks lose
   nothing. On an unbound object `start` and `finish` do nothing and `commit` is a
@@ -89,6 +93,9 @@ SECTION_HEADING: Final = "# Run driver — "
 REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"
 STALE_PROBLEM: Final = "The plan writer reported stale or missing conventions documents"
 SESSIONS_PROBLEM: Final = "Agent sessions of this drive"
+REDONE_PROBLEM: Final = "Work was redone after a resume"
+REDONE_SESSIONS: Final = "still running when the last drive was killed: {sessions}"
+REDONE_COST: Final = "the uncommitted work is done again"
 SESSIONS_COLUMNS: Final = "seq node agent attempt result duration cost: "
 RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
@@ -154,6 +161,7 @@ class Observations:
         self._table: list[tuple[int | None, str]] = []
         self._running: dict[int, str] = {}
         self._interrupted: tuple[str, ...] = ()
+        self._restore_noted = False
         # What the file held before this drive, recovered entries included; `None` until it is read.
         self._base: str | None = None
         self._created = False
@@ -231,6 +239,13 @@ class Observations:
     def interrupted(self) -> tuple[str, ...]:
         return self._interrupted
 
+    def note_restore(self, line: str | None) -> None:
+        if self._restore_noted:
+            return
+        self._restore_noted = True
+        if line is not None:
+            self._put_redone(line)
+
     def bind(self, target: ObservationsTarget) -> None:
         self._target = target
 
@@ -246,6 +261,8 @@ class Observations:
             log=target.log,
         )
         self._recovered, self._interrupted = _read_record(target)
+        if self._interrupted:
+            self._put_redone(None)
         if self._entries:
             self._save_record(target)
         self._write(target)
@@ -274,6 +291,14 @@ class Observations:
             target.log(
                 f"observations: '{target.rel}' not finished: {type(error).__name__}: {error}"
             )
+
+    def _put_redone(self, restored: str | None) -> None:
+        facts: list[str] = []
+        if self._interrupted:
+            facts.append(REDONE_SESSIONS.format(sessions=", ".join(self._interrupted)))
+        if restored is not None:
+            facts.append(restored)
+        self.put(REDONE_PROBLEM, "flow-efficiency", REDONE_PROBLEM, "; ".join(facts), REDONE_COST)
 
     def _put_sessions(self) -> None:
         self.put(

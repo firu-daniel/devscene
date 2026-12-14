@@ -7,9 +7,10 @@ committed is also in a record outside the run copy, so the next object bound to 
 back exactly once whatever became of the file. A drive has one entry of refused calls and one of
 reported stale documents, the second without what the file already held, and one table of its agent
 sessions, each on disk as `running` until it ends; a session a killed drive left running is in the
-next object's `interrupted()`. A failed write and a
-refused commit are one log line each and never an exception, and a refused commit leaves a
-tracked file at its committed text.
+next object's `interrupted()`. A drive that redoes work, after such a session or after a first
+restore that changed something, has one entry that says so. A failed write and a refused commit are
+one log line each and never an exception, and a refused commit leaves a tracked file at its
+committed text.
 
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
@@ -294,7 +295,7 @@ def test_the_next_drive_names_the_sessions_a_killed_drive_left_running(tmp_path:
     later.session_started(3, "fix", "fixer")
     assert later.interrupted() == ("review (reviewer)",)
     killed = _sessions("1 write writer 1/3 done 12s 0.5; 2 review reviewer running", 2)
-    own = _sessions("3 fix fixer running", 1)
+    own = _redone(_KILLED) + _sessions("3 fix fixer running", 1)
     assert branch.text == _HEADING + killed + _LATER_HEADING + own + _LABEL
     assert branch.started(12).interrupted() == ("fix (fixer)",)
 
@@ -315,6 +316,63 @@ def test_a_landed_commit_leaves_nothing_interrupted(tmp_path: Path) -> None:
     asyncio.run(first.finish())
     assert not branch.record.exists()
     assert branch.started(11).interrupted() == ()
+
+
+# --- the work redone after a resume -------------------------------------------------------------
+
+
+_KILLED = "still running when the last drive was killed: review (reviewer)"
+_RESTORED = "restored: 2 tracked, 1 untracked"
+
+
+def _redone(evidence: str) -> str:
+    return (
+        "## Work was redone after a resume\n"
+        "- **category:** flow-efficiency\n"
+        f"- **evidence:** {evidence}\n"
+        "- **cost this run:** the uncommitted work is done again\n\n"
+    )
+
+
+def _resumed(tmp_path: Path, *sessions: str) -> tuple[_Branch, Observations]:
+    branch = _Branch(tmp_path)
+    branch.track(_HEADING + _entry("held") + _LABEL)
+    branch.record.parent.mkdir(parents=True)
+    branch.record.write_text(
+        json.dumps({"text": _HEADING + _entry("held"), "running": sessions}), encoding="utf-8"
+    )
+    return branch, branch.started(11)
+
+
+def _after_held(entries: str) -> str:
+    return _HEADING + _entry("held") + _LATER_HEADING + entries + _LABEL
+
+
+def test_a_kill_and_a_changed_restore_are_one_entry_with_both_facts(tmp_path: Path) -> None:
+    branch, observations = _resumed(tmp_path, "review (reviewer)")
+    observations.note_restore(_RESTORED)
+    assert branch.text == _after_held(_redone(f"{_KILLED}; {_RESTORED}"))
+
+
+def test_a_kill_alone_is_one_entry_naming_every_session(tmp_path: Path) -> None:
+    branch, observations = _resumed(tmp_path, "review (reviewer)", "fix (fixer)")
+    expected = _after_held(_redone(f"{_KILLED}, fix (fixer)"))
+    assert branch.text == expected
+    observations.note_restore(None)
+    assert branch.text == expected
+
+
+def test_a_changed_restore_alone_is_one_entry_holding_the_first_line(tmp_path: Path) -> None:
+    branch, observations = _resumed(tmp_path)
+    observations.note_restore(_RESTORED)
+    observations.note_restore("restored: 5 tracked, 0 untracked")
+    assert branch.text == _after_held(_redone(_RESTORED))
+
+
+def test_a_clean_resume_adds_no_redone_entry(tmp_path: Path) -> None:
+    branch, observations = _resumed(tmp_path)
+    observations.note_restore(None)
+    assert branch.text == _HEADING + _entry("held") + _LABEL
 
 
 # --- the file -----------------------------------------------------------------------------------

@@ -1,5 +1,5 @@
-"""A planning drive's opening, run before the walk is entered: publish a landed commit, then
-restore the run copy to its last commit.
+"""A row's opening, run before its walk is entered: publish a landed commit, then restore the run
+copy to its last commit. The restore may run once per row, so more than once in a drive.
 
 The rule:
 - `prepare_drive` publishes first, through `push_points.push_branch`, the callable the push nodes
@@ -11,6 +11,10 @@ The rule:
   A restore that changed anything narrates its line and returns `discard_walk=True`, so the entry
   is rebuilt from the ledger; any other restore returns `False`. With `keep_walk` it narrates
   `restore: kept for an answered function-node park` and never runs the restore script.
+- Every call that gets past the publish and does not raise calls `Observations.note_restore`: with
+  the restore's line when it changed something, with `None` when it changed nothing or was skipped
+  for `keep_walk`. `Observations.start` runs before any row, so the sessions a killed drive left
+  running are known by then.
 - `restore_script_path` is the one place the main checkout's restore script is resolved:
   `<main_repo>/<scriptsDir>/restore-run-copy.sh`, `scriptsDir` read through `read_config`.
 - `restore_run_copy` runs `bash <script> <worktree>`, one fixed argument vector with no shell, its
@@ -132,8 +136,10 @@ async def prepare_drive(
         raise PushPointError(f"publish: refused: {pushed.line}")
     if keep_walk:
         narrate(KEPT_LINE)
+        observations.note_restore(None)
         return DriveStart(discard_walk=False)
     restored = await restore_run_copy(restore_script, worktree)
+    observations.note_restore(restored.line if restored.changed else None)
     if restored.changed:
         narrate(restored.line)
         return DriveStart(discard_walk=True)

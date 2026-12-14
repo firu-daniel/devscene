@@ -348,7 +348,7 @@ def test_a_planted_kill_switch_is_a_clean_stop(tmp_path: Path) -> None:
         f"[plan-drive] halted: the global kill switch {root}/state/AUTONOMOUS_STOP is present"
     )
     observed = (root / _OBSERVATIONS).read_text(encoding="utf-8")
-    assert "## The global kill switch ended script-driven planning\n" in observed
+    assert "## The global kill switch ended the run\n" in observed
     assert drive_record(_records(root)) == [_OBSERVATIONS_CALL]
 
 
@@ -363,7 +363,7 @@ def test_a_refused_observations_commit_keeps_its_entries_beside_the_run_log(
     )
     assert _main(_argv(root, tmp_path / "run.log")) == (3, "stopped: kill-switch\n", "")
     record = json.loads((tmp_path / "run.planning" / "observations.json").read_text("utf-8"))
-    assert "## The global kill switch ended script-driven planning\n" in record["text"]
+    assert "## The global kill switch ended the run\n" in record["text"]
 
 
 def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:

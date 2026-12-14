@@ -205,8 +205,8 @@ CONTINUE_SECTION: Final = (
 
 FLOW_EFFICIENCY: Final = "flow-efficiency"
 SILENT_FAILURE: Final = "silent-failure"
-KILL_SWITCH_PROBLEM: Final = "The global kill switch ended script-driven planning"
-STOP_PROBLEM: Final = "A STOP file ended script-driven planning"
+KILL_SWITCH_PROBLEM: Final = "The global kill switch ended the run"
+STOP_PROBLEM: Final = "A STOP file ended the run"
 PAUSE_PROBLEM: Final = "A PAUSE request paused script-driven planning"
 BUDGET_PROBLEM: Final = (
     "The job's remaining time stopped script-driven planning before a set that did not fit"

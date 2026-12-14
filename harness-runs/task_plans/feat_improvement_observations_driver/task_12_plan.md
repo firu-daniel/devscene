@@ -27,6 +27,8 @@
 - [ ] **The restore.** `prepare_drive` calls `note_restore` every time it gets past the publish: with the script's line when the restore changed something, and with `None` when it changed nothing or was skipped for `keep_walk`. `start()` runs before any row, so the order is fixed. The docstring says so; that docstring also says the restore may run once per row.
 - [ ] **The headings.** `run_exits.KILL_SWITCH_PROBLEM` becomes `The global kill switch ended the run` and `STOP_PROBLEM` becomes `A STOP file ended the run`: the setup, Run gates, statistics and observations rows reach both through `act_on_exit`. The other headings there belong to the planning row alone and stay.
 - [ ] **The tests.** A changed restore after a kill gives one entry with both facts; either fact alone gives one entry. Two changed restores in one drive give one entry, holding the first line only. An unchanged first restore followed by a changed one gives no entry, and so does a first start that kept the walk followed by a changed restore; both go through `prepare_drive` with one `Observations`. A clean resume gives none. The suites that quote the two headings follow.
+- **Deviations from plan:**
+  - **Assumption:** several interrupted sessions are joined with `, ` in the entry's evidence, since `; ` separates the two facts; reversible, as it is wording in one constant's use.
 
 **Verification:**
 

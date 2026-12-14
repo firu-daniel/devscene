@@ -3,7 +3,7 @@
 `restored: none` and `restored: not a run copy` keep the walk, `restored: <t> tracked,
 <u> untracked` discards it, and exits 1 and 3 raise `RestoreError`. `gone` and `refused` raise
 `PushPointError` before any restore; `held` and `failed` continue to it; `keep_walk=True` never
-runs the restore script.
+runs the restore script. Only the first start of a drive can record its restore as redone work.
 
 Both scripts are fakes planted under `tmp_path`, each appending its name and argv to one shared
 log, so the order of the calls is read from it. Every expected value is a literal written from
@@ -51,9 +51,13 @@ class _RecordingObservations(Observations):
     def __init__(self) -> None:
         super().__init__()
         self.added: list[tuple[str, str, str, str]] = []
+        self.kept: list[tuple[str, str, str, str]] = []
 
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
         self.added.append((category, problem, evidence, cost))
+
+    def put(self, key: str, category: str, problem: str, evidence: str, cost: str) -> None:
+        self.kept.append((category, problem, evidence, cost))
 
 
 def _plant(
@@ -90,12 +94,17 @@ def _calls(tmp_path: Path) -> str:
 
 
 def _drive(
-    tmp_path: Path, *, push_stdout: str, restore_stdout: str = "restored: none\n", keep: bool
+    tmp_path: Path,
+    *,
+    push_stdout: str,
+    restore_stdout: str = "restored: none\n",
+    keep: bool,
+    observations: _RecordingObservations | None = None,
 ) -> tuple[DriveStart, list[str], _RecordingObservations]:
     push = _plant(tmp_path, "push-branch.sh", stdout=push_stdout)
     restore = _plant(tmp_path, "restore-run-copy.sh", stdout=restore_stdout)
     narrated: list[str] = []
-    observations = _RecordingObservations()
+    observations = observations or _RecordingObservations()
     start = asyncio.run(
         prepare_drive(
             push_script=push,
@@ -223,3 +232,37 @@ def test_a_failed_push_is_observed_and_continues(tmp_path: Path) -> None:
             "the landed commit stays unpushed until the walk's next push",
         )
     ]
+
+
+_CHANGED = "restored: 2 tracked, 1 untracked\n"
+
+
+def _starts(tmp_path: Path, *starts: tuple[str, bool]) -> list[tuple[str, str, str, str]]:
+    observations = _RecordingObservations()
+    for restore_stdout, keep in starts:
+        _drive(
+            tmp_path,
+            push_stdout=_PUSHED,
+            restore_stdout=restore_stdout,
+            keep=keep,
+            observations=observations,
+        )
+    return observations.kept
+
+
+def test_only_the_first_changed_restore_of_a_drive_is_recorded(tmp_path: Path) -> None:
+    assert _starts(tmp_path, (_CHANGED, False), ("restored: 5 tracked, 0 untracked\n", False)) == [
+        (
+            "flow-efficiency",
+            "Work was redone after a resume",
+            "restored: 2 tracked, 1 untracked",
+            "the uncommitted work is done again",
+        )
+    ]
+
+
+@pytest.mark.parametrize("first", [("restored: none\n", False), (_CHANGED, True)])
+def test_a_changed_restore_after_a_first_start_that_restored_nothing_is_not_recorded(
+    tmp_path: Path, first: tuple[str, bool]
+) -> None:
+    assert _starts(tmp_path, first, (_CHANGED, False)) == []
