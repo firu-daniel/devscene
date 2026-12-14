@@ -196,3 +196,13 @@
 - **cost this run:** 45 node session(s)
 
 # Task run (Phase D)
+
+## The task plan needed 3 plan-review rounds to converge
+- **category:** optimization
+- **evidence:** distinct round indices 0, 1, 2 across `harness-runs/task_plan_reviews/feat_improvement_observations_driver/` and `harness-runs/architecture_reviews/feat_improvement_observations_driver/` (no business-parity folder: `phases.parity` is false). Rounds 0 and 1 carry a `verdict: FAIL` line; round 2 carries only `verdict: PASS`. Finding-title diff per root, all severities, each round against its predecessor in the same root: task-plan-reviewer — round 0: 5 findings; round 1: 4 net-new, 1 re-raised (`task_7_plan.md`, "after a delimiter" not defined for `scrub_absolute_paths`); round 2: 0 net-new, 1 re-raised (the story index's `## Scope register` not reaching two `devscene-flow-host/README.md` sites). architecture-reviewer — round 0: 3 findings; round 1: 0 net-new, 1 re-raised (`task_1_plan.md`, the `node schemas/validate.mjs validate` bullet); round 2: none.
+- **cost this run:** two plan-writer revisions (sessions #5 and #8) and two further rounds of both plan reviewers (sessions #6, #7, #9 and #10)
+
+## Two plan reviewers raised the same two findings on the plan in round 0
+- **category:** optimization
+- **evidence:** `harness-runs/architecture_reviews/feat_improvement_observations_driver/review_0.md` and `harness-runs/task_plan_reviews/feat_improvement_observations_driver/review_0.md` both titled a Must Fix on `task_17_plan.md` asking for a run of a test file the task does not edit, and both titled a Must Fix on `task_18_plan.md` asking for a run of two such files
+- **cost this run:** the same two defects reported and graded twice in one round
