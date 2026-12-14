@@ -51,7 +51,8 @@
 #   ucl_record_cause "$r/d.md" Disposition d.md; echo "$UCL_OUT"              -> refused
 #   ucl_body_record 'Task 2' "$UCL_OUT" '' 1 ''; echo "$UCL_OUT"               -> record disposition of Task 2 — refused
 #   printf 'M\0s/story_plans/feat_x_story_plan.md\0--others\0' > "$r/l"; UCL_STAGE_FILE="$r/st"
-#   ucl_stage_set "$r/l" s/story_plans/feat_x_story_plan.md '' d.md ''; echo "$UCL_WORK_COUNT"  -> 0
+#   ucl_stage_set "$r/l" s/story_plans/feat_x_story_plan.md '' d.md '' s/improvement_observations/feat_x.md
+#   echo "$UCL_WORK_COUNT $UCL_CHANGED_COUNT"                                  -> 0 1
 #   ucl_severity "$i" 2; echo "$?"                                             -> 1, no `### 2. ` pointer
 #   ucl_artifact ledger-flip s feat_x '' '' P1; echo "$UCL_SUBJECT ${UCL_PATHS[*]}"
 #     -> chore: Flow progress P1 for feat_x s/flow_progress/feat_x_progress.md
@@ -511,15 +512,18 @@ ucl_under() {
   return 1
 }
 
-# ucl_stage_set <listing> <plan_rel> <findings_rel> <detail_rel> <findings_dir_rel>
+# ucl_stage_set <listing> <plan_rel> <findings_rel> <detail_rel> <findings_dir_rel> [<observations_rel>]
 # — the NUL-separated stage set into the file UCL_STAGE_FILE names;
-# UCL_WORK_COUNT and UCL_INDEX_ONLY_SET.
+# UCL_WORK_COUNT, UCL_INDEX_ONLY_SET and UCL_CHANGED_COUNT, the number of
+# listed paths. A listed path equal to <observations_rel> is left out of all
+# four; an empty or missing value excludes nothing.
 ucl_stage_set() {
-  local listing="${1-}" plan="${2-}" findings="${3-}" detail="${4-}" fdir="${5-}"
+  local listing="${1-}" plan="${2-}" findings="${3-}" detail="${4-}" fdir="${5-}" observations="${6-}"
   local rec status="" section=diff p have e set=""
   local -a paths
   UCL_WORK_COUNT=0
   UCL_INDEX_ONLY_SET=""
+  UCL_CHANGED_COUNT=0
   [ -n "${UCL_STAGE_FILE-}" ] || { ucl_fail "UCL_STAGE_FILE is not set"; return 2; }
   [ -n "$plan" ] || { ucl_fail "ucl_stage_set needs <plan_rel>"; return 2; }
   [ -f "$listing" ] && [ -r "$listing" ] || { ucl_fail "cannot read the listing '$listing'"; return 2; }
@@ -535,6 +539,8 @@ ucl_stage_set() {
       p="$rec"
     fi
     [ -n "$p" ] || { status=""; continue; }
+    if [ -n "$observations" ] && [ "$p" = "$observations" ]; then status=""; continue; fi
+    UCL_CHANGED_COUNT=$((UCL_CHANGED_COUNT + 1))
     if [ -n "$findings" ] && ucl_under "$p" "$findings"; then status=""; continue; fi
     status=""
     have=no
