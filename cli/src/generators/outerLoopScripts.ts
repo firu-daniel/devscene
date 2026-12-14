@@ -251,6 +251,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // The improvement-observations graph the watcher's `--flows` directory carries for the run driver
   // `devscene-run-driver`; no session walks it.
   Object.freeze({ file: 'task_improvement_observations.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
+  // The clarification-digest graph the watcher's `--flows` directory carries for the run driver
+  // `devscene-run-driver`; no session walks it.
+  Object.freeze({ file: 'task_clarification_digest.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // Run by the orchestrating session; no `DENY_SCRIPT_BASENAMES` entry, because it must be reachable.
   Object.freeze({ file: 'flow-walker.sh', mode: 0o755, agentInvocable: true }),
   // Run by the orchestrating session in the Run gates phase; no `DENY_SCRIPT_BASENAMES` entry,

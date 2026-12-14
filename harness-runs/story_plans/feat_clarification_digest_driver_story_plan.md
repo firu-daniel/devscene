@@ -29,7 +29,7 @@ Tasks ship in the configured layer order, with the catch-all layer last. There i
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_clarification_digest_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Ship the `task_clarification_digest` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Ship the `task_clarification_digest` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Say in the digest directory's README who writes a block and what it holds _(layer: cli)_ _(points: 5)_
 3. [ ] **Task 3** — Give the digest module its driver path and its rule for reading keys _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — State the driver's digest step in the fork, the core, the ledger document and the flow document _(layer: plugin)_ _(points: 15)_
