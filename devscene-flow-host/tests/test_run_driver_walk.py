@@ -29,8 +29,8 @@ is a fake logging each `--artifact` call and printing the return block, and the 
 scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
 run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
 carries the setup, planning, implementation, parity-review, architecture-review, branch-review,
-skeptic-review, Run gates, branch-statistics and improvement-observations graphs' `- graph-hash:`
-line (`drive_scripts.py` → `run_digest`); the
+skeptic-review, Run gates, branch-statistics, improvement-observations and clarification-digest
+graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`); the
 repository is on the run branch and carries the task prompt, so the setup row
 passes. The ledger's `A` is `[x]`, its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`,
 `C`, three skeptic-review entries and `G` `[x]`, each of the three ticked reviews has a clean
@@ -39,7 +39,8 @@ writes a finished story index on its `task-plan` call (`drive_scripts.py` →
 `finished_index_on_task_plan`), so after planning the implementation, both
 review rows, the branch-review row, the skeptic-review row and the Run gates row
 (`[gates-drive] `) are resolved and a converging walk hands off `E`, which precedes the statistics
-row's open `Ds` and the observations row's open `Do`. Every
+row's open `Ds`, the observations row's open `Do` and the clarification-digest row's open
+`Dc`. Every
 expected literal — a wrapper call, a prompt's first line, a `held:`
 section, a log line — is written here, never read from the graph or the code under test.
 
@@ -91,6 +92,7 @@ _RUN_FLOWS: Final = (
     "task_run_gates",
     "task_branch_statistics",
     "task_improvement_observations",
+    "task_clarification_digest",
 )
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (

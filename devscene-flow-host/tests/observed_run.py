@@ -6,6 +6,8 @@ end to end share one planted run, whose commits are real git commits of only the
 `main`; the main checkout `main`, carrying the commit wrapper below and `drive_scripts.py`'s push,
 restore and screen fakes; the home directory `home`; and an agent CLI running
 `fake_planning_agent.py` over `returns`. The graphs and `plugin/` are this checkout's, read only.
+The ledger is planted with `Dc` `[x]`, so the clarification-digest row runs nothing and the
+observations' commits stay the newest.
 - `drive` runs the command's `main` in this process and `child` runs it as a process of its own,
   killed on leaving the `with` block if it still runs. `drive` ends by asserting that no committed
   version of the observations file names one of `machine_paths`.
@@ -76,6 +78,7 @@ _RUN_FLOWS: Final = (
     "task_run_gates",
     "task_branch_statistics",
     "task_improvement_observations",
+    "task_clarification_digest",
 )
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n\n"
@@ -102,7 +105,7 @@ _LEDGER_TEMPLATE: Final = (
     "- [-] Dd.     Docs phase resolved\n"
     "- [ ] Ds.     Branch statistics resolved\n"
     "- [ ] Do.     Improvement observations resolved\n"
-    "- [ ] Dc.     Clarification digest resolved\n"
+    "- [x] Dc.     Clarification digest resolved\n"
     "- [ ] D.      Run complete\n"
 )
 # Called as `--repo <worktree> --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>]

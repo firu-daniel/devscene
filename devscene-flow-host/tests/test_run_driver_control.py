@@ -26,8 +26,8 @@ cannot do; the commit wrapper is a fake logging each call's arguments after `--r
 printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
 recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
 carries the setup, planning, implementation, parity-review, architecture-review, branch-review,
-skeptic-review, Run gates, branch-statistics and improvement-observations graphs' `- graph-hash:`
-line (`drive_scripts.py` → `run_digest`), so no case here commits one; the
+skeptic-review, Run gates, branch-statistics, improvement-observations and clarification-digest
+graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`), so no case here commits one; the
 repository is on the run branch and carries the
 task prompt, so every drive passes its branch check and its setup row. The ledger's `A` is `[x]`,
 its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries
@@ -36,7 +36,7 @@ and `G` `[x]`, each of the three ticked reviews has a clean index in the seed co
 finished story index on its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`),
 so after planning the implementation, both review rows, the branch-review row, the skeptic-review
 row and the Run gates row (`[gates-drive] `) are resolved, and the open `E` precedes the statistics
-row's `Ds` and the observations row's `Do`. Every
+row's `Ds`, the observations row's `Do` and the clarification-digest row's `Dc`. Every
 expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
 written here, never read from the graph or the code under test. Ordering is read from the calls
 log's `start` and `end` only.
@@ -115,6 +115,7 @@ _RUN_FLOWS: Final = (
     "task_run_gates",
     "task_branch_statistics",
     "task_improvement_observations",
+    "task_clarification_digest",
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
