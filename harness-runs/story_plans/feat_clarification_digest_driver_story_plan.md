@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_clarification_digest_dr
 4. [x] **Task 4** — State the driver's digest step in the fork, the core, the ledger document and the flow document _(layer: plugin)_ _(points: 15)_
 5. [x] **Task 5** — Name the clarification-digest ledger entry and let the driver tick it _(layer: devscene-flow-host)_ _(points: 10)_
 6. [x] **Task 6** — Launch the run driver while the digest entry is open _(layer: cli)_ _(points: 10)_
-7. [ ] **Task 7** — Read every question file of a branch, and a file's committed bytes _(layer: devscene-flow-host)_ _(points: 10)_
+7. [x] **Task 7** — Read every question file of a branch, and a file's committed bytes _(layer: devscene-flow-host)_ _(points: 10)_
 8. [ ] **Task 8** — Let the path scrub leave alone a path this machine does not have _(layer: devscene-flow-host)_ _(points: 8)_
 9. [ ] **Task 9** — Build the digest's blocks from the question files _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Add the digest step's functions: write, commit and tick _(layer: devscene-flow-host)_ _(points: 20)_

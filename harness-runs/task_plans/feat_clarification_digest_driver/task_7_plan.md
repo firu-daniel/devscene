@@ -24,3 +24,7 @@
 **Verification:**
 
 - `tests/test_clarifications.py` and `tests/test_git_tracked.py` pass.
+
+**Deviations from plan:**
+
+- **Assumption:** a `question_<n>.md` that is not a regular file is left out of `read_question_files`, where `read_answered_pairs` and `read_open_questions` keep it with no origin: `QuestionFile.text` is a required `str` and such an entry has no text. Reversible: one condition in a reader nothing calls yet.

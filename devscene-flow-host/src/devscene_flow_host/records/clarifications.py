@@ -1,4 +1,4 @@
-"""Reads a branch's top-level clarification questions, answered and open, each with its origin.
+"""Reads a branch's clarification questions, answered and open, each with its origin.
 
 The rule: `read_answered_pairs` reads `<stateDir>/clarifications/<branch>/` as
 `hr_top_level_answered_pairs` does (`cli/templates/scripts/lib/harness-run-lib.sh`): a pair is a
@@ -19,9 +19,18 @@ top level and under `answered/` together, else `0`. `pairs_naming` reads as the 
 → `## Mode contract`): every `question_<n>.md` directly under the directory and under its
 `answered/` archive whose bytes contain the given text, kept only where `answer_<n>.md` sits in the
 same directory, as repo-relative question paths, sorted; a missing directory yields `()`. It opens
-no answer file. It reads values and decides nothing with them.
+no answer file. `read_question_files` reads every question of the branch with its answer, for the
+clarification digest: each regular `question_<n>.md`, `<n>` all digits read base-10, at the top
+level and under `answered/` together, in ascending numeric `<n>`, its answer the regular
+`answer_<n>.md` in the same directory, else `None`; a missing directory yields `()`. It opens answer
+files, a `Phase G` one included, so only the Phase D step calls it. It decodes with
+`surrogateescape`, so a file that is not UTF-8 is kept byte for byte, where the other readers that
+decode raise `RecordError`. The channel never reuses an index; where one sits in both places the
+top-level file is taken, so an index never yields two entries. The module reads values and decides
+nothing with them.
 
 Deliberately not covered:
+- What a question with no answer means in the clarification digest, and how its block is written.
 - Which origins reach a writer, and which writer: `host/planning_entry.py`'s.
 - What an open question means for a park about to be written: `host/setup_run.py`'s.
 - Rendering the pairs between the untrusted-data markers into a prompt: `host/agent_prompts.py`'s.
@@ -178,6 +187,63 @@ def pairs_naming(repo_root: Path, state_dir: str, branch: str, text: str) -> tup
     return tuple(sorted(found))
 
 
+@dataclass(frozen=True)
+class QuestionFile:
+    """`question` and `answer` are repo-relative paths; `raised_by` is the question's origin.
+
+    `text` and `answer_text` encode back to the files' own bytes with `surrogateescape`.
+    """
+
+    index: int
+    question: str
+    answer: str | None
+    text: str
+    answer_text: str | None
+    raised_by: str | None
+
+
+def read_question_files(repo_root: Path, state_dir: str, branch: str) -> tuple[QuestionFile, ...]:
+    rel_dir = PurePosixPath(state_dir, CLARIFICATIONS_DIRECTORY, branch)
+    found: dict[int, QuestionFile] = {}
+    # Top level first: the first file read for an index is the one kept.
+    for rel_searched in (rel_dir, rel_dir / ANSWERED_DIRECTORY):
+        searched = repo_root / rel_searched
+        try:
+            names = sorted(entry.name for entry in searched.iterdir())
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        for name in names:
+            match = _QUESTION_NAME.fullmatch(name)
+            if not match:
+                continue
+            index = int(match.group(1), 10)
+            if index in found:
+                continue
+            text = _regular_file_text(searched / name)
+            if text is None:
+                continue
+            answer_name = f"answer_{match.group(1)}.md"
+            answer_text = _regular_file_text(searched / answer_name)
+            found[index] = QuestionFile(
+                index=index,
+                question=(rel_searched / name).as_posix(),
+                answer=None if answer_text is None else (rel_searched / answer_name).as_posix(),
+                text=text,
+                answer_text=answer_text,
+                raised_by=_origin(text),
+            )
+    return tuple(found[index] for index in sorted(found))
+
+
+def _regular_file_text(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    try:
+        return path.read_bytes().decode("utf-8", errors="surrogateescape")
+    except FileNotFoundError:
+        return None
+
+
 def read_pair_text(repo_root: Path, rel: str) -> str:
     path = repo_root / rel
     try:
@@ -195,6 +261,10 @@ def _raised_by(raw: bytes, path: Path) -> str | None:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise RecordError(f"{path}: not UTF-8 text") from None
+    return _origin(text)
+
+
+def _origin(text: str) -> str | None:
     for raw_line in text.split("\n"):
         line = raw_line.removesuffix("\r")
         if line.startswith(_HEADING_PREFIX):

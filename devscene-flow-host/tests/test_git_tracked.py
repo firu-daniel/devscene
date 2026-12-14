@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `is_tracked` is true when `git ls-files -- <rel>` prints
 any line, so a folder is tracked when any file under it is; `committed_text` is `None` for a path
 `HEAD` does not hold, and otherwise the path's text at `HEAD`, never the working copy's;
+`committed_bytes` is the same read with the bytes unchanged, UTF-8 or not;
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
-and committed bytes that are not UTF-8 raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
+and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -22,7 +23,12 @@ from pathlib import Path
 import pytest
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_files, committed_text, is_tracked
+from devscene_flow_host.records.git_tracked import (
+    committed_bytes,
+    committed_files,
+    committed_text,
+    is_tracked,
+)
 from round_fixtures import commit, git
 
 
@@ -98,6 +104,28 @@ def test_a_directory_outside_any_repository_is_a_record_error(
     with pytest.raises(RecordError) as raised:
         committed_text(root, "a.md")
     assert str(raised.value).startswith(f"git ls-tree --name-only HEAD -- a.md in {root} exited ")
+
+
+def test_the_committed_bytes_of_a_tracked_file_are_what_head_holds(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/index.md").write_text("working copy\n", encoding="utf-8")
+    assert committed_bytes(root, "docs/index.md") == b"committed\n"
+
+
+def test_committed_bytes_returns_bytes_that_are_not_utf8_unchanged(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/binary.md").write_bytes(b"\xff\xfe\n")
+    commit(root, [root / "docs/binary.md"], "two")
+    assert committed_bytes(root, "docs/binary.md") == b"\xff\xfe\n"
+
+
+def test_an_untracked_file_has_no_committed_bytes(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/new.md").write_text("new\n", encoding="utf-8")
+    assert committed_bytes(root, "docs/new.md") is None
 
 
 def test_committed_bytes_that_are_not_utf8_are_a_record_error(tmp_path: Path) -> None:
