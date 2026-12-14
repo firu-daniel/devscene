@@ -13,17 +13,12 @@ The rule:
   to its last non-blank line, less that line when it is exactly `CLOSING_LABEL`, less trailing
   blank lines, then a blank line; then `# Script-driven planning — <UTC ts>`, a blank line, the
   blocks and `CLOSING_LABEL`. The file is replaced atomically with mode `0o644`.
-- The machine-path rewrite is `PRL_REWRITE_AWK` over the needles `prl_needle` admits: the
-  worktree, the main checkout (dropped when it equals the worktree) and the home directory, each
-  less one trailing `/`; a needle that is empty, `/`, one path segment or carries `'` is dropped
-  with a log line. The longer needle is rewritten first, line by line, and a match counts only
-  where the line ends or the needle is followed by `/` or a `_DELIMITERS` character. The worktree
-  becomes its repo-relative remainder or `.`; the main checkout that remainder and
-  `MAIN_CHECKOUT_SUFFIX`; the home directory `~`.
-- When a needle still occurs after the rewrite, or the commit raises, the previous file is
-  restored — removed when there was none — and nothing is committed.
+- The whole text passes through `host/machine_paths.py` → `rewrite_machine_paths` before it is
+  written, so a machine path never stops the commit.
+- When the commit raises, the previous file is restored — removed when there was none.
 
 Deliberately not covered:
+- How a machine path is rewritten: `host/machine_paths.py`.
 - Which events are observed: the driver's, which calls `Observations.add`.
 - Pushing: the wrapper's `--push`, which `commit_artifact` passes.
 """
@@ -31,13 +26,13 @@ Deliberately not covered:
 import contextlib
 import os
 import tempfile
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Final, Literal
+from typing import Final
 
 from devscene_flow_host.host.commit_points import CommitPointError, commit_artifact
+from devscene_flow_host.host.machine_paths import machine_needles, rewrite_machine_paths
 
 CATEGORIES: Final = (
     "tooling-gap",
@@ -52,20 +47,9 @@ CLOSING_LABEL: Final = "# Task run (Phase D)"
 OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Script-driven planning — "
-MAIN_CHECKOUT_SUFFIX: Final = " (main checkout)"
-HOME_REPLACEMENT: Final = "~"
 _TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
-_DELIMITERS: Final = "` \t'\"),;]>"
 _BLANK_CHARACTERS: Final = " \t\r"
 _FILE_MODE: Final = 0o644
-
-NeedleKind = Literal["worktree", "main", "home"]
-
-
-@dataclass(frozen=True)
-class Needle:
-    path: str
-    kind: NeedleKind
 
 
 def observations_path(repo_root: Path, state_dir: str, branch: str) -> Path:
@@ -161,10 +145,6 @@ async def _flush(
     except OSError:
         log(f"observations: cannot write '{rel}'; not flushed")
         return
-    if any(needle.path in rewritten for needle in needles):
-        log(f"observations: '{rel}' still carries a machine path after the rewrite; not committed")
-        _restore(path, previous, rel, log)
-        return
     try:
         await commit_artifact(wrapper, repo_root, OBSERVATIONS_ARTIFACT)
     except (CommitPointError, OSError) as error:
@@ -213,69 +193,3 @@ def _restore(path: Path, previous: bytes | None, rel: str, log: Callable[[str], 
             _replace(path, previous)
     except OSError:
         log(f"observations: cannot restore '{rel}'")
-
-
-def _needle(source: str, path: str, log: Callable[[str], None]) -> str | None:
-    path = path.removesuffix("/")
-    if not path or "'" in path:
-        log(f"observations: the {source} needle is empty or quoted; dropped")
-        return None
-    rest = path.removeprefix("/")
-    if "/" not in rest:
-        log(f"observations: the {source} needle '{path}' is one path segment; dropped")
-        return None
-    return path
-
-
-def machine_needles(
-    *, worktree: str, main_repo: str, home: str | None, log: Callable[[str], None]
-) -> tuple[Needle, ...]:
-    found: list[Needle] = []
-    worktree_needle = _needle("worktree", worktree, log)
-    if worktree_needle is not None:
-        found.append(Needle(worktree_needle, "worktree"))
-    main_needle = _needle("main checkout", main_repo, log)
-    if main_needle is not None and main_needle != worktree_needle:
-        found.append(Needle(main_needle, "main"))
-    home_needle = _needle("home", home or "", log)
-    if home_needle is not None:
-        found.append(Needle(home_needle, "home"))
-    return tuple(sorted(found, key=lambda needle: -len(needle.path)))
-
-
-def _is_delimiter(character: str) -> bool:
-    return character == "" or character in _DELIMITERS
-
-
-def _rewrite_line(line: str, needle: Needle) -> str:
-    out: list[str] = []
-    while (position := line.find(needle.path)) >= 0:
-        out.append(line[:position])
-        rest = line[position + len(needle.path) :]
-        follower = rest[:1]
-        if follower != "/" and not _is_delimiter(follower):
-            out.append(needle.path)
-            line = rest
-            continue
-        if needle.kind == "home":
-            out.append(HOME_REPLACEMENT)
-            line = rest
-            continue
-        if follower == "/":
-            rest = rest[1:]
-        end = next(
-            (index for index, character in enumerate(rest) if _is_delimiter(character)),
-            len(rest),
-        )
-        out.append(rest[:end] or ".")
-        if needle.kind == "main":
-            out.append(MAIN_CHECKOUT_SUFFIX)
-        line = rest[end:]
-    return "".join(out) + line
-
-
-def rewrite_machine_paths(text: str, needles: Sequence[Needle]) -> str:
-    lines = text.split("\n")
-    for needle in needles:
-        lines = [_rewrite_line(line, needle) for line in lines]
-    return "\n".join(lines)

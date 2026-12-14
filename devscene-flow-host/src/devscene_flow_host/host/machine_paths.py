@@ -1,0 +1,136 @@
+"""The rewrite that takes this machine's paths out of a text about to be committed.
+
+The rule:
+- `machine_needles` admits the worktree, the main checkout and the home directory, each less one
+  trailing `/`, and each one's resolved path when it differs, so `/var/…` is never rewritten inside
+  `/private/var/…`. A path already admitted is not admitted twice, so a main checkout equal to the
+  worktree is the worktree. A needle that is empty, `/`, one path segment or carries `'` is dropped
+  with a log line. The longest needle goes first.
+- `rewrite_machine_paths` is `PRL_REWRITE_AWK` (`cli/templates/scripts/lib/planning-record-lib.sh`,
+  read in its history before the bash driver's retirement): it goes line by line, and a match counts
+  only where the line ends or the needle is followed by `/` or a `_DELIMITERS` character. The
+  worktree becomes its repo-relative remainder or `.`; the main checkout that remainder and
+  `MAIN_CHECKOUT_SUFFIX`; the home directory `~`. Unlike it, a needle still present after that
+  becomes `MACHINE_PATH_LABEL`, so none survives.
+- `scrub_absolute_paths` takes out the absolute paths under no needle. A `/` at the start of a line
+  or after a `_PATH_OPENERS` character, opening a path of two or more segments, becomes the path's
+  last segment, a space and `MACHINE_PATH_LABEL`. One segment, such as `/devscene:branch-answer`,
+  and a URL are left alone. It is only for text the driver wrote itself, never text an engine
+  session wrote.
+
+Deliberately not covered:
+- A `file://` URL, which `scrub_absolute_paths` leaves alone as it does every URL.
+- The part of an absolute path after a space: a space ends a path.
+"""
+
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final, Literal
+
+MAIN_CHECKOUT_SUFFIX: Final = " (main checkout)"
+HOME_REPLACEMENT: Final = "~"
+MACHINE_PATH_LABEL: Final = "(machine path)"
+_DELIMITERS: Final = "` \t'\"),;]>"
+_PATH_OPENERS: Final = _DELIMITERS + "([{<=:|"
+_PATH_CHARACTERS: Final = rf"[^\r\n{re.escape(_DELIMITERS)}]*"
+# The URL alternative consumes the whole URL, so a path in its query is left alone with it.
+_URL_OR_PATH: Final = re.compile(
+    rf"://{_PATH_CHARACTERS}|(?<![^\r\n{re.escape(_PATH_OPENERS)}])/{_PATH_CHARACTERS}"
+)
+
+NeedleKind = Literal["worktree", "main", "home"]
+
+
+@dataclass(frozen=True)
+class Needle:
+    path: str
+    kind: NeedleKind
+
+
+def _needle(source: str, path: str, log: Callable[[str], None]) -> str | None:
+    path = path.removesuffix("/")
+    if not path or "'" in path:
+        log(f"observations: the {source} needle is empty or quoted; dropped")
+        return None
+    rest = path.removeprefix("/")
+    if "/" not in rest:
+        log(f"observations: the {source} needle '{path}' is one path segment; dropped")
+        return None
+    return path
+
+
+def machine_needles(
+    *, worktree: str, main_repo: str, home: str | None, log: Callable[[str], None]
+) -> tuple[Needle, ...]:
+    roots: tuple[tuple[str, str, NeedleKind], ...] = (
+        ("worktree", worktree, "worktree"),
+        ("main checkout", main_repo, "main"),
+        ("home", home or "", "home"),
+    )
+    found: dict[str, Needle] = {}
+    for source, root, kind in roots:
+        path = _needle(source, root, log)
+        if path is None:
+            continue
+        found.setdefault(path, Needle(path, kind))
+        resolved = str(Path(path).resolve())
+        if resolved != path:
+            resolved_path = _needle(f"resolved {source}", resolved, log)
+            if resolved_path is not None:
+                found.setdefault(resolved_path, Needle(resolved_path, kind))
+    return tuple(sorted(found.values(), key=lambda needle: -len(needle.path)))
+
+
+def _is_delimiter(character: str) -> bool:
+    return character == "" or character in _DELIMITERS
+
+
+def _rewrite_line(line: str, needle: Needle) -> str:
+    out: list[str] = []
+    while (position := line.find(needle.path)) >= 0:
+        out.append(line[:position])
+        rest = line[position + len(needle.path) :]
+        follower = rest[:1]
+        if follower != "/" and not _is_delimiter(follower):
+            out.append(needle.path)
+            line = rest
+            continue
+        if needle.kind == "home":
+            out.append(HOME_REPLACEMENT)
+            line = rest
+            continue
+        if follower == "/":
+            rest = rest[1:]
+        end = next(
+            (index for index, character in enumerate(rest) if _is_delimiter(character)),
+            len(rest),
+        )
+        out.append(rest[:end] or ".")
+        if needle.kind == "main":
+            out.append(MAIN_CHECKOUT_SUFFIX)
+        line = rest[end:]
+    return "".join(out) + line
+
+
+def rewrite_machine_paths(text: str, needles: Sequence[Needle]) -> str:
+    lines = text.split("\n")
+    for needle in needles:
+        lines = [_rewrite_line(line, needle) for line in lines]
+    rewritten = "\n".join(lines)
+    for needle in needles:
+        rewritten = rewritten.replace(needle.path, MACHINE_PATH_LABEL)
+    return rewritten
+
+
+def _scrub(match: re.Match[str]) -> str:
+    found = match.group()
+    segments = [segment for segment in found.split("/") if segment]
+    if found.startswith(":") or len(segments) < 2:
+        return found
+    return f"{segments[-1]} {MACHINE_PATH_LABEL}"
+
+
+def scrub_absolute_paths(text: str) -> str:
+    return _URL_OR_PATH.sub(_scrub, text)

@@ -1,16 +1,17 @@
 """The rule this file exists to enforce: `Observations.add` refuses an unknown category and an
 empty problem and flattens each text to one line; `Observations.flush` writes the blocks under a
 `# Script-driven planning — <ts>` heading after the existing file, moving its closing
-`# Task run (Phase D)` label to the end; it rewrites the worktree, the main checkout and the home
-directory where a delimiter follows them and nowhere else; and it commits the file as the
-`observations` artifact, or restores the previous file and logs, never raising, when a machine
-path survives the rewrite or the wrapper fails.
+`# Task run (Phase D)` label to the end; it passes the text through the machine-path rewrite with
+the worktree, the main checkout and the home directory; and it commits the file as the
+`observations` artifact, or restores the previous file and logs, never raising, when the wrapper
+fails.
 
 Every wrapper is a fake planted under `tmp_path` that logs its argument vector; every worktree,
 main checkout and home directory is a directory under `tmp_path`. Every expected value is a
 literal written from the task plan's contract, never taken from the code under test.
 
 Deliberately not covered:
+- The rewrite's own rules: `tests/test_machine_paths.py`.
 - Which driver events become observations, and flushing on every exit: the driver's suites.
 - The real `commit-on-branch.sh` and `commit_artifact`'s exit mapping:
   `tests/test_commit_points.py`.
@@ -22,12 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from devscene_flow_host.host.observations import (
-    Needle,
-    Observations,
-    machine_needles,
-    rewrite_machine_paths,
-)
+from devscene_flow_host.host.observations import Observations
 
 _BRANCH = "feat_x"
 _STATE_DIR = "state"
@@ -178,32 +174,7 @@ def test_each_needle_is_rewritten(tmp_path: Path) -> None:
     assert len(_calls(wrapper)) == 1
 
 
-def test_a_needle_followed_by_a_non_delimiter_is_left_alone() -> None:
-    needles = (Needle("/a/wt", "worktree"), Needle("/a/home", "home"))
-    assert rewrite_machine_paths("/a/wtx /a/homes\n/a/wt-1", needles) == (
-        "/a/wtx /a/homes\n/a/wt-1"
-    )
-
-
-def test_an_unusable_needle_is_dropped_with_a_log_line() -> None:
-    lines: list[str] = []
-    assert machine_needles(worktree="/", main_repo="/solo", home="/x/it's", log=lines.append) == ()
-    assert lines == [
-        "observations: the worktree needle is empty or quoted; dropped",
-        "observations: the main checkout needle '/solo' is one path segment; dropped",
-        "observations: the home needle is empty or quoted; dropped",
-    ]
-
-
-def test_the_main_checkout_equal_to_the_worktree_is_dropped_and_longer_needles_go_first() -> None:
-    lines: list[str] = []
-    assert machine_needles(
-        worktree="/a/b/", main_repo="/a/b", home="/a/b/c/d", log=lines.append
-    ) == (Needle("/a/b/c/d", "home"), Needle("/a/b", "worktree"))
-    assert lines == []
-
-
-def test_a_residual_needle_restores_the_file_without_a_commit(tmp_path: Path) -> None:
+def test_a_worktree_path_the_short_form_misses_is_committed_as_the_label(tmp_path: Path) -> None:
     worktree, _, _ = _dirs(tmp_path)
     target = worktree / _REL
     target.parent.mkdir(parents=True)
@@ -213,11 +184,17 @@ def test_a_residual_needle_restores_the_file_without_a_commit(tmp_path: Path) ->
     observations.add("silent-failure", f"{worktree}x", "e", "c")
     lines: list[str] = []
     _flush(observations, tmp_path, wrapper, lines)
-    assert target.read_bytes() == b"# Improvement observations\n"
-    assert _calls(wrapper) == []
-    assert lines == [
-        f"observations: '{_REL}' still carries a machine path after the rewrite; not committed"
-    ]
+    assert target.read_text(encoding="utf-8") == (
+        "# Improvement observations\n"
+        "\n" + _HEADING + "## (machine path)x\n"
+        "- **category:** silent-failure\n"
+        "- **evidence:** e\n"
+        "- **cost this run:** c\n"
+        "\n"
+        "# Task run (Phase D)\n"
+    )
+    assert _calls(wrapper) == [f"--repo {worktree} --artifact observations --push"]
+    assert lines == []
 
 
 def test_a_failing_wrapper_restores_the_file_and_logs(tmp_path: Path) -> None:

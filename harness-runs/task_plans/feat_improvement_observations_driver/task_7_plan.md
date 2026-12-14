@@ -25,3 +25,8 @@
 
 - `tests/test_machine_paths.py` and `tests/test_observations.py` pass.
 - A case holds a text carrying the worktree, the main checkout, the home directory, a path under a temporary directory and a URL, and asserts the whole result as one literal.
+
+**Deviations from plan:**
+
+- **Assumption:** "after a delimiter" in `scrub_absolute_paths` means the rewrite's `_DELIMITERS` and also `(`, `[`, `{`, `<`, `=`, `:` and `|`. `_DELIMITERS` lists only what may follow a path, so with it alone `(/tmp/a/b)` and `--out=/tmp/a/b` would survive. Reversible: one constant, `_PATH_OPENERS`.
+- `test_each_needle_is_rewritten` stays in `tests/test_observations.py`: it drives `flush` and proves each root reaches the rewrite in its own role. The other rewrite cases moved.

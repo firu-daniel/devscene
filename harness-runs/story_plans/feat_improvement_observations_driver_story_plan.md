@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 4. [x] **Task 4** — Give the observations module its driver path _(layer: plugin)_ _(points: 20)_
 5. [x] **Task 5** — Skip the observations step when its entry is resolved, in the autonomous task fork _(layer: plugin)_ _(points: 15)_
 6. [x] **Task 6** — State the driver's observations step in the core, the flow document and the ledger document _(layer: plugin)_ _(points: 15)_
-7. [ ] **Task 7** — Extract the machine-path rewrite into `host/machine_paths.py` and let no path survive it _(layer: devscene-flow-host)_ _(points: 15)_
+7. [x] **Task 7** — Extract the machine-path rewrite into `host/machine_paths.py` and let no path survive it _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Make `Observations` a file written at once and kept across a killed drive _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Create the observations file at the start of a drive and commit it at the end _(layer: devscene-flow-host)_ _(points: 15)_
 10. [ ] **Task 10** — Count refused calls per agent, record reported staleness, and drop "planning" from session headings _(layer: devscene-flow-host)_ _(points: 15)_
