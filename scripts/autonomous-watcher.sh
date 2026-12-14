@@ -240,11 +240,12 @@
 #     <root>/instructions/plan_orchestration_instructions_core.md are readable,
 #     and either the run's ledger is absent or its planning phase, Phase A or
 #     an implemented-branch review, the branch review, the skeptic review, the
-#     Run gates phase or the branch statistics (`A1.5g`, `A1.5f`, `A2g`, `A2f`,
-#     `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds` —
-#     PLANNING_DRIVER_REVIEW_ENTRIES, a mirror of the flow host's
-#     `PHASE_TABLES` review rows, branch review row, skeptic review row, Run
-#     gates row and branch-statistics row) is pending, or
+#     Run gates phase, the branch statistics or the improvement observations
+#     (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`,
+#     `G`, `Ds`, `Do` — PLANNING_DRIVER_REVIEW_ENTRIES, a mirror of the flow
+#     host's `PHASE_TABLES` review rows, branch review row, skeptic review row,
+#     Run gates row, branch-statistics row and observations row, the last
+#     owning OBSERVATIONS_ENTRY) is pending, or
 #     the branch's clarifications directory holds an answered top-level pair
 #     the driver raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
@@ -1512,12 +1513,13 @@ PLANNING_DRIVER_RAISED_BY_SUFFIX=' (script-driven planning)'
 
 # Mirrors devscene-flow-host/src/devscene_flow_host/records/ledger.py →
 # PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES,
-# CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY then
-# STATISTICS_ENTRY, in that order: the ledger entries the review rows, the
-# branch review row, the skeptic review row, the Run gates row and the
-# branch-statistics row of host/phases.py → PHASE_TABLES own (READY, under
-# SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT in the header).
-PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f G Ds"
+# CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY
+# then OBSERVATIONS_ENTRY, in that order: the ledger entries the review rows,
+# the branch review row, the skeptic review row, the Run gates row, the
+# branch-statistics row and the observations row of host/phases.py →
+# PHASE_TABLES own (READY, under SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT in
+# the header).
+PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f G Ds Do"
 
 # One derivation, exported once rather than re-derived per event: it keys every
 # notification title, the daemon identity and the machine-level lane on this
@@ -3960,7 +3962,7 @@ planning_driver_ready() {
   if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
     ! planning_driver_review_pending "$ledger" &&
     ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch"; then
-    PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase and the branch statistics are all done, so none is pending"
+    PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the branch statistics and the improvement observations are all done, so none is pending"
     return 1
   fi
   PLANNING_DRIVER_PLUGIN_ROOT="$HR_PLUGIN_RUNTIME_ROOT"
@@ -4239,9 +4241,16 @@ planning_driver_run() {
 #   - The window colours the driver's `[<phase>-drive]` label at the start of a
 #     line, and the log itself stays plain text: an editor, a grep or another
 #     viewer reads no escape codes and styles the label its own way.
-#     `label_style` is the SGR code, `1;34` being bold blue. `sed -l` (BSD) is
-#     line-buffered, so a line shows as it is written; `LC_ALL=C` keeps a byte
-#     that is not valid UTF-8 from ending sed, and the window with it.
+#     `label_style` is the SGR code, `1;38;5;33` being bold in colour 33 of the
+#     256-colour palette, a fixed blue (#0087FF): the 16 ANSI colours are the
+#     Terminal profile's to choose, and its blue can read as purple. `sed -l`
+#     (BSD) is line-buffered, so a line shows as it is written; `LC_ALL=C` keeps
+#     a byte that is not valid UTF-8 from ending sed, and the window with it.
+#   - `tail` is the window's one process: the stub `exec`s it, and `setsid`
+#     detaches sed from the window's terminal. Terminal closes a window without
+#     asking only when every process in it is on its own list, which has `tail`
+#     and neither zsh nor sed. Closing the window ends tail, and the closed pipe
+#     then ends sed.
 # The whole function is a no-op off the one platform it is written for, and off
 # entirely when AUTO_TAIL_TERMINAL is 0.
 # -----------------------------------------------------------------------------
@@ -4254,10 +4263,11 @@ open_log_terminal() {
   fi
   touch "$log_path"
   local stub="$LOGS_DIR/.tail_$(printf '%s' "$branch" | tr '/' '-').command"
-  local label_style='1;34' esc=$'\033'
+  local label_style='1;38;5;33' esc=$'\033'
   local label_filter="s/^(\\[[a-z]+-drive\\])/${esc}[${label_style}m\\1${esc}[0m/"
-  printf '#!/bin/zsh\necho "── %s · autonomous run: %s ──"\ntail -F %q | LC_ALL=C sed -l -E %q\n' \
-    "${HARNESS_REPO_SLUG:-run}" "$branch" "$log_path" "$label_filter" >"$stub"
+  local detach='setsid(); exec @ARGV'
+  printf '#!/bin/zsh\necho "── %s · autonomous run: %s ──"\nexec tail -F %q > >(LC_ALL=C exec /usr/bin/perl -MPOSIX=setsid -e %q sed -l -E %q)\n' \
+    "${HARNESS_REPO_SLUG:-run}" "$branch" "$log_path" "$detach" "$label_filter" >"$stub"
   chmod +x "$stub"
   if open -a Terminal "$stub" 2>/dev/null; then
     log "opened live-log terminal for '$branch' ($log_path)"
@@ -5882,6 +5892,11 @@ process_inbox_file() {
       fail_before_launch "$branch" "$file" "$fname" "(working-copy creation failed)"
       return 0
     fi
+    # The branch is new, so a record of uncommitted observations under its name
+    # is an earlier run's, and the driver would put it in this run's file. The
+    # path mirrors the flow host's host/node_sessions.py → planning_directory
+    # and host/observations.py → RECORD_FILENAME.
+    rm -f "${log_path%.log}.planning/observations.json"
 
     state_rel="$(run_state_dir "$worktree")" || state_rel=""
     if [ -z "$state_rel" ]; then
