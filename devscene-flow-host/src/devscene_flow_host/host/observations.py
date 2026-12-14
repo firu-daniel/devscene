@@ -39,8 +39,8 @@ The rule:
   killed drive left running, never this drive's own.
 - A landed commit, or the wrapper's nothing-to-commit, takes out of the record only what the file
   held when the wrapper was called; an empty record is removed.
-- Every replacement is atomic, with mode `0o644`. A failed read or write is one `observations: `
-  log line, never an exception, and the next change tries again.
+- Every replacement is `host/atomic_file.py` → `replace_file`'s. A failed read or write is one
+  `observations: ` log line, never an exception, and the next change tries again.
 - `finish` never raises. When the commit fails it puts back the file's text at `HEAD`, because
   `refresh-branch.sh` refuses a dirty tracked file; an untracked file stays. The record keeps the
   entries for the next drive.
@@ -56,16 +56,14 @@ Deliberately not covered:
   branch (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`).
 """
 
-import contextlib
 import json
-import os
-import tempfile
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
+from devscene_flow_host.host.atomic_file import replace_file
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitResult,
@@ -106,7 +104,6 @@ _SECTION_MARK: Final = "# "
 _ENTRY_MARK: Final = "## "
 _TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 _BLANK_CHARACTERS: Final = " \t\r"
-_FILE_MODE: Final = 0o644
 
 
 def observations_path(repo_root: Path, state_dir: str, branch: str) -> Path:
@@ -341,7 +338,7 @@ class Observations:
                 document: dict[str, object] = {RECORD_TEXT_KEY: text}
                 if self._running:
                     document[RECORD_RUNNING_KEY] = list(self._running.values())
-                _replace(target.record, json.dumps(document).encode("utf-8"))
+                replace_file(target.record, json.dumps(document).encode("utf-8"))
             else:
                 target.record.unlink(missing_ok=True)
         except OSError as error:
@@ -374,7 +371,7 @@ class Observations:
         section = f"{target.heading}\n\n{entries}" if entries or self._created else ""
         text = rewrite_machine_paths(f"{self._base}{section}{CLOSING_LABEL}\n", self._needles)
         try:
-            _replace(target.path, text.encode("utf-8", errors="surrogateescape"))
+            replace_file(target.path, text.encode("utf-8", errors="surrogateescape"))
         except (OSError, UnicodeError) as error:
             target.log(f"observations: cannot write '{target.rel}': {error}")
             return
@@ -400,7 +397,7 @@ class Observations:
         committed = committed_text(target.repo_root, target.rel)
         if committed is None:
             return
-        _replace(target.path, committed.encode("utf-8"))
+        replace_file(target.path, committed.encode("utf-8"))
         self._unwritten = True
         self._recovered_in_file = False
         for entry in self._entries:
@@ -500,17 +497,3 @@ def _kept(text: str) -> str:
     if last == 0:
         return ""
     return "".join(line + "\n" for line in lines[:last]) + "\n"
-
-
-def _replace(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=".observations.")
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(data)
-        os.chmod(temporary, _FILE_MODE)
-        os.replace(temporary, path)
-    except BaseException:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temporary)
-        raise
