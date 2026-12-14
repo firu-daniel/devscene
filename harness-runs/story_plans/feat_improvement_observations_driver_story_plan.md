@@ -50,7 +50,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 21. [x] **Task 21** — Drive the observations end to end, with stubbed agents and a real kill _(layer: devscene-flow-host)_ _(points: 20)_
 22. [x] **Task 22** — Describe the observations file and its row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 23. [x] **Task 23** — Validate the new graph, and correct what the config and watcher documents say the driver covers _(layer: general)_ _(points: 15)_
-24. [ ] **Task 24** — Record the decisions and the 2026-12-14 gate rounds in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 15)_
+24. [x] **Task 24** — Record the decisions and the 2026-12-14 gate rounds in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
