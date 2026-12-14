@@ -39,7 +39,7 @@ Each trigger an agent grades Must Fix names its class in that agent's `### Must 
 ## Never a Must Fix on its own
 
 - A code comment or doc comment.
-- A sentence that only describes the project and has become false, including a stale count.
+- A sentence that only describes the project and has become false, including a stale count, unless the change adds it to an agent, command or instruction file.
 - Output wording that states something inaccurate but gives no step to follow.
 - A hypothetical the grader did not verify.
 - A line coordinate.
@@ -64,6 +64,8 @@ Each trigger an agent grades Must Fix names its class in that agent's `### Must 
 | A program message states something inaccurate but gives no step that leads to a wrong result. | Should Fix. |
 | A documented command now fails when run. | Must Fix, **Wrong action from operative text**. |
 | A task breaks an existing test it does not edit. | Must Fix, **Wrong build**. |
+| A change adds text to an agent, command or instruction file beyond what its reader must do, the facts it needs to do that, and every edge case. | Must Fix, **Broken contract**: "If <reader> loads <file>, then it reads <quoted text>, which changes nothing it does." |
+| A task asks for such text. | Must Fix, **Wrong build**: "If the implementer follows <task>, then <file> gains <quoted text>, which changes nothing its reader does." |
 
 ## Who may cite this
 

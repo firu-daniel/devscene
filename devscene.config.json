@@ -219,6 +219,14 @@
     {
       "test": "test/review-files-corpus.test.mjs",
       "covers": "plugin/schemas/**"
+    },
+    {
+      "test": "test/direct-instruction-corpus.test.mjs",
+      "covers": "plugin/agents/*.md"
+    },
+    {
+      "test": "test/direct-instruction-corpus.test.mjs",
+      "covers": "plugin/instructions/finding_grades.md"
     }
   ],
   "execution": {

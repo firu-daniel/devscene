@@ -59,7 +59,7 @@ Binds text you write into a **durable** file — one read after the round that w
 
 **The test — delete the line: who now reaches the wrong answer?** Keep it if a reader you can name would do the wrong thing, or fail to do a required thing, without it; drop it if nobody would. "It explains why" is not an answer; name the reader. The test reads the text, not a file's layout, heading set or length: there is no word count, line budget, ratio or comment-density target, and none may be introduced.
 
-**Agent definitions take the stricter bar:** state the rule, never the argument for it. An instruction or conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use.
+**Agent, command and instruction files take the stricter bar:** an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case. State each rule as a direct instruction, never the argument for it. Background in the detail file is not text to copy into the file; where the detail file asks for text this bar refuses, leave it out and record that under `**Deviations from plan:**`. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use.
 
 **Rationale that must be recorded goes where nothing loads it** — the unit's detail file under `<state_dir>`, its review findings, the commit message. A standing artifact's entry carries only what a future run acts on: the one-line rule, the measured numbers and the class each divergence is filed under.
 
@@ -104,7 +104,7 @@ These rules govern the **artifacts** you author — the run artifacts under `<st
 
 ### Name the consumer, then place the evidence
 
-Name, in one line near the top of the artifact itself, who reads it and what decision they make with it. Put the content that serves that decision **first** — the rows, the list, the answer — and keep supporting material (verification tables, derivations, reconciliations, audit trails) **in full**, after the payload or in a sibling file the payload links to.
+Name, in one line near the top of the artifact itself, who reads it and what decision they make with it. Put the content that serves that decision **first** — the rows, the list, the answer — and keep supporting material (verification tables, derivations, reconciliations, audit trails) **in full**, after the payload or in a sibling file the payload links to. An agent, command or instruction file carries neither that line nor supporting material.
 
 This is a **placement** rule, never a licence to publish less: every figure you publish comes from a command you ran in this session. Where the unit's detail file says where the evidence lives, that wins. When **editing** an existing file, this rule licenses no insert near the top: if any file cites that path by line number — probe with `grep -rno "<filename>:[0-9]*"` over the project's own agent / instruction surface and `<state_dir>` — append below every existing anchor and re-verify each still resolves.
 
