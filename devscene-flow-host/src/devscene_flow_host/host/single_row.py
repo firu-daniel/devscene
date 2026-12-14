@@ -31,6 +31,8 @@ The rule:
 - A graph's own answered pairs are those raised by exactly `<flow> <node>` +
   `run_records.RAISED_BY_SUFFIX`: graphs share node ids, so a bare or foreign origin is never this
   row's. `consumed` is their indices, ascending, whenever a walk ran.
+- `RefusingExecutor(row)` is the executor of a row whose graph dispatches no agent: a dispatch is a
+  `ValueError` worded `NO_AGENT`, naming the row and the node.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
@@ -42,9 +44,11 @@ import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Final
 
 from graphscene import (
     Call,
+    Dispatch,
     End,
     Executor,
     FlowGraph,
@@ -52,6 +56,7 @@ from graphscene import (
     FunctionNode,
     Halt,
     Interrupt,
+    NodeResult,
     RunExit,
     Stop,
     Walker,
@@ -90,6 +95,8 @@ from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadl
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 
+NO_AGENT: Final = "the {row} row dispatches no agent, and node '{node}' asked for one"
+
 
 @dataclass(frozen=True)
 class RowRequest:
@@ -117,6 +124,14 @@ class RowRequest:
 class RowOutcome:
     kind: StopKind
     consumed: tuple[int, ...] = ()
+
+
+class RefusingExecutor:
+    def __init__(self, row: str) -> None:
+        self._row = row
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        raise ValueError(NO_AGENT.format(row=self._row, node=dispatch.node))
 
 
 async def run_single_row(
