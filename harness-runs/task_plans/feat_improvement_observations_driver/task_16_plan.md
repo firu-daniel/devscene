@@ -36,3 +36,8 @@
 
 - `tests/test_closing_observations.py` passes.
 - Running `closing_entries` twice over one tree returns equal tuples.
+
+**Deviations from plan:**
+
+- **Assumption:** a review whose index lists findings none of which has a commit is not listed under `A phase or reviewer changed nothing`: nothing committed shows what it changed, and a false report is the worse error. Reversible in `_changed_nothing`.
+- `list_fix_plan_indices` lists the disk, untracked files included, so its result is filtered to the indices `committed_files` returns before it is counted or read.

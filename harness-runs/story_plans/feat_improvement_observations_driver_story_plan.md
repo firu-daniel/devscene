@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 13. [x] **Task 13** — Name the observations ledger entry and let the driver tick it _(layer: devscene-flow-host)_ _(points: 10)_
 14. [x] **Task 14** — Launch the run driver while the observations entry is open _(layer: cli)_ _(points: 10)_
 15. [x] **Task 15** — Read unit commits and review rounds from committed files _(layer: devscene-flow-host)_ _(points: 15)_
-16. [ ] **Task 16** — Derive the closing observations from the counted conditions _(layer: devscene-flow-host)_ _(points: 20)_
+16. [x] **Task 16** — Derive the closing observations from the counted conditions _(layer: devscene-flow-host)_ _(points: 20)_
 17. [ ] **Task 17** — Add `host/observations_step.py`: write, commit and tick _(layer: devscene-flow-host)_ _(points: 15)_
 18. [ ] **Task 18** — Extract the statistics row's walk into a shared single-row runner _(layer: devscene-flow-host)_ _(points: 15)_
 19. [ ] **Task 19** — Add the observations row's runner and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 15)_
