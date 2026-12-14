@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 8. [x] **Task 8** — Make `Observations` a file written at once and kept across a killed drive _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Create the observations file at the start of a drive and commit it at the end _(layer: devscene-flow-host)_ _(points: 15)_
 10. [x] **Task 10** — Count refused calls per agent, record reported staleness, and drop "planning" from session headings _(layer: devscene-flow-host)_ _(points: 15)_
-11. [ ] **Task 11** — Keep the session table live in the file, and name sessions a killed drive left running _(layer: devscene-flow-host)_ _(points: 20)_
+11. [x] **Task 11** — Keep the session table live in the file, and name sessions a killed drive left running _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Record work redone after a resume, and reword the halts every phase shares _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Name the observations ledger entry and let the driver tick it _(layer: devscene-flow-host)_ _(points: 10)_
 14. [ ] **Task 14** — Launch the run driver while the observations entry is open _(layer: cli)_ _(points: 10)_

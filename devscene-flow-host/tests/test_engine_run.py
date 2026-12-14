@@ -51,7 +51,7 @@ the runner is handed the request's agent CLI, plugin and session fields; `G` `[x
 unfinished `Call` saved at `push` reads resolved. With the statistics row after it, over a ledger
 whose `Dd`, `Ds`, `Do`, `Dc` and `D` follow `G`, its runner replaced by a fake likewise: `Dd` `[-]`
 or `[x]` runs the row, and a fake that ticks `Ds` leads to a hand-off at `Do`, its consumed pairs
-and session rows being the outcome's; `Dd` open hands off at `Dd` and never calls the runner; `Ds`
+being the outcome's; `Dd` open hands off at `Dd` and never calls the runner; `Ds`
 `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the row, and with
 no saved walk does not; the runner is handed the request's fields. With the real Run gates
 runner on an `answer` tree — round 1's index tracked with no entry and one answered pair naming
@@ -766,7 +766,6 @@ def test_the_loop_row_runs_both_units_ticks_a_and_hands_off_done(tmp_path: Path)
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
     assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "done", ())
-    assert len(outcome.session_rows) == 2
     assert _agents_called(tmp_path) == ["layer-implementer", "layer-implementer"]
     assert log[:2] == [_SETUP_PASSED, _PLANNING_RESOLVED]
     assert log[-4:] == [
@@ -1757,13 +1756,11 @@ def test_a_resolved_docs_entry_runs_the_statistics_row_and_its_tick_hands_off_do
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str
 ) -> None:
     root = _plant_statistics(tmp_path, dd=dd, ds=" ")
-    ran = StatisticsOutcome("handed_off", (3,), ("1 write",))
+    ran = StatisticsOutcome("handed_off", (3,))
     calls = _fake_statistics(monkeypatch, ran, tick=True)
     log: list[str] = []
     outcome = _run(_statistics_request(tmp_path, root, log))
-    assert outcome == EngineOutcome(
-        "handed_off", consumed=(3,), next_entry="Do", session_rows=("1 write",)
-    )
+    assert outcome == EngineOutcome("handed_off", consumed=(3,), next_entry="Do")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,

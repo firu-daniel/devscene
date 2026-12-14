@@ -636,17 +636,12 @@ def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path:
     assert "\n# Run driver — " in "\n" + text, text
     assert text.endswith("\n# Task run (Phase D)\n"), text
     blocks = text.split("\n## ")
-    sessions = next(
-        block
-        for block in blocks
-        if block.startswith(
-            "Script-driven planning node sessions (devscene-run-driver returned 0)\n"
-        )
-    )
+    sessions = next(block for block in blocks if block.startswith("Agent sessions of this drive\n"))
     assert "- **category:** flow-efficiency\n" in sessions, sessions
     assert "- **evidence:** seq node agent attempt result duration cost: " in sessions, sessions
     assert " plan_review task-plan-reviewer 1/3 failed " in sessions, sessions
     assert " plan_review task-plan-reviewer 2/3 PASS " in sessions, sessions
+    assert " running" not in sessions, sessions
     retry = next(
         block
         for block in blocks

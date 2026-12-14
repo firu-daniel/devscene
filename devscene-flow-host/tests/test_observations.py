@@ -5,7 +5,9 @@ drive, then one `# Run driver — <ts>` section once the drive has an entry, the
 `# Task run (Phase D)` label once, at the end, with every machine path rewritten. An entry not yet
 committed is also in a record outside the run copy, so the next object bound to that record puts it
 back exactly once whatever became of the file. A drive has one entry of refused calls and one of
-reported stale documents, the second without what the file already held. A failed write and a
+reported stale documents, the second without what the file already held, and one table of its agent
+sessions, each on disk as `running` until it ends; a session a killed drive left running is in the
+next object's `interrupted()`. A failed write and a
 refused commit are one log line each and never an exception, and a refused commit leaves a
 tracked file at its committed text.
 
@@ -235,6 +237,84 @@ def test_each_stale_item_is_reported_once(tmp_path: Path) -> None:
     assert branch.text == (
         held + _LATER_HEADING + _stale("stale-rule: c", "1 reported item(s)") + _LABEL
     )
+
+
+# --- the session table --------------------------------------------------------------------------
+
+
+def _sessions(rows: str, count: int) -> str:
+    return (
+        "## Agent sessions of this drive\n"
+        "- **category:** flow-efficiency\n"
+        f"- **evidence:** seq node agent attempt result duration cost: {rows}\n"
+        f"- **cost this run:** {count} agent session(s)\n\n"
+    )
+
+
+def test_a_session_is_in_the_file_while_it_runs_and_its_row_is_replaced_when_it_ends(
+    tmp_path: Path,
+) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.session_started(1, "write", "writer")
+    observations.session_started(2, "review", "reviewer")
+    table = _sessions("1 write writer running; 2 review reviewer running", 2)
+    assert branch.text == _HEADING + table + _LABEL
+    assert branch.recorded == {
+        "text": _HEADING + table,
+        "running": ["write (writer)", "review (reviewer)"],
+    }
+    observations.session_ended(1, "1 write writer 1/3 done 12s 0.5")
+    table = _sessions("1 write writer 1/3 done 12s 0.5; 2 review reviewer running", 2)
+    assert branch.text == _HEADING + table + _LABEL
+    assert branch.recorded == {"text": _HEADING + table, "running": ["review (reviewer)"]}
+
+
+def test_an_end_with_no_started_row_is_appended(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.session_ended(None, "- write writer 1/3 failed - -")
+    observations.session_ended(None, "- write writer 2/3 failed - -")
+    observations.session_ended(4, "4 write writer 3/3 done 1s -")
+    rows = (
+        "- write writer 1/3 failed - -; - write writer 2/3 failed - -; 4 write writer 3/3 done 1s -"
+    )
+    assert branch.text == _HEADING + _sessions(rows, 3) + _LABEL
+
+
+def test_the_next_drive_names_the_sessions_a_killed_drive_left_running(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.started()
+    first.session_started(1, "write", "writer")
+    first.session_started(2, "review", "reviewer")
+    first.session_ended(1, "1 write writer 1/3 done 12s 0.5")
+    assert first.interrupted() == ()
+    later = branch.started(11)
+    assert later.interrupted() == ("review (reviewer)",)
+    later.session_started(3, "fix", "fixer")
+    assert later.interrupted() == ("review (reviewer)",)
+    killed = _sessions("1 write writer 1/3 done 12s 0.5; 2 review reviewer running", 2)
+    own = _sessions("3 fix fixer running", 1)
+    assert branch.text == _HEADING + killed + _LATER_HEADING + own + _LABEL
+    assert branch.started(12).interrupted() == ("fix (fixer)",)
+
+
+def test_a_drive_whose_sessions_all_ended_interrupts_nothing(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.started()
+    first.session_started(1, "write", "writer")
+    first.session_ended(1, "1 write writer 1/3 done 12s 0.5")
+    assert branch.record.exists()
+    assert branch.started(11).interrupted() == ()
+
+
+def test_a_landed_commit_leaves_nothing_interrupted(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.started()
+    first.session_started(1, "write", "writer")
+    asyncio.run(first.finish())
+    assert not branch.record.exists()
+    assert branch.started(11).interrupted() == ()
 
 
 # --- the file -----------------------------------------------------------------------------------

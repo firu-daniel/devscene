@@ -12,6 +12,9 @@ The rule:
   second joins the drive's distinct stale or missing conventions-document items with `; `, less any
   item whose text, rewritten as below, the file held before this drive; with none left it adds
   nothing. Both live here because one drive builds a `NodeSessions` per row.
+- `session_started` and `session_ended` keep one `flow-efficiency` entry per drive through `put`,
+  the session table: a session's row is `<seq> <node> <agent> running` until `session_ended`
+  replaces it. An end with no seq, or whose seq has no row, appends its row.
 - `bind` does no I/O. Until `start`, entries stay in memory. After it, each change writes the record
   and then the file before the call returns, with no `await` between, so concurrent tasks lose
   nothing. On an unbound object `start` and `finish` do nothing and `commit` is a
@@ -27,6 +30,9 @@ The rule:
   which drops an uncommitted change to the tracked file but not the record. `start` puts back each
   recorded entry that the file's section of the same heading lacks. An unreadable record is logged
   and ignored.
+- The record's `running` is the `<node> (<agent>)` of each session started and not ended, the key
+  left out when there is none. `start` keeps the list it finds as `interrupted()`: the sessions a
+  killed drive left running, never this drive's own.
 - A landed commit, or the wrapper's nothing-to-commit, takes out of the record only what the file
   held when the wrapper was called; an empty record is removed.
 - Every replacement is atomic, with mode `0o644`. A failed read or write is one `observations: `
@@ -82,8 +88,11 @@ OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
 REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"
 STALE_PROBLEM: Final = "The plan writer reported stale or missing conventions documents"
+SESSIONS_PROBLEM: Final = "Agent sessions of this drive"
+SESSIONS_COLUMNS: Final = "seq node agent attempt result duration cost: "
 RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
+RECORD_RUNNING_KEY: Final = "running"
 _SECTION_MARK: Final = "# "
 _ENTRY_MARK: Final = "## "
 _TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
@@ -142,6 +151,9 @@ class Observations:
         # Each agent's refused calls and the sessions that had them.
         self._refused: dict[str, tuple[int, int]] = {}
         self._stale: list[str] = []
+        self._table: list[tuple[int | None, str]] = []
+        self._running: dict[int, str] = {}
+        self._interrupted: tuple[str, ...] = ()
         # What the file held before this drive, recovered entries included; `None` until it is read.
         self._base: str | None = None
         self._created = False
@@ -201,6 +213,24 @@ class Observations:
                 f"{len(self._stale)} reported item(s)",
             )
 
+    def session_started(self, seq: int, node: str, agent: str) -> None:
+        self._running[seq] = f"{node} ({agent})"
+        self._table.append((seq, f"{seq} {node} {agent} running"))
+        self._put_sessions()
+
+    def session_ended(self, seq: int | None, row: str) -> None:
+        if seq is not None:
+            self._running.pop(seq, None)
+        seqs = [held for held, _ in self._table]
+        if seq is not None and seq in seqs:
+            self._table[seqs.index(seq)] = (seq, row)
+        else:
+            self._table.append((seq, row))
+        self._put_sessions()
+
+    def interrupted(self) -> tuple[str, ...]:
+        return self._interrupted
+
     def bind(self, target: ObservationsTarget) -> None:
         self._target = target
 
@@ -215,7 +245,7 @@ class Observations:
             home=target.home,
             log=target.log,
         )
-        self._recovered = _read_record(target)
+        self._recovered, self._interrupted = _read_record(target)
         if self._entries:
             self._save_record(target)
         self._write(target)
@@ -245,6 +275,15 @@ class Observations:
                 f"observations: '{target.rel}' not finished: {type(error).__name__}: {error}"
             )
 
+    def _put_sessions(self) -> None:
+        self.put(
+            SESSIONS_PROBLEM,
+            "flow-efficiency",
+            SESSIONS_PROBLEM,
+            SESSIONS_COLUMNS + "; ".join(row for _, row in self._table),
+            f"{len(self._table)} agent session(s)",
+        )
+
     def _append(self, entry: _Entry) -> None:
         self._entries.append(entry)
         self._changed()
@@ -272,7 +311,10 @@ class Observations:
         text = self._recovered + (f"{target.heading}\n\n{pending}" if pending else "")
         try:
             if text:
-                _replace(target.record, json.dumps({RECORD_TEXT_KEY: text}).encode("utf-8"))
+                document: dict[str, object] = {RECORD_TEXT_KEY: text}
+                if self._running:
+                    document[RECORD_RUNNING_KEY] = list(self._running.values())
+                _replace(target.record, json.dumps(document).encode("utf-8"))
             else:
                 target.record.unlink(missing_ok=True)
         except OSError as error:
@@ -354,19 +396,23 @@ def _block(category: str, problem: str, evidence: str, cost: str) -> str:
     return block.encode("utf-8", errors="replace").decode("utf-8")
 
 
-def _read_record(target: ObservationsTarget) -> str:
+def _read_record(target: ObservationsTarget) -> tuple[str, tuple[str, ...]]:
+    """The recorded text, and the sessions recorded as running."""
     try:
         document = json.loads(target.record.read_bytes())
     except FileNotFoundError:
-        return ""
+        return "", ()
     except (OSError, ValueError) as error:
         target.log(f"observations: the record of '{target.rel}' is unreadable; ignored: {error}")
-        return ""
+        return "", ()
     text = document.get(RECORD_TEXT_KEY) if isinstance(document, dict) else None
     if not isinstance(text, str):
         target.log(f"observations: the record of '{target.rel}' holds no text; ignored")
-        return ""
-    return text
+        return "", ()
+    running = document.get(RECORD_RUNNING_KEY)
+    if not isinstance(running, list):
+        return text, ()
+    return text, tuple(session for session in running if isinstance(session, str))
 
 
 def _sections(text: str) -> list[tuple[str, list[str]]]:

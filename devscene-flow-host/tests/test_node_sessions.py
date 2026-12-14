@@ -6,13 +6,15 @@ there; pairs a `Launch` with a pending usage of its node carrying an equal `resu
 `Launch` whose result is `Failed("infra", …)`, with one carrying a `Completed`; gives a
 timeout `Launch` with no usage a `-` row and no exception; keeps each node's last `Launch` result;
 keeps a node's attempt log only when its last attempt also failed for an infrastructure reason;
-adds each per-session observation category once for its case; passes a session's refused calls to
-`count_refused` and a completed plan writer's `corpus_staleness` to `report_stale`; and observes
-and narrates an undelivered `Launch` with its `undelivered_strikes + 1` count, except the one
-reaching the limit; and, as a stream sink, writes a live session's node file and formatted
-log lines before the session ends, passing the formatter whole lines only when chunks of two
-streams interleave; and, as a call sink, keeps a function node's `CallRun` result and
-attempt log as a `Launch`'s, writing no file, row, observation or narration line.
+adds each per-session observation category once for its case; reports an opened session to
+`session_started` and its row to `session_ended`, a timed-out one's under its opened seq;
+passes a session's refused calls to `count_refused` and a completed plan writer's
+`corpus_staleness` to `report_stale`; and observes and narrates an undelivered `Launch` with its
+`undelivered_strikes + 1` count, except the one reaching the limit; and, as a stream
+sink, writes a live session's node file and formatted log lines before the session ends,
+passing the formatter whole lines only when chunks of two streams interleave; and,
+as a call sink, keeps a function node's `CallRun` result and attempt log as a `Launch`'s, writing
+no file, row, observation or narration line.
 
 Every log path is under `tmp_path`; the formatter is `cat` or `true` on `PATH`; `Observations` is
 a recording stand-in; the live session is `fake_claude`, held open by a `wait_for` step. Every
@@ -74,6 +76,14 @@ class _RecordingObservations(Observations):
         self.added: list[tuple[str, str, str, str]] = []
         self.refused: list[tuple[str, int]] = []
         self.stale: list[list[str]] = []
+        self.started: list[tuple[int, str, str]] = []
+        self.ended: list[tuple[int | None, str]] = []
+
+    def session_started(self, seq: int, node: str, agent: str) -> None:
+        self.started.append((seq, node, agent))
+
+    def session_ended(self, seq: int | None, row: str) -> None:
+        self.ended.append((seq, row))
 
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
         self.added.append((category, problem, evidence, cost))
@@ -286,6 +296,30 @@ def test_a_timeout_launch_without_usage_gives_its_row_and_no_exception(tmp_path:
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, timeout))
     assert sessions.rows == ("- plan_writer plan_writer-agent 1/3 failed - -",)
     assert narrated == ["no usage record for plan_writer (total-run timeout)"]
+
+
+def test_an_opened_session_is_reported_started_and_ended_with_its_row(tmp_path: Path) -> None:
+    sessions, observations, _ = _sessions(tmp_path)
+    sessions.open("plan_writer", "plan_writer-agent")
+    assert observations.started == [(1, "plan_writer", "plan_writer-agent")]
+    sessions.record(_usage("plan_writer", Completed("done")))
+    assert observations.ended == []
+    sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
+    row = "1 plan_writer plan_writer-agent 1/3 done 12s 0.5"
+    assert observations.ended == [(1, row)]
+    assert sessions.rows == (row,)
+
+
+def test_a_timed_out_session_is_ended_under_its_opened_seq(tmp_path: Path) -> None:
+    sessions, observations, _ = _sessions(tmp_path)
+    timeout = Failed("infra", "timed out: no result within 5s")
+    sessions.open("plan_writer", "plan_writer-agent")
+    sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, timeout))
+    sessions.record(Launch(2, "plan_writer", "plan_writer-agent", 2, 3, timeout))
+    assert observations.ended == [
+        (1, "- plan_writer plan_writer-agent 1/3 failed - -"),
+        (None, "- plan_writer plan_writer-agent 2/3 failed - -"),
+    ]
 
 
 def test_a_mismatched_result_is_not_paired(tmp_path: Path) -> None:

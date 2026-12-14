@@ -1,7 +1,7 @@
 """The planning driver's node-session records: `NodeSessions`, the `StreamSink`, `UsageSink`,
 `LaunchSink` and `CallSink` in one class, writing each node's stream, the run stream, the
 `node-sessions.jsonl` manifest and the formatted log, pairing each usage record with its `Launch`
-row into the session table, and keeping each function node's `CallRun` result.
+into a row of the drive's session table, and keeping each function node's `CallRun` result.
 
 The rule:
 - The numbering is the retired `pd_seq_init`'s (`cli/templates/scripts/lib/planning-driver-lib.sh`,
@@ -39,6 +39,9 @@ The rule:
   <attempt>/<max_attempts> <outcome, else the result kind> <duration>s <cost>`.
   A `Launch` with no such usage — a GraphScene total-run timeout, whose cancelled run reports
   none — is no fault: its row carries `-` for seq, duration and cost, and it is narrated.
+- `open` calls `Observations.session_started`, and each appended row goes to
+  `Observations.session_ended` under the paired seq, else the seq its node was opened with: a
+  timed-out session has ended, so its `-` row replaces its `running` row.
 - A paired session's refused calls go to `Observations.count_refused` under its agent, which keeps
   one tally per drive rather than one entry per session. A `Completed` `Launch` of
   `PLAN_WRITER_AGENT` whose paired return document has a `STALENESS_FIELD` list passes that list's
@@ -171,6 +174,8 @@ class NodeSessions:
         self._attempt_log: dict[str, list[str]] = {}
         self._exhausted: dict[str, tuple[int, tuple[str, ...]]] = {}
         self._live: dict[str, int] = {}
+        # Each node's opened seq until its `Launch`; `_live` keeps it only until its usage.
+        self._opened: dict[str, int] = {}
         self._formatter_process: subprocess.Popen[bytes] | None = None
         self._live_formatting = True
 
@@ -193,6 +198,8 @@ class NodeSessions:
         self._directory.mkdir(parents=True, exist_ok=True)
         path = self._directory / f"{seq}-{node}{RUN_STREAM_SUFFIX}"
         path.write_bytes(b"")
+        self._opened[node] = seq
+        self._observations.session_started(seq, node, agent)
         return _NodeStream(path, self._format_live)
 
     def close(self) -> None:
@@ -294,6 +301,7 @@ class NodeSessions:
 
     def _record_launch(self, launch: Launch) -> None:
         paired = self._pair(launch)
+        ended = self._opened.pop(launch.node, None)
         result = launch.result
         self._results[launch.node] = result
         shown = result.outcome if isinstance(result, Completed) else result.kind
@@ -302,16 +310,16 @@ class NodeSessions:
             seq_text, duration, cost = UNKNOWN, UNKNOWN, UNKNOWN
             self._narrate(f"no usage record for {launch.node} (total-run timeout)")
         else:
-            seq, usage = paired
-            seq_text = str(seq)
+            ended, usage = paired
+            seq_text = str(ended)
             duration = f"{round(usage.duration_seconds)}s"
             cost = UNKNOWN if usage.total_cost_usd is None else str(usage.total_cost_usd)
         self._track_attempts(
             launch.node, launch.attempt, launch.max_attempts, launch.result, seq_text
         )
-        self._rows.append(
-            f"{seq_text} {launch.node} {launch.agent} {attempts} {shown} {duration} {cost}"
-        )
+        row = f"{seq_text} {launch.node} {launch.agent} {attempts} {shown} {duration} {cost}"
+        self._rows.append(row)
+        self._observations.session_ended(ended, row)
         self._observe(launch, seq_text, paired)
 
     def _track_attempts(

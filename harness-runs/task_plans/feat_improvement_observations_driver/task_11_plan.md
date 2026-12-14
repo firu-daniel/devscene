@@ -32,3 +32,8 @@
 
 - The edited test files pass.
 - `git grep -n "session_rows" -- devscene-flow-host` prints nothing.
+
+**Deviations from plan:**
+
+- **Assumption:** a timed-out session's row shows `-` for its seq, but `NodeSessions` ends it under the seq it was opened with, so its `running` row is replaced and it is not reported as interrupted. Reversible: one argument of one call.
+- **Assumption:** the record leaves `running` out when no session is running, which reads back as `()`. Reversible: one condition in `_save_record`.

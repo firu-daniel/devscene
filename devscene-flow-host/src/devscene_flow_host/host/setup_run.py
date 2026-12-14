@@ -49,7 +49,7 @@ The rule:
     narrate `run_exits.PAUSED_LINE`, and are `pause` and `undelivered`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`: the setup graph binds none.
 - `consumed` is the indices, ascending, of every answered pair whose `setup_origin` names the
-  graph's flow, whenever a walk ran; `session_rows` is the sessions' rows.
+  graph's flow, whenever a walk ran.
 
 Deliberately not covered:
 - Pins: the engine's, after setup. The ledger is the setup graph's own `write_ledger` node's.
@@ -194,7 +194,6 @@ class SetupRequest:
 class SetupOutcome:
     kind: SetupKind
     consumed: tuple[int, ...] = ()
-    session_rows: tuple[str, ...] = ()
 
 
 async def run_setup(request: SetupRequest) -> SetupOutcome:
@@ -292,7 +291,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
         sessions.close()
 
     kind = await _act(request, walker, sessions, exit_)
-    return SetupOutcome(kind, consumed, sessions.rows)
+    return SetupOutcome(kind, consumed)
 
 
 def _executor(

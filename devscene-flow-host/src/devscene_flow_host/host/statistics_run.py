@@ -32,8 +32,7 @@ The rule:
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`.
 - This graph's own answered pairs are those raised by exactly `<flow> <node>` +
   `run_records.RAISED_BY_SUFFIX`: `commit` is a node id other graphs use, so a bare or foreign
-  origin is never this row's. `consumed` is their indices, ascending, whenever a walk ran;
-  `session_rows` is the sessions' rows.
+  origin is never this row's. `consumed` is their indices, ascending, whenever a walk ran.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
@@ -131,7 +130,6 @@ class StatisticsRequest:
 class StatisticsOutcome:
     kind: StopKind
     consumed: tuple[int, ...] = ()
-    session_rows: tuple[str, ...] = ()
 
 
 def _executor(request: StatisticsRequest, sessions: NodeSessions) -> Executor:
@@ -266,7 +264,7 @@ async def run_statistics_row(request: StatisticsRequest) -> StatisticsOutcome:
         sessions.close()
 
     kind = await _act(request, walker, sessions, signals, exit_)
-    return StatisticsOutcome(kind, tuple(pair.index for pair in pairs), sessions.rows)
+    return StatisticsOutcome(kind, tuple(pair.index for pair in pairs))
 
 
 async def _act(
