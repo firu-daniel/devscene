@@ -4239,9 +4239,16 @@ planning_driver_run() {
 #   - The window colours the driver's `[<phase>-drive]` label at the start of a
 #     line, and the log itself stays plain text: an editor, a grep or another
 #     viewer reads no escape codes and styles the label its own way.
-#     `label_style` is the SGR code, `1;34` being bold blue. `sed -l` (BSD) is
-#     line-buffered, so a line shows as it is written; `LC_ALL=C` keeps a byte
-#     that is not valid UTF-8 from ending sed, and the window with it.
+#     `label_style` is the SGR code, `1;38;5;33` being bold in colour 33 of the
+#     256-colour palette, a fixed blue (#0087FF): the 16 ANSI colours are the
+#     Terminal profile's to choose, and its blue can read as purple. `sed -l`
+#     (BSD) is line-buffered, so a line shows as it is written; `LC_ALL=C` keeps
+#     a byte that is not valid UTF-8 from ending sed, and the window with it.
+#   - `tail` is the window's one process: the stub `exec`s it, and `setsid`
+#     detaches sed from the window's terminal. Terminal closes a window without
+#     asking only when every process in it is on its own list, which has `tail`
+#     and neither zsh nor sed. Closing the window ends tail, and the closed pipe
+#     then ends sed.
 # The whole function is a no-op off the one platform it is written for, and off
 # entirely when AUTO_TAIL_TERMINAL is 0.
 # -----------------------------------------------------------------------------
@@ -4254,10 +4261,11 @@ open_log_terminal() {
   fi
   touch "$log_path"
   local stub="$LOGS_DIR/.tail_$(printf '%s' "$branch" | tr '/' '-').command"
-  local label_style='1;34' esc=$'\033'
+  local label_style='1;38;5;33' esc=$'\033'
   local label_filter="s/^(\\[[a-z]+-drive\\])/${esc}[${label_style}m\\1${esc}[0m/"
-  printf '#!/bin/zsh\necho "── %s · autonomous run: %s ──"\ntail -F %q | LC_ALL=C sed -l -E %q\n' \
-    "${HARNESS_REPO_SLUG:-run}" "$branch" "$log_path" "$label_filter" >"$stub"
+  local detach='setsid(); exec @ARGV'
+  printf '#!/bin/zsh\necho "── %s · autonomous run: %s ──"\nexec tail -F %q > >(LC_ALL=C exec /usr/bin/perl -MPOSIX=setsid -e %q sed -l -E %q)\n' \
+    "${HARNESS_REPO_SLUG:-run}" "$branch" "$log_path" "$detach" "$label_filter" >"$stub"
   chmod +x "$stub"
   if open -a Terminal "$stub" 2>/dev/null; then
     log "opened live-log terminal for '$branch' ($log_path)"
