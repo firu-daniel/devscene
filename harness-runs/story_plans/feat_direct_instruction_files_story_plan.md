@@ -20,7 +20,7 @@ The four definitions are not enough on their own. The shared grading rules requi
 2. [x] **Task 2** — Plan only what the reader of an agent, command or instruction file needs, and review plans for it _(layer: plugin)_ _(points: 10)_
 3. [x] **Task 3** — Hold instruction and command files to the agent-definition bar in the layer implementer _(layer: plugin)_ _(points: 10)_
 4. [x] **Task 4** — Add the static check that holds the shared wording and grade aligned _(layer: cli)_ _(points: 15)_
-5. [ ] **Task 5** — Register the new suite as a tree guard _(layer: general)_ _(points: 5)_
+5. [x] **Task 5** — Register the new suite as a tree guard _(layer: general)_ _(points: 5)_
 
 ## Scope register
 
