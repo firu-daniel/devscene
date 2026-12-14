@@ -3,7 +3,8 @@ routes, launching a round's three gates as one concurrent set that closes once, 
 whose return it cannot take — a return failing its schema, a gate `PASS` whose schema-valid
 `findings_file` is blank, no `init` event, or a round file with no verdict line,
 on each of its three attempts — is held as `error` while its siblings run to their end, then
-parks; one whose `init` event merely lacks declared tools is not refused, and is logged. A
+parks; one whose `init` event merely lacks declared tools is not refused, and is logged, the line
+leaving out the `Glob` and `Grep` a session with `Bash` never has. A
 converging walk's function nodes make one commit per artifact with its flip riding on it —
 `plan-round --flip P1`, with QA `ui-test-plan --flip P2`, `task-plan --flip P3` — none carrying
 `--push`, one `push-branch.sh --hold-workflows` before the walk and one after each commit, and on
@@ -594,13 +595,13 @@ def test_a_session_the_driver_cannot_take_is_held_while_its_siblings_finish_then
     assert timeouts == [], _show(drive)
 
 
-def _withhold_glob_and_grep(plugin: Path) -> None:
+def _withhold_edit_glob_and_grep(plugin: Path) -> None:
     path = plugin / "agents" / "task-plan-writer.md"
     declared = "tools: Read, Write, Edit, Bash, Glob, Grep, mcp__devscene-docs__search_docs\n"
     text = path.read_text(encoding="utf-8")
     assert declared in text
     path.write_text(
-        text.replace(declared, "tools: Read, Write, Edit, Bash, mcp__devscene-docs__search_docs\n"),
+        text.replace(declared, "tools: Read, Write, Bash, mcp__devscene-docs__search_docs\n"),
         encoding="utf-8",
     )
 
@@ -623,13 +624,13 @@ def test_a_hand_off_logs_the_writers_tasks_count_and_a_withheld_tool_is_logged_n
                 }
             ]
         },
-        fake_plugin_edit=_withhold_glob_and_grep,
+        fake_plugin_edit=_withhold_edit_glob_and_grep,
     )
     assert (drive.status, drive.stdout) == (0, _HANDED_OFF), _show(drive)
     assert "[plan-drive] tasks_count: 3" in drive.log, _show(drive)
     assert (
         "[plan-drive] #1 plan_writer (task-plan-writer): the init event lacks declared tools "
-        "[Glob, Grep] (a lacking tool is never refused)"
+        "[Edit] (a lacking tool is never refused)"
     ) in drive.log, _show(drive)
     assert len(_of(drive, _WRITER)) == 1
     assert "task-plan --flip P3" in drive.wrapper, _show(drive)

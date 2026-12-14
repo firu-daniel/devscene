@@ -2,9 +2,10 @@
 transcript in `PNL_REAP_JQ`'s order — one case per clause, each asserting the exact `Failed`
 reason — reads the last fenced `json` block followed by nothing but whitespace as the return,
 resolves a relative `findings_file` against the session's directory, returns an undeclared outcome
-as `Completed`, and reads the usage fields on every classification; and `reply_text` returns the
-last `result` event's `result` string byte-for-byte, or `None` with no such event or a non-string
-`result`.
+as `Completed`, reads the usage fields on every classification, and reports a declared tool `init`
+lacks as withheld unless it is an MCP tool, or `Glob` or `Grep` beside a granted `Bash`; and
+`reply_text` returns the last `result` event's `result` string byte-for-byte, or `None` with no
+such event or a non-string `result`.
 
 Every stream is built from `session_events`, and every expected reason and field is a literal
 written from the task plan's rules, never taken from `judge_session`'s output.
@@ -200,13 +201,35 @@ def test_an_undeclared_outcome_is_still_completed() -> None:
 
 
 def test_declared_tools_the_init_event_lacks_are_withheld_in_declared_order() -> None:
+    declared = ("Read", "Glob", "Grep", "Write")
+    stream = _stream(init_event(["Read"]), result_event(return_block({"outcome": "PASS"})))
+    reading = judge_session(stream, _contract(tools=declared), _CWD)
+    assert reading.result == Completed("PASS", None)
+    assert reading.withheld_tools == ("Glob", "Grep", "Write")
+
+
+def test_the_search_tools_lacking_beside_a_granted_bash_are_not_withheld() -> None:
     declared = ("Read", "Glob", "Grep", "Bash", "Write")
     stream = _stream(
         init_event(["Read", "Write", "Bash"]), result_event(return_block({"outcome": "PASS"}))
     )
     reading = judge_session(stream, _contract(tools=declared), _CWD)
     assert reading.result == Completed("PASS", None)
-    assert reading.withheld_tools == ("Glob", "Grep")
+    assert reading.withheld_tools == ()
+
+
+def test_another_tool_lacking_beside_the_search_tools_is_withheld_alone() -> None:
+    declared = ("Read", "Glob", "Grep", "Bash", "Write")
+    stream = _stream(init_event(["Read", "Bash"]), result_event(return_block({"outcome": "PASS"})))
+    reading = judge_session(stream, _contract(tools=declared), _CWD)
+    assert reading.withheld_tools == ("Write",)
+
+
+def test_the_search_tools_are_withheld_when_a_declared_bash_is_lacking_too() -> None:
+    declared = ("Read", "Glob", "Grep", "Bash")
+    stream = _stream(init_event(["Read"]), result_event(return_block({"outcome": "PASS"})))
+    reading = judge_session(stream, _contract(tools=declared), _CWD)
+    assert reading.withheld_tools == ("Glob", "Grep", "Bash")
 
 
 def test_a_declared_mcp_tool_is_never_withheld() -> None:
