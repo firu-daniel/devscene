@@ -52,6 +52,8 @@ Deliberately not covered:
 - An edit another process makes to the file during a drive: the next change overwrites it.
 - A `put` that replaced a committed entry and was then lost with its drive: both versions are in
   the file after the next `start`, since the record does not say what it replaced.
+- A record left by an earlier run of the same branch name: the watcher removes it when it cuts the
+  branch (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`).
 """
 
 import contextlib

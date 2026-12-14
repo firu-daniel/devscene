@@ -8,7 +8,7 @@ What was checked and held: every new entry point has a caller, down to the engin
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Remove a leftover observations record when the watcher cuts a fresh task branch _(layer: cli, devscene-flow-host)_
+1. [x] **Finding 1** — Remove a leftover observations record when the watcher cuts a fresh task branch _(layer: cli, devscene-flow-host)_
 
 ## Must Fix
 

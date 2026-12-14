@@ -5884,6 +5884,11 @@ process_inbox_file() {
       fail_before_launch "$branch" "$file" "$fname" "(working-copy creation failed)"
       return 0
     fi
+    # The branch is new, so a record of uncommitted observations under its name
+    # is an earlier run's, and the driver would put it in this run's file. The
+    # path mirrors the flow host's host/node_sessions.py → planning_directory
+    # and host/observations.py → RECORD_FILENAME.
+    rm -f "${log_path%.log}.planning/observations.json"
 
     state_rel="$(run_state_dir "$worktree")" || state_rel=""
     if [ -z "$state_rel" ]; then
