@@ -25,6 +25,10 @@
 - [ ] **`docs/watcher.md`, when a launch is taken.** In the paragraphs opening **When a launch takes it.** and *"An environment that cannot run the driver"*, the observations entry and its row join the list, and the off reason is quoted byte for byte.
 - [ ] **`docs/watcher.md`, the sequence.** Nine rows, the new one last, with no session of its own; the hand-off as stated above.
 
+**Deviations from plan:**
+
+- **Assumption:** `docs/watcher.md`'s sequence also cites `docs/flow-graph-walker.md` → `### Phase D — the improvement observations row`, beside the other rows' headings. Task 24 creates that heading under that exact text, so the citation resolves once Task 24 lands; removing it is a one-phrase edit.
+
 **Verification:**
 
 - `jq -r '.scripts["validate:graphscene-schema"]' package.json` shows one `-d` for the new graph, directly after the `task_branch_statistics.graph.json` one.
