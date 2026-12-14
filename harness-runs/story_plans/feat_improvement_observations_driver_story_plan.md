@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 19. [x] **Task 19** — Add the observations row's runner and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 15)_
 20. [x] **Task 20** — Add the observations row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 15)_
 21. [x] **Task 21** — Drive the observations end to end, with stubbed agents and a real kill _(layer: devscene-flow-host)_ _(points: 20)_
-22. [ ] **Task 22** — Describe the observations file and its row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+22. [x] **Task 22** — Describe the observations file and its row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 23. [ ] **Task 23** — Validate the new graph, and correct what the config and watcher documents say the driver covers _(layer: general)_ _(points: 15)_
 24. [ ] **Task 24** — Record the decisions and the 2026-12-14 gate rounds in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 15)_
 
