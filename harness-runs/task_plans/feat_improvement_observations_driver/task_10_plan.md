@@ -23,6 +23,10 @@
 - [ ] **Headings.** In `node_sessions.py`: `An undelivered dispatch was re-dispatched`, `An agent session failed for an infrastructure reason and was re-dispatched`, and `An agent session ended in error`. Evidence and cost keep their text. The module docstring states the new tally.
 - [ ] **The tests.** `test_observations.py`: two agents over three calls give one entry with the expected literal; a repeated item, and an item already in the file, appear once. `test_node_sessions.py`: sessions with and without refusals; a plan writer's return with, without and with an empty `corpus_staleness`; another agent's return never reported. `test_run_driver_control.py`: the two headings it looks up.
 
+**Deviations from plan:**
+
+- **Assumption:** the staleness entry's cost, which the plan leaves open, is `<n> reported item(s)` — reversible, since no reader parses it.
+
 **Verification:**
 
 - The three edited test files pass.

@@ -7,6 +7,11 @@ The rule:
   category must be one of `CATEGORIES`, each text is flattened to one line (`\\r` and `\\n` become
   spaces) and an empty problem is refused. `add` appends one; `put` replaces this drive's entry for
   its key in place; `add_once` adds nothing when the file already has the line `## <problem>`.
+- `count_refused` and `report_stale` each keep one `tooling-gap` entry per drive through `put`. The
+  first tallies refused calls and the sessions that had them per agent, in agent name order. The
+  second joins the drive's distinct stale or missing conventions-document items with `; `, less any
+  item whose text, rewritten as below, the file held before this drive; with none left it adds
+  nothing. Both live here because one drive builds a `NodeSessions` per row.
 - `bind` does no I/O. Until `start`, entries stay in memory. After it, each change writes the record
   and then the file before the call returns, with no `await` between, so concurrent tasks lose
   nothing. On an unbound object `start` and `finish` do nothing and `commit` is a
@@ -32,7 +37,7 @@ The rule:
 
 Deliberately not covered:
 - How a machine path is rewritten: `host/machine_paths.py`.
-- Which events are observed: the driver's, which calls `add`, `put` and `add_once`.
+- Which events are observed: the callers of the public methods above.
 - Pushing: the wrapper's `--push`, which `commit_artifact` passes.
 - An edit another process makes to the file during a drive: the next change overwrites it.
 - A `put` that replaced a committed entry and was then lost with its drive: both versions are in
@@ -43,7 +48,7 @@ import contextlib
 import json
 import os
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -75,6 +80,8 @@ CLOSING_LABEL: Final = "# Task run (Phase D)"
 OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
+REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"
+STALE_PROBLEM: Final = "The plan writer reported stale or missing conventions documents"
 RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
 _SECTION_MARK: Final = "# "
@@ -132,6 +139,9 @@ class Observations:
         self._started = False
         self._entries: list[_Entry] = []
         self._needles: tuple[Needle, ...] = ()
+        # Each agent's refused calls and the sessions that had them.
+        self._refused: dict[str, tuple[int, int]] = {}
+        self._stale: list[str] = []
         # What the file held before this drive, recovered entries included; `None` until it is read.
         self._base: str | None = None
         self._created = False
@@ -160,6 +170,36 @@ class Observations:
             return False
         self._append(entry)
         return True
+
+    def count_refused(self, agent: str, calls: int) -> None:
+        held_calls, held_sessions = self._refused.get(agent, (0, 0))
+        self._refused[agent] = (held_calls + calls, held_sessions + 1)
+        evidence = "; ".join(
+            f"{name}: {count} call(s) in {sessions} session(s)"
+            for name, (count, sessions) in sorted(self._refused.items())
+        )
+        total = sum(count for count, _ in self._refused.values())
+        self.put(
+            REFUSED_PROBLEM,
+            "tooling-gap",
+            REFUSED_PROBLEM,
+            evidence,
+            f"{total} refused tool call(s)",
+        )
+
+    def report_stale(self, items: Iterable[str]) -> None:
+        for item in items:
+            text = self._rewritten(one_line(item))
+            if text not in self._stale and text not in (self._base or ""):
+                self._stale.append(text)
+        if self._stale:
+            self.put(
+                STALE_PROBLEM,
+                "tooling-gap",
+                STALE_PROBLEM,
+                "; ".join(self._stale),
+                f"{len(self._stale)} reported item(s)",
+            )
 
     def bind(self, target: ObservationsTarget) -> None:
         self._target = target
@@ -222,7 +262,10 @@ class Observations:
             self._write(target)
 
     def _rendered(self, entry: _Entry) -> str:
-        return scrub_absolute_paths(rewrite_machine_paths(entry.block, self._needles))
+        return self._rewritten(entry.block)
+
+    def _rewritten(self, text: str) -> str:
+        return scrub_absolute_paths(rewrite_machine_paths(text, self._needles))
 
     def _save_record(self, target: ObservationsTarget) -> None:
         pending = "".join(self._rendered(entry) for entry in self._entries if not entry.committed)

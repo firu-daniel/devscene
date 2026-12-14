@@ -2,7 +2,7 @@
 per set and written to disk before it answers `3` — a STOP file present and the kill switch send
 nothing of the next set; a PAUSE raised while a set runs lets the set finish and its round commit
 land; an undelivered set short of the third is re-dispatched with the
-`An undelivered planning dispatch was re-dispatched` observation and its narration line; three
+`An undelivered dispatch was re-dispatched` observation and its narration line; three
 undelivered sets in a row self-pause — and the next drive
 continues the saved walk where it stopped rather than starting a fresh one. A node failing for an
 infrastructure reason is re-dispatched alone and the walk goes on; three such failures hold the
@@ -611,7 +611,7 @@ def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> Non
     redispatch = next(
         block
         for block in text.split("\n## ")
-        if block.startswith("An undelivered planning dispatch was re-dispatched\n")
+        if block.startswith("An undelivered dispatch was re-dispatched\n")
     )
     assert (
         "- **evidence:** nodes: plan_review; consecutive undelivered sets: 1; "
@@ -651,7 +651,7 @@ def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path:
         block
         for block in blocks
         if block.startswith(
-            "A planning node session failed for an infrastructure reason and was re-dispatched\n"
+            "An agent session failed for an infrastructure reason and was re-dispatched\n"
         )
     )
     assert (

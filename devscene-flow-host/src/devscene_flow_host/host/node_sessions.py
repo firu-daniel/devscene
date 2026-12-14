@@ -39,14 +39,18 @@ The rule:
   <attempt>/<max_attempts> <outcome, else the result kind> <duration>s <cost>`.
   A `Launch` with no such usage — a GraphScene total-run timeout, whose cancelled run reports
   none — is no fault: its row carries `-` for seq, duration and cost, and it is narrated.
-- The per-session observations are the retired `pd_reap_one`'s: permission denials are
-  `tooling-gap`; a `Failed("infra", …)` with attempts left is `flow-efficiency`; a final `Failed`
-  — `agent`, or `infra` on the last attempt, which the walk records as error — is
-  `silent-failure`. A `Failed("undelivered", …)` is the retired `pd_undelivered`'s
-  `flow-efficiency` observation, one per undelivered `Launch`, narrated as an immediate
-  re-dispatch or, with a backoff above 0, as backing off first; its consecutive-set count is
-  `Launch.undelivered_strikes + 1`, and the strike that reaches the undelivered limit adds
-  neither, since the set halts and `host/run_exits.py` records the self-pause.
+- A paired session's refused calls go to `Observations.count_refused` under its agent, which keeps
+  one tally per drive rather than one entry per session. A `Completed` `Launch` of
+  `PLAN_WRITER_AGENT` whose paired return document has a `STALENESS_FIELD` list passes that list's
+  strings to `Observations.report_stale`.
+- The other per-session observations are the retired `pd_reap_one`'s: a `Failed("infra", …)` with
+  attempts left is `flow-efficiency`; a final `Failed` — `agent`, or `infra` on the last attempt,
+  which the walk records as error — is `silent-failure`. A `Failed("undelivered", …)` is the
+  retired `pd_undelivered`'s `flow-efficiency` observation, one per undelivered `Launch`, narrated
+  as an immediate re-dispatch or, with a backoff above 0, as backing off first; its
+  consecutive-set count is `Launch.undelivered_strikes + 1`, and the strike that reaches the
+  undelivered limit adds neither, since the set halts and `host/run_exits.py` records the
+  self-pause.
 - The last return document each node's usage carried is kept for `return_document(node)`, and the
   result of each node's last `Launch` for `launch_result(node)`. Each node's `Failed("infra", …)`
   launches are logged as `attempt <k> of <max> (#<seq>): <reason>`, as the retired `pd_reap_one`
@@ -80,6 +84,8 @@ PLANNING_DIRECTORY_SUFFIX: Final = ".planning"
 MANIFEST_NAME: Final = "node-sessions.jsonl"
 RUN_STREAM_SUFFIX: Final = ".stream.jsonl"
 UNKNOWN: Final = "-"
+PLAN_WRITER_AGENT: Final = "task-plan-writer"
+STALENESS_FIELD: Final = "corpus_staleness"
 WITHHELD_LINE: Final = (
     "#{seq} {node} ({agent}): the init event lacks declared tools [{tools}] "
     "(a lacking tool is never refused)"
@@ -329,13 +335,19 @@ class NodeSessions:
         who = f"#{seq_text} {launch.node} ({launch.agent})"
         denials = 0 if paired is None else paired[1].permission_denials
         if denials > 0:
-            self._observations.add(
-                "tooling-gap",
-                "A planning node session met permission denials",
-                f"{who}: {denials} denial(s)",
-                f"{denials} refused tool call(s)",
-            )
+            self._observations.count_refused(launch.agent, denials)
         result = launch.result
+        if (
+            launch.agent == PLAN_WRITER_AGENT
+            and isinstance(result, Completed)
+            and paired is not None
+            and paired[1].return_document is not None
+        ):
+            reported = paired[1].return_document.get(STALENESS_FIELD)
+            if isinstance(reported, list):
+                self._observations.report_stale(
+                    [item for item in reported if isinstance(item, str)]
+                )
         if not isinstance(result, Failed):
             return
         if result.failure == "undelivered":
@@ -344,7 +356,7 @@ class NodeSessions:
                 return
             self._observations.add(
                 "flow-efficiency",
-                "An undelivered planning dispatch was re-dispatched",
+                "An undelivered dispatch was re-dispatched",
                 f"nodes: {launch.node}; consecutive undelivered sets: {count}; "
                 f"reason: {result.reason}",
                 "one re-dispatch per node",
@@ -361,14 +373,14 @@ class NodeSessions:
         if result.failure == "infra" and launch.attempt < launch.max_attempts:
             self._observations.add(
                 "flow-efficiency",
-                "A planning node session failed for an infrastructure reason and was re-dispatched",
+                "An agent session failed for an infrastructure reason and was re-dispatched",
                 f"{who}: {attempts}: {result.reason}",
                 f"one re-dispatch of {launch.node}",
             )
             return
         self._observations.add(
             "silent-failure",
-            "A planning node session ended in error",
+            "An agent session ended in error",
             f"{who}: {result.reason or 'no reason'}",
             "one dispatch recorded as error",
         )

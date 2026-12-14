@@ -4,8 +4,10 @@ committed by `commit` and `finish` as the `observations` artifact. It keeps what
 drive, then one `# Run driver — <ts>` section once the drive has an entry, then the closing
 `# Task run (Phase D)` label once, at the end, with every machine path rewritten. An entry not yet
 committed is also in a record outside the run copy, so the next object bound to that record puts it
-back exactly once whatever became of the file. A failed write and a refused commit are one log line
-each and never an exception, and a refused commit leaves a tracked file at its committed text.
+back exactly once whatever became of the file. A drive has one entry of refused calls and one of
+reported stale documents, the second without what the file already held. A failed write and a
+refused commit are one log line each and never an exception, and a refused commit leaves a
+tracked file at its committed text.
 
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
@@ -185,6 +187,54 @@ def test_add_once_skips_a_problem_the_file_already_has(tmp_path: Path) -> None:
     assert observations.add_once("convention", "new", "e", "c") is True
     assert observations.add_once("convention", "new", "e", "c") is False
     assert branch.text == _HEADING + _entry("held") + _LATER_HEADING + _entry("new") + _LABEL
+
+
+# --- the drive's tallies ------------------------------------------------------------------------
+
+
+def _stale(evidence: str, cost: str) -> str:
+    return (
+        "## The plan writer reported stale or missing conventions documents\n"
+        "- **category:** tooling-gap\n"
+        f"- **evidence:** {evidence}\n"
+        f"- **cost this run:** {cost}\n\n"
+    )
+
+
+def test_refused_calls_are_one_entry_per_drive(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.count_refused("task-plan-writer", 1)
+    observations.count_refused("layer-implementer", 1)
+    observations.count_refused("layer-implementer", 2)
+    assert branch.text == (
+        _HEADING + "## Agent sessions had refused tool calls\n"
+        "- **category:** tooling-gap\n"
+        "- **evidence:** layer-implementer: 3 call(s) in 2 session(s); "
+        "task-plan-writer: 1 call(s) in 1 session(s)\n"
+        "- **cost this run:** 4 refused tool call(s)\n\n" + _LABEL
+    )
+
+
+def test_each_stale_item_is_reported_once(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    first = branch.started()
+    first.report_stale([])
+    assert branch.text == _HEADING + _LABEL
+    in_worktree = f"stale-rule: {branch.worktree}/docs/a.md\nis wrong"
+    first.report_stale([in_worktree, "undescribed-layer: b", in_worktree])
+    first.report_stale(["undescribed-layer: b"])
+    held = _HEADING + _stale(
+        "stale-rule: docs/a.md is wrong; undescribed-layer: b", "2 reported item(s)"
+    )
+    assert branch.text == held + _LABEL
+    later = branch.started(11)
+    later.report_stale([in_worktree])
+    assert branch.text == held + _LABEL
+    later.report_stale(["undescribed-layer: b", "stale-rule: c"])
+    assert branch.text == (
+        held + _LATER_HEADING + _stale("stale-rule: c", "1 reported item(s)") + _LABEL
+    )
 
 
 # --- the file -----------------------------------------------------------------------------------
