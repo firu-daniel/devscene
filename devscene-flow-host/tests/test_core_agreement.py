@@ -6,9 +6,10 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
 `cli/templates/scripts/flows/task_branch_review.graph.json`, its skeptic review graph,
 `cli/templates/scripts/flows/task_skeptic_review.graph.json`, its Run gates graph,
-`cli/templates/scripts/flows/task_run_gates.graph.json`, and its branch-statistics graph,
-`cli/templates/scripts/flows/task_branch_statistics.graph.json`, to the plugin documents they
-duplicate —
+`cli/templates/scripts/flows/task_run_gates.graph.json`, its branch-statistics graph,
+`cli/templates/scripts/flows/task_branch_statistics.graph.json`, and its improvement-observations
+graph, `cli/templates/scripts/flows/task_improvement_observations.graph.json`, to the plugin
+documents they duplicate —
 checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
 something to compare — and to each flow's own function table — checks 11 `function-bound`,
@@ -29,8 +30,8 @@ check 14 requiring the question commit's and meta flip's `landed_wrong`, and `qu
 the `arch` node's heading, `### G.2.1 Architecture gate over the test fix plan`, check 14 requiring
 `commit_plan`'s `landed_wrong`, check 16 in check 10's place on the fix loop's `implement` node
 alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
-`round_cap`; for the branch-statistics graph check 14 requiring `tick`'s `landed_wrong` and none of
-`commit` — and refuses to pass when an owner
+`round_cap`; for the branch-statistics and improvement-observations graphs check 14 requiring
+`tick`'s `landed_wrong` and none of `commit` — and refuses to pass when an owner
 document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
@@ -78,6 +79,7 @@ _BRANCH_GRAPH = _FLOWS / "task_branch_review.graph.json"
 _SKEPTIC_GRAPH = _FLOWS / "task_skeptic_review.graph.json"
 _GATES_GRAPH = _FLOWS / "task_run_gates.graph.json"
 _STATISTICS_GRAPH = _FLOWS / "task_branch_statistics.graph.json"
+_OBSERVATIONS_GRAPH = _FLOWS / "task_improvement_observations.graph.json"
 _BRANCH_B1_SOURCE = (
     "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch general"
     " review → ### B.1 Generate the review plan"
@@ -142,6 +144,11 @@ def _gates_json() -> dict[str, Any]:
 
 def _statistics_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_STATISTICS_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _observations_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_OBSERVATIONS_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -1456,6 +1463,23 @@ def test_the_real_branch_statistics_graph_agrees_with_the_real_documents() -> No
 def test_a_statistics_tick_that_landed_wrong_routed_to_a_node_is_found() -> None:
     graph = _statistics_json()
     graph["nodes"]["tick"]["outcomes"]["landed_wrong"] = {"to": "statistics_end"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.tick.outcomes.landed_wrong",
+            "function-park-resumes: node 'tick' routes 'landed_wrong' to a node, not to an"
+            " interrupt binding",
+        )
+    ]
+
+
+def test_the_real_improvement_observations_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_OBSERVATIONS_GRAPH), _REPO_ROOT) == []
+
+
+def test_an_observations_tick_that_landed_wrong_routed_to_a_node_is_found() -> None:
+    graph = _observations_json()
+    graph["nodes"]["tick"]["outcomes"]["landed_wrong"] = {"to": "observations_end"}
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
