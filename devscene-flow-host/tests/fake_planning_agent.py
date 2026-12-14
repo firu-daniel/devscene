@@ -9,11 +9,14 @@ Run as `python fake_planning_agent.py <script.json> <argv…>`, where `<argv…>
   `end` in `time.time_ns()`;
 - `returns` (optional): agent name to a list of entries, the next unused one taken per call of
   that agent, in order; with none left the agent's default is used.
-An entry is an object of optional keys: `return`, the return object; `sleep`, seconds slept
-before answering; `no_init`, no `init` event; `is_error`, a result with `is_error`;
-`no_return_block`, a result text with no return block; `writes`, an object of paths, relative to
-the working directory, to the text written there before answering; `review_text`, the whole text
-of the `review_<n>.md` a flat review saves, in place of the one below.
+An entry is an object of optional keys: `return`, the return object; `captures`, an object of paths,
+relative to the working directory, to the path each existing one is copied to before anything else;
+`wait_for`, a path the session waits for, ending with exit 1 and no result after
+`WAIT_DEADLINE_SECONDS` or once its parent has died; `sleep`, seconds slept before answering;
+`no_init`, no `init` event; `is_error`, a result with `is_error`; `denials`, how many refused calls
+the result reports; `no_return_block`, a result text with no return block; `writes`, an object of
+paths, relative to the working directory, to the text written there before answering;
+`review_text`, the whole text of the `review_<n>.md` a flat review saves, in place of the one below.
 
 The agent is read from `--agent <plugin>:<agent>`, and its `tools:` line from
 `<--plugin-dir>/agents/<agent>.md`; the `init` event grants exactly those tools. The default
@@ -64,6 +67,8 @@ _FAIL_BODY: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   *
 _FINDINGS_FOLDER: Final = "findings_folder: "
 _ITERATION: Final = "iteration: "
 _INDEX_PATH: Final = "index_path: "
+WAIT_DEADLINE_SECONDS: Final = 60.0
+_WAIT_POLL_SECONDS: Final = 0.02
 
 
 def plant(directory: Path, script: Mapping[str, object]) -> tuple[str, ...]:
@@ -170,6 +175,17 @@ def _answer(
     return document
 
 
+def _wait_for(path: Path, parent: int) -> None:
+    deadline = time.monotonic() + WAIT_DEADLINE_SECONDS
+    while not path.exists():
+        # A killed driver leaves its sessions running; this one must not outlive the test.
+        if os.getppid() != parent:
+            raise SystemExit("fake_planning_agent: the driver died while the session waited")
+        if time.monotonic() > deadline:
+            raise SystemExit(f"fake_planning_agent: {path} never appeared")
+        time.sleep(_WAIT_POLL_SECONDS)
+
+
 def _emit(event: Mapping[str, object]) -> None:
     sys.stdout.write(json.dumps(dict(event)) + "\n")
     sys.stdout.flush()
@@ -177,6 +193,7 @@ def _emit(event: Mapping[str, object]) -> None:
 
 def main(arguments: list[str]) -> int:
     start = time.time_ns()
+    parent = os.getppid()
     script_path = Path(arguments[0])
     loaded: object = json.loads(script_path.read_text(encoding="utf-8"))
     if not isinstance(loaded, dict):
@@ -188,6 +205,13 @@ def main(arguments: list[str]) -> int:
     prompt = _value(argv, "-p")
     entry = _next_entry(script, script_path, agent)
 
+    captures = entry.get("captures")
+    for source, target in captures.items() if isinstance(captures, dict) else ():
+        if Path(source).exists():
+            Path(target).write_bytes(Path(source).read_bytes())
+    wait_for = entry.get("wait_for")
+    if isinstance(wait_for, str):
+        _wait_for(Path(wait_for), parent)
     sleep = entry.get("sleep")
     if isinstance(sleep, int | float):
         time.sleep(sleep)
@@ -208,16 +232,20 @@ def main(arguments: list[str]) -> int:
     text = "done"
     if not entry.get("no_return_block"):
         text = f"done\n```json\n{json.dumps(document)}\n```"
-    _emit(
-        {
-            "type": "result",
-            "subtype": "success",
-            "is_error": bool(entry.get("is_error")),
-            "result": text,
-            "session_id": session_id,
-            "total_cost_usd": 0.0,
-        }
-    )
+    result: dict[str, object] = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": bool(entry.get("is_error")),
+        "result": text,
+        "session_id": session_id,
+        "total_cost_usd": 0.0,
+    }
+    denials = entry.get("denials")
+    if isinstance(denials, int):
+        result["permission_denials"] = [
+            {"tool_name": "Bash", "tool_use_id": f"t-{n}", "tool_input": {}} for n in range(denials)
+        ]
+    _emit(result)
 
     calls_log = Path(str(script["calls_log"]))
     record = {

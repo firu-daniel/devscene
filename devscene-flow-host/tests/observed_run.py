@@ -1,0 +1,452 @@
+"""The rule this module exists to enforce: the two suites that drive the improvement observations
+end to end share one planted run, whose commits are real git commits of only the paths
+`unit-commit-lib.sh` → `ucl_artifact` gives the artifact, with the ledger under `--flip`.
+
+`ObservedRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` cut from
+`main`; the main checkout `main`, carrying the commit wrapper below and `drive_scripts.py`'s push,
+restore and screen fakes; the home directory `home`; and an agent CLI running
+`fake_planning_agent.py` over `returns`. The graphs and `plugin/` are this checkout's, read only.
+- `drive` runs the command's `main` in this process and `child` runs it as a process of its own,
+  killed on leaving the `with` block if it still runs. `drive` ends by asserting that no committed
+  version of the observations file names one of `machine_paths`.
+- The wrapper skips a path that does not exist and answers exit `3` when nothing is staged, as the
+  real one does. A marker file beside it, set by `mark`, changes one answer: `refuse-<kind>` refuses
+  that artifact; `push-fails` reports `pushed: failed` for the closing step's commit; `kill-driver`
+  kills the driver with `SIGKILL` at that commit, once, before anything is staged.
+
+Deliberately not covered:
+- The real wrapper's stage set and tick: the `cli` suite's.
+"""
+
+import contextlib
+import io
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import time
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Final
+
+import pytest
+
+import fake_planning_agent
+from devscene_flow_host.commands.run_driver import main
+from drive_scripts import (
+    FINISHED_STORY_INDEX,
+    plant_clean_review_indexes,
+    plant_drive_scripts,
+    run_digest,
+)
+from round_fixtures import FAIL_BODY, commit, git, plant_review
+
+BRANCH: Final = "feat_x"
+STATE: Final = "harness-runs"
+OBSERVATIONS: Final = "harness-runs/improvement_observations/feat_x.md"
+LEDGER: Final = "harness-runs/flow_progress/feat_x_progress.md"
+STATISTICS: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
+STORY_INDEX: Final = "harness-runs/story_plans/feat_x_story_plan.md"
+OBSERVATIONS_SUBJECT: Final = "chore: Log improvement observations for feat_x"
+STATISTICS_SUBJECT: Final = "chore: Add branch statistics for feat_x"
+DO_SUBJECT: Final = "chore: Flow progress Do for feat_x"
+SESSIONS_HEADING: Final = "## Agent sessions of this drive"
+CLOSING_HEADINGS: Final = (
+    "## A unit needed three or more review rounds",
+    "## A phase or reviewer changed nothing",
+    "## A unit's commit changed only its index",
+    "## A unit was closed without a fix",
+)
+DEADLINE_SECONDS: Final = 60.0
+_POLL_SECONDS: Final = 0.02
+_ROOT: Final = Path(__file__).resolve().parents[2]
+_FLOWS: Final = _ROOT / "cli" / "templates" / "scripts" / "flows"
+_PLUGIN_DIR: Final = _ROOT / "plugin"
+_RUN_FLOWS: Final = (
+    "task_setup",
+    "task_plan_writing",
+    "task_implementation",
+    "task_parity_review",
+    "task_architecture_review",
+    "task_branch_review",
+    "task_skeptic_review",
+    "task_run_gates",
+    "task_branch_statistics",
+    "task_improvement_observations",
+)
+_LEDGER_TEMPLATE: Final = (
+    "# Flow progress — feat_x   (engine: task)\n\n"
+    "## Run mode\n- skipped: none\n- graph-hash: {digest}\n\n"
+    "## Planning\n"
+    "- [x] P0. Untrusted input screened\n"
+    "- [{plan}] P1. Task plan converged\n"
+    "- [-] P2. UI-test plan converged\n"
+    "- [{plan}] P3. Plans committed & pushed\n\n"
+    "## Implementation\n"
+    "- [x] A.      Tasks implemented\n"
+    "- [-] A1.5g.  Branch parity review resolved\n"
+    "- [-] A1.5f.  Parity findings fixed\n"
+    "- [x] A2g.    Branch architecture review resolved\n"
+    "- [x] A2f.    Architecture findings fixed\n"
+    "- [x] Bg.     Branch review generated & committed\n"
+    "- [x] Bm.     Review-plan meta-review PASS\n"
+    "- [x] C.      Code-review findings fixed\n"
+    "- [x] C2g.    Skeptic review resolved\n"
+    "- [x] C2m.    Skeptic meta-review PASS\n"
+    "- [x] C2f.    Skeptic findings fixed\n"
+    "- [{qa}] E.      QA passed\n"
+    "- [x] G.      Run gates passed\n"
+    "- [-] Dd.     Docs phase resolved\n"
+    "- [ ] Ds.     Branch statistics resolved\n"
+    "- [ ] Do.     Improvement observations resolved\n"
+    "- [ ] Dc.     Clarification digest resolved\n"
+    "- [ ] D.      Run complete\n"
+)
+# Called as `--repo <worktree> --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>]
+# [--push]`.
+_WRAPPER: Final = r"""#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd -P)"
+cd "$2" || exit 1
+kind="$4"
+round=""; entry=""; flip=""; pushed=no; previous=""
+for word in "$@"; do
+  case "$previous" in
+    --round) round="$word" ;;
+    --entry) entry="$word" ;;
+    --flip) flip="$word" ;;
+  esac
+  if [ "$word" = --push ]; then pushed=yes; fi
+  previous="$word"
+done
+if [ -f "$here/refuse-$kind" ]; then echo "error: refused"; exit 1; fi
+closing=no
+if [ "$kind" = observations ] && [ -n "$flip" ]; then closing=yes; fi
+if [ "$closing" = yes ] && [ -f "$here/kill-driver" ]; then
+  rm "$here/kill-driver"
+  kill -9 "$PPID"
+  exit 1
+fi
+if [ "$closing" = yes ] && [ -f "$here/push-fails" ]; then pushed=failed; fi
+s=harness-runs
+ledger="$s/flow_progress/feat_x_progress.md"
+plan=("$s/story_plans/feat_x_story_plan.md" "$s/task_plan_reviews/feat_x"
+  "$s/business_parity_reviews/feat_x" "$s/architecture_reviews/feat_x")
+case "$kind" in
+  ledger) subject="chore: Add flow-progress ledger for feat_x"; paths=("$ledger") ;;
+  ledger-flip) subject="chore: Flow progress $entry for feat_x"; paths=("$ledger") ;;
+  plan-round) subject="chore: Plan round $round for feat_x"; paths=("${plan[@]}") ;;
+  plan-round-partial)
+    subject="chore: Plan round $round partial for feat_x"; paths=("${plan[@]}") ;;
+  task-plan) subject="chore: Add task plan for feat_x"; paths=("${plan[@]}") ;;
+  statistics)
+    subject="chore: Add branch statistics for feat_x"
+    paths=("$s/branch_statistics/feat_x/statistics.md") ;;
+  observations)
+    subject="chore: Log improvement observations for feat_x"
+    paths=("$s/improvement_observations/feat_x.md") ;;
+  *) echo "error: unexpected artifact $kind"; exit 1 ;;
+esac
+flipped=none
+if [ -n "$flip" ]; then
+  sed "s/^- \[ \] $flip\./- [x] $flip./" "$ledger" >"$here/ticked.md"
+  cat "$here/ticked.md" >"$ledger"
+  flipped="$(grep "^- \[x\] $flip\." "$ledger")"
+  paths+=("$ledger")
+fi
+g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }
+for path in "${paths[@]}"; do
+  if [ -e "$path" ]; then g add -- "$path" || exit 1; fi
+done
+if g diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi
+files="$(g diff --cached --name-only | grep -c .)"
+g commit -q -m "$subject" >&2 || exit 1
+echo "commit_sha: $(g rev-parse HEAD)"
+echo "subject: $subject"
+echo "files_committed: $files"
+echo "plan_flipped: none"
+echo "ledger_flipped: $flipped"
+echo "pushed: $pushed"
+"""
+
+WRITES_STATISTICS: Final[Mapping[str, object]] = {
+    "return": {
+        "outcome": "written",
+        "statistics_file": STATISTICS,
+        "story_points_total": 10,
+        "issue_cost_total": 0,
+        "story_plan_tasks": 1,
+        "user_review_issues": 0,
+        "success_rate": "n/a",
+        "status": "pre-user-review",
+    },
+    "writes": {STATISTICS: "# Statistics\n"},
+}
+
+
+def writes_plan(
+    *,
+    denials: int = 0,
+    stale: Sequence[str] = (),
+    writes: Mapping[str, str] | None = None,
+    captures: Mapping[str, str] | None = None,
+) -> dict[str, object]:
+    """The plan writer's entry: it writes a finished story index, so no unit is left to run."""
+    document: dict[str, object] = {
+        "outcome": "returned",
+        "story_file": STORY_INDEX,
+        "task_files_dir": "harness-runs/task_plans/feat_x/",
+        "tasks_count": 1,
+        "story_points_total": 1,
+    }
+    if stale:
+        document["corpus_staleness"] = list(stale)
+    return {
+        "return": document,
+        "denials": denials,
+        "writes": {STORY_INDEX: FINISHED_STORY_INDEX, **(writes or {})},
+        "captures": dict(captures or {}),
+    }
+
+
+def refused_block(evidence: str, total: int) -> str:
+    return (
+        "## Agent sessions had refused tool calls\n"
+        "- **category:** tooling-gap\n"
+        f"- **evidence:** {evidence}\n"
+        f"- **cost this run:** {total} refused tool call(s)\n"
+    )
+
+
+def headings(text: str) -> list[str]:
+    return [line for line in text.splitlines() if line.startswith("## ")]
+
+
+@dataclass(frozen=True)
+class Answer:
+    status: int
+    stdout: str
+    stderr: str
+
+
+class ObservedRun:
+    """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`."""
+
+    def __init__(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        returns: Mapping[str, Sequence[Mapping[str, object]]],
+        *,
+        planned: bool = False,
+        qa_open: bool = False,
+    ) -> None:
+        self._tmp_path = tmp_path
+        self.worktree = tmp_path / "copy"
+        self.main = tmp_path / "main"
+        self.home = tmp_path / "home"
+        self.log_path = tmp_path / "logs" / "run.log"
+        scratch = tmp_path / "scratch"
+        for directory in (self.worktree, self.home, self.log_path.parent, scratch):
+            directory.mkdir()
+        # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
+        self._child_environ = {"TMPDIR": str(scratch)}
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+        monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+        monkeypatch.setenv("HOME", str(self.home))
+        monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
+
+        config = json.dumps(
+            {
+                "defaultBranch": "main",
+                "stateDir": STATE,
+                "scriptsDir": "bin",
+                "layers": [{"name": "general", "path": ".", "conventions": "c.md"}],
+                "phases": {"parity": True, "qa": False, "docs": False},
+            }
+        )
+        self._scripts = self.main / "bin"
+        _write(self.main / "devscene.config.json", config)
+        _write(self._scripts / "commit-on-branch.sh", _WRAPPER).chmod(0o755)
+        self.record_dir = tmp_path / "scripts"
+        plant_drive_scripts(self._scripts, self.record_dir, branch=BRANCH)
+
+        git(self.worktree, "init", "-q", "-b", "main")
+        self.land({"devscene.config.json": config}, "chore: Plant the configuration")
+        git(self.worktree, "checkout", "-q", "-b", BRANCH)
+        ledger = _LEDGER_TEMPLATE.format(
+            digest=run_digest(_FLOWS, _RUN_FLOWS),
+            plan="x" if planned else " ",
+            qa=" " if qa_open else "-",
+        )
+        seed = {LEDGER: ledger, f"{STATE}/task_prompts/feat_x_task_prompt.md": "# Task prompt\n"}
+        if planned:
+            seed[STORY_INDEX] = FINISHED_STORY_INDEX
+        self.land(seed, "chore: Plant the run")
+
+        agent = tmp_path / "agent"
+        agent.mkdir()
+        self._agent_log = agent / "calls.jsonl"
+        command = fake_planning_agent.plant(
+            agent,
+            {
+                "calls_log": str(self._agent_log),
+                "returns": {name: list(entries) for name, entries in returns.items()},
+            },
+        )
+        # `exec`, so the fake's parent is the driver.
+        self._cli = _write(
+            agent / "agent-cli", f'#!/usr/bin/env bash\nexec {shlex.join(command)} "$@"\n'
+        )
+        self._cli.chmod(0o755)
+
+    # --- planting -------------------------------------------------------------------------------
+
+    def land(self, files: Mapping[str, str], message: str) -> None:
+        paths = [_write(self.worktree / rel, text) for rel, text in files.items()]
+        commit(self.worktree, paths, message)
+
+    def land_clean_reviews(self) -> None:
+        paths = [self.worktree / rel for rel in plant_clean_review_indexes(self.worktree, BRANCH)]
+        commit(self.worktree, paths, "chore: add code review for feat_x")
+
+    def land_fixed_reviews(self) -> None:
+        """Each review listed one finding, and its fix changed a source file."""
+        for directory, stem, words in (
+            ("architecture_branch_reviews", "arch_review", "Architecture review finding"),
+            ("code_reviews", "code_review", "Code review finding"),
+            ("skeptic_reviews", "skeptic_review", "Skeptic review finding"),
+        ):
+            self.land(
+                {f"{STATE}/{directory}/feat_x_{stem}.md": _findings("1")},
+                "chore: add code review for feat_x",
+            )
+            self.land({f"src/{stem}.py": "x\n"}, f"fix: {words} 1 — Fix it")
+
+    def land_counted_conditions(self) -> None:
+        """One committed cause for each of `CLOSING_HEADINGS`."""
+        self.land_clean_reviews()
+        self.land(
+            {f"{STATE}/code_reviews/feat_x_code_review.md": _findings("1", "2")},
+            "chore: add code review for feat_x",
+        )
+        self.land(
+            {f"{STATE}/notes_1.md": "x\n"},
+            "fix: Code review finding 1 — Fix it\n\nmark Finding 1 done — i.md",
+        )
+        self.land(
+            {f"{STATE}/notes_2.md": "x\n"},
+            "fix: Code review finding 2 — Fix it\n\nrecord disposition of Finding 2 — refused",
+        )
+        folder = self.worktree / STATE / "review_plan_reviews" / BRANCH
+        rounds = [plant_review(folder, n, FAIL_BODY) for n in range(3)]
+        commit(self.worktree, rounds, "chore: add code review for feat_x")
+
+    def mark(self, name: str) -> None:
+        _write(self._scripts / name, "")
+
+    # --- driving --------------------------------------------------------------------------------
+
+    def _argv(self) -> list[str]:
+        flags = {
+            "--engine": "task",
+            "--branch": BRANCH,
+            "--worktree": str(self.worktree),
+            "--main-repo": str(self.main),
+            "--plugin-dir": str(_PLUGIN_DIR),
+            "--flows": str(_FLOWS),
+            "--log": str(self.log_path),
+            "--formatter": "true",
+        }
+        return [*(word for pair in flags.items() for word in pair), "--", str(self._cli)]
+
+    def drive(self) -> Answer:
+        out, err = io.StringIO(), io.StringIO()
+        status = main(self._argv(), stdout=out, stderr=err)
+        self.assert_no_machine_path()
+        return Answer(status, out.getvalue(), err.getvalue())
+
+    @contextlib.contextmanager
+    def child(self) -> Iterator[subprocess.Popen[str]]:
+        process = subprocess.Popen(
+            [sys.executable, "-m", "devscene_flow_host.commands.run_driver", *self._argv()],
+            env={**os.environ, **self._child_environ},
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            yield process
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.communicate()
+
+    def wait_for_file(self, process: subprocess.Popen[str], ready: Callable[[str], bool]) -> None:
+        """Returns once `ready` holds for the observations file's text while `process` runs."""
+        path = self.worktree / OBSERVATIONS
+        deadline = time.monotonic() + DEADLINE_SECONDS
+        text = ""
+        while time.monotonic() < deadline and process.poll() is None:
+            text = path.read_text(encoding="utf-8") if path.exists() else ""
+            if ready(text):
+                assert process.poll() is None, "the drive ended before the file was read"
+                return
+            time.sleep(_POLL_SECONDS)
+        raise AssertionError(f"the file never reached the awaited state:\n{text}\n{self.log()}")
+
+    # --- reading --------------------------------------------------------------------------------
+
+    def sessions(self) -> list[object]:
+        return [call["agent"] for call in fake_planning_agent.read_calls(self._agent_log)]
+
+    def log(self, prefix: str = "") -> str:
+        if not self.log_path.exists():
+            return ""
+        lines = self.log_path.read_text(encoding="utf-8").splitlines(keepends=True)
+        return "".join(line for line in lines if line.startswith(prefix))
+
+    def on_disk(self) -> str:
+        return (self.worktree / OBSERVATIONS).read_text(encoding="utf-8")
+
+    def committed(self, rel: str = OBSERVATIONS) -> str:
+        return git(self.worktree, "show", f"HEAD:{rel}")
+
+    def committed_mark(self, entry: str) -> str:
+        """The mark of one ledger entry at `HEAD`."""
+        lines = self.committed(LEDGER).splitlines()
+        return next(line[3] for line in lines if line[5:].startswith(f" {entry}."))
+
+    def subjects(self) -> list[str]:
+        """Newest first."""
+        return git(self.worktree, "log", "--format=%s").splitlines()
+
+    def files_of(self, revision: str) -> list[str]:
+        return git(self.worktree, "show", "--format=", "--name-only", revision).splitlines()
+
+    def questions(self) -> list[str]:
+        directory = self.worktree / STATE / "clarifications"
+        return sorted(path.name for path in directory.rglob("question_*.md"))
+
+    def machine_paths(self) -> set[str]:
+        roots = (self.worktree, self.main, self.home, self._tmp_path, Path(tempfile.gettempdir()))
+        return {str(path) for root in roots for path in (root, root.resolve())}
+
+    def assert_no_machine_path(self) -> None:
+        for revision in git(self.worktree, "log", "--format=%H", "--", OBSERVATIONS).split():
+            text = git(self.worktree, "show", f"{revision}:{OBSERVATIONS}")
+            assert [path for path in self.machine_paths() if path in text] == [], text
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _findings(*ids: str) -> str:
+    entries = "".join(f"{n}. [x] **Finding {k}** — Fix it\n" for n, k in enumerate(ids, start=1))
+    return f"# Review\n\n## Phase 2 Readiness — Ordered Fix List\n\n{entries}"

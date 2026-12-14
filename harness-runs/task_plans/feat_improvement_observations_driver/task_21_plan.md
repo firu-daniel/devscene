@@ -30,3 +30,10 @@
 
 - `tests/test_observations_drive.py` and `tests/test_observations_kill.py` pass.
 - No case sleeps for a fixed time or asserts a duration: the held agent waits on a file, and the test waits on the observations file, each with a deadline that fails the case.
+
+**Deviations from plan:**
+
+- The run both suites drive is planted by a new support module, `devscene-flow-host/tests/observed_run.py`, which is not in `### Targets`. Without it the wrapper, the ledger and the drive helpers would be copied into both test files.
+- With the observations directory not writable, `Do` is not ticked by a `ledger-flip` commit. `commit-on-branch.sh` skips a path that does not exist, so the `observations --flip Do` commit lands holding the ledger alone, under the subject `chore: Log improvement observations for <branch>`. The stub wrapper does the same, and the case asserts that commit's files.
+- "Halted between the write and the commit" is a `SIGKILL`, sent by the stub wrapper when the closing commit is called: the graph's `atomicWithPredecessor` leaves no PAUSE between the two nodes.
+- **Assumption:** the not-writable case is skipped for root, which can write to a read-only directory; reversible, since it is one `skipif`.
