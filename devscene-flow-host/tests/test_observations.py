@@ -306,26 +306,6 @@ def test_finish_before_start_commits_a_held_entry(tmp_path: Path) -> None:
     assert branch.calls == [_CALL]
 
 
-def test_flush_binds_and_finishes(tmp_path: Path) -> None:
-    branch = _Branch(tmp_path)
-    observations = Observations()
-    observations.add("convention", "p", "e", "c")
-    asyncio.run(
-        observations.flush(
-            repo_root=branch.worktree,
-            main_repo=branch.main,
-            state_dir="state",
-            branch="feat_x",
-            wrapper=branch.wrapper,
-            home=str(branch.home),
-            now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
-            log=branch.lines.append,
-        )
-    )
-    assert branch.committed == _HEADING + _entry("p") + _LABEL
-    assert branch.lines == []
-
-
 # --- the record, after a killed drive -----------------------------------------------------------
 
 

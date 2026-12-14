@@ -7,7 +7,10 @@ The rule: one drive, in this order —
    returned.
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
-   propagates. Nothing is written and no row runs.
+   propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
+   command bound before the drive, creates the branch's observations file, so it exists before
+   the gate, the setup rows and every agent. A step 1 exit returns before it, and its observation
+   is held in memory until the command's `Observations.finish`.
 3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file, the graph-change
    gate, `host/graph_change.py` → `check_graphs`, narrated with `DRIVE_NARRATION` and committing
    through the main checkout's wrapper: `parked` is `park`, `stop` is `graph_stop` with its
@@ -69,7 +72,8 @@ finding's whole re-run whichever step parked; every other kind's `held` is `()`.
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
   `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
-- Argv, the stdout line, exit statuses and the observation flush: the command over this module.
+- Argv, the stdout line, exit statuses, and binding the observations and finishing them at the
+  end of the drive: the command over this module.
 - `held` on `stop` or `kill-switch`: neither writes a question, so a held pair at the top level
   would read the run as parked and relaunch a run the operator stopped; the watcher archives it.
   A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
@@ -256,6 +260,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
     current = read_current_branch(worktree)
     if current != branch:
         raise ValueError(BRANCH_MISMATCH.format(current=current, branch=branch))
+    request.observations.start()
 
     consumed: list[int] = []
     rows: list[str] = []

@@ -75,6 +75,7 @@ CLOSING_LABEL: Final = "# Task run (Phase D)"
 OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
+RECORD_FILENAME: Final = "observations.json"
 RECORD_TEXT_KEY: Final = "text"
 _SECTION_MARK: Final = "# "
 _ENTRY_MARK: Final = "## "
@@ -203,38 +204,6 @@ class Observations:
             target.log(
                 f"observations: '{target.rel}' not finished: {type(error).__name__}: {error}"
             )
-
-    async def flush(
-        self,
-        *,
-        repo_root: Path,
-        main_repo: Path,
-        state_dir: str,
-        branch: str,
-        wrapper: Path,
-        home: str | None,
-        now: datetime,
-        log: Callable[[str], None],
-    ) -> None:
-        # This caller has no place for a record that outlives the call.
-        try:
-            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
-                self.bind(
-                    ObservationsTarget(
-                        repo_root=repo_root,
-                        main_repo=main_repo,
-                        state_dir=state_dir,
-                        branch=branch,
-                        wrapper=wrapper,
-                        record=Path(directory) / "observations.json",
-                        home=home,
-                        now=now,
-                        log=log,
-                    )
-                )
-                await self.finish()
-        except OSError as error:
-            log(f"observations: not flushed: {error}")
 
     def _append(self, entry: _Entry) -> None:
         self._entries.append(entry)

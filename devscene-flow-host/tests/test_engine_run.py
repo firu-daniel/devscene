@@ -2,7 +2,8 @@
 checkout's kill switch through `act_on_exit` with the planning row's narration and runs nothing
 else; then checks the worktree's branch, a worktree on another branch being a `ValueError` worded
 `the worktree is on branch '<current>', not '<branch>'` that writes nothing and runs no row, and a
-detached HEAD propagating `read_current_branch`'s `RecordError`; then, with a ledger present, runs
+detached HEAD propagating `read_current_branch`'s `RecordError`; then creates a bound object's
+observations file, before the gate and the first setup row; then, with a ledger present, runs
 the graph-change gate before the setup row: a changed digest is `park` — a ledger recording the
 planning graph's digest alone included, since the digest covers the setup graph too — and a `stop`
 answer `graph_stop` with the gate's detail, either with no setup narration, no screen call and no
@@ -66,8 +67,9 @@ The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
 `task_run_gates.graph.json` and `task_branch_statistics.graph.json`, read-only. The Run gates and
 statistics rows' runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` →
-`run_gates_row` and `run_statistics_row`; their own drives are `tests/test_run_gates_drive.py`'s
-and `tests/test_statistics_run.py`'s. The
+`run_gates_row` and `run_statistics_row`, and the setup row's on `run_setup` in one case; their
+own drives are `tests/test_run_gates_drive.py`'s, `tests/test_statistics_run.py`'s and
+`tests/test_setup_run.py`'s. The
 configuration, the ledger, the task prompt and the clarification pairs are planted under
 `tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
 and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
@@ -96,6 +98,7 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -111,9 +114,10 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
+from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
 from devscene_flow_host.host.statistics_run import StatisticsOutcome, StatisticsRequest
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
@@ -140,6 +144,7 @@ _BRANCH: Final = "feat_x"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
+_OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
 _PLANNING_WALK: Final = "state/.flow_walker_state/task_plan_writing/feat_x.json"
 _OLD: Final = "sha256:" + "0" * 64
 _SETUP_PASSED: Final = "[setup-drive] setup: passed"
@@ -360,6 +365,24 @@ def _request(
     )
 
 
+def _bound(tmp_path: Path, root: Path) -> Observations:
+    observations = Observations()
+    observations.bind(
+        ObservationsTarget(
+            repo_root=root,
+            main_repo=root,
+            state_dir="state",
+            branch=_BRANCH,
+            wrapper=root / "bin" / "commit-on-branch.sh",
+            record=tmp_path / "run.planning" / "observations.json",
+            home=None,
+            now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
+            log=lambda line: None,
+        )
+    )
+    return observations
+
+
 def _run(request: EngineRequest) -> EngineOutcome:
     return asyncio.run(run_engine(request))
 
@@ -383,13 +406,37 @@ def test_a_worktree_on_another_branch_is_refused_writing_nothing(tmp_path: Path)
     root = _plant(tmp_path, p3=" ", recorded=_OLD, branch="feat_other")
     log: list[str] = []
     with pytest.raises(ValueError) as caught:
-        _run(_request(tmp_path, root, log))
+        _run(replace(_request(tmp_path, root, log), observations=_bound(tmp_path, root)))
     assert str(caught.value) == "the worktree is on branch 'feat_other', not 'feat_x'"
+    assert not (root / _OBSERVATIONS).exists()
     assert log == []
     assert _questions(root) == []
     assert not (root / "state" / ".flow_walker_state").exists()
     assert drive_record(_records(tmp_path)) == []
     assert _wrapper_calls(root) == []
+
+
+def test_the_observations_file_exists_when_the_first_rows_runner_is_called(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path)
+    found: list[bool] = []
+
+    async def fake(request: SetupRequest) -> SetupOutcome:
+        found.append((root / _OBSERVATIONS).is_file())
+        return SetupOutcome("park")
+
+    monkeypatch.setattr(engine_run, "run_setup", fake)
+    request = replace(_request(tmp_path, root, []), observations=_bound(tmp_path, root))
+    assert _run(request) == EngineOutcome("park")
+    assert found == [True]
+
+
+def test_the_observations_file_exists_when_the_graph_change_gate_parks(tmp_path: Path) -> None:
+    root = _plant(tmp_path, recorded=_OLD)
+    request = replace(_request(tmp_path, root, []), observations=_bound(tmp_path, root))
+    assert _run(request) == EngineOutcome("park")
+    assert (root / _OBSERVATIONS).is_file()
 
 
 def test_a_detached_head_propagates_the_branch_readers_record_error(tmp_path: Path) -> None:

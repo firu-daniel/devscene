@@ -8,7 +8,8 @@ empty stdout, a `graph_stop` answer included — refuses each malformed command 
 when absent or `none` and as its known ids otherwise, an unknown id a usage fault, commits the
 first drive's
 `graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
-every drive, a `graph_stop` answer reaching no setup row, and is declared as the console script
+every drive, a `graph_stop` answer reaching no setup row, commits the branch's observations file
+once, last, on a hand-off, a kill switch and a fault alike, and is declared as the console script
 `[project.scripts]` names.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
@@ -76,6 +77,8 @@ _SETUP_PASSED: Final = "[setup-drive] setup: passed"
 _BRANCH: Final = "feat_x"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
+_OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
+_OBSERVATIONS_CALL: Final = "commit-on-branch.sh --artifact observations --push"
 _OLD: Final = "sha256:" + "0" * 64
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress\n"
@@ -303,6 +306,7 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
     assert drive_record(_records(root)) == [
         "commit-on-branch.sh --artifact ledger",
         "commit-on-branch.sh --artifact ledger-flip --entry P0",
+        _OBSERVATIONS_CALL,
     ]
 
 
@@ -316,6 +320,7 @@ def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> N
         "commit-on-branch.sh --artifact graph-hash",
         "commit-on-branch.sh --artifact ledger",
         "commit-on-branch.sh --artifact ledger-flip --entry P0",
+        _OBSERVATIONS_CALL,
     ]
     ledger = (root / _LEDGER).read_text(encoding="utf-8")
     assert f"\n- skipped: none\n- graph-hash: {digest}\n\n## Planning\n" in ledger, ledger
@@ -342,10 +347,23 @@ def test_a_planted_kill_switch_is_a_clean_stop(tmp_path: Path) -> None:
     assert log.read_text(encoding="utf-8").splitlines()[0] == (
         f"[plan-drive] halted: the global kill switch {root}/state/AUTONOMOUS_STOP is present"
     )
-    observed = (root / "state" / "improvement_observations" / "feat_x.md").read_text(
-        encoding="utf-8"
-    )
+    observed = (root / _OBSERVATIONS).read_text(encoding="utf-8")
     assert "## The global kill switch ended script-driven planning\n" in observed
+    assert drive_record(_records(root)) == [_OBSERVATIONS_CALL]
+
+
+def test_a_refused_observations_commit_keeps_its_entries_beside_the_run_log(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    (root / "state" / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
+    (root / "bin" / "commit-on-branch.sh").write_text(
+        "#!/usr/bin/env bash\necho 'error: refused'\nexit 1\n", encoding="utf-8"
+    )
+    assert _main(_argv(root, tmp_path / "run.log")) == (3, "stopped: kill-switch\n", "")
+    record = json.loads((tmp_path / "run.planning" / "observations.json").read_text("utf-8"))
+    assert "## The global kill switch ended script-driven planning\n" in record["text"]
 
 
 def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:
@@ -362,7 +380,8 @@ def test_a_graph_stop_answer_is_a_fault_with_its_detail(tmp_path: Path) -> None:
     )
     assert _main(_argv(root, log)) == (2, "", "run-driver: " + cause + "\n")
     assert log.read_text(encoding="utf-8") == "[run-drive] " + cause + "\n"
-    assert drive_record(_records(root)) == []
+    assert drive_record(_records(root)) == [_OBSERVATIONS_CALL]
+    assert (root / _OBSERVATIONS).is_file()
 
 
 def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path: Path) -> None:
