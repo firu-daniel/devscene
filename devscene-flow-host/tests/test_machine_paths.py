@@ -2,7 +2,7 @@
 `rewrite_machine_paths` — the worktree, the main checkout and the home directory take their short
 form where a delimiter follows them, and the label anywhere else — and `scrub_absolute_paths`
 labels every other absolute path of two or more segments, leaving a single segment and any URL but
-a `file://` one alone.
+a `file://` one alone, and, given `roots`, a path whose first segment is not one of them.
 
 Every expected value is a literal written from the task plan's contract, never taken from the code
 under test.
@@ -122,3 +122,32 @@ def test_only_an_absolute_path_of_two_or_more_segments_is_scrubbed(
     text: str, expected: str
 ) -> None:
     assert scrub_absolute_paths(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("at /opt/x/cli.js now", "at cli.js (machine path) now"),
+        ("at file:///opt/x/cli.js now", "at cli.js (machine path) now"),
+        ("GET /api/v1/users", "GET /api/v1/users"),
+        ("at file:///api/v1/users", "at file:///api/v1/users"),
+        ("/optional/x/y", "/optional/x/y"),
+    ],
+)
+def test_with_roots_only_a_path_under_one_of_them_is_scrubbed(text: str, expected: str) -> None:
+    assert scrub_absolute_paths(text, roots={"opt", "private"}) == expected
+
+
+def test_with_roots_a_path_already_shortened_stays() -> None:
+    shortened = rewrite_machine_paths("/w/copies/wt/src/a.py /w/main/docs/x.md /u/dan/y", _NEEDLES)
+    assert scrub_absolute_paths(shortened, roots={"opt", "private"}) == (
+        "src/a.py docs/x.md (main checkout) ~/y"
+    )
+
+
+def test_without_roots_a_project_route_is_scrubbed() -> None:
+    assert scrub_absolute_paths("GET /api/v1/users") == "GET users (machine path)"
+
+
+def test_with_no_root_at_all_nothing_is_scrubbed() -> None:
+    assert scrub_absolute_paths("/opt/x/cli.js", roots=()) == "/opt/x/cli.js"

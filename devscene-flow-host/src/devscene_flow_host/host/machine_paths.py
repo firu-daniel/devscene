@@ -16,16 +16,20 @@ The rule:
   or after a `_PATH_OPENERS` character, opening a path of two or more segments, becomes the path's
   last segment, a space and `MACHINE_PATH_LABEL`. One segment, such as `/devscene:branch-answer`,
   and a URL other than a `file://` one are left alone. A `file://` URL's path is scrubbed as any
-  other, its scheme taken out with it. It is only for text the driver wrote itself, never text an
-  engine session wrote.
+  other, its scheme taken out with it. With `roots`, the caller's list of the names directly under
+  `/`, only a path whose first segment is in it is scrubbed: quoted text must stay unchanged but for
+  this machine's paths, and `/api/v1/users` in it is a route of the project. It is only for text the
+  driver wrote itself or quotes into the digest, never text an earlier writer put in a file.
 
 Deliberately not covered:
+- A project route whose first segment is also a directory of this machine, such as `/home/feed`: it
+  is scrubbed.
 - A `file://` URL that names a host, such as `file://localhost/…`, which is left alone.
 - The part of an absolute path after a space: a space ends a path.
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal
@@ -128,14 +132,15 @@ def rewrite_machine_paths(text: str, needles: Sequence[Needle]) -> str:
     return rewritten
 
 
-def _scrub(match: re.Match[str]) -> str:
-    found = match.group()
-    path = found.removeprefix(_FILE_SCHEME)
-    segments = [segment for segment in path.split("/") if segment]
-    if not path.startswith("/") or len(segments) < 2:
-        return found
-    return f"{segments[-1]} {MACHINE_PATH_LABEL}"
+def scrub_absolute_paths(text: str, *, roots: Collection[str] | None = None) -> str:
+    def scrub(match: re.Match[str]) -> str:
+        found = match.group()
+        path = found.removeprefix(_FILE_SCHEME)
+        segments = [segment for segment in path.split("/") if segment]
+        if not path.startswith("/") or len(segments) < 2:
+            return found
+        if roots is not None and segments[0] not in roots:
+            return found
+        return f"{segments[-1]} {MACHINE_PATH_LABEL}"
 
-
-def scrub_absolute_paths(text: str) -> str:
-    return _URL_OR_PATH.sub(_scrub, text)
+    return _URL_OR_PATH.sub(scrub, text)
