@@ -166,3 +166,13 @@
 - **cost this run:** 34 node session(s)
 
 # Task run (Phase D)
+
+## Three end-of-branch findings named duplicated flow-host helpers
+- **category:** optimization
+- **evidence:** Repeated-defect-class trip-wire, category read from the index titles: 3 findings in the `devscene-flow-host` layer ask for one shared helper. `architecture-reviewer` raised Finding 1 (line flattening) and Finding 2 (ref-lock retry) in `harness-runs/architecture_branch_reviews/feat_phase_d_statistics_driver_arch_review.md`; `branch-reviewer` raised Finding 1 (row runners' halt handling) in `harness-runs/code_reviews/feat_phase_d_statistics_driver_code_review.md`.
+- **cost this run:** 3 fix units, commits `7422b761`, `1f008cd3` and `cbb5a1c3`
+
+## The skeptic review and the review-plan meta-review changed nothing
+- **category:** optimization
+- **evidence:** Zero-yield trip-wire, 1 unit each: `skeptic-reviewer` returned PASS and its index `harness-runs/skeptic_reviews/feat_phase_d_statistics_driver_skeptic_review.md` lists no readiness entry; `review-plan-reviewer` returned PASS on its first round, and `harness-runs/review_plan_reviews/feat_phase_d_statistics_driver/review_0.md` carries no `## Must Fix` heading.
+- **cost this run:** 2 node sessions (#29, #34) with no code change; one unit each is weak evidence
