@@ -30,3 +30,10 @@
 - a drive with no entry adding no heading, and the label appearing once, at the end;
 - a failed write and a refused commit: one log line each, no exception, the tracked file back at its committed text and the entry committed by the next object;
 - an entry added after `commit(flip="Do")` reaching the file through `finish()`, with the earlier ones not repeated.
+
+**Deviations from plan:**
+
+- **Assumption:** an entry passes through `rewrite_machine_paths`, then `scrub_absolute_paths`, and only then does the whole text pass through the rewrite. Scrubbing first would turn `<worktree>/src/a.py` into `a.py (machine path)`. Reversible: one line, `Observations._rendered`.
+- **Assumption:** a recorded entry counts as held only when the file's section of the same drive heading has it, so an identical entry of an earlier drive does not hide a lost one. Reversible: one function, `_with_recovered`.
+- **Assumption:** `commit()` on an unbound object raises `CommitPointError`; the plan names only `start()` and `finish()`. Reversible: one line.
+- **Assumption:** `flush` has no record path in its signature, so it binds a record in a temporary directory that ends with the call. Task 9 removes `flush`. Until then a refused commit in a real drive loses its entries when the file is tracked, as it did before.

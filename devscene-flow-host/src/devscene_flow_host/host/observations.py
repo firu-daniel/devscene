@@ -1,38 +1,66 @@
-"""The planning driver's improvement observations: collected during a drive, flushed into
-`<state_dir>/improvement_observations/<branch>.md` with every machine path rewritten, and committed
-as the `observations` artifact.
+"""The run driver's improvement observations: the owner of the branch's file
+`<state_dir>/improvement_observations/<branch>.md` while a drive runs. The file is created on
+request, rewritten whole on every change and committed as the `observations` artifact.
 
 The rule:
-- `Observations.add` is `prl_observe` (`cli/templates/scripts/lib/planning-record-lib.sh`, read in
-  its history before the bash driver's retirement): the category must be one of `CATEGORIES`, each
-  text is flattened to one line (`\\r` and `\\n` become spaces), an empty problem is refused, and
-  the block `## <problem>` / `- **category:**` / `- **evidence:**` / `- **cost this run:**` is held
-  in memory.
-- `Observations.flush` is `prl_observe_flush`: best-effort, every failure one `observations: `
-  log line and never an exception. With no blocks it does nothing. The existing file is kept up
-  to its last non-blank line, less that line when it is exactly `CLOSING_LABEL`, less trailing
-  blank lines, then a blank line; then `# Script-driven planning — <UTC ts>`, a blank line, the
-  blocks and `CLOSING_LABEL`. The file is replaced atomically with mode `0o644`.
-- The whole text passes through `host/machine_paths.py` → `rewrite_machine_paths` before it is
-  written, so a machine path never stops the commit.
-- When the commit raises, the previous file is restored — removed when there was none.
+- An entry is `## <problem>` / `- **category:**` / `- **evidence:**` / `- **cost this run:**`. The
+  category must be one of `CATEGORIES`, each text is flattened to one line (`\\r` and `\\n` become
+  spaces) and an empty problem is refused. `add` appends one; `put` replaces this drive's entry for
+  its key in place; `add_once` adds nothing when the file already has the line `## <problem>`.
+- `bind` does no I/O. Until `start`, entries stay in memory. After it, each change writes the record
+  and then the file before the call returns, with no `await` between, so concurrent tasks lose
+  nothing. On an unbound object `start` and `finish` do nothing and `commit` is a
+  `CommitPointError`.
+- The file is what it held before this drive, less a trailing `CLOSING_LABEL`; then this drive's
+  section, `# Run driver — <UTC ts>` and its entries, present only once it has an entry or when this
+  drive created the file; then `CLOSING_LABEL`. A file that needs no change is not rewritten.
+- The whole text passes through `rewrite_machine_paths`. This drive's entries pass through it and
+  then through `scrub_absolute_paths` first, in that order, so a path under a needle keeps its
+  repo-relative form.
+- The record is a JSON object `{"text": …}` outside the run copy, holding every entry not yet
+  committed under its drive's heading. The stall watchdog resets the run copy to its last commit,
+  which drops an uncommitted change to the tracked file but not the record. `start` puts back each
+  recorded entry that the file's section of the same heading lacks. An unreadable record is logged
+  and ignored.
+- A landed commit, or the wrapper's nothing-to-commit, takes out of the record only what the file
+  held when the wrapper was called; an empty record is removed.
+- Every replacement is atomic, with mode `0o644`. A failed read or write is one `observations: `
+  log line, never an exception, and the next change tries again.
+- `finish` never raises. When the commit fails it puts back the file's text at `HEAD`, because
+  `refresh-branch.sh` refuses a dirty tracked file; an untracked file stays. The record keeps the
+  entries for the next drive.
 
 Deliberately not covered:
 - How a machine path is rewritten: `host/machine_paths.py`.
-- Which events are observed: the driver's, which calls `Observations.add`.
+- Which events are observed: the driver's, which calls `add`, `put` and `add_once`.
 - Pushing: the wrapper's `--push`, which `commit_artifact` passes.
+- An edit another process makes to the file during a drive: the next change overwrites it.
+- A `put` that replaced a committed entry and was then lost with its drive: both versions are in
+  the file after the next `start`, since the record does not say what it replaced.
 """
 
 import contextlib
+import json
 import os
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from devscene_flow_host.host.commit_points import CommitPointError, commit_artifact
-from devscene_flow_host.host.machine_paths import machine_needles, rewrite_machine_paths
+from devscene_flow_host.host.commit_points import (
+    CommitPointError,
+    CommitResult,
+    commit_artifact_retrying,
+)
+from devscene_flow_host.host.machine_paths import (
+    Needle,
+    machine_needles,
+    rewrite_machine_paths,
+    scrub_absolute_paths,
+)
+from devscene_flow_host.records.git_tracked import committed_text
 
 CATEGORIES: Final = (
     "tooling-gap",
@@ -46,7 +74,10 @@ CATEGORIES: Final = (
 CLOSING_LABEL: Final = "# Task run (Phase D)"
 OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 OBSERVATIONS_ARTIFACT: Final = "observations"
-SECTION_HEADING: Final = "# Script-driven planning — "
+SECTION_HEADING: Final = "# Run driver — "
+RECORD_TEXT_KEY: Final = "text"
+_SECTION_MARK: Final = "# "
+_ENTRY_MARK: Final = "## "
 _TIMESTAMP_FORMAT: Final = "%Y-%m-%dT%H:%M:%SZ"
 _BLANK_CHARACTERS: Final = " \t\r"
 _FILE_MODE: Final = 0o644
@@ -60,22 +91,118 @@ def one_line(text: str) -> str:
     return text.replace("\r", " ").replace("\n", " ")
 
 
+@dataclass(frozen=True)
+class ObservationsTarget:
+    repo_root: Path
+    main_repo: Path
+    state_dir: str
+    branch: str
+    wrapper: Path
+    record: Path
+    home: str | None
+    now: datetime
+    log: Callable[[str], None]
+
+    @property
+    def path(self) -> Path:
+        return observations_path(self.repo_root, self.state_dir, self.branch)
+
+    @property
+    def rel(self) -> str:
+        return f"{self.state_dir}/{OBSERVATIONS_DIRECTORY}/{self.branch}.md"
+
+    @property
+    def heading(self) -> str:
+        now = self.now.astimezone(UTC) if self.now.tzinfo is not None else self.now
+        return SECTION_HEADING + now.strftime(_TIMESTAMP_FORMAT)
+
+
+@dataclass
+class _Entry:
+    key: str | None
+    block: str
+    in_file: bool = False
+    committed: bool = False
+
+
 class Observations:
     def __init__(self) -> None:
-        self._blocks: list[str] = []
+        self._target: ObservationsTarget | None = None
+        self._started = False
+        self._entries: list[_Entry] = []
+        self._needles: tuple[Needle, ...] = ()
+        # What the file held before this drive, recovered entries included; `None` until it is read.
+        self._base: str | None = None
+        self._created = False
+        self._recovered = ""
+        self._recovered_in_file = False
+        self._unwritten = False
 
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
-        if category not in CATEGORIES:
-            raise ValueError(f"'{category}' is not an observation category")
-        problem = one_line(problem)
-        if not problem:
-            raise ValueError("an observation needs a problem statement")
-        self._blocks.append(
-            f"## {problem}\n"
-            f"- **category:** {category}\n"
-            f"- **evidence:** {one_line(evidence)}\n"
-            f"- **cost this run:** {one_line(cost)}\n\n"
+        self._append(_Entry(None, _block(category, problem, evidence, cost)))
+
+    def put(self, key: str, category: str, problem: str, evidence: str, cost: str) -> None:
+        entry = _Entry(key, _block(category, problem, evidence, cost))
+        for index, held in enumerate(self._entries):
+            if held.key == key:
+                if held.block != entry.block:
+                    self._entries[index] = entry
+                    self._changed()
+                return
+        self._append(entry)
+
+    def add_once(self, category: str, problem: str, evidence: str, cost: str) -> bool:
+        entry = _Entry(None, _block(category, problem, evidence, cost))
+        heading = self._rendered(entry).split("\n", 1)[0]
+        held = (self._base or "") + "".join(self._rendered(other) for other in self._entries)
+        if heading in held.split("\n"):
+            return False
+        self._append(entry)
+        return True
+
+    def bind(self, target: ObservationsTarget) -> None:
+        self._target = target
+
+    def start(self) -> None:
+        target = self._target
+        if target is None or self._started:
+            return
+        self._started = True
+        self._needles = machine_needles(
+            worktree=str(target.repo_root),
+            main_repo=str(target.main_repo),
+            home=target.home,
+            log=target.log,
         )
+        self._recovered = _read_record(target)
+        if self._entries:
+            self._save_record(target)
+        self._write(target)
+
+    async def commit(self, flip: str | None = None) -> CommitResult:
+        target = self._target
+        if target is None:
+            raise CommitPointError("the observations are bound to no branch")
+        self._catch_up(target)
+        return await self._land(target, flip)
+
+    async def finish(self) -> None:
+        target = self._target
+        if target is None or not (self._started or self._entries):
+            return
+        try:
+            self._catch_up(target)
+            if not target.path.exists():
+                return
+            try:
+                await self._land(target, None)
+            except Exception as error:
+                target.log(f"observations: the commit of '{target.rel}' failed: {error}")
+                self._put_back_committed(target)
+        except Exception as error:
+            target.log(
+                f"observations: '{target.rel}' not finished: {type(error).__name__}: {error}"
+            )
 
     async def flush(
         self,
@@ -89,67 +216,185 @@ class Observations:
         now: datetime,
         log: Callable[[str], None],
     ) -> None:
-        if not self._blocks:
-            return
-        blocks = "".join(self._blocks)
-        self._blocks.clear()
-        rel = f"{state_dir}/{OBSERVATIONS_DIRECTORY}/{branch}.md"
+        # This caller has no place for a record that outlives the call.
         try:
-            await _flush(
-                blocks,
-                path=observations_path(repo_root, state_dir, branch),
-                rel=rel,
-                repo_root=repo_root,
-                main_repo=main_repo,
-                wrapper=wrapper,
-                home=home,
-                now=now,
-                log=log,
-            )
-        except Exception as error:
-            log(f"observations: '{rel}' not flushed: {type(error).__name__}: {error}")
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+                self.bind(
+                    ObservationsTarget(
+                        repo_root=repo_root,
+                        main_repo=main_repo,
+                        state_dir=state_dir,
+                        branch=branch,
+                        wrapper=wrapper,
+                        record=Path(directory) / "observations.json",
+                        home=home,
+                        now=now,
+                        log=log,
+                    )
+                )
+                await self.finish()
+        except OSError as error:
+            log(f"observations: not flushed: {error}")
+
+    def _append(self, entry: _Entry) -> None:
+        self._entries.append(entry)
+        self._changed()
+
+    def _changed(self) -> None:
+        self._unwritten = True
+        if self._target is not None and self._started:
+            self._save_record(self._target)
+            self._write(self._target)
+
+    def _catch_up(self, target: ObservationsTarget) -> None:
+        if not self._started:
+            self.start()
+        elif self._unwritten or self._base is None:
+            self._write(target)
+
+    def _rendered(self, entry: _Entry) -> str:
+        return scrub_absolute_paths(rewrite_machine_paths(entry.block, self._needles))
+
+    def _save_record(self, target: ObservationsTarget) -> None:
+        pending = "".join(self._rendered(entry) for entry in self._entries if not entry.committed)
+        text = self._recovered + (f"{target.heading}\n\n{pending}" if pending else "")
+        try:
+            if text:
+                _replace(target.record, json.dumps({RECORD_TEXT_KEY: text}).encode("utf-8"))
+            else:
+                target.record.unlink(missing_ok=True)
+        except OSError as error:
+            target.log(f"observations: cannot write the record of '{target.rel}': {error}")
+
+    def _read_base(self, target: ObservationsTarget) -> str | None:
+        try:
+            held = target.path.read_bytes().decode("utf-8", errors="surrogateescape")
+        except FileNotFoundError:
+            self._created = not self._recovered
+            self._unwritten = True
+            return _with_recovered("", self._recovered)
+        except OSError as error:
+            target.log(f"observations: cannot read '{target.rel}': {error}")
+            return None
+        kept = _kept(held)
+        base = _with_recovered(kept, self._recovered)
+        if base == kept:
+            self._recovered_in_file = True
+        else:
+            self._unwritten = True
+        return base
+
+    def _write(self, target: ObservationsTarget) -> None:
+        if self._base is None:
+            self._base = self._read_base(target)
+        if self._base is None or not self._unwritten:
+            return
+        entries = "".join(self._rendered(entry) for entry in self._entries)
+        section = f"{target.heading}\n\n{entries}" if entries or self._created else ""
+        text = rewrite_machine_paths(f"{self._base}{section}{CLOSING_LABEL}\n", self._needles)
+        try:
+            _replace(target.path, text.encode("utf-8", errors="surrogateescape"))
+        except (OSError, UnicodeError) as error:
+            target.log(f"observations: cannot write '{target.rel}': {error}")
+            return
+        self._unwritten = False
+        self._recovered_in_file = True
+        for entry in self._entries:
+            entry.in_file = True
+
+    async def _land(self, target: ObservationsTarget, flip: str | None) -> CommitResult:
+        landing = [entry for entry in self._entries if entry.in_file]
+        recovered_landing = self._recovered_in_file
+        result = await commit_artifact_retrying(
+            target.wrapper, target.repo_root, OBSERVATIONS_ARTIFACT, flip=flip, push=True
+        )
+        for entry in landing:
+            entry.committed = True
+        if recovered_landing:
+            self._recovered = ""
+        self._save_record(target)
+        return result
+
+    def _put_back_committed(self, target: ObservationsTarget) -> None:
+        committed = committed_text(target.repo_root, target.rel)
+        if committed is None:
+            return
+        _replace(target.path, committed.encode("utf-8"))
+        self._unwritten = True
+        self._recovered_in_file = False
+        for entry in self._entries:
+            entry.in_file = entry.committed
 
 
-async def _flush(
-    blocks: str,
-    *,
-    path: Path,
-    rel: str,
-    repo_root: Path,
-    main_repo: Path,
-    wrapper: Path,
-    home: str | None,
-    now: datetime,
-    log: Callable[[str], None],
-) -> None:
+def _block(category: str, problem: str, evidence: str, cost: str) -> str:
+    if category not in CATEGORIES:
+        raise ValueError(f"'{category}' is not an observation category")
+    problem = one_line(problem)
+    if not problem:
+        raise ValueError("an observation needs a problem statement")
+    block = (
+        f"{_ENTRY_MARK}{problem}\n"
+        f"- **category:** {category}\n"
+        f"- **evidence:** {one_line(evidence)}\n"
+        f"- **cost this run:** {one_line(cost)}\n\n"
+    )
+    # A lone surrogate, which a session's JSON can carry, would make every later write fail.
+    return block.encode("utf-8", errors="replace").decode("utf-8")
+
+
+def _read_record(target: ObservationsTarget) -> str:
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-    except OSError:
-        log(f"observations: cannot write in '{Path(rel).parent.as_posix()}'; not flushed")
-        return
-    previous: bytes | None
-    try:
-        previous = path.read_bytes()
+        document = json.loads(target.record.read_bytes())
     except FileNotFoundError:
-        previous = None
-    except OSError:
-        log(f"observations: cannot back up '{rel}'; not flushed")
-        return
-    stamp = (now.astimezone(UTC) if now.tzinfo is not None else now).strftime(_TIMESTAMP_FORMAT)
-    kept = "" if previous is None else _kept(previous.decode("utf-8", errors="surrogateescape"))
-    text = f"{kept}{SECTION_HEADING}{stamp}\n\n{blocks}{CLOSING_LABEL}\n"
-    needles = machine_needles(worktree=str(repo_root), main_repo=str(main_repo), home=home, log=log)
-    rewritten = rewrite_machine_paths(text, needles)
-    try:
-        _replace(path, rewritten.encode("utf-8", errors="surrogateescape"))
-    except OSError:
-        log(f"observations: cannot write '{rel}'; not flushed")
-        return
-    try:
-        await commit_artifact(wrapper, repo_root, OBSERVATIONS_ARTIFACT)
-    except (CommitPointError, OSError) as error:
-        log(f"observations: the commit of '{rel}' failed: {error}")
-        _restore(path, previous, rel, log)
+        return ""
+    except (OSError, ValueError) as error:
+        target.log(f"observations: the record of '{target.rel}' is unreadable; ignored: {error}")
+        return ""
+    text = document.get(RECORD_TEXT_KEY) if isinstance(document, dict) else None
+    if not isinstance(text, str):
+        target.log(f"observations: the record of '{target.rel}' holds no text; ignored")
+        return ""
+    return text
+
+
+def _sections(text: str) -> list[tuple[str, list[str]]]:
+    sections: list[tuple[str, list[str]]] = []
+    for line in text.split("\n"):
+        if line.startswith(_SECTION_MARK):
+            sections.append((line, []))
+        elif sections and line.startswith(_ENTRY_MARK):
+            sections[-1][1].append(line)
+        elif sections and sections[-1][1]:
+            sections[-1][1][-1] += "\n" + line
+    return [(heading, [entry.rstrip("\n") for entry in entries]) for heading, entries in sections]
+
+
+def _with_recovered(base: str, recovered: str) -> str:
+    for heading, entries in _sections(recovered):
+        held = [entry for name, found in _sections(base) if name == heading for entry in found]
+        missing: list[str] = []
+        for entry in entries:
+            if entry in held:
+                held.remove(entry)
+            else:
+                missing.append(entry)
+        if missing:
+            base = _appended(base, heading, "".join(f"{entry}\n\n" for entry in missing))
+    return base
+
+
+def _appended(base: str, heading: str, entries: str) -> str:
+    lines = base.split("\n")
+    if heading not in lines:
+        return f"{base}{heading}\n\n{entries}"
+    start = lines.index(heading) + 1
+    end = next(
+        (index for index in range(start, len(lines)) if lines[index].startswith(_SECTION_MARK)),
+        None,
+    )
+    if end is None:
+        return base + entries
+    return "\n".join(lines[:end]) + "\n" + entries + "\n".join(lines[end:])
 
 
 def _is_blank(line: str) -> bool:
@@ -173,6 +418,7 @@ def _kept(text: str) -> str:
 
 
 def _replace(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=".observations.")
     try:
         with os.fdopen(descriptor, "wb") as handle:
@@ -183,13 +429,3 @@ def _replace(path: Path, data: bytes) -> None:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(temporary)
         raise
-
-
-def _restore(path: Path, previous: bytes | None, rel: str, log: Callable[[str], None]) -> None:
-    try:
-        if previous is None:
-            path.unlink(missing_ok=True)
-        else:
-            _replace(path, previous)
-    except OSError:
-        log(f"observations: cannot restore '{rel}'")

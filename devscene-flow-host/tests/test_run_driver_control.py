@@ -633,7 +633,7 @@ def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path:
     assert not (fixture.repo / _QUESTION).exists()
 
     text = _read(fixture, _OBSERVATIONS)
-    assert "\n# Script-driven planning — " in "\n" + text, text
+    assert "\n# Run driver — " in "\n" + text, text
     assert text.endswith("\n# Task run (Phase D)\n"), text
     blocks = text.split("\n## ")
     sessions = next(
