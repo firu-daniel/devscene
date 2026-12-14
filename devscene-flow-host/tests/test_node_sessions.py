@@ -240,7 +240,7 @@ def test_partial_chunks_of_two_live_streams_reach_the_log_as_whole_lines(tmp_pat
 
 
 def test_two_sessions_write_their_streams_the_run_stream_and_the_manifest(tmp_path: Path) -> None:
-    sessions, _, _ = _sessions(tmp_path)
+    sessions, observations, _ = _sessions(tmp_path)
     sessions.record(_usage("plan_writer", Completed("done"), session_id="a1", stream="w\n"))
     sessions.record(_usage("plan_review", Completed("approved"), session_id="b2", stream="r\n"))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
@@ -254,10 +254,10 @@ def test_two_sessions_write_their_streams_the_run_stream_and_the_manifest(tmp_pa
         '{"session_id":"a1","seq":"1","node":"plan_writer"}\n'
         '{"session_id":"b2","seq":"2","node":"plan_review"}\n'
     )
-    assert sessions.rows == (
+    assert [row for _, row in observations.ended] == [
         "1 plan_writer plan_writer-agent 1/3 done 12s 0.5",
         "2 plan_review plan_review-agent 1/3 approved 12s 0.5",
-    )
+    ]
 
 
 def test_a_session_without_an_id_writes_no_manifest_line(tmp_path: Path) -> None:
@@ -291,10 +291,12 @@ def test_a_formatter_that_cannot_start_is_narrated(tmp_path: Path) -> None:
 
 
 def test_a_timeout_launch_without_usage_gives_its_row_and_no_exception(tmp_path: Path) -> None:
-    sessions, _, narrated = _sessions(tmp_path)
+    sessions, observations, narrated = _sessions(tmp_path)
     timeout = Failed("infra", "timed out: no result within 5s")
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, timeout))
-    assert sessions.rows == ("- plan_writer plan_writer-agent 1/3 failed - -",)
+    assert [row for _, row in observations.ended] == [
+        "- plan_writer plan_writer-agent 1/3 failed - -"
+    ]
     assert narrated == ["no usage record for plan_writer (total-run timeout)"]
 
 
@@ -307,7 +309,6 @@ def test_an_opened_session_is_reported_started_and_ended_with_its_row(tmp_path: 
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
     row = "1 plan_writer plan_writer-agent 1/3 done 12s 0.5"
     assert observations.ended == [(1, row)]
-    assert sessions.rows == (row,)
 
 
 def test_a_timed_out_session_is_ended_under_its_opened_seq(tmp_path: Path) -> None:
@@ -323,29 +324,35 @@ def test_a_timed_out_session_is_ended_under_its_opened_seq(tmp_path: Path) -> No
 
 
 def test_a_mismatched_result_is_not_paired(tmp_path: Path) -> None:
-    sessions, _, narrated = _sessions(tmp_path)
+    sessions, observations, narrated = _sessions(tmp_path)
     sessions.record(_usage("plan_writer", Completed("done")))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("other")))
-    assert sessions.rows == ("- plan_writer plan_writer-agent 1/3 other - -",)
+    assert [row for _, row in observations.ended] == [
+        "- plan_writer plan_writer-agent 1/3 other - -"
+    ]
     assert narrated == ["no usage record for plan_writer (total-run timeout)"]
 
 
 def test_a_completed_usage_pairs_with_the_infra_failure_the_planning_executor_made(
     tmp_path: Path,
 ) -> None:
-    sessions, _, narrated = _sessions(tmp_path)
+    sessions, observations, narrated = _sessions(tmp_path)
     sessions.record(_usage("plan_review", Completed("PASS")))
     refused = Failed("infra", "PASS carries no findings_file")
     sessions.record(Launch(1, "plan_review", "plan_review-agent", 1, 3, refused))
-    assert sessions.rows == ("1 plan_review plan_review-agent 1/3 failed 12s 0.5",)
+    assert [row for _, row in observations.ended] == [
+        "1 plan_review plan_review-agent 1/3 failed 12s 0.5"
+    ]
     assert narrated == []
 
 
 def test_a_missing_cost_is_a_dash(tmp_path: Path) -> None:
-    sessions, _, _ = _sessions(tmp_path)
+    sessions, observations, _ = _sessions(tmp_path)
     sessions.record(_usage("plan_writer", Completed("done"), cost=None))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
-    assert sessions.rows == ("1 plan_writer plan_writer-agent 1/3 done 12s -",)
+    assert [row for _, row in observations.ended] == [
+        "1 plan_writer plan_writer-agent 1/3 done 12s -"
+    ]
 
 
 def test_the_last_return_document_is_kept_per_node(tmp_path: Path) -> None:
@@ -407,7 +414,7 @@ def test_a_call_run_keeps_its_result_and_writes_no_line(tmp_path: Path) -> None:
     sessions.close()
     assert sessions.launch_result("commit_round_fail") == failed
     assert sessions.exhausted_attempts("commit_round_fail") is None
-    assert sessions.rows == ()
+    assert observations.ended == []
     assert observations.added == []
     assert narrated == []
     assert not (tmp_path / "run.log").exists()

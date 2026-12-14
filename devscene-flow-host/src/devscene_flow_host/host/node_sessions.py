@@ -35,11 +35,11 @@ The rule:
   `result` equals `launch.result`; failing that, a `Launch` whose result is `Failed("infra", …)`
   pairs with the oldest pending usage of that node whose result is a `Completed`, the one
   transformation `host/planning_executor.py` → `PlanningExecutor` makes after the usage was
-  recorded. It then appends one row `<seq> <node> <agent>
+  recorded. It then builds one row `<seq> <node> <agent>
   <attempt>/<max_attempts> <outcome, else the result kind> <duration>s <cost>`.
   A `Launch` with no such usage — a GraphScene total-run timeout, whose cancelled run reports
   none — is no fault: its row carries `-` for seq, duration and cost, and it is narrated.
-- `open` calls `Observations.session_started`, and each appended row goes to
+- `open` calls `Observations.session_started`, and each row goes to
   `Observations.session_ended` under the paired seq, else the seq its node was opened with: a
   timed-out session has ended, so its `-` row replaces its `running` row.
 - A paired session's refused calls go to `Observations.count_refused` under its agent, which keeps
@@ -170,7 +170,6 @@ class NodeSessions:
         self._pending: dict[str, list[tuple[int, SessionUsage]]] = {}
         self._returns: dict[str, Mapping[str, object]] = {}
         self._results: dict[str, NodeResult] = {}
-        self._rows: list[str] = []
         self._attempt_log: dict[str, list[str]] = {}
         self._exhausted: dict[str, tuple[int, tuple[str, ...]]] = {}
         self._live: dict[str, int] = {}
@@ -178,10 +177,6 @@ class NodeSessions:
         self._opened: dict[str, int] = {}
         self._formatter_process: subprocess.Popen[bytes] | None = None
         self._live_formatting = True
-
-    @property
-    def rows(self) -> tuple[str, ...]:
-        return tuple(self._rows)
 
     def return_document(self, node: str) -> Mapping[str, object] | None:
         return self._returns.get(node)
@@ -318,7 +313,6 @@ class NodeSessions:
             launch.node, launch.attempt, launch.max_attempts, launch.result, seq_text
         )
         row = f"{seq_text} {launch.node} {launch.agent} {attempts} {shown} {duration} {cost}"
-        self._rows.append(row)
         self._observations.session_ended(ended, row)
         self._observe(launch, seq_text, paired)
 
