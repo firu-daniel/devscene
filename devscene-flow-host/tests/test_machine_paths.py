@@ -4,7 +4,7 @@ form where a delimiter follows them, and the label anywhere else — and `scrub_
 labels every other absolute path of two or more segments, leaving a single segment and any URL but
 a `file://` one alone, and, given `roots`, a path whose first segment is not one of them. Given
 `roots`, it also labels a path that follows Markdown emphasis, `@`, a curly quote or a one-letter
-flag, and leaves a glob and an import alias alone.
+flag, and leaves a glob, an import alias and a standard device file alone.
 
 Every expected value is a literal written from the task plan's contract, never taken from the code
 under test.
@@ -196,3 +196,27 @@ def test_with_roots_a_path_in_quoted_markdown_is_scrubbed(text: str, expected: s
 )
 def test_with_roots_a_glob_an_alias_and_a_relative_path_stay(text: str) -> None:
     assert scrub_absolute_paths(text, roots=_QUOTED_ROOTS) == text
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "run it with 2>/dev/null",
+        "cmd > /dev/null 2>&1",
+        "It goes to /dev/stderr.",
+        "Should it go to /dev/null?",
+        "sh: /dev/tty: Device not configured",
+        "cmd >/dev/null&",
+        "**/dev/null**",
+    ],
+)
+def test_with_roots_a_standard_device_file_stays(text: str) -> None:
+    assert scrub_absolute_paths(text, roots={"dev"}) == text
+
+
+def test_with_roots_any_other_path_under_dev_is_scrubbed() -> None:
+    assert scrub_absolute_paths("at /dev/shm/run/x", roots={"dev"}) == "at x (machine path)"
+
+
+def test_without_roots_a_device_file_is_scrubbed() -> None:
+    assert scrub_absolute_paths("2>/dev/null") == "2>null (machine path)"

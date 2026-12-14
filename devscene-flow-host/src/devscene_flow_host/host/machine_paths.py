@@ -21,8 +21,8 @@ The rule:
   this machine's paths, and `/api/v1/users` in it is a route of the project. With `roots` a path is
   also found after an emphasis run that closes later on the line, a curly quote, a one-letter flag
   such as `-I`, and an `@` followed by one of `_ARGUMENT_FILE_ROOTS`; a glob and an import alias are
-  left alone. It is only for text the driver wrote itself or quotes into the digest, never text an
-  earlier writer put in a file.
+  left alone, and so are the files of `_DEVICE_FILES`, such as `/dev/null`. It is only for text the
+  driver wrote itself or quotes into the digest, never text an earlier writer put in a file.
 
 Deliberately not covered:
 - A project route whose first segment is also a directory of this machine, such as `/home/feed`: it
@@ -46,6 +46,12 @@ from typing import Final, Literal
 MAIN_CHECKOUT_SUFFIX: Final = " (main checkout)"
 HOME_REPLACEMENT: Final = "~"
 MACHINE_PATH_LABEL: Final = "(machine path)"
+# The same on every machine, so quoting one names no location on this one.
+_DEVICE_FILES: Final = frozenset(
+    {"/dev/null", "/dev/stdin", "/dev/stdout", "/dev/stderr", "/dev/tty"}
+)
+# What prose, emphasis or a shell operator can leave on the end of a matched device file.
+_DEVICE_FILE_TRAILERS: Final = "*_.:?!&|”’"
 _DELIMITERS: Final = "` \t'\"),;]>"
 _PATH_OPENERS: Final = _DELIMITERS + "([{<=:|"
 _PATH_CHARACTERS: Final = rf"[^\r\n{re.escape(_DELIMITERS)}]*"
@@ -165,6 +171,8 @@ def scrub_absolute_paths(text: str, *, roots: Collection[str] | None = None) -> 
         if not path.startswith("/") or len(segments) < 2:
             return found
         if roots is not None and segments[0] not in roots:
+            return found
+        if roots is not None and path.rstrip(_DEVICE_FILE_TRAILERS) in _DEVICE_FILES:
             return found
         return f"{run}{segments[-1]} {MACHINE_PATH_LABEL}"
 

@@ -46,3 +46,7 @@ This is a Should Fix and not a Must Fix because the prompt takes the observation
    def test_with_roots_any_other_path_under_dev_is_scrubbed() -> None:
        assert scrub_absolute_paths("at /dev/shm/run/x", roots={"dev"}) == "at x (machine path)"
    ```
+
+**Deviations from plan:**
+
+- The stripped trailing characters are `_DEVICE_FILE_TRAILERS`, the finding's `*_.”’` and also `:?!&|`. With the finding's set, `Should it go to /dev/null?`, `sh: /dev/tty: …` and `cmd >/dev/null&` were still rewritten, because none of those characters ends a path. The tests add those cases, an emphasised one, and one pinning the call without `roots`.
