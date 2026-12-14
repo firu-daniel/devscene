@@ -36,34 +36,19 @@ This file is the canonical policy. A flow **activates** it by adding one `Overri
 - **One write per run**, at that single point. This binds the engine session; when the run driver writes is `## The script-driven path — what the run driver writes`. Never scatter edits across the run as observations occur: repeated edits mean repeated commits, more churn, and a distracted orchestrator. Carry the observations in-session and write them once, here.
 - **Retained during the run, written at the end.** The freely-observed class (rules 1–8) exists only in the orchestrator's session: nothing on disk records the command that was gated or the phase that skipped, so an observation not noted **when it happened** is not recoverable at Phase D — the same reason a resumed session cannot reproduce the pre-pause session's observations (`## Where it is written`). Note each one in-session at the moment it occurs, carrying rule 2's evidence as it stood then (the exact command and its failure, the dispatch that was redone, the phase that skipped, the file). Reconstructing evidence at Phase D from memory is what rule 7 forbids — *fluency is not evidence*. This is a **note, not a write**: the one-write-per-run rule above is unchanged. The **trip-wire** class needs no retention — it is re-derived at Phase D from artifacts on disk (`## Optimization observations — trip-wires, not reflection`).
 - **These two passages arrive before the run; everything else at Phase D.** The bullet above and `## What the orchestrator may log — rules` are **mid-run** behaviour specs — rule 1 forbids acting on the harness mid-run, rule 2 sets evidence that is only capturable as it happens, and rules 3, 7 and 8 bound what is worth retaining — so each activating flow's **entry-point command** has its orchestrator read **those two passages only** at session start, before its first half runs. Each command supplies only what is fork-specific (which of its halves are in scope, which step reaches `Override I`, and note-only/write-nothing) and points here for the duty itself rather than restating it. The write mechanics, the trip-wire table and the entry format stay Phase-D reading, reached through `Override I`.
-- **Skip the whole step when this session observed nothing and the branch has no tracked intake file yet** — no file, no empty commit, no error, no Done-summary bullet. This mirrors the statistics override's `not_written` gate: a skipped write is a normal outcome, not a failure. When the branch's intake file **is** already tracked (a resumed session, a later round, or a run the driver started, when its task-engine session finds `Do` open) the step is still entered: the session appends only what it observed — nothing, in the common case — and, where the step owns no ledger entry, calls the wrapper on the resulting, possibly byte-unchanged file, which is the **exit 3** case `## Commit mechanics` / `## Push` / `## Ledger / resume` name. Where it owns one, `## Commit mechanics` → **Where the step owns a ledger entry.** states the call for either file, and for a skipped step. On a run the driver started, that task-engine session appends only what it observed beneath the closing label, writes no label of its own, and, having observed nothing, leaves the file unchanged; the driver's sections are an earlier block it leaves untouched, except for the machine-path rewrite.
+- **Skip the whole step when this session observed nothing and the branch has no tracked intake file yet** — no file, no empty commit, no error, no Done-summary bullet. This mirrors the statistics override's `not_written` gate: a skipped write is a normal outcome, not a failure. When the branch's intake file **is** already tracked (a resumed session, a later round, or a run the driver started, when its task-engine session finds `Do` open) the step is still entered: the session appends only what it observed — nothing, in the common case — and, where the step owns no ledger entry, calls the wrapper on the resulting, possibly byte-unchanged file, which is the **exit 3** case `## Commit mechanics` / `## Push` / `## Ledger / resume` name. Where it owns one, `## Commit mechanics` → **Where the step owns a ledger entry.** states the call for either file, and for a skipped step.
 - **Best-effort — never a gate.** Any failure here (write error, a machine-path check that could not run or a hit it could not clear, wrapper refusal, push failure) is logged and the flow proceeds to its D.2 Done summary unchanged, exactly as the docs phase does — but it never simply walks away from a failed commit: `## Commit mechanics` states, per wrapper exit code, what to revert, what to re-stage, and what to report in the Done summary where the headless profile leaves no way to clean up. This step must never block "branch ready for review."
 
 ## The script-driven path — what the run driver writes
 
-On a task run the run driver started, the driver keeps the intake file:
+On a task run the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; the closing label `# Task run (Phase D)` comes after the last of them.
 
-- **When it writes.** It creates the file at the start of the run and adds each observation when it notices it, in every phase it drives. It commits the file when the drive ends, however it ends. No agent writes or edits the file while the driver drives.
-- **The file's shape.** Its sections are headed `# Run driver — <UTC ISO-8601 time>`, and the file ends on the label `# Task run (Phase D)`.
-- **The closing step.** The driver owns the ledger entry `Do` when it reaches it: after `Ds` is resolved it writes the closing observations, commits them with `Do` ticked, and hands off at `Dc`. A failed write or commit is logged and `Do` is still ticked.
+In the task flow's engine session, the ledger entry `Do` decides what you do:
 
-The closing observations report six conditions, one entry each, and only when they occur:
+- **`Do` resolved** — skip this whole step: retain, write, commit and flip nothing for it.
+- **`Do` open** — run the step as this file states. On a run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. Add no entry for an occurrence a driver section already reports.
 
-1. a unit that needed three or more review rounds — the count only;
-2. a phase or reviewer that changed nothing;
-3. work redone after a resume — recorded when the drive resumes;
-4. commits that changed only an index;
-5. units closed without a fix;
-6. the conventions documents the plan writer reported as stale or missing — recorded when its return arrives.
-
-They leave out three things that need judgement: two reviewers raising the same finding, the same kind of defect across several units, and whether a later round's findings were new or raised again.
-
-**What the task flow's engine session does on such a run** depends on `Do` alone:
-
-- **`Do` resolved** — write no observation, and skip this whole step and every passage that retains for it, **Retained during the run, written at the end.** included. Commit nothing and flip nothing for it.
-- **`Do` open** — run the step as this file states, appending under the closing label.
-
-The user-review-fix flow's session never reads `Do`: it runs the step as this file states.
+In the user-review-fix flow's session, ignore `Do` and run the step as this file states.
 
 ## What the orchestrator may log — rules
 
@@ -82,7 +67,7 @@ These guardrails matter more than the format. An orchestrator that starts editor
 
 ## Optimization observations — trip-wires, not reflection
 
-**Do not ask yourself whether anything could be improved.** Instead, check these countable conditions at Phase D. If one fires, log it; if none fire, log nothing in this class. The run driver's closing step applies the list in `## The script-driven path — what the run driver writes` instead of this table and `## Dispositioned units — an entry per unit closed without a fix`.
+**Do not ask yourself whether anything could be improved.** Instead, check these countable conditions at Phase D. If one fires, log it; if none fire, log nothing in this class.
 
 | Trip-wire | Fires when | Report |
 |---|---|---|
