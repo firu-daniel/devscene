@@ -23,7 +23,7 @@
 - [x] C.      Code-review findings fixed
 - [x] C2g.    Skeptic review resolved (index committed, with or without findings)
 - [x] C2m.    Skeptic meta-review PASS — or not owed (C2.1 returned PASS, so C2.2 never ran)
-- [ ] C2f.    Skeptic findings fixed (findings index all [x], or listing none)
+- [x] C2f.    Skeptic findings fixed (findings index all [x], or listing none)
 - [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] G.      Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
 - [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the cause logged)
