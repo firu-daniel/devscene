@@ -115,6 +115,7 @@ A trigger named on its own row is excluded from any group row that would otherwi
 | An unrepresented lifecycle or reactive behaviour | Wrong build |
 | A forbidden test run, in each form `### Completeness` lists | Wrong build |
 | **No write-then-delete verification** | Wrong build |
+| **No text without a reader** | Wrong build |
 | A register-gap finding with a missed site that must change for the work to function, whatever else it lists | Wrong build |
 | A client-only or missing server-side gate | Wrong behaviour |
 | A laundering-check failure | Wrong action from operative text |
@@ -200,6 +201,7 @@ Each trigger: a name or value the plan **cites**, the `<reference_impl>` source 
 - The plan does not repeat a `<state_dir>/lessons.md` lesson (Must Fix; quote the ledger entry).
 - A per-task file whose `**Verification:**` or `**Work:**` bullet asks for a test run the rule forbids — the configured test command, a gate script, or a test file the task neither creates nor edits — is a **Must Fix** naming the task file and the bullet (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule`). A bullet naming a `treeGuards` test the task neither creates nor edits, or a sentence limiting the task's test runs so as to exclude point 7's guard run, is the same **Must Fix**; so is a plan adding a tree-reading test with no registering task (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule` point 8). A bullet running the task's own new or edited test file is not a finding.
 - **No write-then-delete verification.** A per-task file whose `**Verification:**` or `**Work:**` bullet has the implementer create a file only to delete, empty or neutralise it before the commit is a **Must Fix** naming the task file and the bullet, even when `### Targets` lists the file as temporary. Its fix replaces the step with a test the task creates, holding the violating input as data: a probe that proves a check becomes a committed test. A probe under `<state_dir>/scratch/` run by the probe route is not a finding (`${CLAUDE_PLUGIN_ROOT}/instructions/probe_route.md` → `## The route`).
+- **No text without a reader.** A per-task file that asks an agent, command or instruction file to carry text beyond what its reader must do, the facts it needs to do that, and every edge case is a **Must Fix** naming the task file and the bullet. Its fix drops that text or gives the instruction that replaces it, and moves behaviour worth recording to developer documentation or the code. Background the task gives its implementer is not a finding.
 - **Test the register's derivation before raising a missing-site finding — a duty, not an option.**
   - Execute **every** derivation entry in the story index's `## Scope register`: **re-run** a command entry verbatim; **re-walk** a procedure entry step by step (artifact → traversal → per-candidate decision rule), the standing-artifact **row-class** entry included wherever one is owed.
   - A procedure entry you cannot run is re-walked, never skipped.

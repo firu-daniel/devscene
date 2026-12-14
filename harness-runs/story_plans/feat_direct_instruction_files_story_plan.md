@@ -17,7 +17,7 @@ The four definitions are not enough on their own. The shared grading rules requi
 **This section is the single source of truth for the implementation loop.** The orchestrator walks the `[ ]` entries below top to bottom. Only the committing role flips a marker to `[x]` — the commit step — `commit-on-branch.sh --unit` — in every flow that runs the unit loop, the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker here, or edits any other line of this section, in an index a run is iterating. `[ ]` markers elsewhere (sub-step bullets in per-task files) are informational only, and the commit step never touches them.
 
 1. [x] **Task 1** — Grade unneeded text in agent, command and instruction files Must Fix in every diff reviewer _(layer: plugin)_ _(points: 15)_
-2. [ ] **Task 2** — Plan only what the reader of an agent, command or instruction file needs, and review plans for it _(layer: plugin)_ _(points: 10)_
+2. [x] **Task 2** — Plan only what the reader of an agent, command or instruction file needs, and review plans for it _(layer: plugin)_ _(points: 10)_
 3. [ ] **Task 3** — Hold instruction and command files to the agent-definition bar in the layer implementer _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Add the static check that holds the shared wording and grade aligned _(layer: cli)_ _(points: 15)_
 5. [ ] **Task 5** — Register the new suite as a tree guard _(layer: general)_ _(points: 5)_
