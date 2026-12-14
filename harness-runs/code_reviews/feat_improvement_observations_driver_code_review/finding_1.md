@@ -54,3 +54,7 @@ The probe called the two functions directly. No real session was made to fail wi
 The same probe route showed the replacement giving these results, with the suite's existing URL, single-segment and relative-path cases it was given unchanged.
 
 Run `bash scripts/python-service.sh --package devscene-flow-host test tests/test_machine_paths.py`.
+
+**Deviations from plan:**
+
+- Step 3 deletes the "Deliberately not covered" line about `file://`. It was replaced instead: the fix as specified leaves a `file://` URL that names a host, such as `file://localhost/…`, unchanged, because its path does not start with `/`, and the docstring now says so.

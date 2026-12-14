@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: no root `machine_needles` admits survives
 `rewrite_machine_paths` — the worktree, the main checkout and the home directory take their short
 form where a delimiter follows them, and the label anywhere else — and `scrub_absolute_paths`
-labels every other absolute path of two or more segments, leaving a single segment and a URL alone.
+labels every other absolute path of two or more segments, leaving a single segment and any URL but
+a `file://` one alone.
 
 Every expected value is a literal written from the task plan's contract, never taken from the code
 under test.
@@ -111,6 +112,10 @@ def test_a_resolved_form_holding_the_other_form_is_rewritten_whole() -> None:
         ("under /tmp/ and /", "under /tmp/ and /"),
         ("https://example.com/a/b?next=/c/d", "https://example.com/a/b?next=/c/d"),
         ("src/a/b.py and ~/x/y", "src/a/b.py and ~/x/y"),
+        ("at file:///opt/x/cli.js:12:3", "at cli.js:12:3 (machine path)"),
+        ("(file:///opt/x/cli.js)", "(cli.js (machine path))"),
+        ("file://~/x/cli.js and file://src/a.py", "file://~/x/cli.js and file://src/a.py"),
+        ("profile://x/y/z", "profile://x/y/z"),
     ],
 )
 def test_only_an_absolute_path_of_two_or_more_segments_is_scrubbed(

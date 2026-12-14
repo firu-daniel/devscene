@@ -15,11 +15,12 @@ The rule:
 - `scrub_absolute_paths` takes out the absolute paths under no needle. A `/` at the start of a line
   or after a `_PATH_OPENERS` character, opening a path of two or more segments, becomes the path's
   last segment, a space and `MACHINE_PATH_LABEL`. One segment, such as `/devscene:branch-answer`,
-  and a URL are left alone. It is only for text the driver wrote itself, never text an engine
-  session wrote.
+  and a URL other than a `file://` one are left alone. A `file://` URL's path is scrubbed as any
+  other, its scheme taken out with it. It is only for text the driver wrote itself, never text an
+  engine session wrote.
 
 Deliberately not covered:
-- A `file://` URL, which `scrub_absolute_paths` leaves alone as it does every URL.
+- A `file://` URL that names a host, such as `file://localhost/…`, which is left alone.
 - The part of an absolute path after a space: a space ends a path.
 """
 
@@ -35,9 +36,12 @@ MACHINE_PATH_LABEL: Final = "(machine path)"
 _DELIMITERS: Final = "` \t'\"),;]>"
 _PATH_OPENERS: Final = _DELIMITERS + "([{<=:|"
 _PATH_CHARACTERS: Final = rf"[^\r\n{re.escape(_DELIMITERS)}]*"
-# The URL alternative consumes the whole URL, so a path in its query is left alone with it.
+_FILE_SCHEME: Final = "file://"
+# A URL alternative consumes the whole URL, so a path in its query is left alone with it. A
+# `file://` URL is matched first, because its path is this machine's.
 _URL_OR_PATH: Final = re.compile(
-    rf"://{_PATH_CHARACTERS}|(?<![^\r\n{re.escape(_PATH_OPENERS)}])/{_PATH_CHARACTERS}"
+    rf"(?<![A-Za-z]){_FILE_SCHEME}{_PATH_CHARACTERS}|://{_PATH_CHARACTERS}"
+    rf"|(?<![^\r\n{re.escape(_PATH_OPENERS)}])/{_PATH_CHARACTERS}"
 )
 
 NeedleKind = Literal["worktree", "main", "home"]
@@ -126,8 +130,9 @@ def rewrite_machine_paths(text: str, needles: Sequence[Needle]) -> str:
 
 def _scrub(match: re.Match[str]) -> str:
     found = match.group()
-    segments = [segment for segment in found.split("/") if segment]
-    if found.startswith(":") or len(segments) < 2:
+    path = found.removeprefix(_FILE_SCHEME)
+    segments = [segment for segment in path.split("/") if segment]
+    if not path.startswith("/") or len(segments) < 2:
         return found
     return f"{segments[-1]} {MACHINE_PATH_LABEL}"
 
