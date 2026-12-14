@@ -44,7 +44,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 15. [x] **Task 15** — Read unit commits and review rounds from committed files _(layer: devscene-flow-host)_ _(points: 15)_
 16. [x] **Task 16** — Derive the closing observations from the counted conditions _(layer: devscene-flow-host)_ _(points: 20)_
 17. [x] **Task 17** — Add `host/observations_step.py`: write, commit and tick _(layer: devscene-flow-host)_ _(points: 15)_
-18. [ ] **Task 18** — Extract the statistics row's walk into a shared single-row runner _(layer: devscene-flow-host)_ _(points: 15)_
+18. [x] **Task 18** — Extract the statistics row's walk into a shared single-row runner _(layer: devscene-flow-host)_ _(points: 15)_
 19. [ ] **Task 19** — Add the observations row's runner and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 15)_
 20. [ ] **Task 20** — Add the observations row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 15)_
 21. [ ] **Task 21** — Drive the observations end to end, with stubbed agents and a real kill _(layer: devscene-flow-host)_ _(points: 20)_
