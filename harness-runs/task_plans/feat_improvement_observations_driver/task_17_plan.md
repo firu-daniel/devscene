@@ -32,3 +32,8 @@
 
 - `tests/test_observations_step.py` passes.
 - Read off the diff: every log line and observation text `host/statistics_step.py` produced before the move is still there or in `host/entry_ticks.py`, word for word, and no statistics suite is among the changed files.
+
+**Deviations from plan:**
+
+- **Assumption:** the plan gives no text for a failed push of a `Do` commit. `host/entry_ticks.py` → `PUSH_PROBLEMS` keeps the statistics problem word for word for `Ds` and uses "An improvement-observations commit could not be pushed" for `Do`. Reversible: it is one string, read by no code.
+- **Assumption:** the plan gives no text for the landed commit's log line. It is `D: improvement observations committed: {sha} {subject}`, the form of the statistics line. Reversible: it is one string, read by no code.
