@@ -121,7 +121,7 @@ The CLI reference (https://code.claude.com/docs/en/cli-reference) says `--tools`
 
 **Three things a launcher must handle:**
 - **MCP tools are not shown to be excluded.** No `mcp__*` tool appeared in any run, the control included, so whether `tools:` strips an MCP server's tools from the main thread is untested. Until a run with a real `--mcp-config` server shows the committer without the browser tools and the qa-tester with them, a non-QA node can pass `--disallowedTools "mcp__*"` or `--strict-mcp-config`.
-- **An unknown agent name fails silently,** with exit 0. The launcher must confirm the agent resolved: check stderr, or check that the `init` event's tools match the agent file.
+- **An unknown agent name fails silently,** with exit 0. The launcher must confirm the agent resolved: check stderr, or check that the `init` event's tools match the agent file. **Changed 2026-11-16:** check only that `init` grants no tool the agent file does not name. Claude Code withholds `Glob` and `Grep` from a session that has `Bash` (measured on 2.1.325 to 2.1.346), so an exact match fails for most agents (`docs/flow-graph-walker.md` → `### The return schema, the graph's outcomes, and the \`init\` check`).
 - **The agent set comes from the environment.** The `init` event listed user-level agents and an installed copy of the plugin beside the one passed with `--plugin-dir`. A launcher pins the plugin source, and uses the scoped name, so each node resolves the definition intended.
 
 ---

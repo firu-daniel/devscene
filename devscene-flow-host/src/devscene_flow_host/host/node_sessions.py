@@ -30,7 +30,7 @@ The rule:
   formatter's exit status is ignored, as the bash pipeline ignored it, and a formatter that
   cannot be started is narrated, never raised. Any other `OSError` propagates. A usage whose
   `withheld_tools` is non-empty is then narrated as `WITHHELD_LINE`, the retired `pnl_reap`'s
-  text; the session is never refused for it.
+  text; the session is never refused for it. Which omissions count is `judge_session`'s.
 - `record(launch)` pairs the `Launch` with the oldest pending usage of `launch.node` whose
   `result` equals `launch.result`; failing that, a `Launch` whose result is `Failed("infra", …)`
   pairs with the oldest pending usage of that node whose result is a `Completed`, the one

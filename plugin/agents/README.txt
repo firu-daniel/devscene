@@ -46,6 +46,12 @@ global deny on the browser namespaces would also revoke the QA agent's own grant
 An agent added without a `tools:` field inherits the full default tool set and
 silently re-opens browser access; a review must reject it.
 
+An allowlist is a ceiling, not a promise: Claude Code gives a session that has
+`Bash` neither `Glob` nor `Grep`, whatever its `tools:` line names (measured on
+2.1.325 to 2.1.346), so such an agent searches through `Bash`. Keep both names on
+the line of an agent that searches: they cost nothing, and they take effect again
+if Claude Code stops withholding them.
+
 Why this file is README.txt and not README.md: component discovery loads every
 `.md` file in this directory as an agent, so a `README.md` here is parsed as an
 agent definition and fails `claude plugin validate --strict` with
