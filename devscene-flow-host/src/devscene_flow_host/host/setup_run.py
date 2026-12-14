@@ -45,8 +45,8 @@ The rule:
   - `Halt("stop")` is `run_exits.act_on_exit` over `PlanningOutcome("stop_file")`, as
     `engine_run` acts before its rows, and is `stop`;
   - `Halt("pause")` and `Halt("undelivered")` write `run_records.write_pause` with phase
-    `SETUP_PAUSE_PHASE` and next step `call <N>`, narrate `run_exits.PAUSED_LINE`, and are `pause`
-    and `undelivered`;
+    `SETUP_PAUSE_PHASE` and next step `call <N>`, `<N>` being `host/row_walk.py` → `pending_node`,
+    narrate `run_exits.PAUSED_LINE`, and are `pause` and `undelivered`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`: the setup graph binds none.
 - `consumed` is the indices, ascending, of every answered pair whose `setup_origin` names the
   graph's flow, whenever a walk ran; `session_rows` is the sessions' rows.
@@ -67,7 +67,6 @@ from typing import Final, Literal, TypeAlias
 from graphscene import (
     Call,
     Completed,
-    Dispatch,
     DispatchNode,
     End,
     Failed,
@@ -95,6 +94,7 @@ from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
+from devscene_flow_host.host.row_walk import pending_node
 from devscene_flow_host.host.run_control import (
     DISPATCH_COUNTER_FILE,
     UNDELIVERED_LIMIT,
@@ -131,7 +131,6 @@ ALREADY_PARKED_NARRATION: Final = (
 SETUP_PAUSE_PHASE: Final = "setup"
 SETUP_PAUSE_NEXT_STEP: Final = "call {node}"
 UNBOUND_EXIT: Final = "the setup walk of '{flow}' ended in {exit}, which its graph binds none of"
-NO_NODE: Final = "none"
 MISSING_PROMPT_TITLE: Final = "The task prompt is missing"
 MISSING_PROMPT_BODY: Final = (
     "This run has no task prompt at `{path}`, so nothing can be planned.\n"
@@ -364,7 +363,7 @@ async def _act(
         )
         if kind == "stop":
             return "stop"
-    pending = await _pending_node(walker)
+    pending = await pending_node(walker)
     if isinstance(exit_, Halt) and exit_.reason in ("pause", "undelivered"):
         await asyncio.to_thread(
             write_pause,
@@ -437,13 +436,3 @@ async def _screen_halt(
 def _parked_line(request: SetupRequest) -> str:
     directory = f"{request.state_dir}/{CLARIFICATIONS_DIRECTORY}/{request.branch}"
     return PARKED_LINE.format(branch=request.branch, directory=directory)
-
-
-async def _pending_node(walker: Walker) -> str:
-    try:
-        step = await asyncio.to_thread(walker.current)
-    except ValueError:
-        return NO_NODE
-    if isinstance(step, (Call, Dispatch)):
-        return step.node
-    return NO_NODE

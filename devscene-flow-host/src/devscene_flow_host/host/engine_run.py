@@ -25,13 +25,16 @@ The rule: one drive, in this order —
 6. Each row in table order: a resolved row narrates `phase <flow>: resolved` and runs nothing — no
    publish, no restore, no session. The planning row is resolved by `planning_resolved`; a loop
    row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`; the
-   Run gates row by `_run_gates_resolved`: `G` resolved in `read_ledger_entries` and no saved
-   `Interrupt` at a `FunctionNode` resuming at itself, a saved walk the store cannot read (its
-   `ValueError`) counting as none — the graph parks after `G` is ticked, so a parked row reaches
-   its runner whatever `G`'s mark says. Any other row runs its flow's runner in `_ROW_RUNNERS` — a
-   loop row's is `_run_loop_row`, over `run_entry_loop` and `act_on_loop_exit` — a flow with none
-   being a `ValueError`. The Run gates row is handed the request's agent CLI, plugin and session
-   fields as a loop row is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
+   Run gates and statistics rows by `_function_row_resolved`: the row's entry, `G` or `Ds`,
+   resolved in `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode` resuming at
+   itself, a saved walk the store cannot read (its `ValueError`) counting as none — the Run gates
+   graph parks after `G` is ticked, so a parked row reaches its runner whatever `G`'s mark says.
+   The statistics row is unresolved on a saved `Call` too: its commit ticks `Ds` before the walk
+   leaves the node, and the re-run finds the commit landed and dispatches nothing. Any other row
+   runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
+   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates
+   and statistics rows are handed the request's agent CLI, plugin and session fields as a loop row
+   is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
    with its own `G` still open, which it does only on an `in-session` gate round — is handed off
    at that entry at once, narrated as step 9 narrates, and the table is not restarted; any other
    `handed_off` row starts the table again from its first row, so the committed ledger is re-read;
@@ -40,7 +43,8 @@ The rule: one drive, in this order —
    ledger order and that no table row owns — the engine's `host/screen_record.py` →
    `SCREEN_ENTRIES` id, which the setup row writes, not counted — is handed off, the first such
    entry, narrated as step 9 narrates, and the row is not run: the gates never run before QA's
-   `E`. A row whose first entry has no ledger line has nothing preceding it.
+   `E`, nor the statistics before the docs phase's `Dd`. A row whose first entry has no ledger
+   line has nothing preceding it.
 8. A row whose walk ended `handed_off` and is picked again unresolved in the same drive is a
    `ValueError` fault naming its open entries: the same entry picked twice without a tick is a
    failure, never a loop.
@@ -78,7 +82,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
-from graphscene import FlowGraph, FunctionNode, Interrupt, Walker
+from graphscene import Call, FlowGraph, FunctionNode, Interrupt, Walker
 
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.entry_loop import loop_path
@@ -94,6 +98,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.phases import (
     PLANNING_PHASE,
     RUN_GATES_PHASE,
+    STATISTICS_PHASE,
     Phase,
     first_open_entry,
     owning_phase,
@@ -112,6 +117,7 @@ from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
+from devscene_flow_host.host.statistics_run import StatisticsRequest, run_statistics_row
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
@@ -120,6 +126,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     RESOLVED_VALUES,
     RUN_GATES_ENTRY,
+    STATISTICS_ENTRY,
     LedgerEntry,
     ledger_path,
     read_ledger_entries,
@@ -509,11 +516,36 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
     return _RowResult(outcome.kind, outcome.consumed, (), outcome.next_entry)
 
 
+async def _run_statistics_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    outcome = await run_statistics_row(
+        StatisticsRequest(
+            branch=request.branch,
+            worktree=request.worktree,
+            main_repo=request.main_repo,
+            state_dir=state_dir,
+            graph=request.graphs[phase.flow],
+            log_path=request.log_path,
+            formatter=request.formatter,
+            observations=request.observations,
+            narrate=request.narrator(phase.narration),
+            environ=request.environ,
+            plugin_dir=request.plugin_dir,
+            plugin_dir_added=request.plugin_dir_added,
+            command=request.command,
+            shared_args=request.shared_args,
+            venv=request.venv,
+            scratch=request.scratch,
+        )
+    )
+    return _RowResult(outcome.kind, outcome.consumed, outcome.session_rows)
+
+
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
     {
         PLANNING_PHASE.flow: _run_planning_row,
         **{flow: _run_loop_row for flow in LOOP_ROWS},
         RUN_GATES_PHASE.flow: _run_gates_row,
+        STATISTICS_PHASE.flow: _run_statistics_row,
     }
 )
 
@@ -522,26 +554,41 @@ def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, bran
     if phase.flow == PLANNING_PHASE.flow:
         return planning_resolved(walker, worktree, state_dir, branch)
     if phase.flow == RUN_GATES_PHASE.flow:
-        return _run_gates_resolved(walker, worktree, state_dir, branch)
+        return _function_row_resolved(walker, worktree, state_dir, branch, RUN_GATES_ENTRY)
+    if phase.flow == STATISTICS_PHASE.flow:
+        return _function_row_resolved(
+            walker, worktree, state_dir, branch, STATISTICS_ENTRY, call_is_open=True
+        )
     row = LOOP_ROWS.get(phase.flow)
     if row is None:
         raise ValueError(NO_RUNNER.format(flow=phase.flow))
     return loop_resolved(walker, worktree, state_dir, branch, row)
 
 
-def _run_gates_resolved(walker: Walker, worktree: Path, state_dir: str, branch: str) -> bool:
+def _function_row_resolved(
+    walker: Walker,
+    worktree: Path,
+    state_dir: str,
+    branch: str,
+    entry_id: str,
+    *,
+    call_is_open: bool = False,
+) -> bool:
+    """`call_is_open` makes a saved `Call` keep the row unresolved, as a function park does."""
     entries = read_ledger_entries(worktree, state_dir, branch)
-    mark = next((entry.mark for entry in entries if entry.id == RUN_GATES_ENTRY), None)
+    mark = next((entry.mark for entry in entries if entry.id == entry_id), None)
     if mark not in RESOLVED_VALUES:
         return False
     try:
-        parked = current_step(walker, worktree, branch).action
+        saved = current_step(walker, worktree, branch).action
     except ValueError:
         return True
+    if isinstance(saved, Call):
+        return not call_is_open
     return not (
-        isinstance(parked, Interrupt)
-        and isinstance(walker.graph.nodes.get(parked.node), FunctionNode)
-        and parked.resume == parked.node
+        isinstance(saved, Interrupt)
+        and isinstance(walker.graph.nodes.get(saved.node), FunctionNode)
+        and saved.resume == saved.node
     )
 
 

@@ -5,6 +5,7 @@ order before `--push` and none when no path is given, and `--push` only when ask
 reads exit `0` and exit `3` into a `CommitResult` from the return block's prefixed lines in any
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
+`commit_artifact_retrying` retries a ref lock alone, up to three calls, and raises the last one;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
 only when given, `--require-work` last and only when asked, and never `--push`, maps its exits as
@@ -14,9 +15,9 @@ a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticke
 `commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
 `--extra` only when given, then `--flip` only when given, never `--push` or `--id`, and maps exits
 `0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
-line, a loop row's `A`, a review entry, each skeptic review entry and the code-review entry
-`C` as well as a planning entry, leaves a resolved one byte-identical, and refuses an unknown
-entry, a missing ledger and a missing line with their exact messages.
+line, a loop row's `A`, a review entry, each skeptic review entry, the code-review entry `C` and
+the branch-statistics entry `Ds` as well as a planning entry, leaves a resolved one byte-identical,
+and refuses an unknown entry, a missing ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -42,6 +43,7 @@ from devscene_flow_host.host.commit_points import (
     CommitRefLockError,
     CommitResult,
     commit_artifact,
+    commit_artifact_retrying,
     commit_review_file,
     commit_unit,
     commit_wrapper_path,
@@ -237,6 +239,49 @@ def test_exit_2_without_an_error_line_raises_with_no_message(tmp_path: Path) -> 
     with pytest.raises(CommitPointError) as caught:
         _commit(wrapper, _worktree(tmp_path), "plan-round", round_number=1)
     assert str(caught.value) == "commit-on-branch.sh --artifact plan-round exited 2: no message"
+
+
+_LOCKED_ONCE = (
+    'if [ "$(wc -l <"$here/calls.log")" -eq 1 ]; then\n'
+    "  echo 'error: ref lock held'\n"
+    "  exit 4\n"
+    "fi\n"
+)
+_STATISTICS_CALL = "--repo\t{worktree}\t--artifact\tstatistics\t--flip\tDs\t--push"
+
+
+def test_a_ref_lock_that_clears_on_the_second_call_returns_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout="commit_sha: abc\n", body=_LOCKED_ONCE)
+    worktree = _worktree(tmp_path)
+    result = asyncio.run(commit_artifact_retrying(wrapper, worktree, "statistics", flip="Ds"))
+    assert result.committed is True
+    assert result.commit_sha == "abc"
+    assert _calls(wrapper) == [_STATISTICS_CALL.format(worktree=worktree)] * 2
+
+
+def test_a_ref_lock_that_never_clears_raises_after_three_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout="error: ref lock held\n", status=4)
+    worktree = _worktree(tmp_path)
+    with pytest.raises(CommitRefLockError) as caught:
+        asyncio.run(commit_artifact_retrying(wrapper, worktree, "graph-hash", push=False))
+    assert str(caught.value) == "commit-on-branch.sh --artifact graph-hash exited 4: ref lock held"
+    assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\tgraph-hash"] * 3
+
+
+def test_another_refusal_is_not_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout="error: refused\n", status=1)
+    with pytest.raises(CommitPointError) as caught:
+        asyncio.run(commit_artifact_retrying(wrapper, _worktree(tmp_path), "statistics"))
+    assert type(caught.value) is CommitPointError
+    assert str(caught.value) == "commit-on-branch.sh --artifact statistics exited 1: refused"
+    assert len(_calls(wrapper)) == 1
 
 
 def _result(
@@ -605,7 +650,7 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C or G, not 'P4'"
+        " C, G or Ds, not 'P4'"
     )
 
 
@@ -615,7 +660,7 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C or G, not 'B'"
+        " C, G or Ds, not 'B'"
     )
 
 
@@ -685,6 +730,16 @@ def test_a_loop_rows_entry_is_flipped(tmp_path: Path) -> None:
     ledger = _plant_ledger(tmp_path, "- [ ] A. x\n")
     assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "A") is True
     assert ledger.read_text(encoding="utf-8") == "- [x] A. x\n"
+
+
+def test_the_statistics_entry_is_flipped_and_the_closing_entry_left_open(tmp_path: Path) -> None:
+    ledger = _plant_ledger(
+        tmp_path, "- [x] G. g\n- [ ] Ds. Branch statistics resolved\n- [ ] D. Run complete\n"
+    )
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "Ds") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        "- [x] G. g\n- [x] Ds. Branch statistics resolved\n- [ ] D. Run complete\n"
+    )
 
 
 _REVIEW_INDEX = "devscene/code_reviews/feat_x_review.md"

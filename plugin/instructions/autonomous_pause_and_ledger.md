@@ -49,12 +49,16 @@ recreate a run copy) and reach origin like every other autonomous commit.
 
 A phase entry flips `[x]` **only after** its phase reached one of the **recorded outcomes** the entry names:
 for a review's `*g` entry, its index committed by the phase's closing commit, whatever the verdict — its one
-recorded outcome; for any other entry, its underlying detail checklist fully `[x]` **and** its artifact
-committed where the phase produces one, or the no-artifact outcome the entry names where it correctly produces
-none, such as a QA phase with `no_ui` — never merely "the phase ended". A flip that
+recorded outcome; for the task engine's Phase D entries before `D`, one of the three outcomes stated below;
+for any other entry, its underlying detail checklist fully `[x]` **and** its artifact committed where the
+phase produces one, or the no-artifact outcome the entry names where it correctly produces none, such as a QA phase with `no_ui` — never merely "the phase ended". A flip that
 carries an artifact therefore lands **in** the commit that makes the phase's last artifact durable, so a
 crash or pause can never leave the work committed with the entry still `[ ]`. A phase whose closing step
 writes nothing flips alone.
+
+**The task engine's Phase D steps.** `Dd`, `Ds`, `Do` and `Dc` each name one best-effort step, resolved `[x]`
+once the step wrote and committed its artifact, had nothing to write, or failed and logged why. None of the
+four ever blocks the run, and a resume never retries a failed one.
 
 ### 1.3 Templates (fixed — the driving fork lays this down verbatim, substituting `<branch>`)
 
@@ -86,7 +90,11 @@ writes nothing flips alone.
 - [ ] C2f.    Skeptic findings fixed (findings index all [x], or listing none)
 - [ ] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] G.      Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
-- [ ] D.      Branch statistics committed & pushed
+- [ ] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the cause logged)
+- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the cause logged)
+- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or failed with the cause logged)
+- [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or failed with the cause logged)
+- [ ] D.      Run complete (completion check passed; the Done summary follows)
 ```
 
 **User-review engine** (`/devscene:branch-start-user-review-fix-autonomous`), re-seeded per round `<n>`:
@@ -130,7 +138,8 @@ forms, so renaming or removing either is an edit to that command in the same cha
 **The three markers.** Every phase entry carries exactly one of:
 - `[ ]` — **not yet done.** The first one is the resume point (§1.7).
 - `[x]` — **done**, on §1.2's terms: its phase reached a recorded outcome the entry names. A review's `*g`
-  entry has one, its committed index; whether the review found anything is read from that index.
+  entry has one, its committed index; whether the review found anything is read from that index. §1.2
+  lists the outcomes of `Dd`, `Ds`, `Do` and `Dc`.
   Where an entry names more than one admissible outcome — `E`'s passed QA **or** `no_ui`, say — its `[x]`
   asserts that one of them was reached, **not which**: *which* is answerable from
   the branch, the artifact being there or not, whereas *whether the phase ran at all* is answerable only here,
@@ -145,23 +154,25 @@ forms, so renaming or removing either is an edit to that command in the same cha
   `[-]`'s provenance off the ledger rather than re-deriving it from a file or a prompt that may have changed
   since.
 
-`[-]` is admissible on **exactly** the entries those two reach — `A1.5g`, `A1.5f`, `P2` and `E` in the
+`[-]` is admissible on **exactly** the entries those two reach — `A1.5g`, `A1.5f`, `P2`, `E` and `Dd` in the
 task-engine template, and `R4` in the user-review-engine template — and on **no other entry**, because every
 other entry either names a step inside the **safety floor**, which **neither switch** can turn off (`P0`/`R0`
 the prompt-injection screen, `Bg`/`Bm` the branch review and its meta-review, `C`/`C2g`/`C2m`/`C2f` the
 fixes and skeptic phases, `R2`/`R3` the fix-plan commit and its fix loop, `G`/`RG` the run gates, a step no
-flag gates, `D`/`R5` the statistics bookkeeping), or names something **neither switch** reaches: `A2g` and
+flag gates, `Ds`, `Do`, `Dc` and `D` the closing steps, and `R5`), or names something **neither switch** reaches: `A2g` and
 `A2f` name the architecture review, which no flag gates and which always runs; `P3` and `A` name steps no flag
 gates; and `P1` and `R1` are the **gate-bearing** entries — each contains the business-parity plan gate the
-`phases.parity` flag *does* switch off, yet each still runs and still flips. The **docs** phase, which
-`phases.docs` switches off, has **no ledger entry of its own**, so there is nothing to mark for it.
+`phases.parity` flag *does* switch off, yet each still runs and still flips. In the user-review engine the
+**docs** phase, which `phases.docs` switches off, has **no ledger entry of its own**, so there is nothing to
+mark for it there.
 
 The `remote-skipped:` line reaches a subset of what `phases.qa` reaches. Which switch reaches which entry:
 1. `phases.parity` → `A1.5g`, `A1.5f`.
 2. `phases.qa` → `P2` and `E` in the task-engine template, and `R4` in the user-review-engine one.
 3. `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what a later QA run from a terminal
    executes, so in a headless run the `P2` loop still runs and flips `[x]`.
-4. `phases.docs` → nothing, the docs phase having no ledger entry of its own.
+4. `phases.docs` → `Dd` in the task-engine template, and nothing in the user-review-engine one, whose docs
+   phase has no entry of its own.
 
 Two mechanisms, so a reader never has to guess which applies:
 - **Seeded, never flipped.** The `[-]`-eligible phase entries above are written `[-]` at ledger
@@ -301,7 +312,8 @@ one; on the same-round resume path there is nothing to commit (wrapper exit 3).
 
 ### 1.5 Who flips
 The **driving fork** flips only its own entries — the **planner** flips `P1–P3`, the **orchestrator** flips
-`A–D`, `G` included, the **fix-plan fork** flips `R1–R2`, the **fixes fork** flips `R3–R5`, `RG` included. **Sub-agents never touch the
+`A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included, the **fix-plan fork** flips `R1–R2`, the **fixes fork** flips `R3–R5`, `RG` included.
+On the script-driven path the run driver owns `Ds` and flips it when it runs that step. **Sub-agents never touch the
 ledger** (implementers and reviewers stay single-purpose). Flip points are named in each fork's thin
 override.
 
@@ -324,7 +336,8 @@ the end of a run.
 `[x]` asserts, on §1.2's terms, that the phase ran and committed its artifact, so an `[x]` over a phase that
 was switched off destroys the one record a reader consults to tell a real completion from a false one. It is
 strictly worse than leaving the entry `[ ]`, which at least reads as unfinished. An eligible entry that
-should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, never by flipping it.
+should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, never by flipping it. A
+Phase D step that failed did run, so its `[x]` is §1.2's outcome and not a breach of this rule.
 
 ### 1.6 How to flip / create — direct `commit-on-branch.sh`, never a bare `git commit`
 A flip takes one of two forms, chosen by §1.2:
@@ -333,6 +346,10 @@ A flip takes one of two forms, chosen by §1.2:
   or a `--unit` call with `--flip <entry-id>`.
 - **Flip-alone** — a phase whose closing step writes nothing: **Edit the ledger file, then issue
   `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
+
+Of the task engine's Phase D steps, one that commits an artifact rides on that commit. A step that wrote
+nothing or whose commit was refused flips alone, and so does `Dd` always, because the docs phase's commits are
+its own.
 
 For the initial creation, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
 That one call commits and pushes. Call each wrapper once, alone. **Once, alone** means
@@ -388,7 +405,8 @@ what is wrong with it.
    excluded before the run began — by a `phases.*` flag or the execution environment — is provably never the resume point
    — not on this entry and not on any later one.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
-   re-commit.
+   re-commit. This holds step by step inside the task engine's Phase D: a session that enters it starts at
+   its first `[ ]` entry and runs no resolved step again.
 4. Within the resume-point phase, the phase's **detail index** drives within-phase resume, exactly as the
    per-task / per-finding / per-test loops already do today (find the first `[ ]` item). A review phase is
    resumed from its ledger mark and its index's `[ ]` entries, never from a file's existence: an index on
@@ -437,7 +455,8 @@ the ledger is fully resolved **before** it flips the terminal entry:
 - **When.** Once per run, at Phase D, **after** every other Phase-D step that writes an artifact (the branch
   statistics, the phase's dispatch-additions record, the improvement-observations write, and the
   clarification-digest write) and **immediately before** the terminal entry's flip.
-  Not per phase, and not after the flip.
+  Not per phase, and not after the flip. In the task engine that is when `D` is the only Phase D entry still
+  `[ ]`, and the check covers `Dd`, `Ds`, `Do` and `Dc` (resolved on §1.2's terms) with every other entry.
 - **What is read.** The committed ledger, whole — both checklist sections, every phase entry — plus the
   `## Run mode` block's `phases:` line and the live `devscene.config.json`. The block contributes no *entry*:
   it carries no checkbox by design (§1.3).

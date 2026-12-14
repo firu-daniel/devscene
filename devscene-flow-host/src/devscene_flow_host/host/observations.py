@@ -72,7 +72,7 @@ def observations_path(repo_root: Path, state_dir: str, branch: str) -> Path:
     return repo_root / state_dir / OBSERVATIONS_DIRECTORY / f"{branch}.md"
 
 
-def _one_line(text: str) -> str:
+def one_line(text: str) -> str:
     return text.replace("\r", " ").replace("\n", " ")
 
 
@@ -83,14 +83,14 @@ class Observations:
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
         if category not in CATEGORIES:
             raise ValueError(f"'{category}' is not an observation category")
-        problem = _one_line(problem)
+        problem = one_line(problem)
         if not problem:
             raise ValueError("an observation needs a problem statement")
         self._blocks.append(
             f"## {problem}\n"
             f"- **category:** {category}\n"
-            f"- **evidence:** {_one_line(evidence)}\n"
-            f"- **cost this run:** {_one_line(cost)}\n\n"
+            f"- **evidence:** {one_line(evidence)}\n"
+            f"- **cost this run:** {one_line(cost)}\n\n"
         )
 
     async def flush(

@@ -19,7 +19,7 @@ This file is the canonical policy. A flow **activates** it by adding one `Overri
 
 **What the activating flow's Override J supplies.** This file states everything that is fork-independent. Each activating Override states only what its own fork binds:
 
-1. The exact Phase-D placement point, and **which flow-progress ledger entry the write must precede** (this step has no `[ ]`/`[x]` flip of its own, so it must land before the flip that would let a resume skip past it).
+1. The exact Phase-D placement point, and **one flow-progress ledger entry**: the entry this step owns, or, in an engine whose step owns none, the terminal entry the write must precede (the step there has no `[ ]`/`[x]` flip of its own, so it must land before the flip that would let a resume skip past it).
 2. The emission of the D.2 Done-summary bullet (`## Surfacing it in the Done summary`).
 
 **Placeholder resolution.** Per `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` → `### Bindings vs. path placeholders`, the `<branch>` path placeholder and the `$REPO_ROOT` shell value resolve from the **activating flow's own entry core `## Setup`** and that flow's `<repo_root>` binding — never from the immediate citing file, and never from this file. If a placeholder here is unresolved, you arrived without your entry core's `## Setup` — go read it.
@@ -57,7 +57,7 @@ The digest is `<state_dir>/clarification_digests/<branch>.md` — **one per bran
 **Write mechanics — absolute write, repo-relative commit**, the split `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md` → `## Where it is written` states and this file does not restate: create the file with the file tool at `$REPO_ROOT/<state_dir>/clarification_digests/<branch>.md`, then pass the repo-relative `<state_dir>/clarification_digests/<branch>.md` to the commit wrapper. Create the directory first if it is absent — a plain `mkdir -p` is enough, and it is needed on a repository upgraded without an `init` re-run, where `doctor`'s `artifact-tree` check warns that the family is missing.
 
 - **Append-only.** A later round or a resumed session reads the file first and appends only the blocks whose `## question_<n>` key it does not already carry (`## The entry format` → **The heading is the key.**); a block already present is left exactly as it stands and nothing already written is re-derived.
-- **Skipped entirely when the branch parked on nothing** — no file, no empty commit, no error, no Done-summary bullet. The step is reached only by a run that gets to Phase D, so a park that is never answered is never digested: absence therefore reports "nothing to digest **on a run that finished**", never "this branch never parked."
+- **Skipped entirely when the branch parked on nothing** — no file, no empty commit, no error, no Done-summary bullet; an entry the step owns is still flipped alone (`## Commit mechanics`). The step is reached only by a run that gets to Phase D, so a park that is never answered is never digested: absence therefore reports "nothing to digest **on a run that finished**", never "this branch never parked."
 - **Best-effort — never a gate.** Any failure (write error, wrapper refusal, push failure) is logged and the flow proceeds to its D.2 Done summary unchanged; it never blocks "branch ready for review," and it never walks away from a failed commit (`## Commit mechanics`).
 
 ## Commit mechanics
@@ -70,15 +70,19 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone.
 
+**Where the step owns a ledger entry**, the call also carries `--flip <entry>`, `<entry>` being the entry the activating Override names. A step that changed no file, or was skipped, does not call the wrapper on the digest: it flips `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6). A digest an interrupted session left uncommitted counts as changed. After a refused call, do the revert and re-stage duties cited above first, the re-stage call carrying no `--flip`, then flip `<entry>` alone.
+
 ## Push
 
 The `## Commit mechanics` call's `--push` pushes in the same call, after exit 0 or exit 3 and never after a refusal; no separate push call follows it. The push is best-effort (`## Where it is written` → **Best-effort — never a gate.**).
 
 ## Ledger / resume
 
-This step runs **inside the activating flow's Phase D re-runnable region** and gets **no** flow-progress-ledger entry — do **not** add a `[ ]`/`[x]` flip for it. It must land **before** that flow's terminal Phase-D ledger flip, which the activating Override names: that flip is the run's last ledger entry, so a pause taken after it resumes into a Phase D that resume-from-ledger skips entirely.
+**Where the step owns an entry**, `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.2 states what resolves it, and `## Commit mechanics` how it is flipped. A resume that finds it resolved skips the step and never retries it, a failed one included.
 
-A resumed session re-enters this step and **re-derives the same blocks from the same files** — it remembers nothing from the pre-pause session and needs to. It appends only the blocks whose `## question_<n>` key the file does not already carry, so the common re-entry — every key already present — appends nothing, leaves the file byte-unchanged and takes wrapper **exit 3** (nothing to commit; the same call still pushes). That is a normal outcome, not an error.
+**Where the step owns no entry**, it runs **inside the activating flow's Phase D re-runnable region** and gets **no** flow-progress-ledger entry — do **not** add a `[ ]`/`[x]` flip for it. It must land **before** that flow's terminal Phase-D ledger flip, which the activating Override names: that flip is the run's last ledger entry, so a pause taken after it resumes into a Phase D that resume-from-ledger skips entirely.
+
+A resumed session that re-enters this step **re-derives the same blocks from the same files** — it remembers nothing from the pre-pause session and needs to. It appends only the blocks whose `## question_<n>` key the file does not already carry, so the common re-entry — every key already present — appends nothing, leaves the file byte-unchanged and, where the step owns no entry, takes wrapper **exit 3** (nothing to commit; the same call still pushes). That is a normal outcome, not an error.
 
 ## Surfacing it in the Done summary
 
@@ -86,7 +90,7 @@ When blocks were written, the run's D.2 Done summary carries one additional bull
 
 `📋 <N> clarification(s) digested → <state_dir>/clarification_digests/<branch>.md`
 
-`<N>` is the number of blocks **this session wrote** — never the file's total, and never an earlier session's or round's blocks. **Omit the bullet entirely when this session wrote none**: a branch that parked on nothing, or a re-entry that appended nothing (the exit-3 case above). Neither core's D.2 bullet list is edited to add it — the **activating Override** states that its own fork emits this bullet.
+`<N>` is the number of blocks **this session wrote** — never the file's total, and never an earlier session's or round's blocks. **Omit the bullet entirely when this session wrote none**: a branch that parked on nothing, or a re-entry that appended nothing. Neither core's D.2 bullet list is edited to add it — the **activating Override** states that its own fork emits this bullet.
 
 ## Activation (wired via Override J — recorded here for reference)
 

@@ -230,7 +230,7 @@ def test_write_ledger_with_no_graph_files_is_an_agent_failure(tmp_path: Path) ->
 
 
 def test_a_remote_skipped_qa_seeds_e_only(tmp_path: Path) -> None:
-    _plant_worktree(tmp_path / "worktree", {"parity": True, "qa": True})
+    _plant_worktree(tmp_path / "worktree", {"parity": True, "qa": True, "docs": True})
     graphs = _plant_graphs(tmp_path / "flows")
 
     result = _run(_ledger_host(tmp_path, graphs, ("qa",)), "write_ledger")

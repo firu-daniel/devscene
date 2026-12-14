@@ -7,8 +7,9 @@ wins, no such line is `None`, and an unreadable ledger is a `RecordError` with o
 id taking its last mark; `require_ledger` passes an existing ledger and raises for a missing one
 with the message every reader gives; and the `## Run mode` section's other lines — including a
 pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
-`BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES` and `RUN_GATES_ENTRY` name
-the task-engine template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f` and `G`.
+`BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY` and
+`STATISTICS_ENTRY` name the task-engine template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G` and
+`Ds`.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -29,6 +30,7 @@ from devscene_flow_host.records.ledger import (
     CODE_REVIEW_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
+    STATISTICS_ENTRY,
     LedgerEntry,
     PlanningMarks,
     ledger_path,
@@ -72,7 +74,11 @@ Source: state/task_prompts/feat_x_task_prompt.md → `### Run mode`
 - [ ] C2f.    Skeptic findings fixed (findings index all [x] — or no index)
 - [-] E.      QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] G.      Run gates passed (the Run gates wrapper printed pass)
-- [ ] D.      Branch statistics committed & pushed
+- [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed)
+- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the cause logged)
+- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or failed)
+- [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or failed)
+- [ ] D.      Run complete (completion check passed; the Done summary follows)
 """
 
 
@@ -222,6 +228,10 @@ def test_the_task_engine_ledger_entries_are_read_in_order(tmp_path: Path) -> Non
         LedgerEntry(id="C2f", mark=" "),
         LedgerEntry(id="E", mark="-"),
         LedgerEntry(id="G", mark=" "),
+        LedgerEntry(id="Dd", mark="-"),
+        LedgerEntry(id="Ds", mark=" "),
+        LedgerEntry(id="Do", mark=" "),
+        LedgerEntry(id="Dc", mark=" "),
         LedgerEntry(id="D", mark=" "),
     )
 
@@ -311,3 +321,14 @@ def test_the_run_gates_entry_is_the_templates_g_line(tmp_path: Path) -> None:
     )
     assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="G", mark=" "),)
     assert RUN_GATES_ENTRY == "G"
+
+
+def test_the_statistics_entry_is_the_templates_ds_line(tmp_path: Path) -> None:
+    # `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`, verbatim.
+    _plant(
+        tmp_path,
+        b"- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
+        b"cause logged)\n",
+    )
+    assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="Ds", mark=" "),)
+    assert STATISTICS_ENTRY == "Ds"

@@ -18,6 +18,10 @@ The rule:
   a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
   last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
   killed and awaited, and the cancellation re-raised.
+- `commit_artifact_retrying` is the one home of the ref-lock retry for a caller with no GraphScene
+  attempt rules behind it: it calls `commit_artifact`, retries a `CommitRefLockError` alone up to
+  `MAX_ATTEMPTS` attempts with `backoff_seconds()` between them, and raises the last one. Any other
+  error propagates at once.
 - `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
   its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
   [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
@@ -42,12 +46,13 @@ The rule:
   riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
   loop row's ledger entry (`IMPLEMENTATION_ENTRY`), a review entry (`PARITY_REVIEW_ENTRIES`,
   `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`, `SKEPTIC_REVIEW_ENTRIES`), the
-  code-review fix entry (`CODE_REVIEW_ENTRY`) or the Run gates entry (`RUN_GATES_ENTRY`), any
-  other a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
-  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves the file
-  untouched and returns `False`. The file is replaced atomically, through a temporary file in its
-  own directory and `os.replace`, with mode `0o644`. It writes the file only; the `ledger-flip`
-  commit is the caller's next `commit_artifact` call.
+  code-review fix entry (`CODE_REVIEW_ENTRY`), the Run gates entry (`RUN_GATES_ENTRY`) or the
+  branch-statistics entry (`STATISTICS_ENTRY`), any other a `ValueError`. The first line opening an
+  entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line kept and
+  returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file is
+  replaced atomically, through a temporary file in its own directory and `os.replace`, with mode
+  `0o644`. It writes the file only; the `ledger-flip` commit is the caller's next `commit_artifact`
+  call.
 
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
@@ -70,6 +75,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
+from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -84,6 +90,7 @@ from devscene_flow_host.records.ledger import (
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     SKIPPED_MARK,
+    STATISTICS_ENTRY,
     ledger_path,
 )
 
@@ -125,6 +132,7 @@ _FLIPPABLE_ENTRIES: Final = (
     *SKEPTIC_REVIEW_ENTRIES,
     CODE_REVIEW_ENTRY,
     RUN_GATES_ENTRY,
+    STATISTICS_ENTRY,
 )
 REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
@@ -184,6 +192,20 @@ async def commit_artifact(
         *(["--push"] if push else []),
     ]
     return await _run_wrapper(argv, worktree, f"--artifact {kind}")
+
+
+async def commit_artifact_retrying(
+    wrapper: Path, worktree: Path, kind: str, *, flip: str | None = None, push: bool = True
+) -> CommitResult:
+    attempt = 1
+    while True:
+        try:
+            return await commit_artifact(wrapper, worktree, kind, flip=flip, push=push)
+        except CommitRefLockError:
+            if attempt >= MAX_ATTEMPTS:
+                raise
+            attempt += 1
+            await asyncio.sleep(backoff_seconds())
 
 
 async def commit_unit(
@@ -326,7 +348,7 @@ def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) 
     if entry not in _FLIPPABLE_ENTRIES:
         raise ValueError(
             "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-            f" C or G, not '{entry}'"
+            f" C, G or Ds, not '{entry}'"
         )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()

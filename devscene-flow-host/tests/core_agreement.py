@@ -1,9 +1,9 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
-graph, the skeptic review graph and the Run gates graph — agrees with the plugin documents it
-duplicates, and its flow's function table binds its functions. `core_agreement_violations`
-returns the findings of these checks, in this order — check 16 in check 10's place for a flow in
-`LOOP_FLOWS`, followed, for a flow whose
+graph, the skeptic review graph, the Run gates graph and the branch-statistics graph — agrees with
+the plugin documents it duplicates, and its flow's function table binds its functions.
+`core_agreement_violations` returns the findings of these checks, in this order — check 16 in
+check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
 `meta`, `META_NODE` alone, and check 17; for `task_run_gates`, check 10 then check 16 on
 `host/fix_loop.py` → `IMPLEMENT_NODE` alone:
@@ -62,11 +62,11 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
-  `RUN_GATES_FUNCTIONS` for `task_run_gates` — so a
-  flow with no table makes every function node a finding; and every `vocabulary.functions` name
-  is bound by a function node, so no declared name escapes the first clause. Nodes come first,
-  then the declared names in declaration order. GraphScene's own command line loads a graph with
-  no host, so it cannot make this check.
+  `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/statistics_step.py` → `STATISTICS_FUNCTIONS`
+  for `task_branch_statistics` — so a flow with no table makes every function node a finding; and
+  every `vocabulary.functions` name is bound by a function node, so no declared name escapes the
+  first clause. Nodes come first, then the declared names in declaration order. GraphScene's own
+  command line loads a graph with no host, so it cannot make this check.
 - 12 `function-failure-resumes`: every function node's `host/call_failures.py` →
   `FAILURE_OUTCOME` edge is a binding edge to an interrupt binding resuming at the node itself,
   reported at `nodes.<id>.outcomes.<FAILURE_OUTCOME>`, or at `nodes.<id>.outcomes` when the edge
@@ -77,7 +77,9 @@ returns the findings of these checks, in this order — check 16 in check 10's p
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
-  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, owes a `LANDED_WRONG_OUTCOME` edge;
+  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/statistics_step.py` → `TICK_STATISTICS`,
+  owes a `LANDED_WRONG_OUTCOME` edge — `COMMIT_STATISTICS` owes none, because its refused or wrong
+  commit is the outcome `not_committed`, which goes to the tick: that step never blocks the run;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
@@ -196,12 +198,14 @@ from devscene_flow_host.host.setup_functions import (
     MISSING_OUTCOME,
     SETUP_FUNCTIONS,
 )
+from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_STATISTICS
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from entry_loop_graph import QUESTIONS_PUSH_NODE
 
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
 RUN_GATES_FLOW: Final = "task_run_gates"
+STATISTICS_FLOW: Final = "task_branch_statistics"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -213,6 +217,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -248,6 +253,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
+        STATISTICS_FLOW: STATISTICS_FUNCTIONS,
     }
 )
 
@@ -292,6 +298,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
+        TICK_STATISTICS: LANDED_WRONG_OUTCOME,
     }
 )
 

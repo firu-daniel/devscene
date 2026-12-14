@@ -23,6 +23,7 @@ This file is the canonical loop. A flow **activates** it by adding one dispatch 
 
 - Runs **after** the branch's implementation + reviews are complete, at the **start of Phase D** — before the statistics and improvement-observations writes, so documentation ships on the branch with the code.
 - **Best-effort: it must NEVER block "branch ready for review."** Any failure (survey error, writer/reviewer failure, non-convergence) is logged and the flow proceeds to its Done summary. Documentation is not a release gate.
+- **Ledger.** Where the activating override names a flow-progress ledger entry for this phase, flip that entry alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6) when the phase ends, on every ending: docs committed, nothing to write, or failed and logged.
 - Docs commit to the **run's own non-protected branch** (like every other commit in the flow) — the protected-branch hard boundary is unchanged.
 
 ## Auto-skip

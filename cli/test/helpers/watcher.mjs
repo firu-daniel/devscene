@@ -205,7 +205,7 @@ export function assertHungReleased(rec) {
 }
 
 /** The task engine's ledger ids, in ledger order: the set `hr_ledger_phases` must find all closed. */
-const TASK_LEDGER_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'D'];
+const TASK_LEDGER_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
 
 /**
  * A stub body (Bash 3.2) writing a finished task ledger — every id `[x]` — at

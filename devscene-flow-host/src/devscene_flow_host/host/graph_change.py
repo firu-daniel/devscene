@@ -22,9 +22,9 @@ Then, in this order:
    `stop`, writing nothing. Any other word is a new change park quoting it: `parked`. Each consumes
    the change pair's index, except a `continue` whose commit failed.
 The record-and-commit step writes the line (`write_graph_hash`) and commits it through
-`commit_artifact(…, GRAPH_HASH_ARTIFACT, push=False)`, retrying a `CommitRefLockError` alone up to
-`MAX_ATTEMPTS` attempts with `backoff_seconds()` between them (`harness-runs/lessons.md` →
-`## Unattended control loops`, the bounded infrastructure-class retry). A last ref lock, any other
+`commit_artifact_retrying(…, GRAPH_HASH_ARTIFACT, push=False)`, which retries a ref lock alone
+(`harness-runs/lessons.md` → `## Unattended control loops`, the bounded infrastructure-class
+retry). A last ref lock, any other
 `CommitPointError` or a commit that landed wrong fails it: the gate writes one commit park, whose
 any answer re-runs this step alone (the same lessons section, the failed deterministic step), and
 returns `parked`. No `CommitPointError` escapes; a landed commit is never reverted.
@@ -41,7 +41,6 @@ Deliberately not covered:
 - Pushing the commit: the drive start's publish, or the engine session's next push.
 """
 
-import asyncio
 import contextlib
 import os
 import re
@@ -55,14 +54,12 @@ from graphscene import FileStateStore
 
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
-    CommitRefLockError,
-    commit_artifact,
+    commit_artifact_retrying,
     landed_wrong_reason,
 )
 from devscene_flow_host.host.printed_reads import PrintedReadsStore
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.revision_findings import RevisionFindingsStore
-from devscene_flow_host.host.run_control import MAX_ATTEMPTS, backoff_seconds
 from devscene_flow_host.host.run_records import write_park
 from devscene_flow_host.host.store import legacy_walk_state_path, walk_state_path, walk_store
 from devscene_flow_host.records.clarifications import (
@@ -302,19 +299,11 @@ async def _record(
 ) -> str | None:
     """The step's failure cause, or `None` when the line is committed or had nothing to commit."""
     write_graph_hash(worktree, state_dir, branch, digest)
-    attempt = 1
-    while True:
-        try:
-            result = await commit_artifact(wrapper, worktree, GRAPH_HASH_ARTIFACT, push=False)
-        except CommitRefLockError as error:
-            if attempt >= MAX_ATTEMPTS:
-                return str(error)
-            attempt += 1
-            await asyncio.sleep(backoff_seconds())
-            continue
-        except CommitPointError as error:
-            return str(error)
-        return landed_wrong_reason(result, flip=None)
+    try:
+        result = await commit_artifact_retrying(wrapper, worktree, GRAPH_HASH_ARTIFACT, push=False)
+    except CommitPointError as error:
+        return str(error)
+    return landed_wrong_reason(result, flip=None)
 
 
 def write_graph_hash(repo_root: Path, state_dir: str, branch: str, digest: str) -> None:

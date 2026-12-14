@@ -48,6 +48,9 @@ CODE_REVIEW_ENTRY: Final = "C"
 SKEPTIC_REVIEW_ENTRIES: Final = ("C2g", "C2m", "C2f")
 # The Run gates entry's id in the same templates: "- [ ] G.      Run gates passed …".
 RUN_GATES_ENTRY: Final = "G"
+# The branch-statistics entry's id in the task-engine template: "- [ ] Ds.     Branch statistics
+# resolved …".
+STATISTICS_ENTRY: Final = "Ds"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

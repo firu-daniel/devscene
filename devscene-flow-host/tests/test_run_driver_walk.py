@@ -28,17 +28,17 @@ is a fake logging each `--artifact` call and printing the return block, and the 
 scripts are `drive_scripts.py`'s fakes, recording every call in order. The ledger is seeded as the
 run's `phases.qa` seeds it — `P2` `[-]` with QA off — and, but in the graph-hash case, already
 carries the setup, planning, implementation, parity-review, architecture-review, branch-review,
-skeptic-review and Run gates graphs' `- graph-hash:` line (`drive_scripts.py` → `run_digest`); the
-repository is on the run branch and carries the task prompt, so the setup row passes. The ledger's
-`A` is `[x]`, its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three
-skeptic-review entries and `G` `[x]`, each of the three ticked reviews has a clean index in the seed
-commit (`drive_scripts.py` → `plant_clean_review_indexes`), and the fake wrapper writes a finished
-story index on its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`), so after
-planning the implementation, both review rows, the branch-review row, the skeptic-review row and
-the Run gates row (`[gates-drive] `) are resolved and a converging walk hands off `E`. Every
-expected literal —
-a wrapper call, a prompt's first line, a `held:` section, a log line — is
-written here, never read from the graph or the code under test.
+skeptic-review, Run gates and branch-statistics graphs' `- graph-hash:` line (`drive_scripts.py` →
+`run_digest`); the repository is on the run branch and carries the task prompt, so the setup row
+passes. The ledger's `A` is `[x]`, its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`,
+`C`, three skeptic-review entries and `G` `[x]`, each of the three ticked reviews has a clean
+index in the seed commit (`drive_scripts.py` → `plant_clean_review_indexes`), and the fake wrapper
+writes a finished story index on its `task-plan` call (`drive_scripts.py` →
+`finished_index_on_task_plan`), so after planning the implementation, both
+review rows, the branch-review row, the skeptic-review row and the Run gates row
+(`[gates-drive] `) are resolved and a converging walk hands off `E`, which precedes the statistics
+row's open `Ds`. Every expected literal — a wrapper call, a prompt's first line, a `held:`
+section, a log line — is written here, never read from the graph or the code under test.
 
 Every case sets `PD_BACKOFF_SECS=0`, so a held case's retries go out with no backoff; the
 60-second default and ceiling are held by `tests/test_run_control.py`.
@@ -86,6 +86,7 @@ _RUN_FLOWS: Final = (
     "task_branch_review",
     "task_skeptic_review",
     "task_run_gates",
+    "task_branch_statistics",
 )
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (
@@ -140,6 +141,15 @@ _LEDGER_TEMPLATE: Final = (
     "- [x] C2f.    Skeptic findings fixed\n"
     "- [ ] E.      QA passed\n"
     "- [x] G.      Run gates passed\n"
+    "- [-] Dd.     Docs phase resolved (docs committed, nothing to write, or failed with the "
+    "cause logged)\n"
+    "- [ ] Ds.     Branch statistics resolved (committed & pushed, or none written with the "
+    "cause logged)\n"
+    "- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or "
+    "failed with the cause logged)\n"
+    "- [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or "
+    "failed with the cause logged)\n"
+    "- [ ] D.      Run complete (completion check passed; the Done summary follows)\n"
 )
 _GIT_IDENTITY: Final = (
     "-c",
