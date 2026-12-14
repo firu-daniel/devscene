@@ -18,14 +18,23 @@ The rule:
   and a URL other than a `file://` one are left alone. A `file://` URL's path is scrubbed as any
   other, its scheme taken out with it. With `roots`, the caller's list of the names directly under
   `/`, only a path whose first segment is in it is scrubbed: quoted text must stay unchanged but for
-  this machine's paths, and `/api/v1/users` in it is a route of the project. It is only for text the
-  driver wrote itself or quotes into the digest, never text an earlier writer put in a file.
+  this machine's paths, and `/api/v1/users` in it is a route of the project. With `roots` a path is
+  also found after an emphasis run that closes later on the line, a curly quote, a one-letter flag
+  such as `-I`, and an `@` followed by one of `_ARGUMENT_FILE_ROOTS`; a glob and an import alias are
+  left alone. It is only for text the driver wrote itself or quotes into the digest, never text an
+  earlier writer put in a file.
 
 Deliberately not covered:
 - A project route whose first segment is also a directory of this machine, such as `/home/feed`: it
   is scrubbed.
 - A `file://` URL that names a host, such as `file://localhost/…`, which is left alone.
 - The part of an absolute path after a space: a space ends a path.
+- With `roots`, a glob shaped exactly like emphasis, such as `"*/bin/cli*"`, or a glob ending a bold
+  phrase, such as `**use **/bin/cli.js**`: it is scrubbed.
+- With `roots`, `@` before any other directory of this machine, such as `@/opt/x/args`: it is left
+  alone, because `@/lib/utils` has the same shape.
+- With `roots`, a path after mixed emphasis (`**_/private/…_**`) or after any other character not
+  named above, such as a dash (`—/private/…`): it is left alone.
 """
 
 import re
@@ -46,6 +55,21 @@ _FILE_SCHEME: Final = "file://"
 _URL_OR_PATH: Final = re.compile(
     rf"(?<![A-Za-z]){_FILE_SCHEME}{_PATH_CHARACTERS}|://{_PATH_CHARACTERS}"
     rf"|(?<![^\r\n{re.escape(_PATH_OPENERS)}])/{_PATH_CHARACTERS}"
+)
+# Quoted Markdown also puts a path after emphasis, `@`, a curly quote or a flag such as `-I`.
+# A `*` or `_` run is emphasis only where it starts a word and the same run ends a later one on
+# the line; any other is a glob, and a `*` after `/` always is.
+_EMPHASIS_END: Final = r"(?<![\s/*_])(?P=run)(?![*_])(?=[)\]}>\"'”’.,;:!?|—–]*(?:\s|$))"
+# `@/lib/utils` is an import alias, so `@` opens a path only under a name no alias uses.
+_ARGUMENT_FILE_ROOTS: Final = "private|tmp|var|Users"
+_QUOTED_URL_OR_PATH: Final = re.compile(
+    rf"{_URL_OR_PATH.pattern}"
+    r"|(?<![^\s(\[{<>|\"'“‘])(?P<run>\*{1,3}|_{1,3})"
+    rf"(?=/(?:(?!\s(?P=run)/)[^\r\n])*?{_EMPHASIS_END})"
+    rf"/(?:(?!{_EMPHASIS_END})[^\r\n{re.escape(_DELIMITERS)}])*"
+    rf"|(?<=[“‘])/[^\r\n”’{re.escape(_DELIMITERS)}]*"
+    rf"|(?<=@)/(?=(?:{_ARGUMENT_FILE_ROOTS})/){_PATH_CHARACTERS}"
+    rf"|(?<=-[A-Za-z])(?<![^\r\n{re.escape(_PATH_OPENERS)}]-[A-Za-z])/{_PATH_CHARACTERS}"
 )
 
 NeedleKind = Literal["worktree", "main", "home"]
@@ -135,12 +159,14 @@ def rewrite_machine_paths(text: str, needles: Sequence[Needle]) -> str:
 def scrub_absolute_paths(text: str, *, roots: Collection[str] | None = None) -> str:
     def scrub(match: re.Match[str]) -> str:
         found = match.group()
-        path = found.removeprefix(_FILE_SCHEME)
+        run = match.groupdict().get("run") or ""
+        path = found.removeprefix(run).removeprefix(_FILE_SCHEME)
         segments = [segment for segment in path.split("/") if segment]
         if not path.startswith("/") or len(segments) < 2:
             return found
         if roots is not None and segments[0] not in roots:
             return found
-        return f"{segments[-1]} {MACHINE_PATH_LABEL}"
+        return f"{run}{segments[-1]} {MACHINE_PATH_LABEL}"
 
-    return _URL_OR_PATH.sub(scrub, text)
+    pattern = _URL_OR_PATH if roots is None else _QUOTED_URL_OR_PATH
+    return pattern.sub(scrub, text)

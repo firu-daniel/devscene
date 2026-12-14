@@ -26,7 +26,7 @@ Layers with no finding:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Scrub a machine path after Markdown emphasis, `@`, a curly quote or a flag _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Scrub a machine path after Markdown emphasis, `@`, a curly quote or a flag _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Leave `/dev/null` and the other standard device files in quoted text _(layer: devscene-flow-host)_
 
 ---

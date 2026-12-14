@@ -2,7 +2,9 @@
 `rewrite_machine_paths` — the worktree, the main checkout and the home directory take their short
 form where a delimiter follows them, and the label anywhere else — and `scrub_absolute_paths`
 labels every other absolute path of two or more segments, leaving a single segment and any URL but
-a `file://` one alone, and, given `roots`, a path whose first segment is not one of them.
+a `file://` one alone, and, given `roots`, a path whose first segment is not one of them. Given
+`roots`, it also labels a path that follows Markdown emphasis, `@`, a curly quote or a one-letter
+flag, and leaves a glob and an import alias alone.
 
 Every expected value is a literal written from the task plan's contract, never taken from the code
 under test.
@@ -151,3 +153,46 @@ def test_without_roots_a_project_route_is_scrubbed() -> None:
 
 def test_with_no_root_at_all_nothing_is_scrubbed() -> None:
     assert scrub_absolute_paths("/opt/x/cli.js", roots=()) == "/opt/x/cli.js"
+
+
+_QUOTED_ROOTS = {"opt", "private", "bin", "etc", "tmp", "lib"}
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("**/private/tmp/r/out.log**", "**out.log (machine path)**"),
+        ("*/private/tmp/r/out.log*", "*out.log (machine path)*"),
+        ("_/private/tmp/r/out.log_", "_out.log (machine path)_"),
+        ("see **/private/tmp/r/a.md**, then", "see **a.md (machine path)**, then"),
+        ("**/private/tmp/r/a.md is gone**", "**a.md (machine path) is gone**"),
+        ("@/private/tmp/r/args", "@args (machine path)"),
+        ("“/private/tmp/r/a.md”", "“a.md (machine path)”"),
+        ("cc -I/opt/x/include", "cc -Iinclude (machine path)"),
+        ("-I/opt/homebrew/include/x", "-Ix (machine path)"),
+    ],
+)
+def test_with_roots_a_path_in_quoted_markdown_is_scrubbed(text: str, expected: str) -> None:
+    assert scrub_absolute_paths(text, roots=_QUOTED_ROOTS) == expected
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**/bin/cli.js",
+        "packages/*/bin/cli.js",
+        "src/**/etc/app.conf",
+        "**/tmp/cache/*.json",
+        "packages/*/lib/index.js",
+        '"@/lib/utils"',
+        "**/bin/cli.js and **/lib/index.js",
+        "*/bin/cli-*.js",
+        "**/bin/**",
+        "#!/opt/x/env bash",
+        "src/private/tmp/x ./private/tmp/x ~/private/tmp/x",
+        "${X}/private/tmp/x",
+        "https://example.com/a?p=/private/tmp/x",
+    ],
+)
+def test_with_roots_a_glob_an_alias_and_a_relative_path_stay(text: str) -> None:
+    assert scrub_absolute_paths(text, roots=_QUOTED_ROOTS) == text
