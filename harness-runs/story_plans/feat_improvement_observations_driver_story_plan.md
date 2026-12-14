@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_improvement_observation
 2. [x] **Task 2** — Keep an uncommitted observations file out of every unit commit _(layer: cli)_ _(points: 15)_
 3. [x] **Task 3** — Say in the state-directory templates when the driver writes observations _(layer: cli)_ _(points: 10)_
 4. [x] **Task 4** — Give the observations module its driver path _(layer: plugin)_ _(points: 20)_
-5. [ ] **Task 5** — Skip the observations step when its entry is resolved, in the autonomous task fork _(layer: plugin)_ _(points: 15)_
+5. [x] **Task 5** — Skip the observations step when its entry is resolved, in the autonomous task fork _(layer: plugin)_ _(points: 15)_
 6. [ ] **Task 6** — State the driver's observations step in the core, the flow document and the ledger document _(layer: plugin)_ _(points: 15)_
 7. [ ] **Task 7** — Extract the machine-path rewrite into `host/machine_paths.py` and let no path survive it _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Make `Observations` a file written at once and kept across a killed drive _(layer: devscene-flow-host)_ _(points: 20)_

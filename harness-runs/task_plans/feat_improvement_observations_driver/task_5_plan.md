@@ -26,3 +26,8 @@
 - Walk the fork as a session entering at `Dc` with `Do` `[x]`: it reads no intake policy, writes no observation, makes no observations commit, and reaches Override J.
 - Walk it as a session entering at `Do` with `Do` `[ ]`: every instruction it followed before still applies.
 - `git diff --stat` lists only the two targets.
+
+**Deviations from plan:**
+
+- Override I's sentence on an already tracked file carried no tie to a script-driven planning run, so there was none to remove. It is scoped to a session that runs the step, whoever committed the file.
+- **Assumption:** the entry command reads the flow-progress ledger before the two passages, and a missing ledger counts as `Do` not resolved, so a first launch reads both as now. Reversible: one paragraph in the command.
