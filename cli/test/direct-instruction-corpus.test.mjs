@@ -28,6 +28,7 @@ const TRIGGERS_HEADING = '### Must Fix triggers';
 
 const PLAN_REVIEWER = 'plugin/agents/task-plan-reviewer.md';
 const IMPLEMENTER = 'plugin/agents/layer-implementer.md';
+const GRADES = 'plugin/instructions/finding_grades.md';
 const PARAGRAPH_FILES = [
   'plugin/agents/branch-reviewer.md',
   'plugin/agents/layer-reviewer.md',
@@ -38,13 +39,26 @@ const WORDING_FILES = [
   PLAN_REVIEWER,
   IMPLEMENTER,
   ...PARAGRAPH_FILES,
-  'plugin/instructions/finding_grades.md',
+  GRADES,
 ];
 
 const PROSE_VOLUME_ROW =
   '| Each **Prose volume** addition to an agent, command or instruction file | Broken contract |';
 const PLAN_ROW = '| **No text without a reader** | Wrong build |';
-const TRIGGER_ROWS = [...PARAGRAPH_FILES.map((rel) => [rel, PROSE_VOLUME_ROW]), [PLAN_REVIEWER, PLAN_ROW]];
+const IMPLEMENTER_ADDS_ROW =
+  '| A change adds text to an agent, command or instruction file beyond what its reader must do, the facts it needs to do that, and every edge case. | Must Fix, **Broken contract**: "If <reader> loads <file>, then it reads <quoted text>, which changes nothing it does." |';
+const TASK_ASKS_ROW =
+  '| A task asks for such text. | Must Fix, **Wrong build**: "If the implementer follows <task>, then <file> gains <quoted text>, which changes nothing its reader does." |';
+const FALSE_SENTENCE_BULLET =
+  '- A sentence that only describes the project and has become false, including a stale count, unless the change adds it to an agent, command or instruction file.';
+/** `[rel, heading, line]`: `line` must be a whole line under `heading`. */
+const GRADE_LINES = [
+  ...PARAGRAPH_FILES.map((rel) => [rel, TRIGGERS_HEADING, PROSE_VOLUME_ROW]),
+  [PLAN_REVIEWER, TRIGGERS_HEADING, PLAN_ROW],
+  [GRADES, '## Calibration', IMPLEMENTER_ADDS_ROW],
+  [GRADES, '## Calibration', TASK_ASKS_ROW],
+  [GRADES, '## Never a Must Fix on its own', FALSE_SENTENCE_BULLET],
+];
 
 const read = (rel) => readFileSync(join(WORKSPACE_ROOT, rel), 'utf8');
 
@@ -71,14 +85,14 @@ function checkParagraphs(entries) {
   }
 }
 
-function checkTriggerRow(rel, text, row) {
+function checkGradeLine(rel, text, heading, expected) {
   let inSection = false;
   let found = 0;
   for (const line of text.split('\n')) {
-    if (/^#{1,6} /.test(line)) inSection = line === TRIGGERS_HEADING;
-    else if (inSection && line === row) found += 1;
+    if (/^#{1,6} /.test(line)) inSection = line === heading;
+    else if (inSection && line === expected) found += 1;
   }
-  assert.equal(found, 1, `${rel}: expected one row "${row}" under "${TRIGGERS_HEADING}", found ${found}`);
+  assert.equal(found, 1, `${rel}: expected one line "${expected}" under "${heading}", found ${found}`);
 }
 
 for (const rel of WORDING_FILES) {
@@ -91,9 +105,9 @@ test('the three reviewers carry the shared paragraph byte-identical, graded Must
   checkParagraphs(PARAGRAPH_FILES.map((rel) => [rel, read(rel)]));
 });
 
-for (const [rel, row] of TRIGGER_ROWS) {
-  test(`${rel} lists its row under ${TRIGGERS_HEADING}`, () => {
-    checkTriggerRow(rel, read(rel), row);
+for (const [rel, heading, line] of GRADE_LINES) {
+  test(`${rel} states its grade under ${heading}: ${line.slice(0, 60)}`, () => {
+    checkGradeLine(rel, read(rel), heading, line);
   });
 }
 
@@ -158,8 +172,25 @@ const DRIFT_CASES = [
     title: 'a triggers row moved out of its section',
     rel,
     edit: (text) => `${replaceOnce(text, `${row}\n`, '')}\n## Elsewhere\n\n${row}\n`,
-    check: (file, text) => checkTriggerRow(file, text, row),
-    message: `${rel}: expected one row "${row}" under "${TRIGGERS_HEADING}", found 0`,
+    check: (file, text) => checkGradeLine(file, text, TRIGGERS_HEADING, row),
+    message: `${rel}: expected one line "${row}" under "${TRIGGERS_HEADING}", found 0`,
+  })),
+  ...[
+    ['a lowered grade for added text', '## Calibration', IMPLEMENTER_ADDS_ROW, 'Must Fix', 'Should Fix'],
+    ['a lowered grade for a task asking for such text', '## Calibration', TASK_ASKS_ROW, 'Must Fix', 'Should Fix'],
+    [
+      'a dropped exception',
+      '## Never a Must Fix on its own',
+      FALSE_SENTENCE_BULLET,
+      ', unless the change adds it to an agent, command or instruction file',
+      '',
+    ],
+  ].map(([title, heading, line, from, to]) => ({
+    title,
+    rel: GRADES,
+    edit: (text) => replaceOnce(text, line, replaceOnce(line, from, to)),
+    check: (file, text) => checkGradeLine(file, text, heading, line),
+    message: `${GRADES}: expected one line "${line}" under "${heading}", found 0`,
   })),
 ];
 
