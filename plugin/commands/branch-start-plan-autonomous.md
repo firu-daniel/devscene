@@ -61,6 +61,8 @@ A thin `-watch` wrapper is acceptable **only** if it adds ergonomics (e.g. "run 
 
 ## Retaining improvement observations — read before step 1
 
+First read this checkout's flow-progress ledger, `<state_dir>/flow_progress/<branch>_progress.md`, with `<branch>` from a bare `git branch --show-current`. Where its `Do` entry is resolved, read neither passage below, retain nothing, and go to step 1. In every other case, a missing ledger included, the rest of this section applies.
+
 Before you begin step 1, read **two passages and nothing else** in `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`: the **Retained during the run, written at the end.** bullet in `## Where it runs & the non-blocking rule`, and the whole of `## What the orchestrator may log — rules`. Do **not** read the rest of that file here — the write mechanics, the trip-wire table and the entry format are Phase-D reading, reached through the implementation fork's `Override I` (step 6).
 
 Both passages bind you from this point on, across **both** the planning half (step 5) and the implementation half (step 6). **Note only: write nothing.** The single write is `Override I`'s, at Phase D.

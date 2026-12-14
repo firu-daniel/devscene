@@ -148,6 +148,10 @@ class _Row:
     def prompts(self) -> list[object]:
         return [call["prompt"] for call in fake_planning_agent.read_calls(self._calls_log)]
 
+    def session_files(self) -> list[str]:
+        planning = self._tmp_path / "logs" / "run.planning"
+        return sorted(path.name for path in planning.glob("*.stream.jsonl"))
+
     def commits(self) -> list[str]:
         return drive_record(self.record)
 
@@ -176,9 +180,7 @@ def test_a_written_file_is_committed_and_hands_off(tmp_path: Path) -> None:
     row = _Row(tmp_path, [_WRITTEN_ENTRY])
     outcome = row.drive()
     assert (outcome.kind, outcome.consumed) == ("handed_off", ())
-    assert [line.split()[:5] for line in outcome.session_rows] == [
-        ["1", "write", "statistics-plan-writer", "1/3", "written"]
-    ]
+    assert row.session_files() == ["1-write.stream.jsonl"]
     assert row.prompts() == [
         "Write branch statistics. Branch: feat_x. Story index: "
         "harness-runs/story_plans/feat_x_story_plan.md. Output: "
@@ -202,10 +204,9 @@ def test_a_return_failing_its_schema_on_every_attempt_ticks_the_entry_alone(
     tmp_path: Path,
 ) -> None:
     row = _Row(tmp_path, [{"return": {"outcome": "written"}}] * 3)
-    outcome = row.drive()
-    assert outcome.kind == "handed_off"
+    assert row.drive().kind == "handed_off"
     assert len(row.prompts()) == 3
-    assert len(outcome.session_rows) == 3
+    assert len(row.session_files()) == 3
     assert row.commits() == [_TICK]
     assert row.ledger() == _TICKED_LEDGER
     assert row.questions() == []
@@ -266,9 +267,8 @@ def test_only_this_flows_pairs_are_consumed(tmp_path: Path) -> None:
 
 def test_stop_while_the_writer_runs_leaves_the_commit_to_the_next_drive(tmp_path: Path) -> None:
     row = _Row(tmp_path, [{"return": _WRITTEN, "writes": {**_WRITES, "harness-runs/STOP": ""}}])
-    outcome = row.drive()
-    assert outcome.kind == "stop"
-    assert len(outcome.session_rows) == 1
+    assert row.drive().kind == "stop"
+    assert len(row.session_files()) == 1
     assert row.lines[-1] == _STOP_LINE
     assert row.commits() == []
     assert row.ledger() == _OPEN_LEDGER
@@ -340,9 +340,8 @@ def test_a_budget_stop_before_the_tick_records_its_detail_and_resumes_there(
 
 def test_an_undelivered_writer_writes_the_pause_record(tmp_path: Path) -> None:
     row = _Row(tmp_path, [{"return": {"cause": "API Error: 529"}, "is_error": True}] * 3)
-    outcome = row.drive()
-    assert outcome.kind == "undelivered"
-    assert len(outcome.session_rows) == 3
+    assert row.drive().kind == "undelivered"
+    assert len(row.session_files()) == 3
     assert "- phase: D\n- next step: call write\n" in row.pause_progress()
     assert row.lines[-1] == "PAUSED: feat_x — D"
     assert row.commits() == []

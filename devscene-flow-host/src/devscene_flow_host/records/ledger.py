@@ -51,6 +51,9 @@ RUN_GATES_ENTRY: Final = "G"
 # The branch-statistics entry's id in the task-engine template: "- [ ] Ds.     Branch statistics
 # resolved …".
 STATISTICS_ENTRY: Final = "Ds"
+# The improvement-observations entry's id in the same template: "- [ ] Do.     Improvement
+# observations resolved …".
+OBSERVATIONS_ENTRY: Final = "Do"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

@@ -1,7 +1,8 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
-graph, the skeptic review graph, the Run gates graph and the branch-statistics graph — agrees with
-the plugin documents it duplicates, and its flow's function table binds its functions.
+graph, the skeptic review graph, the Run gates graph, the branch-statistics graph and the
+improvement-observations graph — agrees with the plugin documents it duplicates, and its flow's
+function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
@@ -63,7 +64,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/statistics_step.py` → `STATISTICS_FUNCTIONS`
-  for `task_branch_statistics` — so a flow with no table makes every function node a finding; and
+  for `task_branch_statistics`, `host/observations_step.py` → `OBSERVATIONS_FUNCTIONS` for
+  `task_improvement_observations` — so a flow with no table makes every function node a finding; and
   every `vocabulary.functions` name is bound by a function node, so no declared name escapes the
   first clause. Nodes come first, then the declared names in declaration order. GraphScene's own
   command line loads a graph with no host, so it cannot make this check.
@@ -78,8 +80,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/statistics_step.py` → `TICK_STATISTICS`,
-  owes a `LANDED_WRONG_OUTCOME` edge — `COMMIT_STATISTICS` owes none, because its refused or wrong
-  commit is the outcome `not_committed`, which goes to the tick: that step never blocks the run;
+  or `host/observations_step.py` → `TICK_OBSERVATIONS`, owes a `LANDED_WRONG_OUTCOME` edge —
+  `COMMIT_STATISTICS` and `COMMIT_OBSERVATIONS` owe none, because a refused or wrong commit there is
+  the outcome `not_committed`, which goes to the tick: neither step's commit blocks the run;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
@@ -175,6 +178,7 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
+from devscene_flow_host.host.observations_step import OBSERVATIONS_FUNCTIONS, TICK_OBSERVATIONS
 from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES, Phase
 from devscene_flow_host.host.planning_functions import (
     COMMIT_PLAN_ROUND,
@@ -206,6 +210,7 @@ from entry_loop_graph import QUESTIONS_PUSH_NODE
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
 RUN_GATES_FLOW: Final = "task_run_gates"
 STATISTICS_FLOW: Final = "task_branch_statistics"
+OBSERVATIONS_FLOW: Final = "task_improvement_observations"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -218,6 +223,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -254,6 +260,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         STATISTICS_FLOW: STATISTICS_FUNCTIONS,
+        OBSERVATIONS_FLOW: OBSERVATIONS_FUNCTIONS,
     }
 )
 
@@ -299,6 +306,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
         TICK_STATISTICS: LANDED_WRONG_OUTCOME,
+        TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
     }
 )
 

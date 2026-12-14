@@ -6,12 +6,15 @@ there; pairs a `Launch` with a pending usage of its node carrying an equal `resu
 `Launch` whose result is `Failed("infra", …)`, with one carrying a `Completed`; gives a
 timeout `Launch` with no usage a `-` row and no exception; keeps each node's last `Launch` result;
 keeps a node's attempt log only when its last attempt also failed for an infrastructure reason;
-adds each per-session observation category once for its case; and observes and narrates an
-undelivered `Launch` with its `undelivered_strikes + 1` count, except the one reaching the limit;
-and, as a stream sink, writes a live session's node file and formatted log lines before the session
-ends, passing the formatter whole lines only when chunks of two streams interleave; and, as a call
-sink, keeps a function node's `CallRun` result and attempt log as a `Launch`'s, writing no file,
-row, observation or narration line.
+adds each per-session observation category once for its case; reports an opened session to
+`session_started` and its row to `session_ended`, a timed-out one's under its opened seq;
+passes a session's refused calls to `count_refused` and a completed plan writer's
+`corpus_staleness` to `report_stale`; and observes and narrates an undelivered `Launch` with its
+`undelivered_strikes + 1` count, except the one reaching the limit; and, as a stream
+sink, writes a live session's node file and formatted log lines before the session ends,
+passing the formatter whole lines only when chunks of two streams interleave; and,
+as a call sink, keeps a function node's `CallRun` result and attempt log as a `Launch`'s, writing
+no file, row, observation or narration line.
 
 Every log path is under `tmp_path`; the formatter is `cat` or `true` on `PATH`; `Observations` is
 a recording stand-in; the live session is `fake_claude`, held open by a `wait_for` step. Every
@@ -24,9 +27,11 @@ Deliberately not covered:
 """
 
 import asyncio
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
 from graphscene import (
     CallRun,
     CallSink,
@@ -69,9 +74,25 @@ class _RecordingObservations(Observations):
     def __init__(self) -> None:
         super().__init__()
         self.added: list[tuple[str, str, str, str]] = []
+        self.refused: list[tuple[str, int]] = []
+        self.stale: list[list[str]] = []
+        self.started: list[tuple[int, str, str]] = []
+        self.ended: list[tuple[int | None, str]] = []
+
+    def session_started(self, seq: int, node: str, agent: str) -> None:
+        self.started.append((seq, node, agent))
+
+    def session_ended(self, seq: int | None, row: str) -> None:
+        self.ended.append((seq, row))
 
     def add(self, category: str, problem: str, evidence: str, cost: str) -> None:
         self.added.append((category, problem, evidence, cost))
+
+    def count_refused(self, agent: str, calls: int) -> None:
+        self.refused.append((agent, calls))
+
+    def report_stale(self, items: Iterable[str]) -> None:
+        self.stale.append(list(items))
 
 
 def _usage(
@@ -219,7 +240,7 @@ def test_partial_chunks_of_two_live_streams_reach_the_log_as_whole_lines(tmp_pat
 
 
 def test_two_sessions_write_their_streams_the_run_stream_and_the_manifest(tmp_path: Path) -> None:
-    sessions, _, _ = _sessions(tmp_path)
+    sessions, observations, _ = _sessions(tmp_path)
     sessions.record(_usage("plan_writer", Completed("done"), session_id="a1", stream="w\n"))
     sessions.record(_usage("plan_review", Completed("approved"), session_id="b2", stream="r\n"))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
@@ -233,10 +254,10 @@ def test_two_sessions_write_their_streams_the_run_stream_and_the_manifest(tmp_pa
         '{"session_id":"a1","seq":"1","node":"plan_writer"}\n'
         '{"session_id":"b2","seq":"2","node":"plan_review"}\n'
     )
-    assert sessions.rows == (
+    assert [row for _, row in observations.ended] == [
         "1 plan_writer plan_writer-agent 1/3 done 12s 0.5",
         "2 plan_review plan_review-agent 1/3 approved 12s 0.5",
-    )
+    ]
 
 
 def test_a_session_without_an_id_writes_no_manifest_line(tmp_path: Path) -> None:
@@ -270,37 +291,68 @@ def test_a_formatter_that_cannot_start_is_narrated(tmp_path: Path) -> None:
 
 
 def test_a_timeout_launch_without_usage_gives_its_row_and_no_exception(tmp_path: Path) -> None:
-    sessions, _, narrated = _sessions(tmp_path)
+    sessions, observations, narrated = _sessions(tmp_path)
     timeout = Failed("infra", "timed out: no result within 5s")
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, timeout))
-    assert sessions.rows == ("- plan_writer plan_writer-agent 1/3 failed - -",)
+    assert [row for _, row in observations.ended] == [
+        "- plan_writer plan_writer-agent 1/3 failed - -"
+    ]
     assert narrated == ["no usage record for plan_writer (total-run timeout)"]
 
 
+def test_an_opened_session_is_reported_started_and_ended_with_its_row(tmp_path: Path) -> None:
+    sessions, observations, _ = _sessions(tmp_path)
+    sessions.open("plan_writer", "plan_writer-agent")
+    assert observations.started == [(1, "plan_writer", "plan_writer-agent")]
+    sessions.record(_usage("plan_writer", Completed("done")))
+    assert observations.ended == []
+    sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
+    row = "1 plan_writer plan_writer-agent 1/3 done 12s 0.5"
+    assert observations.ended == [(1, row)]
+
+
+def test_a_timed_out_session_is_ended_under_its_opened_seq(tmp_path: Path) -> None:
+    sessions, observations, _ = _sessions(tmp_path)
+    timeout = Failed("infra", "timed out: no result within 5s")
+    sessions.open("plan_writer", "plan_writer-agent")
+    sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, timeout))
+    sessions.record(Launch(2, "plan_writer", "plan_writer-agent", 2, 3, timeout))
+    assert observations.ended == [
+        (1, "- plan_writer plan_writer-agent 1/3 failed - -"),
+        (None, "- plan_writer plan_writer-agent 2/3 failed - -"),
+    ]
+
+
 def test_a_mismatched_result_is_not_paired(tmp_path: Path) -> None:
-    sessions, _, narrated = _sessions(tmp_path)
+    sessions, observations, narrated = _sessions(tmp_path)
     sessions.record(_usage("plan_writer", Completed("done")))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("other")))
-    assert sessions.rows == ("- plan_writer plan_writer-agent 1/3 other - -",)
+    assert [row for _, row in observations.ended] == [
+        "- plan_writer plan_writer-agent 1/3 other - -"
+    ]
     assert narrated == ["no usage record for plan_writer (total-run timeout)"]
 
 
 def test_a_completed_usage_pairs_with_the_infra_failure_the_planning_executor_made(
     tmp_path: Path,
 ) -> None:
-    sessions, _, narrated = _sessions(tmp_path)
+    sessions, observations, narrated = _sessions(tmp_path)
     sessions.record(_usage("plan_review", Completed("PASS")))
     refused = Failed("infra", "PASS carries no findings_file")
     sessions.record(Launch(1, "plan_review", "plan_review-agent", 1, 3, refused))
-    assert sessions.rows == ("1 plan_review plan_review-agent 1/3 failed 12s 0.5",)
+    assert [row for _, row in observations.ended] == [
+        "1 plan_review plan_review-agent 1/3 failed 12s 0.5"
+    ]
     assert narrated == []
 
 
 def test_a_missing_cost_is_a_dash(tmp_path: Path) -> None:
-    sessions, _, _ = _sessions(tmp_path)
+    sessions, observations, _ = _sessions(tmp_path)
     sessions.record(_usage("plan_writer", Completed("done"), cost=None))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
-    assert sessions.rows == ("1 plan_writer plan_writer-agent 1/3 done 12s -",)
+    assert [row for _, row in observations.ended] == [
+        "1 plan_writer plan_writer-agent 1/3 done 12s -"
+    ]
 
 
 def test_the_last_return_document_is_kept_per_node(tmp_path: Path) -> None:
@@ -362,7 +414,7 @@ def test_a_call_run_keeps_its_result_and_writes_no_line(tmp_path: Path) -> None:
     sessions.close()
     assert sessions.launch_result("commit_round_fail") == failed
     assert sessions.exhausted_attempts("commit_round_fail") is None
-    assert sessions.rows == ()
+    assert observations.ended == []
     assert observations.added == []
     assert narrated == []
     assert not (tmp_path / "run.log").exists()
@@ -384,18 +436,53 @@ def test_a_call_whose_every_attempt_failed_for_infra_keeps_its_attempt_log(
     )
 
 
-def test_permission_denials_are_a_tooling_gap(tmp_path: Path) -> None:
+def test_only_a_session_with_refused_calls_is_counted(tmp_path: Path) -> None:
     sessions, observations, _ = _sessions(tmp_path)
+    failed = Failed("agent", "gave up")
     sessions.record(_usage("plan_writer", Completed("done"), denials=2))
     sessions.record(Launch(1, "plan_writer", "plan_writer-agent", 1, 3, Completed("done")))
-    assert observations.added == [
+    sessions.record(_usage("plan_review", Completed("PASS")))
+    sessions.record(Launch(2, "plan_review", "plan_review-agent", 1, 3, Completed("PASS")))
+    sessions.record(_usage("implement", failed, denials=1))
+    sessions.record(Launch(3, "implement", "implement-agent", 1, 3, failed))
+    assert observations.refused == [("plan_writer-agent", 2), ("implement-agent", 1)]
+    assert [entry[1] for entry in observations.added] == ["An agent session ended in error"]
+
+
+@pytest.mark.parametrize(
+    ("document", "stale"),
+    [
+        (None, []),
+        ({"outcome": "returned"}, []),
+        ({"corpus_staleness": "stale-rule: a"}, []),
+        ({"corpus_staleness": []}, [[]]),
         (
-            "tooling-gap",
-            "A planning node session met permission denials",
-            "#1 plan_writer (plan_writer-agent): 2 denial(s)",
-            "2 refused tool call(s)",
-        )
-    ]
+            {"corpus_staleness": ["stale-rule: a", 1, "undescribed-layer: b"]},
+            [["stale-rule: a", "undescribed-layer: b"]],
+        ),
+    ],
+)
+def test_a_plan_writers_reported_staleness_is_passed_on(
+    tmp_path: Path, document: dict[str, object] | None, stale: list[list[str]]
+) -> None:
+    sessions, observations, _ = _sessions(tmp_path)
+    sessions.record(_usage("plan_writer", Completed("returned"), return_document=document))
+    sessions.record(Launch(1, "plan_writer", "task-plan-writer", 1, 3, Completed("returned")))
+    assert observations.stale == stale
+    assert observations.added == []
+
+
+def test_staleness_of_another_agent_or_a_failed_plan_writer_is_never_reported(
+    tmp_path: Path,
+) -> None:
+    sessions, observations, _ = _sessions(tmp_path)
+    document: dict[str, object] = {"corpus_staleness": ["stale-rule: a"]}
+    done, failed = Completed("returned"), Failed("infra", "no story index")
+    sessions.record(_usage("plan_review", done, return_document=document))
+    sessions.record(Launch(1, "plan_review", "task-plan-reviewer", 1, 3, done))
+    sessions.record(_usage("plan_writer", done, return_document=document))
+    sessions.record(Launch(2, "plan_writer", "task-plan-writer", 1, 3, failed))
+    assert observations.stale == []
 
 
 def test_an_infra_failure_with_attempts_left_is_flow_efficiency(tmp_path: Path) -> None:
@@ -406,7 +493,7 @@ def test_an_infra_failure_with_attempts_left_is_flow_efficiency(tmp_path: Path) 
     assert observations.added == [
         (
             "flow-efficiency",
-            "A planning node session failed for an infrastructure reason and was re-dispatched",
+            "An agent session failed for an infrastructure reason and was re-dispatched",
             "#1 plan_writer (plan_writer-agent): attempt 1 of 3: crashed",
             "one re-dispatch of plan_writer",
         )
@@ -424,13 +511,13 @@ def test_a_final_failure_is_a_silent_failure(tmp_path: Path) -> None:
     assert observations.added == [
         (
             "silent-failure",
-            "A planning node session ended in error",
+            "An agent session ended in error",
             "#1 plan_writer (plan_writer-agent): crashed",
             "one dispatch recorded as error",
         ),
         (
             "silent-failure",
-            "A planning node session ended in error",
+            "An agent session ended in error",
             "#2 plan_review (plan_review-agent): gave up",
             "one dispatch recorded as error",
         ),
@@ -454,7 +541,7 @@ def test_an_undelivered_launch_with_a_backoff_is_observed_and_narrated_as_backin
     assert observations.added == [
         (
             "flow-efficiency",
-            "An undelivered planning dispatch was re-dispatched",
+            "An undelivered dispatch was re-dispatched",
             "nodes: plan_review; consecutive undelivered sets: 1; reason: no result event",
             "one re-dispatch per node",
         )

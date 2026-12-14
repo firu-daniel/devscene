@@ -7,7 +7,10 @@ The rule: one drive, in this order —
    returned.
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
-   propagates. Nothing is written and no row runs.
+   propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
+   command bound before the drive, creates the branch's observations file, so it exists before
+   the gate, the setup rows and every agent. A step 1 exit returns before it, and its observation
+   is held in memory until the command's `Observations.finish`.
 3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file, the graph-change
    gate, `host/graph_change.py` → `check_graphs`, narrated with `DRIVE_NARRATION` and committing
    through the main checkout's wrapper: `parked` is `park`, `stop` is `graph_stop` with its
@@ -25,16 +28,17 @@ The rule: one drive, in this order —
 6. Each row in table order: a resolved row narrates `phase <flow>: resolved` and runs nothing — no
    publish, no restore, no session. The planning row is resolved by `planning_resolved`; a loop
    row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`; the
-   Run gates and statistics rows by `_function_row_resolved`: the row's entry, `G` or `Ds`,
-   resolved in `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode` resuming at
-   itself, a saved walk the store cannot read (its `ValueError`) counting as none — the Run gates
-   graph parks after `G` is ticked, so a parked row reaches its runner whatever `G`'s mark says.
-   The statistics row is unresolved on a saved `Call` too: its commit ticks `Ds` before the walk
-   leaves the node, and the re-run finds the commit landed and dispatches nothing. Any other row
+   Run gates, statistics and observations rows by `_function_row_resolved`: the row's entry, `G`,
+   `Ds` or `Do`, resolved in `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode`
+   resuming at itself, a saved walk the store cannot read (its `ValueError`) counting as none — the
+   Run gates graph parks after `G` is ticked, so a parked row reaches its runner whatever `G`'s
+   mark says. The statistics and observations rows are unresolved on a saved `Call` too: each one's
+   commit ticks its entry before the walk leaves the node, and the re-run finds the commit landed
+   and dispatches nothing. Any other row
    runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
-   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates
-   and statistics rows are handed the request's agent CLI, plugin and session fields as a loop row
-   is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
+   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates,
+   statistics and observations rows are handed the request's agent CLI, plugin and session fields
+   as a loop row is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
    with its own `G` still open, which it does only on an `in-session` gate round — is handed off
    at that entry at once, narrated as step 9 narrates, and the table is not restarted; any other
    `handed_off` row starts the table again from its first row, so the committed ledger is re-read;
@@ -51,8 +55,8 @@ The rule: one drive, in this order —
 9. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
    id a row owns being the step-8 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
 Nothing passes between phases in memory: each row opens its own walker and re-reads the records.
-`consumed` and `session_rows` follow the order the steps ran — the gate's and the setup rows' in
-whichever order steps 3–5 ran them, then each row's — `consumed` without duplicates.
+`consumed` follows the order the steps ran — the gate's and the setup rows' in whichever order
+steps 3–5 ran them, then each row's — without duplicates.
 On a `park`, `held` is the index of every answered escalation a `LOOP_ROWS` row's `UnitAnswers`
 keeps, and of every `records/review_park.py` → `pending_review_answers` pair over the rendered
 index of a row whose generator has a `questions_origin` and whose `generator.review_entry` is
@@ -69,7 +73,8 @@ finding's whole re-run whichever step parked; every other kind's `held` is `()`.
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
   `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
-- Argv, the stdout line, exit statuses and the observation flush: the command over this module.
+- Argv, the stdout line, exit statuses, and binding the observations and finishing them at the
+  end of the drive: the command over this module.
 - `held` on `stop` or `kill-switch`: neither writes a question, so a held pair at the top level
   would read the run as parked and relaunch a run the operator stopped; the watcher archives it.
   A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
@@ -95,7 +100,9 @@ from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import LOOP_ROWS
 from devscene_flow_host.host.loop_run import LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.phases import (
+    OBSERVATIONS_PHASE,
     PLANNING_PHASE,
     RUN_GATES_PHASE,
     STATISTICS_PHASE,
@@ -117,12 +124,14 @@ from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
-from devscene_flow_host.host.statistics_run import StatisticsRequest, run_statistics_row
+from devscene_flow_host.host.single_row import RowRequest
+from devscene_flow_host.host.statistics_run import run_statistics_row
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
+    OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
     RUN_GATES_ENTRY,
@@ -187,7 +196,6 @@ class EngineOutcome:
     consumed: tuple[int, ...] = ()
     held: tuple[int, ...] = ()
     next_entry: str | None = None
-    session_rows: tuple[str, ...] = ()
     detail: str | None = None
 
 
@@ -195,7 +203,6 @@ class EngineOutcome:
 class _RowResult:
     kind: StopKind
     consumed: tuple[int, ...]
-    session_rows: tuple[str, ...]
     next_entry: str | None = None
 
 
@@ -256,13 +263,13 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
     current = read_current_branch(worktree)
     if current != branch:
         raise ValueError(BRANCH_MISMATCH.format(current=current, branch=branch))
+    request.observations.start()
 
     consumed: list[int] = []
-    rows: list[str] = []
     drive = request.narrator(DRIVE_NARRATION)
     gated = ledger_path(worktree, state_dir, branch).is_file()
     if gated:
-        stopped = await _gate(request, state_dir, drive, consumed, rows)
+        stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped
 
@@ -291,16 +298,15 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
             )
         )
         _extend(consumed, setup.consumed)
-        rows.extend(setup.session_rows)
         if setup.kind != "passed":
-            return EngineOutcome(setup.kind, consumed=tuple(consumed), session_rows=tuple(rows))
+            return EngineOutcome(setup.kind, consumed=tuple(consumed))
 
     try:
         require_ledger(worktree, state_dir, branch)
     except RecordError as error:
         raise RecordError(f"{error}; {SETUP_CREATES_LEDGER}") from None
     if not gated:
-        stopped = await _gate(request, state_dir, drive, consumed, rows)
+        stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped
 
@@ -319,16 +325,15 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         entries = read_ledger_entries(worktree, state_dir, branch)
         unowned = _unowned_open_entry(request, phase, entries)
         if unowned is not None:
-            return _hand_off(drive, unowned, consumed, rows)
+            return _hand_off(drive, unowned, consumed)
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
         result = await runner(request, phase, state_dir)
         _extend(consumed, result.consumed)
-        rows.extend(result.session_rows)
         if result.kind != "handed_off":
-            return EngineOutcome(result.kind, consumed=tuple(consumed), session_rows=tuple(rows))
+            return EngineOutcome(result.kind, consumed=tuple(consumed))
         if result.next_entry is not None:
-            return _hand_off(drive, result.next_entry, consumed, rows)
+            return _hand_off(drive, result.next_entry, consumed)
         ended.add(phase.flow)
         index = 0
 
@@ -338,16 +343,14 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         owner = owning_phase(request.table, entry)
         if owner is not None:
             raise _ended_fault(owner, entries)
-    return _hand_off(drive, NEXT_DONE if entry is None else entry, consumed, rows)
+    return _hand_off(drive, NEXT_DONE if entry is None else entry, consumed)
 
 
 def _hand_off(
-    drive: Callable[[str], None], next_entry: str, consumed: Sequence[int], rows: Sequence[str]
+    drive: Callable[[str], None], next_entry: str, consumed: Sequence[int]
 ) -> EngineOutcome:
     drive(HANDOFF_NARRATION.format(entry=next_entry))
-    return EngineOutcome(
-        "handed_off", consumed=tuple(consumed), next_entry=next_entry, session_rows=tuple(rows)
-    )
+    return EngineOutcome("handed_off", consumed=tuple(consumed), next_entry=next_entry)
 
 
 def _unowned_open_entry(
@@ -373,7 +376,6 @@ async def _gate(
     state_dir: str,
     narrate: Callable[[str], None],
     consumed: list[int],
-    rows: list[str],
 ) -> EngineOutcome | None:
     gate = await check_graphs(
         worktree=request.worktree,
@@ -385,11 +387,9 @@ async def _gate(
     )
     _extend(consumed, gate.consumed)
     if gate.kind == "parked":
-        return EngineOutcome("park", consumed=tuple(consumed), session_rows=tuple(rows))
+        return EngineOutcome("park", consumed=tuple(consumed))
     if gate.kind == "stop":
-        return EngineOutcome(
-            "graph_stop", consumed=tuple(consumed), session_rows=tuple(rows), detail=gate.detail
-        )
+        return EngineOutcome("graph_stop", consumed=tuple(consumed), detail=gate.detail)
     return None
 
 
@@ -447,9 +447,8 @@ async def _run_planning_row(request: EngineRequest, phase: Phase, state_dir: str
             narrate=narrate,
         )
     )
-    rows = () if outcome.sessions is None else outcome.sessions.rows
     kind = await _act(outcome, request, graph, state_dir, narrate)
-    return _RowResult(kind, outcome.consumed, rows)
+    return _RowResult(kind, outcome.consumed)
 
 
 async def _run_loop_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
@@ -488,8 +487,7 @@ async def _run_loop_row(request: EngineRequest, phase: Phase, state_dir: str) ->
         narrate=narrate,
         now=datetime.now(UTC),
     )
-    rows = () if outcome.sessions is None else outcome.sessions.rows
-    return _RowResult(kind, outcome.consumed, rows)
+    return _RowResult(kind, outcome.consumed)
 
 
 async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
@@ -513,31 +511,38 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             scratch=request.scratch,
         )
     )
-    return _RowResult(outcome.kind, outcome.consumed, (), outcome.next_entry)
+    return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
+
+
+def _single_row_request(request: EngineRequest, phase: Phase, state_dir: str) -> RowRequest:
+    return RowRequest(
+        branch=request.branch,
+        worktree=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        graph=request.graphs[phase.flow],
+        log_path=request.log_path,
+        formatter=request.formatter,
+        observations=request.observations,
+        narrate=request.narrator(phase.narration),
+        environ=request.environ,
+        plugin_dir=request.plugin_dir,
+        plugin_dir_added=request.plugin_dir_added,
+        command=request.command,
+        shared_args=request.shared_args,
+        venv=request.venv,
+        scratch=request.scratch,
+    )
 
 
 async def _run_statistics_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
-    outcome = await run_statistics_row(
-        StatisticsRequest(
-            branch=request.branch,
-            worktree=request.worktree,
-            main_repo=request.main_repo,
-            state_dir=state_dir,
-            graph=request.graphs[phase.flow],
-            log_path=request.log_path,
-            formatter=request.formatter,
-            observations=request.observations,
-            narrate=request.narrator(phase.narration),
-            environ=request.environ,
-            plugin_dir=request.plugin_dir,
-            plugin_dir_added=request.plugin_dir_added,
-            command=request.command,
-            shared_args=request.shared_args,
-            venv=request.venv,
-            scratch=request.scratch,
-        )
-    )
-    return _RowResult(outcome.kind, outcome.consumed, outcome.session_rows)
+    outcome = await run_statistics_row(_single_row_request(request, phase, state_dir))
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
+async def _run_observations_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    outcome = await run_observations_row(_single_row_request(request, phase, state_dir))
+    return _RowResult(outcome.kind, outcome.consumed)
 
 
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
@@ -546,6 +551,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         **{flow: _run_loop_row for flow in LOOP_ROWS},
         RUN_GATES_PHASE.flow: _run_gates_row,
         STATISTICS_PHASE.flow: _run_statistics_row,
+        OBSERVATIONS_PHASE.flow: _run_observations_row,
     }
 )
 
@@ -558,6 +564,10 @@ def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, bran
     if phase.flow == STATISTICS_PHASE.flow:
         return _function_row_resolved(
             walker, worktree, state_dir, branch, STATISTICS_ENTRY, call_is_open=True
+        )
+    if phase.flow == OBSERVATIONS_PHASE.flow:
+        return _function_row_resolved(
+            walker, worktree, state_dir, branch, OBSERVATIONS_ENTRY, call_is_open=True
         )
     row = LOOP_ROWS.get(phase.flow)
     if row is None:

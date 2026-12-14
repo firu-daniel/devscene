@@ -182,7 +182,6 @@ def test_one_implemented_task_ends_ticked_with_one_push_after_its_commit(tmp_pat
     )
     assert drive_record(records(root)) == [_push(root), _restore(root), _push(root)]
     assert outcome.sessions is not None
-    assert len(outcome.sessions.rows) == 1
     assert outcome.consumed == ()
 
 

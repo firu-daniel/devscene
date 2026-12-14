@@ -1,0 +1,124 @@
+"""The rule this file exists to enforce: no root `machine_needles` admits survives
+`rewrite_machine_paths` — the worktree, the main checkout and the home directory take their short
+form where a delimiter follows them, and the label anywhere else — and `scrub_absolute_paths`
+labels every other absolute path of two or more segments, leaving a single segment and any URL but
+a `file://` one alone.
+
+Every expected value is a literal written from the task plan's contract, never taken from the code
+under test.
+
+Deliberately not covered:
+- The observations file the rewrite is used on: `tests/test_observations.py`.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from devscene_flow_host.host.machine_paths import (
+    Needle,
+    machine_needles,
+    rewrite_machine_paths,
+    scrub_absolute_paths,
+)
+
+_NEEDLES = (
+    Needle("/w/copies/wt", "worktree"),
+    Needle("/w/main", "main"),
+    Needle("/u/dan", "home"),
+)
+
+
+def test_every_kind_of_path_is_taken_out_of_one_text() -> None:
+    text = (
+        "see /w/copies/wt/src/a.py and /w/copies/wt here\n"
+        "`/w/main/docs/x.md` and (/w/main)\n"
+        "/u/dan/.config/y, /u/dan\n"
+        "/w/copies/wtx\n"
+        "log at /tmp/run-1/out.log; docs at https://example.com/a/b\n"
+    )
+    assert scrub_absolute_paths(rewrite_machine_paths(text, _NEEDLES)) == (
+        "see src/a.py and . here\n"
+        "`docs/x.md (main checkout)` and (. (main checkout))\n"
+        "~/.config/y, ~\n"
+        "(machine path)x\n"
+        "log at out.log (machine path); docs at https://example.com/a/b\n"
+    )
+
+
+def test_a_needle_followed_by_a_non_delimiter_becomes_the_label() -> None:
+    needles = (Needle("/a/home", "home"), Needle("/a/wt", "worktree"))
+    assert rewrite_machine_paths("/a/wtx /a/homes\n/a/wt-1", needles) == (
+        "(machine path)x (machine path)s\n(machine path)-1"
+    )
+
+
+def test_a_needle_the_rewrite_itself_joins_up_becomes_the_label() -> None:
+    needles = (Needle("/long/needle", "home"), Needle("/a/wt", "worktree"))
+    assert rewrite_machine_paths("/long/a/wt//needle", needles) == "(machine path)"
+
+
+def test_an_unusable_needle_is_dropped_with_a_log_line() -> None:
+    lines: list[str] = []
+    assert machine_needles(worktree="/", main_repo="/solo", home="/x/it's", log=lines.append) == ()
+    assert lines == [
+        "observations: the worktree needle is empty or quoted; dropped",
+        "observations: the main checkout needle '/solo' is one path segment; dropped",
+        "observations: the home needle is empty or quoted; dropped",
+    ]
+
+
+def test_the_main_checkout_equal_to_the_worktree_is_dropped_and_longer_needles_go_first() -> None:
+    lines: list[str] = []
+    assert machine_needles(
+        worktree="/a/b/", main_repo="/a/b", home="/a/b/c/d", log=lines.append
+    ) == (Needle("/a/b/c/d", "home"), Needle("/a/b", "worktree"))
+    assert lines == []
+
+
+def test_a_root_reached_through_a_link_is_a_needle_in_both_forms(tmp_path: Path) -> None:
+    base = tmp_path.resolve()
+    (base / "real-directory" / "wt").mkdir(parents=True)
+    (base / "link").symlink_to(base / "real-directory")
+    lines: list[str] = []
+    needles = machine_needles(
+        worktree=f"{base}/link/wt", main_repo="/a/main", home="/a/home", log=lines.append
+    )
+    assert needles == (
+        Needle(f"{base}/real-directory/wt", "worktree"),
+        Needle(f"{base}/link/wt", "worktree"),
+        Needle("/a/main", "main"),
+        Needle("/a/home", "home"),
+    )
+    assert lines == []
+
+
+def test_a_resolved_form_holding_the_other_form_is_rewritten_whole() -> None:
+    needles = (Needle("/private/var/x/wt", "worktree"), Needle("/var/x/wt", "worktree"))
+    assert rewrite_machine_paths("/private/var/x/wt/a.py /var/x/wt/b.py", needles) == "a.py b.py"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("/tmp/a/b.log", "b.log (machine path)"),
+        ("first\n/tmp/a/b.log\nlast", "first\nb.log (machine path)\nlast"),
+        ("`/tmp/a/b.log`", "`b.log (machine path)`"),
+        ("(/tmp/a/b.log)", "(b.log (machine path))"),
+        ("--out=/tmp/a/b.log", "--out=b.log (machine path)"),
+        ("cause:/tmp/a/b.log", "cause:b.log (machine path)"),
+        ("in /tmp/a/ now", "in a (machine path) now"),
+        ("run /devscene:branch-answer", "run /devscene:branch-answer"),
+        ("under /tmp/ and /", "under /tmp/ and /"),
+        ("https://example.com/a/b?next=/c/d", "https://example.com/a/b?next=/c/d"),
+        ("src/a/b.py and ~/x/y", "src/a/b.py and ~/x/y"),
+        ("at file:///opt/x/cli.js:12:3", "at cli.js:12:3 (machine path)"),
+        ("(file:///opt/x/cli.js)", "(cli.js (machine path))"),
+        ("file://~/x/cli.js and file://src/a.py", "file://~/x/cli.js and file://src/a.py"),
+        ("profile://x/y/z", "profile://x/y/z"),
+    ],
+)
+def test_only_an_absolute_path_of_two_or_more_segments_is_scrubbed(
+    text: str, expected: str
+) -> None:
+    assert scrub_absolute_paths(text) == expected

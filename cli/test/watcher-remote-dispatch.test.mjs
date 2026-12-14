@@ -10,7 +10,8 @@
  * `origin/<branch>`, its copy is a clone, a task re-drop while that clone is live is refused by
  * `create-worktree.sh`'s one-live-copy rule, and with the key absent the inbox pass is today's.** A
  * failed push sends no `workflow run` at all; the key-absent case launches the agent stub and sends
- * nothing to `gh`. A drop whose branch is protected, not a valid branch name, or any branch while the
+ * nothing to `gh`, and removes an earlier run's `observations.json` from the branch's `.planning/`
+ * directory while leaving the rest of it. A drop whose branch is protected, not a valid branch name, or any branch while the
  * protected set cannot be resolved is archived as `rejected_` with one `failed` notification, for
  * every pattern and both targets, before anything is created — and it never reaches `gh`.
  *
@@ -23,7 +24,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import test from 'node:test';
 
@@ -360,9 +361,20 @@ test('with the key absent the same drop launches the agent and sends nothing to 
   const f = await createDispatchFixture(t, { target: null });
   if (f === null) return;
 
+  // What an abandoned run of the same branch name leaves once its copy and branch are deleted.
+  const planning = join(f.dir, STATE_DIR, 'autonomous_logs', 'feat_x.planning');
+  const observations = join(planning, 'observations.json');
+  const sessions = join(planning, 'node-sessions.jsonl');
+  const sessionLine = '{"seq": 1}\n';
+  await mkdir(planning, { recursive: true });
+  await writeFile(observations, JSON.stringify({ text: '# Run driver — 2026-01-01T00:00:00Z\n\n## Old\n\n' }), 'utf8');
+  await writeFile(sessions, sessionLine, 'utf8');
+
   await f.drop('feat_x_task_prompt.md', 'do the thing\n');
   await f.tick();
 
+  assert.equal(existsSync(observations), false, "the earlier run's observations record was kept");
+  assert.equal(readFileSync(sessions, 'utf8'), sessionLine, 'the rest of the planning directory was touched');
   assert.equal(f.prompts().length, 1, 'the agent stub was not launched');
   assert.deepEqual(f.ghCalls(), []);
   assert.equal(await f.subject(), 'chore: add task prompt for feat_x');

@@ -333,7 +333,10 @@
 # compares against the main checkout's `HEAD`. The library turns that listing
 # into the plan, `--findings` and every changed path, a deletion staged as the
 # deleted path (STAGING POLICY), the `--findings` folder staged whole and
-# its contents excluded from the work files (`ucl_stage_set`). The `--flip`
+# its contents excluded from the work files (`ucl_stage_set`). The branch's
+# observations file, the path `--artifact observations` commits, is never part
+# of a unit's commit: the run driver keeps it uncommitted until its drive ends,
+# so here it is neither staged, nor a work file, nor a change. The `--flip`
 # ledger is staged as an index-only path: never a work file, and part of the
 # index-only set when no work file was staged. `--require-work` with no work
 # file is exit 5, before either tick. An already-`[x]` entry with nothing
@@ -1061,15 +1064,18 @@ if [ "$fe" -eq 1 ]; then
       if ! wt_git ls-files -z --others --exclude-standard >"$work/others"; then
         fail 1 "commit-on-branch.sh: refusing to commit: git could not list the untracked paths in '$top' (see output above)"
       fi
-      if [ "$entry_state" = done ] && [ "$ledger_state" != open ] && [ ! -s "$work/diff" ] && [ ! -s "$work/others" ]; then
+      # This call overwrites UCL_SUBJECT and UCL_PATHS; `subject` is already kept.
+      ucl ucl_artifact observations "$state_dir" "$branch" || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
+      observations_rel="${UCL_PATHS[0]}"
+      { cat "$work/diff" && printf -- '--others\0' && cat "$work/others"; } >"$work/listing.fe"
+      UCL_STAGE_FILE="$work/stage"
+      ucl ucl_stage_set "$work/listing.fe" "$plan_rel" "$findings_rel" "$detail_rel" "$fdir_rel" "$observations_rel" \
+        || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
+      if [ "$entry_state" = done ] && [ "$ledger_state" != open ] && [ "$UCL_CHANGED_COUNT" -eq 0 ]; then
         echo "commit-on-branch.sh: nothing to commit" >&2
         fe_nothing=1
       else
         fe_nothing=0
-        { cat "$work/diff" && printf -- '--others\0' && cat "$work/others"; } >"$work/listing.fe"
-        UCL_STAGE_FILE="$work/stage"
-        ucl ucl_stage_set "$work/listing.fe" "$plan_rel" "$findings_rel" "$detail_rel" "$fdir_rel" \
-          || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
         work_count="$UCL_WORK_COUNT"
         index_only_set="$UCL_INDEX_ONLY_SET"
         paths=()

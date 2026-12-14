@@ -2,7 +2,7 @@
 per set and written to disk before it answers `3` — a STOP file present and the kill switch send
 nothing of the next set; a PAUSE raised while a set runs lets the set finish and its round commit
 land; an undelivered set short of the third is re-dispatched with the
-`An undelivered planning dispatch was re-dispatched` observation and its narration line; three
+`An undelivered dispatch was re-dispatched` observation and its narration line; three
 undelivered sets in a row self-pause — and the next drive
 continues the saved walk where it stopped rather than starting a fresh one. A node failing for an
 infrastructure reason is re-dispatched alone and the walk goes on; three such failures hold the
@@ -26,8 +26,9 @@ cannot do; the commit wrapper is a fake logging each call's arguments after `--r
 printing the return block, and the push and restore scripts are `drive_scripts.py`'s fakes,
 recording to a file of their own so the wrapper's log holds commit calls only. The ledger already
 carries the setup, planning, implementation, parity-review, architecture-review, branch-review,
-skeptic-review, Run gates and branch-statistics graphs' `- graph-hash:` line (`drive_scripts.py` →
-`run_digest`), so no case here commits one; the repository is on the run branch and carries the
+skeptic-review, Run gates, branch-statistics and improvement-observations graphs' `- graph-hash:`
+line (`drive_scripts.py` → `run_digest`), so no case here commits one; the
+repository is on the run branch and carries the
 task prompt, so every drive passes its branch check and its setup row. The ledger's `A` is `[x]`,
 its `A1.5g` and `A1.5f` `[-]` and its `A2g`, `A2f`, `Bg`, `Bm`, `C`, three skeptic-review entries
 and `G` `[x]`, each of the three ticked reviews has a clean index in the seed commit
@@ -35,7 +36,7 @@ and `G` `[x]`, each of the three ticked reviews has a clean index in the seed co
 finished story index on its `task-plan` call (`drive_scripts.py` → `finished_index_on_task_plan`),
 so after planning the implementation, both review rows, the branch-review row, the skeptic-review
 row and the Run gates row (`[gates-drive] `) are resolved, and the open `E` precedes the statistics
-row's `Ds`. Every
+row's `Ds` and the observations row's `Do`. Every
 expected literal — a wrapper call, a question file's lines, a pause entry, a log line — is
 written here, never read from the graph or the code under test. Ordering is read from the calls
 log's `start` and `end` only.
@@ -113,6 +114,7 @@ _RUN_FLOWS: Final = (
     "task_skeptic_review",
     "task_run_gates",
     "task_branch_statistics",
+    "task_improvement_observations",
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: task)\n"
@@ -611,7 +613,7 @@ def test_an_undelivered_set_is_re_dispatched_and_observed(tmp_path: Path) -> Non
     redispatch = next(
         block
         for block in text.split("\n## ")
-        if block.startswith("An undelivered planning dispatch was re-dispatched\n")
+        if block.startswith("An undelivered dispatch was re-dispatched\n")
     )
     assert (
         "- **evidence:** nodes: plan_review; consecutive undelivered sets: 1; "
@@ -633,25 +635,20 @@ def test_an_infrastructure_failure_is_re_dispatched_alone_and_observed(tmp_path:
     assert not (fixture.repo / _QUESTION).exists()
 
     text = _read(fixture, _OBSERVATIONS)
-    assert "\n# Script-driven planning — " in "\n" + text, text
+    assert "\n# Run driver — " in "\n" + text, text
     assert text.endswith("\n# Task run (Phase D)\n"), text
     blocks = text.split("\n## ")
-    sessions = next(
-        block
-        for block in blocks
-        if block.startswith(
-            "Script-driven planning node sessions (devscene-run-driver returned 0)\n"
-        )
-    )
+    sessions = next(block for block in blocks if block.startswith("Agent sessions of this drive\n"))
     assert "- **category:** flow-efficiency\n" in sessions, sessions
     assert "- **evidence:** seq node agent attempt result duration cost: " in sessions, sessions
     assert " plan_review task-plan-reviewer 1/3 failed " in sessions, sessions
     assert " plan_review task-plan-reviewer 2/3 PASS " in sessions, sessions
+    assert " running" not in sessions, sessions
     retry = next(
         block
         for block in blocks
         if block.startswith(
-            "A planning node session failed for an infrastructure reason and was re-dispatched\n"
+            "An agent session failed for an infrastructure reason and was re-dispatched\n"
         )
     )
     assert (

@@ -313,7 +313,7 @@ one; on the same-round resume path there is nothing to commit (wrapper exit 3).
 ### 1.5 Who flips
 The **driving fork** flips only its own entries — the **planner** flips `P1–P3`, the **orchestrator** flips
 `A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included, the **fix-plan fork** flips `R1–R2`, the **fixes fork** flips `R3–R5`, `RG` included.
-On the script-driven path the run driver owns `Ds` and flips it when it runs that step. **Sub-agents never touch the
+On the script-driven path the run driver owns `Ds` and `Do` and flips each when it runs that step. **Sub-agents never touch the
 ledger** (implementers and reviewers stay single-purpose). Flip points are named in each fork's thin
 override.
 

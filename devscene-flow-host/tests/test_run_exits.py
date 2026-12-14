@@ -387,7 +387,7 @@ def test_the_kill_switch_narrates_and_observes(tmp_path: Path) -> None:
     assert run.observations.added == [
         (
             "flow-efficiency",
-            "The global kill switch ended script-driven planning",
+            "The global kill switch ended the run",
             f"{path} present",
             "no dispatch",
         )
@@ -401,7 +401,7 @@ def test_a_stop_file_and_a_stop_halt_narrate_the_stop_text(tmp_path: Path) -> No
     )
     observation = (
         "flow-efficiency",
-        "A STOP file ended script-driven planning",
+        "A STOP file ended the run",
         "state/STOP present",
         "no further dispatch",
     )

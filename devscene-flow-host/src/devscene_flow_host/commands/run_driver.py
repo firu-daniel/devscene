@@ -24,13 +24,15 @@ which records them on the ledger it creates. The command answers:
 No exception but `KeyboardInterrupt` and `SystemExit` escapes `main`. The steps run in order: the
 command line; each setup row's and table row's graph, `graph_file(flows, phase)`, loaded and
 declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
-scratch directory, removed file by file and then itself, never recursively; `run_engine`; then
-always the session-table observation, when any session ran, and `Observations.flush`. Narration
-is appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup
-row, whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the
-planning row, `[impl-drive] ` for the implementation row, `[gates-drive] ` for the Run gates
-row, `[stats-drive] ` for the statistics row — and the driver's own lines, a fault's cause
-included, under `DRIVE_NARRATION`, `[run-drive] `.
+scratch directory, removed file by file and then itself, never recursively; `Observations.bind`,
+its record `RECORD_FILENAME` in the log's `planning_directory`, so it outlives a killed drive;
+`run_engine`, which checks the branch, then calls `Observations.start`, then runs the rows; then,
+whichever way the drive ends, `Observations.finish`, which commits the file. Narration is
+appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup row,
+whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the planning
+row, `[impl-drive] ` for the implementation row, `[gates-drive] ` for the Run gates row,
+`[stats-drive] ` for the statistics row, `[obs-drive] ` for the observations row — and the driver's
+own lines, a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
@@ -58,7 +60,12 @@ from devscene_flow_host.host.engine_run import (
     run_engine,
 )
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.node_sessions import planning_directory
+from devscene_flow_host.host.observations import (
+    RECORD_FILENAME,
+    Observations,
+    ObservationsTarget,
+)
 from devscene_flow_host.host.phases import (
     ENGINES,
     PHASE_TABLES,
@@ -105,11 +112,6 @@ STOP_WORDS: Final[Mapping[StopKind, str]] = {
 HANDED_OFF_STATUS: Final = 0
 FAULT_STATUS: Final = 2
 STOPPED_STATUS: Final = 3
-SESSIONS_CATEGORY: Final = "flow-efficiency"
-SESSIONS_PROBLEM: Final = "Script-driven planning node sessions (" + PROGRAM + " returned {status})"
-SESSIONS_EVIDENCE: Final = "seq node agent attempt result duration cost: {rows}"
-SESSIONS_COST: Final = "{count} node session(s)"
-ROW_SEPARATOR: Final = "; "
 
 
 class UsageError(Exception):
@@ -294,6 +296,19 @@ async def _drive(
     narrator: Callable[[str], Callable[[str], None]],
 ) -> tuple[int, str]:
     observations = Observations()
+    observations.bind(
+        ObservationsTarget(
+            repo_root=invocation.worktree,
+            main_repo=invocation.main_repo,
+            state_dir=state_dir,
+            branch=invocation.branch,
+            wrapper=wrapper,
+            record=planning_directory(invocation.log) / RECORD_FILENAME,
+            home=os.environ.get("HOME"),
+            now=datetime.now(UTC),
+            log=narrator(DRIVE_NARRATION),
+        )
+    )
     request = EngineRequest(
         branch=invocation.branch,
         worktree=invocation.worktree,
@@ -316,31 +331,10 @@ async def _drive(
         graph_files=table_graph_files(invocation.flows, setup + table),
         narrator=narrator,
     )
-    rows: tuple[str, ...] = ()
-    status = FAULT_STATUS
     try:
-        outcome = await run_engine(request)
-        rows = outcome.session_rows
-        status, text = answer(outcome)
-        return status, text
+        return answer(await run_engine(request))
     finally:
-        if rows:
-            observations.add(
-                SESSIONS_CATEGORY,
-                SESSIONS_PROBLEM.format(status=status),
-                SESSIONS_EVIDENCE.format(rows=ROW_SEPARATOR.join(rows)),
-                SESSIONS_COST.format(count=len(rows)),
-            )
-        await observations.flush(
-            repo_root=invocation.worktree,
-            main_repo=invocation.main_repo,
-            state_dir=state_dir,
-            branch=invocation.branch,
-            wrapper=wrapper,
-            home=os.environ.get("HOME"),
-            now=datetime.now(UTC),
-            log=narrator(DRIVE_NARRATION),
-        )
+        await observations.finish()
 
 
 def _graph(flows: Path, phase: Phase) -> FlowGraph:

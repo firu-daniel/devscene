@@ -22,11 +22,10 @@ would repeat the step.
   nothing-to-commit, is `COMMITTED_OUTCOME`; a last ref lock, another `CommitPointError`, a
   `RecordError` or a `landed_wrong_reason` is `NOT_COMMITTED_OUTCOME` with one `silent-failure`
   observation.
-- `tick_statistics` flips `STATISTICS_ENTRY` with `flip_ledger_entry` and always makes the pushed
-  `ledger-flip` commit, so an entry already `[x]` but uncommitted still lands. Its result is
-  `commit_outcome`'s or `commit_failure`'s, a ref lock left to GraphScene's attempt rules.
-- After either commit, a `pushed:` value that is present and not `yes` is `PUSH_LINE` and changes no
-  outcome; `failed` adds one `silent-failure` observation.
+- `tick_statistics` is `host/entry_ticks.py` → `tick_entry` over `STATISTICS_ENTRY`, an error
+  `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
+- After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
+  which changes no outcome.
 - Every quoted cause is flattened to one line. The commit wrapper comes from the main checkout. An
   unknown function raises `LookupError`.
 
@@ -36,7 +35,6 @@ Deliberately not covered:
 - An `OSError` launching the wrapper: it propagates, as from every commit function.
 """
 
-import asyncio
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -56,19 +54,19 @@ from graphscene import (
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitResult,
-    commit_artifact,
     commit_artifact_retrying,
     commit_wrapper_path,
-    flip_ledger_entry,
     landed_wrong_reason,
 )
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER
-from devscene_flow_host.host.observations import Observations, one_line
-from devscene_flow_host.host.planning_functions import (
-    COMMITTED_OUTCOME,
-    commit_failure,
-    commit_outcome,
+from devscene_flow_host.host.entry_ticks import (
+    NOT_COMMITTED_OUTCOME,
+    log_landed,
+    report_push,
+    tick_entry,
 )
+from devscene_flow_host.host.observations import Observations, one_line
+from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import STATISTICS_ENTRY
 
@@ -78,7 +76,6 @@ STATISTICS_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {COMMIT_STATISTICS: COMMITTED_OUTCOME, TICK_STATISTICS: COMMITTED_OUTCOME}
 )
 NOT_WRITTEN_OUTCOME: Final = "not_written"
-NOT_COMMITTED_OUTCOME: Final = "not_committed"
 CAUSE_FIELD: Final = "cause"
 STATISTICS_DIRECTORY: Final = "branch_statistics"
 STATISTICS_FILENAME: Final = "statistics.md"
@@ -88,11 +85,6 @@ WRITER_FAILED_LINE: Final = "D: the statistics writer failed: {reason}"
 NOT_COMMITTED_LINE: Final = "D: the branch statistics were not committed: {cause}"
 NO_FILE_CAUSE: Final = "the writer returned written and wrote no {path}"
 STATISTICS_COMMITTED_LINE: Final = "D: branch statistics committed: {sha} {subject}"
-TICKED_LINE: Final = "D: ledger entry {entry} ticked: {sha} {subject}"
-PUSH_LINE: Final = "D: the push did not land: {value}"
-_LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
-_PUSH_LANDED: Final = "yes"
-_PUSH_FAILED: Final = "failed"
 _NOT_REPORTED: Final = "not reported"
 
 
@@ -168,7 +160,15 @@ class StatisticsFunctions:
             return await self._commit()
         if call.function == TICK_STATISTICS:
             try:
-                return await self._tick()
+                return await tick_entry(
+                    STATISTICS_ENTRY,
+                    repo_root=self._repo_root,
+                    main_repo=self._main_repo,
+                    state_dir=self._state_dir,
+                    branch=self._branch,
+                    narrate=self._narrate,
+                    observations=self._observations,
+                )
             except (CommitPointError, RecordError) as error:
                 return commit_failure(error)
         raise LookupError(f"StatisticsFunctions provides no function '{call.function}'")
@@ -193,9 +193,9 @@ class StatisticsFunctions:
         if wrong is not None:
             outcome = self._not_committed(wrong)
         else:
-            self._landed(STATISTICS_COMMITTED_LINE, result)
+            log_landed(STATISTICS_COMMITTED_LINE, STATISTICS_ENTRY, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME)
-        self._report_push(result)
+        report_push(STATISTICS_ENTRY, result, self._narrate, self._observations)
         return outcome
 
     async def _commit_file(self) -> CommitResult:
@@ -217,41 +217,3 @@ class StatisticsFunctions:
             "the branch statistics are missing from the branch",
         )
         return Completed(NOT_COMMITTED_OUTCOME)
-
-    async def _tick(self) -> NodeResult:
-        await asyncio.to_thread(
-            flip_ledger_entry, self._repo_root, self._state_dir, self._branch, STATISTICS_ENTRY
-        )
-        result = await commit_artifact(
-            commit_wrapper_path(self._main_repo),
-            self._repo_root,
-            _LEDGER_FLIP_ARTIFACT,
-            entry=STATISTICS_ENTRY,
-            push=True,
-        )
-        outcome = commit_outcome(landed_wrong_reason(result, flip=None))
-        if outcome.outcome == COMMITTED_OUTCOME:
-            self._landed(TICKED_LINE, result)
-        self._report_push(result)
-        return outcome
-
-    def _landed(self, template: str, result: CommitResult) -> None:
-        line = template.format(
-            entry=STATISTICS_ENTRY,
-            sha=result.commit_sha or _NOT_REPORTED,
-            subject=result.subject or "",
-        )
-        self._narrate(line.rstrip())
-
-    def _report_push(self, result: CommitResult) -> None:
-        value = result.pushed
-        if value is None or value == _PUSH_LANDED:
-            return
-        self._narrate(PUSH_LINE.format(value=value))
-        if value == _PUSH_FAILED:
-            self._observations.add(
-                "silent-failure",
-                "A branch-statistics commit could not be pushed",
-                f"pushed: {value}",
-                "the landed commit stays unpushed until the next push",
-            )

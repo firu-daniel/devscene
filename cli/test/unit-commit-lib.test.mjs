@@ -296,6 +296,40 @@ test('ucl_stage_set stages a deletion at the repository top as itself', async (t
   assert.equal(r.work, 1);
 });
 
+test('ucl_stage_set leaves out a modified or untracked observations file, and only the named one', async (t) => {
+  const own = 'devscene/improvement_observations/feat_x.md';
+  const other = 'devscene/improvement_observations/feat_y.md';
+  const run = async (records, others, observations) => {
+    const dir = await scratch(t);
+    const file = join(dir, 'listing');
+    const out = join(dir, 'stage');
+    await writeFile(file, listing(records, others));
+    const r = await ucl(
+      dir,
+      'UCL_STAGE_FILE="$O"; ucl_stage_set "$L" "$P" "" "$D" "" "$OBS"; printf "%s\\n" "$?" "$UCL_WORK_COUNT" "$UCL_CHANGED_COUNT" "$UCL_INDEX_ONLY_SET"',
+      { O: out, L: file, P: PLAN, D: DETAIL, OBS: observations },
+    );
+    const [status, work, changed, set] = lines(r.stdout);
+    assert.equal(status, '0', r.stderr);
+    const staged = (await readFile(out, 'utf8')).split('\0').slice(0, -1);
+    return { work: Number(work), changed: Number(changed), set, staged };
+  };
+
+  const worked = { work: 1, changed: 2, set: PLAN, staged: [PLAN, 'src/b.ts'] };
+  assert.deepEqual(await run(['M', PLAN, 'M', 'src/b.ts'], [], own), worked);
+  assert.deepEqual(await run(['M', PLAN, 'M', own, 'M', 'src/b.ts'], [], own), worked);
+  assert.deepEqual(await run(['M', PLAN, 'M', 'src/b.ts'], [own], own), worked);
+
+  const nothing = { work: 0, changed: 0, set: PLAN, staged: [PLAN] };
+  assert.deepEqual(await run(['M', own], [], own), nothing);
+  assert.deepEqual(await run([], [own], own), nothing);
+
+  const another = { work: 1, changed: 1, set: PLAN, staged: [PLAN, other] };
+  assert.deepEqual(await run(['M', other], [], own), another);
+  assert.deepEqual(await run([], [other], own), another);
+  assert.deepEqual(await run(['M', own], [], ''), { work: 1, changed: 1, set: PLAN, staged: [PLAN, own] });
+});
+
 const S = 'devscene';
 const B = 'feat_x';
 const PLAN_ROUND_PATHS = [

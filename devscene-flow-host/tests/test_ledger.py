@@ -7,9 +7,9 @@ wins, no such line is `None`, and an unreadable ledger is a `RecordError` with o
 id taking its last mark; `require_ledger` passes an existing ledger and raises for a missing one
 with the message every reader gives; and the `## Run mode` section's other lines — including a
 pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
-`BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY` and
-`STATISTICS_ENTRY` name the task-engine template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G` and
-`Ds`.
+`BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
+`STATISTICS_ENTRY` and `OBSERVATIONS_ENTRY` name the task-engine template's `Bg`, `Bm`, `C`, `C2g`,
+`C2m`, `C2f`, `G`, `Ds` and `Do`.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -28,6 +28,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     BRANCH_REVIEW_ENTRIES,
     CODE_REVIEW_ENTRY,
+    OBSERVATIONS_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
@@ -332,3 +333,14 @@ def test_the_statistics_entry_is_the_templates_ds_line(tmp_path: Path) -> None:
     )
     assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="Ds", mark=" "),)
     assert STATISTICS_ENTRY == "Ds"
+
+
+def test_the_observations_entry_is_the_templates_do_line(tmp_path: Path) -> None:
+    # `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`, verbatim.
+    _plant(
+        tmp_path,
+        b"- [ ] Do.     Improvement observations resolved (committed & pushed, none to write, or "
+        b"failed with the cause logged)\n",
+    )
+    assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="Do", mark=" "),)
+    assert OBSERVATIONS_ENTRY == "Do"

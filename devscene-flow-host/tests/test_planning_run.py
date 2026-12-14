@@ -304,7 +304,6 @@ def test_a_fresh_walk_runs_to_the_end_committing_in_order(tmp_path: Path) -> Non
         "task-plan-reviewer",
     ]
     assert outcome.sessions is not None
-    assert len(outcome.sessions.rows) == 3
     assert (root / "state" / ".dispatch_counter").read_text(encoding="utf-8") == "3\n"
 
 

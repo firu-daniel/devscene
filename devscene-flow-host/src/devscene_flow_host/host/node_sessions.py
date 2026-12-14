@@ -1,7 +1,7 @@
 """The planning driver's node-session records: `NodeSessions`, the `StreamSink`, `UsageSink`,
 `LaunchSink` and `CallSink` in one class, writing each node's stream, the run stream, the
 `node-sessions.jsonl` manifest and the formatted log, pairing each usage record with its `Launch`
-row into the session table, and keeping each function node's `CallRun` result.
+into a row of the drive's session table, and keeping each function node's `CallRun` result.
 
 The rule:
 - The numbering is the retired `pd_seq_init`'s (`cli/templates/scripts/lib/planning-driver-lib.sh`,
@@ -35,18 +35,25 @@ The rule:
   `result` equals `launch.result`; failing that, a `Launch` whose result is `Failed("infra", …)`
   pairs with the oldest pending usage of that node whose result is a `Completed`, the one
   transformation `host/planning_executor.py` → `PlanningExecutor` makes after the usage was
-  recorded. It then appends one row `<seq> <node> <agent>
+  recorded. It then builds one row `<seq> <node> <agent>
   <attempt>/<max_attempts> <outcome, else the result kind> <duration>s <cost>`.
   A `Launch` with no such usage — a GraphScene total-run timeout, whose cancelled run reports
   none — is no fault: its row carries `-` for seq, duration and cost, and it is narrated.
-- The per-session observations are the retired `pd_reap_one`'s: permission denials are
-  `tooling-gap`; a `Failed("infra", …)` with attempts left is `flow-efficiency`; a final `Failed`
-  — `agent`, or `infra` on the last attempt, which the walk records as error — is
-  `silent-failure`. A `Failed("undelivered", …)` is the retired `pd_undelivered`'s
-  `flow-efficiency` observation, one per undelivered `Launch`, narrated as an immediate
-  re-dispatch or, with a backoff above 0, as backing off first; its consecutive-set count is
-  `Launch.undelivered_strikes + 1`, and the strike that reaches the undelivered limit adds
-  neither, since the set halts and `host/run_exits.py` records the self-pause.
+- `open` calls `Observations.session_started`, and each row goes to
+  `Observations.session_ended` under the paired seq, else the seq its node was opened with: a
+  timed-out session has ended, so its `-` row replaces its `running` row.
+- A paired session's refused calls go to `Observations.count_refused` under its agent, which keeps
+  one tally per drive rather than one entry per session. A `Completed` `Launch` of
+  `PLAN_WRITER_AGENT` whose paired return document has a `STALENESS_FIELD` list passes that list's
+  strings to `Observations.report_stale`.
+- The other per-session observations are the retired `pd_reap_one`'s: a `Failed("infra", …)` with
+  attempts left is `flow-efficiency`; a final `Failed` — `agent`, or `infra` on the last attempt,
+  which the walk records as error — is `silent-failure`. A `Failed("undelivered", …)` is the
+  retired `pd_undelivered`'s `flow-efficiency` observation, one per undelivered `Launch`, narrated
+  as an immediate re-dispatch or, with a backoff above 0, as backing off first; its
+  consecutive-set count is `Launch.undelivered_strikes + 1`, and the strike that reaches the
+  undelivered limit adds neither, since the set halts and `host/run_exits.py` records the
+  self-pause.
 - The last return document each node's usage carried is kept for `return_document(node)`, and the
   result of each node's last `Launch` for `launch_result(node)`. Each node's `Failed("infra", …)`
   launches are logged as `attempt <k> of <max> (#<seq>): <reason>`, as the retired `pd_reap_one`
@@ -80,6 +87,8 @@ PLANNING_DIRECTORY_SUFFIX: Final = ".planning"
 MANIFEST_NAME: Final = "node-sessions.jsonl"
 RUN_STREAM_SUFFIX: Final = ".stream.jsonl"
 UNKNOWN: Final = "-"
+PLAN_WRITER_AGENT: Final = "task-plan-writer"
+STALENESS_FIELD: Final = "corpus_staleness"
 WITHHELD_LINE: Final = (
     "#{seq} {node} ({agent}): the init event lacks declared tools [{tools}] "
     "(a lacking tool is never refused)"
@@ -161,16 +170,13 @@ class NodeSessions:
         self._pending: dict[str, list[tuple[int, SessionUsage]]] = {}
         self._returns: dict[str, Mapping[str, object]] = {}
         self._results: dict[str, NodeResult] = {}
-        self._rows: list[str] = []
         self._attempt_log: dict[str, list[str]] = {}
         self._exhausted: dict[str, tuple[int, tuple[str, ...]]] = {}
         self._live: dict[str, int] = {}
+        # Each node's opened seq until its `Launch`; `_live` keeps it only until its usage.
+        self._opened: dict[str, int] = {}
         self._formatter_process: subprocess.Popen[bytes] | None = None
         self._live_formatting = True
-
-    @property
-    def rows(self) -> tuple[str, ...]:
-        return tuple(self._rows)
 
     def return_document(self, node: str) -> Mapping[str, object] | None:
         return self._returns.get(node)
@@ -187,6 +193,8 @@ class NodeSessions:
         self._directory.mkdir(parents=True, exist_ok=True)
         path = self._directory / f"{seq}-{node}{RUN_STREAM_SUFFIX}"
         path.write_bytes(b"")
+        self._opened[node] = seq
+        self._observations.session_started(seq, node, agent)
         return _NodeStream(path, self._format_live)
 
     def close(self) -> None:
@@ -288,6 +296,7 @@ class NodeSessions:
 
     def _record_launch(self, launch: Launch) -> None:
         paired = self._pair(launch)
+        ended = self._opened.pop(launch.node, None)
         result = launch.result
         self._results[launch.node] = result
         shown = result.outcome if isinstance(result, Completed) else result.kind
@@ -296,16 +305,15 @@ class NodeSessions:
             seq_text, duration, cost = UNKNOWN, UNKNOWN, UNKNOWN
             self._narrate(f"no usage record for {launch.node} (total-run timeout)")
         else:
-            seq, usage = paired
-            seq_text = str(seq)
+            ended, usage = paired
+            seq_text = str(ended)
             duration = f"{round(usage.duration_seconds)}s"
             cost = UNKNOWN if usage.total_cost_usd is None else str(usage.total_cost_usd)
         self._track_attempts(
             launch.node, launch.attempt, launch.max_attempts, launch.result, seq_text
         )
-        self._rows.append(
-            f"{seq_text} {launch.node} {launch.agent} {attempts} {shown} {duration} {cost}"
-        )
+        row = f"{seq_text} {launch.node} {launch.agent} {attempts} {shown} {duration} {cost}"
+        self._observations.session_ended(ended, row)
         self._observe(launch, seq_text, paired)
 
     def _track_attempts(
@@ -329,13 +337,19 @@ class NodeSessions:
         who = f"#{seq_text} {launch.node} ({launch.agent})"
         denials = 0 if paired is None else paired[1].permission_denials
         if denials > 0:
-            self._observations.add(
-                "tooling-gap",
-                "A planning node session met permission denials",
-                f"{who}: {denials} denial(s)",
-                f"{denials} refused tool call(s)",
-            )
+            self._observations.count_refused(launch.agent, denials)
         result = launch.result
+        if (
+            launch.agent == PLAN_WRITER_AGENT
+            and isinstance(result, Completed)
+            and paired is not None
+            and paired[1].return_document is not None
+        ):
+            reported = paired[1].return_document.get(STALENESS_FIELD)
+            if isinstance(reported, list):
+                self._observations.report_stale(
+                    [item for item in reported if isinstance(item, str)]
+                )
         if not isinstance(result, Failed):
             return
         if result.failure == "undelivered":
@@ -344,7 +358,7 @@ class NodeSessions:
                 return
             self._observations.add(
                 "flow-efficiency",
-                "An undelivered planning dispatch was re-dispatched",
+                "An undelivered dispatch was re-dispatched",
                 f"nodes: {launch.node}; consecutive undelivered sets: {count}; "
                 f"reason: {result.reason}",
                 "one re-dispatch per node",
@@ -361,14 +375,14 @@ class NodeSessions:
         if result.failure == "infra" and launch.attempt < launch.max_attempts:
             self._observations.add(
                 "flow-efficiency",
-                "A planning node session failed for an infrastructure reason and was re-dispatched",
+                "An agent session failed for an infrastructure reason and was re-dispatched",
                 f"{who}: {attempts}: {result.reason}",
                 f"one re-dispatch of {launch.node}",
             )
             return
         self._observations.add(
             "silent-failure",
-            "A planning node session ended in error",
+            "An agent session ended in error",
             f"{who}: {result.reason or 'no reason'}",
             "one dispatch recorded as error",
         )

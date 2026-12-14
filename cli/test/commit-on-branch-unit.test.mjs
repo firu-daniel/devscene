@@ -37,6 +37,7 @@ const CODE_REVIEW = 'devscene/code_reviews/feat_w_review.md';
 const USER_REVIEW = 'devscene/user_reviews/feat_w_review.md';
 const UI_TEST = 'devscene/ui_test_plans/feat_w_ui_test_plan.md';
 const UI_REVIEW = 'devscene/qa_reviews/feat_w_qa_review/qa_review_0_t1.md';
+const OBSERVATIONS = 'devscene/improvement_observations/feat_w.md';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
 
 /**
@@ -270,6 +271,60 @@ test('an already-[x] entry: committed on a dirty tree, exit 3 on a clean one', a
   assert.equal(clean.status, 3, output(clean));
   assert.equal(clean.stdout, 'error: nothing to commit\n');
   assert.equal(await f.tip(), tip);
+});
+
+test('a task beside a modified observations file: committed without it, and it stays modified', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [OBSERVATIONS]: 'seeded\n' });
+  await f.write('src.txt', 'work\n');
+  await f.write(OBSERVATIONS, 'seeded\nmore\n');
+
+  const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${STORY}\nA\tsrc.txt`);
+  assert.equal(await f.status(), ` M ${OBSERVATIONS}\n`);
+  assert.equal(await f.read(OBSERVATIONS), 'seeded\nmore\n');
+});
+
+test('--require-work with only the index and the observations file changed: exit 5, nothing ticked', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [OBSERVATIONS]: 'seeded\n' });
+  await f.write(STORY, `${await f.read(STORY)}\nedited\n`);
+  await f.write(OBSERVATIONS, 'seeded\nmore\n');
+
+  const result = await assertUntouched(
+    f,
+    () => f.call(['--unit', 'task', '--plan', STORY, '--id', '1', '--require-work']),
+    { code: 5 },
+  );
+  assert.equal(result.stdout, `error: --require-work: no work file in the stage set — ${STORY} was the whole diff\n`);
+});
+
+test('only the index and the observations file changed: the mark-done body line names no observations path', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
+  await f.write(STORY, `${await f.read(STORY)}\nedited\n`);
+  await f.write(OBSERVATIONS, 'untracked\n');
+
+  const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.message(), `feat: Task 1 — Add x\n\nmark Task 1 done — ${STORY}`);
+  assert.equal(await f.changed(), `M\t${STORY}`);
+  assert.equal(await f.status(), `?? ${OBSERVATIONS}\n`);
+});
+
+test('an already-[x] entry whose only change is the observations file: exit 3, with --require-work too', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[x] **Task 1** — Add x']), [OBSERVATIONS]: 'seeded\n' });
+  await f.write(OBSERVATIONS, 'seeded\nmore\n');
+  const tip = await f.tip();
+
+  for (const extra of [[], ['--require-work']]) {
+    const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1', ...extra]);
+    assert.equal(result.status, 3, output(result));
+    assert.equal(result.stdout, 'error: nothing to commit\n');
+    assert.equal(await f.tip(), tip);
+  }
 });
 
 test('review_plan_file with --extra: the plan, its findings folder and the extra folder', async (t) => {

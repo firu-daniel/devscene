@@ -1,0 +1,6 @@
+# Review plan meta-review — iteration 0
+
+## Nice to Have
+1. **Finding 1 overstates how the agent CLI's result text reaches an entry** — refers to review finding #1 (`harness-runs/code_reviews/feat_improvement_observations_driver_code_review/finding_1.md`).
+   The finding says "A failed session's reason quotes the agent CLI's result text (`host/session_stream.py` → `judge_session`)". In `_classify`, only the overload arm quotes it (`f"API error: {_oneline(text)[:_API_ERROR_LIMIT]}"`); every other failed session that ended in error gets `the session ended as {ended}{suffix}`. This was confirmed by reading, not by running a session. The finding still stands: its other route, the plan writer's free-text `corpus_staleness` items, reaches `Observations.report_stale` unfiltered. The fix is also sound: `bash scripts/python-service.sh --package devscene-flow-host probe harness-runs/scratch/<name>.py` ran the proposed pattern and `_scrub` over the finding's four new cases and the suite's eleven existing ones, and all fifteen gave the expected text, while today's `scrub_absolute_paths` returned `at file:///opt/x/cli.js:12:3` unchanged.
+   **Fix:** in `finding_1.md`, say that an overloaded session's reason quotes the result text.

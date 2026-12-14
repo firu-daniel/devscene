@@ -2,7 +2,8 @@
 checkout's kill switch through `act_on_exit` with the planning row's narration and runs nothing
 else; then checks the worktree's branch, a worktree on another branch being a `ValueError` worded
 `the worktree is on branch '<current>', not '<branch>'` that writes nothing and runs no row, and a
-detached HEAD propagating `read_current_branch`'s `RecordError`; then, with a ledger present, runs
+detached HEAD propagating `read_current_branch`'s `RecordError`; then creates a bound object's
+observations file, before the gate and the first setup row; then, with a ledger present, runs
 the graph-change gate before the setup row: a changed digest is `park` — a ledger recording the
 planning graph's digest alone included, since the digest covers the setup graph too — and a `stop`
 answer `graph_stop` with the gate's detail, either with no setup narration, no screen call and no
@@ -47,12 +48,13 @@ restart; a fake that ticks `G` restarts the table, the row reads resolved, and t
 `D`; `G` `[x]` with a saved `Interrupt` at `push` resuming at `push` runs the row and does not hand
 off `D`; `E` open before `G` hands off at `E` and never calls the runner; `E` `[-]` runs the row;
 the runner is handed the request's agent CLI, plugin and session fields; `G` `[x]` with an
-unfinished `Call` saved at `push` reads resolved. With the statistics row after it, over a ledger
-whose `Dd`, `Ds`, `Do`, `Dc` and `D` follow `G`, its runner replaced by a fake likewise: `Dd` `[-]`
-or `[x]` runs the row, and a fake that ticks `Ds` leads to a hand-off at `Do`, its consumed pairs
-and session rows being the outcome's; `Dd` open hands off at `Dd` and never calls the runner; `Ds`
+unfinished `Call` saved at `push` reads resolved. With the statistics and observations rows after
+it, over a ledger whose `Dd`, `Ds`, `Do`, `Dc` and `D` follow `G`, their runners replaced by fakes
+likewise: `Dd` `[-]` or `[x]` runs both rows in one drive, the fakes ticking `Ds` then `Do` leading
+to a hand-off at `Dc`, their consumed pairs being the outcome's; `Dd` open hands off at `Dd` and
+calls neither runner; `Ds` `[x]` and `Do` open runs the observations row alone; either row's entry
 `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the row, and with
-no saved walk does not; the runner is handed the request's fields. With the real Run gates
+no saved walk does not; each runner is handed the request's fields. With the real Run gates
 runner on an `answer` tree — round 1's index tracked with no entry and one answered pair naming
 it — and the fake `test-fix-plan-writer` returning `questions`, the drive parks holding that pair
 and consuming nothing; on a round with an open finding, an answered `task_run_gates implement`
@@ -64,10 +66,13 @@ no readiness heading parks at `pick` with no session; on a `run` tree, an answer
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
-`task_run_gates.graph.json` and `task_branch_statistics.graph.json`, read-only. The Run gates and
-statistics rows' runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` →
-`run_gates_row` and `run_statistics_row`; their own drives are `tests/test_run_gates_drive.py`'s
-and `tests/test_statistics_run.py`'s. The
+`task_run_gates.graph.json`, `task_branch_statistics.graph.json` and
+`task_improvement_observations.graph.json`, read-only. The Run gates, statistics and observations
+rows' runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` →
+`run_gates_row`, `run_statistics_row` and `run_observations_row`, and the setup row's on
+`run_setup` in one case; their own drives are `tests/test_run_gates_drive.py`'s,
+`tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s and
+`tests/test_setup_run.py`'s. The
 configuration, the ledger, the task prompt and the clarification pairs are planted under
 `tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
 and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
@@ -96,6 +101,7 @@ import json
 import os
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
@@ -111,10 +117,11 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
-from devscene_flow_host.host.statistics_run import StatisticsOutcome, StatisticsRequest
+from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
+from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
@@ -140,6 +147,7 @@ _BRANCH: Final = "feat_x"
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
 _CLARIFICATIONS: Final = "state/clarifications/feat_x"
+_OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
 _PLANNING_WALK: Final = "state/.flow_walker_state/task_plan_writing/feat_x.json"
 _OLD: Final = "sha256:" + "0" * 64
 _SETUP_PASSED: Final = "[setup-drive] setup: passed"
@@ -360,6 +368,24 @@ def _request(
     )
 
 
+def _bound(tmp_path: Path, root: Path) -> Observations:
+    observations = Observations()
+    observations.bind(
+        ObservationsTarget(
+            repo_root=root,
+            main_repo=root,
+            state_dir="state",
+            branch=_BRANCH,
+            wrapper=root / "bin" / "commit-on-branch.sh",
+            record=tmp_path / "run.planning" / "observations.json",
+            home=None,
+            now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
+            log=lambda line: None,
+        )
+    )
+    return observations
+
+
 def _run(request: EngineRequest) -> EngineOutcome:
     return asyncio.run(run_engine(request))
 
@@ -383,13 +409,37 @@ def test_a_worktree_on_another_branch_is_refused_writing_nothing(tmp_path: Path)
     root = _plant(tmp_path, p3=" ", recorded=_OLD, branch="feat_other")
     log: list[str] = []
     with pytest.raises(ValueError) as caught:
-        _run(_request(tmp_path, root, log))
+        _run(replace(_request(tmp_path, root, log), observations=_bound(tmp_path, root)))
     assert str(caught.value) == "the worktree is on branch 'feat_other', not 'feat_x'"
+    assert not (root / _OBSERVATIONS).exists()
     assert log == []
     assert _questions(root) == []
     assert not (root / "state" / ".flow_walker_state").exists()
     assert drive_record(_records(tmp_path)) == []
     assert _wrapper_calls(root) == []
+
+
+def test_the_observations_file_exists_when_the_first_rows_runner_is_called(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path)
+    found: list[bool] = []
+
+    async def fake(request: SetupRequest) -> SetupOutcome:
+        found.append((root / _OBSERVATIONS).is_file())
+        return SetupOutcome("park")
+
+    monkeypatch.setattr(engine_run, "run_setup", fake)
+    request = replace(_request(tmp_path, root, []), observations=_bound(tmp_path, root))
+    assert _run(request) == EngineOutcome("park")
+    assert found == [True]
+
+
+def test_the_observations_file_exists_when_the_graph_change_gate_parks(tmp_path: Path) -> None:
+    root = _plant(tmp_path, recorded=_OLD)
+    request = replace(_request(tmp_path, root, []), observations=_bound(tmp_path, root))
+    assert _run(request) == EngineOutcome("park")
+    assert (root / _OBSERVATIONS).is_file()
 
 
 def test_a_detached_head_propagates_the_branch_readers_record_error(tmp_path: Path) -> None:
@@ -719,7 +769,6 @@ def test_the_loop_row_runs_both_units_ticks_a_and_hands_off_done(tmp_path: Path)
     log: list[str] = []
     outcome = _run(_request(tmp_path, root, log, table=_LOOP_TABLE, command=command))
     assert (outcome.kind, outcome.next_entry, outcome.consumed) == ("handed_off", "done", ())
-    assert len(outcome.session_rows) == 2
     assert _agents_called(tmp_path) == ["layer-implementer", "layer-implementer"]
     assert log[:2] == [_SETUP_PASSED, _PLANNING_RESOLVED]
     assert log[-4:] == [
@@ -1645,12 +1694,14 @@ def test_a_gates_park_on_a_run_tree_holds_nothing_for_the_row(
     assert len(calls) == 1
 
 
-# --- The statistics row -------------------------------------------------------------------------
+# --- The statistics and observations rows -------------------------------------------------------
 
 _STATS_FLOW: Final = "task_branch_statistics"
 _STATS_PHASE: Final = Phase(_STATS_FLOW, ("Ds",), "[stats-drive] ")
-_STATS_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE, _STATS_PHASE)
-_STATS_TAIL: Final = (
+_OBS_FLOW: Final = "task_improvement_observations"
+_OBS_PHASE: Final = Phase(_OBS_FLOW, ("Do",), "[obs-drive] ")
+_DONE_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE, _STATS_PHASE, _OBS_PHASE)
+_DONE_TAIL: Final = (
     "\n"
     "## QA and gates\n"
     "- [-] E. QA passed\n"
@@ -1659,64 +1710,76 @@ _STATS_TAIL: Final = (
     "## Done\n"
     "- [{dd}] Dd. Docs phase resolved\n"
     "- [{ds}] Ds. Branch statistics resolved\n"
-    "- [ ] Do. Improvement observations resolved\n"
+    "- [{do}] Do. Improvement observations resolved\n"
     "- [ ] Dc. Clarification digest resolved\n"
     "- [ ] D. Run complete\n"
 )
 _GATES_RESOLVED: Final = "[run-drive] phase task_run_gates: resolved"
 _STATS_RESOLVED: Final = "[run-drive] phase task_branch_statistics: resolved"
-_STATS_NARRATED: Final = "[stats-drive] fake statistics row ran"
-_HANDOFF_DO: Final = "[run-drive] hand-off: next Do"
+_STATS_NARRATED: Final = "[stats-drive] fake Ds row ran"
+_OBS_RESOLVED: Final = "[run-drive] phase task_improvement_observations: resolved"
+_OBS_NARRATED: Final = "[obs-drive] fake Do row ran"
+_HANDOFF_DC: Final = "[run-drive] hand-off: next Dc"
 
 
-def _plant_statistics(tmp_path: Path, *, dd: str, ds: str) -> Path:
-    """Every entry through `G` resolved, then the five Phase D entries, `Do`, `Dc` and `D` open."""
+def _plant_done(tmp_path: Path, *, dd: str, ds: str, do: str = " ") -> Path:
+    """Every entry through `G` resolved, then the five Phase D entries, `Dc` and `D` open."""
     root = _plant(tmp_path, a="x")
     with (root / _LEDGER).open("a", encoding="utf-8") as ledger:
-        ledger.write(_STATS_TAIL.format(dd=dd, ds=ds))
+        ledger.write(_DONE_TAIL.format(dd=dd, ds=ds, do=do))
     return root
 
 
-def _statistics_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
-    request = _request(tmp_path, root, log, table=_STATS_TABLE)
+def _done_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
+    request = _request(tmp_path, root, log, table=_DONE_TABLE)
     graphs = {
         flow: load_graph_file(_FLOWS / (flow + ".graph.json"))
-        for flow in (_GATES_FLOW, _STATS_FLOW)
+        for flow in (_GATES_FLOW, _STATS_FLOW, _OBS_FLOW)
     }
     return replace(request, graphs={**request.graphs, **graphs})
 
 
-def _fake_statistics(
-    monkeypatch: pytest.MonkeyPatch, outcome: StatisticsOutcome, *, tick: bool = False
-) -> list[StatisticsRequest]:
-    """`_fake_gates` for the statistics row: `tick` ticks `Ds`."""
-    calls: list[StatisticsRequest] = []
+def _fake_single_row(
+    monkeypatch: pytest.MonkeyPatch, runner: str, entry: str, outcome: RowOutcome, tick: bool
+) -> list[RowRequest]:
+    """`_fake_gates` for a single-walk row: `tick` ticks `entry`."""
+    calls: list[RowRequest] = []
 
-    async def fake(request: StatisticsRequest) -> StatisticsOutcome:
+    async def fake(request: RowRequest) -> RowOutcome:
         calls.append(request)
-        request.narrate("fake statistics row ran")
+        request.narrate(f"fake {entry} row ran")
         if tick:
             path = request.worktree / _LEDGER
             text = path.read_text(encoding="utf-8")
-            path.write_text(text.replace("- [ ] Ds. ", "- [x] Ds. "), encoding="utf-8")
+            path.write_text(text.replace(f"- [ ] {entry}. ", f"- [x] {entry}. "), encoding="utf-8")
         return outcome
 
-    monkeypatch.setattr(engine_run, "run_statistics_row", fake)
+    monkeypatch.setattr(engine_run, runner, fake)
     return calls
 
 
+def _fake_statistics(
+    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome, *, tick: bool = False
+) -> list[RowRequest]:
+    return _fake_single_row(monkeypatch, "run_statistics_row", "Ds", outcome, tick)
+
+
+def _fake_observations(
+    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome, *, tick: bool = False
+) -> list[RowRequest]:
+    return _fake_single_row(monkeypatch, "run_observations_row", "Do", outcome, tick)
+
+
 @pytest.mark.parametrize("dd", ["-", "x"])
-def test_a_resolved_docs_entry_runs_the_statistics_row_and_its_tick_hands_off_do(
+def test_a_resolved_docs_entry_runs_both_rows_in_one_drive_and_their_ticks_hand_off_dc(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dd: str
 ) -> None:
-    root = _plant_statistics(tmp_path, dd=dd, ds=" ")
-    ran = StatisticsOutcome("handed_off", (3,), ("1 write",))
-    calls = _fake_statistics(monkeypatch, ran, tick=True)
+    root = _plant_done(tmp_path, dd=dd, ds=" ")
+    statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off", (3,)), tick=True)
+    observations = _fake_observations(monkeypatch, RowOutcome("handed_off", (4,)), tick=True)
     log: list[str] = []
-    outcome = _run(_statistics_request(tmp_path, root, log))
-    assert outcome == EngineOutcome(
-        "handed_off", consumed=(3,), next_entry="Do", session_rows=("1 write",)
-    )
+    outcome = _run(_done_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", consumed=(3, 4), next_entry="Dc")
     assert log == [
         _SETUP_PASSED,
         _PLANNING_RESOLVED,
@@ -1725,18 +1788,24 @@ def test_a_resolved_docs_entry_runs_the_statistics_row_and_its_tick_hands_off_do
         _PLANNING_RESOLVED,
         _GATES_RESOLVED,
         _STATS_RESOLVED,
-        _HANDOFF_DO,
+        _OBS_NARRATED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_RESOLVED,
+        _OBS_RESOLVED,
+        _HANDOFF_DC,
     ]
-    assert len(calls) == 1
+    assert (len(statistics), len(observations)) == (1, 1)
 
 
-def test_dd_open_before_ds_hands_off_at_dd_and_never_runs_the_statistics_row(
+def test_dd_open_before_ds_hands_off_at_dd_and_runs_neither_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = _plant_statistics(tmp_path, dd=" ", ds=" ")
-    calls = _fake_statistics(monkeypatch, StatisticsOutcome("handed_off"), tick=True)
+    root = _plant_done(tmp_path, dd=" ", ds=" ")
+    statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off"), tick=True)
+    observations = _fake_observations(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
-    outcome = _run(_statistics_request(tmp_path, root, log))
+    outcome = _run(_done_request(tmp_path, root, log))
     assert outcome == EngineOutcome("handed_off", next_entry="Dd")
     assert log == [
         _SETUP_PASSED,
@@ -1744,46 +1813,100 @@ def test_dd_open_before_ds_hands_off_at_dd_and_never_runs_the_statistics_row(
         _GATES_RESOLVED,
         "[run-drive] hand-off: next Dd",
     ]
-    assert calls == []
+    assert (statistics, observations) == ([], [])
+
+
+def _save_walk_at_commit(root: Path, flow: str, *, parked: bool) -> None:
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (flow + ".graph.json")))
+    walker.start("write")
+    walker.next("written", "write")
+    if parked:
+        walker.next("error", "commit")
 
 
 @pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
 def test_ds_ticked_with_a_walk_saved_at_commit_runs_the_statistics_row(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
 ) -> None:
-    root = _plant_statistics(tmp_path, dd="-", ds="x")
-    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_STATS_FLOW + ".graph.json")))
-    walker.start("write")
-    walker.next("written", "write")
-    if parked:
-        walker.next("error", "commit")
-    calls = _fake_statistics(monkeypatch, StatisticsOutcome("park"))
+    root = _plant_done(tmp_path, dd="-", ds="x")
+    _save_walk_at_commit(root, _STATS_FLOW, parked=parked)
+    calls = _fake_statistics(monkeypatch, RowOutcome("park"))
     log: list[str] = []
-    outcome = _run(_statistics_request(tmp_path, root, log))
+    outcome = _run(_done_request(tmp_path, root, log))
     assert outcome == EngineOutcome("park")
     assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, _GATES_RESOLVED, _STATS_NARRATED]
     assert len(calls) == 1
 
 
-def test_ds_ticked_with_no_saved_walk_resolves_the_statistics_row(
+def test_ds_ticked_with_no_saved_walk_runs_the_observations_row_alone_and_hands_off_dc(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = _plant_statistics(tmp_path, dd="-", ds="x")
-    calls = _fake_statistics(monkeypatch, StatisticsOutcome("park"))
+    root = _plant_done(tmp_path, dd="-", ds="x")
+    statistics = _fake_statistics(monkeypatch, RowOutcome("park"))
+    observations = _fake_observations(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
-    outcome = _run(_statistics_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="Do")
-    assert log[-2:] == [_STATS_RESOLVED, _HANDOFF_DO]
+    outcome = _run(_done_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="Dc")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_RESOLVED,
+        _OBS_NARRATED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_RESOLVED,
+        _OBS_RESOLVED,
+        _HANDOFF_DC,
+    ]
+    assert (len(statistics), len(observations)) == (0, 1)
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_do_ticked_with_a_walk_saved_at_commit_runs_the_observations_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_done(tmp_path, dd="-", ds="x", do="x")
+    _save_walk_at_commit(root, _OBS_FLOW, parked=parked)
+    calls = _fake_observations(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_done_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("park")
+    assert log[-2:] == [_STATS_RESOLVED, _OBS_NARRATED]
+    assert len(calls) == 1
+
+
+def test_do_ticked_with_no_saved_walk_resolves_the_observations_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd="-", ds="x", do="x")
+    calls = _fake_observations(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_done_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="Dc")
+    assert log[-3:] == [_STATS_RESOLVED, _OBS_RESOLVED, _HANDOFF_DC]
     assert calls == []
 
 
-def test_the_statistics_runner_is_handed_the_requests_fields(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("ds", "fake", "flow"),
+    [
+        (" ", _fake_statistics, "task_branch_statistics"),
+        ("x", _fake_observations, "task_improvement_observations"),
+    ],
+    ids=["statistics", "observations"],
+)
+def test_a_single_walk_runner_is_handed_the_requests_fields(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    ds: str,
+    fake: Callable[[pytest.MonkeyPatch, RowOutcome], list[RowRequest]],
+    flow: str,
 ) -> None:
-    root = _plant_statistics(tmp_path, dd="-", ds=" ")
-    calls = _fake_statistics(monkeypatch, StatisticsOutcome("park"))
+    root = _plant_done(tmp_path, dd="-", ds=ds)
+    calls = fake(monkeypatch, RowOutcome("park"))
     request = replace(
-        _statistics_request(tmp_path, root, []),
+        _done_request(tmp_path, root, []),
         command=("agent-cli",),
         shared_args=("--model", "m"),
         plugin_dir_added=True,
@@ -1791,7 +1914,7 @@ def test_the_statistics_runner_is_handed_the_requests_fields(
     )
     assert _run(request) == EngineOutcome("park")
     (passed,) = calls
-    assert (passed.state_dir, passed.graph.flow) == ("state", "task_branch_statistics")
+    assert (passed.state_dir, passed.graph.flow) == ("state", flow)
     assert (passed.branch, passed.worktree, passed.main_repo) == ("feat_x", root, root)
     assert (passed.plugin_dir, passed.plugin_dir_added) == (_PLUGIN_DIR, True)
     assert (passed.command, passed.shared_args) == (("agent-cli",), ("--model", "m"))
