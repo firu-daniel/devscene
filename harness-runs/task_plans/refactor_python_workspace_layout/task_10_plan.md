@@ -51,3 +51,10 @@ A change to `graphscene`'s dependencies that the lock does not follow then fails
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_graphscene_dependency.py` passes. Where the copy's environment is unprovisioned it exits `3`: record that as an evidence downgrade quoting the line, and never provision to clear it.
 - `git ls-files devscene-flow-host/uv.lock` prints nothing.
 - `git grep -n -E '\.\./graphscene|path source|path dependency' -- devscene-flow-host` finds nothing.
+
+**Deviations from plan:**
+
+- The lock was deleted with a plain `rm devscene-flow-host/uv.lock`, not `git rm`: the implementer contract forbids `git rm` and leaves staging to the commit step. `git ls-files devscene-flow-host/uv.lock` therefore still prints the path until that step stages the deletion; `git status --short` shows ` D devscene-flow-host/uv.lock`.
+- `HEAD:uv.lock` gives the `graphscene` entry `source = { editable = "graphscene" }`, the expected member form; the test asserts that literal.
+- The manifest test was renamed to `test_the_manifest_sources_graphscene_from_the_workspace` and the graphscene-entry test to `test_the_lock_resolves_graphscene_from_the_workspace_member`, since their old names stated the path source; the dependency comparison moved out of the latter into `test_the_lock_records_every_members_declared_dependencies`.
+- The hand-off line's `PYTHONPATH` order is `graphscene` then `devscene-flow-host`, matching `harness-run-lib.sh` → `HR_FLOW_HOST_PACKAGES`.

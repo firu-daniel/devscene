@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_la
 7. [x] **Task 8** — Write-protect and grade the workspace root files as doctor and the profile grade the packages _(layer: cli)_ _(points: 15)_
 8. [x] **Task 9** — Prove a third listed package is staged, provisioned and importable, and every console script runs _(layer: cli)_ _(points: 15)_
 9. [x] **Task 4** — Delete graphscene's own uv.lock _(layer: graphscene)_ _(points: 5)_
-10. [ ] **Task 10** — Hold the root lock to every member's dependencies and drop devscene-flow-host's own lock _(layer: devscene-flow-host)_ _(points: 15)_
+10. [x] **Task 10** — Hold the root lock to every member's dependencies and drop devscene-flow-host's own lock _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Bring python-service.sh, the self-adopted scripts and the scripts/python links level _(layer: general)_ _(points: 15)_
 12. [ ] **Task 12** — Workflow park point: audit the workspace's root lock in supply-chain.yml _(layer: general)_ _(points: 5)_
 13. [ ] **Task 13** — Document the workspace in docs/development.md and docs/cli.md _(layer: general)_ _(points: 15)_
