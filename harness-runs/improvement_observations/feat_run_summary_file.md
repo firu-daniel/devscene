@@ -78,4 +78,16 @@
 - **evidence:** seq node agent attempt result duration cost: 37 screen_review prompt-injection-reviewer 1/3 UNSAFE 21s 0.19461
 - **cost this run:** 1 agent session(s)
 
+# Run driver — 2026-12-15T09:14:25Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 38 screen_review prompt-injection-reviewer 1/3 SAFE 5s 0.0740474; 39 implement layer-implementer 1/3 implemented 34s 0.33135899999999996; 40 implement layer-implementer 1/3 implemented 29s 0.19981840000000003
+- **cost this run:** 3 agent session(s)
+
+## A walker escalation parked the A2 loop
+- **category:** flow-efficiency
+- **evidence:** binding <escalate> at commit, reason no_work
+- **cost this run:** planning parked
+
 # Task run (Phase D)
