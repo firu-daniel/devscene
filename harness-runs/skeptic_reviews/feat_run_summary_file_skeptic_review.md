@@ -30,7 +30,7 @@ The one net-new finding is a Prose volume addition to the autonomous fork.
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Drop the rationale clause from commit-point entry 20 of the autonomous task fork _(layer: plugin)_
+1. [x] **Finding 1** — Drop the rationale clause from commit-point entry 20 of the autonomous task fork _(layer: plugin)_
 
 ## Must Fix
 
