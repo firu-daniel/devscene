@@ -8,15 +8,16 @@ records a reviewer `FAIL`'s absolute `detail` repo-relative, fails a `FAIL` with
 `infra`, fails a unit whose heading cannot be read as `agent` with nothing dispatched, and adds the
 implementer's flags and only one cause clause per unit to `UnitNotes`, `dispositioned` before
 `already passing`. A `park_point_landed` return adds `park point landed: <cause>` beside that
-clause, never replacing it, and never calls `report_implemented`: a fresh `UnitNotes` still
-requires work after it, and after `begin_unit` only a later `implemented` layer requires work
-again. An answered escalation raised by `implement` naming the picked unit is
-delivered once, both texts between the untrusted-data markers on a trailing `context_notes:`, on
-that unit's first iteration-0 implement prompt; one naming another unit, one raised by a function
-node, and a fix or review prompt deliver nothing; a pair carrying the end marker is named by path
-alone. A pair's index is in `consumed()` only once `unit_committed` names its unit; building its
-prompt marks nothing, and committing another unit consumes nothing. `kept()` names every kept
-pair's index, in index order, before and after its unit commits.
+clause, never replacing it, only the first park-point layer of a unit adds it, and never calls
+`report_implemented`: a fresh `UnitNotes` still requires work after it, and after `begin_unit`
+only a later `implemented` layer requires work again. An answered escalation raised by
+`implement` naming the picked unit is delivered once, both texts between the untrusted-data
+markers on a trailing `context_notes:`, on that unit's first iteration-0 implement prompt; one
+naming another unit, one raised by a function node, and a fix or review prompt deliver nothing; a
+pair carrying the end marker is named by path alone. A pair's index is in `consumed()` only once
+`unit_committed` names its unit; building its prompt marks nothing, and committing another unit
+consumes nothing. `kept()` names every kept pair's index, in index order, before and after its
+unit commits.
 
 A row with a review generator takes its `generate` prompt from the core's dispatch block, its
 `<default_branch>` and generator path tokens filled and `finding_<N>.md` literal, with an answered
@@ -621,6 +622,21 @@ def test_a_park_point_clause_lands_beside_a_disposition_and_never_replaces_it(
     asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
 
     assert notes.drain() == ("dispositioned: refused", "park point landed: abc1234 chore: x")
+
+
+def test_only_the_first_park_point_layer_adds_its_clause(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    returns: dict[str, Mapping[str, object]] = {}
+    inner = _Inner(Completed("park_point_landed"), Completed("park_point_landed"))
+    executor = _executor(inner, root, notes=notes, documents=returns)
+
+    returns["implement"] = {"outcome": "park_point_landed", "cause": "abc1234 chore: x"}
+    asyncio.run(executor.run(_dispatch("layer-implementer")))
+    returns["implement"] = {"outcome": "park_point_landed", "cause": "def5678 chore: y"}
+    asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
+
+    assert notes.drain() == ("park point landed: abc1234 chore: x",)
 
 
 # --- The review generator ----------------------------------------------------------------------

@@ -58,3 +58,5 @@ if outcome == PARK_POINT_LANDED_OUTCOME and isinstance(cause, str):
    Then add *"only the first park-point layer of a unit adds it,"* to the file's header sentence that begins *"A `park_point_landed` return adds `park point landed: <cause>` beside that clause"*.
 
 Verification: `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_prompts.py`. The full suite runs in the Run gates phase.
+
+- **Deviations from plan:** Step 2's local is named `park_unit_key` rather than `unit`, so it does not shadow the `unit` the dispositioned branch assigns below it in `_note` nor read as the module's imported `park_unit`; behaviour as specified. Adding step 4's header phrase pushed the test module docstring past ruff's 100-column limit, so its sentences from *"clause, never replacing it"* to the end were reflowed; wording otherwise unchanged.

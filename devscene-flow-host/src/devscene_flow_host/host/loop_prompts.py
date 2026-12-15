@@ -100,7 +100,8 @@ The rule:
   `## The unit loop` step 6's *"One clause, one cause"*: the first `dispositioned` clause wins,
   and an `already passing` clause stands only while no layer of the unit was dispositioned — a
   later `dispositioned` clause replaces it. A `park_point_landed` outcome adds
-  `park point landed: <cause>` beside any such clause, never entering or replacing it.
+  `park point landed: <cause>` beside any such clause, never entering or replacing it, once per
+  unit: the first park-point layer's.
 - A `layer-implementer` `Completed("implemented")` calls `UnitNotes.report_implemented`, whether
   or not the return carries a document; no other outcome does, so a unit closed by
   `park_point_landed` commits without `--require-work`. The one-clause memory is dropped when
@@ -461,6 +462,7 @@ class EntryLoopExecutor:
         self._review = review
         self._clause_unit: tuple[str, str, int] | None = None
         self._clause: tuple[str, str] | None = None
+        self._park_clause_unit: tuple[str, str, int] | None = None
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         generator = self._row.generator
@@ -658,7 +660,10 @@ class EntryLoopExecutor:
                     self._notes.add(item)
         cause = document.get(CAUSE_FIELD)
         if outcome == PARK_POINT_LANDED_OUTCOME and isinstance(cause, str):
-            self._notes.add(PARK_POINT_LANDED_PREFIX + cause)
+            park_unit_key = (entry.word, entry.id, self._notes.generation)
+            if self._park_clause_unit != park_unit_key:
+                self._park_clause_unit = park_unit_key
+                self._notes.add(PARK_POINT_LANDED_PREFIX + cause)
             return
         if outcome not in (PROHIBITED_OUTCOME, ALREADY_PASSING_OUTCOME) or not isinstance(
             cause, str
