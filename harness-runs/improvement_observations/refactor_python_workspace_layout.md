@@ -71,4 +71,31 @@
 - **evidence:** binding <escalate> at implement, reason blocker
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-15T16:39:15Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 29 screen_review prompt-injection-reviewer 1/3 SAFE 9s 0.1288448; 30 implement layer-implementer 1/3 implemented 100s 1.1936082000000001; 31 generate architecture-reviewer 1/3 PASS 116s 2.7967832; 32 generate branch-reviewer 1/3 returned 183s 3.2038334000000006; 33 meta review-plan-reviewer 1/3 PASS 101s 1.7171872000000004; 34 generate skeptic-reviewer 1/3 PASS 239s 2.0437819999999998; 35 write statistics-plan-writer 1/3 written 36s 0.4495362
+- **cost this run:** 7 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 2 call(s) in 1 session(s); branch-reviewer: 2 call(s) in 1 session(s); layer-implementer: 1 call(s) in 1 session(s); skeptic-reviewer: 2 call(s) in 1 session(s)
+- **cost this run:** 7 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the architecture review; the code review; the meta-review of the code review; the skeptic review
+- **cost this run:** 4 phase(s) or reviewer(s) that changed nothing
+
+## A unit's commit changed only its index
+- **category:** optimization
+- **evidence:** Task 3 (4482c641): harness-runs/story_plans/refactor_python_workspace_layout_story_plan.md, harness-runs/task_plans/refactor_python_workspace_layout/task_3_plan.md; Task 12 (42301741): harness-runs/story_plans/refactor_python_workspace_layout_story_plan.md
+- **cost this run:** 2 commit(s) with no work file
+
 # Task run (Phase D)
