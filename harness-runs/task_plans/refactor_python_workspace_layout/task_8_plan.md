@@ -42,3 +42,8 @@ Move the two suites that test them onto the workspace layout too. In the harness
 - `npm test --workspace cli -- test/doctor-flow-host.test.mjs` passes.
 - The tree guards registered over `cli/src/**/*.ts` and `cli/test/**/*.mjs` run as `## The test-run rule` point 7 requires.
 - `git grep -n -E 'FLOW_HOST_PROJECT|flowHostProjectDir' -- cli` finds only `flow-walker-hand-off.test.mjs`'s unrelated `DEVSCENE_FLOW_HOST_PROJECT` environment key.
+
+**Deviations from plan:**
+
+- **Assumption:** "the rendered profile write-protects the link's resolved target" is asserted by applying `applyWriteProtection` to the profile `init` wrote, after the link is planted, rather than re-running `init` (which would rewrite `<scriptsDir>/python/` and replace the link). The case asserts the target in `sandbox.filesystem.denyWrite` and its file-form `Edit(/…)` rule in `permissions.deny`, plus a `kind: 'file'` `protectedPaths` entry. Reversible: the test alone changes.
+- `writeProtection.ts`'s module header sentence on linked packages was widened to name workspace root files too, so the header still states what the loop does.
