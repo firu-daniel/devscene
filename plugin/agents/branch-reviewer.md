@@ -104,6 +104,8 @@ Do this **without looking at any per-unit review file**.
 6. **Cross-segment pass.** After the last segment, sweep for what is only visible whole-branch: duplication across segments, code introduced by one unit and orphaned by another, flow gaps that only emerge with everything in place, convention drift between segments. Reconcile and de-duplicate the per-segment finding drafts.
 7. **Produce the Pass 1 review** in the split format of `## Findings format` — the index plus one self-contained `finding_<N>.md` per finding.
 
+When this branch's work falsifies a rule a conventions document states, or lands in a directory only the catch-all row of `<layer_path_map>` covers, return it as a `corpus_staleness` entry — never a question and never a finding: a conventions document is never an implementer's target.
+
 **Run the probe that would settle it**, by `${CLAUDE_PLUGIN_ROOT}/instructions/probe_route.md` → `## The route` and `## A reviewer's probe`.
 
 **Disclose a confirmation you did not execute**, by `${CLAUDE_PLUGIN_ROOT}/instructions/probe_route.md` → `## A confirmation you did not execute`.
@@ -244,4 +246,7 @@ An optional `## Unsolicited dispatch guidance` section sits above the fenced blo
 - `skipped_covered` (integer) — `returned`, two-pass mode only and required there: Pass 2's already-covered items. Not written into any saved file.
 - `skipped_stale` (integer) — `returned`, two-pass mode only and required there: Pass 2's stale items. Not written into any saved file.
 - `questions` (array of strings) — `returned`, omitted when none: one item per decision owed under `## Findings format`, in the shape it gives.
+- `corpus_staleness` (array of strings) — `returned`, omitted when none: one entry per conventions document this branch's work falsifies a rule of, or per directory it lands in that no layer describes. Each entry opens with its type, one of exactly two:
+  - **`stale-rule`** — one per document: the conventions document, the falsified rule, and the supervised follow-up that restates it (`/devscene:analyze <target>` or a hand edit).
+  - **`undescribed-layer`** — one per directory, created or found, that only the catch-all row (`path` `"."`) of `<layer_path_map>` covers: the directory, the code it holds, and the remedy — `/devscene:analyze` in that repository answering `skip` for every already-filled document, never the `--yes` spelling, then `npx devscene config set layers`.
 - `blocker` — `blocker`: one line naming the path and the refusal.
