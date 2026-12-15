@@ -4,29 +4,29 @@
 
 | Measure | Value |
 |---|---|
-| Sessions | 26 (0 incomplete) |
-| Engine / planning node sessions | 0 / 26 |
-| Span | 1h40m |
-| Wall | 1h39m |
-| Session wall, summed over sessions | 1h42m |
-| Active | 1h36m |
+| Sessions | 34 (0 incomplete) |
+| Engine / planning node sessions | 0 / 34 |
+| Span | 1h56m |
+| Wall | 1h52m |
+| Session wall, summed over sessions | 1h55m |
+| Active | 1h48m |
 | Host-suspended | 0.0s |
 | Idle | 0.0s |
-| No session open | 3m 07s |
-| Cost | $62.18 |
-| Input tokens (uncached) | 1540 |
-| Total input tokens (incl. cache) | 110535265 |
-| Output tokens | 671847 |
-| Thinking tokens (main thread) | 234899 |
-| Cache read tokens | 107119793 |
-| Cache write tokens | 3413932 |
-| Cache write tokens, main thread (5m / 1h) | 0 / 3413932 |
-| Cache hit ratio | 0.9691 |
-| Requests | 769 |
-| Request latency p50 / p90 / p99 / max | 1.9s / 10.0s / 37.2s / 1m 15s |
+| No session open | 4m 25s |
+| Cost | $71.14 |
+| Input tokens (uncached) | 1820 |
+| Total input tokens (incl. cache) | 123363289 |
+| Output tokens | 753917 |
+| Thinking tokens (main thread) | 253803 |
+| Cache read tokens | 119338155 |
+| Cache write tokens | 4023314 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 4023314 |
+| Cache hit ratio | 0.9674 |
+| Requests | 909 |
+| Request latency p50 / p90 / p99 / max | 1.9s / 9.2s / 37.2s / 1m 15s |
 | Requests over the idle threshold | 0 |
 | API retries | 0 |
-| Permission denials | 38 |
+| Permission denials | 44 |
 | Sub-agents failed / killed | 0 / 0 |
 | Slowest sub-agent | 2-plan_writer — agent started by the run driver — 20m 10s (session 2) |
 | Rate-limit peak | seven_day 0.63 |
@@ -63,10 +63,18 @@ Wall runs from the run's start to its completion, less the time it was parked or
 | 24 | 24-implement | 1m 57s | 1m 57s | 0.0s | 1m 59s | $1.55 |
 | 25 | 25-screen_review | 2.1s | 2.1s | 0.0s | 3.7s | $0.11 |
 | 26 | 26-implement | 25.6s | 25.6s | 0.0s | 26.9s | $0.23 |
+| 27 | 27-screen_review | 8.2s | 8.2s | 0.0s | 9.7s | $0.20 |
+| 28 | 28-implement | 1m 01s | 1m 01s | 0.0s | 1m 02s | $0.44 |
+| 29 | 29-implement | 1m 49s | 1m 49s | 0.0s | 1m 51s | $2.06 |
+| 30 | 30-generate | 4m 17s | 4m 17s | 0.0s | 4m 19s | $3.36 |
+| 31 | 31-implement | 36.3s | 36.3s | 0.0s | 37.6s | $0.39 |
+| 32 | 32-implement | 58.5s | 58.5s | 0.0s | 1m 00s | $0.61 |
+| 33 | 33-implement | 3m 12s | 3m 12s | 0.0s | 3m 13s | $1.56 |
+| 34 | 34-implement | 24.0s | 24.0s | 0.0s | 25.5s | $0.34 |
 
 ## Network refusals
 
-26 of 26 sessions scanned.
+34 of 34 sessions scanned.
 
 No refused network call.
 
@@ -2491,4 +2499,738 @@ Remainder: tokens the session total holds that neither the orchestrator's reques
 | stop_reason | end_turn |
 | Turns | 8 |
 | Time to first token | 1.3s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 27 — 2026-12-15T08:38:04.980Z → 2026-12-15T08:38:13.274Z
+
+Session id: `7190fd5e-bf18-4644-820b-73578ba22857`
+
+Planning node: `27-screen_review`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 8.2s | 9.7s | 9.2s | 0.0s | 0.0s | 8.2s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 3 | 0.9s | 5.2s | 5.2s | 5.2s | 0 |
+| orchestrator | 3 | 0.9s | 5.2s | 5.2s | 5.2s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Grep | orchestrator | 1 | 0.2s | 0.2s |
+| Read | orchestrator | 3 | 0.0s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Grep | orchestrator | 2026-12-15T08:38:12.009Z | 0.2s | 17522 | false | false |
+| Read | orchestrator | 2026-12-15T08:38:04.980Z | 0.0s | 1093 | false | false |
+| Read | orchestrator | 2026-12-15T08:38:05.581Z | 0.0s | 1142 | false | false |
+| Read | orchestrator | 2026-12-15T08:38:05.980Z | 0.0s | 10311 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $0.20 |
+| Cost — claude-opus-5-5 | $0.20 |
+| Input tokens (uncached) | 6 |
+| Total input tokens (incl. cache) | 54536 |
+| Output tokens | 903 |
+| Thinking tokens (main thread) | 465 |
+| Cache read tokens | 33033 |
+| Cache write tokens | 21497 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 21497 |
+| Cache hit ratio | 0.6057 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 6 | 54536 | 27 | 33033 | 21497 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 876 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 0 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 5 |
+| Time to first token | 1.4s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 28 — 2026-12-15T08:38:23.099Z → 2026-12-15T08:39:24.170Z
+
+Session id: `1fd522fc-8988-4cec-abc8-3efef4fc4568`
+
+Planning node: `28-implement`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 1m 01s | 1m 02s | 56.6s | 0.0s | 0.0s | 1m 01s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 12 | 1.0s | 2.7s | 7.7s | 7.7s | 0 |
+| orchestrator | 12 | 1.0s | 2.7s | 7.7s | 7.7s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 13 | 6.7s | 4.7s |
+| Edit | orchestrator | 7 | 0.2s | 0.0s |
+| Read | orchestrator | 6 | 0.0s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:39:02.417Z | 4.7s | 839 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:26.608Z | 0.2s | 692 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:23.099Z | 0.2s | 49 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:28.976Z | 0.1s | 7594 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:53.812Z | 0.1s | 31 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:55.265Z | 0.1s | 31 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:54.615Z | 0.1s | 31 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:56.416Z | 0.1s | 195 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:58.386Z | 0.1s | 31 | false | false |
+| Bash | orchestrator | 2026-12-15T08:38:59.135Z | 0.1s | 114 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $0.44 |
+| Cost — claude-opus-5-5 | $0.44 |
+| Input tokens (uncached) | 24 |
+| Total input tokens (incl. cache) | 436061 |
+| Output tokens | 7134 |
+| Thinking tokens (main thread) | 212 |
+| Cache read tokens | 408520 |
+| Cache write tokens | 27517 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 27517 |
+| Cache hit ratio | 0.9368 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 24 | 436061 | 204 | 408520 | 27517 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 6930 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 1 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 27 |
+| Time to first token | 1.5s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 29 — 2026-12-15T08:39:31.927Z → 2026-12-15T08:41:21.835Z
+
+Session id: `66ea9132-d7c8-4114-9693-f47230116a27`
+
+Planning node: `29-implement`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 1m 49s | 1m 51s | 1m 38s | 0.0s | 0.0s | 1m 49s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 29 | 1.4s | 4.5s | 7.8s | 7.8s | 0 |
+| orchestrator | 29 | 1.4s | 4.5s | 7.8s | 7.8s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 26 | 14.9s | 4.4s |
+| Edit | orchestrator | 5 | 0.1s | 0.0s |
+| Read | orchestrator | 10 | 0.1s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:41:00.153Z | 4.4s | 839 | false | false |
+| Bash | orchestrator | 2026-12-15T08:41:06.902Z | 4.1s | 541 | false | false |
+| Bash | orchestrator | 2026-12-15T08:41:06.151Z | 1.8s | 14473 | false | false |
+| Bash | orchestrator | 2026-12-15T08:40:13.610Z | 0.4s | 2591 | false | false |
+| Bash | orchestrator | 2026-12-15T08:39:48.416Z | 0.2s | 12045 | false | false |
+| Bash | orchestrator | 2026-12-15T08:39:31.927Z | 0.2s | 49 | false | false |
+| Bash | orchestrator | 2026-12-15T08:39:41.164Z | 0.2s | 828 | false | false |
+| Bash | orchestrator | 2026-12-15T08:40:20.258Z | 0.2s | 469 | false | false |
+| Bash | orchestrator | 2026-12-15T08:40:57.819Z | 0.2s | 184 | false | false |
+| Bash | orchestrator | 2026-12-15T08:39:57.099Z | 0.1s | 9008 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $2.06 |
+| Cost — claude-opus-5-5 | $2.06 |
+| Input tokens (uncached) | 58 |
+| Total input tokens (incl. cache) | 3506112 |
+| Output tokens | 11073 |
+| Thinking tokens (main thread) | 1782 |
+| Cache read tokens | 3359989 |
+| Cache write tokens | 146065 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 146065 |
+| Cache hit ratio | 0.9583 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 58 | 3506112 | 359 | 3359989 | 146065 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 10714 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 1 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 42 |
+| Time to first token | 1.4s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 30 — 2026-12-15T08:41:41.849Z → 2026-12-15T08:45:59.683Z
+
+Session id: `04841d23-ce48-47c5-ae3d-784e049cad3f`
+
+Planning node: `30-generate`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 4m 17s | 4m 19s | 4m 15s | 0.0s | 0.0s | 4m 17s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 33 | 2.7s | 9.2s | 38.3s | 38.3s | 0 |
+| orchestrator | 33 | 2.7s | 9.2s | 38.3s | 38.3s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 25 | 4.5s | 0.2s |
+| Read | orchestrator | 17 | 0.1s | 0.0s |
+| Write | orchestrator | 5 | 0.1s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:41:42.334Z | 0.2s | 49 | false | false |
+| Bash | orchestrator | 2026-12-15T08:41:46.069Z | 0.2s | 5063 | false | false |
+| Bash | orchestrator | 2026-12-15T08:43:41.235Z | 0.2s | 2174 | false | false |
+| Bash | orchestrator | 2026-12-15T08:43:29.387Z | 0.2s | 31 | false | false |
+| Bash | orchestrator | 2026-12-15T08:42:33.458Z | 0.2s | 11878 | false | false |
+| Bash | orchestrator | 2026-12-15T08:44:37.050Z | 0.1s | 103 | false | false |
+| Bash | orchestrator | 2026-12-15T08:41:52.875Z | 0.1s | 1637 | false | false |
+| Bash | orchestrator | 2026-12-15T08:44:02.534Z | 0.1s | 476 | false | false |
+| Bash | orchestrator | 2026-12-15T08:43:31.321Z | 0.1s | 3254 | false | false |
+| Bash | orchestrator | 2026-12-15T08:44:12.204Z | 0.1s | 4584 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $3.36 |
+| Cost — claude-opus-5-5 | $3.36 |
+| Input tokens (uncached) | 66 |
+| Total input tokens (incl. cache) | 5165822 |
+| Output tokens | 28472 |
+| Thinking tokens (main thread) | 12607 |
+| Cache read tokens | 4940167 |
+| Cache write tokens | 225589 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 225589 |
+| Cache hit ratio | 0.9563 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 66 | 5165822 | 309 | 4940167 | 225589 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 28163 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 1 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 48 |
+| Time to first token | 1.3s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 31 — 2026-12-15T08:46:07.585Z → 2026-12-15T08:46:43.933Z
+
+Session id: `89cf578b-017c-4008-89fb-c00efab2f828`
+
+Planning node: `31-implement`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 36.3s | 37.6s | 30.9s | 0.0s | 0.0s | 36.3s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 10 | 1.5s | 6.8s | 6.8s | 6.8s | 0 |
+| orchestrator | 10 | 1.5s | 6.8s | 6.8s | 6.8s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 8 | 12.5s | 5.1s |
+| Edit | orchestrator | 4 | 0.0s | 0.0s |
+| Read | orchestrator | 4 | 0.0s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:46:27.588Z | 5.1s | 839 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:28.787Z | 4.0s | 727 | true | true |
+| Bash | orchestrator | 2026-12-15T08:46:35.413Z | 1.6s | 427 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:34.710Z | 0.8s | 427 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:07.585Z | 0.2s | 49 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:12.247Z | 0.2s | 4261 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:25.835Z | 0.1s | 1536 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:16.507Z | 0.1s | 191 | false | false |
+| Edit | orchestrator | 2026-12-15T08:46:19.328Z | 0.0s | 149 | false | false |
+| Read | orchestrator | 2026-12-15T08:46:09.374Z | 0.0s | 2112 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $0.39 |
+| Cost — claude-opus-5-5 | $0.39 |
+| Input tokens (uncached) | 20 |
+| Total input tokens (incl. cache) | 385493 |
+| Output tokens | 3532 |
+| Thinking tokens (main thread) | 86 |
+| Cache read tokens | 354790 |
+| Cache write tokens | 30683 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 30683 |
+| Cache hit ratio | 0.9204 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 20 | 385493 | 189 | 354790 | 30683 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 3343 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 1 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 17 |
+| Time to first token | 1.3s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 32 — 2026-12-15T08:46:51.822Z → 2026-12-15T08:47:50.380Z
+
+Session id: `5d5440dd-e4bb-4533-868e-5fc4914ae9d7`
+
+Planning node: `32-implement`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 58.5s | 1m 00s | 52.1s | 0.0s | 0.0s | 58.5s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 14 | 1.3s | 2.4s | 7.3s | 7.3s | 0 |
+| orchestrator | 14 | 1.3s | 2.4s | 7.3s | 7.3s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 7 | 7.7s | 5.0s |
+| Edit | orchestrator | 12 | 0.4s | 0.0s |
+| Read | orchestrator | 6 | 0.0s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:47:33.695Z | 5.0s | 839 | false | false |
+| Bash | orchestrator | 2026-12-15T08:47:40.352Z | 1.8s | 508 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:51.822Z | 0.2s | 49 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:59.239Z | 0.1s | 4260 | false | false |
+| Bash | orchestrator | 2026-12-15T08:47:32.293Z | 0.1s | 6028 | false | false |
+| Bash | orchestrator | 2026-12-15T08:47:04.859Z | 0.1s | 3217 | false | false |
+| Bash | orchestrator | 2026-12-15T08:46:56.417Z | 0.0s | 727 | true | true |
+| Edit | orchestrator | 2026-12-15T08:47:16.415Z | 0.0s | 155 | false | false |
+| Edit | orchestrator | 2026-12-15T08:47:19.256Z | 0.0s | 153 | false | false |
+| Edit | orchestrator | 2026-12-15T08:47:15.115Z | 0.0s | 155 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $0.61 |
+| Cost — claude-opus-5-5 | $0.61 |
+| Input tokens (uncached) | 28 |
+| Total input tokens (incl. cache) | 665116 |
+| Output tokens | 6347 |
+| Thinking tokens (main thread) | 263 |
+| Cache read tokens | 620124 |
+| Cache write tokens | 44964 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 44964 |
+| Cache hit ratio | 0.9324 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 28 | 665116 | 296 | 620124 | 44964 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 6051 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 1 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 26 |
+| Time to first token | 1.5s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 33 — 2026-12-15T08:47:58.157Z → 2026-12-15T08:51:10.214Z
+
+Session id: `909548b1-6a5d-4d2a-a25b-a20b627e45c1`
+
+Planning node: `33-implement`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 3m 12s | 3m 13s | 2m 54s | 0.0s | 0.0s | 3m 12s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 31 | 1.8s | 4.3s | 10.1s | 10.1s | 0 |
+| orchestrator | 31 | 1.8s | 4.3s | 10.1s | 10.1s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 22 | 25.6s | 6.1s |
+| Edit | orchestrator | 19 | 0.5s | 0.0s |
+| Read | orchestrator | 6 | 0.0s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:50:22.343Z | 6.1s | 428 | false | false |
+| Bash | orchestrator | 2026-12-15T08:50:29.941Z | 5.1s | 839 | false | false |
+| Bash | orchestrator | 2026-12-15T08:50:21.747Z | 4.5s | 428 | false | false |
+| Bash | orchestrator | 2026-12-15T08:50:47.226Z | 2.6s | 539 | false | false |
+| Bash | orchestrator | 2026-12-15T08:50:42.603Z | 1.8s | 427 | false | false |
+| Bash | orchestrator | 2026-12-15T08:50:43.112Z | 1.4s | 2184 | false | false |
+| Bash | orchestrator | 2026-12-15T08:50:42.154Z | 0.6s | 427 | false | false |
+| Bash | orchestrator | 2026-12-15T08:48:52.020Z | 0.3s | 727 | true | true |
+| Bash | orchestrator | 2026-12-15T08:48:04.273Z | 0.3s | 11677 | false | false |
+| Bash | orchestrator | 2026-12-15T08:49:50.170Z | 0.2s | 308 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $1.56 |
+| Cost — claude-opus-5-5 | $1.56 |
+| Input tokens (uncached) | 62 |
+| Total input tokens (incl. cache) | 2317522 |
+| Output tokens | 22229 |
+| Thinking tokens (main thread) | 3157 |
+| Cache read tokens | 2233765 |
+| Cache write tokens | 83695 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 83695 |
+| Cache hit ratio | 0.9639 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 62 | 2317522 | 403 | 2233765 | 83695 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 21826 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 1 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 48 |
+| Time to first token | 1.3s |
+| Rate-limit peak | seven_day 0.01 |
+
+## Session 34 — 2026-12-15T08:51:18.363Z → 2026-12-15T08:51:42.392Z
+
+Session id: `2d3a8fb5-19b2-49c2-bb0f-d924c30f181e`
+
+Planning node: `34-implement`
+
+### Time
+
+| Wall | duration_ms | duration_api_ms | Host-suspended | Idle | Active | Sub-agents (union) | Suspend source |
+|---|---|---|---|---|---|---|---|
+| 24.0s | 25.5s | 23.7s | 0.0s | 0.0s | 24.0s | — | none |
+
+### Idle gaps (over 120 s)
+
+None.
+
+### Request latency
+
+| Context | Requests | p50 | p90 | p99 | Max | Over threshold |
+|---|---|---|---|---|---|---|
+| all | 8 | 1.7s | 7.9s | 7.9s | 7.9s | 0 |
+| orchestrator | 8 | 1.7s | 7.9s | 7.9s | 7.9s | 0 |
+
+### Tool time
+
+| Tool | Context | Calls | Total | Max |
+|---|---|---|---|---|
+| Bash | orchestrator | 6 | 1.6s | 0.6s |
+| Read | orchestrator | 2 | 0.0s | 0.0s |
+
+#### Slowest calls (sub-agent dispatches excluded)
+
+| Tool | Context | Started | Duration | Result bytes | Error | Permission denied |
+|---|---|---|---|---|---|---|
+| Bash | orchestrator | 2026-12-15T08:51:26.466Z | 0.6s | 6333 | false | false |
+| Bash | orchestrator | 2026-12-15T08:51:18.363Z | 0.2s | 49 | false | false |
+| Bash | orchestrator | 2026-12-15T08:51:24.532Z | 0.1s | 116 | false | false |
+| Bash | orchestrator | 2026-12-15T08:51:29.283Z | 0.1s | 3252 | false | false |
+| Bash | orchestrator | 2026-12-15T08:51:31.541Z | 0.1s | 51 | false | false |
+| Bash | orchestrator | 2026-12-15T08:51:33.452Z | 0.1s | 1874 | false | false |
+| Read | orchestrator | 2026-12-15T08:51:19.923Z | 0.0s | 5385 | false | false |
+| Read | orchestrator | 2026-12-15T08:51:20.372Z | 0.0s | 26835 | false | false |
+
+#### Polling loops
+
+None.
+
+### Sub-agents
+
+None.
+
+### Cost and tokens
+
+| Measure | Value |
+|---|---|
+| Cost | $0.34 |
+| Cost — claude-opus-5-5 | $0.34 |
+| Input tokens (uncached) | 16 |
+| Total input tokens (incl. cache) | 297362 |
+| Output tokens | 2380 |
+| Thinking tokens (main thread) | 332 |
+| Cache read tokens | 267974 |
+| Cache write tokens | 29372 |
+| Cache write tokens, main thread (5m / 1h) | 0 / 29372 |
+| Cache hit ratio | 0.9012 |
+| Token source | result.modelUsage |
+
+#### Token attribution
+
+| Context | Input tokens (uncached) | Total input tokens (incl. cache) | Output tokens | Cache read tokens | Cache write tokens |
+|---|---|---|---|---|---|
+| orchestrator | 16 | 297362 | 141 | 267974 | 29372 |
+| sub-agents | 0 | 0 | 0 | 0 | 0 |
+| remainder | 0 | 0 | 2239 | 0 | 0 |
+
+Remainder: tokens the session total holds that neither the orchestrator's requests nor the dispatches' transcripts account for.
+
+### Reliability
+
+| Measure | Value |
+|---|---|
+| API retries | 0 |
+| Permission denials | 0 |
+| Sub-agents spawned / failed / killed | 0 / 0 / 0 |
+| terminal_reason | completed |
+| stop_reason | end_turn |
+| Turns | 9 |
+| Time to first token | 1.4s |
 | Rate-limit peak | seven_day 0.01 |
