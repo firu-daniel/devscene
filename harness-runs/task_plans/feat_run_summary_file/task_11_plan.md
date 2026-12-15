@@ -62,3 +62,9 @@ The unit that adds a citation adds its roster entry, so both roster edits land i
 - `grep -rln "instructions/run_reports.md" plugin` lists only documents on the module's own roster, plus the module itself. Task 12 and Task 13 add citers that the roster already names or that they add to it.
 - `grep -n "^## Recording a report$" plugin/instructions/run_reports.md` finds the heading.
 - `head -1 plugin/instructions/run_reports.md` prints `# Run reports`, with no frontmatter fence before it.
+
+**Deviations from plan:**
+
+- `grep -rln "instructions/run_reports.md" plugin` lists `task_plan_writing_instructions_autonomous.md` (on the roster) plus `agent_return_contract.md` and `main_repo_resolution.md`, whose roster entries this task adds and which name the path for that reason; the module itself is not listed, because it never spells its own path. `plan_orchestration_instructions_autonomous.md` is on the roster ahead of Task 12's citation, as the plan asks. The roster tests of `agent-return-schemas.test.mjs` and `main-repo-resolution-corpus.test.mjs` both pass.
+- The planning fork's `## What this file does NOT redefine` names `## Loop` steps 1–5, so the one line was added to that bullet as an "Unchanged, **except** Override 7 …" sentence, the form its Safety-contract bullet already uses. The fork's opening paragraph, which enumerates the overrides (3)–(6), now also names Override 7, so that list stays complete.
+- Override 7 cites the core's `## Loop` step 1 rather than the plan's `### 1. Spawn task-plan-writer`; that heading is spelled ``### 1. Spawn `task-plan-writer` `` in the core, and this fork already cites the step as `## Loop` step 1.
