@@ -83,7 +83,7 @@ Nothing here is a schedule or a promise. **The index below is the intended order
 
 | Feature | What it is | Status |
 |---|---|---|
-| Trace export | Per-run logs converted to OpenTelemetry GenAI spans or Langfuse traces. One possible shape is **TraceScene** (or TeleScene; the name is not settled): a standalone repository that does the export, which the harness uses instead of exporting itself. Whether that is feasible, and whether a separate product helps more than an export inside the harness, is to be researched first. | Open |
+| Trace export | Per-run logs converted to OpenTelemetry GenAI spans or Langfuse traces. One possible shape is **TraceScene** (or TeleScene; the name is not settled): a standalone repository that does the export, which the harness uses instead of exporting itself. Whether that is feasible, and whether a separate product helps more than an export inside the harness, is to be researched first ([#621](https://github.com/firu-daniel/devscene/issues/621)). | Open |
 | Cost per feature | Token and cost accounting per run: every headless session's cost, tokens and cache use, rolled up per run in `<state_dir>/run_analytics/<branch>/run-analytics.md` ([`docs/watcher.md`](docs/watcher.md) §2, *Run analytics*). | Done |
 | Latency tracking | Wall time recorded alongside the cost figures — per session, per request, per tool call and per sub-agent, and per Run gates round down to each test file — so a slow phase is visible without reading the run logs ([`docs/watcher.md`](docs/watcher.md) §2, *Run analytics*). | Done |
 | `branch-summary.md` | At the end of the flow, write the Done summary the supervised flow already gives — including token consumption and the API-equivalent price. | Open |
