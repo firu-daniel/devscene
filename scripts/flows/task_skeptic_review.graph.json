@@ -9,6 +9,7 @@
       "implemented": {},
       "prohibited": {},
       "already_passing": {},
+      "park_point_landed": {},
       "more_layers": {},
       "last_layer": {},
       "committed": {},
@@ -317,6 +318,10 @@
         "already_passing": {
           "binding": "<escalate>",
           "reason": "already_passing"
+        },
+        "park_point_landed": {
+          "to": "advance",
+          "reset": "iteration"
         },
         "blocker": {
           "binding": "<escalate>",

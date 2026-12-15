@@ -37,6 +37,7 @@
 
     The reason is the `refactor_python_workspace_layout` Task 3 loop. That re-lock park point returned `implemented` with no work file, was refused twice and parked again.
 - [ ] `scripts/flows/`: make each of the six files byte-identical to its `cli/templates/scripts/flows/` counterpart, one plain `cp cli/templates/scripts/flows/<file> scripts/flows/<file>` per file from the checkout root. If `cp` is refused, Read the template and Write its exact bytes. Touch no other file under `scripts/`.
+  - **Deviations from plan:** every `cp` was refused (*"Permission to use Bash has been denied because Claude Code is running in don't ask mode"*). `git diff --no-index` showed each self-adopted copy differed from its template only by Task 1's two hunks (the `park_point_landed` vocabulary key and its `implement` edge), so those two hunks were applied with Edit rather than rewriting whole files with Write; `git diff --no-index --exit-code cli/templates/scripts/flows scripts/flows` then printed nothing and exited 0.
 
 **Verification:**
 
