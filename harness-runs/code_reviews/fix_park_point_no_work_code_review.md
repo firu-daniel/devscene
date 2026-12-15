@@ -23,7 +23,7 @@ The guarantee from `feat_commit_push_tick` holds. A drive entered past `pick` st
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Drop the restated no-file-changed clause from `layer-implementer`'s `outcome` field _(layer: plugin)_
-2. [ ] **Finding 3** — Scope the `cause` field's detail-file `**Cause:**` line to `prohibited` and `already_passing` _(layer: plugin)_
+2. [x] **Finding 3** — Scope the `cause` field's detail-file `**Cause:**` line to `prohibited` and `already_passing` _(layer: plugin)_
 3. [ ] **Finding 1** — Narrate one `park point landed:` clause per unit, the first park-point layer's _(layer: devscene-flow-host)_
 
 ---
