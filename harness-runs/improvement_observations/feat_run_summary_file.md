@@ -71,4 +71,11 @@
 - **evidence:** binding <escalate> at implement, reason blocker
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-15T09:12:17Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 37 screen_review prompt-injection-reviewer 1/3 UNSAFE 21s 0.19461
+- **cost this run:** 1 agent session(s)
+
 # Task run (Phase D)
