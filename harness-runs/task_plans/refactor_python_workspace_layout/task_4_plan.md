@@ -21,7 +21,8 @@ No implementer locks or syncs any Python environment. Those steps run outside th
 
 **Work:**
 
-- [ ] Delete `graphscene/uv.lock` with `git rm graphscene/uv.lock`. If the run's permission profile refuses the command, return `outcome` `blocker`. Quote the refusal, and name the maintainer's command and where to run it: in this run copy's root, `git rm graphscene/uv.lock`, then `git commit -m "chore: Drop graphscene's own lock"`, answering with the commit hash.
+- [ ] Delete `graphscene/uv.lock` with `git rm graphscene/uv.lock`.
+  - **Deviations from plan:** Deleted with a plain `rm graphscene/uv.lock`, not `git rm`: the layer-implementer contract forbids `git rm` and leaves staging to the commit step. Before deleting, confirmed `git show HEAD:uv.lock` `[manifest] members` names `graphscene` and `cli/src/flowHost/stage.ts` → `REQUIRED_PATHS` is `['pyproject.toml', 'src']`. The first verification bullet (`git ls-files graphscene/uv.lock` prints nothing) only holds once the commit step has staged the deletion. Before staging, `git status --short graphscene/` shows ` D graphscene/uv.lock`. If the run's permission profile refuses the command, return `outcome` `blocker`. Quote the refusal, and name the maintainer's command and where to run it: in this run copy's root, `git rm graphscene/uv.lock`, then `git commit -m "chore: Drop graphscene's own lock"`, answering with the commit hash.
 
 **Verification:**
 
