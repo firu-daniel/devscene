@@ -10,7 +10,9 @@
  * plugin's Markdown and the outer-loop scripts under `cli/templates/scripts/` — only for outcomes,
  * fields and item properties it declares.**
  * The two `corpus_staleness` type sub-bullets in `### Return fields` of `branch-reviewer` and
- * `skeptic-reviewer` equal `task-plan-writer`'s byte for byte, the writer's being the source.
+ * `skeptic-reviewer` equal `task-plan-writer`'s byte for byte, the writer's being the source, and
+ * their one rule line opening `When this branch's work falsifies a rule a conventions document
+ * states` is equal between the two.
  * The sentence is read from `docs/structured-agent-returns.md`
  * → `### The return block` and the roster from `plugin/instructions/agent_return_contract.md` →
  * `## Who may cite this`, never restated here.
@@ -563,6 +565,30 @@ export function checkStalenessTypeLines(sourceText, copies) {
   return problems;
 }
 
+const STALENESS_RULE_PREFIX = "When this branch's work falsifies a rule a conventions document states";
+
+/** The one line opening STALENESS_RULE_PREFIX, or null when there is none or more than one. */
+export function stalenessRuleLine(agentText) {
+  const found = agentText.split('\n').filter((l) => l.startsWith(STALENESS_RULE_PREFIX));
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Every copy carries the rule line once and all copies are equal; a list of problems. */
+export function checkStalenessRuleLines(copies) {
+  const problems = [];
+  const lines = copies.map(({ path, text }) => ({ path, line: stalenessRuleLine(text) }));
+  for (const { path, line } of lines) {
+    if (line === null) problems.push(`${path} carries no single corpus_staleness rule line`);
+  }
+  const [first, ...rest] = lines;
+  for (const { path, line } of rest) {
+    if (first.line !== null && line !== null && line !== first.line) {
+      problems.push(`${path}: corpus_staleness rule line differs from ${first.path}`);
+    }
+  }
+  return problems;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The real tree.
 // ---------------------------------------------------------------------------------------------
@@ -639,6 +665,11 @@ test('the plugin files naming the module equal its ## Who may cite this roster',
 test('the reviewers\' corpus_staleness type lines equal task-plan-writer\'s', () => {
   const copies = STALENESS_COPIES.map((path) => ({ path, text: readFileSync(join(WORKSPACE_ROOT, path), 'utf8') }));
   assert.deepEqual(checkStalenessTypeLines(readFileSync(join(WORKSPACE_ROOT, STALENESS_SOURCE), 'utf8'), copies), []);
+});
+
+test('the reviewers\' corpus_staleness rule lines are equal', () => {
+  const copies = STALENESS_COPIES.map((path) => ({ path, text: readFileSync(join(WORKSPACE_ROOT, path), 'utf8') }));
+  assert.deepEqual(checkStalenessRuleLines(copies), []);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1000,6 +1031,18 @@ test('bad samples: corpus_staleness type lines differing by one word, or missing
   assert.equal(corpusStalenessTypeLines(missing), null);
   assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: missing }]), [
     'x.md yields no corpus_staleness type lines',
+  ]);
+});
+
+test('bad samples: corpus_staleness rule lines differing by one word, or missing, are rejected', () => {
+  const a = `## Pass 1\n\n${STALENESS_RULE_PREFIX}, return it as a corpus_staleness entry.\n`;
+  const b = a.replace('entry', 'item');
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'a2.md', text: a }]), []);
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'b.md', text: b }]), [
+    'b.md: corpus_staleness rule line differs from a.md',
+  ]);
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'c.md', text: '## Pass 1\n' }]), [
+    'c.md carries no single corpus_staleness rule line',
   ]);
 });
 
