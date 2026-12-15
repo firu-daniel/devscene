@@ -1,9 +1,9 @@
 /**
- * The shipped Python packages `init` writes under `<scriptsDir>/python/`, through the compiled CLI
+ * The shipped Python workspace `init` writes under `<scriptsDir>/python/`, through the compiled CLI
  * against throwaway fixture repositories.
  *
- * **The rule this suite exists to enforce: `init` copies the staged `dist/python/` tree byte for
- * byte, keeps an edited copy on a plain re-run, replaces it after a `.bak` under `--force`, and
+ * **The rule this suite exists to enforce: `init` copies the staged `dist/python/` tree — the
+ * workspace root's `FLOW_HOST_WORKSPACE_FILES` and the members' files — byte for byte, keeps an edited copy on a plain re-run, replaces it after a `.bak` under `--force`, and
  * `init --upgrade` restores the shipped bytes after a backup.** Expected bytes are read from
  * `cli/dist/python/`, because "copied verbatim" is the contract.
  *
@@ -16,7 +16,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { stagedPythonDir } from '../dist/flowHost/layout.js';
+import { FLOW_HOST_WORKSPACE_FILES, stagedPythonDir } from '../dist/flowHost/layout.js';
 import { createFixture, INIT_SCRIPTS_DIR, runCli, snapshotTree } from './helpers/fixture.mjs';
 
 const RELOCATED_SCRIPTS_DIR = 'tools/harness';
@@ -64,7 +64,7 @@ for (const [label, scriptsDir, flags] of [
     const repo = await repository(t);
     await repo.run(['init', ...flags]);
 
-    for (const relative of [PYPROJECT, GRAPHSCENE_INIT]) {
+    for (const relative of [...FLOW_HOST_WORKSPACE_FILES, PYPROJECT, GRAPHSCENE_INIT]) {
       const path = written(repo.dir, scriptsDir, relative);
       assert.ok(existsSync(path), `${relative} was not written under ${scriptsDir}/python`);
       assert.ok(readFileSync(path).equals(staged(relative)), `${relative} differs from dist/python`);

@@ -1,11 +1,13 @@
 /**
- * Generator: the shipped Python packages — every file `cli/src/flowHost/layout.ts` →
- * `FLOW_HOST_PACKAGES` names, staged at build under this package's `dist/python/` — written into an
- * adopting repository at `<scriptsDir>/python/<package>/`.
+ * Generator: the shipped Python workspace — the root files `cli/src/flowHost/layout.ts` →
+ * `FLOW_HOST_WORKSPACE_FILES` names and every member `FLOW_HOST_PACKAGES` names, staged at build
+ * under this package's `dist/python/` — written into an adopting repository at `<scriptsDir>/python/`,
+ * the root files at its root and each member under `<scriptsDir>/python/<package>/`.
  *
  * **The rule this module exists to enforce: the files written are the staged tree's, byte for byte,
- * and the staged tree is the only source of them.** The set is read off `stagedPythonDir()` and
- * filtered through `isShippedPythonFile`; nothing here lists a package file or re-derives the layout.
+ * and the staged tree is the only source of them.** The set is read off `stagedPythonDir()`: the root
+ * files by their layout names, the members' files filtered through `isShippedPythonFile`; nothing
+ * here lists a package file or re-derives the layout.
  *
  * It copies verbatim and renders nothing, so it has no `assertNoneSurvive` setting to argue: no
  * file passes through `cli/src/core/templating.ts`, and a `{{…}}` in a Python source is content.
@@ -27,7 +29,13 @@ import type { HarnessConfig } from '../config/model.js';
 import { internal } from '../core/errors.js';
 import { lstatOrUndefined } from '../core/paths.js';
 import type { WritePlan, WritePolicy } from '../core/writer.js';
-import { FLOW_HOST_PACKAGES, flowHostDir, isShippedPythonFile, stagedPythonDir } from '../flowHost/layout.js';
+import {
+  FLOW_HOST_PACKAGES,
+  FLOW_HOST_WORKSPACE_FILES,
+  flowHostDir,
+  isShippedPythonFile,
+  stagedPythonDir,
+} from '../flowHost/layout.js';
 
 /** Every shipped file is data or a module imported by an interpreter; none is executed directly. */
 const SHIPPED_FILE_MODE = 0o644;
@@ -77,10 +85,20 @@ function filesUnder(root: string, relativeDir: string): string[] {
   return files;
 }
 
-/** The staged files, package by package in `FLOW_HOST_PACKAGES` order, each package's files sorted. */
+/**
+ * The staged files: the `FLOW_HOST_WORKSPACE_FILES` entries first, in order, then package by package
+ * in `FLOW_HOST_PACKAGES` order, each package's files sorted.
+ */
 function shippedFiles(): ShippedFile[] {
   const staged = stagedPythonDir();
   const shipped: ShippedFile[] = [];
+  for (const file of FLOW_HOST_WORKSPACE_FILES) {
+    const stats = lstatOrUndefined(join(staged, file), ABSENT_CODES);
+    if (stats === undefined || !stats.isFile()) {
+      throw internal(`the staged Python workspace file ${join(staged, file)} is missing from the installed package`);
+    }
+    shipped.push({ relativePath: file, bytes: readFileSync(join(staged, file)) });
+  }
   for (const pkg of FLOW_HOST_PACKAGES) {
     const stats = lstatOrUndefined(join(staged, pkg), ABSENT_CODES);
     if (stats === undefined || !stats.isDirectory()) {
@@ -122,7 +140,9 @@ function enqueueFlowHostPackages({ repoRoot, config, plan }: FlowHostPackagesOpt
   plan.add({ path: join(repoRoot, ...base.split('/')), policy: 'ensure-dir', label: 'shipped Python packages directory' });
   const written: string[] = [];
   for (const file of files) {
-    ensure(posix.dirname(file.relativePath));
+    // A root file's directory is `.`, the base enqueued above.
+    const dir = posix.dirname(file.relativePath);
+    if (dir !== '.') ensure(dir);
     plan.add({
       path: join(repoRoot, ...base.split('/'), ...file.relativePath.split('/')),
       policy,

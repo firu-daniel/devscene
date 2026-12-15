@@ -1,11 +1,17 @@
 /**
- * The shipped Python packages staged under `dist/python/`.
+ * The shipped Python workspace staged under `dist/python/`.
  *
  * **The rule this test exists to enforce: the tarball carries exactly the tracked shipped files,
- * byte for byte.** For each of `FLOW_HOST_PACKAGES`, the files under `cli/dist/python/<package>/`
- * equal the files `git ls-files <package>` lists that `isShippedPythonFile` admits; the exclusion is
- * also asserted against a planted tree under the system temp directory, and `npm pack --dry-run`,
- * run with a cache of its own under that directory, must list the staged files.
+ * byte for byte.** Each of `FLOW_HOST_WORKSPACE_FILES` under `cli/dist/python/` equals the tracked
+ * repository-root file of that name; for each of `FLOW_HOST_PACKAGES`, the files under
+ * `cli/dist/python/<package>/` equal the files `git ls-files <package>` lists that
+ * `isShippedPythonFile` admits, so no member ships a lock. The exclusion is also asserted against a
+ * planted workspace under the system temp directory, and `npm pack --dry-run`, run with a cache of
+ * its own under that directory, must list the staged files. The repository-root `pyproject.toml`'s
+ * `[tool.uv.workspace] members` must list exactly `FLOW_HOST_PACKAGES` in order, and `uv.lock`'s
+ * `[manifest] members` the same set; each is read with a narrow line-anchored parse of that one
+ * array, because this suite takes no TOML dependency (`.claude/context/conventions.md` →
+ * `## The stack`, second bullet).
  *
  * The staged tree read here is the one `pretest`'s build produced from the tracked files. This
  * suite's tree guard covers `cli/src/flowHost/**` and `cli/package.json` only, because a guard
@@ -22,7 +28,12 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { MAIN_REPO_ANCHOR_VARIABLE } from '../dist/core/mainRepoAnchor.js';
-import { FLOW_HOST_PACKAGES, isShippedPythonFile, stagedPythonDir } from '../dist/flowHost/layout.js';
+import {
+  FLOW_HOST_PACKAGES,
+  FLOW_HOST_WORKSPACE_FILES,
+  isShippedPythonFile,
+  stagedPythonDir,
+} from '../dist/flowHost/layout.js';
 import { stagePythonPackages } from '../dist/flowHost/stage.js';
 
 const CLI_ROOT = join(import.meta.dirname, '..');
@@ -47,6 +58,56 @@ function trackedShipped(pkg) {
     .sort();
 }
 
+/**
+ * The quoted names of the `members = [...]` array under the `[section]` header of `file`, read
+ * line-anchored: the header line, then the first `members = [` line before the next header, up to
+ * the first `]`. Returns undefined when either is absent.
+ */
+function membersArray(file, section) {
+  const lines = readFileSync(join(WORKSPACE_ROOT, file), 'utf8').split('\n');
+  const header = lines.indexOf(`[${section}]`);
+  if (header === -1) return undefined;
+  for (let index = header + 1; index < lines.length && !lines[index].startsWith('['); index += 1) {
+    if (!lines[index].startsWith('members = [')) continue;
+    let text = '';
+    for (let end = index; end < lines.length; end += 1) {
+      text += `${lines[end]}\n`;
+      if (lines[end].includes(']')) break;
+    }
+    return [...text.slice(0, text.indexOf(']')).matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+  }
+  return undefined;
+}
+
+test('dist/python holds each workspace root file, byte for byte the tracked root file', () => {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', ...FLOW_HOST_WORKSPACE_FILES], {
+    cwd: WORKSPACE_ROOT,
+    encoding: 'utf8',
+  });
+  assert.deepEqual(listed.split('\0').filter((path) => path !== '').sort(), [...FLOW_HOST_WORKSPACE_FILES].sort());
+  for (const file of FLOW_HOST_WORKSPACE_FILES) {
+    assert.ok(
+      readFileSync(join(WORKSPACE_ROOT, file)).equals(readFileSync(join(stagedPythonDir(), file))),
+      `${file} differs from its staged copy`,
+    );
+  }
+});
+
+test('the root pyproject.toml lists FLOW_HOST_PACKAGES in order, and uv.lock names the same set', () => {
+  const declared = membersArray('pyproject.toml', 'tool.uv.workspace');
+  assert.deepEqual(
+    declared,
+    [...FLOW_HOST_PACKAGES],
+    `pyproject.toml [tool.uv.workspace] members is ${JSON.stringify(declared)}, FLOW_HOST_PACKAGES is ${JSON.stringify(FLOW_HOST_PACKAGES)}`,
+  );
+  const locked = membersArray('uv.lock', 'manifest');
+  assert.deepEqual(
+    locked === undefined ? undefined : [...locked].sort(),
+    [...FLOW_HOST_PACKAGES].sort(),
+    `uv.lock [manifest] members is ${JSON.stringify(locked)}, FLOW_HOST_PACKAGES is ${JSON.stringify(FLOW_HOST_PACKAGES)}`,
+  );
+});
+
 for (const pkg of FLOW_HOST_PACKAGES) {
   test(`dist/python/${pkg} holds exactly the tracked shipped files, byte for byte`, () => {
     const stagedRoot = join(stagedPythonDir(), pkg);
@@ -54,7 +115,7 @@ for (const pkg of FLOW_HOST_PACKAGES) {
     const expected = trackedShipped(pkg);
 
     assert.ok(expected.includes('pyproject.toml'));
-    assert.ok(expected.includes('uv.lock'));
+    assert.ok(!staged.includes('uv.lock'), `dist/python/${pkg} holds a member uv.lock`);
     assert.deepEqual(staged, expected);
     for (const relative of expected) {
       assert.ok(
@@ -76,10 +137,12 @@ for (const pkg of FLOW_HOST_PACKAGES) {
   });
 }
 
-test('staging a planted tree copies only pyproject.toml, uv.lock and the source files', () => {
+test('staging a planted workspace copies the root files, and per member only pyproject.toml and the source files', () => {
   const workspaceRoot = mkdtempSync(join(tmpdir(), 'harness-stage-src-'));
   const outDir = mkdtempSync(join(tmpdir(), 'harness-stage-out-'));
   try {
+    const root = { 'pyproject.toml': '[tool.uv.workspace]\n', 'uv.lock': 'version = 1\n' };
+    for (const [relative, content] of Object.entries(root)) writeFileSync(join(workspaceRoot, relative), content);
     const planted = {
       'pyproject.toml': '[project]\n',
       'uv.lock': 'version = 1\n',
@@ -97,10 +160,14 @@ test('staging a planted tree copies only pyproject.toml, uv.lock and the source 
       }
     }
 
-    stagePythonPackages({ workspaceRoot, outDir });
+    const staged = stagePythonPackages({ workspaceRoot, outDir });
 
+    assert.deepEqual(staged.slice(0, FLOW_HOST_WORKSPACE_FILES.length), [...FLOW_HOST_WORKSPACE_FILES]);
+    for (const file of FLOW_HOST_WORKSPACE_FILES) {
+      assert.equal(readFileSync(join(outDir, file), 'utf8'), root[file], `${file} was not staged byte for byte`);
+    }
     for (const pkg of FLOW_HOST_PACKAGES) {
-      assert.deepEqual(filesUnder(join(outDir, pkg)), ['pyproject.toml', 'src/pkg/mod.py', 'uv.lock']);
+      assert.deepEqual(filesUnder(join(outDir, pkg)), ['pyproject.toml', 'src/pkg/mod.py']);
     }
   } finally {
     rmSync(workspaceRoot, { recursive: true, force: true });
@@ -122,8 +189,8 @@ test('npm pack lists the staged Python files', () => {
     const [pack] = JSON.parse(output);
     const paths = new Set(pack.files.map((file) => file.path));
     for (const expected of [
+      ...FLOW_HOST_WORKSPACE_FILES.map((file) => `dist/python/${file}`),
       'dist/python/devscene-flow-host/pyproject.toml',
-      'dist/python/devscene-flow-host/uv.lock',
       'dist/python/graphscene/src/graphscene/schemas/flow-graph.schema.json',
     ]) {
       assert.ok(paths.has(expected), `${expected} is not in the packed file list`);

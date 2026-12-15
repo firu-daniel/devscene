@@ -76,3 +76,7 @@ Members no longer ship a `uv.lock`. Staging and copying read `cli/src/flowHost/l
 - `npm test --workspace cli -- test/python-packages-staged.test.mjs` passes. It is the registered tree guard over `cli/src/flowHost/**`, so it is this unit's own file and its guard run at once.
 - `npm test --workspace cli -- test/flow-host-packages.test.mjs` passes. It is a file this task edits, and it proves `init` writes every `FLOW_HOST_WORKSPACE_FILES` entry byte for byte under both `scriptsDir` values and that a second `init` changes nothing.
 - `git grep -n "'uv.lock'" -- cli/src` finds only `layout.ts` → `FLOW_HOST_WORKSPACE_FILES`.
+
+**Deviations from plan:**
+
+- **Assumption:** `python-packages-staged.test.mjs` → `npm pack lists the staged Python files` asserted `dist/python/devscene-flow-host/uv.lock`, which this task stops staging; the plan's work list does not name that case. Its expected list now carries `dist/python/<file>` for each `FLOW_HOST_WORKSPACE_FILES` entry in place of the member lock. Reversible: one list in one test case.
