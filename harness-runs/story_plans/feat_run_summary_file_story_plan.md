@@ -18,7 +18,7 @@ Two new artifact kinds go through the existing commit wrapper. `run-reports` com
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the `run-reports` and `run-summary` artifact kinds, keep the reports record out of unit commits, and add the `run_summaries` state directory _(layer: cli)_ _(points: 20)_
+1. [x] **Task 1** — Add the `run-reports` and `run-summary` artifact kinds, keep the reports record out of unit commits, and add the `run_summaries` state directory _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Give `branch-reviewer` and `skeptic-reviewer` a `corpus_staleness` return field _(layer: plugin)_ _(points: 15)_
 3. [ ] **Task 3** — Hold the three agents' `corpus_staleness` type wording identical with a static check _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Read and write the run reports record _(layer: devscene-flow-host)_ _(points: 20)_

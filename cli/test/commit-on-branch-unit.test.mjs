@@ -38,6 +38,7 @@ const USER_REVIEW = 'devscene/user_reviews/feat_w_review.md';
 const UI_TEST = 'devscene/ui_test_plans/feat_w_ui_test_plan.md';
 const UI_REVIEW = 'devscene/qa_reviews/feat_w_qa_review/qa_review_0_t1.md';
 const OBSERVATIONS = 'devscene/improvement_observations/feat_w.md';
+const REPORTS = 'devscene/run_summaries/feat_w_reports.json';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
 
 /**
@@ -300,6 +301,33 @@ test('--require-work with only the index and the observations file changed: exit
   assert.equal(result.stdout, `error: --require-work: no work file in the stage set — ${STORY} was the whole diff\n`);
 });
 
+test('a task beside a modified run reports record: committed without it, and it stays modified', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [REPORTS]: '{}\n' });
+  await f.write('src.txt', 'work\n');
+  await f.write(REPORTS, '{"reports":[]}\n');
+
+  const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${STORY}\nA\tsrc.txt`);
+  assert.equal(await f.status(), ` M ${REPORTS}\n`);
+  assert.equal(await f.read(REPORTS), '{"reports":[]}\n');
+});
+
+test('--require-work with only the index and the run reports record changed: exit 5, nothing ticked', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [REPORTS]: '{}\n' });
+  await f.write(STORY, `${await f.read(STORY)}\nedited\n`);
+  await f.write(REPORTS, '{"reports":[]}\n');
+
+  const result = await assertUntouched(
+    f,
+    () => f.call(['--unit', 'task', '--plan', STORY, '--id', '1', '--require-work']),
+    { code: 5 },
+  );
+  assert.equal(result.stdout, `error: --require-work: no work file in the stage set — ${STORY} was the whole diff\n`);
+});
+
 test('only the index and the observations file changed: the mark-done body line names no observations path', async (t) => {
   const f = await fixture(t);
   await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
@@ -439,6 +467,8 @@ test('each artifact kind commits its table path under its table subject', async 
     ['observations', [], 'devscene/improvement_observations/feat_w.md', 'chore: Log improvement observations for feat_w'],
     ['dispatch-additions', [], 'devscene/dispatch_additions/feat_w.md', 'chore: Log dispatch additions for feat_w'],
     ['clarification-digest', [], 'devscene/clarification_digests/feat_w.md', 'chore: Record clarification digest for feat_w'],
+    ['run-reports', [], REPORTS, 'chore: Record run reports for feat_w'],
+    ['run-summary', [], 'devscene/run_summaries/feat_w.md', 'chore: Add run summary for feat_w'],
     ['lessons', [], 'devscene/lessons.md', 'chore: Record lessons for feat_w'],
     ['fix-plan', ['--round', '1'], 'devscene/user_reviews/feat_w_fix_plan.md', 'chore: Add user-review fix plan for feat_w'],
     ['fix-plan-round', ['--round', '2', '--iteration', '3'], 'devscene/user_reviews/feat_w_fix_plan_2.md', 'chore: Fix plan 2 round 3 for feat_w'],

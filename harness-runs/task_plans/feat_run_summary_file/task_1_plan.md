@@ -59,3 +59,10 @@
 - If you edited `cli/test/state-dir-readme-force.test.mjs`, run it the same way.
 - Re-run the first Work bullet's `grep -n "clarification-digest" …`. Every line it prints that belongs to a list of kind names also carries `run-reports` and `run-summary`, or has a sibling line in the same list that does.
 - No file under `scripts/` is in this task's diff: `git diff --name-only -- scripts` prints nothing.
+
+**Deviations from plan:**
+
+- `cli/src/core/writer.ts` keeps no per-README re-run-contract row (its table is per `WritePolicy`), so no row was added; `run_summaries/README.md` takes the same `create-if-absent` request every state-dir README gets from `readmeRequest`.
+- `grep -n "clarification-digest\|dispatch-additions" cli/templates/scripts/commit-on-branch.sh` printed nothing; the wrapper keeps no list of accepted artifact kinds (its `--artifact` usage check names only `ledger | ledger-flip | graph-hash`, the kinds refusing `--flip`), so nothing was added there.
+- `cli/test/state-dir-readme-force.test.mjs` neither names a directory nor reads `STATE_DIR_ENTRIES`; left unedited.
+- **Assumption:** added `run-reports` and `run-summary` rows to `cli/test/commit-on-branch-unit.test.mjs` → `each artifact kind commits its table path under its table subject` too, so the wrapper end of both kinds is exercised; reversible by deleting the two rows.
