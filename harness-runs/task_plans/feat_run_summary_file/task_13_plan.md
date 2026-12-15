@@ -38,3 +38,8 @@ Also Task 11, which made `plugin/instructions/run_reports.md` → `## Recording 
 - `grep -n "run_summaries\|run-summary.sh\|run_reports.md" plugin/docs/AUTONOMOUS_FLOW.md plugin/commands/branch-start-plan-autonomous.md` shows each edit.
 - `grep -rln "instructions/run_reports.md" plugin` lists only documents on `run_reports.md`'s own roster, plus the module itself, and `plugin/docs/AUTONOMOUS_FLOW.md` is among them.
 - Every `${CLAUDE_PLUGIN_ROOT}/…` path you added resolves to a file under `plugin/`. List them with `grep -on '\${CLAUDE_PLUGIN_ROOT}/[A-Za-z_/.-]*' plugin/docs/AUTONOMOUS_FLOW.md`.
+
+**Deviations from plan:**
+
+- The roster grep `grep -rln "instructions/run_reports.md" plugin` also lists `plugin/instructions/agent_return_contract.md` and `plugin/instructions/main_repo_resolution.md`. Neither cites `run_reports.md`: each lists it as a citer on its **own** `## Who may cite this` roster. Every other match is on `run_reports.md`'s roster, and the module itself does not match its own path. `cli/test/agent-return-schemas.test.mjs` → *"the plugin files naming the module equal its ## Who may cite this roster"* passed.
+- The wiring-table row's first cell adds the parenthetical `(canonical; `Override L` in the task engine's **autonomous** fork)` after the plan's piece text. This matches the form of the Phase-D rows beside it, which are the Override H/I/J rows.
