@@ -11,6 +11,7 @@
   - screened: harness-runs/clarifications/refactor_python_workspace_layout/answer_1.md sha256=897c4d084b2eb5c3eb4ab061a1c58732d452a13cafe64f01db27066853f433d5
   - screened: harness-runs/clarifications/refactor_python_workspace_layout/answer_2.md sha256=ac4c42b11949546cd11aa6424c6cdf1da954090a94d1e95c348154b37aa4cefe
   - screened: harness-runs/clarifications/refactor_python_workspace_layout/answer_3.md sha256=3b003a787a9cdcc84433640172535c4c4c6513f7f2cc69498ca6db36bf74fb8e
+  - screened: harness-runs/clarifications/refactor_python_workspace_layout/answer_4.md sha256=9ffcf7fa3646823f7791cd3eb3f3a3b5160807f5872f86f0bb8942fa6ce0c0b2
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
