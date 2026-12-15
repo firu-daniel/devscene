@@ -3,7 +3,9 @@ reporting agent's returns carried for the run summary.
 
 The rule: no bash reader of this record exists; `host/run_reports.py` → `record_report` is its one
 writer. The record is `{"reports": {"<agent>": {"returns": <int ≥ 1>, "corpus_staleness":
-[<str>, …]}}}`, each agent one of `REPORTERS`. `read_agent_reports` reads it into one `AgentReport`
+[<str>, …]}}}`, each agent one of `REPORTERS`. `REPORTING_OUTCOMES` is the one table of which
+outcomes of each reporter's return carry a report, for both writing routes; its keys equal
+`REPORTERS`. `read_agent_reports` reads it into one `AgentReport`
 per agent present, `{}` when there is no file. `read_run_reports` tells the plan writer's three
 states apart: `NotReported` with no file or no `task-plan-writer` key, `NoneReported` when that
 key's `corpus_staleness` is empty, `Reported` otherwise; `reviewers` maps `branch-reviewer` and
@@ -33,6 +35,13 @@ BRANCH_REVIEWER: Final = "branch-reviewer"
 SKEPTIC_REVIEWER: Final = "skeptic-reviewer"
 REPORTERS: Final = (PLAN_WRITER, BRANCH_REVIEWER, SKEPTIC_REVIEWER)
 REVIEWERS: Final = (BRANCH_REVIEWER, SKEPTIC_REVIEWER)
+REPORTING_OUTCOMES: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
+    {
+        PLAN_WRITER: frozenset({"returned"}),
+        BRANCH_REVIEWER: frozenset({"returned"}),
+        SKEPTIC_REVIEWER: frozenset({"PASS", "FAIL"}),
+    }
+)
 REPORTS_KEY: Final = "reports"
 RETURNS_KEY: Final = "returns"
 CORPUS_STALENESS_KEY: Final = "corpus_staleness"

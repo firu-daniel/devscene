@@ -44,11 +44,12 @@ The rule:
   timed-out session has ended, so its `-` row replaces its `running` row.
 - A paired session's refused calls go to `Observations.count_refused` under its agent, which keeps
   one tally per drive rather than one entry per session. A `Completed` `Launch` of
-  `PLAN_WRITER_AGENT` whose paired return document has a `STALENESS_FIELD` list passes that list's
+  `PLAN_WRITER` whose paired return document has a `CORPUS_STALENESS_KEY` list passes that list's
   strings to `Observations.report_stale`.
 - With a `RunReportsTarget`, a `Completed` `Launch` whose paired return document is not `None` is
   added to the run reports record through `host/run_reports.py` → `record_report` when its agent
-  and outcome are a `RECORDED_OUTCOMES` pair: the `STALENESS_FIELD` list's strings, `[]` when the
+  and outcome are a `records/run_reports.py` → `REPORTING_OUTCOMES` pair: the
+  `CORPUS_STALENESS_KEY` list's strings, `[]` when the
   field is absent or not a list. A `RecordError`, `OSError` or `ValueError` from it is narrated as
   `NOT_RECORDED_PREFIX` and the flattened cause, never raised. Routing is never changed by it.
 - The other per-session observations are the retired `pd_reap_one`'s: a `Failed("infra", …)` with
@@ -92,22 +93,15 @@ from devscene_flow_host.host.observations import Observations, one_line
 from devscene_flow_host.host.run_reports import record_report
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.run_reports import (
-    BRANCH_REVIEWER,
+    CORPUS_STALENESS_KEY,
     PLAN_WRITER,
-    SKEPTIC_REVIEWER,
+    REPORTING_OUTCOMES,
 )
 
 PLANNING_DIRECTORY_SUFFIX: Final = ".planning"
 MANIFEST_NAME: Final = "node-sessions.jsonl"
 RUN_STREAM_SUFFIX: Final = ".stream.jsonl"
 UNKNOWN: Final = "-"
-PLAN_WRITER_AGENT: Final = "task-plan-writer"
-STALENESS_FIELD: Final = "corpus_staleness"
-RECORDED_OUTCOMES: Final[Mapping[str, frozenset[str]]] = {
-    PLAN_WRITER: frozenset({"returned"}),
-    BRANCH_REVIEWER: frozenset({"returned"}),
-    SKEPTIC_REVIEWER: frozenset({"PASS", "FAIL"}),
-}
 NOT_RECORDED_PREFIX: Final = "run-reports: not recorded — "
 WITHHELD_LINE: Final = (
     "#{seq} {node} ({agent}): the init event lacks declared tools [{tools}] "
@@ -353,10 +347,10 @@ class NodeSessions:
         if (
             target is None
             or document is None
-            or outcome not in RECORDED_OUTCOMES.get(agent, frozenset())
+            or outcome not in REPORTING_OUTCOMES.get(agent, frozenset())
         ):
             return
-        reported = document.get(STALENESS_FIELD)
+        reported = document.get(CORPUS_STALENESS_KEY)
         entries = (
             [item for item in reported if isinstance(item, str)]
             if isinstance(reported, list)
@@ -393,12 +387,12 @@ class NodeSessions:
             self._observations.count_refused(launch.agent, denials)
         result = launch.result
         if (
-            launch.agent == PLAN_WRITER_AGENT
+            launch.agent == PLAN_WRITER
             and isinstance(result, Completed)
             and paired is not None
             and paired[1].return_document is not None
         ):
-            reported = paired[1].return_document.get(STALENESS_FIELD)
+            reported = paired[1].return_document.get(CORPUS_STALENESS_KEY)
             if isinstance(reported, list):
                 self._observations.report_stale(
                     [item for item in reported if isinstance(item, str)]

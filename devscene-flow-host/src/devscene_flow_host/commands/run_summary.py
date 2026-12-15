@@ -34,9 +34,8 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
-from types import MappingProxyType
 from typing import Final, TextIO
 
 from devscene_flow_host.host.machine_paths import Needle, machine_needles
@@ -45,11 +44,9 @@ from devscene_flow_host.host.run_summary import append_task_run_section, render_
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.run_reports import (
-    BRANCH_REVIEWER,
     CORPUS_STALENESS_KEY,
-    PLAN_WRITER,
     REPORTERS,
-    SKEPTIC_REVIEWER,
+    REPORTING_OUTCOMES,
     RunReports,
     read_run_reports,
     run_summary_path,
@@ -68,13 +65,6 @@ REPORT_VERB: Final = "report"
 USAGE: Final = (
     "usage: devscene-run-summary write <branch> | "
     "devscene-run-summary report <branch> <agent> <return-file>"
-)
-REPORTING_OUTCOMES: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
-    {
-        PLAN_WRITER: ("returned",),
-        BRANCH_REVIEWER: ("returned",),
-        SKEPTIC_REVIEWER: ("PASS", "FAIL"),
-    }
 )
 
 
