@@ -25,7 +25,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/fix_park_point_no_work/task_
 
 1. [x] **Task 1** — Route `park_point_landed` to `advance` in every shipped unit-loop graph _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Declare the `park_point_landed` outcome in the layer-implementer contract and schema _(layer: plugin)_ _(points: 15)_
-3. [ ] **Task 3** — Route `park_point_landed` through the unit loop's instruction cores _(layer: plugin)_ _(points: 15)_
+3. [x] **Task 3** — Route `park_point_landed` through the unit loop's instruction cores _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Commit a landed park point without `--require-work` in the flow host _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Record the park-point close in the walker doc and refresh the self-adopted graphs _(layer: general)_ _(points: 10)_
 
