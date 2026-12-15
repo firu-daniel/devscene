@@ -36,3 +36,9 @@
 
 - `git status --porcelain` is empty for this unit, because the unit changes no file.
 - The three conditions above are read off `git show HEAD:uv.lock` itself, never off a copy in the working tree that `git ls-files` does not list.
+
+**Deviations from plan:**
+
+- On the branch, after the maintainer's re-lock (answered escalation `harness-runs/clarifications/refactor_python_workspace_layout/answer_1.md`). `git log -1 --format=%h -- uv.lock` → `64668eb4` (`chore: Lock the Python workspace`); `git ls-tree HEAD -- uv.lock` lists the blob.
+- Read off `git show HEAD:uv.lock`: `[manifest] members = ["devscene-flow-host", "graphscene"]`; `[[package]] devscene-flow-host` has `source = { editable = "devscene-flow-host" }`, `dependencies = [{ name = "graphscene" }]` and `[package.metadata] requires-dist = [{ name = "graphscene", editable = "graphscene" }]`; `[[package]] graphscene` has `source = { editable = "graphscene" }`. `git show HEAD:uv.lock | grep -n '\.\./graphscene'` matched nothing (exit 1). These `editable` forms are the ones Task 10's test is written against.
+- `git status --porcelain` is not empty: it lists ` M harness-runs/improvement_observations/refactor_python_workspace_layout.md`, which this unit did not touch. This unit's only write is this note.

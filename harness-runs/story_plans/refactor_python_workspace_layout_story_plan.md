@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_la
 
 1. [x] **Task 1** — Declare the repository root as a virtual uv workspace over graphscene and devscene-flow-host _(layer: general)_ _(points: 5)_
 2. [x] **Task 2** — Source graphscene as a workspace member in devscene-flow-host's manifest _(layer: devscene-flow-host)_ _(points: 5)_
-3. [ ] **Task 3** — Re-lock park point: the workspace's root uv.lock is committed on the branch _(layer: general)_ _(points: 5)_
+3. [x] **Task 3** — Re-lock park point: the workspace's root uv.lock is committed on the branch _(layer: general)_ _(points: 5)_
 4. [ ] **Task 5** — Stage and ship the workspace root files beside the members, read from the package list _(layer: cli)_ _(points: 20)_
 5. [ ] **Task 6** — Build the shell side from HR_FLOW_HOST_PACKAGES and provision the whole workspace with a lock check _(layer: cli)_ _(points: 20)_
 6. [ ] **Task 7** — Move the provisioning fixture suites onto the workspace layout _(layer: cli)_ _(points: 15)_
