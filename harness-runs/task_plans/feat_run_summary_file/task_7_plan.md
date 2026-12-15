@@ -8,19 +8,22 @@
 - the story index's manual setup;
 - the branch's commits ahead of the default branch's remote-tracking ref, and how many are not on the remote.
 
-**Depends on:** Task 6, which defines in `devscene_flow_host.records`:
+**Depends on:** Task 6, which defines in `devscene_flow_host.records` (import each from its module; define none of them again):
 
 - `task_run_phases.Unreadable(cause: str)` — the form every unreadable source takes. Import it; never define a second one.
 - `branch_commits.read_branch_commits(repo_root, default_branch) -> BranchCommits(base: str, commits: tuple[BranchCommit(subject: str, body: str), ...])`.
   - It lists `origin/<default_branch>..HEAD`.
   - When `origin/<default_branch>` does not exist, it uses `<default_branch>..HEAD` and reports that in `base`.
   - Any other failure raises `RecordError`.
+- `branch_artifacts.STORY_PATH` (`"{state_dir}/story_plans/{branch}_story_plan.md"`) and `branch_artifacts.TASK_PLAN_PATH` (`"{state_dir}/task_plans/{branch}/task_{k}_plan.md"`), the one owner of those path templates, which `host/loop_rows.py` also imports after Task 6. Read the story index and the per-task files through these names, composed with `.format(state_dir=…, branch=…, k=…)`; list the per-task directory as the parent of `TASK_PLAN_PATH` formatted for any `k`. Never retype `story_plans` or `task_plans` here: `records` cannot import `host`, and a second spelling is a second owner (`.claude/context/devscene-flow-host.md` → `## Shared code and constants`).
+
+The dispatch-additions directory, `dispatch_additions`, has no owner today; define it here as a module-level `Final` (`DISPATCH_ADDITIONS_DIRECTORY`), since this module is its only reader.
 
 **The values — this task defines them in `records/task_run_review.py`, and Task 8 renders exactly these** (frozen dataclasses):
 
 - `TaskAssumptions(task: int, lines: tuple[str, ...])`.
-  - For each `<state_dir>/task_plans/<branch>/task_<N>_plan.md`, in ascending `N`, take every line containing `**Assumption:**`.
-  - `lines` holds the text after that marker, whitespace-trimmed, in file order.
+  - For each `<state_dir>/task_plans/<branch>/task_<N>_plan.md`, in ascending `N`, take every line in the implementer's assumption form: after optional leading whitespace and an optional `- ` or `* ` list marker, the line's content **opens with** the `**Assumption:**` marker. A line that carries the marker anywhere else — prose or a bullet quoting it mid-line, as a plan describing this very reader does — is not an assumption and is skipped.
+  - `lines` holds the text after that opening marker, whitespace-trimmed, in file order.
   - A task with none is left out, so an empty tuple overall means the run made no assumption.
   - This is the line form `plugin/agents/layer-implementer.md` → **Ask or assume.** writes.
 - `Disposition(unit_label: str, cause: str)` — one per branch commit whose body has a line matching `record disposition of <Task K|Finding K> — <cause>`. The leading word is matched case-insensitively; `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_body_record` writes it.
@@ -54,6 +57,8 @@
 - [ ] `tests/test_task_run_review.py`, in a fixture repository under `tmp_path`:
   - assumptions in tasks 1 and 3 but not 2, listed under 1 and 3 in order;
   - no assumption anywhere, giving `()`;
+  - a per-task file holding one real `**Assumption:** <text>` line (indented under a `**Deviations from plan:**` note, as the implementer writes it) and one bullet that quotes `` `**Assumption:**` `` mid-line: only the real line is listed;
+  - a `- **Assumption:** <text>` list-item line, which is listed;
   - two dispositions, one with an upper-case `Record`;
   - a tracked dispatch-additions file with two blocks, and an absent one;
   - a story index with a three-item `Manual setup required:` list, and one without the line;
@@ -64,4 +69,5 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_task_run_review.py` passes.
+- `records/task_run_review.py` imports nothing from `host` or `graphscene`, and `git grep -nE 'story_plans|task_plans' -- devscene-flow-host/src/devscene_flow_host/records/task_run_review.py` prints no line.
 - Every tree guard registered over this task's paths passes, as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 runs them.

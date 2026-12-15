@@ -17,9 +17,10 @@
 - `SeededSkipped()` — the entries are `[-]` and the recorded `phases:` line does not explain it. For QA, the `remote-skipped:` line does not explain it either.
 - `HeadlessSkipped()` — QA only: the recorded `remote-skipped:` line names `qa` and the recorded `phases:` line has `qa=true`.
 - `NoUiTestPlan()` — QA only: `E` is `[x]` and `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` is absent.
-- `QaPassed(round, fixed)` — QA only: `E` is `[x]` with a UI-test index.
+- `QaPassed(round, fixed, blocked: tuple[int, ...])` — QA only: `E` is `[x]` with a UI-test index.
   - `round` is the number of QA round folders, `<state_dir>/qa_reviews/<branch>_qa_review/` then `<branch>_qa_review_<n>/`. A `round` of `0` means every UI test was already `[x]`.
   - `fixed` is the `[x]` count across each round folder's `qa_review_0.md`.
+  - `blocked` is the test numbers of the UI-test index's `**Test <T>**` readiness entries still `[ ]`, in index order, read through `records/readiness.py` → `read_readiness` (entries whose `word` is `Test` and whose `open` is `True`). `()` when none is left. This keeps the clause today's QA "passed" arm carries (`plugin/instructions/plan_orchestration_instructions_core.md` → `### D.2 Done summary`, the QA bullet: `; N test(s) blocked — Test <T> — <cause>[, …]`), which a session that did not walk the passing round also reads off the `[ ]` entries of the index. No artifact records a blocked test's cause, so this form carries none; Task 8 words it as not recorded. Dropping the clause would be a divergence the task prompt does not name (`harness-runs/lessons.md` → *"A port keeps every output the original produced …"*).
 - `Converged(attempt)` / `NotConverged(attempts)` — the branch review's meta-review folder, `<state_dir>/review_plan_reviews/<branch>/`.
   - Its `review_<n>.md` files are taken in ascending `<n>`. A file passes when it carries no `## Must Fix` heading outside fenced blocks; `plugin/agents/review-plan-reviewer.md` → `## Output contract` writes a `PASS` with no such section.
   - `attempt` is the 1-based position of the first passing file. `NotConverged` carries the file count when none passes.
@@ -64,6 +65,26 @@ Reuse the existing readers:
 - `records/readiness.py` → `read_readiness`, for readiness entries;
 - `records/git_tracked.py` → `is_tracked` and `committed_text`, for "tracked" and committed content.
 
+**The path names this reader shares with `host`** (`records/branch_artifacts.py`, new, imported by Task 7). Every directory name and path template in the table above that a `host` module already defines is, today, a `Final` in `host`. `records` may not import from `host` (`.claude/context/devscene-flow-host.md` → `## The internal layers`: *"Imports point down only — `commands` over `host` over `records`"*, held by the `devscene-flow-host-layers` import-linter contract and `tests/test_layers.py`), and retyping the literals would give each name a second owner (`## Shared code and constants`: *"A record's fixed file name, directory name and fixed in-record literals are module-level `Final` constants in the module that reads or writes them, and another module imports them from there"*). So this task moves each one **down** into `records/branch_artifacts.py`, defined once as a public `Final`, and each current `host` owner imports it from there instead of defining it:
+
+| Name in `records/branch_artifacts.py` | Value | Current owner, which then imports it |
+|---|---|---|
+| `OBSERVATIONS_DIRECTORY` | `"improvement_observations"` | `host/observations.py` → `OBSERVATIONS_DIRECTORY` |
+| `CLARIFICATION_DIGEST_DIRECTORY` | `"clarification_digests"` | `host/clarification_digest_step.py` → `CLARIFICATION_DIGEST_DIRECTORY` |
+| `STATISTICS_DIRECTORY`, `STATISTICS_FILENAME` | `"branch_statistics"`, `"statistics.md"` | `host/statistics_step.py` → the same two names |
+| `STORY_PATH` | `"{state_dir}/story_plans/{branch}_story_plan.md"` | `host/loop_rows.py` → `_STORY_PATH` |
+| `TASK_PLAN_PATH` | `"{state_dir}/task_plans/{branch}/task_{k}_plan.md"` | `host/loop_rows.py` → `TASK_ROW`'s inline `detail_file=` literal |
+| `PARITY_INDEX`, `ARCH_INDEX`, `CODE_REVIEW_INDEX`, `SKEPTIC_INDEX` | the values `host/loop_rows.py` holds today | `host/loop_rows.py` → `_PARITY_INDEX`, `_ARCH_INDEX`, `_CODE_REVIEW_INDEX`, `_SKEPTIC_INDEX` |
+| `REVIEW_PLAN_REVIEWS` | `"{state_dir}/review_plan_reviews/{branch}/"` | `host/loop_rows.py` → `_REVIEW_PLAN_REVIEWS` |
+| `UI_TEST_FILES_TEMPLATE` | `"{state_dir}/ui_test_plans/{branch}/"` | `host/run_exits.py` → `UI_TEST_FILES_TEMPLATE` |
+| `UI_TEST_INDEX` | `"{state_dir}/ui_test_plans/{branch}_ui_test_plan.md"` | none today — new, read by this task |
+| `QA_REVIEW_FOLDER` | `"{state_dir}/qa_reviews/{branch}_qa_review"` (round `n` ≥ 2 appends `_<n>`) | none today — new, read by this task |
+
+- Values are copied byte-for-byte from today's owners; the move changes no behaviour of `host`. `host/loop_rows.py` replaces each use of its private name with the imported public one, and `TASK_ROW`'s `detail_file=` with `TASK_PLAN_PATH`. The `host` modules keep their other constants (`_PARITY_FINDINGS`, `_SKEPTIC_META` and the rest stay where they are).
+- `host/observations.py`, `host/clarification_digest_step.py`, `host/statistics_step.py` and `host/run_exits.py` keep their public names importable from where they are today, by importing them, so no other importer changes.
+- The module's docstring states the rule — the one owner of the state-directory names that both the run summary's readers and the `host` steps that write or route on these files use — and, as a record reader's accompaniment requires, that no bash reader of these names exists to read them as.
+- `dispatch_additions` has no owner today and is read by Task 7 alone, so it is Task 7's constant, not this module's.
+
 **The branch commits** (`records/branch_commits.py`, new, imported by Task 7): `read_branch_commits(repo_root, default_branch) -> BranchCommits(base: str, commits: tuple[BranchCommit(subject: str, body: str), ...])`.
 
 - It lists `origin/<default_branch>..HEAD` with `git log` in a fixed argument vector, using a format that separates subject from body unambiguously.
@@ -76,12 +97,15 @@ Reuse the existing readers:
 
 - `devscene-flow-host/src/devscene_flow_host/records/task_run_phases.py` (new)
 - `devscene-flow-host/src/devscene_flow_host/records/branch_commits.py` (new)
+- `devscene-flow-host/src/devscene_flow_host/records/branch_artifacts.py` (new)
+- `devscene-flow-host/src/devscene_flow_host/host/observations.py`, `host/clarification_digest_step.py`, `host/statistics_step.py`, `host/loop_rows.py` and `host/run_exits.py` (each under `devscene-flow-host/src/devscene_flow_host/`): the moved definitions become imports from `records/branch_artifacts.py`, per the table above.
 - `devscene-flow-host/src/devscene_flow_host/records/config.py` → `HarnessConfig`. Add `typecheck_command: str | None = None` read from `commands.typecheck`, condensed to one line in the docstring, with its `RecordError` case for a non-string value.
 - `devscene-flow-host/src/devscene_flow_host/records/ledger.py`. Add a reader of the recorded `- phases:` and `- remote-skipped:` lines in `## Run mode`: `read_recorded_run_mode(repo_root, state_dir, branch) -> RecordedRunMode(phases: Mapping[str, bool], remote_skipped: tuple[str, ...])`. A malformed line is a `RecordError`. Update the module docstring, which today says those lines are read "for nobody".
 - `devscene-flow-host/tests/test_task_run_phases.py` (new), `devscene-flow-host/tests/test_branch_commits.py` (new), `devscene-flow-host/tests/test_config.py`, `devscene-flow-host/tests/test_ledger.py`
 
 **Work:**
 
+- [ ] `records/branch_artifacts.py`, and the five `host` owners switched to importing from it, per **The path names this reader shares with `host`** above. `records/task_run_phases.py` reads every path in the table through these names, composing per-branch paths with `.format(state_dir=…, branch=…)`; it spells none of the literals itself. Add a `tests/test_task_run_phases.py` case asserting each moved `host` name *is* the `records/branch_artifacts.py` object (`host.observations.OBSERVATIONS_DIRECTORY is branch_artifacts.OBSERVATIONS_DIRECTORY`, and likewise for each row with a current owner), and that `host.loop_rows.TASK_ROW.detail_file == branch_artifacts.TASK_PLAN_PATH`.
 - [ ] `records/branch_commits.py` and its tests. Plant a fixture repository under `tmp_path` with an `origin` remote-tracking ref and a branch with three commits: one `docs: ` subject, and one carrying a `record disposition of Task 2 — <cause>` body line. Assert the subjects and bodies come back exactly. Assert the fallback base is reported when `origin/<default_branch>` is absent.
 - [ ] `records/config.py` (`typecheck_command`) and `records/ledger.py` (`read_recorded_run_mode`), each with its exact-message `RecordError` cases added to `tests/test_config.py` and `tests/test_ledger.py`.
 - [ ] `records/task_run_phases.py`: the forms and `read_task_run_phases`, per the table and form definitions above. Write the docstring under *"The rule:"* and *"Deliberately not covered"*. That section states that a best-effort step's failure cause lives only in the run log, which is why `NotWritten.cause` is `None`, `NotCommitted` carries no cause, and `NoDocsCommit` does not say whether the docs phase wrote nothing or failed.
@@ -91,6 +115,8 @@ Reuse the existing readers:
   - QA `HeadlessSkipped` (`qa=true`, `remote-skipped: qa`, `E [-]`);
   - QA `NotEnabled`;
   - QA `NoUiTestPlan`;
+  - QA `QaPassed` with `E` `[x]` and a UI-test index holding `**Test 2**` and `**Test 5**` still `[ ]`, giving `blocked` `(2, 5)`;
+  - QA `QaPassed` with every UI-test index entry `[x]`, giving `blocked` `()`;
   - architecture `PassedClean` and `FindingsFixed`;
   - `Converged` on attempt 2;
   - `GatesPassed` on round 2 with `typecheck_run` `False` under `<none>`;
@@ -108,4 +134,6 @@ Reuse the existing readers:
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_task_run_phases.py` passes, and likewise for `tests/test_branch_commits.py`, `tests/test_config.py` and `tests/test_ledger.py`.
 - Every tree guard registered over this task's paths passes, as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 runs them.
-- Neither new module imports from `host` or `graphscene`.
+- None of the three new modules (`records/task_run_phases.py`, `records/branch_commits.py`, `records/branch_artifacts.py`) imports from `host` or `graphscene`.
+- `git grep -nE '"(improvement_observations|clarification_digests|branch_statistics)"' -- devscene-flow-host/src` prints exactly one line per name, each in `records/branch_artifacts.py`.
+- `git grep -nE '"\{state_dir\}/(story_plans|task_plans|ui_test_plans|qa_reviews|business_parity_branch_reviews/\{branch\}_parity_review\.md|architecture_branch_reviews/\{branch\}_arch_review\.md|code_reviews/\{branch\}_code_review\.md|review_plan_reviews|skeptic_reviews/\{branch\}_skeptic_review\.md)' -- devscene-flow-host/src` prints hits only in `records/branch_artifacts.py`, and no template value appears on two lines.

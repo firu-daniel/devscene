@@ -19,6 +19,7 @@ This wrapper passes its arguments through untouched, and never parses or re-word
 - `cli/templates/claude/settings.autonomous.json`, the comment string that names the outer-loop scripts the orchestrating session runs, today "the orchestrating session runs four of them, …".
 - `cli/templates/scripts/README.md`, the paragraph on the non-generated family.
 - `cli/test/run-summary-script.test.mjs` (new)
+- `cli/test/init.test.mjs` → `OUTER_LOOP_SCRIPT_FILES`, the hand-written list of every outer-loop script that `writtenWrappers` and the allow-entry filter subtract from what `init` writes.
 
 **Work:**
 
@@ -33,6 +34,7 @@ This wrapper passes its arguments through untouched, and never parses or re-word
   - When `hr_flow_host_missing "$dir" devscene-run-summary` fails, print `run-summary: the flow host is not provisioned (<cause>): run bash <dir>/flow-host-provision.sh outside the sandbox` to stderr and exit `2`.
   - Otherwise `hr_flow_host_exec "$dir" devscene-run-summary "$@"`.
 - [ ] `OUTER_LOOP_SCRIPTS`: add `Object.freeze({ file: 'run-summary.sh', mode: 0o755, agentInvocable: true })` beside `flow-walker.sh`. Give it a one-line comment: run by the orchestrating session at Phase D and after a recorded return, and no `DENY_SCRIPT_BASENAMES` entry because it must be reachable. The permission profile's entries derive from `agentInvocable`, so nothing else in `cli/src/generators/permissionProfile.ts` changes.
+- [ ] `cli/test/init.test.mjs` → `OUTER_LOOP_SCRIPT_FILES`: append `'run-summary.sh'`, as every earlier outer-loop script (`review-sweep.sh`, `prompt-injection-screen.sh`) was added. The list is spelled out rather than imported from `OUTER_LOOP_SCRIPTS` by that file's own design, so without the entry `init` writes `run-summary.sh` into each fixture's `scriptsDir`, it survives the subtraction as a "generated wrapper", and the tests *"the wrappers init wrote and the profile that allow-lists them agree in both directions"* and *"a command init could not detect gets no wrapper, and therefore no allow entry"* fail their `deepEqual`s — including the latter's `scriptPaths(profile, 'allow')`, because the new agent-invocable row adds an allow entry. No other `cli/test` file keeps its own list of outer-loop script names.
 - [ ] `settings.autonomous.json`'s comment and `cli/templates/scripts/README.md`: name `run-summary.sh` among the scripts the orchestrating session runs, and correct the count in the same sentence. Keep each text's existing wording style; the comment is one JSON string.
 - [ ] `cli/test/run-summary-script.test.mjs`. Open its header with the rule it enforces. Build the fixture with `cli/test/helpers/fixture.mjs` under the system temp directory, install the scripts with `init`, and use no environment at `<scriptsDir>/python/.venv`. Then:
   - assert `bash <scriptsDir>/run-summary.sh write feat_x` exits `2`, its stderr one line opening `run-summary: the flow host is not provisioned (` and naming `flow-host-provision.sh`, and its stdout empty;
@@ -42,5 +44,6 @@ This wrapper passes its arguments through untouched, and never parses or re-word
 **Verification:**
 
 - `npm test --workspace cli -- test/run-summary-script.test.mjs` passes.
+- `npm test --workspace cli -- test/init.test.mjs` passes (a file this task edits).
 - Every tree guard registered over this task's paths passes, run as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 states. Those are the `devscene.config.json` → `treeGuards` entries whose `covers` matches `cli/templates/scripts/**`, `cli/src/**/*.ts` or `cli/test/**/*.mjs`.
 - `bash -n cli/templates/scripts/run-summary.sh` reports no syntax error.

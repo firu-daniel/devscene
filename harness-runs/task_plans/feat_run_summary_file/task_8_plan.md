@@ -22,7 +22,7 @@ From **Task 6**, `devscene_flow_host.records.task_run_phases.TaskRunPhases`, hol
 - `SeededSkipped()`
 - `HeadlessSkipped()`
 - `NoUiTestPlan()`
-- `QaPassed(round, fixed)` — a `round` of `0` means already complete.
+- `QaPassed(round, fixed, blocked: tuple[int, ...])` — a `round` of `0` means already complete; `blocked` is the UI-test numbers still `[ ]` in the UI-test index after the passing round, `()` when none.
 - `Converged(attempt)`
 - `NotConverged(attempts)`
 - `GatesPassed(round, fixes, typecheck_run)`
@@ -104,6 +104,7 @@ How each value renders:
 - **QA passed**
   - `QaPassed` with `round` `0`: `already complete (every UI test was already [x])`.
   - Otherwise: `passed on round <round>, with <fixed> finding(s) fixed across the rounds`.
+  - When `blocked` is non-empty, either arm above is followed by `; <N> test(s) blocked — Test <T> — cause not recorded in any artifact; it is in the run log`, with `, Test <T> — cause not recorded in any artifact; it is in the run log` for each further number, `<N>` being the count. When `blocked` is `()`, nothing is added. This is the clause today's QA "passed" arm carries (`plugin/instructions/plan_orchestration_instructions_core.md` → `### D.2 Done summary`); the cause is worded as unrecorded because no artifact this script reads holds it — never omitted and never `none`.
 - **Branch review**
   - `Converged`: `converged on attempt <attempt>`.
   - `NotConverged`: `did not converge — no passing meta-review among <attempts>`.
@@ -160,7 +161,7 @@ How each value renders:
 - [ ] `host/run_summary.py` → `render_task_run_section`. One function per form family. Every rendered value is flattened to one line before substitution, so an entry carrying a newline cannot break the section's shape. Substitute without a format engine that treats `{` or `$` in a value as syntax: a staleness entry may carry either.
 - [ ] `host/run_summary.py` → `append_task_run_section` and `AppendResult`, as above. Write the docstring under *"The rule:"* and *"Deliberately not covered"*. That section says that committing, and the session's own witnessed additions, are not this module's.
 - [ ] `tests/test_run_summary.py`:
-  - **Render.** One case per form, against a literal expected line — `NotCommitted` for observations and for digest, and `NoDocsCommit`, among them — plus the three staleness states and reviewer entries. Also: `HeadlessSkipped` adding the QA owed line and every other QA form leaving it out; assumptions listed under their tasks; `- none` with no assumption; the dispatch-additions `none` form; an `Unreadable` field rendering `could not be read — <cause>` while the section is still complete.
+  - **Render.** One case per form, against a literal expected line — `NotCommitted` for observations and for digest, and `NoDocsCommit`, among them — plus the three staleness states and reviewer entries. Also: `QaPassed(1, 0, (2, 5))` rendering exactly `passed on round 1, with 0 finding(s) fixed across the rounds; 2 test(s) blocked — Test 2 — cause not recorded in any artifact; it is in the run log, Test 5 — cause not recorded in any artifact; it is in the run log`, and `QaPassed(1, 0, ())` rendering exactly `passed on round 1, with 0 finding(s) fixed across the rounds` with no blocked clause; `HeadlessSkipped` adding the QA owed line and every other QA form leaving it out; assumptions listed under their tasks; `- none` with no assumption; the dispatch-additions `none` form; an `Unreadable` field rendering `could not be read — <cause>` while the section is still complete.
   - **Append.** A new file, starting with the header line. A file already holding a `## User-review round 1` section, whose bytes stay an exact prefix after the append. A second append, which returns `unchanged`, leaves the file byte-identical and returns the same section text. A section carrying the planted repository root and a home-like path, written with neither present.
 
 **Verification:**
