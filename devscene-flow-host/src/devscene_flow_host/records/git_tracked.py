@@ -3,12 +3,13 @@
 The rule: each reader runs one fixed argument vector with no shell, `git -C <repo_root> …`, as
 `records/worktree_status.py` → `modified_tracked_paths` does. `is_tracked` is true when
 `git ls-files -- <rel>` prints any line, so a folder is tracked when any file under it is.
-`committed_text` is `None` when `git ls-tree --name-only HEAD -- <rel>` prints nothing; otherwise
-it is `git show HEAD:<rel>`'s stdout, read as bytes and decoded as UTF-8. `committed_files` is the
+`committed_bytes` is `None` when `git ls-tree --name-only HEAD -- <rel>` prints nothing; otherwise
+it is `git show HEAD:<rel>`'s stdout, unchanged. `committed_text` is `committed_bytes` decoded as
+UTF-8, `None` where that is `None`. `committed_files` is the
 repo-relative paths `git ls-tree -r -z --name-only HEAD -- <rel>` prints, in git's order: every file
 `HEAD` holds at or under `<rel>`, `()` when it holds none. Both unreadable shapes
 are a `RecordError` with a one-line message naming the cause: a non-zero git exit names the command
-and git's first stderr line; committed bytes that are not UTF-8 read `<repo_root>/<rel>: not UTF-8
+and git's first stderr line; bytes `committed_text` cannot decode read `<repo_root>/<rel>: not UTF-8
 text`. An `OSError` launching `git` propagates unchanged. It returns values and decides nothing
 with them.
 
@@ -28,10 +29,16 @@ def is_tracked(repo_root: Path, rel: str) -> bool:
     return bool(_git(repo_root, "ls-files", "--", rel).strip())
 
 
-def committed_text(repo_root: Path, rel: str) -> str | None:
+def committed_bytes(repo_root: Path, rel: str) -> bytes | None:
     if not _git(repo_root, "ls-tree", "--name-only", "HEAD", "--", rel).strip():
         return None
-    raw = _git(repo_root, "show", f"HEAD:{rel}")
+    return _git(repo_root, "show", f"HEAD:{rel}")
+
+
+def committed_text(repo_root: Path, rel: str) -> str | None:
+    raw = committed_bytes(repo_root, rel)
+    if raw is None:
+        return None
     try:
         return raw.decode("utf-8")
     except UnicodeDecodeError:

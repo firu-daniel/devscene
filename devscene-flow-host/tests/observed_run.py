@@ -1,18 +1,22 @@
-"""The rule this module exists to enforce: the two suites that drive the improvement observations
-end to end share one planted run, whose commits are real git commits of only the paths
-`unit-commit-lib.sh` → `ucl_artifact` gives the artifact, with the ledger under `--flip`.
+"""The rule this module exists to enforce: the suites that drive the improvement observations
+and the clarification digest end to end share one planted run, whose commits are real git commits of
+only the paths `unit-commit-lib.sh` → `ucl_artifact` gives the artifact, with the ledger under
+`--flip`.
 
 `ObservedRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` cut from
 `main`; the main checkout `main`, carrying the commit wrapper below and `drive_scripts.py`'s push,
 restore and screen fakes; the home directory `home`; and an agent CLI running
 `fake_planning_agent.py` over `returns`. The graphs and `plugin/` are this checkout's, read only.
+The ledger is planted with `Dc` `[x]`, so the clarification-digest row runs nothing and the
+observations' commits stay the newest, unless `digest_open` plants it `[ ]`.
 - `drive` runs the command's `main` in this process and `child` runs it as a process of its own,
   killed on leaving the `with` block if it still runs. `drive` ends by asserting that no committed
-  version of the observations file names one of `machine_paths`.
+  version of the observations file or of the digest names one of `machine_paths`.
 - The wrapper skips a path that does not exist and answers exit `3` when nothing is staged, as the
   real one does. A marker file beside it, set by `mark`, changes one answer: `refuse-<kind>` refuses
   that artifact; `push-fails` reports `pushed: failed` for the closing step's commit; `kill-driver`
-  kills the driver with `SIGKILL` at that commit, once, before anything is staged.
+  kills the driver with `SIGKILL` at that commit, once, before anything is staged, and
+  `kill-driver-digest` does so at the digest's commit.
 
 Deliberately not covered:
 - The real wrapper's stage set and tick: the `cli` suite's.
@@ -47,12 +51,15 @@ from round_fixtures import FAIL_BODY, commit, git, plant_review
 BRANCH: Final = "feat_x"
 STATE: Final = "harness-runs"
 OBSERVATIONS: Final = "harness-runs/improvement_observations/feat_x.md"
+DIGEST: Final = "harness-runs/clarification_digests/feat_x.md"
 LEDGER: Final = "harness-runs/flow_progress/feat_x_progress.md"
 STATISTICS: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
 STORY_INDEX: Final = "harness-runs/story_plans/feat_x_story_plan.md"
 OBSERVATIONS_SUBJECT: Final = "chore: Log improvement observations for feat_x"
 STATISTICS_SUBJECT: Final = "chore: Add branch statistics for feat_x"
 DO_SUBJECT: Final = "chore: Flow progress Do for feat_x"
+DIGEST_SUBJECT: Final = "chore: Record clarification digest for feat_x"
+DC_SUBJECT: Final = "chore: Flow progress Dc for feat_x"
 SESSIONS_HEADING: Final = "## Agent sessions of this drive"
 CLOSING_HEADINGS: Final = (
     "## A unit needed three or more review rounds",
@@ -76,6 +83,7 @@ _RUN_FLOWS: Final = (
     "task_run_gates",
     "task_branch_statistics",
     "task_improvement_observations",
+    "task_clarification_digest",
 )
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n\n"
@@ -102,7 +110,7 @@ _LEDGER_TEMPLATE: Final = (
     "- [-] Dd.     Docs phase resolved\n"
     "- [ ] Ds.     Branch statistics resolved\n"
     "- [ ] Do.     Improvement observations resolved\n"
-    "- [ ] Dc.     Clarification digest resolved\n"
+    "- [{dc}] Dc.     Clarification digest resolved\n"
     "- [ ] D.      Run complete\n"
 )
 # Called as `--repo <worktree> --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>]
@@ -124,8 +132,11 @@ done
 if [ -f "$here/refuse-$kind" ]; then echo "error: refused"; exit 1; fi
 closing=no
 if [ "$kind" = observations ] && [ -n "$flip" ]; then closing=yes; fi
-if [ "$closing" = yes ] && [ -f "$here/kill-driver" ]; then
-  rm "$here/kill-driver"
+kill_marker=""
+if [ "$closing" = yes ]; then kill_marker=kill-driver; fi
+if [ "$kind" = clarification-digest ]; then kill_marker=kill-driver-digest; fi
+if [ -n "$kill_marker" ] && [ -f "$here/$kill_marker" ]; then
+  rm "$here/$kill_marker"
   kill -9 "$PPID"
   exit 1
 fi
@@ -147,6 +158,9 @@ case "$kind" in
   observations)
     subject="chore: Log improvement observations for feat_x"
     paths=("$s/improvement_observations/feat_x.md") ;;
+  clarification-digest)
+    subject="chore: Record clarification digest for feat_x"
+    paths=("$s/clarification_digests/feat_x.md") ;;
   *) echo "error: unexpected artifact $kind"; exit 1 ;;
 esac
 flipped=none
@@ -232,7 +246,8 @@ class Answer:
 
 
 class ObservedRun:
-    """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`."""
+    """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`;
+    `digest_open` leaves the clarification-digest row to run."""
 
     def __init__(
         self,
@@ -242,6 +257,7 @@ class ObservedRun:
         *,
         planned: bool = False,
         qa_open: bool = False,
+        digest_open: bool = False,
     ) -> None:
         self._tmp_path = tmp_path
         self.worktree = tmp_path / "copy"
@@ -281,6 +297,7 @@ class ObservedRun:
             digest=run_digest(_FLOWS, _RUN_FLOWS),
             plan="x" if planned else " ",
             qa=" " if qa_open else "-",
+            dc=" " if digest_open else "x",
         )
         seed = {LEDGER: ledger, f"{STATE}/task_prompts/feat_x_task_prompt.md": "# Task prompt\n"}
         if planned:
@@ -308,6 +325,11 @@ class ObservedRun:
     def land(self, files: Mapping[str, str], message: str) -> None:
         paths = [_write(self.worktree / rel, text) for rel, text in files.items()]
         commit(self.worktree, paths, message)
+
+    def clarify(self, files: Mapping[str, str]) -> None:
+        """Each text at its path under the branch's clarification directory, uncommitted."""
+        for rel, text in files.items():
+            _write(self.worktree / STATE / "clarifications" / BRANCH / rel, text)
 
     def land_clean_reviews(self) -> None:
         paths = [self.worktree / rel for rel in plant_clean_review_indexes(self.worktree, BRANCH)]
@@ -436,9 +458,10 @@ class ObservedRun:
         return {str(path) for root in roots for path in (root, root.resolve())}
 
     def assert_no_machine_path(self) -> None:
-        for revision in git(self.worktree, "log", "--format=%H", "--", OBSERVATIONS).split():
-            text = git(self.worktree, "show", f"{revision}:{OBSERVATIONS}")
-            assert [path for path in self.machine_paths() if path in text] == [], text
+        for rel in (OBSERVATIONS, DIGEST):
+            for revision in git(self.worktree, "log", "--format=%H", "--", rel).split():
+                text = git(self.worktree, "show", f"{revision}:{rel}")
+                assert [path for path in self.machine_paths() if path in text] == [], text
 
 
 def _write(path: Path, text: str) -> Path:

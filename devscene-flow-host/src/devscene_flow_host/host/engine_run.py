@@ -28,21 +28,22 @@ The rule: one drive, in this order —
 6. Each row in table order: a resolved row narrates `phase <flow>: resolved` and runs nothing — no
    publish, no restore, no session. The planning row is resolved by `planning_resolved`; a loop
    row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`; the
-   Run gates, statistics and observations rows by `_function_row_resolved`: the row's entry, `G`,
-   `Ds` or `Do`, resolved in `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode`
-   resuming at itself, a saved walk the store cannot read (its `ValueError`) counting as none — the
-   Run gates graph parks after `G` is ticked, so a parked row reaches its runner whatever `G`'s
-   mark says. The statistics and observations rows are unresolved on a saved `Call` too: each one's
-   commit ticks its entry before the walk leaves the node, and the re-run finds the commit landed
-   and dispatches nothing. Any other row
+   Run gates, statistics, observations and clarification-digest rows by `_function_row_resolved`:
+   the row's entry, `G`, `Ds`, `Do` or `Dc`, resolved in `read_ledger_entries` and no saved
+   `Interrupt` at a `FunctionNode` resuming at itself, a saved walk the store cannot read (its
+   `ValueError`) counting as none — the Run gates graph parks after `G` is ticked, so a parked row
+   reaches its runner whatever `G`'s mark says. The statistics, observations and
+   clarification-digest rows are unresolved on a saved `Call` too: each one's commit ticks its
+   entry before the walk leaves the node, and the re-run finds the commit landed and dispatches
+   nothing. Any other row
    runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
    `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates,
-   statistics and observations rows are handed the request's agent CLI, plugin and session fields
-   as a loop row is. A `handed_off` row carrying a `next_entry` — the Run gates row ending
-   with its own `G` still open, which it does only on an `in-session` gate round — is handed off
-   at that entry at once, narrated as step 9 narrates, and the table is not restarted; any other
-   `handed_off` row starts the table again from its first row, so the committed ledger is re-read;
-   any other kind is returned at once.
+   statistics, observations and clarification-digest rows are handed the request's agent CLI,
+   plugin and session fields as a loop row is. A `handed_off` row carrying a `next_entry`
+   — the Run gates row ending with its own `G` still open, which it does only on an `in-session`
+   gate round — is handed off at that entry at once, narrated as step 9 narrates, and the table is
+   not restarted; any other `handed_off` row starts the table again from its first row, so the
+   committed ledger is re-read; any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
    ledger order and that no table row owns — the engine's `host/screen_record.py` →
    `SCREEN_ENTRIES` id, which the setup row writes, not counted — is handed off, the first such
@@ -89,6 +90,7 @@ from typing import Final, Literal, TypeAlias
 
 from graphscene import Call, FlowGraph, FunctionNode, Interrupt, Walker
 
+from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.entry_loop import loop_path
 from devscene_flow_host.host.fix_loop import fix_answers, open_fix_units
@@ -102,6 +104,7 @@ from devscene_flow_host.host.loop_run import LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.phases import (
+    CLARIFICATION_DIGEST_PHASE,
     OBSERVATIONS_PHASE,
     PLANNING_PHASE,
     RUN_GATES_PHASE,
@@ -131,6 +134,7 @@ from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
+    CLARIFICATION_DIGEST_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -545,6 +549,13 @@ async def _run_observations_row(request: EngineRequest, phase: Phase, state_dir:
     return _RowResult(outcome.kind, outcome.consumed)
 
 
+async def _run_clarification_digest_row(
+    request: EngineRequest, phase: Phase, state_dir: str
+) -> _RowResult:
+    outcome = await run_clarification_digest_row(_single_row_request(request, phase, state_dir))
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
     {
         PLANNING_PHASE.flow: _run_planning_row,
@@ -552,6 +563,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         RUN_GATES_PHASE.flow: _run_gates_row,
         STATISTICS_PHASE.flow: _run_statistics_row,
         OBSERVATIONS_PHASE.flow: _run_observations_row,
+        CLARIFICATION_DIGEST_PHASE.flow: _run_clarification_digest_row,
     }
 )
 
@@ -568,6 +580,10 @@ def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, bran
     if phase.flow == OBSERVATIONS_PHASE.flow:
         return _function_row_resolved(
             walker, worktree, state_dir, branch, OBSERVATIONS_ENTRY, call_is_open=True
+        )
+    if phase.flow == CLARIFICATION_DIGEST_PHASE.flow:
+        return _function_row_resolved(
+            walker, worktree, state_dir, branch, CLARIFICATION_DIGEST_ENTRY, call_is_open=True
         )
     row = LOOP_ROWS.get(phase.flow)
     if row is None:

@@ -18,8 +18,8 @@ printing the return block, and the `drive_scripts.py` push and restore fakes, pl
 and `--plugin-dir` its `plugin/`, both read-only. Every expected text is a literal written from
 the task plan's contract, never taken from the output of the code under test; the recorded digest
 is `drive_scripts.py` → `run_digest`'s over the setup, planning, implementation, parity-review,
-architecture-review, branch-review, skeptic-review, Run gates, branch-statistics and
-improvement-observations graphs. Each planted
+architecture-review, branch-review, skeptic-review, Run gates, branch-statistics,
+improvement-observations and clarification-digest graphs. Each planted
 repository is a git repository on the run branch carrying the task prompt
 (`drive_scripts.py` → `plant_run_branch`), so a drive passes its branch check and its setup row,
 and a finished story index under a ledger whose `A` is `[x]` (`plant_finished_story_index`), `A1.5g`
@@ -27,7 +27,8 @@ and `A1.5f` `[-]` and `A2g`, `A2f`, `Bg`, `Bm`, `C`, the three skeptic-review en
 `[x]`, each of the three ticked reviews with a clean index on disk (`plant_clean_review_indexes`),
 so the implementation, both review rows, the branch-review row, the skeptic-review row and the Run
 gates row (`[gates-drive] `) are resolved and the hand-off is the first open entry, `E`,
-which precedes the statistics row's open `Ds` and the observations row's open `Do`.
+which precedes the statistics row's open `Ds`, the observations row's open `Do` and the
+clarification-digest row's open `Dc`.
 
 Deliberately not covered:
 - Walks that dispatch: `tests/test_run_driver_walk.py` and `tests/test_run_driver_control.py`.
@@ -74,6 +75,7 @@ _RUN_FLOWS: Final = (
     "task_run_gates",
     "task_branch_statistics",
     "task_improvement_observations",
+    "task_clarification_digest",
 )
 _SETUP_PASSED: Final = "[setup-drive] setup: passed"
 _BRANCH: Final = "feat_x"

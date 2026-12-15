@@ -54,6 +54,9 @@ STATISTICS_ENTRY: Final = "Ds"
 # The improvement-observations entry's id in the same template: "- [ ] Do.     Improvement
 # observations resolved …".
 OBSERVATIONS_ENTRY: Final = "Do"
+# The clarification-digest entry's id in the same template: "- [ ] Dc.     Clarification digest
+# resolved …".
+CLARIFICATION_DIGEST_ENTRY: Final = "Dc"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "
