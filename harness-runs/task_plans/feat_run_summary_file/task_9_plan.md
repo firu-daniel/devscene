@@ -64,3 +64,12 @@ This task also proves the branch's acceptance end to end with stubbed agents, th
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_summary_command.py` passes.
 - Every tree guard registered over this task's paths passes, as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 runs them. The `pyproject.toml` change is one of those paths.
 - `grep -n "devscene-run-summary" devscene-flow-host/pyproject.toml devscene-flow-host/README.md` shows the entry point and its documentation.
+
+**Deviations from plan:**
+
+- The re-lock `bash scripts/python-service.sh --package devscene-flow-host lock` was **not run**: the sandbox refused it (`error: Failed to initialize cache at /Users/daniel/.cache/uv` — `failed to open file /Users/daniel/.cache/uv/sdists-v9/.git: Operation not permitted (os error 1)`). Whether `devscene-flow-host/uv.lock` moves for the new `[project.scripts]` entry is therefore unmeasured, and the lock is not part of this task's change. The operator, or a run whose sandbox can write the uv cache, owes that one command; if it changes `uv.lock`, the lock joins this task's commit.
+- Case (a) reaches the real wrapper by copying `cli/templates/scripts/commit-on-branch.sh` and its `lib/` under the fixture's `scriptsDir`, as `cli/test/commit-on-branch-unit.test.mjs` plants them, not the way `tests/drive_scripts.py` does: that module plants only fakes, and the shipped wrapper refuses any target that is not the main checkout it sits in.
+- Case (c)'s third variant ("no plan writer return reached the record") is a branch-review drive over a planned run, where no plan writer runs, sharing case (d)'s drive helper.
+- `devscene-flow-host/README.md` → `## What it is` said the package "has two command lines"; changed to three, naming `devscene-run-summary`, so that it does not contradict the new `## The command line` subsection.
+- **Assumption:** `main` also takes a keyword-only `cwd: Path | None = None`, as `commands/flow_walker.py` → `main` does, so the suite calls it in process against each fixture's root; reversible by dropping the parameter and using `monkeypatch.chdir`.
+- **Assumption:** an absent or unreadable `<return-file>` inside the scratch directory is exit `2`, under "any other `OSError`", not a refusal; reversible by catching `FileNotFoundError` in `_report`.
