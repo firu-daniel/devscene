@@ -6,7 +6,7 @@
 - graph-hash: sha256:ecf8b172a451d2ceac94247064e403991e6057c13e086d9c9d8b00a8549963d3
 
 ## Planning
-- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
+- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/refactor_python_workspace_layout_task_prompt.md sha256=e477b22566f43520853c61bf8ea83d4dba0ffdbf1dd8a458bb1c29cb6536ce05
 - [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
