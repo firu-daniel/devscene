@@ -1,6 +1,6 @@
 # TraceScene research — synthesis
 
-**Who reads this:** the maintainer settling #621, and the planning sessions of the follow-up branches in §7. **It owns:** the merged answer of five forks to #621's five questions; the resolution of every conflict between the revised forks; the package map with each package's scope and dependencies; one ordered list of follow-up branches; one list of open questions. **It does not own:** the evidence. Every finding is cited to the fork section that holds it (`04 → §2.1`), and its sources are cited there. Nothing was re-researched, except the code checks named below.
+**Who reads this:** the maintainer settling #621, and the planning sessions of the follow-up branches in §7. **It owns:** the merged answer of five forks to #621's five questions; the resolution of every conflict between the revised forks; the package map with each package's scope and dependencies; one ordered list of follow-up branches; where the trace lives and Studio as its viewer (§4.2, added after the round); one list of open questions. **It does not own:** the evidence. Every finding is cited to the fork section that holds it (`04 → §2.1`), and its sources are cited there. Nothing was re-researched, except the code checks named below.
 
 ## How this was researched
 
@@ -153,6 +153,29 @@ Sources: `04 → §3`, `§2.1`, `§2.2`, `§4.1`; `01 → ## Proposed answer`; `
 - **Refused push.** Locally the push-refusal pass fails the run and records no analytics for that launch; on a job, `Push the branch` retries (`05 → §1.6`).
 - **Every engine.** The watcher mints and commits the trace record for user-review and docs runs and for task runs with the driver off, so they keep one trace; they have no event file, and their trace is launch and session spans only.
 
+### 4.2 Where the trace lives, and Studio as its viewer
+
+Added after the round, from the maintainer's discussion of 2026-12-15. **Inference** throughout unless a source is cited.
+
+**The harness never reads its own trace,** so where the trace lives matters only to its readers. On a remote job, anything not committed is lost with the runner (`01 → §1.1`, `§1.3`), so a reader of remote runs needs the file committed and pushed. GitHub's job artifacts are the other carrier, but they expire and need the API to fetch (**Unverified**: retention defaults not checked here).
+
+| Location | For | Against |
+|---|---|---|
+| **The run's branch, `<stateDir>/run_traces/<branch>/`** (§4.1) | Same pattern as `run_analytics/` (`01 → §1.3`); works for local and remote runs; whoever clones has it | Merges into the default branch with the run and accumulates, as `run_analytics/` already does |
+| A separate ref (an orphan traces branch) | The default branch stays clean; a reader fetches one ref | A second push target for every run: wrapper and push-guard changes, and its own clean-up |
+| Machine-local only | No repository growth | Lost for remote runs; a reader sees only that machine's runs |
+
+**Recommendation:** the run's branch, as §4.1 has it, with a compact file. Move to a separate ref only if a real run shows the size hurting (open question 4).
+
+**Studio as the viewer.** DevScene Studio reads none of the run records today (`01 → ## Open questions` 3, checked at Studio `7a4b15b`). Reading the committed trace, the run analytics and the run summary from the repository would make it a local, free viewer of DevScene runs:
+- **Traces travel with the code.** Each run's trace is versioned beside the commits it produced, with no server, account or hosted store. Hosted and self-hosted products keep traces in their own store.
+- **DevScene-aware views** that generic viewers may not draw: a review finding traced to its unit, sessions, gate round and fixing commit, and cost and quality by phase — the B1 and B3 experiences of `docs/scene-integration-layer-research/06-suite-as-built.md` → `### 3.1 What only the bridge gives`. Whether existing viewers render them is fork 03's open test (`03 → §10`).
+- **No lock-in.** The file is OTLP (§2), so the same trace still opens in `otel-desktop-viewer` or an adopter's Phoenix or Langfuse.
+
+**Its limits, stated plainly.** One repository at a time: no cross-repository or team rollup, which is B5 and sat in the paid team layer (`06-suite-as-built.md` → `### 3.1 What only the bridge gives`). DevScene runs only: no search across arbitrary applications' spans, no eval workflows, no prompt management. So the claim that holds is "a free, local viewer for DevScene runs", not "an alternative to Langfuse or Phoenix".
+
+**No content by default.** A committed trace sits in git history for good: public on a public repository, removable only by rewriting history, and a leaked key stays in every clone. So the committed file carries ids, agent and node names, times, tokens, costs and verdicts, which are enough for Studio's views; prompt and output text are opt-in and never committed, kept machine-local or sent only to a self-hosted endpoint. Machine paths are scrubbed as the summary writer scrubs them (`04 → §4.2`). This fixes branch 12's file and branch 13's writer to a no-content default.
+
 ---
 
 ## 5. Why not the bridge
@@ -201,11 +224,12 @@ Two tracks. The **reporting track** is what #621 requires before more reporting 
 9. **`chore_graphscene_launch_ordering_contract`** — State and test in `engine/set_execution.py` that `DispatchCounter.increment` runs in the parent task just before the task running `Executor.run` is created. Waits on nothing. (`02` 1)
 10. **`refactor_flow_host_usage_pairing`** — Replace `NodeSessions`' node-and-result pairing with the `seq` carried in a context variable. Waits on 9. (`02` 2)
 11. **`feat_graphscene_run_observer`** — Add `RunObserver`, its eight events, `pass_index` and `fan_out` to GraphScene's run mode. Waits on nothing. (`02` 3)
-12. **`feat_run_trace_record`** — Mint and commit the run's trace id and launch span ids in the watcher, and the node span ids and durable event file in the flow host, under `<stateDir>/run_traces/<branch>/` with their own artifact kinds. Waits on 3, 10, 11, and on a user asking. (§2.1, §4.1; `04 → §4.1`; `03 → §9`; `01` 4)
+12. **`feat_run_trace_record`** — Mint and commit the run's trace id and launch span ids in the watcher, and the node span ids and durable event file in the flow host, under `<stateDir>/run_traces/<branch>/` with their own artifact kinds and no prompt or output content (§4.2). Waits on 3, 10, 11, and on a user asking. (§2.1, §4.1; `04 → §4.1`; `03 → §9`; `01` 4)
 13. **`feat_tracescene_core`** — Create `tracescene/` with its run model, ids, GenAI mapping, OTLP JSON file writer, CLI and a boundary test naming every other scene. Waits on 1, and on a user asking. (`04` 4; `03 → §10`)
 14. **`feat_devscene_trace_feed`** — Create `devscene-tracescene`, reading the committed run records idempotently and writing through TraceScene to a file. Waits on 12, 13. (`04` 5; `05` 7)
 15. **`feat_tracescene_otlp_destination`** — Add the OTLP push as an optional extra, its config and secret, redaction, and the live parent sends of §2.1. Waits on 14, and on the maintainer choosing (b) or (c). (`04` 7; `03 → §9`)
 16. **`chore_tracescene_extraction`** — Move `tracescene/` to its own repository once one of §2.3's conditions holds. Waits on 13. (`04` 8)
+17. **`feat_studio_run_traces`** (in the Studio repository) — Make Studio read a branch's committed trace, run analytics and run summary and show the run's walk, sessions, costs and verdicts. Waits on 12 for traces; can start on run analytics and the summary at once. (§4.2)
 
 ---
 
