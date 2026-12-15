@@ -20,4 +20,16 @@
 - **evidence:** binding <escalate> at implement, reason blocker
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-15T15:41:41Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 14 screen_review prompt-injection-reviewer 1/3 SAFE 8s 0.1161166; 15 implement layer-implementer 1/3 implemented 32s 0.4480896; 16 implement layer-implementer 1/3 implemented 27s 0.3868296
+- **cost this run:** 3 agent session(s)
+
+## A walker escalation parked the A loop
+- **category:** flow-efficiency
+- **evidence:** binding <escalate> at commit, reason no_work
+- **cost this run:** planning parked
+
 # Task run (Phase D)
