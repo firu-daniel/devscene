@@ -24,7 +24,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<
 4. [x] **Task 4** — Read and write the run reports record _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 5** — Record the three agents' staleness on every driver drive and commit it at drive end _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Read a task run's outcome and phase facts from the ledger and artifacts _(layer: devscene-flow-host)_ _(points: 20)_
-7. [ ] **Task 7** — Read a task run's review and hand-off facts _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — Read a task run's review and hand-off facts _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Render the task-run section from a packaged template and append it once _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Add the `devscene-run-summary` command with its `write` and `report` verbs _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Ship `run-summary.sh`, the wrapper that runs the command _(layer: cli)_ _(points: 15)_

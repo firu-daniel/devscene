@@ -65,6 +65,10 @@ The dispatch-additions directory, `dispatch_additions`, has no owner today; defi
   - `Delivery` with an `origin/<branch>` ref one commit behind, giving `unpushed` `1`;
   - `Delivery` with no `origin/<branch>`, giving `unpushed` `None`;
   - an unreadable per-task directory giving `Unreadable` in `assumptions` alone.
+  - **Deviations from plan:** The unreadable per-task directory is planted as a committed file at the directory's path (`NotADirectoryError`), not a `chmod 000` directory: a process running as root reads a mode-0 directory anyway. The test file's header records why.
+    **Assumption:** The manual-setup reader also accepts `* ` and `<n>. ` items, a bold `**Manual setup required:**` line, and a leading `[x]` as well as `[ ]`. Committed story indexes use all of these forms, e.g. `chore_remove_legacy_worktree_arm_story_plan.md` has a numbered bold list. Indented and blank lines inside the list are skipped. This is reversible by narrowing `_ITEM` in `records/task_run_review.py`.
+    **Assumption:** A dispatch-additions file that is tracked but staged only (absent at `HEAD`) has its blocks counted from the working tree. A finished run always commits the file, so this is reversible by returning `0` instead.
+    **Assumption:** A story index or per-task file that is missing raises `RecordError` (`<path>: does not exist`), so that field is `Unreadable`. A story index with no `Manual setup required:` line still gives `()`.
 
 **Verification:**
 
