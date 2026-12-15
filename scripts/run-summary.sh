@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# run-summary.sh — writes a branch's run summary and records a dispatched
+# agent's report into it. This script is a hand-off: the work is
+# `devscene-run-summary`'s, the flow host's console script
+# (`devscene-flow-host/pyproject.toml` → `[project.scripts]`); it passes its
+# arguments through untouched and never parses or re-words the command's output.
+#
+# USAGE — each call one literal command from the repository root:
+#
+#   bash <scripts_dir>/run-summary.sh write <branch>
+#   bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/<file>.json
+#
+#   `write` prints `written: <path>` or `unchanged: <path>` as its first stdout
+#   line, followed by the task-run section. `report` prints one
+#   `recorded: <agent> <n>` line.
+#
+# EXIT CODES — the command's, plus this script's own faults:
+#
+#   0  the summary was written or found unchanged, or the report was recorded
+#   1  refusal
+#   2  a fault. This script's own: lib/harness-run-lib.sh predates this script;
+#      the flow host's environment is not provisioned
+#   Every non-zero exit prints one `run-summary: <cause>` line on stderr and
+#   nothing on stdout.
+#
+# REPRO — in a throwaway fixture, never in a checkout:
+#
+#   d=$(mktemp -d); git -C "$d" init -q -b feat_x; cd "$d"
+#   npx devscene init --no-provision-python   # writes <scripts_dir>/, builds no <scripts_dir>/python/.venv
+#   bash <scripts_dir>/run-summary.sh write feat_x
+#     -> exit 2, nothing on stdout, stderr run-summary: the flow host is not
+#        provisioned (...): run bash <scripts_dir>/flow-host-provision.sh outside the sandbox
+
+set -uo pipefail
+
+rs_given="$(dirname "${BASH_SOURCE[0]}")"
+rs_dir="$(cd "$rs_given" && pwd)"
+rs_lib="$rs_dir/lib/harness-run-lib.sh"
+
+rs_predates() {
+  printf 'run-summary: %s predates this script (%s): delete that file and re-run devscene init, which writes the current copy\n' "$rs_lib" "$1" >&2
+  exit 2
+}
+
+# shellcheck source=/dev/null
+{ [ -r "$rs_lib" ] && . "$rs_lib"; } || rs_predates "it cannot be sourced"
+for rs_fn in hr_flow_host_missing hr_flow_host_exec; do
+  declare -F "$rs_fn" >/dev/null || rs_predates "it defines no $rs_fn"
+done
+for rs_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PROJECT HR_FLOW_HOST_GRAPHSCENE \
+  HR_FLOW_HOST_ENV_DIRNAME HR_FLOW_HOST_SOURCE_DIRNAME HR_FLOW_HOST_ENV_MARKER; do
+  [ -n "${!rs_name-}" ] || rs_predates "it sets no $rs_name"
+done
+
+if ! rs_missing="$(hr_flow_host_missing "$rs_dir" devscene-run-summary)"; then
+  printf 'run-summary: the flow host is not provisioned (%s): run bash %s/flow-host-provision.sh outside the sandbox\n' "$rs_missing" "$rs_given" >&2
+  exit 2
+fi
+
+hr_flow_host_exec "$rs_dir" devscene-run-summary "$@"
