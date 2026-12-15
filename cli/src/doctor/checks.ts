@@ -170,7 +170,7 @@ import { detectBackend, resolveWatcherPath, watcherMissingMessage } from '../dae
 import { renderUnit, repoSlug, unitEnvValue } from '../daemon/units.js';
 import { LAYERLESS_BY_DESIGN_PRESETS, SHARED_CONVENTIONS_PATH, TESTS_LAYER_NAME } from '../detect/presets.js';
 import { FORCED_SIGNAL_ID } from '../detect/signals.js';
-import { FLOW_HOST_PACKAGES, flowHostDir, flowHostEnvDir } from '../flowHost/layout.js';
+import { FLOW_HOST_PACKAGES, FLOW_HOST_WORKSPACE_FILES, flowHostDir, flowHostEnvDir } from '../flowHost/layout.js';
 import { flowHostProvisioned, flowHostProvisionInvocation } from '../flowHost/provision.js';
 import {
   CLAUDE_MD_PATH,
@@ -5602,8 +5602,8 @@ const OUTER_LOOP_SCRIPTS_CHECK: Check = {
  * checkout, whose packages a run copy's environment is built from. Package drift is
  * {@link flowHostPackageDrift}'s answer and is reported first, because an environment built from
  * drifted packages is rebuilt after `init --upgrade` anyway. In the harness's own repository, where
- * the packages are links, the remedy is `npm run build` instead: `init --upgrade` writes nothing to
- * them there. Package drift warns. An unprovisioned environment fails where
+ * the packages or the workspace root files are links, the remedy is `npm run build` instead:
+ * `init --upgrade` writes nothing to them there. Package drift warns. An unprovisioned environment fails where
  * {@link scriptDrivenPlanningEnabled} is true, because the planning driver runs the main checkout's
  * walker and environment; otherwise it warns, because a run copy builds its own at
  * `setup-worktree.sh` step 6 and a session here is refused by the walker with the same command.
@@ -5624,7 +5624,9 @@ const FLOW_HOST_CHECK: Check = {
         ...(changed.length > 0 ? [`changed from what this CLI ships: ${changed.join(', ')}`] : []),
       ];
       const packagesDir = join(ctx.profileRoot, ...flowHostDir(ctx.config).split('/'));
-      const linked = FLOW_HOST_PACKAGES.some((pkg) => lstatOrUndefined(join(packagesDir, pkg), ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() === true);
+      const linked = [...FLOW_HOST_WORKSPACE_FILES, ...FLOW_HOST_PACKAGES].some(
+        (name) => lstatOrUndefined(join(packagesDir, name), ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() === true,
+      );
       const remedy = linked
         ? 'Run `npm run build` from the repository root, which re-stages dist/python/ from the packages these links point at'
         : `Run \`${INIT_UPGRADE_COMMAND}\`, which writes this CLI's copies after a backup, then rebuild the environment as it says`;

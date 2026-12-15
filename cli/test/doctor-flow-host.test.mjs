@@ -18,7 +18,7 @@ import { delimiter, join } from 'node:path';
 import { describe, it } from 'node:test';
 
 import { requireConfig } from '../dist/config/io.js';
-import { flowHostDir, flowHostEnvDir, flowHostProjectDir, stagedPythonDir } from '../dist/flowHost/layout.js';
+import { flowHostDir, flowHostEnvDir, stagedPythonDir } from '../dist/flowHost/layout.js';
 import { flowHostProvisionInvocation } from '../dist/flowHost/provision.js';
 import { CASE_CONCURRENCY } from './helpers/concurrency.mjs';
 import { createFixture, runCli } from './helpers/fixture.mjs';
@@ -131,9 +131,9 @@ function plantEnvironment(dir) {
   writeFileSync(join(envDir, ENV_MARKER_FILE), 'home = /usr/bin\n');
 }
 
-/** One shipped file's repo-relative path: the walker project's own `pyproject.toml`. */
+/** One shipped file's repo-relative path: the walker package's own `pyproject.toml`. */
 function shippedFile(dir) {
-  return `${flowHostProjectDir(requireConfig(dir))}/pyproject.toml`;
+  return `${flowHostDir(requireConfig(dir))}/devscene-flow-host/pyproject.toml`;
 }
 
 describe('doctor uv and flow-host', { concurrency: CASE_CONCURRENCY }, () => {
@@ -228,6 +228,33 @@ describe('doctor uv and flow-host', { concurrency: CASE_CONCURRENCY }, () => {
     appendFileSync(join(copy, 'pyproject.toml'), '# edited\n');
     const link = join(dir, ...flowHostDir(requireConfig(dir)).split('/'), 'graphscene');
     rmSync(link, { recursive: true });
+    symlinkSync(copy, link);
+
+    const warning = line(await doctor(dir, { PATH: await uvStubPath(t, STUB_VERSION) }), 'WARN', FLOW_HOST_CHECK);
+    assert.ok(warning.includes(SELF_ADOPTED_REMEDY), warning);
+    assert.ok(!warning.includes(REMEDY), warning);
+  });
+
+  it('warns on flow-host naming deleted workspace root files as missing, with init --upgrade, as a checkout set up before them sees', async (t) => {
+    const dir = await wired(t);
+    plantEnvironment(dir);
+    const base = flowHostDir(requireConfig(dir));
+    const files = [`${base}/pyproject.toml`, `${base}/uv.lock`];
+    for (const file of files) rmSync(join(dir, ...file.split('/')));
+
+    const warning = line(await doctor(dir, { PATH: await uvStubPath(t, STUB_VERSION) }), 'WARN', FLOW_HOST_CHECK);
+    assert.ok(warning.includes(`missing: ${files.join(', ')}`), warning);
+    assert.ok(warning.includes(REMEDY), warning);
+  });
+
+  it('names npm run build rather than init --upgrade when only uv.lock is a link, as in the harness repository', async (t) => {
+    const dir = await wired(t);
+    plantEnvironment(dir);
+    const copy = join(await tempDir(t, 'harness-linked-lock-'), 'uv.lock');
+    cpSync(join(stagedPythonDir(), 'uv.lock'), copy);
+    appendFileSync(copy, '# edited\n');
+    const link = join(dir, ...flowHostDir(requireConfig(dir)).split('/'), 'uv.lock');
+    rmSync(link);
     symlinkSync(copy, link);
 
     const warning = line(await doctor(dir, { PATH: await uvStubPath(t, STUB_VERSION) }), 'WARN', FLOW_HOST_CHECK);

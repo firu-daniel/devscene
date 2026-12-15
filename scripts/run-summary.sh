@@ -19,7 +19,11 @@
 #   0  the summary was written or found unchanged, or the report was recorded
 #   1  refusal
 #   2  a fault. This script's own: lib/harness-run-lib.sh predates this script;
-#      the flow host's environment is not provisioned
+#      the flow host's workspace is incomplete (`hr_flow_host_missing` status
+#      2), answered `npx devscene init --upgrade`, which is what provisioning
+#      and `doctor`'s `flow-host` check name in that state; the flow host's
+#      environment is not provisioned (every other cause), answered
+#      `flow-host-provision.sh`
 #   Every non-zero exit prints one `run-summary: <cause>` line on stderr and
 #   nothing on stdout.
 #
@@ -47,12 +51,17 @@ rs_predates() {
 for rs_fn in hr_flow_host_missing hr_flow_host_exec; do
   declare -F "$rs_fn" >/dev/null || rs_predates "it defines no $rs_fn"
 done
-for rs_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PROJECT HR_FLOW_HOST_GRAPHSCENE \
+for rs_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PACKAGES HR_FLOW_HOST_WORKSPACE_FILES \
   HR_FLOW_HOST_ENV_DIRNAME HR_FLOW_HOST_SOURCE_DIRNAME HR_FLOW_HOST_ENV_MARKER; do
   [ -n "${!rs_name-}" ] || rs_predates "it sets no $rs_name"
 done
 
-if ! rs_missing="$(hr_flow_host_missing "$rs_dir" devscene-run-summary)"; then
+rs_status=0
+rs_missing="$(hr_flow_host_missing "$rs_dir" devscene-run-summary)" || rs_status=$?
+if [ "$rs_status" -eq 2 ]; then
+  printf 'run-summary: the flow host workspace is incomplete (%s): run npx devscene init --upgrade\n' "$rs_missing" >&2
+  exit 2
+elif [ "$rs_status" -ne 0 ]; then
   printf 'run-summary: the flow host is not provisioned (%s): run bash %s/flow-host-provision.sh outside the sandbox\n' "$rs_missing" "$rs_given" >&2
   exit 2
 fi

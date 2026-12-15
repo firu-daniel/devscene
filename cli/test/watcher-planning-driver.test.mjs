@@ -50,6 +50,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
+import { FLOW_HOST_DIRNAME, FLOW_HOST_PACKAGES, FLOW_HOST_SOURCE_DIRNAME } from '../dist/flowHost/layout.js';
 import { INIT_SCRIPTS_DIR, WORKSPACE_ROOT, runBash, runGit } from './helpers/fixture.mjs';
 import { scaleBound } from './helpers/timing.mjs';
 import { TICK_TIMEOUT_MS, createWatcherFixture } from './helpers/watcher.mjs';
@@ -400,9 +401,9 @@ function sharedFlags(argv) {
  * `remoteSkipped` when the launch, local or job, has `phases.qa` on.
  */
 function expectedUvArgv(f, engine, { pluginDirAdded = false, remoteSkipped = false } = {}) {
-  const py = join(f.scripts, 'python');
+  const py = join(f.scripts, FLOW_HOST_DIRNAME);
   return [
-    'run', '--frozen', '--no-sync', '--no-cache', '--project', join(py, 'devscene-flow-host'),
+    'run', '--frozen', '--no-sync', '--no-cache', '--project', py,
     DRIVER,
     '--engine', 'task',
     '--branch', BRANCH,
@@ -422,12 +423,12 @@ function expectedUvArgv(f, engine, { pluginDirAdded = false, remoteSkipped = fal
 
 /** The environment the `uv` stub must have seen. */
 function expectedUvEnv(f) {
-  const py = join(f.scripts, 'python');
+  const py = join(f.scripts, FLOW_HOST_DIRNAME);
   return {
     DEVSCENE_MAIN_REPO: f.dir,
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS: '0',
     UV_PROJECT_ENVIRONMENT: join(py, '.venv'),
-    PYTHONPATH: `${join(py, 'devscene-flow-host', 'src')}:${join(py, 'graphscene', 'src')}`,
+    PYTHONPATH: FLOW_HOST_PACKAGES.map((pkg) => join(py, pkg, FLOW_HOST_SOURCE_DIRNAME)).join(':'),
   };
 }
 
@@ -1095,6 +1096,27 @@ test('key on, and the environment has no devscene-run-driver: no uv run, one eng
     off[0].includes(`planning driver off for '${BRANCH}': the flow host cannot run ${DRIVER} (${f.venv} has no ${DRIVER})`),
     off[0],
   );
+});
+
+test('key on, and the workspace has no pyproject.toml: no uv run, one engine session, and the off line naming init --upgrade', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  const py = join(f.scripts, FLOW_HOST_DIRNAME);
+  await rm(join(py, 'pyproject.toml'));
+  await f.armPauseResume();
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
+  assert.equal(calls[0].prompt.includes(CLAUSE), false);
+  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+  assert.equal(off.length, 1, f.watcherLog());
+  assert.ok(
+    off[0].includes(
+      `planning driver off for '${BRANCH}': the flow host cannot run ${DRIVER} (no flow host workspace at ${py} (no pyproject.toml)): run npx devscene init --upgrade`,
+    ),
+    off[0],
+  );
+  assert.equal(off[0].includes('flow-host-provision.sh'), false, off[0]);
 });
 
 test('key on, and the runtime root has no plugin.json: one engine session, no clause, and the off line', async (t) => {

@@ -1,6 +1,6 @@
 # devscene-flow-host
 
-**Who reads this:** a contributor changing this package. It owns what the package is, what it may depend on, how its lock follows GraphScene's, and how its toolchain is run here.
+**Who reads this:** a contributor changing this package. It owns what the package is, what it may depend on, how the workspace lock follows its members, and how its toolchain is run here.
 
 ## What it is
 
@@ -11,7 +11,7 @@ Its source stays in this repository. The npm package carries it, with `graphscen
 ## What it may depend on
 
 - **The package imports only the standard library, itself and its declared runtime dependencies.** It reaches `graphscene` through its public surface only — `import graphscene` or `from graphscene import <name in graphscene.__all__>`, never a submodule such as `graphscene.engine` — and GraphScene never imports it.
-- **`graphscene` is an editable path dependency on `../graphscene`** (`pyproject.toml` → `[tool.uv.sources]`), so one sync provisions both packages, this package's environment imports the checkout's current `graphscene/src/graphscene/`, and no release is needed.
+- **`graphscene` is a workspace member** (`pyproject.toml` → `[tool.uv.sources]`, `{ workspace = true }`; the repository root's `pyproject.toml` declares the workspace), so one lock and one sync cover both packages, this package's environment imports the checkout's current `graphscene/src/graphscene/`, and no release is needed.
 - **The tests stay inside the same boundary, widened only by the `dev` dependency group.** A module under `tests/` imports the standard library, `devscene_flow_host`, the declared runtime dependencies through the same public surface, the `dev` group's tools, and the suite's own support modules — never another package's tests or another layer's source. Reading a tracked file of another layer as test input (the walker's graph file, GraphScene's manifest) is not an import and stays allowed.
 
 `tests/test_boundary.py` and `tests/test_layers.py` enforce these rules for the package; `tests/` itself is not scanned, so the tests' rule is held by review.
@@ -256,7 +256,7 @@ Every non-zero exit writes exactly one `flow-walker: <cause>` line on stderr, a 
 
 `bash scripts/python-service.sh run` is not a route to the command: its `devscene-flow-host` row names no console script.
 
-In an adopting repository the project is `<scriptsDir>/python/devscene-flow-host`, and its environment is built by:
+In an adopting repository the project is the workspace `<scriptsDir>/python`, and its environment, every member synced into `<scriptsDir>/python/.venv`, is built by:
 
 ```
 bash <scriptsDir>/flow-host-provision.sh
@@ -267,7 +267,7 @@ That environment is `<scriptsDir>/python/.venv`, set through `UV_PROJECT_ENVIRON
 Every caller in an adopting repository runs `bash <scriptsDir>/flow-walker.sh <verb> …`, which hands off with this line (`cli/templates/scripts/flow-walker.sh` → `HAND-OFF`):
 
 ```
-UV_PROJECT_ENVIRONMENT=<scriptsDir>/python/.venv PYTHONPATH=<scriptsDir>/python/devscene-flow-host/src:<scriptsDir>/python/graphscene/src PYTHONDONTWRITEBYTECODE=1 uv run --frozen --no-sync --no-cache --project <scriptsDir>/python/devscene-flow-host devscene-flow-walker <verb> … [--flows <scriptsDir>/flows]
+UV_PROJECT_ENVIRONMENT=<scriptsDir>/python/.venv PYTHONPATH=<scriptsDir>/python/graphscene/src:<scriptsDir>/python/devscene-flow-host/src PYTHONDONTWRITEBYTECODE=1 uv run --frozen --no-sync --no-cache --project <scriptsDir>/python devscene-flow-walker <verb> … [--flows <scriptsDir>/flows]
 ```
 
 It appends `--flows` for `start`, `next` and `current` only, replaces any inherited `PYTHONPATH`, and reads no environment variable to choose the environment, project or sources. An unprovisioned checkout — no `uv`, no environment, or no console script in it — is refused with exit `2`, naming `bash <scriptsDir>/flow-host-provision.sh`. For `start`, `next` and `current` it first deletes a regular file at `<stateDir>/.flow_walker_state` (`## What it reads, answers and keeps` → **The walk.**). `flow-walker.sh` launches `devscene-flow-walker` only; it never launches the run driver.
@@ -350,13 +350,13 @@ None is open. A repeated `## Rejected findings` heading was once listed here and
 
 ## The lock follows GraphScene
 
-This package's `uv.lock` pins GraphScene's own runtime dependencies as resolved through the path source. A change to `graphscene/pyproject.toml` → `[project] dependencies` re-locks this package too:
+The repository root's `uv.lock` is the workspace's one lock, staged into `dist/python/` and shipped. A change to any member's `[project] dependencies` re-locks it:
 
 ```
 bash scripts/python-service.sh --package devscene-flow-host lock
 ```
 
-`tests/test_graphscene_dependency.py` fails until it is done.
+`tests/test_graphscene_dependency.py` fails until it is done, and provisioning refuses a lock that no longer matches.
 
 ## Running the toolchain
 
