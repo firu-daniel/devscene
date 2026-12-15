@@ -90,4 +90,31 @@
 - **evidence:** binding <escalate> at commit, reason no_work
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-15T09:28:09Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 41 screen_review prompt-injection-reviewer 1/3 SAFE 8s 0.10454260000000001; 42 implement layer-implementer 1/3 implemented 84s 1.0694839999999999; 43 generate branch-reviewer 1/3 returned 390s 5.6041560000000015; 44 meta review-plan-reviewer 1/3 FAIL 90s 1.7514408000000004; 45 revise branch-reviewer 1/3 returned 16s 0.1925144; 46 meta review-plan-reviewer 1/3 PASS 120s 1.8541296; 47 implement layer-implementer 1/3 implemented 24s 0.2849656; 48 implement layer-implementer 1/3 implemented 59s 0.5639592; 49 implement layer-implementer 1/3 implemented 42s 0.5403734000000001; 50 implement layer-implementer 1/3 prohibited 139s 1.6348017999999997; 51 implement layer-implementer 1/3 implemented 53s 0.5004984; 52 generate skeptic-reviewer 1/3 FAIL 290s 3.5344846000000003; 53 meta review-plan-reviewer 1/3 PASS 52s 0.8036812000000001; 54 implement layer-implementer 1/3 implemented 36s 0.36713239999999997; 55 write statistics-plan-writer 1/3 written 40s 0.42598620000000004
+- **cost this run:** 15 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** branch-reviewer: 2 call(s) in 1 session(s); layer-implementer: 13 call(s) in 5 session(s); review-plan-reviewer: 3 call(s) in 3 session(s); skeptic-reviewer: 2 call(s) in 1 session(s)
+- **cost this run:** 20 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the meta-review of the skeptic review
+- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing
+
+## A unit was closed without a fix
+- **category:** agent-contract
+- **evidence:** Code review finding 5 (f3080351): tool-layer guard refused the write to examples/notes-app/.claude/settings.autonomous.json
+- **cost this run:** 1 unit(s) closed without a fix
+
 # Task run (Phase D)
