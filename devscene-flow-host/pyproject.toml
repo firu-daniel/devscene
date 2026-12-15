@@ -13,7 +13,7 @@ devscene-run-driver = "devscene_flow_host.commands.run_driver:main"
 devscene-run-summary = "devscene_flow_host.commands.run_summary:main"
 
 [tool.uv.sources]
-graphscene = { path = "../graphscene", editable = true }
+graphscene = { workspace = true }
 
 [dependency-groups]
 dev = [
