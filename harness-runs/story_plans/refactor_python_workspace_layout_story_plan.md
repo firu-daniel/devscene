@@ -25,7 +25,7 @@ Manual setup required:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_layout/task_<K>_plan.md`. The order is the exception `## Context` states: the lock gates the build, and the staging change gates both member-lock deletions. Task numbers are stable identifiers, not positions: Task 4 ships ninth, after Task 5.
 
-1. [ ] **Task 1** — Declare the repository root as a virtual uv workspace over graphscene and devscene-flow-host _(layer: general)_ _(points: 5)_
+1. [x] **Task 1** — Declare the repository root as a virtual uv workspace over graphscene and devscene-flow-host _(layer: general)_ _(points: 5)_
 2. [ ] **Task 2** — Source graphscene as a workspace member in devscene-flow-host's manifest _(layer: devscene-flow-host)_ _(points: 5)_
 3. [ ] **Task 3** — Re-lock park point: the workspace's root uv.lock is committed on the branch _(layer: general)_ _(points: 5)_
 4. [ ] **Task 5** — Stage and ship the workspace root files beside the members, read from the package list _(layer: cli)_ _(points: 20)_
