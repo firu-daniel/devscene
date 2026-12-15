@@ -15,7 +15,7 @@ Constraints that bind every task:
 
 The tasks ship in the configured layer order (`cli`, `plugin`, `devscene-flow-host`, then the catch-all `general`), with no exception.
 
-**Top risks:** the shipped graphs and the flow host's canonical generator must agree exactly, or the walker refuses the outcome mid-run. Task 1 edits the graphs. Task 4 extends the generator and ships a static check that fails when any loop flow routes the outcome anywhere but `advance`, or lacks it. The second risk is quietly weakening `--require-work`. Task 4 changes no `UnitNotes` logic and adds cases proving that `implemented` with no work file still gets `no_work` and that a fresh drive still requires work. The third is a mid-version window after merge: this repository's own `scripts/flows/` copies would lack the outcome the new plugin returns. Task 5 brings them byte-identical with the templates.
+**Top risks:** the shipped graphs and the flow host's canonical generator can drift apart, so the walker refuses the outcome mid-run, which Task 1 (the graphs) and Task 4 (the generator and its static check) guard together. The work requirement can be quietly weakened, which Task 4 guards. This repository's own `scripts/flows/` copies can lag the plugin after merge, which Task 5 guards.
 
 ## Phase 2 Readiness — Ordered Fix List
 
