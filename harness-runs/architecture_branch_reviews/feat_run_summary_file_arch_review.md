@@ -12,7 +12,7 @@ Branch `feat_run_summary_file`, reviewed 2026-12-15 against `origin/dev` (`git d
 1. [x] **Finding 1** — Declare the ledger entry ids `E` and `Dd` in `records/ledger.py` _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — State the reporter/outcome table and the reporter constants once, in `records/run_reports.py` _(layer: devscene-flow-host)_
 3. [x] **Finding 3** — Read branch commits and their disposition records through `records/unit_commits.py`, not a second reader _(layer: devscene-flow-host)_
-4. [ ] **Finding 4** — Move the run-summary `write` path out of the GraphScene host, or record the scope decision _(layer: devscene-flow-host)_
+4. [x] **Finding 4** — Move the run-summary `write` path out of the GraphScene host, or record the scope decision _(layer: devscene-flow-host)_
 
 ## Should Fix
 
