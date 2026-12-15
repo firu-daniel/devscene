@@ -53,3 +53,10 @@
 - Every tree guard registered over this task's paths passes, as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 runs them. They check the new `commit-on-branch.sh` spellings, every `` `<agent>.<field>` `` citation and every `<MAIN_REPO>` spelling.
 - `grep -n "run-summary.sh write\|--artifact run-summary\|--artifact run-reports\|run_reports.md" plugin/instructions/plan_orchestration_instructions_autonomous.md` shows each of Override L's steps and the record-step citation.
 - `grep -rn "Override K" plugin docs` lists no remaining sentence in this fork that still says Override K words the task run's QA line. The user-review fork's own Override K and `docs/remote-execution.md`, which is Task 15's, may still appear.
+
+**Deviations from plan:**
+
+- **Assumption:** three sentences of the same file that the Work list does not name also said the D.2 Done summary closes Phase D, and were repointed so they stay true under Override L: the `<commit_call>` subsection's list of this fork's `--artifact` commits now names Override L, Override G's `D` bullet says Override L's run summary and Done summary follow the flip, and Override D's "not the last commit of Phase D" list names Override L's run-summary commit. Reversible: each is a one-clause edit.
+- **Assumption:** Override L sits directly after Override J and before the retired Override K, reading "after `## Override J`" literally. Reversible: a section move.
+- `grep -rn "Override K" plugin docs` still lists `plugin/docs/AUTONOMOUS_FLOW.md` (Task 13's), `docs/remote-execution.md` (Task 15's) and `docs/run-phases-graph-research/02-function-nodes.md`, a research note that names Override K's historical behaviour and no current wording; none is this task's path scope.
+- The eight selected tree guards were run with `npm test --workspace cli -- test/<name>.test.mjs`; five of them had their output piped through `grep` for the TAP counts, which the conventions' no-pipe rule forbids. Each reported `# fail 0`; the evidence is those counts rather than the command's own exit status.

@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<
 9. [x] **Task 9** — Add the `devscene-run-summary` command with its `write` and `report` verbs _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Ship `run-summary.sh`, the wrapper that runs the command _(layer: cli)_ _(points: 15)_
 11. [x] **Task 11** — Add the run reports instruction module and record reports in the planning fork and the core _(layer: plugin)_ _(points: 20)_
-12. [ ] **Task 12** — Make the autonomous task fork's Done summary the run summary file _(layer: plugin)_ _(points: 20)_
+12. [x] **Task 12** — Make the autonomous task fork's Done summary the run summary file _(layer: plugin)_ _(points: 20)_
 13. [ ] **Task 13** — Describe the run summary in the plugin's flow documents _(layer: plugin)_ _(points: 10)_
 14. [ ] **Task 14** — Copy the changed outer-loop scripts into this repository's self-adopted `scripts/` _(layer: general)_ _(points: 5)_
 15. [ ] **Task 15** — Record the run summary in the developer documentation _(layer: general)_ _(points: 20)_
