@@ -49,4 +49,26 @@
 - **evidence:** binding <escalate> at implement, reason blocker
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-15T16:31:16Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 26 screen_review prompt-injection-reviewer 1/3 SAFE 6s 0.10667380000000001; 27 implement layer-implementer 1/3 implemented 159s 1.7051826; 28 implement layer-implementer 1/3 blocker 14s 0.35210320000000006
+- **cost this run:** 3 agent session(s)
+
+## Work was redone after a resume
+- **category:** flow-efficiency
+- **evidence:** restored: 7 tracked, 0 untracked
+- **cost this run:** the uncommitted work is done again
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** layer-implementer: 3 call(s) in 1 session(s)
+- **cost this run:** 3 refused tool call(s)
+
+## A walker escalation parked the A loop
+- **category:** flow-efficiency
+- **evidence:** binding <escalate> at implement, reason blocker
+- **cost this run:** planning parked
+
 # Task run (Phase D)
