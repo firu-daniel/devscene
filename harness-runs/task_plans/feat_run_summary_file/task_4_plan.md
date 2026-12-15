@@ -62,3 +62,10 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_reports.py` passes.
 - Every tree guard registered over this task's paths passes, as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 runs them.
 - `records/run_reports.py` imports nothing from `host` or `graphscene`, as `.claude/context/devscene-flow-host.md` → `## The internal layers` requires.
+
+- **Deviations from plan:**
+  - Neither `tests/drive_scripts.py` nor `tests/observed_run.py` reaches the real wrapper; both plant fakes. The commit cases instead copy the real `cli/templates/scripts/commit-on-branch.sh`, `push-branch.sh` and `lib/` into the fixture repository, which is the wrapper's own `REPRO` recipe. The refused case uses a branch listed in `protectedBranches`, which makes the wrapper exit 2.
+  - **Assumption:** `records/run_reports.py` also exposes `AgentReport` and `read_agent_reports`, which return every agent's `returns` and entries. `record_report` needs the counts, and `RunReports` does not carry them. This is reversible: the additions are new names, and nothing else uses them yet.
+  - **Assumption:** `commit_run_reports` treats a `landed_wrong_reason` result as not committed. After a ref lock it also makes one more wrapper call with no push, so the restored bytes get staged. A failure to put the record back joins the returned line after `; not put back: `. All three copy `host/clarification_digest_step.py` → `_commit` / `_not_committed`, and each is reversible.
+  - **Assumption:** the record is written with `ensure_ascii=False`, so non-ASCII entries stay readable. This is reversible: either form parses the same.
+  - The refused-wrapper cases assert the line's prefix up to `exited 2: `. They do not assert the wrapper's own cause wording, which belongs to the wrapper's suites.
