@@ -22,7 +22,8 @@ with the ledger's own message. A phase reads its ledger entries first, in this o
   - Run gates is `GatesPassed`: an index of gate key `task` is complete when it is tracked and has
     no open entry, the round is 1 + the complete count, the fixes their `[x]` entries, and
     `typecheck_run` is false exactly when `commands.typecheck` trimmed is `<none>`;
-  - docs is `Written(<count>, None)` over the branch commits whose subject opens `docs: `, else
+  - docs is `Written(<count>, None)` over the branch commits `records/unit_commits.py` →
+    `read_branch_commits` reads whose subject opens `docs: `, else
     `NoDocsCommit`;
   - statistics is `StatisticsWritten` when the file is tracked, its `success_rate` read from
     `HEAD`'s `## Summary` section, else `NotWritten(None)`;
@@ -65,7 +66,6 @@ from devscene_flow_host.records.branch_artifacts import (
     STORY_PATH,
     UI_TEST_INDEX,
 )
-from devscene_flow_host.records.branch_commits import read_branch_commits
 from devscene_flow_host.records.config import TYPECHECK_NONE, HarnessConfig
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text, is_tracked
@@ -105,6 +105,7 @@ from devscene_flow_host.records.test_fix_plans import (
     list_fix_plan_indices,
     read_index_text,
 )
+from devscene_flow_host.records.unit_commits import read_branch_commits
 
 PARITY_PHASE: Final = "parity"
 QA_PHASE: Final = "qa"

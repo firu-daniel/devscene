@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `read_task_run_review` reads a task run's assumptions — the
 per-task lines whose content opens with `**Assumption:**`, by task — its dispositioned units from
-the branch commits' `record disposition of …` body lines, its tracked dispatch-additions count, the
-story index's `Manual setup required:` list and its delivery counts, each field on its own, so one
-unreadable source makes only its own field `Unreadable`.
+the unit commits' `record disposition of …` body records, never an `already passing` one, its
+tracked dispatch-additions count, the story index's `Manual setup required:` list and its delivery
+counts, each field on its own, so one unreadable source makes only its own field `Unreadable`.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -162,6 +162,7 @@ def test_dispositions_keep_commit_order_and_match_the_leading_word_in_any_case(
     _repo(tmp_path)
     _commit(tmp_path, "feat: Task 3 — Add x\n\nrecord disposition of Task 3 — guard refused")
     _commit(tmp_path, "feat: Task 4 — Add y\n\nmark Task 4 done — index")
+    _commit(tmp_path, "fix: Test fix 5 — Fix z\n\nmark Finding 5 already passing — fixed by 4")
     _commit(
         tmp_path,
         "fix: Code review finding 2\n\nnote\nRecord disposition of Finding 2 — gate waits on D",

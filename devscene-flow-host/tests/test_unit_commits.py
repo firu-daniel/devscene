@@ -1,8 +1,11 @@
-"""The rule this file exists to enforce: `read_unit_commits` returns the branch's unit commits
-beyond its default branch, oldest first, each with its label, its body record and its changed files.
-Only the labels a task run's driver makes are kept, a record's first word matches in any case and
-the rest exactly, and `origin/<default>` is read before the local `<default>`. Both ranges unknown
-to git, and output that is not UTF-8, raise `RecordError` with a one-line message.
+"""The rule this file exists to enforce: `read_branch_commits` returns every commit the branch holds
+beyond `origin/<default>`, oldest first, each with its subject, its body with trailing newlines
+removed and its changed files, and reports `origin/<default>` as the base, or `<default>` when git
+refuses the remote range. `read_unit_commits` returns the unit commits among them, each with its
+label, its body record, which arm of a closing record matched, and its changed files. Only the
+labels a task run's driver makes are kept, and a record's first word matches in any case and the
+rest exactly. Both ranges unknown to git, and output that is not UTF-8, raise `RecordError` with a
+one-line message.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules and
@@ -20,7 +23,13 @@ from pathlib import Path
 import pytest
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.unit_commits import UnitCommit, read_unit_commits
+from devscene_flow_host.records.unit_commits import (
+    BranchCommit,
+    BranchCommits,
+    UnitCommit,
+    read_branch_commits,
+    read_unit_commits,
+)
 from round_fixtures import commit, git
 
 
@@ -50,6 +59,52 @@ def _commit(root: Path, name: str, message: str) -> str:
 def _only(root: Path) -> UnitCommit:
     (found,) = read_unit_commits(root, "dev")
     return found
+
+
+def _three(root: Path) -> tuple[BranchCommit, ...]:
+    """Plants three branch commits, one of them no unit commit, and returns them as read."""
+    _repo(root)
+    first = _commit(root, "a.md", "feat: Task 1 — Add x")
+    second = _commit(
+        root,
+        "b.md",
+        "chore: Task 2 — Close it\n\nrecord disposition of Task 2 — tool-layer guard refused it\n",
+    )
+    third = _commit(root, "c.md", "docs: describe x")
+    return (
+        BranchCommit(first, "feat: Task 1 — Add x", "", ("a.md",)),
+        BranchCommit(
+            second,
+            "chore: Task 2 — Close it",
+            "record disposition of Task 2 — tool-layer guard refused it",
+            ("b.md",),
+        ),
+        BranchCommit(third, "docs: describe x", "", ("c.md",)),
+    )
+
+
+def test_the_commits_beyond_the_remote_default_branch_are_read(tmp_path: Path) -> None:
+    three = _three(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/dev", "dev")
+    assert read_branch_commits(tmp_path, "dev") == BranchCommits(base="origin/dev", commits=three)
+
+
+def test_the_remote_ref_bounds_the_range_where_it_differs(tmp_path: Path) -> None:
+    three = _three(tmp_path)
+    git(tmp_path, "update-ref", "refs/remotes/origin/dev", "HEAD~1")
+    assert read_branch_commits(tmp_path, "dev") == BranchCommits(
+        base="origin/dev", commits=three[2:]
+    )
+
+
+def test_without_the_remote_ref_the_local_default_branch_is_the_base(tmp_path: Path) -> None:
+    three = _three(tmp_path)
+    assert read_branch_commits(tmp_path, "dev") == BranchCommits(base="dev", commits=three)
+
+
+def test_a_branch_with_no_commit_of_its_own_reads_no_branch_commit(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    assert read_branch_commits(tmp_path, "dev") == BranchCommits(base="dev", commits=())
 
 
 def test_each_label_a_driver_makes_is_kept_oldest_first(tmp_path: Path) -> None:
@@ -139,6 +194,17 @@ def test_each_record_form_is_read_in_both_cases_of_its_first_word(
     _commit(tmp_path, "a.md", f"{subject}\n\n{record}")
     found = _only(tmp_path)
     assert (found.disposition, found.index_only) == (disposition, index_only)
+
+
+def test_only_an_already_passing_record_sets_already_passing(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _commit(tmp_path, "a.md", "feat: Task 1 — Add x\n\nrecord disposition of Task 1 — refused")
+    _commit(tmp_path, "b.md", "fix: Test fix 2 — Fix y\n\nmark Finding 2 already passing — fixed")
+    _commit(tmp_path, "c.md", "feat: Task 3 — Add z\n\nmark Task 3 done — i.md")
+    assert [
+        (found.label, found.disposition, found.already_passing)
+        for found in read_unit_commits(tmp_path, "dev")
+    ] == [("Task 1", "refused", False), ("Test fix 2", "fixed", True), ("Task 3", None, False)]
 
 
 @pytest.mark.parametrize(

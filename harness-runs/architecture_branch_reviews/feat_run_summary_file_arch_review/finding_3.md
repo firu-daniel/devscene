@@ -39,3 +39,10 @@ The rule sources:
    - Delete `devscene-flow-host/tests/test_branch_commits.py`. Move its range and fallback cases into the unit-commits suite, against the public reader, keeping their hand-written expected values.
    - Keep `tests/test_task_run_review.py`'s disposition cases, now passing through `read_unit_commits`.
    - Update the module docstrings of `records/unit_commits.py`, `records/task_run_phases.py` and `records/task_run_review.py` to name the single reader.
+
+- **Deviations from plan:**
+  - `test_branch_commits.py` → `test_a_failure_with_the_remote_ref_present_does_not_fall_back` was not moved. It asserted the deleted reader's fallback (fall back only when the remote ref is absent), and step 1 keeps `unit_commits`'s fallback on any refusal. `test_a_default_branch_git_does_not_know_is_a_record_error` was not moved either: `test_unit_commits.py` already has a case of that name that asserts `unit_commits`'s message.
+  - The moved range cases' expected `BranchCommit` values also carry each commit's short sha and paths, because the single reader returns them. The sha is read back through `git rev-parse --short`, as the suite's other cases already do.
+  - Step 3's conditional was applied. D.2's **Dispositioned units** counts dispositions only, and `unit_loop_core.md` gives `already_passing` its own route, so `UnitCommit` gained `already_passing: bool = False`, which `_dispositions` filters out. `test_task_run_review.py`'s disposition case gained an `already passing` commit that must stay out of the result.
+  - Step 4's shared git helper is `records/unit_commits.py` → `run_git`, and the remote name is `REMOTE`. `_delivery` imports both.
+  - An `\r` before a body line's end is no longer stripped before matching. That follows `unit_commits._record`, the single reader.
