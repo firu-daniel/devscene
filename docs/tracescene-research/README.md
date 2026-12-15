@@ -235,7 +235,7 @@ Two tracks. The **reporting track** is what #621 requires before more reporting 
 
 ## 8. Open questions
 
-1. **The reporting package's name** — `devscene-run-report` or finding 4's `devscene-run-summary` — and the flow host's console-script name for `report` (`04 → ## Open questions` 1).
+1. **The reporting package's name:** _decided by the maintainer, 2026-12-15:_ `devscene-run-report`. Still open: the flow host's console-script name for `report` (`04 → ## Open questions` 1).
 2. **Do observations, the digest and statistics leave the flow host later?** They render but run as graph steps (`01 → ## Open questions` 1).
 3. **The environment**: a uv workspace, the top package's project, or two environments (`04 → §5`). A clean adopter provision settles it.
 4. **The event file's size on the branch** over a long run (§6 C4). A real run with branch 12 shows it; if too large, commit a compacted form.
