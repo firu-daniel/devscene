@@ -11,6 +11,7 @@
   - screened: harness-runs/clarifications/feat_run_summary_file/answer_1.md sha256=ec72c0b29ce78569afb9e1fbc90cdd53c79325d18526cf391ec0c7216831e2c1
   - screened: harness-runs/clarifications/feat_run_summary_file/answer_2.md sha256=da4332bc2c09a03eb7d57c0445b57c415c039225ad0da8d24fd742810764b184
   - screened: harness-runs/clarifications/feat_run_summary_file/answer_3.md sha256=f1d364580086af116b861cff7518d41356aaee463c92d2cd555811b1f51ad6ce
+  - screened: harness-runs/clarifications/feat_run_summary_file/answer_5.md sha256=6e8c49411bddbb94076616fde0cd89991a6a2a62ec4cec9d5da9da3773ef744a
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
