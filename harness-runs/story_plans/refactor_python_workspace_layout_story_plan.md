@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_la
 10. [x] **Task 10** — Hold the root lock to every member's dependencies and drop devscene-flow-host's own lock _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 11** — Bring python-service.sh, the self-adopted scripts and the scripts/python links level _(layer: general)_ _(points: 15)_
 12. [x] **Task 12** — Workflow park point: audit the workspace's root lock in supply-chain.yml _(layer: general)_ _(points: 5)_
-13. [ ] **Task 13** — Document the workspace in docs/development.md and docs/cli.md _(layer: general)_ _(points: 15)_
+13. [x] **Task 13** — Document the workspace in docs/development.md and docs/cli.md _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
