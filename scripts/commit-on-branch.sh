@@ -336,7 +336,11 @@
 # its contents excluded from the work files (`ucl_stage_set`). The branch's
 # observations file, the path `--artifact observations` commits, is never part
 # of a unit's commit: the run driver keeps it uncommitted until its drive ends,
-# so here it is neither staged, nor a work file, nor a change. The `--flip`
+# so here it is neither staged, nor a work file, nor a change. The branch's run
+# reports record, the path `--artifact run-reports` commits, is left out the
+# same way: the run driver keeps it uncommitted until its drive ends, and a
+# refused session commit leaves it dirty until the next `run-reports` commit.
+# The `--flip`
 # ledger is staged as an index-only path: never a work file, and part of the
 # index-only set when no work file was staged. `--require-work` with no work
 # file is exit 5, before either tick. An already-`[x]` entry with nothing
@@ -1067,9 +1071,11 @@ if [ "$fe" -eq 1 ]; then
       # This call overwrites UCL_SUBJECT and UCL_PATHS; `subject` is already kept.
       ucl ucl_artifact observations "$state_dir" "$branch" || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
       observations_rel="${UCL_PATHS[0]}"
+      ucl ucl_artifact run-reports "$state_dir" "$branch" || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
+      reports_rel="${UCL_PATHS[0]}"
       { cat "$work/diff" && printf -- '--others\0' && cat "$work/others"; } >"$work/listing.fe"
       UCL_STAGE_FILE="$work/stage"
-      ucl ucl_stage_set "$work/listing.fe" "$plan_rel" "$findings_rel" "$detail_rel" "$fdir_rel" "$observations_rel" \
+      ucl ucl_stage_set "$work/listing.fe" "$plan_rel" "$findings_rel" "$detail_rel" "$fdir_rel" "$observations_rel" "$reports_rel" \
         || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
       if [ "$entry_state" = done ] && [ "$ledger_state" != open ] && [ "$UCL_CHANGED_COUNT" -eq 0 ]; then
         echo "commit-on-branch.sh: nothing to commit" >&2
