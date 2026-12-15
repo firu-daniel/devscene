@@ -7,7 +7,10 @@ the highest `review_<n>.md` — and every `<…>` the templates do not name stay
 records a reviewer `FAIL`'s absolute `detail` repo-relative, fails a `FAIL` with no `detail` as
 `infra`, fails a unit whose heading cannot be read as `agent` with nothing dispatched, and adds the
 implementer's flags and only one cause clause per unit to `UnitNotes`, `dispositioned` before
-`already passing`. An answered escalation raised by `implement` naming the picked unit is
+`already passing`. A `park_point_landed` return adds `park point landed: <cause>` beside that
+clause, never replacing it, and never calls `report_implemented`: a fresh `UnitNotes` still
+requires work after it, and after `begin_unit` only a later `implemented` layer requires work
+again. An answered escalation raised by `implement` naming the picked unit is
 delivered once, both texts between the untrusted-data markers on a trailing `context_notes:`, on
 that unit's first iteration-0 implement prompt; one naming another unit, one raised by a function
 node, and a fix or review prompt deliver nothing; a pair carrying the end marker is named by path
@@ -568,6 +571,56 @@ def test_a_disposition_replaces_an_earlier_already_passing_clause(tmp_path: Path
     asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
 
     assert notes.drain() == ("a flag", "dispositioned: refused")
+
+
+def test_a_landed_park_point_on_a_fresh_drive_still_requires_work(tmp_path: Path) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    returns: dict[str, Mapping[str, object]] = {
+        "implement": {"outcome": "park_point_landed", "cause": "abc1234 chore: x"}
+    }
+    inner = _Inner(Completed("park_point_landed"))
+    executor = _executor(inner, root, notes=notes, documents=returns)
+
+    asyncio.run(executor.run(_dispatch("layer-implementer")))
+
+    assert notes.require_work is True
+
+
+def test_a_landed_park_point_drops_the_work_requirement_until_a_layer_implements(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    returns: dict[str, Mapping[str, object]] = {}
+    inner = _Inner(Completed("park_point_landed"), Completed("implemented"))
+    executor = _executor(inner, root, notes=notes, documents=returns)
+    notes.begin_unit()
+
+    returns["implement"] = {"outcome": "park_point_landed", "cause": "abc1234 chore: x"}
+    asyncio.run(executor.run(_dispatch("layer-implementer")))
+    assert notes.require_work is False
+    returns["implement"] = {"outcome": "implemented"}
+    asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
+
+    assert notes.require_work is True
+
+
+def test_a_park_point_clause_lands_beside_a_disposition_and_never_replaces_it(
+    tmp_path: Path,
+) -> None:
+    root = _plant(tmp_path, _FINDING_INDEX)
+    notes = UnitNotes()
+    returns: dict[str, Mapping[str, object]] = {}
+    inner = _Inner(Completed("prohibited"), Completed("park_point_landed"))
+    executor = _executor(inner, root, notes=notes, documents=returns)
+
+    returns["implement"] = {"outcome": "prohibited", "cause": "refused"}
+    asyncio.run(executor.run(_dispatch("layer-implementer")))
+    returns["implement"] = {"outcome": "park_point_landed", "cause": "abc1234 chore: x"}
+    asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
+
+    assert notes.drain() == ("dispositioned: refused", "park point landed: abc1234 chore: x")
 
 
 # --- The review generator ----------------------------------------------------------------------

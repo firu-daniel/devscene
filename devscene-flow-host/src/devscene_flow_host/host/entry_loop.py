@@ -83,7 +83,8 @@ The rule:
   refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
 - `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
   since: a fresh instance — a drive entered past `pick` — requires work, and only a unit every
-  layer of which closed `prohibited` or `already_passing` in this drive commits without it.
+  layer of which closed `prohibited`, `already_passing` or `park_point_landed` in this drive
+  commits without it.
   `begin_unit` also clears the clauses and advances `generation`.
 - `UnitBoundary.seconds` is `None` unless the pending set is exactly one `Call` at `PICK_NODE`, so
   PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's

@@ -65,3 +65,6 @@ The task prompt's acceptance cases, which this task's tests carry:
 - Each edited test file passes through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`, for `test_entry_loop_graph.py`, `test_loop_prompts.py` and `test_run_gates_agreement.py`.
 - `git diff -- devscene-flow-host/src/devscene_flow_host/host/entry_loop.py` changes docstring lines only. `UnitNotes` and `EntryLoopFunctions._commit` are byte-identical.
 - Case (a) shows the acceptance criterion end to end in the graph walk: a park point on `HEAD` ticks with no `no_work`. Cases (b) and (c) show the guarantee held.
+
+- **Deviations from plan:**
+  - **Assumption:** case (b) (`test_an_implemented_unit_with_no_work_file_is_still_refused`) scripts a second implementer dispatch, `park_point_landed`, after the refused `implemented` one, so the walk observed returning to `pick` on `no_work` then ends instead of reaching the `redo` cap that `test_a_second_no_work_refusal_in_a_row_stops` already covers; reversible by scripting `implemented` twice and asserting the `no_work` stop.
