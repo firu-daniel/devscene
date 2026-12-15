@@ -9,7 +9,11 @@ keeps a node's attempt log only when its last attempt also failed for an infrast
 adds each per-session observation category once for its case; reports an opened session to
 `session_started` and its row to `session_ended`, a timed-out one's under its opened seq;
 passes a session's refused calls to `count_refused` and a completed plan writer's
-`corpus_staleness` to `report_stale`; and observes and narrates an undelivered `Launch` with its
+`corpus_staleness` to `report_stale`; with a `RunReportsTarget`, adds a completed
+`task-plan-writer` or `branch-reviewer` `returned`, or `skeptic-reviewer` `PASS` or `FAIL`, return's
+`corpus_staleness` — `[]` when absent — to the run reports record, records no other return, and
+narrates an unreadable record instead of raising; and observes and narrates an undelivered
+`Launch` with its
 `undelivered_strikes + 1` count, except the one reaching the limit; and, as a stream
 sink, writes a live session's node file and formatted log lines before the session ends,
 passing the formatter whole lines only when chunks of two streams interleave; and,
@@ -27,9 +31,11 @@ Deliberately not covered:
 """
 
 import asyncio
+import json
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Final
 
 import pytest
 from graphscene import (
@@ -49,7 +55,7 @@ from devscene_flow_host.host.claude_executor import (
     StreamSink,
     UsageSink,
 )
-from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.plugin_contracts import AgentContract
 from fake_claude import plant
@@ -129,7 +135,11 @@ def _usage(
 
 
 def _sessions(
-    tmp_path: Path, formatter: str = "true", *, backoff_seconds: float = 0
+    tmp_path: Path,
+    formatter: str = "true",
+    *,
+    backoff_seconds: float = 0,
+    run_reports: RunReportsTarget | None = None,
 ) -> tuple[NodeSessions, _RecordingObservations, list[str]]:
     observations = _RecordingObservations()
     narrated: list[str] = []
@@ -140,8 +150,28 @@ def _sessions(
         narrate=narrated.append,
         backoff_seconds=backoff_seconds,
         undelivered_limit=3,
+        run_reports=run_reports,
     )
     return sessions, observations, narrated
+
+
+_RECORD: Final = "state/run_summaries/feat_x_reports.json"
+
+
+def _reporting(tmp_path: Path) -> tuple[NodeSessions, _RecordingObservations, list[str]]:
+    target = RunReportsTarget(repo_root=tmp_path, state_dir="state", branch="feat_x", needles=())
+    return _sessions(tmp_path, run_reports=target)
+
+
+def _returned(
+    sessions: NodeSessions, agent: str, result: NodeResult, document: dict[str, object] | None
+) -> None:
+    sessions.record(_usage("node", result, return_document=document))
+    sessions.record(Launch(1, "node", agent, 1, 3, result))
+
+
+def _record(tmp_path: Path) -> object:
+    return json.loads((tmp_path / _RECORD).read_text(encoding="utf-8"))
 
 
 def test_it_answers_both_sink_protocols(tmp_path: Path) -> None:
@@ -483,6 +513,107 @@ def test_staleness_of_another_agent_or_a_failed_plan_writer_is_never_reported(
     sessions.record(_usage("plan_writer", done, return_document=document))
     sessions.record(Launch(2, "plan_writer", "task-plan-writer", 1, 3, failed))
     assert observations.stale == []
+
+
+@pytest.mark.parametrize(
+    ("agent", "outcome"),
+    [
+        ("task-plan-writer", "returned"),
+        ("branch-reviewer", "returned"),
+        ("skeptic-reviewer", "PASS"),
+        ("skeptic-reviewer", "FAIL"),
+    ],
+)
+def test_each_recorded_agent_and_outcome_writes_the_record(
+    tmp_path: Path, agent: str, outcome: str
+) -> None:
+    sessions, _, narrated = _reporting(tmp_path)
+    document: dict[str, object] = {
+        "outcome": outcome,
+        "corpus_staleness": ["stale-rule: a", 1, "undescribed-layer: b"],
+    }
+    _returned(sessions, agent, Completed(outcome), document)
+    assert _record(tmp_path) == {
+        "reports": {
+            agent: {"corpus_staleness": ["stale-rule: a", "undescribed-layer: b"], "returns": 1}
+        }
+    }
+    assert narrated == []
+
+
+def test_an_absent_field_records_the_return_with_an_empty_list(tmp_path: Path) -> None:
+    sessions, _, _ = _reporting(tmp_path)
+    _returned(sessions, "branch-reviewer", Completed("returned"), {"outcome": "returned"})
+    assert _record(tmp_path) == {
+        "reports": {"branch-reviewer": {"corpus_staleness": [], "returns": 1}}
+    }
+
+
+@pytest.mark.parametrize(
+    ("agent", "result", "document"),
+    [
+        pytest.param(
+            "branch-reviewer",
+            Completed("questions"),
+            {"outcome": "returned", "questions": ["q"], "corpus_staleness": ["stale-rule: a"]},
+            id="questions",
+        ),
+        pytest.param(
+            "skeptic-reviewer",
+            Completed("blocker"),
+            {"outcome": "blocker", "blocker": "x"},
+            id="blocker",
+        ),
+        pytest.param(
+            "layer-implementer",
+            Completed("implemented"),
+            {"outcome": "implemented", "corpus_staleness": ["stale-rule: a"]},
+            id="unrecorded-agent",
+        ),
+        pytest.param(
+            "task-plan-writer",
+            Failed("infra", "no story index"),
+            {"outcome": "returned", "corpus_staleness": ["stale-rule: a"]},
+            id="failed",
+        ),
+        pytest.param("task-plan-writer", Completed("returned"), None, id="no-document"),
+    ],
+)
+def test_a_return_outside_the_recorded_ones_records_nothing(
+    tmp_path: Path, agent: str, result: NodeResult, document: dict[str, object] | None
+) -> None:
+    sessions, _, narrated = _reporting(tmp_path)
+    _returned(sessions, agent, result, document)
+    assert not (tmp_path / _RECORD).exists()
+    assert [line for line in narrated if line.startswith("run-reports:")] == []
+
+
+def test_no_target_records_nothing(tmp_path: Path) -> None:
+    sessions, _, _ = _sessions(tmp_path)
+    _returned(sessions, "task-plan-writer", Completed("returned"), {"outcome": "returned"})
+    assert not (tmp_path / _RECORD).exists()
+
+
+def test_an_unreadable_record_is_narrated_not_raised(tmp_path: Path) -> None:
+    record = tmp_path / _RECORD
+    record.parent.mkdir(parents=True)
+    record.write_text("{not json", encoding="utf-8")
+    sessions, observations, narrated = _reporting(tmp_path)
+    document: dict[str, object] = {"outcome": "returned", "corpus_staleness": ["stale-rule: a"]}
+    _returned(sessions, "task-plan-writer", Completed("returned"), document)
+    assert narrated == [f"run-reports: not recorded — {record}: not valid JSON"]
+    assert record.read_text(encoding="utf-8") == "{not json"
+    assert observations.stale == [["stale-rule: a"]]
+
+
+def test_a_recorded_plan_writer_still_reports_its_staleness_to_the_observations(
+    tmp_path: Path,
+) -> None:
+    sessions, observations, _ = _reporting(tmp_path)
+    document: dict[str, object] = {"outcome": "returned", "corpus_staleness": ["stale-rule: a"]}
+    _returned(sessions, "task-plan-writer", Completed("returned"), document)
+    assert observations.stale == [["stale-rule: a"]]
+    assert observations.added == []
 
 
 def test_an_infra_failure_with_attempts_left_is_flow_efficiency(tmp_path: Path) -> None:

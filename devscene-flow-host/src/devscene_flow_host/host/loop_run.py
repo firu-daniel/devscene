@@ -96,7 +96,7 @@ from devscene_flow_host.host.loop_prompts import (
     LoopPromptBuilder,
     ReviewMemory,
 )
-from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_entry import answered_function_park
 from devscene_flow_host.host.planning_run import graph_contracts
@@ -141,6 +141,7 @@ class LoopRequest:
     observations: Observations
     narrate: Callable[[str], None]
     row: LoopRow
+    run_reports: RunReportsTarget | None = None
 
 
 @dataclass(frozen=True)
@@ -240,6 +241,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         narrate=request.narrate,
         backoff_seconds=limits.backoff_seconds,
         undelivered_limit=UNDELIVERED_LIMIT,
+        run_reports=request.run_reports,
     )
     claude = ClaudeExecutor(
         command=request.command,

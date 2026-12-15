@@ -173,7 +173,7 @@ from devscene_flow_host.host.gates_parks import (
 from devscene_flow_host.host.loop_answers import ReviewAnswers
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_run import LoopOutcome
-from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome, graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
@@ -254,6 +254,7 @@ class RunGatesRequest:
     shared_args: tuple[str, ...] = ()
     venv: Path | None = None
     scratch: Path = field(default_factory=Path)
+    run_reports: RunReportsTarget | None = None
 
 
 @dataclass(frozen=True)
@@ -388,6 +389,7 @@ async def run_gates_row(request: RunGatesRequest) -> RunGatesOutcome:
         narrate=request.narrate,
         backoff_seconds=limits.backoff_seconds,
         undelivered_limit=UNDELIVERED_LIMIT,
+        run_reports=request.run_reports,
     )
     signals = KillSwitchSignals(
         FileRunSignals(
