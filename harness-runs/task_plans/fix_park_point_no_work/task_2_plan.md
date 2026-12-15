@@ -42,3 +42,7 @@
 - `grep -n park_point_landed plugin/agents/layer-implementer.md plugin/schemas/layer-implementer.return.json` shows the schema variant and every bullet above. The outcomes `### Return fields` names equal the schema's five `outcome` consts: `implemented`, `prohibited`, `already_passing`, `park_point_landed` and `blocker`.
 - `git diff -- plugin/agents/layer-implementer.md` shows the workflow paragraph's label, heading literal and `workflow park point: ` blocker line unchanged, and no new bold-labelled paragraph.
 - Reading the workflow paragraph and the `outcome` bullet together: the re-lock detail file named above, with its lock on `HEAD`, now closes on `park_point_landed`. With the lock missing, it still returns `blocker` with its exact request.
+
+**Deviations from plan:**
+
+- **Assumption:** the `outcome` bullet's `blocker` clause read *"a workflow park point whose change is not on the branch tip included"*; it now reads *"a park point …"* so the missing-change case covers both park-point kinds the new `park_point_landed` definition names. No file outside `plugin/agents/layer-implementer.md` quotes the old clause (`grep -rln "park point whose change" cli/test cli/src plugin docs`). Reversible by restoring the word `workflow`.
