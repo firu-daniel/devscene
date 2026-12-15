@@ -10,14 +10,16 @@
 # the extra `sync --with-models` installs. Its rows are `docs-retrieval-service`
 # (`devscene-docs-retrieval`, `devscene-docs-retrieval-test`, `models`), `graphscene` (no console
 # script, no compose project, no `models` extra) and `devscene-flow-host` (no console script, no
-# compose project, no `models` extra; it depends on `graphscene` through an editable path source, so
-# its environment reads `graphscene/src/` in the same checkout).
+# compose project, no `models` extra). `graphscene` and `devscene-flow-host` are members of the uv
+# workspace the repository-root `pyproject.toml` declares, locked together in the root `uv.lock`,
+# and `devscene-flow-host`'s environment reads `graphscene/src/` in the same checkout.
 #
 # Sub-commands (paths and arguments are relative to the selected package's directory):
 #   [--package <dir>]    selects a table row, before the sub-command; default
 #                        `docs-retrieval-service`. A directory that is not a row is refused even
 #                        when it holds a `pyproject.toml`.
-#   lock                 uv lock — rewrite uv.lock. Provisioning; reaches the network.
+#   lock                 uv lock — rewrite the lock: for a workspace member row the root uv.lock,
+#                        for `docs-retrieval-service` its own. Provisioning; reaches the network.
 #   sync [--with-models] uv sync --frozen with the dev group. Provisioning; reaches the network.
 #                        Without the flag the `models` extra is NOT installed, and a plain `sync`
 #                        after a `--with-models` one removes it again.

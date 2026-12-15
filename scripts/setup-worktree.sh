@@ -91,12 +91,13 @@
 #      than being an error — a project with no build step is ordinary. A build
 #      is skipped when the dependency install failed, because a build on a
 #      failed install only produces a second, less clear failure.
-#   6. The flow walker's environment (`hr_flow_host_provision`): the project
-#      `<scriptsDir>/python/devscene-flow-host` synced into
-#      `<scriptsDir>/python/.venv`. It runs whatever step 5 answered. No `uv` on
-#      PATH, no project there, or a failed sync prints one
+#   6. The flow walker's environment (`hr_flow_host_provision`): the workspace
+#      `<scriptsDir>/python`, every member, synced into
+#      `<scriptsDir>/python/.venv` after its lock is checked against its
+#      members. It runs whatever step 5 answered. No `uv` on PATH, a missing
+#      workspace root file or member, a stale lock, or a failed sync prints one
 #      `flow-host: provision: failed …` line and fails the bootstrap, because
-#      the flow walker cannot run without the environment. Under `--target` the project is the main
+#      the flow walker cannot run without the environment. Under `--target` the workspace is the main
 #      checkout's and only the environment is <dir>'s, so a copy's environment
 #      is never built from packages its run wrote.
 #
