@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_la
 5. [x] **Task 6** — Build the shell side from HR_FLOW_HOST_PACKAGES and provision the whole workspace with a lock check _(layer: cli)_ _(points: 20)_
 6. [x] **Task 7** — Move the provisioning fixture suites onto the workspace layout _(layer: cli)_ _(points: 15)_
 7. [x] **Task 8** — Write-protect and grade the workspace root files as doctor and the profile grade the packages _(layer: cli)_ _(points: 15)_
-8. [ ] **Task 9** — Prove a third listed package is staged, provisioned and importable, and every console script runs _(layer: cli)_ _(points: 15)_
+8. [x] **Task 9** — Prove a third listed package is staged, provisioned and importable, and every console script runs _(layer: cli)_ _(points: 15)_
 9. [ ] **Task 4** — Delete graphscene's own uv.lock _(layer: graphscene)_ _(points: 5)_
 10. [ ] **Task 10** — Hold the root lock to every member's dependencies and drop devscene-flow-host's own lock _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Bring python-service.sh, the self-adopted scripts and the scripts/python links level _(layer: general)_ _(points: 15)_
