@@ -17,6 +17,9 @@ Also Task 11, which made `plugin/instructions/run_reports.md` → `## Recording 
 
 - `plugin/docs/AUTONOMOUS_FLOW.md` → **6. The closing phase (Phase D).**, and `## The wiring table`
 - `plugin/commands/branch-start-plan-autonomous.md`, the paragraph opening *"Per-run statistics and the Done summary stay **per-run-copy**"*
+- `plugin/instructions/run_reports.md` → `## Who may cite this` (one roster entry)
+
+**The roster rule.** `plugin/instructions/run_reports.md` keeps a `## Who may cite this` roster of every plugin document that points at it, and Task 11 wrote it with the two autonomous forks. The wiring-table row below makes `plugin/docs/AUTONOMOUS_FLOW.md` a citer, so the same edit adds it to that roster. Task 11 created the module; this task edits only that roster.
 
 **Work:**
 
@@ -26,11 +29,12 @@ Also Task 11, which made `plugin/instructions/run_reports.md` → `## Recording 
   - `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md`;
   - `<scripts_dir>/run-summary.sh`.
 
-  Put it in the table's existing order, beside the Phase-D rows, and match their cell form.
+  Put it in the table's existing order, beside the Phase-D rows, and match their cell form. In the same edit, add `` - `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md` `` to `plugin/instructions/run_reports.md` → `## Who may cite this`, in that list's own form and order.
 - [ ] `branch-start-plan-autonomous.md`: the per-run-copy sentence gains that the run summary file is written inside the run copy and committed on the branch, so unlike the transcript it survives the run copy. Keep the sentence's other claims unchanged.
 
 **Verification:**
 
 - The tree guards over `plugin/**/*.md` pass, run as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 states.
 - `grep -n "run_summaries\|run-summary.sh\|run_reports.md" plugin/docs/AUTONOMOUS_FLOW.md plugin/commands/branch-start-plan-autonomous.md` shows each edit.
+- `grep -rln "instructions/run_reports.md" plugin` lists only documents on `run_reports.md`'s own roster, plus the module itself, and `plugin/docs/AUTONOMOUS_FLOW.md` is among them.
 - Every `${CLAUDE_PLUGIN_ROOT}/…` path you added resolves to a file under `plugin/`. List them with `grep -on '\${CLAUDE_PLUGIN_ROOT}/[A-Za-z_/.-]*' plugin/docs/AUTONOMOUS_FLOW.md`.

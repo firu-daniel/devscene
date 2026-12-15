@@ -5,6 +5,7 @@
 **Depends on:**
 
 - **Task 2.** `branch-reviewer`'s `returned` variant and `skeptic-reviewer`'s `PASS` / `FAIL` variants accept an optional `corpus_staleness`, an array of non-empty strings, in `plugin/schemas/<agent>.return.json`. The driver checks returns against those schemas, so a stub return carrying the field is valid only after Task 2.
+- **Task 1.** `commit-on-branch.sh --unit` leaves `<state_dir>/run_summaries/<branch>_reports.json` out of every unit commit: never staged, never a work file. So the record may stay dirty across the drive's later rows until the drive-end commit below, and only `--artifact run-reports` commits it.
 - **Task 4.** It defines, in these exact forms:
   - `devscene_flow_host.records.run_reports.REPORTERS` = `("task-plan-writer", "branch-reviewer", "skeptic-reviewer")`;
   - `devscene_flow_host.host.run_reports.record_report(repo_root, state_dir, branch, agent, entries, needles) -> bool`, which adds one return, merges the entries and writes the record at `<state_dir>/run_summaries/<branch>_reports.json`. It raises `RecordError` on an unreadable record and `ValueError` on an unknown agent;

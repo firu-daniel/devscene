@@ -32,9 +32,11 @@
   - Improvement observations: `count` is the `^## ` entry headings in `<state_dir>/improvement_observations/<branch>.md`.
   - Clarification digest: `count` is the `^## question_` block headings in `<state_dir>/clarification_digests/<branch>.md`.
   - Docs: `count` is the branch commits whose subject opens `docs: `, and `path` is `None`.
-- `NothingToWrite()` — the step's ledger entry is `[x]` and its file is untracked or absent; for docs, no `docs: ` commit.
+- `NothingToWrite()` — observations and digest only: the step's ledger entry (`Do` / `Dc`) is `[x]` and its file is **absent** from the working tree. Never used for docs.
+- `NotCommitted(path)` — observations and digest only: the ledger entry is `[x]` and the file is **present but untracked**. The ledger marks these steps `[x]` on failure too (`host/ledger_templates/task.md`: *"…, or failed with the cause logged"*), and a refused first commit leaves the written file untracked (`plugin/instructions/plan_orchestration_instructions_autonomous.md`'s commit-point list: *"an untracked first write is left alone on a refusal or failure"*). So the step wrote something that did not land; no artifact records why. `path` is the repo-relative file path.
+- `NoDocsCommit()` — docs only: `Dd` is `[x]` and the branch carries no commit whose subject opens `docs: `. No artifact tells a docs phase that had nothing to write from one that failed, so this form claims neither.
 - `StatisticsWritten(success_rate, path)` — `<state_dir>/branch_statistics/<branch>/statistics.md` is tracked. `success_rate` is the value in its `## Summary` line `` - `success_rate`: **`<value>`** ``, the shape `plugin/samples/sample_statistics.md` shows.
-- `NotWritten(cause: str | None)` — statistics only: `Ds` is `[x]` and no file is tracked. `cause` is `None` here, because no artifact records one.
+- `NotWritten(cause: str | None)` — statistics only, never generalised to the other steps: `Ds` is `[x]` and no file is tracked. `cause` is `None` here, because no artifact records one.
 - `Unresolved(ids)` — a phase whose ledger entries include a `[ ]`.
 
 `TaskRunPhases(outcome, tasks, parity, architecture, branch_review, review_fixes, skeptic, qa, run_gates, docs, statistics, observations, digest)` holds one of the above, or `Unreadable`, per field. `read_task_run_phases(repo_root, config, branch) -> TaskRunPhases` builds it. It never raises for an unreadable source: each field reads its own sources and becomes `Unreadable` on a `RecordError` or `OSError`, so one bad file never blanks the rest. A missing ledger makes every ledger-dependent field `Unreadable` with the ledger's own `_missing` message.
@@ -82,7 +84,7 @@ Reuse the existing readers:
 
 - [ ] `records/branch_commits.py` and its tests. Plant a fixture repository under `tmp_path` with an `origin` remote-tracking ref and a branch with three commits: one `docs: ` subject, and one carrying a `record disposition of Task 2 — <cause>` body line. Assert the subjects and bodies come back exactly. Assert the fallback base is reported when `origin/<default_branch>` is absent.
 - [ ] `records/config.py` (`typecheck_command`) and `records/ledger.py` (`read_recorded_run_mode`), each with its exact-message `RecordError` cases added to `tests/test_config.py` and `tests/test_ledger.py`.
-- [ ] `records/task_run_phases.py`: the forms and `read_task_run_phases`, per the table and form definitions above. Write the docstring under *"The rule:"* and *"Deliberately not covered"*. That section states that a best-effort step's failure cause lives only in the run log, which is why `NotWritten.cause` is `None`.
+- [ ] `records/task_run_phases.py`: the forms and `read_task_run_phases`, per the table and form definitions above. Write the docstring under *"The rule:"* and *"Deliberately not covered"*. That section states that a best-effort step's failure cause lives only in the run log, which is why `NotWritten.cause` is `None`, `NotCommitted` carries no cause, and `NoDocsCommit` does not say whether the docs phase wrote nothing or failed.
 - [ ] `tests/test_task_run_phases.py`: plant ledgers copied from `devscene-flow-host/src/devscene_flow_host/host/ledger_templates/task.md` with marks filled in, and add one case per form. At least:
   - parity `NotEnabled` (`parity=false`, `[-]`);
   - parity `SeededSkipped` (`parity=true`, `[-]`);
@@ -92,7 +94,11 @@ Reuse the existing readers:
   - architecture `PassedClean` and `FindingsFixed`;
   - `Converged` on attempt 2;
   - `GatesPassed` on round 2 with `typecheck_run` `False` under `<none>`;
-  - `Written`, `NothingToWrite` and `NotWritten` for each best-effort step that has them;
+  - `Written` for observations, digest and docs;
+  - `NothingToWrite` for observations and for digest, each with its file absent;
+  - `NotCommitted` for observations and for digest, each with its `[x]` entry and its file present but untracked — the case the step's line must never read as nothing to write;
+  - `NoDocsCommit` with `Dd` `[x]` and no `docs: ` commit;
+  - `StatisticsWritten` and `NotWritten(None)` for statistics;
   - a `LedgerOutcome` with one `[ ]` entry named;
   - an unreadable source, such as a story index that is a directory, giving `Unreadable` in that field alone while the others still read.
 

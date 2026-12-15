@@ -26,6 +26,7 @@
 - `docs/remote-execution.md`, the bullet ending *"Each autonomous fork's `## Override K — headless QA skip (autonomous fork only)` owns that wording"*
 - `docs/watcher.md`, the table of scripts that holds the `prompt-injection-screen.sh` row
 - `docs/cli.md` → **Two families land in `scriptsDir`**, wherever it names the scripts the orchestrating session runs
+- `docs/development.md`, the headless-run check's pass condition, the sentence carrying *"the Done summary carrying the `QA (Phase E): skipped` line"*
 - `docs/analyze.md`, the sentence saying corpus staleness is *"written to the branch's improvement-observations intake and the run's closing Done summary"*
 
 **Work:**
@@ -42,8 +43,11 @@
   - `docs/cli.md`: name `run-summary.sh` among the outer-loop scripts the orchestrating session runs, with the count corrected, wherever the section counts or lists them.
   - `docs/analyze.md`: staleness is also reported by `branch-reviewer` and `skeptic-reviewer`, and reaches the run summary file's **Owed after branch merge** section, beside the improvement-observations intake.
 
+- [ ] `docs/development.md`: the headless-run check's pass condition names a Done-summary line the task run no longer prints. After this branch the Done summary is the run summary's task-run section (Task 12), which Task 8's template renders as `` - **QA:** skipped — this run was launched headless by the watcher, … `` under `### Phases`, plus `- **QA:** run /devscene:branch-qa-test <branch> from a terminal session before merging.` under `### Owed before branch merge`. Reword only the clause *"the Done summary carrying the `QA (Phase E): skipped` line"* so it names those two lines, and say they are also in the committed `<state_dir>/run_summaries/<branch>.md`. Keep every other condition of the check, and its recording sentence, unchanged.
+
 **Verification:**
 
-- Every repo-relative path and `→` heading you added resolves. List the paths with `grep -on '`[a-z][A-Za-z0-9_./-]*\.\(md\|py\|sh\|mjs\)`' docs/structured-agent-returns.md docs/remote-execution.md docs/watcher.md docs/cli.md docs/analyze.md`, and `ls` each one this task introduced.
+- Every repo-relative path and `→` heading you added resolves. List the paths with `grep -on '`[a-z][A-Za-z0-9_./-]*\.\(md\|py\|sh\|mjs\)`' docs/structured-agent-returns.md docs/remote-execution.md docs/watcher.md docs/cli.md docs/analyze.md docs/development.md`, and `ls` each one this task introduced.
 - Every tree guard registered over this task's paths passes, as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 runs them.
+- `grep -n 'QA (Phase E): skipped' docs/development.md` prints nothing, and `grep -n 'branch-qa-test' docs/development.md` shows the reworded check.
 - No sentence you wrote names a path on this machine.

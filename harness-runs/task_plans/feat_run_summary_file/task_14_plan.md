@@ -4,14 +4,14 @@
 
 **Depends on:**
 
-- **Task 1.** It changed `cli/templates/scripts/lib/unit-commit-lib.sh`, adding the `run-reports` and `run-summary` artifact kinds, and possibly `cli/templates/scripts/commit-on-branch.sh`'s list of kinds.
+- **Task 1.** It changed `cli/templates/scripts/lib/unit-commit-lib.sh`, adding the `run-reports` and `run-summary` artifact kinds and `ucl_stage_set`'s reports-record exclusion, and `cli/templates/scripts/commit-on-branch.sh`, whose `--unit` path now leaves the reports record out of every unit commit.
 - **Task 10.** It added `cli/templates/scripts/run-summary.sh`, mode `0755`, and its `OUTER_LOOP_SCRIPTS` row. An outer-loop script is copied verbatim, with no substitution (`cli/test/outer-loop-scripts.test.mjs` header), so a byte copy is exactly what `init` writes.
 
 **Where this layer stops.** Copy only. No template is edited here, and no generated file other than these scripts is regenerated. The permission profiles under `.claude/` are not touched: `.claude/settings.json` and `.claude/settings.local.json` are write-protected in a run, and the script-allowlist guard already admits a script under `scripts/`. `harness-runs/run_summaries/README.md` is not created either: the next supervised `init --force` writes it, and an absent state-dir README changes no run.
 
 ### Targets
 
-The set is derived, never assumed. Run `git diff --name-only origin/dev...HEAD -- cli/templates/scripts`, then keep each printed path whose twin `scripts/<path after cli/templates/scripts/>` exists, plus `scripts/run-summary.sh` (new). It is expected to include `scripts/lib/unit-commit-lib.sh`.
+The set is derived, never assumed. Run `git diff --name-only origin/dev...HEAD -- cli/templates/scripts`, then keep each printed path whose twin `scripts/<path after cli/templates/scripts/>` exists, plus `scripts/run-summary.sh` (new). It is expected to include `scripts/lib/unit-commit-lib.sh` and `scripts/commit-on-branch.sh`.
 
 **Work:**
 

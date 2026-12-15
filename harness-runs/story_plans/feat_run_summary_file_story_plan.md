@@ -18,7 +18,7 @@ Two new artifact kinds go through the existing commit wrapper. `run-reports` com
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the `run-reports` and `run-summary` artifact kinds and the `run_summaries` state directory _(layer: cli)_ _(points: 15)_
+1. [ ] **Task 1** — Add the `run-reports` and `run-summary` artifact kinds, keep the reports record out of unit commits, and add the `run_summaries` state directory _(layer: cli)_ _(points: 20)_
 2. [ ] **Task 2** — Give `branch-reviewer` and `skeptic-reviewer` a `corpus_staleness` return field _(layer: plugin)_ _(points: 15)_
 3. [ ] **Task 3** — Hold the three agents' `corpus_staleness` type wording identical with a static check _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Read and write the run reports record _(layer: devscene-flow-host)_ _(points: 20)_
@@ -28,11 +28,11 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<
 8. [ ] **Task 8** — Render the task-run section from a packaged template and append it once _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Add the `devscene-run-summary` command with its `write` and `report` verbs _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Ship `run-summary.sh`, the wrapper that runs the command _(layer: cli)_ _(points: 15)_
-11. [ ] **Task 11** — Add the run reports instruction module and record reports in the planning fork and the core _(layer: plugin)_ _(points: 15)_
+11. [ ] **Task 11** — Add the run reports instruction module and record reports in the planning fork and the core _(layer: plugin)_ _(points: 20)_
 12. [ ] **Task 12** — Make the autonomous task fork's Done summary the run summary file _(layer: plugin)_ _(points: 20)_
 13. [ ] **Task 13** — Describe the run summary in the plugin's flow documents _(layer: plugin)_ _(points: 10)_
 14. [ ] **Task 14** — Copy the changed outer-loop scripts into this repository's self-adopted `scripts/` _(layer: general)_ _(points: 5)_
-15. [ ] **Task 15** — Record the run summary in the developer documentation _(layer: general)_ _(points: 15)_
+15. [ ] **Task 15** — Record the run summary in the developer documentation _(layer: general)_ _(points: 20)_
 
 ## Scope register
 
@@ -48,7 +48,9 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<
 
 **Derivation entry D5 — lessons-ledger rows (procedure).** **First step, runnable:** `grep -nE '^## |^- \*\*' harness-runs/lessons.md`. **Artifact:** the standing lessons ledger. **Traversal:** its topic headings in file order, then the one-line rules under each, reading each rule's bold text and never its attribution. **Decision rule:** a rule is reached when its bold text constrains an agent's return, a field one component writes and another reads, a text template a program renders, a shared instruction module, or one rule stated in two agent definitions.
 
-**Closure invariant:** every site any of D1–D5 reaches appears as a row below.
+**Derivation entry D6 — citation-roster sites (command).** Re-run verbatim: `git grep -lE '^## Who may cite this$' -- plugin`. It reaches every shared module that keeps a closed citer roster, so each module `plugin/instructions/run_reports.md` cites, and that module itself once Task 11 has created it.
+
+**Closure invariant:** every site any of D1–D6 reaches appears as a row below.
 
 | # | Site | Copy | Evidence | Disposition | Owning task or reason |
 |---|---|---|---|---|---|
@@ -56,7 +58,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<
 | 2 | `cli/templates/state-dir/user_review_fix_plan_point_reviews/README.md` | — | D1 | `no-change` | The user-review fix flow, which is not this branch's work. |
 | 3 | `docs/analyze.md` (staleness "written to the branch's improvement-observations intake and the run's closing Done summary") | — | D1, D2 | `change` | Task 15 |
 | 4 | `docs/cli.md` → *"Two families land in `scriptsDir`"* and the `remote` check | — | D1, D4 | `change` | Task 15: the scripts a session runs gain `run-summary.sh`. The `remote` check's Done-summary sentence is unchanged. |
-| 5 | `docs/development.md` (gate legs 3g/3h; the headless-run check's "Done summary carrying the `QA (Phase E): skipped` line") | — | D1, D3 | `no-change` | The run summary's QA line keeps that wording (Task 6/8), so the check stays true. The gate-leg mention is unrelated. |
+| 5 | `docs/development.md` (gate legs 3g/3h; the headless-run check's "Done summary carrying the `QA (Phase E): skipped` line") | — | D1, D3 | `change` | Task 15: the Done summary becomes the run summary's task-run section, whose QA line Task 8 renders as `- **QA:** skipped — …` plus an owed-before-merge `/devscene:branch-qa-test <branch>` line, so the check's clause is reworded to name those lines. The gate-leg mention is unrelated. |
 | 6 | `docs/flow-graph-walker.md` (Phase D's five entries; the prompt-injection screen's scratch verdict file) | — | D1, D4 | `no-change` | The ledger entries are unchanged, and `D` still carries the Done summary. The screen text is unrelated. |
 | 7 | `docs/remote-execution.md` ("Each autonomous fork's `## Override K` … owns that wording") | — | D1 | `change` | Task 15: the task run's wording moves to the run summary template. |
 | 8 | `plugin/commands/branch-start-plan-autonomous.md` ("Per-run statistics and the Done summary stay per-run-copy") | — | D1 | `change` | Task 13 |
@@ -94,3 +96,12 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_file/task_<
 | 40 | `harness-runs/lessons.md` → *"When a check moves to reading a field one producer writes, the same change makes every path that stands in for that producer … write the field too"* | — | D5 | `no-change` | A constraint, honoured by Task 5: the drive tests' fake agents emit `corpus_staleness` the way the real agents do, and so do the planted records. |
 | 41 | `harness-runs/lessons.md` → *"Before code consumes a field of another component's type, read how that type's existing consumers use it …"* | — | D5 | `no-change` | A constraint, honoured by Task 5: it reads `corpus_staleness` the way `host/node_sessions.py` → `_observe` already does. |
 | 42 | `harness-runs/lessons.md` → *"A shared instruction module carries only what its runtime reader acts on …"* | — | D5 | `no-change` | A constraint, honoured by Task 11: the new module holds only the recording steps, and the design reasoning goes to Task 15's developer documentation. |
+| 43 | `plugin/instructions/agent_return_contract.md` → `## Who may cite this` | — | D6 | `change` | Task 11: `run_reports.md` cites `## Reading a return`, so it joins the roster `cli/test/agent-return-schemas.test.mjs` holds equal to the citers. |
+| 44 | `plugin/instructions/finding_grades.md` → `## Who may cite this` | — | D6 | `no-change` | `run_reports.md` does not cite it: a report is never a finding. |
+| 45 | `plugin/instructions/main_repo_resolution.md` → `## Who may cite this` | — | D6 | `change` | Task 11: `run_reports.md` carries the `<MAIN_REPO>` row, so it joins the roster and the roster sentence's count rises by one (`cli/test/main-repo-resolution-corpus.test.mjs`). |
+| 46 | `plugin/instructions/plan_review_rounds.md` → `## Who may cite this` | — | D6 | `no-change` | `run_reports.md` does not cite it. |
+| 47 | `plugin/instructions/probe_route.md` → `## Who may cite this` | — | D6 | `no-change` | `run_reports.md` does not cite it. |
+| 48 | `plugin/instructions/prompt_injection_screen.md` → `## Who may cite this` | — | D6 | `no-change` | `run_reports.md` does not cite it; the `report` verb's contrast with the screen's `verdict` verb is recorded in `docs/` by Task 15. |
+| 49 | `plugin/instructions/review_files.md` → `## Who may cite this` | — | D6 | `no-change` | `run_reports.md` does not cite it. |
+| 50 | `plugin/instructions/untrusted_input.md` → `## Who may cite this` | — | D6 | `no-change` | `run_reports.md` does not cite it: the record step copies an agent's return object and reads no task data. |
+| 51 | `plugin/instructions/run_reports.md` (new) → `## Who may cite this` | — | D6, after Task 11 | `change` | Task 11 creates it with the two autonomous forks on its roster; Task 13 adds `plugin/docs/AUTONOMOUS_FLOW.md` in the same edit as its wiring-table row. |

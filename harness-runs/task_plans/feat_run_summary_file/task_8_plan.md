@@ -27,7 +27,9 @@ From **Task 6**, `devscene_flow_host.records.task_run_phases.TaskRunPhases`, hol
 - `NotConverged(attempts)`
 - `GatesPassed(round, fixes, typecheck_run)`
 - `Written(count, path | None)`
-- `NothingToWrite()`
+- `NothingToWrite()` — observations and digest, file absent
+- `NotCommitted(path)` — observations and digest, file present but untracked
+- `NoDocsCommit()` — docs, `Dd` `[x]` with no `docs: ` commit
 - `StatisticsWritten(success_rate, path)`
 - `NotWritten(cause | None)`
 - `Unresolved(ids)`
@@ -110,7 +112,9 @@ How each value renders:
   - When `typecheck_run` is `False`, it is `` tests; type check not run (`commands.typecheck` is `<none>`) ``.
 - **Best-effort steps**
   - `Written`: observations `<count> observation(s) logged → <path>`; digest `<count> clarification(s) digested → <path>`; docs `<count> doc commit(s) on the branch`.
-  - `NothingToWrite`: `nothing to write`.
+  - `NothingToWrite`: `nothing to write`. Only observations and digest ever carry this form.
+  - `NotCommitted`: observations `` written to <path> but not committed — no artifact records the cause; it is in the run log ``; digest the same line.
+  - `NoDocsCommit`: `` no `docs: ` commit on the branch — whether the phase had nothing to write or failed is in the run log only ``.
   - `StatisticsWritten`: `` `<success_rate>` (pre-user-review), written to <path> ``.
   - `NotWritten(None)`: `no branch statistics were written — no artifact records the cause; it is in the run log`. `NotWritten(cause)`: `no branch statistics were written — <cause>`.
 - **Unresolved and unreadable**
@@ -156,7 +160,7 @@ How each value renders:
 - [ ] `host/run_summary.py` → `render_task_run_section`. One function per form family. Every rendered value is flattened to one line before substitution, so an entry carrying a newline cannot break the section's shape. Substitute without a format engine that treats `{` or `$` in a value as syntax: a staleness entry may carry either.
 - [ ] `host/run_summary.py` → `append_task_run_section` and `AppendResult`, as above. Write the docstring under *"The rule:"* and *"Deliberately not covered"*. That section says that committing, and the session's own witnessed additions, are not this module's.
 - [ ] `tests/test_run_summary.py`:
-  - **Render.** One case per form, against a literal expected line, plus the three staleness states and reviewer entries. Also: `HeadlessSkipped` adding the QA owed line and every other QA form leaving it out; assumptions listed under their tasks; `- none` with no assumption; the dispatch-additions `none` form; an `Unreadable` field rendering `could not be read — <cause>` while the section is still complete.
+  - **Render.** One case per form, against a literal expected line — `NotCommitted` for observations and for digest, and `NoDocsCommit`, among them — plus the three staleness states and reviewer entries. Also: `HeadlessSkipped` adding the QA owed line and every other QA form leaving it out; assumptions listed under their tasks; `- none` with no assumption; the dispatch-additions `none` form; an `Unreadable` field rendering `could not be read — <cause>` while the section is still complete.
   - **Append.** A new file, starting with the header line. A file already holding a `## User-review round 1` section, whose bytes stay an exact prefix after the append. A second append, which returns `unchanged`, leaves the file byte-identical and returns the same section text. A section carrying the planted repository root and a home-like path, written with neither present.
 
 **Verification:**
