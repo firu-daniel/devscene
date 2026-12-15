@@ -553,12 +553,6 @@ def test_an_absent_field_records_the_return_with_an_empty_list(tmp_path: Path) -
     ("agent", "result", "document"),
     [
         pytest.param(
-            "branch-reviewer",
-            Completed("questions"),
-            {"outcome": "returned", "questions": ["q"], "corpus_staleness": ["stale-rule: a"]},
-            id="questions",
-        ),
-        pytest.param(
             "skeptic-reviewer",
             Completed("blocker"),
             {"outcome": "blocker", "blocker": "x"},
@@ -585,6 +579,32 @@ def test_a_return_outside_the_recorded_ones_records_nothing(
     sessions, _, narrated = _reporting(tmp_path)
     _returned(sessions, agent, result, document)
     assert not (tmp_path / _RECORD).exists()
+    assert [line for line in narrated if line.startswith("run-reports:")] == []
+
+
+@pytest.mark.parametrize(
+    ("agent", "document"),
+    [
+        pytest.param(
+            "branch-reviewer",
+            {"outcome": "returned", "questions": ["q"], "corpus_staleness": ["stale-rule: a"]},
+            id="branch-reviewer",
+        ),
+        pytest.param(
+            "skeptic-reviewer",
+            {"outcome": "FAIL", "questions": ["q"], "corpus_staleness": ["stale-rule: a"]},
+            id="skeptic-reviewer",
+        ),
+    ],
+)
+def test_a_return_rerouted_as_questions_is_still_recorded(
+    tmp_path: Path, agent: str, document: dict[str, object]
+) -> None:
+    sessions, _, narrated = _reporting(tmp_path)
+    _returned(sessions, agent, Completed("questions"), document)
+    assert _record(tmp_path) == {
+        "reports": {agent: {"corpus_staleness": ["stale-rule: a"], "returns": 1}}
+    }
     assert [line for line in narrated if line.startswith("run-reports:")] == []
 
 

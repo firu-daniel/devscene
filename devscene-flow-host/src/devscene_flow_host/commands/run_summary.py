@@ -45,6 +45,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.run_reports import (
     CORPUS_STALENESS_KEY,
+    OUTCOME_KEY,
     REPORTERS,
     REPORTING_OUTCOMES,
     RunReports,
@@ -59,7 +60,6 @@ NOT_IN_REPOSITORY: Final = "not inside a git repository"
 SCRATCH_DIRECTORY: Final = "scratch"
 MAIN_REPO_VARIABLE: Final = "DEVSCENE_MAIN_REPO"
 HOME_VARIABLE: Final = "HOME"
-OUTCOME_KEY: Final = "outcome"
 WRITE_VERB: Final = "write"
 REPORT_VERB: Final = "report"
 USAGE: Final = (

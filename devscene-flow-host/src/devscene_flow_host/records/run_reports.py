@@ -45,6 +45,7 @@ REPORTING_OUTCOMES: Final[Mapping[str, frozenset[str]]] = MappingProxyType(
 REPORTS_KEY: Final = "reports"
 RETURNS_KEY: Final = "returns"
 CORPUS_STALENESS_KEY: Final = "corpus_staleness"
+OUTCOME_KEY: Final = "outcome"
 
 
 def run_reports_path(repo_root: Path, state_dir: str, branch: str) -> Path:

@@ -48,7 +48,8 @@ The rule:
   strings to `Observations.report_stale`.
 - With a `RunReportsTarget`, a `Completed` `Launch` whose paired return document is not `None` is
   added to the run reports record through `host/run_reports.py` → `record_report` when its agent
-  and outcome are a `records/run_reports.py` → `REPORTING_OUTCOMES` pair: the
+  and the return document's own `outcome` are a `records/run_reports.py` → `REPORTING_OUTCOMES`
+  pair, so a return the loop re-routed as `questions` is still recorded: the
   `CORPUS_STALENESS_KEY` list's strings, `[]` when the
   field is absent or not a list. A `RecordError`, `OSError` or `ValueError` from it is narrated as
   `NOT_RECORDED_PREFIX` and the flattened cause, never raised. Routing is never changed by it.
@@ -94,6 +95,7 @@ from devscene_flow_host.host.run_reports import record_report
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.run_reports import (
     CORPUS_STALENESS_KEY,
+    OUTCOME_KEY,
     PLAN_WRITER,
     REPORTING_OUTCOMES,
 )
@@ -340,14 +342,13 @@ class NodeSessions:
         self._observations.session_ended(ended, row)
         self._observe(launch, seq_text, paired)
 
-    def _record_report(
-        self, agent: str, outcome: str, document: Mapping[str, object] | None
-    ) -> None:
+    def _record_report(self, agent: str, document: Mapping[str, object] | None) -> None:
         target = self._run_reports
-        if (
-            target is None
-            or document is None
-            or outcome not in REPORTING_OUTCOMES.get(agent, frozenset())
+        if target is None or document is None:
+            return
+        outcome = document.get(OUTCOME_KEY)
+        if not isinstance(outcome, str) or outcome not in REPORTING_OUTCOMES.get(
+            agent, frozenset()
         ):
             return
         reported = document.get(CORPUS_STALENESS_KEY)
@@ -398,7 +399,7 @@ class NodeSessions:
                     [item for item in reported if isinstance(item, str)]
                 )
         if isinstance(result, Completed) and paired is not None:
-            self._record_report(launch.agent, result.outcome, paired[1].return_document)
+            self._record_report(launch.agent, paired[1].return_document)
         if not isinstance(result, Failed):
             return
         if result.failure == "undelivered":

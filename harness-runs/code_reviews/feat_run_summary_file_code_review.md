@@ -33,7 +33,7 @@ Every layer the diff touched (cli, plugin, devscene-flow-host, general) carries 
 2. [x] **Finding 2** — Hold the reviewers' `corpus_staleness` rule line equal with a static check _(layer: cli)_
 3. [x] **Finding 4** — Correct the headless-QA bullet in `docs/remote-execution.md` _(layer: general)_
 4. [x] **Finding 5** — Re-render the example's `settings.autonomous.json` _(layer: general)_
-5. [ ] **Finding 1** — Record a reviewer's report from its own `outcome`, so a return re-routed as `questions` still reaches the record _(layer: devscene-flow-host)_
+5. [x] **Finding 1** — Record a reviewer's report from its own `outcome`, so a return re-routed as `questions` still reaches the record _(layer: devscene-flow-host)_
 
 ---
 
