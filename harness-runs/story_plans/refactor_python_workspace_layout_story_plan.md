@@ -6,11 +6,11 @@ This branch turns the shipped Python layout into one uv workspace with one lock,
 
 **Where the workspace root lives is forced, not chosen.** Once `devscene-flow-host` sources `graphscene` as `{ workspace = true }`, every `uv` command on it, `scripts/python-service.sh` included, needs a workspace root that is an ancestor of both members. In this repository that is the repository root, whose relative member paths (`graphscene`, `devscene-flow-host`) are the same as under an adopter's `<scriptsDir>/python/`. So the root `pyproject.toml` is a virtual workspace root, `docs-retrieval-service` is excluded and keeps its own lock, and the root `pyproject.toml` and `uv.lock` are what the build stages into `dist/python/` and `init` copies beside the members.
 
-**Ship-order exception.** The catch-all layer opens the branch. The root manifest comes first, then the member source change, then the lock. Only the maintainer can write the lock, outside the sandbox, and the build cannot stage a workspace with no lock, so every `cli` task waits for it. The member-lock deletions follow the root lock. The remaining catch-all work comes last: the self-adopted copies, the workflow park point and the documents.
+**Ship-order exception.** The catch-all layer opens the branch. The root manifest comes first, then the member source change, then the lock. Only the maintainer can write the lock, outside the sandbox, and the build cannot stage a workspace with no lock, so every `cli` task waits for it. Both member-lock deletions, Tasks 4 and 10, follow the staging change in Task 5, because until it lands the build requires a member lock. The remaining catch-all work comes last: the self-adopted copies, the workflow park point and the documents.
 
 **Bound on every task:** no implementer syncs, provisions or locks any Python environment; locking and provisioning are maintainer steps, named where they fall.
 
-Top risks: a window in which the root manifest exists but its lock does not, while unit typechecks still run the Python legs. Tasks 1 and 2 record that state rather than work around it, and Task 3 closes it at the first opportunity. A second risk is an adopter checkout set up before this branch failing silently. Task 6 makes provisioning and `hr_flow_host_missing` name the missing workspace file and the `init --upgrade` route, and Task 8 grades it in `doctor`. A third is a list that is only nominally the source: Task 9 proves a third package is staged, provisioned and importable with no edit except the list.
+Top risks: a window in which the root manifest exists without its lock, which Tasks 1 and 2 record rather than work around and Task 3 closes at the first opportunity. An adopter checkout set up before this branch could fail silently, so Task 6 makes the flow host's checks name the missing workspace file and the `init --upgrade` route, and Task 8 grades it in `doctor`. The list could be only nominally the source, which Task 9 guards by proving a third package is staged, provisioned and importable with no edit except the list.
 
 Manual setup required:
 
@@ -23,17 +23,17 @@ Manual setup required:
 
 **This section is the single source of truth for the implementation loop.** The orchestrator walks the `[ ]` entries below top to bottom. **Only the committing role flips a marker** to `[x]`: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker here, or edits any other line of this section, in an index a run is iterating. `[ ]` markers anywhere else, such as sub-step bullets inside the per-task files, are informational only, and the commit step never touches them.
 
-Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_layout/task_<K>_plan.md`. The order is the exception `## Context` states: the lock gates the build.
+Each entry resolves 1:1 to `harness-runs/task_plans/refactor_python_workspace_layout/task_<K>_plan.md`. The order is the exception `## Context` states: the lock gates the build, and the staging change gates both member-lock deletions. Task numbers are stable identifiers, not positions: Task 4 ships ninth, after Task 5.
 
 1. [ ] **Task 1** — Declare the repository root as a virtual uv workspace over graphscene and devscene-flow-host _(layer: general)_ _(points: 5)_
 2. [ ] **Task 2** — Source graphscene as a workspace member in devscene-flow-host's manifest _(layer: devscene-flow-host)_ _(points: 5)_
 3. [ ] **Task 3** — Re-lock park point: the workspace's root uv.lock is committed on the branch _(layer: general)_ _(points: 5)_
-4. [ ] **Task 4** — Delete graphscene's own uv.lock _(layer: graphscene)_ _(points: 5)_
-5. [ ] **Task 5** — Stage and ship the workspace root files beside the members, read from the package list _(layer: cli)_ _(points: 20)_
-6. [ ] **Task 6** — Build the shell side from HR_FLOW_HOST_PACKAGES and provision the whole workspace with a lock check _(layer: cli)_ _(points: 20)_
-7. [ ] **Task 7** — Move the provisioning fixture suites onto the workspace layout _(layer: cli)_ _(points: 15)_
-8. [ ] **Task 8** — Write-protect and grade the workspace root files as doctor and the profile grade the packages _(layer: cli)_ _(points: 15)_
-9. [ ] **Task 9** — Prove a third listed package is staged, provisioned and importable, and every console script runs _(layer: cli)_ _(points: 15)_
+4. [ ] **Task 5** — Stage and ship the workspace root files beside the members, read from the package list _(layer: cli)_ _(points: 20)_
+5. [ ] **Task 6** — Build the shell side from HR_FLOW_HOST_PACKAGES and provision the whole workspace with a lock check _(layer: cli)_ _(points: 20)_
+6. [ ] **Task 7** — Move the provisioning fixture suites onto the workspace layout _(layer: cli)_ _(points: 15)_
+7. [ ] **Task 8** — Write-protect and grade the workspace root files as doctor and the profile grade the packages _(layer: cli)_ _(points: 15)_
+8. [ ] **Task 9** — Prove a third listed package is staged, provisioned and importable, and every console script runs _(layer: cli)_ _(points: 15)_
+9. [ ] **Task 4** — Delete graphscene's own uv.lock _(layer: graphscene)_ _(points: 5)_
 10. [ ] **Task 10** — Hold the root lock to every member's dependencies and drop devscene-flow-host's own lock _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Bring python-service.sh, the self-adopted scripts and the scripts/python links level _(layer: general)_ _(points: 15)_
 12. [ ] **Task 12** — Workflow park point: audit the workspace's root lock in supply-chain.yml _(layer: general)_ _(points: 5)_

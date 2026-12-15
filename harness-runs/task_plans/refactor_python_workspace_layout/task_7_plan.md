@@ -11,6 +11,8 @@
   - then runs `uv lock --check --offline --project <ws>`;
   - then runs `UV_PROJECT_ENVIRONMENT=<env_scripts>/python/.venv uv sync --frozen --all-packages --no-dev --no-editable --project <ws>`.
 
+  The same task changed `hr_flow_host_exec <scripts_abs> <script> [args…]`, with `<py>` = `<scripts_abs>/python`. It now execs `uv run --frozen --no-sync --no-cache --project <py> <script> <args…>` (formerly `--project <py>/devscene-flow-host`), with `UV_PROJECT_ENVIRONMENT=<py>/.venv` and `PYTHONPATH` set to one `<py>/<pkg>/src` per name of `HR_FLOW_HOST_PACKAGES` (= `FLOW_HOST_PACKAGES`, `graphscene devscene-flow-host`), joined by `:` in list order, so `graphscene/src` comes first. And `hr_flow_host_missing` now also refuses, before the marker check, when a `<scripts_dir>/python/<file>` of `HR_FLOW_HOST_WORKSPACE_FILES` is absent.
+
 **Where this layer stops.** Tests only. No behaviour under `cli/src` or `cli/templates` changes here, and `layout.ts` is Task 5's file. These suites are not this task's: `cli/test/flow-host-provision.test.mjs` (Task 6's), and `cli/test/doctor-flow-host.test.mjs` and `cli/test/flow-host-protection.test.mjs` (Task 8's). Task 8 may plant through the helper this task adds.
 
 ### Targets
@@ -18,6 +20,7 @@
 - `cli/test/helpers/fixture.mjs` — one new export, `plantFlowHostWorkspace`.
 - `cli/test/setup-worktree-flow-host.test.mjs`, `cli/test/init-provision-python.test.mjs`.
 - `cli/test/create-worktree.test.mjs`, `cli/test/setup-worktree-checkout-sparse.test.mjs`, `cli/test/setup-worktree-clone-target.test.mjs`.
+- `cli/test/watcher-planning-driver.test.mjs` — `expectedUvArgv` and `expectedUvEnv` only.
 
 **Work:**
 
@@ -36,9 +39,13 @@
   - Replace each `join(…, FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT)` project plant, and its import, with `plantFlowHostWorkspace`, committing the same set of paths the helper writes wherever the suite committed its plant.
   - Correct any header sentence that names `scripts/python/devscene-flow-host` as *the* flow-host project.
   - Change no assertion that is not about the planted tree.
+- [ ] `watcher-planning-driver.test.mjs`: bring the driver launch's expectations to `hr_flow_host_exec`'s new contract, stated under **Depends on:**.
+  - In `expectedUvArgv`, change the `--project` value from `join(py, 'devscene-flow-host')` to `py`, which is `join(f.scripts, FLOW_HOST_DIRNAME)`.
+  - In `expectedUvEnv`, build `PYTHONPATH` as `FLOW_HOST_PACKAGES.map((pkg) => join(py, pkg, FLOW_HOST_SOURCE_DIRNAME)).join(':')`, in list order.
+  - Import `FLOW_HOST_DIRNAME`, `FLOW_HOST_PACKAGES` and `FLOW_HOST_SOURCE_DIRNAME` from `../dist/flowHost/layout.js` rather than retyping any name.
+  - Plant nothing: the fixture's `<scriptsDir>/python/` is the tree `init` writes, the workspace root files included, so `hr_flow_host_missing`'s new check passes. Change no other assertion.
 
 **Verification:**
 
-- Each edited suite passes, run one at a time as `npm test --workspace cli -- test/<name>.test.mjs`: `setup-worktree-flow-host`, `init-provision-python`, `create-worktree`, `setup-worktree-checkout-sparse`, `setup-worktree-clone-target`.
-- The tree guard `test/main-anchor-isolation.test.mjs`, registered over `cli/test/**/*.mjs`, runs as `## The test-run rule` point 7 requires.
+- Each edited suite passes, run one at a time as `npm test --workspace cli -- test/<name>.test.mjs`: `setup-worktree-flow-host`, `init-provision-python`, `create-worktree`, `setup-worktree-checkout-sparse`, `setup-worktree-clone-target`, `watcher-planning-driver`.
 - `git grep -n -E 'FLOW_HOST_PROJECT|flowHostProjectDir' -- cli/test` finds nothing outside `doctor-flow-host.test.mjs` and `flow-host-protection.test.mjs`, which are Task 8's, and `flow-walker-hand-off.test.mjs`'s unrelated `DEVSCENE_FLOW_HOST_PROJECT` environment key.

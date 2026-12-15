@@ -29,5 +29,5 @@ No implementer runs `uv lock`, `uv sync`, `bash scripts/python-service.sh lock|s
 **Verification:**
 
 - `git diff` for this unit is the one changed line in `devscene-flow-host/pyproject.toml`.
-- The tree guards `devscene.config.json` → `treeGuards` registers over `devscene-flow-host/pyproject.toml` run as `unit_loop_core.md` → `## The test-run rule` point 7 requires: `bash scripts/python-service.sh --package devscene-flow-host test tests/test_boundary.py` and `… test tests/test_layers.py`. Neither reads `[tool.uv.sources]`. Where the copy's environment is unprovisioned they exit `3`: record it as an evidence downgrade quoting the line.
+- Where a run is refused because the copy's environment is unprovisioned, record it as an evidence downgrade quoting the line.
 - `commands.typecheck`'s Python legs for `graphscene` and `devscene-flow-host` may report `BLOCKED`, or fail on a `uv` message about the workspace's missing lockfile, until Task 3 lands `uv.lock`. Record that under `**Deviations from plan:**`, quoting the leg line and naming Task 3. Never lock or sync to clear it.

@@ -2,14 +2,14 @@
 
 **Goal:** Two new suites that turn the branch's claims into evidence:
 
-- **(a)** A planted workspace of three trivial packages is staged by `stagePythonPackages`, passes provisioning's checks, is synced with `--all-packages`, and imports through `hr_flow_host_exec`'s `PYTHONPATH`. Nothing is edited except the list given to staging and the shell list `HR_FLOW_HOST_PACKAGES`.
+- **(a)** A planted workspace of three trivial packages is staged by `stagePythonPackages`, passes provisioning's checks, is synced with `--all-packages`, and imports through `hr_flow_host_exec`'s `PYTHONPATH`. Nothing is edited except the list given to staging and the shell list `HR_FLOW_HOST_PACKAGES`. The workspace root's file set does not change when a package joins, so the proof leaves `HR_FLOW_HOST_WORKSPACE_FILES` (and `FLOW_HOST_WORKSPACE_FILES`) at their shipped values and needs no edit to either.
 - **(b)** `devscene-flow-walker`, `devscene-run-driver` and `devscene-run-summary` each run through `hr_flow_host_exec` against an `init`-ed fixture's `<scriptsDir>/python/`.
 
 **Depends on:**
 
 - **Task 5.** `cli/src/flowHost/stage.ts` → `stagePythonPackages({ workspaceRoot, outDir, packages = FLOW_HOST_PACKAGES })` stages `FLOW_HOST_WORKSPACE_FILES` (`pyproject.toml`, `uv.lock`) from `workspaceRoot` to `outDir`. It then stages, for each name in `packages`, `<name>/pyproject.toml` and `<name>/src/**`, minus `__pycache__` and `*.pyc`. A missing file throws.
-- **Task 6.** `cli/templates/scripts/lib/harness-run-lib.sh` assigns `HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host'` at source time.
-  - `hr_flow_host_provision <src_scripts> <env_scripts>` checks `<ws>/pyproject.toml`, `<ws>/uv.lock` and each listed `<ws>/<pkg>/pyproject.toml`. It then runs `uv lock --check --offline --project <ws>`, then `UV_PROJECT_ENVIRONMENT=<env> uv sync --frozen --all-packages --no-dev --no-editable --project <ws>`.
+- **Task 6.** `cli/templates/scripts/lib/harness-run-lib.sh` assigns `HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host'` and `HR_FLOW_HOST_WORKSPACE_FILES='pyproject.toml uv.lock'` at source time.
+  - `hr_flow_host_provision <src_scripts> <env_scripts>` checks `<ws>/<file>` for each `<file>` of `HR_FLOW_HOST_WORKSPACE_FILES`, and each listed `<ws>/<pkg>/pyproject.toml`. It then runs `uv lock --check --offline --project <ws>`, then `UV_PROJECT_ENVIRONMENT=<env> uv sync --frozen --all-packages --no-dev --no-editable --project <ws>`.
   - `hr_flow_host_exec <scripts_abs> <script> [args…]` execs `uv run --frozen --no-sync --no-cache --project <py> <script> <args…>`. It sets `PYTHONPATH` to `<py>/<pkg>/src` for each listed package, joined by `:`, and sets `UV_PROJECT_ENVIRONMENT=<py>/.venv`.
 
 **Where this layer stops.** Tests only: no source or template changes. Part (b) borrows this checkout's provisioned environment, as every walker suite does (`cli/test/helpers/walker.mjs` → `linkWalkerEnv`, `walkerUnavailable`). It skips with that helper's reason where the environment was never built, and it never builds one. No case reaches the network: `uv` in part (a) is a stub.
