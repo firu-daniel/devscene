@@ -106,7 +106,7 @@ The per-item fix loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` 
 3. **Read the already-committed reviews** (`## Read first`) and list the issues they raised; skip those.
 4. **Run the adversarial checks below.** Prove every defect you assert from the code: the exact site anchor and the exact reason it is reachable or wrong.
 
-When this branch's work falsifies a rule a conventions document states, or lands in a directory only the catch-all row of `<layer_path_map>` covers, return it as a `corpus_staleness` entry — never a question and never a finding: a conventions document is never an implementer's target.
+When this branch's work falsifies a rule a conventions document states, or lands in a directory only the catch-all row of `<layer_path_map>` covers, return it as a `corpus_staleness` entry — never a question and never a finding.
 
 **Run the probe that would settle it**, by `${CLAUDE_PLUGIN_ROOT}/instructions/probe_route.md` → `## The route` and `## A reviewer's probe`.
 

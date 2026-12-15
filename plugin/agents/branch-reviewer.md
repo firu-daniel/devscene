@@ -104,7 +104,7 @@ Do this **without looking at any per-unit review file**.
 6. **Cross-segment pass.** After the last segment, sweep for what is only visible whole-branch: duplication across segments, code introduced by one unit and orphaned by another, flow gaps that only emerge with everything in place, convention drift between segments. Reconcile and de-duplicate the per-segment finding drafts.
 7. **Produce the Pass 1 review** in the split format of `## Findings format` — the index plus one self-contained `finding_<N>.md` per finding.
 
-When this branch's work falsifies a rule a conventions document states, or lands in a directory only the catch-all row of `<layer_path_map>` covers, return it as a `corpus_staleness` entry — never a question and never a finding: a conventions document is never an implementer's target.
+When this branch's work falsifies a rule a conventions document states, or lands in a directory only the catch-all row of `<layer_path_map>` covers, return it as a `corpus_staleness` entry — never a question and never a finding.
 
 **Run the probe that would settle it**, by `${CLAUDE_PLUGIN_ROOT}/instructions/probe_route.md` → `## The route` and `## A reviewer's probe`.
 

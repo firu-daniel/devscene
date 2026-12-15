@@ -29,7 +29,7 @@ Every layer the diff touched (cli, plugin, devscene-flow-host, general) carries 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 3** — Drop the rationale clause from the reviewers' `corpus_staleness` rule paragraph _(layer: plugin)_
+1. [x] **Finding 3** — Drop the rationale clause from the reviewers' `corpus_staleness` rule paragraph _(layer: plugin)_
 2. [ ] **Finding 2** — Hold the reviewers' `corpus_staleness` rule line equal with a static check _(layer: cli)_
 3. [ ] **Finding 4** — Correct the headless-QA bullet in `docs/remote-execution.md` _(layer: general)_
 4. [ ] **Finding 5** — Re-render the example's `settings.autonomous.json` _(layer: general)_
