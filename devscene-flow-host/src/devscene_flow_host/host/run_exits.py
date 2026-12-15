@@ -93,6 +93,9 @@ from devscene_flow_host.host.planning_functions import (
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.run_control import KILL_SWITCH_FILE, STOP_FILE
 from devscene_flow_host.host.run_records import write_park, write_pause
+from devscene_flow_host.records.branch_artifacts import (
+    UI_TEST_FILES_TEMPLATE as UI_TEST_FILES_TEMPLATE,
+)
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.ledger import (
@@ -121,7 +124,6 @@ RETURN_FIELD_READS: Final[tuple[tuple[str, str], ...]] = (
 )
 
 TASK_FILES_PATH: Final = "task_files"
-UI_TEST_FILES_TEMPLATE: Final = "{state_dir}/ui_test_plans/{branch}/"
 QA_PHASE: Final = "qa"
 REENTRY_COMMAND: Final = "/devscene:branch-start-plan-autonomous"
 PARTIAL_ARTIFACT: Final = "plan-round-partial"

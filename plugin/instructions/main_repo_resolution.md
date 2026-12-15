@@ -67,6 +67,7 @@ These documents point at `## The fallback`:
 - `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_semi_autonomous.md`
+- `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md`
@@ -77,4 +78,4 @@ These documents point at `## The fallback`:
 - `docs/sandbox-verification.md` — the dated note **2026-10-29: AN5–AN6 are owed measurements, not results, …**
 - `cli/test/main-root-fallback.test.mjs` — the header's *Not covered* paragraph
 
-A citer **points and never restates**, and **no document beyond these 28 points at `## The fallback`.** A document not on this list does not point here. An edit that rewords or moves the heading updates every roster member in the same change.
+A citer **points and never restates**, and **no document beyond these 29 points at `## The fallback`.** A document not on this list does not point here. An edit that rewords or moves the heading updates every roster member in the same change.

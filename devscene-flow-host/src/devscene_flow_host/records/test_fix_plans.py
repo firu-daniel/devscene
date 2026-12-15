@@ -11,11 +11,12 @@ The rule: these readers read as `plugin/instructions/plan_orchestration_instruct
 directory holding round 1's path and keeps each file whose name fully matches round 1's with the
 round number as all digits, sorted by number; a missing directory yields `()`. `read_index_text`
 reads the working file as UTF-8. `has_open_entry` is step 2's `grep -cE '^[0-9]+\\. \\[ \\]'`,
-`has_any_entry` the paragraph's `grep -cE '^[0-9]+\\. \\[[ x]\\]'`, and `has_park_answer_consumed`
-its `grep -c '^Park answer consumed:'`, each over the text it is given; each matches the entry form
-only, never a bare `[ ]`, which the index's lead paragraph names in prose. A missing index or one
-whose bytes are not UTF-8 is a `RecordError`; any other `OSError` propagates. The module returns
-values and decides nothing about the round.
+`has_any_entry` the paragraph's `grep -cE '^[0-9]+\\. \\[[ x]\\]'`, `done_entry_count` the count of
+`^[0-9]+\\. \\[x\\]` lines, and `has_park_answer_consumed` its `grep -c '^Park answer consumed:'`,
+each over the text it is given; each matches the entry form only, never a bare `[ ]`, which the
+index's lead paragraph names in prose. A missing index or one whose bytes are not UTF-8 is a
+`RecordError`; any other `OSError` propagates. The module returns values and decides nothing about
+the round.
 
 Deliberately not covered:
 - Which index git tracks: `records/git_tracked.py`'s.
@@ -30,11 +31,14 @@ from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
 
+# The task engine's `<gate_key>`, the core's `## Setup` step 2 table's value cell.
+TASK_GATE_KEY: Final = "task"
 TEST_FIX_PLANS_DIRECTORY: Final = "test_fix_plans"
 TEST_FIX_PLAN_REVIEWS_DIRECTORY: Final = "test_fix_plan_reviews"
 PARK_ANSWER_CONSUMED_PREFIX: Final = "Park answer consumed:"
 _OPEN_ENTRY: Final = re.compile(r"^[0-9]+\. \[ \]", re.MULTILINE)
 _ANY_ENTRY: Final = re.compile(r"^[0-9]+\. \[[ x]\]", re.MULTILINE)
+_DONE_ENTRY: Final = re.compile(r"^[0-9]+\. \[x\]", re.MULTILINE)
 _CONSUMED: Final = re.compile(rf"^{re.escape(PARK_ANSWER_CONSUMED_PREFIX)}", re.MULTILINE)
 
 
@@ -106,6 +110,10 @@ def has_open_entry(text: str) -> bool:
 
 def has_any_entry(text: str) -> bool:
     return _ANY_ENTRY.search(text) is not None
+
+
+def done_entry_count(text: str) -> int:
+    return len(_DONE_ENTRY.findall(text))
 
 
 def has_park_answer_consumed(text: str) -> bool:

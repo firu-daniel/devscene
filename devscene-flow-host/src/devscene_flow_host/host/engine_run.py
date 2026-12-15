@@ -74,8 +74,9 @@ finding's whole re-run whichever step parked; every other kind's `held` is `()`.
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
   `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
-- Argv, the stdout line, exit statuses, and binding the observations and finishing them at the
-  end of the drive: the command over this module.
+- Argv, the stdout line, exit statuses, binding the observations and finishing them at the end of
+  the drive, and building the run reports target and committing its record then: the command
+  over this module. `run_reports` is only handed to each row's `NodeSessions`.
 - `held` on `stop` or `kill-switch`: neither writes a question, so a held pair at the top level
   would read the run as parked and relaunch a run the operator stopped; the watcher archives it.
   A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
@@ -101,6 +102,7 @@ from devscene_flow_host.host.loop_entry import loop_resolved
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import LOOP_ROWS
 from devscene_flow_host.host.loop_run import LoopRequest, run_entry_loop
+from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.phases import (
@@ -186,6 +188,7 @@ class EngineRequest:
     graph_files: tuple[tuple[str, Path], ...]
     narrator: Callable[[str], Callable[[str], None]]
     remote_skipped: tuple[str, ...] = ()
+    run_reports: RunReportsTarget | None = None
 
 
 @dataclass(frozen=True)
@@ -299,6 +302,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
                 engine=request.engine,
                 graph_files=request.graph_files,
                 remote_skipped=request.remote_skipped,
+                run_reports=request.run_reports,
             )
         )
         _extend(consumed, setup.consumed)
@@ -449,6 +453,7 @@ async def _run_planning_row(request: EngineRequest, phase: Phase, state_dir: str
             scratch=request.scratch,
             observations=request.observations,
             narrate=narrate,
+            run_reports=request.run_reports,
         )
     )
     kind = await _act(outcome, request, graph, state_dir, narrate)
@@ -477,6 +482,7 @@ async def _run_loop_row(request: EngineRequest, phase: Phase, state_dir: str) ->
             observations=request.observations,
             narrate=narrate,
             row=row,
+            run_reports=request.run_reports,
         )
     )
     kind = await act_on_loop_exit(
@@ -513,6 +519,7 @@ async def _run_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -
             shared_args=request.shared_args,
             venv=request.venv,
             scratch=request.scratch,
+            run_reports=request.run_reports,
         )
     )
     return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
@@ -536,6 +543,7 @@ def _single_row_request(request: EngineRequest, phase: Phase, state_dir: str) ->
         shared_args=request.shared_args,
         venv=request.venv,
         scratch=request.scratch,
+        run_reports=request.run_reports,
     )
 
 

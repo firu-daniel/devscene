@@ -78,7 +78,7 @@ from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.drive_start import prepare_drive, restore_script_path
-from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_entry import (
     ContinueWalk,
@@ -138,6 +138,7 @@ class PlanningRequest:
     scratch: Path
     observations: Observations
     narrate: Callable[[str], None]
+    run_reports: RunReportsTarget | None = None
 
 
 @dataclass(frozen=True)
@@ -253,6 +254,7 @@ async def run_planning(request: PlanningRequest) -> PlanningOutcome:
         narrate=request.narrate,
         backoff_seconds=limits.backoff_seconds,
         undelivered_limit=UNDELIVERED_LIMIT,
+        run_reports=request.run_reports,
     )
     claude = ClaudeExecutor(
         command=request.command,

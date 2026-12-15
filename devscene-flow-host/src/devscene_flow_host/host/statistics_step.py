@@ -67,6 +67,12 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations, one_line
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.records.branch_artifacts import (
+    STATISTICS_DIRECTORY as STATISTICS_DIRECTORY,
+)
+from devscene_flow_host.records.branch_artifacts import (
+    STATISTICS_FILENAME as STATISTICS_FILENAME,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import STATISTICS_ENTRY
 
@@ -77,8 +83,6 @@ STATISTICS_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
 )
 NOT_WRITTEN_OUTCOME: Final = "not_written"
 CAUSE_FIELD: Final = "cause"
-STATISTICS_DIRECTORY: Final = "branch_statistics"
-STATISTICS_FILENAME: Final = "statistics.md"
 STATISTICS_ARTIFACT: Final = "statistics"
 NOT_WRITTEN_LINE: Final = "D: no branch statistics: {cause}"
 WRITER_FAILED_LINE: Final = "D: the statistics writer failed: {reason}"

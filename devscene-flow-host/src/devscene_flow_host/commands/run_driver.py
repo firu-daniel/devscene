@@ -26,8 +26,12 @@ command line; each setup row's and table row's graph, `graph_file(flows, phase)`
 declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
 scratch directory, removed file by file and then itself, never recursively; `Observations.bind`,
 its record `RECORD_FILENAME` in the log's `planning_directory`, so it outlives a killed drive;
-`run_engine`, which checks the branch, then calls `Observations.start`, then runs the rows; then,
-whichever way the drive ends, `Observations.finish`, which commits the file. Narration is
+`run_engine`, which checks the branch, then calls `Observations.start`, then runs the rows, each
+row's `NodeSessions` handed one `RunReportsTarget` over the worktree, `stateDir`, branch and
+`machine_needles` of the roots `ObservationsTarget` names; then, whichever way the drive ends —
+a park and a hand-off included — `Observations.finish`, which commits the file, then
+`commit_run_reports` through the same wrapper, a returned line narrated under `DRIVE_NARRATION`,
+so a resumed job finds the record committed. Narration is
 appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup row,
 whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the planning
 row, `[impl-drive] ` for the implementation row, `[gates-drive] ` for the Run gates row,
@@ -61,7 +65,8 @@ from devscene_flow_host.host.engine_run import (
     run_engine,
 )
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
-from devscene_flow_host.host.node_sessions import planning_directory
+from devscene_flow_host.host.machine_paths import machine_needles
+from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
     RECORD_FILENAME,
     Observations,
@@ -76,6 +81,7 @@ from devscene_flow_host.host.phases import (
     table_graph_files,
 )
 from devscene_flow_host.host.run_exits import StopKind
+from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 
@@ -296,6 +302,8 @@ async def _drive(
     scratch: Path,
     narrator: Callable[[str], Callable[[str], None]],
 ) -> tuple[int, str]:
+    drive = narrator(DRIVE_NARRATION)
+    home = os.environ.get("HOME")
     observations = Observations()
     observations.bind(
         ObservationsTarget(
@@ -305,10 +313,23 @@ async def _drive(
             branch=invocation.branch,
             wrapper=wrapper,
             record=planning_directory(invocation.log) / RECORD_FILENAME,
-            home=os.environ.get("HOME"),
+            home=home,
             now=datetime.now(UTC),
-            log=narrator(DRIVE_NARRATION),
+            log=drive,
         )
+    )
+    run_reports = RunReportsTarget(
+        repo_root=invocation.worktree,
+        state_dir=state_dir,
+        branch=invocation.branch,
+        # `Observations.start` logs a dropped needle of these same roots; logging it here too
+        # would repeat the line.
+        needles=machine_needles(
+            worktree=str(invocation.worktree),
+            main_repo=str(invocation.main_repo),
+            home=home,
+            log=lambda _line: None,
+        ),
     )
     request = EngineRequest(
         branch=invocation.branch,
@@ -331,11 +352,17 @@ async def _drive(
         graphs=graphs,
         graph_files=table_graph_files(invocation.flows, setup + table),
         narrator=narrator,
+        run_reports=run_reports,
     )
     try:
         return answer(await run_engine(request))
     finally:
         await observations.finish()
+        not_committed = await commit_run_reports(
+            wrapper, invocation.worktree, state_dir, invocation.branch
+        )
+        if not_committed is not None:
+            drive(not_committed)
 
 
 def _graph(flows: Path, phase: Phase) -> FlowGraph:

@@ -44,8 +44,15 @@ The rule:
   timed-out session has ended, so its `-` row replaces its `running` row.
 - A paired session's refused calls go to `Observations.count_refused` under its agent, which keeps
   one tally per drive rather than one entry per session. A `Completed` `Launch` of
-  `PLAN_WRITER_AGENT` whose paired return document has a `STALENESS_FIELD` list passes that list's
+  `PLAN_WRITER` whose paired return document has a `CORPUS_STALENESS_KEY` list passes that list's
   strings to `Observations.report_stale`.
+- With a `RunReportsTarget`, a `Completed` `Launch` whose paired return document is not `None` is
+  added to the run reports record through `host/run_reports.py` → `record_report` when its agent
+  and the return document's own `outcome` are a `records/run_reports.py` → `REPORTING_OUTCOMES`
+  pair, so a return the loop re-routed as `questions` is still recorded: the
+  `CORPUS_STALENESS_KEY` list's strings, `[]` when the
+  field is absent or not a list. A `RecordError`, `OSError` or `ValueError` from it is narrated as
+  `NOT_RECORDED_PREFIX` and the flattened cause, never raised. Routing is never changed by it.
 - The other per-session observations are the retired `pd_reap_one`'s: a `Failed("infra", …)` with
   attempts left is `flow-efficiency`; a final `Failed` — `agent`, or `infra` on the last attempt,
   which the walk records as error — is `silent-failure`. A `Failed("undelivered", …)` is the
@@ -75,25 +82,42 @@ import json
 import re
 import subprocess
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
 from graphscene import CallRun, Completed, Failed, Launch, NodeResult
 
 from devscene_flow_host.host.claude_executor import LiveStream, SessionUsage
-from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.machine_paths import Needle
+from devscene_flow_host.host.observations import Observations, one_line
+from devscene_flow_host.host.run_reports import record_report
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.run_reports import (
+    CORPUS_STALENESS_KEY,
+    OUTCOME_KEY,
+    PLAN_WRITER,
+    REPORTING_OUTCOMES,
+)
 
 PLANNING_DIRECTORY_SUFFIX: Final = ".planning"
 MANIFEST_NAME: Final = "node-sessions.jsonl"
 RUN_STREAM_SUFFIX: Final = ".stream.jsonl"
 UNKNOWN: Final = "-"
-PLAN_WRITER_AGENT: Final = "task-plan-writer"
-STALENESS_FIELD: Final = "corpus_staleness"
+NOT_RECORDED_PREFIX: Final = "run-reports: not recorded — "
 WITHHELD_LINE: Final = (
     "#{seq} {node} ({agent}): the init event lacks declared tools [{tools}] "
     "(a lacking tool is never refused)"
 )
 _SEQ_PATTERN: Final = re.compile(r"([0-9]+)-.*\.stream\.jsonl")
+
+
+@dataclass(frozen=True)
+class RunReportsTarget:
+    repo_root: Path
+    state_dir: str
+    branch: str
+    needles: tuple[Needle, ...]
 
 
 def _log_stem(log_path: Path) -> str:
@@ -158,7 +182,9 @@ class NodeSessions:
         narrate: Callable[[str], None],
         backoff_seconds: float,
         undelivered_limit: int,
+        run_reports: RunReportsTarget | None = None,
     ) -> None:
+        self._run_reports = run_reports
         self._log_path = log_path
         self._formatter = formatter
         self._observations = observations
@@ -316,6 +342,28 @@ class NodeSessions:
         self._observations.session_ended(ended, row)
         self._observe(launch, seq_text, paired)
 
+    def _record_report(self, agent: str, document: Mapping[str, object] | None) -> None:
+        target = self._run_reports
+        if target is None or document is None:
+            return
+        outcome = document.get(OUTCOME_KEY)
+        if not isinstance(outcome, str) or outcome not in REPORTING_OUTCOMES.get(
+            agent, frozenset()
+        ):
+            return
+        reported = document.get(CORPUS_STALENESS_KEY)
+        entries = (
+            [item for item in reported if isinstance(item, str)]
+            if isinstance(reported, list)
+            else []
+        )
+        try:
+            record_report(
+                target.repo_root, target.state_dir, target.branch, agent, entries, target.needles
+            )
+        except (RecordError, OSError, ValueError) as error:
+            self._narrate(NOT_RECORDED_PREFIX + one_line(str(error)))
+
     def _track_attempts(
         self, node: str, attempt: int, max_attempts: int, result: NodeResult, seq_text: str
     ) -> None:
@@ -340,16 +388,18 @@ class NodeSessions:
             self._observations.count_refused(launch.agent, denials)
         result = launch.result
         if (
-            launch.agent == PLAN_WRITER_AGENT
+            launch.agent == PLAN_WRITER
             and isinstance(result, Completed)
             and paired is not None
             and paired[1].return_document is not None
         ):
-            reported = paired[1].return_document.get(STALENESS_FIELD)
+            reported = paired[1].return_document.get(CORPUS_STALENESS_KEY)
             if isinstance(reported, list):
                 self._observations.report_stale(
                     [item for item in reported if isinstance(item, str)]
                 )
+        if isinstance(result, Completed) and paired is not None:
+            self._record_report(launch.agent, paired[1].return_document)
         if not isinstance(result, Failed):
             return
         if result.failure == "undelivered":

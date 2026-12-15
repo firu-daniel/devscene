@@ -9,6 +9,10 @@
  * planning graph, by every `` `<agent>.<field>` `` and `` `<agent>.<field>.<property>` `` across the
  * plugin's Markdown and the outer-loop scripts under `cli/templates/scripts/` — only for outcomes,
  * fields and item properties it declares.**
+ * The two `corpus_staleness` type sub-bullets in `### Return fields` of `branch-reviewer` and
+ * `skeptic-reviewer` equal `task-plan-writer`'s byte for byte, the writer's being the source, and
+ * their one rule line opening `When this branch's work falsifies a rule a conventions document
+ * states` is equal between the two.
  * The sentence is read from `docs/structured-agent-returns.md`
  * → `### The return block` and the roster from `plugin/instructions/agent_return_contract.md` →
  * `## Who may cite this`, never restated here.
@@ -521,6 +525,70 @@ export function checkRoster(moduleText, files) {
   return problems;
 }
 
+const STALENESS_TYPE_LINES = ['  - **`stale-rule`** — ', '  - **`undescribed-layer`** — '];
+
+/**
+ * The `corpus_staleness` bullet's `stale-rule` and `undescribed-layer` sub-bullet lines from
+ * `### Return fields`, in that order, or `null` when the field or either line is missing.
+ */
+export function corpusStalenessTypeLines(agentText) {
+  const contract = section(agentText, '## Output contract');
+  const fields = contract === null ? null : section(contract, '### Return fields');
+  if (fields === null) return null;
+  const lines = fields.split('\n');
+  const start = lines.findIndex((l) => l.startsWith('- `corpus_staleness`'));
+  if (start === -1) return null;
+  const under = [];
+  for (const l of lines.slice(start + 1)) {
+    if (!/^ {2}- /.test(l)) break;
+    under.push(l);
+  }
+  const found = STALENESS_TYPE_LINES.map((prefix) => under.find((l) => l.startsWith(prefix)));
+  return found.every((l) => l !== undefined) ? found : null;
+}
+
+const STALENESS_SOURCE = `${AGENTS_DIR}/task-plan-writer.md`;
+const STALENESS_COPIES = [`${AGENTS_DIR}/branch-reviewer.md`, `${AGENTS_DIR}/skeptic-reviewer.md`];
+
+/** Each copy's type lines equal the source's; a list of problems, empty when they hold. */
+export function checkStalenessTypeLines(sourceText, copies) {
+  const source = corpusStalenessTypeLines(sourceText);
+  if (source === null) return [`${STALENESS_SOURCE} yields no corpus_staleness type lines`];
+  const problems = [];
+  for (const { path, text } of copies) {
+    const lines = corpusStalenessTypeLines(text);
+    if (lines === null) problems.push(`${path} yields no corpus_staleness type lines`);
+    else if (lines.some((l, i) => l !== source[i])) {
+      problems.push(`${path}: corpus_staleness type lines differ from ${STALENESS_SOURCE}, which is the source`);
+    }
+  }
+  return problems;
+}
+
+const STALENESS_RULE_PREFIX = "When this branch's work falsifies a rule a conventions document states";
+
+/** The one line opening STALENESS_RULE_PREFIX, or null when there is none or more than one. */
+export function stalenessRuleLine(agentText) {
+  const found = agentText.split('\n').filter((l) => l.startsWith(STALENESS_RULE_PREFIX));
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Every copy carries the rule line once and all copies are equal; a list of problems. */
+export function checkStalenessRuleLines(copies) {
+  const problems = [];
+  const lines = copies.map(({ path, text }) => ({ path, line: stalenessRuleLine(text) }));
+  for (const { path, line } of lines) {
+    if (line === null) problems.push(`${path} carries no single corpus_staleness rule line`);
+  }
+  const [first, ...rest] = lines;
+  for (const { path, line } of rest) {
+    if (first.line !== null && line !== null && line !== first.line) {
+      problems.push(`${path}: corpus_staleness rule line differs from ${first.path}`);
+    }
+  }
+  return problems;
+}
+
 // ---------------------------------------------------------------------------------------------
 // The real tree.
 // ---------------------------------------------------------------------------------------------
@@ -592,6 +660,16 @@ test(`every \`<agent>.<field>\` citation across ${SCRIPTS_DIR}/** names a declar
 
 test('the plugin files naming the module equal its ## Who may cite this roster', () => {
   assert.deepEqual(checkRoster(moduleText, pluginMarkdown), []);
+});
+
+test('the reviewers\' corpus_staleness type lines equal task-plan-writer\'s', () => {
+  const copies = STALENESS_COPIES.map((path) => ({ path, text: readFileSync(join(WORKSPACE_ROOT, path), 'utf8') }));
+  assert.deepEqual(checkStalenessTypeLines(readFileSync(join(WORKSPACE_ROOT, STALENESS_SOURCE), 'utf8'), copies), []);
+});
+
+test('the reviewers\' corpus_staleness rule lines are equal', () => {
+  const copies = STALENESS_COPIES.map((path) => ({ path, text: readFileSync(join(WORKSPACE_ROOT, path), 'utf8') }));
+  assert.deepEqual(checkStalenessRuleLines(copies), []);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -924,6 +1002,48 @@ test('bad samples: a roster that differs from the citing files is rejected', () 
   assert.match(checkRoster(moduleText, extra).join('\n'), /new_citer\.md names the module but is not on its roster/);
   const fewer = pluginMarkdown.filter((f) => f.path !== roster(moduleText)[0]);
   assert.match(checkRoster(moduleText, fewer).join('\n'), /is on the roster but does not name the module/);
+});
+
+const stalenessSample = (undescribed = 'one per directory, created or found.') =>
+  [
+    '## Output contract',
+    '',
+    '### Return fields',
+    '',
+    '- `corpus_staleness` (array of strings) — `returned`. Each entry opens with its type, one of exactly two:',
+    '  - **`stale-rule`** — one per document.',
+    `  - **\`undescribed-layer\`** — ${undescribed}`,
+    '- `blocker` — `blocker`.',
+    '',
+  ].join('\n');
+
+test('bad samples: corpus_staleness type lines differing by one word, or missing, are rejected', () => {
+  assert.deepEqual(corpusStalenessTypeLines(stalenessSample()), [
+    '  - **`stale-rule`** — one per document.',
+    '  - **`undescribed-layer`** — one per directory, created or found.',
+  ]);
+  assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: stalenessSample() }]), []);
+  const differs = stalenessSample('one per folder, created or found.');
+  assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: differs }]), [
+    `x.md: corpus_staleness type lines differ from ${STALENESS_SOURCE}, which is the source`,
+  ]);
+  const missing = stalenessSample().replace(/^ {2}- \*\*`stale-rule`\*\*.*\n/m, '');
+  assert.equal(corpusStalenessTypeLines(missing), null);
+  assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: missing }]), [
+    'x.md yields no corpus_staleness type lines',
+  ]);
+});
+
+test('bad samples: corpus_staleness rule lines differing by one word, or missing, are rejected', () => {
+  const a = `## Pass 1\n\n${STALENESS_RULE_PREFIX}, return it as a corpus_staleness entry.\n`;
+  const b = a.replace('entry', 'item');
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'a2.md', text: a }]), []);
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'b.md', text: b }]), [
+    'b.md: corpus_staleness rule line differs from a.md',
+  ]);
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'c.md', text: '## Pass 1\n' }]), [
+    'c.md carries no single corpus_staleness rule line',
+  ]);
 });
 
 test('a real agent with findings_file renamed in its schema only fails the property and citation checks', () => {

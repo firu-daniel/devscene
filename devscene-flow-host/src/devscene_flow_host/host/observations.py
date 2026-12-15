@@ -75,6 +75,9 @@ from devscene_flow_host.host.machine_paths import (
     rewrite_machine_paths,
     scrub_absolute_paths,
 )
+from devscene_flow_host.records.branch_artifacts import (
+    OBSERVATIONS_DIRECTORY as OBSERVATIONS_DIRECTORY,
+)
 from devscene_flow_host.records.git_tracked import committed_text
 
 CATEGORIES: Final = (
@@ -87,7 +90,6 @@ CATEGORIES: Final = (
     "convention",
 )
 CLOSING_LABEL: Final = "# Task run (Phase D)"
-OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
 REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"

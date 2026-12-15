@@ -11,9 +11,14 @@ line's mark as `read_planning_marks` lets the last line win. It decides nothing 
 next. `read_recorded_graph_hash` reads the last `GRAPH_HASH_PREFIX` line inside the section opened
 by a line equal to `RUN_MODE_HEADING` and closed by the next `## ` line, a trailing CR stripped, its
 value with trailing whitespace removed; no such line is `None`, and a value other than `sha256:`
-plus 64 lowercase hex is a `RecordError`. The line has no bash reader. That section may also carry
-lines this module reads for nobody (`- phases:`, `- remote-skipped:`, and on a ledger written before
-the run mode was removed `Source:`, `- skipped:`, `- ignored:`), and every reader skips them.
+plus 64 lowercase hex is a `RecordError`. The line has no bash reader. `read_recorded_run_mode`
+reads the same section's last `PHASES_PREFIX` and last `REMOTE_SKIPPED_PREFIX` line, each value
+taken up to its first `(` and trimmed, as `host/ledger_creation.py` → `render_ledger` writes them:
+`phases` from `<name>=<true|false>` items joined by `,`, `{}` with no line; `remote_skipped` the ids
+joined by `,`, `()` for `none` or no line. A value of any other shape is a `RecordError`. Neither
+line has a bash reader. `read_ledger_entry_texts` maps each entry id `read_ledger_entries` reads to
+its last line's text after `<id>.`, whitespace-trimmed. On a ledger written before the run mode was
+removed the section also carries `Source:`, `- skipped:` and `- ignored:` lines, read for nobody.
 `require_ledger` is the existence check a caller makes before acting on the ledger. It and every
 reader that needs the ledger report a missing ledger with the one `_missing` message.
 
@@ -48,6 +53,9 @@ CODE_REVIEW_ENTRY: Final = "C"
 SKEPTIC_REVIEW_ENTRIES: Final = ("C2g", "C2m", "C2f")
 # The Run gates entry's id in the same templates: "- [ ] G.      Run gates passed …".
 RUN_GATES_ENTRY: Final = "G"
+# The QA and docs entries' ids in the task-engine template (`host/ledger_templates/task.md`).
+QA_ENTRY: Final = "E"
+DOCS_ENTRY: Final = "Dd"
 # The branch-statistics entry's id in the task-engine template: "- [ ] Ds.     Branch statistics
 # resolved …".
 STATISTICS_ENTRY: Final = "Ds"
@@ -66,8 +74,14 @@ SKIPPED_VALUE: Final = "-"
 RESOLVED_VALUES: Final = (DONE_VALUE, SKIPPED_VALUE)
 
 GRAPH_HASH_PREFIX: Final = "- graph-hash: "
+PHASES_PREFIX: Final = "- phases:"
+REMOTE_SKIPPED_PREFIX: Final = "- remote-skipped:"
+NO_REMOTE_SKIP: Final = "none"
+_COMMENT_OPENER: Final = "("
+_PHASE_ITEM: Final = re.compile(r"([A-Za-z0-9_-]+)=(true|false)")
+_REMOTE_ID: Final = re.compile(r"[A-Za-z0-9.]+")
 _GRAPH_HASH_VALUE: Final = re.compile(r"sha256:[0-9a-f]{64}")
-_LEDGER_ENTRY: Final = re.compile(r"^- \[( |x|-)\] ([A-Za-z0-9.]+)\.\s")
+_LEDGER_ENTRY: Final = re.compile(r"^- \[( |x|-)\] ([A-Za-z0-9.]+)\.\s(.*)")
 
 PlanningMark: TypeAlias = Literal["x", "-", " "] | None
 LedgerMark: TypeAlias = Literal["x", "-", " "]
@@ -94,6 +108,14 @@ class PlanningMarks:
 class LedgerEntry:
     id: str
     mark: LedgerMark
+
+
+@dataclass(frozen=True)
+class RecordedRunMode:
+    """`phases` is read-only, in the line's order."""
+
+    phases: Mapping[str, bool]
+    remote_skipped: tuple[str, ...]
 
 
 def ledger_path(repo_root: Path, state_dir: str, branch: str) -> Path:
@@ -172,3 +194,58 @@ def read_ledger_entries(repo_root: Path, state_dir: str, branch: str) -> tuple[L
         if match:
             marks[match.group(2)] = _LEDGER_MARKS[match.group(1)]
     return tuple(LedgerEntry(id=entry, mark=mark) for entry, mark in marks.items())
+
+
+def read_ledger_entry_texts(repo_root: Path, state_dir: str, branch: str) -> Mapping[str, str]:
+    texts: dict[str, str] = {}
+    for raw_line in _ledger_text(ledger_path(repo_root, state_dir, branch)).split("\n"):
+        match = _LEDGER_ENTRY.match(raw_line.removesuffix("\r"))
+        if match:
+            texts[match.group(2)] = match.group(3).strip()
+    return MappingProxyType(texts)
+
+
+def read_recorded_run_mode(repo_root: Path, state_dir: str, branch: str) -> RecordedRunMode:
+    path = ledger_path(repo_root, state_dir, branch)
+    phases_value: str | None = None
+    remote_value: str | None = None
+    for line in _run_mode_lines(_ledger_text(path)):
+        if line.startswith(PHASES_PREFIX):
+            phases_value = _uncommented(line[len(PHASES_PREFIX) :])
+        elif line.startswith(REMOTE_SKIPPED_PREFIX):
+            remote_value = _uncommented(line[len(REMOTE_SKIPPED_PREFIX) :])
+    return RecordedRunMode(
+        phases=_recorded_phases(path, phases_value),
+        remote_skipped=_recorded_remote_skipped(path, remote_value),
+    )
+
+
+def _uncommented(value: str) -> str:
+    return value.partition(_COMMENT_OPENER)[0].strip()
+
+
+def _recorded_phases(path: Path, value: str | None) -> Mapping[str, bool]:
+    phases: dict[str, bool] = {}
+    if value is None:
+        return MappingProxyType(phases)
+    for item in value.split(","):
+        match = _PHASE_ITEM.fullmatch(item.strip())
+        if match is None:
+            raise RecordError(
+                f"{path}: the '{PHASES_PREFIX}' line under '{RUN_MODE_HEADING}' is not "
+                f"'<name>=<true|false>, …': '{value}'"
+            )
+        phases[match.group(1)] = match.group(2) == "true"
+    return MappingProxyType(phases)
+
+
+def _recorded_remote_skipped(path: Path, value: str | None) -> tuple[str, ...]:
+    if value is None or value == NO_REMOTE_SKIP:
+        return ()
+    ids = tuple(item.strip() for item in value.split(","))
+    if not all(_REMOTE_ID.fullmatch(item) for item in ids):
+        raise RecordError(
+            f"{path}: the '{REMOTE_SKIPPED_PREFIX}' line under '{RUN_MODE_HEADING}' is not "
+            f"'{NO_REMOTE_SKIP}' or comma-separated ids: '{value}'"
+        )
+    return ids

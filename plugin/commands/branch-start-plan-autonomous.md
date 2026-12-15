@@ -75,4 +75,4 @@ The flow **does** push its own **non-protected** run/feature branch to its upstr
 
 ## Note
 
-Per-run statistics and the Done summary stay **per-run-copy** (each run writes `<state_dir>/branch_statistics/<branch>/statistics.md` inside its own run copy); there is no cross-run roll-up. Run-copy setup, the central run log, and exit notifications belong to the **watcher** (`<scripts_dir>/autonomous-watcher.sh`) — this command is unaware of them.
+Per-run statistics and the Done summary stay **per-run-copy** (each run writes `<state_dir>/branch_statistics/<branch>/statistics.md` inside its own run copy); there is no cross-run roll-up. The run summary file, `<state_dir>/run_summaries/<branch>.md`, is written inside the run copy too but committed on the branch, so unlike the transcript it survives the run copy. Run-copy setup, the central run log, and exit notifications belong to the **watcher** (`<scripts_dir>/autonomous-watcher.sh`) — this command is unaware of them.

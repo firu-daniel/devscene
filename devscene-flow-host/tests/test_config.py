@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: `read_config` reads `stateDir`, `scriptsDir` and `phases`
 from `devscene.config.json` as the bash walker's readers do (`hr_config_dir` / `hr_state_dir`,
-`hr_scripts_dir`, `hr_phase_enabled`), reads `defaultBranch` as a string and `layers` into
-`LayerConfig` values in order, and
+`hr_scripts_dir`, `hr_phase_enabled`), reads `defaultBranch` as a string, `layers` into
+`LayerConfig` values in order and `commands.typecheck` as written or `None`, and
 raises `RecordError` with one exact line for each record it cannot read.
 
 Every case plants its configuration under `tmp_path`; every expected value is written from the
@@ -212,6 +212,33 @@ def test_a_layers_value_that_is_not_an_array_is_a_record_error(tmp_path: Path) -
     with pytest.raises(RecordError) as error:
         read_config(root)
     assert str(error.value) == "devscene.config.json: layers is not an array"
+
+
+def test_the_typecheck_command_is_read_as_written(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "commands": {"typecheck": " <none> "}}')
+    assert read_config(root).typecheck_command == " <none> "
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"defaultBranch": "main"}',
+        '{"defaultBranch": "main", "commands": {"test": "t"}}',
+        '{"defaultBranch": "main", "commands": {"typecheck": null}}',
+        '{"defaultBranch": "main", "commands": "typecheck"}',
+    ],
+)
+def test_an_unset_typecheck_command_is_none(tmp_path: Path, text: str) -> None:
+    assert read_config(_plant(tmp_path, text)).typecheck_command is None
+
+
+def test_a_typecheck_command_that_is_not_a_string_is_a_record_error(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "commands": {"typecheck": ["x"]}}')
+    with pytest.raises(RecordError) as error:
+        read_config(root)
+    assert str(error.value) == (
+        f"{tmp_path / 'devscene.config.json'}: commands.typecheck is not a string"
+    )
 
 
 def test_the_config_is_frozen_and_its_phases_cannot_be_assigned(tmp_path: Path) -> None:

@@ -69,7 +69,7 @@ from devscene_flow_host.host.call_failures import (
     answered_function_interrupt,
     function_failure_park,
 )
-from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.row_walk import (
     ASK_BINDING,
@@ -118,6 +118,7 @@ class RowRequest:
     shared_args: tuple[str, ...]
     venv: Path | None
     scratch: Path
+    run_reports: RunReportsTarget | None = None
 
 
 @dataclass(frozen=True)
@@ -182,6 +183,7 @@ async def run_single_row(
         narrate=request.narrate,
         backoff_seconds=limits.backoff_seconds,
         undelivered_limit=UNDELIVERED_LIMIT,
+        run_reports=request.run_reports,
     )
     signals = KillSwitchSignals(
         FileRunSignals(

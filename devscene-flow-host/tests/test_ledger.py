@@ -9,7 +9,10 @@ with the message every reader gives; and the `## Run mode` section's other lines
 pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
 `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
 `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY` and `CLARIFICATION_DIGEST_ENTRY` name the task-engine
-template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`.
+template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`; `read_recorded_run_mode`
+reads the last `- phases:` and `- remote-skipped:` lines of `## Run mode`, each value up to its
+comment, `{}` and `()` without a line, and a malformed value is a `RecordError` with one exact
+message; and `read_ledger_entry_texts` maps each entry id to its last line's trimmed text.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -35,10 +38,13 @@ from devscene_flow_host.records.ledger import (
     STATISTICS_ENTRY,
     LedgerEntry,
     PlanningMarks,
+    RecordedRunMode,
     ledger_path,
     read_ledger_entries,
+    read_ledger_entry_texts,
     read_planning_marks,
     read_recorded_graph_hash,
+    read_recorded_run_mode,
     require_ledger,
 )
 
@@ -356,3 +362,86 @@ def test_the_clarification_digest_entry_is_the_templates_dc_line(tmp_path: Path)
     )
     assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="Dc", mark=" "),)
     assert CLARIFICATION_DIGEST_ENTRY == "Dc"
+
+
+def test_the_recorded_run_mode_is_read_from_a_rendered_template_line(tmp_path: Path) -> None:
+    # `host/ledger_templates/task.md`'s two lines as `render_ledger` fills them, comments kept.
+    _plant(
+        tmp_path,
+        b"## Run mode\n"
+        b"- phases: parity=true, qa=false, docs=true   (from devscene.config.json, read at this "
+        b"write; an unset flag is false)\n"
+        b"- remote-skipped: qa   (from the launch prompt's headless-run clause, read at this "
+        b"write; `none` for a session started from a terminal)\n",
+    )
+    recorded = read_recorded_run_mode(tmp_path, "state", "feat_x")
+    assert recorded == RecordedRunMode(
+        phases={"parity": True, "qa": False, "docs": True}, remote_skipped=("qa",)
+    )
+    assert list(recorded.phases) == ["parity", "qa", "docs"]
+
+
+def test_a_remote_skipped_none_is_no_id(tmp_path: Path) -> None:
+    _plant(tmp_path, _TASK_ENGINE_LEDGER.encode())
+    assert read_recorded_run_mode(tmp_path, "state", "feat_x") == RecordedRunMode(
+        phases={"parity": False, "qa": True, "docs": False}, remote_skipped=()
+    )
+
+
+def test_no_run_mode_lines_read_as_empty(tmp_path: Path) -> None:
+    _plant(tmp_path, b"## Run mode\n- graph-hash: x\n## Planning\n- phases: qa=true\n")
+    assert read_recorded_run_mode(tmp_path, "state", "feat_x") == RecordedRunMode(
+        phases={}, remote_skipped=()
+    )
+
+
+def test_the_last_run_mode_line_wins(tmp_path: Path) -> None:
+    _plant(
+        tmp_path,
+        b"## Run mode\r\n- phases: qa=true\r\n- phases: qa=false\r\n"
+        b"- remote-skipped: none\r\n- remote-skipped: qa, docs\r\n",
+    )
+    assert read_recorded_run_mode(tmp_path, "state", "feat_x") == RecordedRunMode(
+        phases={"qa": False}, remote_skipped=("qa", "docs")
+    )
+
+
+@pytest.mark.parametrize("value", ["parity=yes", "parity=true,", "", "qa"])
+def test_a_malformed_phases_line_raises(tmp_path: Path, value: str) -> None:
+    path = _plant(tmp_path, f"## Run mode\n- phases: {value}\n".encode())
+    with pytest.raises(RecordError) as raised:
+        read_recorded_run_mode(tmp_path, "state", "feat_x")
+    assert str(raised.value) == (
+        f"{path}: the '- phases:' line under '## Run mode' is not '<name>=<true|false>, …': "
+        f"'{value}'"
+    )
+
+
+@pytest.mark.parametrize("value", ["", "qa,", "qa docs"])
+def test_a_malformed_remote_skipped_line_raises(tmp_path: Path, value: str) -> None:
+    path = _plant(tmp_path, f"## Run mode\n- remote-skipped: {value}\n".encode())
+    with pytest.raises(RecordError) as raised:
+        read_recorded_run_mode(tmp_path, "state", "feat_x")
+    assert str(raised.value) == (
+        f"{path}: the '- remote-skipped:' line under '## Run mode' is not 'none' or "
+        f"comma-separated ids: '{value}'"
+    )
+
+
+def test_a_missing_ledger_raises_for_the_recorded_run_mode(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "flow_progress" / "feat_x_progress.md"
+    with pytest.raises(RecordError) as raised:
+        read_recorded_run_mode(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_each_entry_maps_to_its_last_lines_trimmed_text(tmp_path: Path) -> None:
+    _plant(
+        tmp_path,
+        b"- [ ] A.      Tasks implemented  \r\n- [x] G.      Run gates passed\n"
+        b"- [x] A.      Tasks implemented again\n",
+    )
+    assert dict(read_ledger_entry_texts(tmp_path, "state", "feat_x")) == {
+        "A": "Tasks implemented again",
+        "G": "Run gates passed",
+    }

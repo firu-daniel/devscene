@@ -45,7 +45,9 @@ from devscene_flow_host.records.config import CONFIG_FILENAME, PHASES
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     GRAPH_HASH_PREFIX,
+    NO_REMOTE_SKIP,
     OPEN_MARK,
+    REMOTE_SKIPPED_PREFIX,
     SKIPPED_MARK,
     ledger_path,
 )
@@ -66,8 +68,6 @@ _REMOTE_PLACEHOLDER: Final = (
     "<phase ids this run's execution environment cannot run — today only `qa` — comma-separated,"
     " or `none`>"
 )
-_REMOTE_LINE_PREFIX: Final = "- remote-skipped:"
-_NO_REMOTE_SKIP: Final = "none"
 _LEDGER_MODE: Final = 0o644
 
 
@@ -116,7 +116,7 @@ def render_ledger(
     for name, value in values.items():
         text = text.replace(f"{name}={_PHASE_PLACEHOLDER}", f"{name}={str(value).lower()}")
     text = text.replace(
-        _REMOTE_PLACEHOLDER, ",".join(remote_skipped) if remote_skipped else _NO_REMOTE_SKIP
+        _REMOTE_PLACEHOLDER, ",".join(remote_skipped) if remote_skipped else NO_REMOTE_SKIP
     )
 
     lines = text.split("\n")
@@ -127,7 +127,7 @@ def render_ledger(
         if index is None:
             raise ValueError(f"the {engine} ledger template has no '{open_prefix}' line to seed")
         lines[index] = SKIPPED_MARK + lines[index][len(OPEN_MARK) :]
-    remote_index = next(i for i, line in enumerate(lines) if line.startswith(_REMOTE_LINE_PREFIX))
+    remote_index = next(i for i, line in enumerate(lines) if line.startswith(REMOTE_SKIPPED_PREFIX))
     lines.insert(remote_index + 1, GRAPH_HASH_PREFIX + digest)
     return "\n".join(lines)
 

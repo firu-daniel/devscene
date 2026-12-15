@@ -1542,7 +1542,7 @@ git commit -m "Turn on the interactive-test phase"
 git push --no-verify origin <default branch>
 ```
 
-Then drop a small task and let it run to the end. Passes when the run ends at "ready for review" with its ledger's `E` entry `[-]` and `P2` `[x]`, the ledger's `## Run mode` block carrying `remote-skipped: qa`, the Done summary carrying the `QA (Phase E): skipped` line, and the `completed` notification's detail naming the skip and `/devscene:branch-qa-test <branch>` (`docs/remote-execution.md` → `## 3.` → *The interactive-test phase*). Record the ledger's `## Run mode` block and the notification text verbatim.
+Then drop a small task and let it run to the end. Passes when the run ends at "ready for review" with its ledger's `E` entry `[-]` and `P2` `[x]`, the ledger's `## Run mode` block carrying `remote-skipped: qa`, the Done summary carrying `` - **QA:** skipped — this run was launched headless by the watcher, … `` under `### Phases` and `- **QA:** run /devscene:branch-qa-test <branch> from a terminal session before merging.` under `### Owed before branch merge`, both also in the committed `<state_dir>/run_summaries/<branch>.md`, and the `completed` notification's detail naming the skip and `/devscene:branch-qa-test <branch>` (`docs/remote-execution.md` → `## 3.` → *The interactive-test phase*). Record the ledger's `## Run mode` block and the notification text verbatim.
 
 **(xi) A remote park answered and resumed.** Drop a task that leaves a decision undecided — a limit it names without setting — so the task-plan writer parks, and wait for the job log's `job: parked stop`. Answer the question in the session:
 

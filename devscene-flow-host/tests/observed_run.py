@@ -17,6 +17,10 @@ observations' commits stay the newest, unless `digest_open` plants it `[ ]`.
   that artifact; `push-fails` reports `pushed: failed` for the closing step's commit; `kill-driver`
   kills the driver with `SIGKILL` at that commit, once, before anything is staged, and
   `kill-driver-digest` does so at the digest's commit.
+- `--unit review_plan_file` commits `--plan`, its folder, `--extra` and the `--flip`ped ledger.
+- The `run-reports` artifact is refused as an unknown one unless `commits_run_reports` planted the
+  `commits-run-reports` marker, so the suites written before the drive committed the run reports
+  record keep their commit order; refused, the record stays untracked in the run copy.
 
 Deliberately not covered:
 - The real wrapper's stage set and tick: the `cli` suite's.
@@ -26,6 +30,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -55,6 +60,8 @@ DIGEST: Final = "harness-runs/clarification_digests/feat_x.md"
 LEDGER: Final = "harness-runs/flow_progress/feat_x_progress.md"
 STATISTICS: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
 STORY_INDEX: Final = "harness-runs/story_plans/feat_x_story_plan.md"
+RUN_REPORTS: Final = "harness-runs/run_summaries/feat_x_reports.json"
+RUN_REPORTS_SUBJECT: Final = "chore: Record run reports for feat_x"
 OBSERVATIONS_SUBJECT: Final = "chore: Log improvement observations for feat_x"
 STATISTICS_SUBJECT: Final = "chore: Add branch statistics for feat_x"
 DO_SUBJECT: Final = "chore: Flow progress Do for feat_x"
@@ -114,17 +121,20 @@ _LEDGER_TEMPLATE: Final = (
     "- [ ] D.      Run complete\n"
 )
 # Called as `--repo <worktree> --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>]
-# [--push]`.
+# [--push]`, or `--repo <worktree> --unit review_plan_file --plan <index> [--extra <dir>]
+# [--flip <id>]`.
 _WRAPPER: Final = r"""#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$2" || exit 1
 kind="$4"
-round=""; entry=""; flip=""; pushed=no; previous=""
+round=""; entry=""; flip=""; plan=""; extra=""; pushed=no; previous=""
 for word in "$@"; do
   case "$previous" in
     --round) round="$word" ;;
     --entry) entry="$word" ;;
     --flip) flip="$word" ;;
+    --plan) plan="$word" ;;
+    --extra) extra="$word" ;;
   esac
   if [ "$word" = --push ]; then pushed=yes; fi
   previous="$word"
@@ -161,6 +171,16 @@ case "$kind" in
   clarification-digest)
     subject="chore: Record clarification digest for feat_x"
     paths=("$s/clarification_digests/feat_x.md") ;;
+  run-reports)
+    if [ ! -f "$here/commits-run-reports" ]; then
+      echo "error: unexpected artifact $kind"; exit 1
+    fi
+    subject="chore: Record run reports for feat_x"
+    paths=("$s/run_summaries/feat_x_reports.json") ;;
+  review_plan_file)
+    subject="chore: add code review for feat_x"
+    paths=("$plan" "${plan%.md}")
+    if [ -n "$extra" ]; then paths+=("$extra"); fi ;;
   *) echo "error: unexpected artifact $kind"; exit 1 ;;
 esac
 flipped=none
@@ -247,7 +267,8 @@ class Answer:
 
 class ObservedRun:
     """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`;
-    `digest_open` leaves the clarification-digest row to run."""
+    `digest_open` leaves the clarification-digest row to run; `commits_run_reports` lets the
+    wrapper commit the run reports record."""
 
     def __init__(
         self,
@@ -258,6 +279,7 @@ class ObservedRun:
         planned: bool = False,
         qa_open: bool = False,
         digest_open: bool = False,
+        commits_run_reports: bool = False,
     ) -> None:
         self._tmp_path = tmp_path
         self.worktree = tmp_path / "copy"
@@ -289,6 +311,8 @@ class ObservedRun:
         _write(self._scripts / "commit-on-branch.sh", _WRAPPER).chmod(0o755)
         self.record_dir = tmp_path / "scripts"
         plant_drive_scripts(self._scripts, self.record_dir, branch=BRANCH)
+        if commits_run_reports:
+            self.mark("commits-run-reports")
 
         git(self.worktree, "init", "-q", "-b", "main")
         self.land({"devscene.config.json": config}, "chore: Plant the configuration")
@@ -369,6 +393,14 @@ class ObservedRun:
 
     def mark(self, name: str) -> None:
         _write(self._scripts / name, "")
+
+    def reopen(self, *entries: str) -> None:
+        """Lands the ledger with each named entry `[ ]`."""
+        ledger = self.committed(LEDGER)
+        for entry in entries:
+            pattern = rf"^- \[.\] {re.escape(entry)}\."
+            ledger = re.sub(pattern, f"- [ ] {entry}.", ledger, flags=re.M)
+        self.land({LEDGER: ledger}, "chore: Reopen ledger entries")
 
     # --- driving --------------------------------------------------------------------------------
 

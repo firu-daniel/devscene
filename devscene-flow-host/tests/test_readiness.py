@@ -3,8 +3,8 @@ equal to `## Phase 2 Readiness — Ordered Fix List` and the next line opening `
 `ucl_entry_find` and `ucl_open_besides` do, and an entry there is digits, then
 `. [ ] **<word> <id>** — ` or `. [x] **<word> <id>** — `; each entry's title has its
 `_(layer: …)_` and `_(points: …)_` tags removed as `ucl_short_title` removes them, its layers are
-the first layer tag's comma-split value, and an unreadable index is a `RecordError` with one exact
-message.
+the first layer tag's comma-split value, its points the first points tag's digits or `None`, and
+an unreadable index is a `RecordError` with one exact message.
 
 Every index is planted under `tmp_path`; every expected value is written from the rules in the task
 plan, never taken from `read_readiness`'s output.
@@ -39,8 +39,8 @@ def test_two_task_entries_read_with_their_marks_titles_and_layers(tmp_path: Path
         "2. [ ] **Task 2** — Wire the reader _(layer: devscene-flow-host)_ _(points: 10)_\n",
     )
     assert read_readiness(path) == (
-        ReadinessEntry("Task", "1", False, "Add the reader", ("cli",), 1),
-        ReadinessEntry("Task", "2", True, "Wire the reader", ("devscene-flow-host",), 2),
+        ReadinessEntry("Task", "1", False, "Add the reader", ("cli",), 1, 20),
+        ReadinessEntry("Task", "2", True, "Wire the reader", ("devscene-flow-host",), 2, 10),
     )
 
 
@@ -78,6 +78,14 @@ def test_lines_outside_the_section_and_sub_step_bullets_are_ignored(tmp_path: Pa
     assert read_readiness(path) == (
         ReadinessEntry("Task", "1", True, "The one entry", ("cli",), 1),
     )
+
+
+@pytest.mark.parametrize("tag", ["", " _(points: x)_", " _(points: )_"])
+def test_an_entry_with_no_numeric_points_tag_reads_no_points(tmp_path: Path, tag: str) -> None:
+    path = _plant(
+        tmp_path, f"## Phase 2 Readiness — Ordered Fix List\n1. [ ] **Task 1** — Add it{tag}\n"
+    )
+    assert [entry.points for entry in read_readiness(path)] == [None]
 
 
 def test_a_missing_index_is_a_record_error(tmp_path: Path) -> None:
