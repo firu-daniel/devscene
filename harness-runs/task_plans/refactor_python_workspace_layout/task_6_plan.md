@@ -1,0 +1,65 @@
+### Task 6 — Build the shell side from HR_FLOW_HOST_PACKAGES and provision the whole workspace with a lock check
+
+**Goal:** Make the shell mirror of the shipped layout a list, and run the whole flow host through the workspace root. Three changes:
+
+- The library `cli/templates/scripts/lib/harness-run-lib.sh` spells the packages once, as `HR_FLOW_HOST_PACKAGES`, a mirror of `cli/src/flowHost/layout.ts` → `FLOW_HOST_PACKAGES`. It no longer has `HR_FLOW_HOST_PROJECT` or `HR_FLOW_HOST_GRAPHSCENE`.
+- Provisioning checks the workspace's lock against its members, then syncs every member into the one environment from the workspace root `<scriptsDir>/python`.
+- `hr_flow_host_exec` builds `PYTHONPATH` from the list and runs with `--project <scriptsDir>/python`.
+
+A checkout set up before this branch gets a message naming what is missing and the route forward, never an unexplained failure.
+
+**Depends on:** Task 5. It ships the workspace root: in an adopting repository `<scriptsDir>/python/` now holds `pyproject.toml` and `uv.lock` (`cli/src/flowHost/layout.ts` → `FLOW_HOST_WORKSPACE_FILES`) beside `<pkg>/pyproject.toml` and `<pkg>/src/` for each name in `FLOW_HOST_PACKAGES` = `['graphscene', 'devscene-flow-host']`. Members carry no `uv.lock`. Task 5 also removed `FLOW_HOST_PROJECT` and `flowHostProjectDir` from `layout.ts`. Its `MIRRORS.` paragraph already names this task's shell list `HR_FLOW_HOST_PACKAGES` and the other mirror names: `HR_FLOW_HOST_DIRNAME`, `HR_FLOW_HOST_ENV_DIRNAME` and `HR_FLOW_HOST_SOURCE_DIRNAME`. `layout.ts` is not this task's file.
+
+**Where this layer stops.** This task changes the library, its four direct callers' checks and headers, and the mirror suite.
+
+- The suites that plant `<py>/devscene-flow-host/pyproject.toml` or assert the old sync argv are other tasks' files, and they fail from this commit until their owner moves them:
+  - `setup-worktree-flow-host`, `init-provision-python`, `create-worktree`, `setup-worktree-checkout-sparse` and `setup-worktree-clone-target` are **Task 7's**;
+  - `doctor-flow-host` and `flow-host-protection` are **Task 8's**.
+- The self-adopted copies under `scripts/` are **Task 11's**.
+
+### Targets
+
+- `cli/templates/scripts/lib/harness-run-lib.sh` — the mirror names, `THE FLOW HOST'S ENVIRONMENT` section and its three functions, and the header paragraphs naming them.
+- `cli/templates/scripts/flow-walker.sh`, `cli/templates/scripts/run-summary.sh` — the mirror-name checks and their header text.
+- `cli/templates/scripts/flow-host-provision.sh` — the header, the exit map and `REPRO`.
+- `cli/templates/scripts/setup-worktree.sh` — the header's step 6 text only.
+- `cli/test/flow-host-provision.test.mjs` — the mirror test and the provisioning cases.
+
+**Work:**
+
+- [ ] **Library names.**
+  - Replace `HR_FLOW_HOST_PROJECT='devscene-flow-host'` and `HR_FLOW_HOST_GRAPHSCENE='graphscene'` with `HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host'`, space-separated in `FLOW_HOST_PACKAGES` order. Assign it at source time like its siblings, so an inherited value is overwritten rather than believed. `hr_flow_host_exec` runs unsandboxed for the planning driver, and an unsandboxed script takes every trust input's path from a record the session cannot write (`harness-runs/lessons.md` → `## Trust checks`).
+  - Update the section's mirror table: five layout names, `HR_FLOW_HOST_PACKAGES` mirroring `FLOW_HOST_PACKAGES`, plus `HR_FLOW_HOST_DRIVER`.
+  - Update the file-header `MIRROR OF cli/src/flowHost/layout.ts` paragraph and the `HR_FLOW_HOST_*` list paragraph to the same set. A package added to `FLOW_HOST_PACKAGES` is an edit to `HR_FLOW_HOST_PACKAGES`, held equal by `cli/test/flow-host-provision.test.mjs`.
+- [ ] **`hr_flow_host_provision <source_scripts_dir> <env_scripts_dir>`** — the workspace is `<ws>` = `<source>/python` and the environment is `<env>` = `<env_scripts_dir>/python/.venv`, both from the mirror names. Checked in this order, the first failure answering on stderr with return `1`:
+  1. Either argument empty: the existing `needs two scripts directories` line.
+  2. No `uv` on `PATH`: the existing line.
+  3. `<ws>/pyproject.toml` or `<ws>/uv.lock` absent: `flow-host: provision: failed — no flow host workspace at <ws> (no <file>); run npx devscene init --upgrade`.
+  4. For each `<pkg>` of `HR_FLOW_HOST_PACKAGES`, `<ws>/<pkg>/pyproject.toml` absent: `flow-host: provision: failed — no flow host package <pkg> at <ws>/<pkg>; run npx devscene init --upgrade`.
+  5. `uv lock --check --offline --project <ws>`, its output sent to stderr, exits `<n>` ≠ 0: `flow-host: provision: failed — the lock <ws>/uv.lock does not match its members' pyproject.toml (uv lock --check exit <n>); re-lock it with uv lock --project <ws> outside the sandbox, or restore the shipped files with npx devscene init --upgrade`.
+  6. `UV_PROJECT_ENVIRONMENT=<env> uv sync --frozen --all-packages --no-dev --no-editable --project <ws>`, its stdout sent to stderr, fails: the existing `failed (exit <n>)` line.
+  7. Otherwise stdout `flow-host: provisioned <env>`, return `0`.
+
+  Rewrite the function's comment block to this table. `--offline` keeps the check from reaching the network for a lock that is current. `--all-packages` is what makes every member, a future one included, land in the one environment.
+- [ ] **`hr_flow_host_missing` and `hr_flow_host_exec`.**
+  - In `hr_flow_host_missing`, add one check between `uv` and the marker: `<scripts_dir>/python/pyproject.toml` absent prints `no flow host workspace at <that path>; run npx devscene init --upgrade` and returns `1`. That is the case of a checkout whose scripts are new but whose `<scriptsDir>/python/` predates this branch. The callers wrap it in their existing `the flow host is not provisioned (<cause>)` line.
+  - In `hr_flow_host_exec`, build `PYTHONPATH` by looping over `$HR_FLOW_HOST_PACKAGES` into `<py>/<pkg>/src`, joined by `:` in list order, with a function-local variable and no subshell. Pass `--project "$py"`.
+  - Rewrite the function's comment, including the example line, to `PYTHONPATH=<py>/<pkg>/src:… for each pkg of HR_FLOW_HOST_PACKAGES` and `--project <py>`. Everything else in the function is unchanged.
+- [ ] **The callers.**
+  - In `flow-walker.sh` and `run-summary.sh`, the mirror-name loops check `HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PACKAGES HR_FLOW_HOST_ENV_DIRNAME HR_FLOW_HOST_SOURCE_DIRNAME HR_FLOW_HOST_ENV_MARKER`. A library from before this branch sets no `HR_FLOW_HOST_PACKAGES` and is refused by the existing `predates` line, which names its remedy.
+  - In both headers, change "six" to "five".
+  - In `flow-host-provision.sh`, make the header, exit map and `REPRO` describe the workspace root, the two `uv` calls and the new `failed` lines. The `REPRO` fixture plants `scripts/python/pyproject.toml`, `scripts/python/uv.lock` and each member's `pyproject.toml`.
+  - In `setup-worktree.sh`, step 6's header text says the workspace `<scriptsDir>/python` is synced. Change no code line there.
+- [ ] **`flow-host-provision.test.mjs`.**
+  - The fixture plants `<py>/pyproject.toml`, `<py>/uv.lock` and `<py>/<pkg>/pyproject.toml` for each `FLOW_HOST_PACKAGES` name. Make the stub `uv` append one line per call, and add an option for the exit status of `lock` separate from `sync`.
+  - Assert the exact two argv lines and `UV_PROJECT_ENVIRONMENT` on the sync.
+  - Add one case per new failure line, asserting the exact text, exit `1`, and that `sync` never ran: no workspace manifest, no workspace lock, a missing member, and a failed lock check.
+  - Rewrite the mirror test to the five layout names, with `HR_FLOW_HOST_PACKAGES` equal to `FLOW_HOST_PACKAGES.join(' ')`. Drop the "exactly one other package" assertion.
+  - Rewrite the header's rule to the workspace.
+
+**Verification:**
+
+- `npm test --workspace cli -- test/flow-host-provision.test.mjs` passes.
+- The tree guards over `cli/templates/scripts/**` run as `## The test-run rule` point 7 requires.
+- `git grep -n -E 'HR_FLOW_HOST_(PROJECT|GRAPHSCENE)' -- cli` has no hits.
+- `bash -n` passes on each edited `.sh`.
