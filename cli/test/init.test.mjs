@@ -318,6 +318,7 @@ const OUTER_LOOP_SCRIPT_FILES = [
   'task-offer-check.sh',
   'prompt-injection-screen.sh',
   'review-sweep.sh',
+  'run-summary.sh',
 ];
 
 /** A left-over template token — none may survive into a generated file. */

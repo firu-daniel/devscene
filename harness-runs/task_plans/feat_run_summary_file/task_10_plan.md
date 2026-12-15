@@ -47,3 +47,9 @@ This wrapper passes its arguments through untouched, and never parses or re-word
 - `npm test --workspace cli -- test/init.test.mjs` passes (a file this task edits).
 - Every tree guard registered over this task's paths passes, run as `plugin/instructions/unit_loop_core.md` → `## The test-run rule` point 7 states. Those are the `devscene.config.json` → `treeGuards` entries whose `covers` matches `cli/templates/scripts/**`, `cli/src/**/*.ts` or `cli/test/**/*.mjs`.
 - `bash -n cli/templates/scripts/run-summary.sh` reports no syntax error.
+
+**Deviations from plan:**
+
+- Targets ask for the template at mode `0755`. `chmod 755 cli/templates/scripts/run-summary.sh` was refused by the permission profile ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"), so the template is left at the file tools' default mode. Its siblings are tracked at `100644` too (`git ls-files -s cli/templates/scripts/flow-walker.sh cli/templates/scripts/review-sweep.sh`), and the installed copy's mode comes from the `OUTER_LOOP_SCRIPTS` row: `cli/test/run-summary-script.test.mjs` → *"init writes the script with mode 0755"* passes.
+- Evidence downgrade: `bash -n cli/templates/scripts/run-summary.sh` was refused the same way. Instead the syntax evidence comes from `bash scripts/typecheck.sh` (`check-shell-parse: 131 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed`, `PASS: typecheck`) and from the refusal case in `cli/test/run-summary-script.test.mjs`, which executes the installed copy to its exit-2 line.
+- **Assumption:** the predates check covers only `hr_flow_host_missing` and `hr_flow_host_exec` and the six `HR_FLOW_HOST_*` names, leaving out `flow-walker.sh`'s `hr_repo_root` and `hr_state_dir`, because this script calls neither. It is reversible by adding them to the function loop.
