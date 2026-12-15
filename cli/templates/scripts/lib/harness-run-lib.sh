@@ -304,12 +304,14 @@
 # `cli/test/sandbox-prerequisites-shell-mirror.test.mjs`.
 #
 # MIRROR OF `cli/src/flowHost/layout.ts` → `FLOW_HOST_DIRNAME`,
-# `FLOW_HOST_PROJECT`, `FLOW_HOST_PACKAGES` (its `graphscene` entry),
-# `FLOW_HOST_ENV_DIRNAME` and `FLOW_HOST_SOURCE_DIRNAME`, and of
-# `cli/src/flowHost/provision.ts` → `ENV_MARKER_FILE`; the six `HR_FLOW_HOST_*`
-# names listed in the section THE FLOW HOST'S ENVIRONMENT spell them, for
-# `hr_flow_host_provision` and `flow-walker.sh`, and
-# `cli/test/flow-host-provision.test.mjs` holds them equal.
+# `FLOW_HOST_PACKAGES`, `FLOW_HOST_WORKSPACE_FILES`, `FLOW_HOST_ENV_DIRNAME`
+# and `FLOW_HOST_SOURCE_DIRNAME`, and of `cli/src/flowHost/provision.ts` →
+# `ENV_MARKER_FILE`; the six `HR_FLOW_HOST_*` names listed in the section THE
+# FLOW HOST'S ENVIRONMENT spell them, for `hr_flow_host_provision`,
+# `flow-walker.sh` and `run-summary.sh`, and
+# `cli/test/flow-host-provision.test.mjs` holds them equal. A package added to
+# `FLOW_HOST_PACKAGES` is an edit to `HR_FLOW_HOST_PACKAGES`, and a root file
+# added to `FLOW_HOST_WORKSPACE_FILES` an edit to `HR_FLOW_HOST_WORKSPACE_FILES`.
 #
 # MIRROR OF `devscene-flow-host/src/devscene_flow_host/host/store.py` →
 # `walk_state_path`'s branch encoding; `hr_walk_state_name` is its shell
@@ -7102,8 +7104,8 @@ EOF
 # layout name equal to its owner; `cli/test/watcher-planning-driver.test.mjs`
 # holds `HR_FLOW_HOST_DRIVER`:
 #   HR_FLOW_HOST_DIRNAME         'python'                    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_DIRNAME
-#   HR_FLOW_HOST_PROJECT         'devscene-flow-host'        mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PROJECT
-#   HR_FLOW_HOST_GRAPHSCENE      'graphscene'                mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, its entry other than FLOW_HOST_PROJECT
+#   HR_FLOW_HOST_PACKAGES        'graphscene devscene-flow-host'  mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, space-separated in order
+#   HR_FLOW_HOST_WORKSPACE_FILES 'pyproject.toml uv.lock'    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_WORKSPACE_FILES, space-separated in order
 #   HR_FLOW_HOST_ENV_DIRNAME     '.venv'                     mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_ENV_DIRNAME
 #   HR_FLOW_HOST_SOURCE_DIRNAME  'src'                       mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_SOURCE_DIRNAME
 #   HR_FLOW_HOST_ENV_MARKER      'pyvenv.cfg'                mirrors  cli/src/flowHost/provision.ts → ENV_MARKER_FILE
@@ -7111,52 +7113,84 @@ EOF
 # ---------------------------------------------------------------------------
 
 HR_FLOW_HOST_DIRNAME='python'
-HR_FLOW_HOST_PROJECT='devscene-flow-host'
-HR_FLOW_HOST_GRAPHSCENE='graphscene'
+HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host'
+HR_FLOW_HOST_WORKSPACE_FILES='pyproject.toml uv.lock'
 HR_FLOW_HOST_ENV_DIRNAME='.venv'
 HR_FLOW_HOST_SOURCE_DIRNAME='src'
 HR_FLOW_HOST_ENV_MARKER='pyvenv.cfg'
 HR_FLOW_HOST_DRIVER='devscene-run-driver'
 
-# hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — sync the
-# project `<source_scripts_dir>/python/devscene-flow-host` into the environment
+# hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — check the
+# workspace `<ws>` = `<source_scripts_dir>/python`'s lock against its members,
+# then sync every member into the environment `<env>` =
 # `<env_scripts_dir>/python/.venv`. Both arguments are absolute `scriptsDir`
 # paths; they differ only when a run copy's environment is built from the main
 # checkout's packages.
 #
 # `UV_PROJECT_ENVIRONMENT` is set on the `uv` command alone, never assigned
-# here. `uv`'s own stdout goes to stderr, so stdout carries only the success line.
+# here. `uv`'s own output goes to stderr, so stdout carries only the success
+# line. `--offline` keeps the lock check from reaching the network for a lock
+# that is current; `--all-packages` lands every member, a future one included,
+# in the one environment. Checked in this order, the first failure answering
+# with return 1:
 #
-#   no `uv` on PATH   stderr `flow-host: provision: failed — uv is not on PATH;
-#                     install uv, then run bash <env_scripts_dir>/flow-host-provision.sh
-#                     outside the sandbox`, return 1
-#   no pyproject      stderr `flow-host: provision: failed — no flow host at
-#                     <project>; run npx devscene init --upgrade`, return 1
-#   synced            stdout `flow-host: provisioned <environment>`, return 0
-#   `uv` failed       stderr `flow-host: provision: failed (exit <n>)`, return 1
-#   an empty argument stderr `flow-host: provision: failed — needs two scripts
-#                     directories`, return 1
+#   an empty argument   stderr `flow-host: provision: failed — needs two scripts
+#                       directories`
+#   no `uv` on PATH     stderr `flow-host: provision: failed — uv is not on PATH;
+#                       install uv, then run bash <env_scripts_dir>/flow-host-provision.sh
+#                       outside the sandbox`
+#   <ws>/<file> absent, for each <file> of HR_FLOW_HOST_WORKSPACE_FILES in order
+#                       stderr `flow-host: provision: failed — no flow host
+#                       workspace at <ws> (no <file>); run npx devscene init
+#                       --upgrade`
+#   <ws>/<pkg>/pyproject.toml absent, for each <pkg> of HR_FLOW_HOST_PACKAGES
+#                       stderr `flow-host: provision: failed — no flow host
+#                       package <pkg> at <ws>/<pkg>; run npx devscene init --upgrade`
+#   `uv lock --check --offline --project <ws>` exits <n> ≠ 0
+#                       stderr `flow-host: provision: failed — the lock
+#                       <ws>/uv.lock does not match its members' pyproject.toml
+#                       (uv lock --check exit <n>); re-lock it with uv lock
+#                       --project <ws> outside the sandbox, or restore the
+#                       shipped files with npx devscene init --upgrade`
+#   `UV_PROJECT_ENVIRONMENT=<env> uv sync --frozen --all-packages --no-dev
+#   --no-editable --project <ws>` exits <n> ≠ 0
+#                       stderr `flow-host: provision: failed (exit <n>)`
+#   synced              stdout `flow-host: provisioned <env>`, return 0
 hr_flow_host_provision() {
   local src="${1-}" env_root="${2-}"
-  local project environment status
+  local ws environment status file pkg
   if [ -z "$src" ] || [ -z "$env_root" ]; then
     printf '%s\n' 'flow-host: provision: failed — needs two scripts directories' >&2
     return 1
   fi
   while [ "$src" != / ] && [ "${src%/}" != "$src" ]; do src=${src%/}; done
   while [ "$env_root" != / ] && [ "${env_root%/}" != "$env_root" ]; do env_root=${env_root%/}; done
-  project="$src/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_PROJECT"
+  ws="$src/$HR_FLOW_HOST_DIRNAME"
   environment="$env_root/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_ENV_DIRNAME"
   if ! command -v uv >/dev/null 2>&1; then
     printf 'flow-host: provision: failed — uv is not on PATH; install uv, then run bash %s/flow-host-provision.sh outside the sandbox\n' "$env_root" >&2
     return 1
   fi
-  if [ ! -f "$project/pyproject.toml" ]; then
-    printf 'flow-host: provision: failed — no flow host at %s; run npx devscene init --upgrade\n' "$project" >&2
+  for file in $HR_FLOW_HOST_WORKSPACE_FILES; do
+    if [ ! -f "$ws/$file" ]; then
+      printf 'flow-host: provision: failed — no flow host workspace at %s (no %s); run npx devscene init --upgrade\n' "$ws" "$file" >&2
+      return 1
+    fi
+  done
+  for pkg in $HR_FLOW_HOST_PACKAGES; do
+    if [ ! -f "$ws/$pkg/pyproject.toml" ]; then
+      printf 'flow-host: provision: failed — no flow host package %s at %s; run npx devscene init --upgrade\n' "$pkg" "$ws/$pkg" >&2
+      return 1
+    fi
+  done
+  status=0
+  uv lock --check --offline --project "$ws" >&2 || status=$?
+  if [ "$status" -ne 0 ]; then
+    printf "flow-host: provision: failed — the lock %s/uv.lock does not match its members' pyproject.toml (uv lock --check exit %s); re-lock it with uv lock --project %s outside the sandbox, or restore the shipped files with npx devscene init --upgrade\n" "$ws" "$status" "$ws" >&2
     return 1
   fi
   status=0
-  UV_PROJECT_ENVIRONMENT="$environment" uv sync --frozen --no-dev --no-editable --project "$project" >&2 || status=$?
+  UV_PROJECT_ENVIRONMENT="$environment" uv sync --frozen --all-packages --no-dev --no-editable --project "$ws" >&2 || status=$?
   if [ "$status" -ne 0 ]; then
     printf 'flow-host: provision: failed (exit %s)\n' "$status" >&2
     return 1
@@ -7170,19 +7204,33 @@ hr_flow_host_provision() {
 # Checked in this order, the first failure answering:
 #
 #   no `uv` on PATH          stdout `uv is not on PATH`, return 1
+#   the first <file> of      stdout `no flow host workspace at
+#   HR_FLOW_HOST_WORKSPACE_FILES  <scripts_dir_abs>/python (no <file>)`, return 2
+#   absent from <scripts_dir_abs>/python
 #   no environment marker    stdout `no environment at <env>`, return 1
 #   `bin/<console_script>`   stdout `<env> has no <console_script>`, return 1
 #   not executable
 #   runnable                 prints nothing, return 0
 #
-# The cause is the caller's to wrap in its own refusal line.
+# The cause is the caller's to wrap in its own refusal line, and carries no
+# remedy. Return 2 means a shipped file is missing and the caller's remedy is
+# `npx devscene init --upgrade`; return 1 means the environment, and the remedy
+# is `flow-host-provision.sh`. A caller chooses its remedy by the status, never
+# by the text.
 hr_flow_host_missing() {
   local scripts_dir="${1-}" script="${2-}"
   local environment="$scripts_dir/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_ENV_DIRNAME"
+  local file
   if ! command -v uv >/dev/null 2>&1; then
     printf '%s\n' 'uv is not on PATH'
     return 1
   fi
+  for file in $HR_FLOW_HOST_WORKSPACE_FILES; do
+    if [ ! -f "$scripts_dir/$HR_FLOW_HOST_DIRNAME/$file" ]; then
+      printf 'no flow host workspace at %s (no %s)\n' "$scripts_dir/$HR_FLOW_HOST_DIRNAME" "$file"
+      return 2
+    fi
+  done
   if [ ! -f "$environment/$HR_FLOW_HOST_ENV_MARKER" ]; then
     printf 'no environment at %s\n' "$environment"
     return 1
@@ -7198,9 +7246,9 @@ hr_flow_host_missing() {
 # `VIRTUAL_ENV`, then, with <py> = <scripts_dir_abs>/python:
 #
 #   UV_PROJECT_ENVIRONMENT=<py>/.venv \
-#   PYTHONPATH=<py>/devscene-flow-host/src:<py>/graphscene/src \
+#   PYTHONPATH=<py>/<pkg>/src:… for each pkg of HR_FLOW_HOST_PACKAGES \
 #   PYTHONDONTWRITEBYTECODE=1 \
-#   exec uv run --frozen --no-sync --no-cache --project <py>/devscene-flow-host \
+#   exec uv run --frozen --no-sync --no-cache --project <py> \
 #     <console_script> <arg>…
 #
 # It never returns: the console script's stdout, stderr and exit status are the
@@ -7230,12 +7278,15 @@ hr_flow_host_exec() {
   local scripts_dir="${1-}" script="${2-}"
   shift 2
   local py="$scripts_dir/$HR_FLOW_HOST_DIRNAME"
-  local project="$py/$HR_FLOW_HOST_PROJECT"
+  local pythonpath='' pkg
+  for pkg in $HR_FLOW_HOST_PACKAGES; do
+    pythonpath="${pythonpath:+$pythonpath:}$py/$pkg/$HR_FLOW_HOST_SOURCE_DIRNAME"
+  done
   unset VIRTUAL_ENV
   UV_PROJECT_ENVIRONMENT="$py/$HR_FLOW_HOST_ENV_DIRNAME" \
-    PYTHONPATH="$project/$HR_FLOW_HOST_SOURCE_DIRNAME:$py/$HR_FLOW_HOST_GRAPHSCENE/$HR_FLOW_HOST_SOURCE_DIRNAME" \
+    PYTHONPATH="$pythonpath" \
     PYTHONDONTWRITEBYTECODE=1 \
-    exec uv run --frozen --no-sync --no-cache --project "$project" "$script" "$@"
+    exec uv run --frozen --no-sync --no-cache --project "$py" "$script" "$@"
 }
 
 # ---------------------------------------------------------------------------

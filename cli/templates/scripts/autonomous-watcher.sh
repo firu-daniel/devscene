@@ -233,8 +233,11 @@
 #     Any other status, or a `0` whose stdout is not those two lines, is a
 #     failed run.
 #   * READY only when the key is `true`, the engine is `task`, the flow host's
-#     environment can run `devscene-run-driver` (`hr_flow_host_missing`;
-#     `flow-host-provision.sh` builds it), the runtime root
+#     environment can run `devscene-run-driver` (`hr_flow_host_missing`; an
+#     incomplete workspace, its status 2, is answered `npx devscene init
+#     --upgrade`, which is what provisioning and `doctor`'s `flow-host` check
+#     name in that state, and every other cause `flow-host-provision.sh`, which
+#     builds it), the runtime root
 #     resolves, <root>/.claude-plugin/plugin.json,
 #     <root>/instructions/task_plan_writing_instructions_core.md and
 #     <root>/instructions/plan_orchestration_instructions_core.md are readable,
@@ -3929,15 +3932,19 @@ engine_pipeline() {
 # PLANNING_DRIVER_PLUGIN_ROOT; otherwise 1, with the reason in
 # PLANNING_DRIVER_OFF_REASON. The caller has already read the key as on.
 planning_driver_ready() {
-  local branch="$1" worktree="$2" state_rel="$3" engine_kind="$4" missing="" f ledger phases
+  local branch="$1" worktree="$2" state_rel="$3" engine_kind="$4" missing="" missing_status=0 f ledger phases
   PLANNING_DRIVER_OFF_REASON=""
   PLANNING_DRIVER_PLUGIN_ROOT=""
   if [ "$engine_kind" != "task" ]; then
     PLANNING_DRIVER_OFF_REASON="the engine is '$engine_kind', not 'task'"
     return 1
   fi
-  missing="$(hr_flow_host_missing "$SCRIPT_DIR" "$HR_FLOW_HOST_DRIVER")" || :
-  if [ -n "$missing" ]; then
+  missing="$(hr_flow_host_missing "$SCRIPT_DIR" "$HR_FLOW_HOST_DRIVER")" || missing_status=$?
+  if [ "$missing_status" -eq 2 ]; then
+    PLANNING_DRIVER_OFF_REASON="the flow host cannot run $HR_FLOW_HOST_DRIVER ($missing): run npx devscene init --upgrade"
+    return 1
+  fi
+  if [ "$missing_status" -ne 0 ]; then
     PLANNING_DRIVER_OFF_REASON="the flow host cannot run $HR_FLOW_HOST_DRIVER ($missing): run bash $SCRIPT_DIR/flow-host-provision.sh outside the sandbox"
     return 1
   fi

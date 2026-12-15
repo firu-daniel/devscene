@@ -139,7 +139,9 @@
 #      declares another flow; a lock not acquired within 120 s; any other
 #      failure, `internal error: <type>: <message>` among them. This script's
 #      own: lib/harness-run-lib.sh predates this walker; the flow host's
-#      environment is not provisioned (HAND-OFF)
+#      workspace is incomplete, answered `npx devscene init --upgrade`; the
+#      flow host's environment is not provisioned, answered
+#      `flow-host-provision.sh` (HAND-OFF)
 #   3  check-round-file only: the named round file is invalid or absent. That
 #      command's usage refusals stay 1 and its faults 2
 #   Every non-zero exit prints one `flow-walker: <cause>` line on stderr and
@@ -162,9 +164,12 @@
 #      it. When the root or `stateDir` does not resolve, deletes nothing and
 #      leaves the cause to the command.
 #   3. Refuses with exit 2, running nothing, when the library's
-#      `hr_flow_host_missing` names a cause — `uv` is not on PATH, the
-#      environment's marker file is absent, or its `bin/devscene-flow-walker`
-#      is not executable; the one stderr line names
+#      `hr_flow_host_missing` names a cause, choosing the remedy by its status.
+#      Status 2, a workspace root file under `<scripts_dir>/python/` is absent:
+#      the one stderr line names `npx devscene init --upgrade`, which is what
+#      provisioning and `doctor`'s `flow-host` check name in that state. Status
+#      1 — `uv` is not on PATH, the environment's marker file is absent, or its
+#      `bin/devscene-flow-walker` is not executable: the one stderr line names
 #      `bash <scripts_dir>/flow-host-provision.sh`, run outside the sandbox —
 #      the same remedy the provisioning line and `doctor`'s `flow-host` check
 #      print.
@@ -221,7 +226,7 @@ fw_predates() {
 for fw_fn in hr_repo_root hr_state_dir hr_flow_host_missing hr_flow_host_exec; do
   declare -F "$fw_fn" >/dev/null || fw_predates "it defines no $fw_fn"
 done
-for fw_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PROJECT HR_FLOW_HOST_GRAPHSCENE \
+for fw_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PACKAGES HR_FLOW_HOST_WORKSPACE_FILES \
   HR_FLOW_HOST_ENV_DIRNAME HR_FLOW_HOST_SOURCE_DIRNAME HR_FLOW_HOST_ENV_MARKER; do
   [ -n "${!fw_name-}" ] || fw_predates "it sets no $fw_name"
 done
@@ -239,7 +244,12 @@ case "${1-}" in
     ;;
 esac
 
-if ! fw_missing="$(hr_flow_host_missing "$fw_dir" devscene-flow-walker)"; then
+fw_status=0
+fw_missing="$(hr_flow_host_missing "$fw_dir" devscene-flow-walker)" || fw_status=$?
+if [ "$fw_status" -eq 2 ]; then
+  printf 'flow-walker: the flow host workspace is incomplete (%s): run npx devscene init --upgrade\n' "$fw_missing" >&2
+  exit 2
+elif [ "$fw_status" -ne 0 ]; then
   printf 'flow-walker: the flow host is not provisioned (%s): run bash %s/flow-host-provision.sh outside the sandbox\n' "$fw_missing" "$fw_given" >&2
   exit 2
 fi

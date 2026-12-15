@@ -75,3 +75,7 @@ A checkout set up before this branch gets a message naming what is missing and t
 - `npm test --workspace cli -- test/flow-host-provision.test.mjs` passes.
 - The tree guards over `cli/templates/scripts/**` run as `## The test-run rule` point 7 requires.
 - `git grep -n -E 'HR_FLOW_HOST_(PROJECT|GRAPHSCENE)' -- cli` has no hits.- `bash -n` passes on each edited `.sh`.
+
+**Deviations from plan:**
+
+- `bash -n` on the edited `.sh` files was refused by the tool layer (`Permission to use Bash has been denied because Claude Code is running in don't ask mode`), twice. The parse claim rests instead on `bash scripts/typecheck.sh`, whose shell-parse step reported `Check-shell-parse: 132 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed` and whose verdict was `PASS: typecheck`, and on `flow-host-provision.test.mjs` sourcing the library and running `flow-host-provision.sh`, `flow-walker.sh` and `run-summary.sh` (11/11 pass). `autonomous-watcher.sh` and `setup-worktree.sh` were parsed by that typecheck step alone.
