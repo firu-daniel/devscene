@@ -10,7 +10,7 @@
   - screened: harness-runs/task_prompts/refactor_python_workspace_layout_task_prompt.md sha256=e477b22566f43520853c61bf8ea83d4dba0ffdbf1dd8a458bb1c29cb6536ce05
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
