@@ -74,10 +74,12 @@ from devscene_flow_host.records.ledger import (
     BRANCH_REVIEW_ENTRIES,
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
+    DOCS_ENTRY,
     IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     PARITY_REVIEW_ENTRIES,
+    QA_ENTRY,
     RESOLVED_VALUES,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
@@ -104,9 +106,6 @@ from devscene_flow_host.records.test_fix_plans import (
     read_index_text,
 )
 
-# The task-engine ledger's QA and docs entries (`host/ledger_templates/task.md`).
-QA_ENTRY: Final = "E"
-DOCS_ENTRY: Final = "Dd"
 PARITY_PHASE: Final = "parity"
 QA_PHASE: Final = "qa"
 DOCS_PHASE: Final = "docs"
