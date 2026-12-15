@@ -27,6 +27,9 @@ from typing import Final, Literal
 from devscene_flow_host.records.git_tracked import committed_text, is_tracked
 from devscene_flow_host.records.review_park import ReviewParkPair, pairs_naming_index
 from devscene_flow_host.records.test_fix_plans import (
+    TASK_GATE_KEY as TASK_GATE_KEY,
+)
+from devscene_flow_host.records.test_fix_plans import (
     FixPlanIndex,
     has_any_entry,
     has_open_entry,
@@ -36,7 +39,6 @@ from devscene_flow_host.records.test_fix_plans import (
 )
 from devscene_flow_host.records.worktree_status import modified_tracked_paths
 
-TASK_GATE_KEY: Final = "task"
 MAX_GATE_ROUNDS: Final = 5
 
 

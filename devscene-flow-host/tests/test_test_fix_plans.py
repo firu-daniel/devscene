@@ -3,7 +3,8 @@
 `<test_fix_review_folder>` rows; `list_fix_plan_indices` returns one gate key's indices for one
 branch, in numeric round order, and nothing else in the directory; `has_open_entry`,
 `has_any_entry` and `has_park_answer_consumed` answer `### G.0 Resolve the round`'s three
-`grep -c` counts over the text given, matching the entry form only, never a bare `[ ]` in prose.
+`grep -c` counts over the text given, and `done_entry_count` counts its `[x]` entries, each matching
+the entry form only, never a bare `[ ]` or `[x]` in prose.
 Each unreadable index raises `RecordError` with one exact line.
 
 Every index is planted under `tmp_path`. Every expected value is a literal written from the task
@@ -21,6 +22,7 @@ import pytest
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.test_fix_plans import (
     FixPlanIndex,
+    done_entry_count,
     has_any_entry,
     has_open_entry,
     has_park_answer_consumed,
@@ -126,6 +128,11 @@ def test_a_ticked_entry_is_an_entry() -> None:
 
 def test_text_with_no_entry_has_none() -> None:
     assert not has_any_entry("## Not fixable on this branch\n\n- the network gate\n")
+
+
+def test_the_done_entries_are_counted_and_prose_and_open_entries_are_not() -> None:
+    text = "Lead: mark [x] when done.\n1. [x] **Finding 1** — a\n2. [ ] **Finding 2** — b\n"
+    assert done_entry_count(text + "3. [x] **Finding 3** — c\n") == 2
 
 
 def test_a_consumed_marker_is_found_at_line_start() -> None:

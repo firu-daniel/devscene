@@ -1,13 +1,15 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads five keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases` and
-`layers`, and refuses a configuration with no `defaultBranch`, as `hr_config_load` does; a
-`defaultBranch` that is not a string is a `RecordError`. `stateDir`, `scriptsDir` and `phases` are
-read as the bash walker's reader reads them in `cli/templates/scripts/lib/harness-run-lib.sh`:
-`stateDir` as `hr_config_dir` / `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as
-`hr_phase_enabled`. `layers` is read into `LayerConfig` values in order; no bash reader of
-`layers[]` exists, so its shape is `schemas/devscene.config.schema.json`'s, and an absent or
-`null` `layers` is `()`. It reads values and decides nothing about what they mean to the walk.
+The rule: `read_config` reads six keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
+`layers` and `commands.typecheck`, and refuses a configuration with no `defaultBranch`, as
+`hr_config_load` does; a `defaultBranch` that is not a string is a `RecordError`. `stateDir`,
+`scriptsDir` and `phases` are read as the bash walker's reader reads them in
+`cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` / `hr_state_dir`,
+`scriptsDir` as `hr_scripts_dir`, `phases` as `hr_phase_enabled`. `layers` is read into
+`LayerConfig` values in order; no bash reader of `layers[]` exists, so its shape is
+`schemas/devscene.config.schema.json`'s, and an absent or `null` `layers` is `()`.
+`commands.typecheck` is a string as `hr_command` reads it, `None` when unset, else a `RecordError`.
+It reads values and decides nothing about what they mean to the walk.
 
 Deliberately not checked:
 - Every other key.
@@ -33,6 +35,9 @@ DEFAULT_STATE_DIR: Final = "devscene"
 DEFAULT_SCRIPTS_DIR: Final = "devscene-scripts"
 # The phases `hr_phase_enabled` accepts.
 PHASES: Final = ("parity", "qa", "docs")
+# `run-test-suite.sh` → `TYPECHECK_NONE_SENTINEL`: the trimmed `commands.typecheck` that runs no
+# typecheck.
+TYPECHECK_NONE: Final = "<none>"
 
 
 @dataclass(frozen=True)
@@ -45,13 +50,15 @@ class LayerConfig:
 @dataclass(frozen=True)
 class HarnessConfig:
     """`state_dir` and `scripts_dir` are repo-relative with no trailing `/`. `phases` holds
-    exactly the `PHASES` keys, in that order: `True` on, `False` off, `None` unresolvable."""
+    exactly the `PHASES` keys, in that order: `True` on, `False` off, `None` unresolvable.
+    `typecheck_command` is `commands.typecheck` as written, `None` when unset."""
 
     state_dir: str
     scripts_dir: str
     default_branch: str
     phases: Mapping[str, bool | None]
     layers: tuple[LayerConfig, ...] = ()
+    typecheck_command: str | None = None
 
 
 def read_config(repo_root: Path) -> HarnessConfig:
@@ -78,6 +85,7 @@ def read_config(repo_root: Path) -> HarnessConfig:
         default_branch=default_branch,
         phases=_phases(document),
         layers=_layers(document),
+        typecheck_command=_typecheck_command(document, path),
     )
 
 
@@ -97,6 +105,14 @@ def _scripts_dir(document: dict[str, object], path: Path) -> str:
     if not isinstance(value, str):
         raise RecordError(f"{path}: scriptsDir is not a string")
     return value.rstrip("/") or DEFAULT_SCRIPTS_DIR
+
+
+def _typecheck_command(document: dict[str, object], path: Path) -> str | None:
+    commands = document.get("commands")
+    value = commands.get("typecheck") if isinstance(commands, dict) else None
+    if value is None or isinstance(value, str):
+        return value
+    raise RecordError(f"{path}: commands.typecheck is not a string")
 
 
 def _phases(document: dict[str, object]) -> Mapping[str, bool | None]:

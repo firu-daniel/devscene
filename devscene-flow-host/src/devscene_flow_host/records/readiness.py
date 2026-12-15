@@ -6,7 +6,8 @@ The rule: the section runs from the line equal to `READINESS_HEADING` to the nex
 It reads as `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_entry_find` and
 `ucl_open_besides` read the section, and takes each title as `ucl_short_title` does: the text after
 the first `** — `, every `_(layer: …)_` and `_(points: …)_` tag replaced by a space as
-`ucl_strip_tag` replaces it, then spaces trimmed from both ends as `ucl_trim` trims them. An absent
+`ucl_strip_tag` replaces it, then spaces trimmed from both ends as `ucl_trim` trims them. `points`
+is the first `_(points: N)_` tag's value when it is all digits once trimmed, else `None`. An absent
 file, text that is not UTF-8 and a file with no readiness heading are each a `RecordError`. It
 returns the entries and decides nothing with them.
 
@@ -44,7 +45,8 @@ _ENTRY: Final = re.compile(
 @dataclass(frozen=True)
 class ReadinessEntry:
     """`open` is `True` for `[ ]`; `layers` is `()` when the entry carries no layer tag;
-    `position` is the entry's 1-based place among the section's entries."""
+    `position` is the entry's 1-based place among the section's entries; `points` is `None` when
+    the entry carries no numeric points tag."""
 
     word: str
     id: str
@@ -52,6 +54,7 @@ class ReadinessEntry:
     title: str
     layers: tuple[str, ...]
     position: int
+    points: int | None = None
 
 
 def read_readiness(path: Path) -> tuple[ReadinessEntry, ...]:
@@ -84,6 +87,7 @@ def read_readiness(path: Path) -> tuple[ReadinessEntry, ...]:
                 title=_strip_tag(_strip_tag(rest, LAYER_TAG), POINTS_TAG).strip(" "),
                 layers=_layers(rest),
                 position=len(entries) + 1,
+                points=_points(rest),
             )
         )
     return tuple(entries)
@@ -103,3 +107,9 @@ def _layers(text: str) -> tuple[str, ...]:
         return ()
     value = after.partition(_TAG_CLOSE)[0]
     return tuple(part.strip() for part in value.split(","))
+
+
+def _points(text: str) -> int | None:
+    _, found, after = text.partition(POINTS_TAG)
+    value = after.partition(_TAG_CLOSE)[0].strip()
+    return int(value) if found and value.isascii() and value.isdigit() else None

@@ -69,6 +69,9 @@ from devscene_flow_host.host.machine_paths import (
 )
 from devscene_flow_host.host.observations import Observations, one_line
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.records.branch_artifacts import (
+    CLARIFICATION_DIGEST_DIRECTORY as CLARIFICATION_DIGEST_DIRECTORY,
+)
 from devscene_flow_host.records.clarifications import read_question_files
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes
@@ -87,7 +90,6 @@ CLARIFICATION_DIGEST_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         TICK_CLARIFICATION_DIGEST: COMMITTED_OUTCOME,
     }
 )
-CLARIFICATION_DIGEST_DIRECTORY: Final = "clarification_digests"
 CLARIFICATION_DIGEST_ARTIFACT: Final = "clarification-digest"
 NOT_WRITTEN_LINE: Final = "D: the clarification digest was not written: {cause}"
 NOT_COMMITTED_LINE: Final = "D: the clarification digest was not committed: {cause}"
