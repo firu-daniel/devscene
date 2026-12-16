@@ -53,7 +53,7 @@ revision_note: <state_dir>/plan_revisions/<branch>/task_plan_revision_<iteration
 
 **You create `<findings_folder>` yourself with your first round file, and you write your round file on every outcome, `PASS` included** (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`).
 
-**Your return is parsed, not read.** The caller routes on your `outcome` — `PASS` or `FAIL`, passing your `findings_file` to the walker on both. A `FAIL` does not re-dispatch the writer directly: every plan gate runs in the round, and when the round closes with any `FAIL` the writer is re-dispatched once with every findings file of the round (`Revise the task plan per findings at <findings_files>.`); at the fifth failing round the loop escalates. So `outcome` must be **exactly** one of the values `### Return fields` lists: a reworded or decorated value strands the flow. Because the writer revises the files rather than regenerating them, every Must Fix you write must name **which file** to change — the story index or a specific `task_<N>_plan.md`.
+**Your return is parsed, not read.** The caller routes on your `outcome` — `PASS` or `FAIL`, passing your `findings_file` to the walker on both. A `FAIL` does not re-dispatch the writer directly: every plan gate runs in the round, and when the round closes with any `FAIL` the writer is re-dispatched once with every findings file of the round (`Revise the task plan per findings at <findings_files>.`). So `outcome` must be **exactly** one of the values `### Return fields` lists. Every Must Fix you write must name **which file** to change — the story index or a specific `task_<N>_plan.md`.
 
 ## Read first
 
@@ -75,7 +75,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/samples/sample_task_plan.md` on demand only, for how
 ## Process
 
 1. Read the task prompt at `prompt_path`.
-2. In `review_mode: full`, read the story index at `story_path` in full, then **every** per-task file in `task_files_dir` — you guard coherence across the whole set. In `review_mode: converging`, read per `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` instead of the whole set, and apply these converging variants of the whole-set checks below:
+2. In `review_mode: full`, read the story index at `story_path` in full, then **every** per-task file in `task_files_dir`. In `review_mode: converging`, read per `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` instead of the whole set, and apply these converging variants of the whole-set checks below:
    - `### Story-index structure` and `### Index↔file correspondence` run where the round's changes touch the readiness list, a heading or the task set; `### Story-index structure` also runs where they touch `## Context`.
    - *"Every requirement in the task prompt maps to at least one per-task file"* and the required-set checks of `### Architecture` and `### Completeness` run on the requirements and units the changed text reaches.
    - The `<state_dir>/lessons.md` check runs on the changed text.
