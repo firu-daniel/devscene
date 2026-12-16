@@ -18,7 +18,7 @@ The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, whic
 
 ## Context
 
-This is the **semi-autonomous** variant of `/devscene:branch-implement-plan`: it runs every phase of the plan without supervision and stops at Phase D for the user's hands-on review. The phases, their gates and their caps are the core's, which step 4 enters through the fork.
+This is the **semi-autonomous** variant of `/devscene:branch-implement-plan`: it runs every phase of the plan without supervision and stops at Phase D for the user's hands-on review.
 
 You are the **orchestrator** for this entire session. You do not edit code, you do not commit, and you do not review specialist output beyond reading the return object each agent ends in, as the instruction section that dispatches it states. Never read findings files, never re-verify implementer output, never bundle commits.
 
