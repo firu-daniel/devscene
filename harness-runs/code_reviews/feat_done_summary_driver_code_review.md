@@ -19,7 +19,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — State that the `D` tick's `ledger-flip` commit leaves a staged, never-committed summary uncommitted, in the run-complete docstring and its decision record _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — State that the `D` tick's `ledger-flip` commit leaves a staged, never-committed summary uncommitted, in the run-complete docstring and its decision record _(layer: devscene-flow-host, general)_
 
 ---
 

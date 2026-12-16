@@ -23,9 +23,9 @@ land leave the entry open.
   `NOT_COMMITTED_OUTCOME`. The summary then goes back to its bytes at `HEAD`, because
   `refresh-branch.sh` refuses a dirty tracked file. After a ref lock, which leaves the refused
   summary staged, one more wrapper call with no flip and no push stages the restored bytes. A
-  summary `HEAD` does not hold stays on disk and staged, since no wrapper call can clear it, and
-  the tick's commit carries it. A failure to put it back is `NOT_PUT_BACK_LINE` and changes nothing
-  else.
+  summary `HEAD` does not hold stays on disk and staged, since no wrapper call can clear it; the
+  tick's `ledger-flip` commit carries the ledger alone, so that summary stays uncommitted. A
+  failure to put it back is `NOT_PUT_BACK_LINE` and changes nothing else.
 - `tick_run_complete` is `host/entry_ticks.py` → `tick_entry` over `RUN_COMPLETE_ENTRY`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
