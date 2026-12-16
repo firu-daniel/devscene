@@ -33,6 +33,11 @@
   - (a) The two-reviewer setup: the drive still hands off `E`; `run.sessions()` still runs `skeptic-reviewer` after `branch-reviewer`; exactly one `[run-drive] run-reports: not committed — ` line is in `run.log()`; exactly one `RUN_REPORTS_SUBJECT` commit exists, and its record holds both agents.
   - (b) A planning drive with the plan writer alone, set up as `test_run_reports_drive.py` → `test_a_planning_drives_two_entries_are_committed_under_the_plan_writer` sets one up (`writes_plan(stale=[…])` with two entries, `qa_open=True`, `run.land_clean_reviews()`): exactly one not-committed line, and `HEAD` is the drive-end `RUN_REPORTS_SUBJECT` commit, after the observations commit, holding the writer's two entries. That proves the drive-end commit committed what the record held.
 
+- **Deviations from plan:**
+  - The plan's `run.sessions()` literal `["branch-reviewer", "skeptic-reviewer"]` omits the branch review row's meta-review session: `task_branch_review.graph.json` dispatches `review-plan-reviewer` (node with `"agent": "review-plan-reviewer"`, Bm) after `branch-reviewer`, while a skeptic `PASS` runs no meta-review. Asserted as `["branch-reviewer", "review-plan-reviewer", "skeptic-reviewer"]`, which still proves `skeptic-reviewer` runs after `branch-reviewer`.
+  - The skeptic review row's first commit is `commit_review` through `--unit review_plan_file`, so its subject comes from `unit-commit-lib.sh` → `ucl_review_kind_subject` (`chore: add code review for feat_x`), not from `ucl_artifact`. Because `land_clean_reviews` already committed the clean skeptic index, that commit carries only the C2g tick. The test therefore identifies it as the commit that first ticks `C2g`, and asserts its subject.
+  - **Assumption:** the blocker return's `blocker` text (`harness-runs/x.md could not be read`) is arbitrary: the schema requires only `outcome` and `blocker`. This is reversible.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_reports_row_commit.py` passes, every expected value a literal written from the rules above.

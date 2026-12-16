@@ -14,9 +14,10 @@ observations' commits stay the newest, unless `digest_open` plants it `[ ]`.
   version of the observations file or of the digest names one of `machine_paths`.
 - The wrapper skips a path that does not exist and answers exit `3` when nothing is staged, as the
   real one does. A marker file beside it, set by `mark`, changes one answer: `refuse-<kind>` refuses
-  that artifact; `push-fails` reports `pushed: failed` for the closing step's commit; `kill-driver`
-  kills the driver with `SIGKILL` at that commit, once, before anything is staged, and
-  `kill-driver-digest` does so at the digest's commit.
+  that artifact; `refuse-once-<kind>` refuses its first commit only, removing itself;
+  `push-fails` reports `pushed: failed` for the closing step's commit; `kill-driver` kills the
+  driver with `SIGKILL` at that commit, once, before anything is staged, and `kill-driver-digest`
+  does so at the digest's commit.
 - `--unit review_plan_file` commits `--plan`, its folder, `--extra` and the `--flip`ped ledger.
 - The `run-reports` artifact is refused as an unknown one unless `commits_run_reports` planted the
   `commits-run-reports` marker, so the suites written before the drive committed the run reports
@@ -140,6 +141,10 @@ for word in "$@"; do
   previous="$word"
 done
 if [ -f "$here/refuse-$kind" ]; then echo "error: refused"; exit 1; fi
+if [ -f "$here/refuse-once-$kind" ]; then
+  rm "$here/refuse-once-$kind"
+  echo "error: refused"; exit 1
+fi
 closing=no
 if [ "$kind" = observations ] && [ -n "$flip" ]; then closing=yes; fi
 kill_marker=""
