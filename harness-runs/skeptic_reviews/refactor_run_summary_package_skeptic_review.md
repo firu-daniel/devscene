@@ -38,7 +38,7 @@ There is no business-parity review: `phases.parity` is `false`. The planning-rev
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Plant devscene-run-report in flow-host-provision.sh's REPRO fixture _(layer: cli, general)_
+1. [x] **Finding 1** — Plant devscene-run-report in flow-host-provision.sh's REPRO fixture _(layer: cli, general)_
 
 ---
 
