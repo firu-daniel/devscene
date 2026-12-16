@@ -1,4 +1,5 @@
-"""`replace_file`, the whole-file write of the observations and clarification-digest files.
+"""`replace_file`, the whole-file write that a record writer uses, in this package and in
+`devscene-run-report`.
 
 The rule: a reader sees the old bytes or the new ones, never a part. The data goes to a temporary
 file in the target's own directory, created when absent, which takes mode `0o644` and then the

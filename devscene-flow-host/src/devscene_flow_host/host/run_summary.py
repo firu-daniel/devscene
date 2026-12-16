@@ -13,7 +13,7 @@ The rule:
   then `scrub_absolute_paths`, whose `roots` are the names directly under `/`, as
   `host/clarification_digest_step.py` applies them. A new file opens with `SUMMARY_HEADER`; an
   existing file's bytes stay an exact prefix, followed by a `\n` where it lacks a final one, one
-  blank line and the section. The file is written whole through `host/atomic_file.py` →
+  blank line and the section. The file is written whole through `records/atomic_file.py` →
   `replace_file`.
 
 Deliberately not covered:
@@ -31,14 +31,13 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Final, Literal
 
-from devscene_flow_host.host.atomic_file import replace_file
-from devscene_flow_host.host.machine_paths import (
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.ledger import LEDGER_DIRECTORY
+from devscene_flow_host.records.machine_paths import (
     Needle,
     rewrite_machine_paths,
     scrub_absolute_paths,
 )
-from devscene_flow_host.host.observations import one_line
-from devscene_flow_host.records.ledger import LEDGER_DIRECTORY
 from devscene_flow_host.records.run_reports import (
     REVIEWERS,
     NoneReported,
@@ -84,6 +83,7 @@ from devscene_flow_host.records.task_run_review import (
     TaskAssumptions,
     TaskRunReview,
 )
+from devscene_flow_host.records.text import one_line
 
 SUMMARY_TEMPLATE_DIRECTORY: Final = "summary_templates"
 TASK_RUN_TEMPLATE: Final = "task_run.md"

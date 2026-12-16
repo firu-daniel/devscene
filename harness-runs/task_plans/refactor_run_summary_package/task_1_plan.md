@@ -42,3 +42,8 @@ Moving `one_line` rather than copying it keeps one home for the newline-flatteni
 - `git grep -n -E 'host[./](atomic_file|machine_paths)|host\.observations import .*one_line' -- devscene-flow-host/src devscene-flow-host/tests` finds nothing.
 - `git grep -n 'def one_line' -- devscene-flow-host/src` prints exactly one line, in `records/text.py`.
 - `git diff -M --stat` shows both moved modules as renames, and `git diff -M` shows no changed line in either body other than `atomic_file.py`'s first docstring line.
+
+**Deviations from plan:**
+- Plan specified `git mv` for the two modules; the layer implementer's contract forbids `git mv` / `git add` / `git rm`, so each was written at its `records/` path with the file tools and the old path removed with a plain `rm`. The commit step stages both halves; `git diff --no-index` of old against new showed `machine_paths.py` byte-identical. Until staged, the `git diff -M` rename check cannot be run as written.
+- Plan specified `atomic_file.py`'s new first docstring line as one line; at 113 characters it breaks `ruff`'s `line-length = 100` (`devscene-flow-host/pyproject.toml` → `[tool.ruff]`, rule `E501`), so the same sentence is wrapped over two lines. The body's diff is therefore those two lines rather than one.
+- The `records/__init__.py` sentence is wrapped to fit the same 100-column limit; its words are the plan's.

@@ -16,11 +16,11 @@ import dataclasses
 from pathlib import Path
 from types import MappingProxyType
 
-from devscene_flow_host.host.machine_paths import machine_needles
 from devscene_flow_host.host.run_summary import (
     append_task_run_section,
     render_task_run_section,
 )
+from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
     NoneReported,
     NotReported,

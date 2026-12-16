@@ -40,10 +40,11 @@ from devscene_flow_host.host.entry_ticks import (
     report_push,
     tick_entry,
 )
-from devscene_flow_host.host.observations import Observations, one_line
+from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import OBSERVATIONS_ENTRY
+from devscene_flow_host.records.text import one_line
 
 WRITE_CLOSING_OBSERVATIONS: Final = "write_closing_observations"
 COMMIT_OBSERVATIONS: Final = "commit_observations"

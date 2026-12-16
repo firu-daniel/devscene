@@ -9,7 +9,7 @@ The rule:
   `rewrite_machine_paths` with `needles` and then `scrub_absolute_paths`, the order
   `host/observations.py` applies them. An entry another agent carries stays in both. A return with
   no entries still records the agent. The record is written with sorted keys, a two-space indent,
-  non-ASCII kept and a trailing newline, through `host/atomic_file.py` → `replace_file`, which
+  non-ASCII kept and a trailing newline, through `records/atomic_file.py` → `replace_file`, which
   creates `run_summaries/`. It returns whether the bytes changed.
 - `commit_run_reports` calls `host/commit_points.py` → `commit_artifact` with `RUN_REPORTS_ARTIFACT`
   and the push only when the record differs from its bytes at `HEAD`
@@ -33,21 +33,20 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Final
 
-from devscene_flow_host.host.atomic_file import replace_file
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitRefLockError,
     commit_artifact,
     landed_wrong_reason,
 )
-from devscene_flow_host.host.machine_paths import (
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import committed_bytes
+from devscene_flow_host.records.machine_paths import (
     Needle,
     rewrite_machine_paths,
     scrub_absolute_paths,
 )
-from devscene_flow_host.host.observations import one_line
-from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.run_reports import (
     CORPUS_STALENESS_KEY,
     REPORTERS,
@@ -57,6 +56,7 @@ from devscene_flow_host.records.run_reports import (
     read_agent_reports,
     run_reports_path,
 )
+from devscene_flow_host.records.text import one_line
 
 RUN_REPORTS_ARTIFACT: Final = "run-reports"
 NOT_COMMITTED_PREFIX: Final = "run-reports: not committed — "

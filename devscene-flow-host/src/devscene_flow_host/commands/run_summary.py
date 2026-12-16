@@ -38,11 +38,11 @@ from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
 from typing import Final, TextIO
 
-from devscene_flow_host.host.machine_paths import Needle, machine_needles
 from devscene_flow_host.host.run_reports import record_report
 from devscene_flow_host.host.run_summary import append_task_run_section, render_task_run_section
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.machine_paths import Needle, machine_needles
 from devscene_flow_host.records.run_reports import (
     CORPUS_STALENESS_KEY,
     OUTCOME_KEY,

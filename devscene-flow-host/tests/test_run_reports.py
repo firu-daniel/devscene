@@ -22,9 +22,9 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.host.machine_paths import machine_needles
 from devscene_flow_host.host.run_reports import commit_run_reports, record_report
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
     NoneReported,
     NotReported,

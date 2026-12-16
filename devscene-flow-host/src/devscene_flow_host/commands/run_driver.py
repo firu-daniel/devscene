@@ -65,7 +65,6 @@ from devscene_flow_host.host.engine_run import (
     run_engine,
 )
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
-from devscene_flow_host.host.machine_paths import machine_needles
 from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
     RECORD_FILENAME,
@@ -84,6 +83,7 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.machine_paths import machine_needles
 
 PROGRAM: Final = "devscene-run-driver"
 PREFIX: Final = "run-driver: "
