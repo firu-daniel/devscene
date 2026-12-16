@@ -30,3 +30,8 @@
 
 - `git ls-files -s scripts/python/devscene-run-report` shows mode `120000`, and `readlink` prints `../../devscene-run-report`.
 - `git diff --name-only --cached` for this unit lists only `scripts/python/devscene-run-report`, or, on the already-on-the-branch path, nothing.
+
+**Deviations from plan:**
+
+- Already on the branch: the maintainer committed the link as `946d4f2f chore: Link devscene-run-report into scripts/python` (`git log -1 --format='%h %s' -- scripts/python/devscene-run-report`), answering `harness-runs/clarifications/refactor_run_summary_package/question_1.md`. `git ls-files -s` and `git ls-tree HEAD` both show mode `120000`, `readlink` prints `../../devscene-run-report`, and `git diff --name-only --cached` is empty. No file other than this one was changed.
+- Evidence downgrade: `bash scripts/typecheck.sh` closed with `PASS: typecheck`, but its `devscene-run-report lint` and `devscene-run-report typecheck` legs reported `BLOCKED`, quoting `python-service: not provisioned: no synced environment at <repo_root>/devscene-run-report/.venv; run bash scripts/python-service.sh provision outside the sandbox`. The package is not provisioned until Task 5's park; this unit changed no file those legs check. The Run gates phase's whole-tree run verifies them.
