@@ -6,7 +6,7 @@ description: Run a supervised interactive-test session on the current branch —
 
 **Skip this flow unless `phases.qa` is `true` in `devscene.config.json`.**
 
-**This supervised session runs the `web-playwright` driver, and no other.** Read `<qa_driver>` first — before step 1, before any dev server is started and before any agent is dispatched. If it is anything other than `web-playwright`, stop with a one-line message naming the configured `<qa_driver>` and saying that this session implements the `web-playwright` driver only. That is the same terminal outcome the `qa-tester` returns on its own driver gate; stopping here simply avoids starting a server first. Dispatch is unchanged either way — it is always by the single name `qa-tester`, never a per-driver name.
+**This supervised session runs the `web-playwright` driver, and no other.** Read `<qa_driver>` first — before step 1, before any dev server is started and before any agent is dispatched. If it is anything other than `web-playwright`, stop with a one-line message naming the configured `<qa_driver>` and saying that this session implements the `web-playwright` driver only. Dispatch is unchanged either way — it is always by the single name `qa-tester`, never a per-driver name.
 
 ## Resolved values
 
@@ -21,12 +21,12 @@ The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, whic
 
 ---
 
-## Context: This is the opt-in, supervised counterpart to the automatic QA phase (Phase E) that the semi-autonomous task-plan orchestrator runs. It dispatches the `ui-tests-plan-writer` (to create the UI-test plan if none exists yet, or — only if you ask — to refresh it) and the `qa-tester` (which drives the running app through the browser MCP servers the project registers), then **presents the findings and stops for you**. It does NOT auto-fix and does NOT auto-commit — that is what the implement flows (`/devscene:branch-implement-review`, or the semi-autonomous QA loop) are for. This mirrors the supervised, present-and-stop discipline of `/devscene:branch-review`.
+## Context: This is the opt-in, supervised counterpart to the automatic QA phase (Phase E) that the semi-autonomous task-plan orchestrator runs. It dispatches the `ui-tests-plan-writer` (to create the UI-test plan if none exists yet, or — only if you ask — to refresh it) and the `qa-tester` (which drives the running app through the browser MCP servers the project registers), then **presents the findings and stops for you**. It does NOT auto-fix and does NOT auto-commit.
 
 ## Steps
 1. This command operates on the checkout this session runs in: commands run from `<repo_root>`, and the app itself lives at `<repo_root>/<app_dir>`. Do not change cwd. Git commands work from any cwd inside the checkout. To run a project command — type-check, tests, the dev server — invoke its wrapper through the configured `commands.*` string in `devscene.config.json` **exactly as written**; never rebuild that string from its parts and never write an absolute path in its place; if a configured string is **refused**, the key holds a raw command line rather than the wrapper invocation, so run `bash <scripts_dir>/<name>.sh`, whose body is the line `init` inlined into it and not necessarily the configured string, and report which string you ran.
 2. Determine the current git branch with `git branch --show-current`.
 3. Confirm the **story index** exists at `<repo_root>/<state_dir>/story_plans/<branch>_story_plan.md`. If it is missing, stop and ask the user — the UI-test plan writer and the qa-tester need it for context.
-4. Do **not** start a **dev server** here. The QA instruction owns the server lifecycle and starts it in its own `### 2. Start the dev server (background)` — after the UI-test plan is approved and after the `no_ui` gate that forbids starting one at all. A server started here would sit outside that start/teardown ownership.
-5. Read `${CLAUDE_PLUGIN_ROOT}/instructions/qa_test_instructions.md` and follow it. It is the canonical supervised QA flow this command chains to.
+4. Do **not** start a **dev server** here. The QA instruction owns the server lifecycle and starts it in its own `### 2. Start the dev server (background)` — after the UI-test plan is approved and after the `no_ui` gate that forbids starting one at all.
+5. Read `${CLAUDE_PLUGIN_ROOT}/instructions/qa_test_instructions.md` and follow it.
 6. If anything is missing or unclear, don't make assumptions — ask questions to clarify.

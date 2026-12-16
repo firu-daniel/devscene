@@ -1,0 +1,16 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [],
+      "returns": 2
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [],
+      "returns": 1
+    }
+  }
+}

@@ -23,7 +23,7 @@ an ordinary placeholder.
 | `<githooks_dir>` | config value | `githooksDir` — the directory the committed git hooks live in. **Excluded from evidence gathering** for the same reason. |
 | `<project_name>` | config value | `projectName` — the name the always-loaded project file's `# ` heading carries. The `project` target writes the paragraph beneath that heading, never the heading itself. |
 | `<parity_vocabulary>` | config value | `parity.referenceName` — the name of the reference implementation this project is kept in parity with. Read **only** when `phases.parity` is `true`. |
-| `<shared_conventions_path>` | config value, with a literal fallback | The `conventions` target's document, which `<layer_path_map>` cannot resolve on its own — the case that target exists for is the one where **no** `layers[]` row names it. It is the `layers[].conventions` value naming the shared cross-layer document where a layer points at it, and otherwise the literal `.claude/context/conventions.md`, spelled out here because this body is Markdown and cannot import the CLI's `SHARED_CONVENTIONS_PATH` constant. **This row is the only place in this file that path is spelled.** The document set of a no-argument run derives from it: every `layers[].conventions` value, normalized and deduplicated, plus this document whether or not a layer names it — the same derivation `devscene init` states when it resolves the analyze offer and `doctor` states in its `setup-analysis` check. |
+| `<shared_conventions_path>` | config value, with a literal fallback | The `conventions` target's document, which `<layer_path_map>` cannot resolve on its own — the case that target exists for is the one where **no** `layers[]` row names it. It is the `layers[].conventions` value naming the shared cross-layer document where a layer points at it, and otherwise the literal `.claude/context/conventions.md`. **This row is the only place in this file that path is spelled.** The document set of a no-argument run derives from it: every `layers[].conventions` value, normalized and deduplicated, plus this document whether or not a layer names it. |
 
 ---
 
@@ -60,9 +60,6 @@ Three standing prohibitions:
 - **It writes no rule it cannot attribute.** What a rule was read off travels with it, and what could not be
   settled goes to `## Not determined` rather than into a rule.
 
-The decisions this file applies, and what each was chosen over, are recorded in the harness repository's
-docs/analyze.md — at that repository's root, outside the plugin — and are not restated here.
-
 ## Minimal prose — every line carries a rule
 
 Binds text you write into a **durable** file — one read after the round that wrote it: this plugin's agent, command and instruction definitions, the adopter's auto-loaded root instruction file and conventions documents, the standing tracked artifacts under `<state_dir>` (`lessons.md`), and code comments. It never binds a round's **point-in-time** artifacts under `<state_dir>` — plans, reviews, findings, QA reports, statistics — where detail is the product and compressing one is a defect.
@@ -83,20 +80,16 @@ This section binds whether or not a conventions document (the file `layers[].con
 
 1. **Resolve and announce, before writing anything.** Take the target set from `$ARGUMENTS`; with no argument
    it is every target, in the order `layers`, `project`, `conventions`, each `layers[]` row in order, then
-   `sweep` — the profile first, because every target after it is one of its rows, and `sweep` last, because its
-   rows are derived from the finished conventions documents — **skipping any row whose
-   `conventions` value names a document an earlier target in this run already covered. Every configuration
-   this CLI generates carries a catch-all row pointing at `<shared_conventions_path>`, so that row is normally
-   the `conventions` target under another name: one document, one write, per run.** Take the mode from
+   `sweep`, **skipping any row whose `conventions` value names a document an earlier target in this run
+   already covered.** Take the mode from
    `--existing` or `--greenfield`; with neither, detect it: source present outside `<app_dir>`'s
    harness-generated paths means `existing`.
 
    Also derive this run's **document set**: every `layers[].conventions` value the target set reaches,
    normalized and deduplicated, plus `<shared_conventions_path>` when the target set contains `conventions`,
    which every no-argument run does. The sweep document is **not** a member of the document set, so neither this
-   derivation nor the `shared_document` rule below counts it. **Dispatch is keyed by document, not by target**, so the dedup rule above
-   now holds by construction rather than by a walk: two targets naming one document produce one dispatch, and
-   step 6 names the pair once.
+   derivation nor the `shared_document` rule below counts it. **Dispatch is keyed by document, not by target**: two targets naming
+   one document produce one dispatch, and step 6 names the pair once.
 
    **What a run that does not itself write the shared cross-layer document sends as `shared_document`.** Two run
    shapes do not write it: `/devscene:analyze <layer>` for a layer whose own
@@ -161,9 +154,7 @@ This section binds whether or not a conventions document (the file `layers[].con
      third column. On a repository too large to survey whole, sample it and record what was sampled and what
      was not — that record is the evidence clause step 6 prints for the `project` rows.
 3. **What is delegated, to whom, and in what order. This step sends nothing.** It is the reference **step 4
-   fills**, and step 4 is the sole sender of every dispatch in this run — write, review and fix alike — because
-   the `action` a write dispatch carries is decided by (4a), and a document (4a) classifies as `skip` must never
-   have been dispatched.
+   fills**, and step 4 is the sole sender of every dispatch in this run — write, review and fix alike.
 
    **Every conventions document is written by `conventions-writer`**
    (`${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md`), the shared cross-layer one included. That file owns
@@ -183,8 +174,7 @@ This section binds whether or not a conventions document (the file `layers[].con
    **The write dispatch's argument block**, exactly as the writer's `## Invocation contract` names the fields:
    `pass: document`, **always sent**; `target`; `document_path` (absolute); `action` (`write` or `merge`, from
    (4a)); `scope` — this layer's `layers[].path` for a layer target, and the **repository root** for the shared
-   document, which governs every layer and is normally the catch-all row's document, whose `layers[].path` is
-   `.`; `mode`; `excluded_paths` (`<state_dir>`, `<scripts_dir>`, `<githooks_dir>`); `harvested_sources`;
+   document; `mode`; `excluded_paths` (`<state_dir>`, `<scripts_dir>`, `<githooks_dir>`); `harvested_sources`;
    `demand_set`; `shared_document`, **always sent** — the finished shared document's path, or `none` on the
    dispatch that writes it and in the on-disk cases step 1 names; and `parity`, only when `phases.parity` is
    `true`.
@@ -200,10 +190,7 @@ This section binds whether or not a conventions document (the file `layers[].con
    exactly the fields (4d) names — no named flaw classes, and no scope narrowing beyond the `corpus_documents`
    set itself. A divergence the run already holds rides a **fix** dispatch and never the review one.
 4. **Classify every document, then dispatch, then review each written one once, then review the corpus as a set,
-   then write the sweep document. This step sends every dispatch in the run.** Every write is **one whole document**, never a document
-   assembled in place — the writer's obligation on every dispatch it receives — so an interrupted run still
-   lands on document boundaries, though no longer on a prefix of the announced order. A document written but not
-   yet reviewed reads as filled, so a re-run asks about it.
+   then write the sweep document. This step sends every dispatch in the run.**
 
    **(4a) The conventions documents** — every layer target, and the `conventions` target. **Classification
    runs over the whole document set first**, producing one classification per document, and **only then** does
@@ -218,23 +205,20 @@ This section binds whether or not a conventions document (the file `layers[].con
    The set classified here is the set step 1 leaves **after** an applied `layers` proposal, and one member of
    it is settled differently: a `conventions` path such a proposal newly named has **no file on disk**, so the
    two-part untouched-skeleton test has nothing to apply and the path classifies as **`action: write` without
-   asking** — the one classification decided by the absence of a file rather than by its content. It then
+   asking**. It then
    rides the same waves, carries the same argument block and gets the same single **document-axis** review
    pass as every other document.
 
    **After an accepted `layers` proposal, the asked default flips to `skip`.** In a no-argument run whose
    proposal was applied, every document in the set that the proposal did **not** newly name is still asked, with
-   **`skip`** its default answer instead of `merge`, and `--yes` takes that default with the rest. Nothing else
-   moves — an untouched skeleton is still `action: write` without asking, a `conventions` path the accepted
-   proposal newly names is still `action: write` by the absence of a file, and outside an accepted proposal the
-   ask keeps `merge` as its default.
+   **`skip`** its default answer instead of `merge`, and `--yes` takes that default with the rest. An untouched
+   skeleton is still `action: write` without asking.
 
    Every write removes that document's `<!-- devscene:unfilled -->` line and writes a provenance line
    describing this pass only — on `write` it replaces the skeleton's footer, on `merge` it replaces the
    previous provenance line — naming the mode and what the pass read at directory or area level, never a
    per-file list, and carrying no earlier pass forward. That is the writer's obligation on a `merge` dispatch
-   as much as on a `write` (`${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## The document`),
-   graded by the reviewer's first check.
+   as much as on a `write` (`${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## The document`).
 
    **Then send, in the order step 3 fixes.** First — **when this run writes it** — the shared cross-layer
    document's own write→review→fix chain, completed before anything else leaves, so its finished text is
@@ -290,7 +274,7 @@ This section binds whether or not a conventions document (the file `layers[].con
    composing them and apply both to what you compose. Apply `## Minimal prose — every line carries a rule`
    above to every line you compose. **It binds on `write` and on `merge` alike**; on a merge
    it binds the lines this session **composes or rewrites**, the adopter's carried-over prose being governed by
-   the reconciliation rule above instead. **Named, never restated.** **The one adaptation** — this target is two
+   the reconciliation rule above instead. **The one adaptation** — this target is two
    sections rather than a document, so the obligations presupposing a document contract (the skeleton banner,
    the `**What belongs here**` answers, the rule block to keep, the `<!-- devscene:unfilled -->` marker, the
    `## Not determined` section, the one-whole-document write and the document-level provenance line,
@@ -319,16 +303,14 @@ This section binds whether or not a conventions document (the file `layers[].con
    permission**, exactly as it is for the writer.
 
    The **setup-pending banner is not a classification input** — it records that setup offered the analysis,
-   not which sections are filled. Its absence (an unforced `devscene init` re-run over a
-   pre-existing file writes no banner, and an adopter may delete the block by hand) changes nothing above and
+   not which sections are filled. Its absence changes nothing above and
    is never a reason to skip this target. Delete the banner, `<!-- devscene:setup-pending -->` through
    `<!-- /devscene:setup-pending -->` inclusive, **only** when every target of a no-argument run, `sweep` included, has completed;
    a single-target run leaves it alone.
 
    The rest of that file — the generated routing table, the ledger-path block, the agent-authoring section, the `## Where a change request runs` section, the `## Writing a task prompt` section —
-   is not this target's to edit, with one exception, named here so this step and step 5 cannot be read as
-   contradicting each other: step 5's applied-proposal path re-renders the routing table to match the new
-   layer list. Outside that path the routing table is left as generated.
+   is not this target's to edit, with one exception: step 5's applied-proposal path re-renders the routing
+   table to match the new layer list. Outside that path the routing table is left as generated.
 
    **(4c) The review, one pass per delegated document.** The review and fix dispatch shapes the waves above send
    are defined here and nowhere else in this file. Dispatch `conventions-reviewer`
@@ -337,8 +319,8 @@ This section binds whether or not a conventions document (the file `layers[].con
    same value the write dispatch carried — `none` when the document under review is it, and `none` in the
    on-disk cases step 1 names), `demand_set`, **and the three `prior_*` fields taken verbatim from that
    document's write return**: `conventions-writer.prior_document`, `conventions-writer.prior_prompts` and
-   `conventions-writer.prior_rule_block`, forwarded verbatim. This step **forwards** those three and never gathers them: only the writer saw the
-   pre-write file. `harvested_sources` is the same inventory, spelled identically, that the write dispatch sent,
+   `conventions-writer.prior_rule_block`, forwarded verbatim. This step **forwards** those three and never gathers them.
+   `harvested_sources` is the same inventory, spelled identically, that the write dispatch sent,
    and it is not optional.
 
    Read every `conventions-reviewer` return, in this step and in (4d), as
@@ -353,19 +335,16 @@ This section binds whether or not a conventions document (the file `layers[].con
    objects verbatim as `findings`,
    and forward the same three `prior_*` fields on that fix dispatch too. **No verdict, no cap, no re-review, and
    no adjudication on this axis:** the writer applies what it judges genuine and records every finding it
-   declines, and the run moves on. The corpus axis (4d) adds a **fixed** two iterations over the set as a whole
-   — still no verdict and no adjudication; there, the count is the terminator.
+   declines, and the run moves on.
 
    Both dispatches defined here are covered by step 3's closed-block rule: they carry exactly the fields named
    above and no added prose — no `context_notes:` line, no named flaw classes, no severity or verdict
    calibration, no instruction about what to skip.
 
-   The two targets this session writes itself — `project` and the `layers` proposal — are **not** reviewed here;
-   the `layers` proposal is reviewed by the person who says yes to it.
+   The two targets this session writes itself — `project` and the `layers` proposal — are **not** reviewed here.
 
    **(4d) The corpus pass — the set as a whole, two fixed iterations.** It runs after
-   every document wave has completed **and** after (4b) has written its sections: `.claude/CLAUDE.md` is a
-   member, so a pass that ran before (4b) would grade a skeleton. Only (4e) follows it.
+   every document wave has completed **and** after (4b) has written its sections. Only (4e) follows it.
 
    **(4d.0) Reconcile the shared cross-layer document first — one fix-only dispatch, and no review.** Before the
    corpus review below: when this run **wrote** the shared cross-layer document and the
@@ -378,13 +357,9 @@ This section binds whether or not a conventions document (the file `layers[].con
    **Fix-only:** no review dispatch accompanies it, the one-pass rule stands for review, and step 3's closed-block
    rule binds it like every other dispatch.
 
-   **The cap, in the receiving contract's own words** (`${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` →
-   `## Invocation contract`): on the corpus axis a document takes at most one fix dispatch per corpus
-   iteration, over the at most two iterations the caller runs, **plus** at most one fix-only reconciliation
-   dispatch of the shared cross-layer document, sent before iteration 1 and counted outside both. This is that
-   reconciliation dispatch, the third one that sentence admits; the shared cross-layer document is
-   `role: fixable` like any other document this run wrote, so it takes the iteration fixes below in addition to
-   this one.
+   The shared cross-layer document is `role: fixable` like any other document this run wrote, so it also takes
+   the iteration fixes below, within the cap `${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` →
+   `## Invocation contract` states.
 
    **Skipped, with the reason recorded for step 6**, in exactly two cases: this run did not write that
    document, so there is nothing in it this run may fix; or the collected set is empty. Those two are its
@@ -406,16 +381,12 @@ This section binds whether or not a conventions document (the file `layers[].con
    - **`role: fixable`** — every document this run wrote (its write or fix return exists), plus
      `.claude/CLAUDE.md` when (4b) wrote or merged either section.
    - **`role: context`** — every document in this run's document set that (4a) classified `skip`: evidence a
-     contradiction can be measured against, and **never** a fix target, because a skip is the adopter's answer
-     and a pass that overrode it would make `skip` mean "not yet". **And `.claude/CLAUDE.md` when this session
-     wrote neither section** — (4b) classifies that file per section with skip available on each, so a run in
-     which the adopter skips both leaves it written by nobody this run: still on disk, still evidence, and
-     nothing in it this run may fix.
+     contradiction can be measured against, and **never** a fix target. **And `.claude/CLAUDE.md` when this session
+     wrote neither section**.
    - **The sweep document is never a member of `corpus_documents`**, on any classification and in any role.
    - **One exclusion from the set, the same one `${CLAUDE_PLUGIN_ROOT}/agents/conventions-reviewer.md` →
      `## Invocation contract` states for `shared_document`:** a document (4a) classified `skip` that **still
-     carries `<!-- devscene:unfilled -->`** is left out of `corpus_documents` entirely. A half-edited file
-     carrying only the marker reaches this state, because (4a) asks about it and it can be answered `skip`.
+     carries `<!-- devscene:unfilled -->`** is left out of `corpus_documents` entirely.
      **Not a silent drop** — step 6 names the excluded document and the marker. `.claude/CLAUDE.md` is never excluded by
      it: per (4b) that file carries no marker.
    - **`role` is that closed two-value set and nothing else.** A member carrying neither value is a malformed
@@ -477,7 +448,7 @@ This section binds whether or not a conventions document (the file `layers[].con
    re-derives the set, (4a) classifies that path `action: write` because no skeleton exists at it, and step 4 sends
    it in the same waves, with the same argument block and the same one-pass review, as every other document. The
    shape to compose a document with no file behind it is `${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` →
-   `## The document`, whose third case is exactly that dispatch; this file does not restate it.
+   `## The document`, whose third case is exactly that dispatch.
 
    **Record the verdict, in all three outcomes.** Once the propose/apply decision is settled, record what
    this target concluded by running `npx devscene config set detection.review '<json>'` and
@@ -511,7 +482,7 @@ This section binds whether or not a conventions document (the file `layers[].con
    `npx devscene doctor` to confirm nothing is left unfilled, the sweep document included;
    `/devscene:analyze <target>` to redo one document; and committing `.claude/review-sweep.md` on the default
    branch, which is what makes the reviewer's sweep read it. A run that wrote nothing says so explicitly. Report in the **announced target order
-   regardless of completion order**, so concurrency changes nothing a reader sees.
+   regardless of completion order**.
 
    **The report is built from the returns for every delegated document, and from this session's own record for
    the targets it wrote itself; the session does not re-read the written documents.** For a document that went
@@ -537,15 +508,14 @@ This section binds whether or not a conventions document (the file `layers[].con
      ran `devscene config set layers`, from step 5's own outcome — and **beside** that action
      value, never as a fifth one, the verdict step 5 recorded with its rationale. Where the
      `config set detection.review` call was **refused at the permission prompt or otherwise did not run**,
-     say so in the same place: a silent run must never leave a reader to infer that something was recorded.
+     say so in the same place.
 
    **The review lines are delegated-document rows only:** per document, whether it was **reviewed**, how many
    findings were applied (the fix return's `conventions-writer.findings_applied`) and how many were not, then
    every declined finding listed once with the writer's reason (`conventions-writer.findings_declined`, each
    printed as its `finding` and `reason`). A skipped document, the `project` sections and the `layers` proposal carry
    no review line at all. Every declined finding also stands in that document's `## Not determined` under the
-   literal `Reviewer finding not applied — `: the report is the run-time view, the document is the durable
-   one.
+   literal `Reviewer finding not applied — `.
 
    **The corpus block follows those rows, and is built from (4d)'s own returns — and, for the one member that
    has no writer and no fix return, from this session's own record:**
@@ -559,7 +529,7 @@ This section binds whether or not a conventions document (the file `layers[].con
      and `conventions-writer.findings_declined`); for **`.claude/CLAUDE.md`**, this session's own record of what it applied and what
      it declined, that member having no writer and no fix return per (4b) — with every declined one listed once
      with the reason, the writer's or this session's, and the `Layer-writer divergence — ` prefix printed
-     intact where the declined item's `finding` carries one, that prefix being what names the finding's origin. A finding this
+     intact where the declined item's `finding` carries one. A finding this
      session declined against `.claude/CLAUDE.md` is entered here **as** that target's step-6 conflict line
      from (4b), printed once — not once here and again among the `project` row's conflicts.
    - **A finding whose correction lands in a `role: context` member, one against a `.claude/CLAUDE.md` section
@@ -569,8 +539,7 @@ This section binds whether or not a conventions document (the file `layers[].con
      None of the three is a declined finding: none was refused on the merits, so none is entered as a conflict
      line.
    - **Every document (4d) excluded from the set** for still carrying `<!-- devscene:unfilled -->` — named, with
-     the marker as the reason, so a corpus that read fewer documents than this run classified is visible rather
-     than inferred. Not an outstanding item: nothing is owed on it beyond filling the skeleton.
+     the marker as the reason. Not an outstanding item: nothing is owed on it beyond filling the skeleton.
 
    **An outstanding cross-document divergence is one of this run's results, not a next action.** Three shapes
    count: a finding landing in a `role: context` member; a divergence or corpus finding the writer declined;

@@ -26,10 +26,10 @@ The tokens below are not ordinary **path placeholders** (`<branch>`, `<slug>`, w
 
 This is the **docs-catalog** autonomous engine command — a **lean sibling** of `/devscene:branch-start-plan-autonomous`. It walks a pre-authored documentation checklist and, for each entry, dispatches a `docs-writer` to produce one doc and a `docs-reviewer` to accuracy-check it, commits the doc, and moves on — ending at "branch ready for review." It builds the documentation corpus under `<docs_root>`: one doc per business feature and one per cross-cutting concept, plus an `INDEX.md` retrieval map.
 
-It is **much leaner than the code engine** because documentation has no code-shaped risk surface. There is:
+It is **much leaner than the code engine**. There is:
 
 - **No planning phase.** The curated checklist **is** the plan (hand-authored, not generated). There is no `task-plan-writer` / `ui-tests-plan-writer` and no approval gate.
-- **No code reviewers and no interactive tests.** The per-unit `layer-reviewer`, `business-parity-reviewer`, `architecture-reviewer`, `branch-reviewer`, `skeptic-reviewer`, and the interactive-test (QA) phase **do not apply to prose** and are not run. The single review that fits — "does the doc match the code?" — is the `docs-reviewer`, dispatched once per doc.
+- **No code reviewers and no interactive tests.** The per-unit `layer-reviewer`, `business-parity-reviewer`, `architecture-reviewer`, `branch-reviewer`, `skeptic-reviewer`, and the interactive-test (QA) phase are not run. The single review that fits — "does the doc match the code?" — is the `docs-reviewer`, dispatched once per doc.
 - **No flow-progress ledger.** The checklist's `[ ]`→`[x]` markers **are** the resume ledger (see the orchestration file); the prompt-injection screen keeps none here either (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 5).
 - **No clarification channel.** A writer that cannot verify a claim marks it `⚠️ unverified` and continues; it never parks to ask a human. The one exception is the prompt-injection screen, which parks on `UNSAFE` and on a fail-closed halt (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` steps 0 and 6).
 
@@ -39,7 +39,7 @@ You are the **orchestrator** for the whole session. You do not write docs and yo
 
 ## Two entry points, one engine
 
-- **(a) Manual / interactive** — you invoke `/devscene:branch-start-docs-autonomous` yourself in the branch's checkout and watch the `[docs · <slug> · …]` heartbeat live. Simplest for validating the flow on a short checklist.
+- **(a) Manual / interactive** — you invoke `/devscene:branch-start-docs-autonomous` yourself in the branch's checkout and watch the `[docs · <slug> · …]` heartbeat live.
 - **(b) Watcher / headless** — the watcher (`<scripts_dir>/autonomous-watcher.sh`) launches this same command with `-p` plus the generated permission profile via `--settings`, inside the per-branch run copy it created from a `<branch>_docs.md` inbox drop. Usage-gated auto-pause/resume is the watcher's, and this engine honors `<state_dir>/PAUSE` so it yields cleanly.
 
 ## Steps

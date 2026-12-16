@@ -6,32 +6,21 @@ description: Run the current branch's task plan end-to-end — implement, branch
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, which this file's own text resolves): one is derived at runtime and three resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, which this file's own text resolves): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Obtain it with a **bare** `git rev-parse --show-toplevel` and build every literal path from the result. Never embed the `$(…)` substitution inside another shell command, and never stash it in a shell variable across separate Bash calls — separate calls do not share shell state. |
 | `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The app root is `<repo_root>/<app_dir>`. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<parity_vocabulary>` | config value | `parity.referenceName` — the name of the reference implementation this project is kept in parity with. Read **only** when `phases.parity` is `true`. |
 
 ---
 
 ## Context
 
-This is the **semi-autonomous** variant of `/devscene:branch-implement-plan`. Unlike the supervised flow (which implements one plan task per session and pauses for user review), this variant runs the entire flow without supervision:
+This is the **semi-autonomous** variant of `/devscene:branch-implement-plan`: it runs every phase of the plan without supervision and stops at Phase D for the user's hands-on review.
 
-- **Phase A:** Implement every task in the plan. For each task, dispatch the `layer-implementer` agent once per layer the task touches, bottom-up by layer, passing that layer as its dispatch argument (which layer that is comes from the routing table in `unit_loop_core.md`, not restated here); after each implementer, dispatch `layer-reviewer` for that same layer; loop up to 5 times until the reviewer returns `PASS`; then commit it with one `commit-on-branch.sh --unit task` call. One commit per task.
-- **Phase A1.5:** Once every task is committed, dispatch the `business-parity-reviewer` agent for a `<parity_vocabulary>` business-logic parity review of the implemented branch; if it finds deviations, loop the fixes through the normal implementer and reviewer agents and the commit step (reusing Phase C's per-item loop against a `<state_dir>/business_parity_branch_reviews/` index) until it passes; then proceed to the architecture review (Phase A2). **Skip this phase unless `phases.parity` is `true` in `devscene.config.json`.**
-- **Phase A2:** After the parity review passes — or straight away when that phase is skipped — dispatch the `architecture-reviewer` agent for an architecture review of the implemented branch; if it finds violations, loop the fixes through the normal implementer and reviewer agents and the commit step (reusing Phase C's per-item loop against a `<state_dir>/architecture_branch_reviews/` index) until it passes; then proceed to Phase B.
-- **Phase B:** Once every task is committed, dispatch the `branch-reviewer` agent for an end-of-branch review; dispatch `review-plan-reviewer` to meta-review the review file; loop up to 5 times until `PASS`; commit the review file. A question from the reviewer stops the session and asks you; your answer goes back to the reviewer before the meta-review.
-- **Phase C:** Implement every item in the review file using the same per-item loop as Phase A.
-- **Phase C2:** After the review-plan fixes land, dispatch the `skeptic-reviewer` agent for an adversarial review of the implemented branch — the last automated review before QA; a question from it stops the session and asks you, and your answer goes back to the skeptic-reviewer before the meta-review; meta-review its index with `review-plan-reviewer`, commit it, and loop any net-new findings through the same per-item loop until it passes; then proceed to Phase E.
-- **Phase E:** QA. Start the dev server in the background — the command configured at `commands.devServer`, with the assigned port — dispatch the `qa-tester` agent against the UI-test plan (`<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`); if QA finds defects, loop the fixes through the normal implementer and reviewer agents and the commit step (reusing Phase C's loop against a `<state_dir>/qa_reviews/` index) and re-test until QA passes (capped). The orchestrator owns the dev-server lifecycle and tears it down at the end. Skipped if no UI-test plan exists for the branch. **Skip this phase unless `phases.qa` is `true` in `devscene.config.json`.**
-- **Phase G:** Run gates. Run the whole-tree type check and the test command through one `run-test-suite.sh` call; if either fails, loop the failure through a test fix plan and re-run, capped at five gate runs (`plan_orchestration_instructions_core.md` → `## Phase G — Run gates`).
-- **Phase D:** Notify the user and stop. They do the final hands-on review and open the PR.
-
-You are the **orchestrator** for this entire session. You do not edit code, you do not commit, and you do not review specialist output beyond reading the return object each agent ends in, as the instruction section that dispatches it states. The whole flow is built on context discipline — never read findings files, never re-verify implementer output, never bundle commits.
+You are the **orchestrator** for this entire session. You do not edit code, you do not commit, and you do not review specialist output beyond reading the return object each agent ends in, as the instruction section that dispatches it states. Never read findings files, never re-verify implementer output, never bundle commits.
 
 ## Steps
 
@@ -42,6 +31,6 @@ You are the **orchestrator** for this entire session. You do not edit code, you 
 3. **Confirm prerequisites:**
    - Story index exists at `<state_dir>/story_plans/<branch>_story_plan.md` (the thin index: `## Context` + `## Phase 2 Readiness — Ordered Fix List`; per-task detail lives in `<state_dir>/task_plans/<branch>/task_<N>_plan.md`). If missing, stop and tell the user to run `/devscene:branch-start-plan-semi-autonomous` first.
    - Task prompt exists at `<state_dir>/task_prompts/<branch>_task_prompt.md`.
-   - Working tree is clean (`git status --short` empty). If dirty, stop and tell the user — uncommitted changes would get caught in the first task's commit.
+   - Working tree is clean (`git status --short` empty). If dirty, stop and tell the user.
 
 4. **Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_semi_autonomous.md`** and follow it. That file is this flow's **fork**: it carries the mode-specific binding values and runs the shared core by reference. **The canonical loop for every phase — `A → A1.5 → A2 → B → C → C2 → E → G → D` — is `plan_orchestration_instructions_core.md`**, whose implement → [review] → commit unit loop is in turn canonical in `unit_loop_core.md`. Enter through the fork; do not duplicate or reinterpret any of the three here.
