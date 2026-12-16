@@ -116,6 +116,7 @@ _RUN_FLOWS: Final = (
     "task_branch_statistics",
     "task_improvement_observations",
     "task_clarification_digest",
+    "task_run_complete",
 )
 _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: task)\n"

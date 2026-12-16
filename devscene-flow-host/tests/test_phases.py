@@ -6,7 +6,8 @@ planning row, the implementation row, which owns `A` alone, the parity-review ro
 and `A1.5f`, the architecture-review row, owning `A2g` and `A2f`, the branch-review row,
 owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`, the Run gates
 row, owning `G` alone, the statistics row, owning `Ds` alone, the observations row, owning `Do`
-alone, then the clarification-digest row, owning `Dc` alone, so `E`, `Dd` and `D` have no row.
+alone, the clarification-digest row, owning `Dc` alone, then the run-complete row, owning `D`
+alone, so `E` and `Dd` have no row.
 `SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
 being `task_setup`, and a setup row's graph file is listed ahead of the table's when the two are
 joined.
@@ -50,7 +51,7 @@ def test_a_rows_graph_file_is_its_flow_with_the_graph_suffix() -> None:
     )
 
 
-def test_the_task_table_is_its_ten_rows_in_order() -> None:
+def test_the_task_table_is_its_eleven_rows_in_order() -> None:
     assert PHASE_TABLES["task"] == (
         Phase("task_plan_writing", ("P1", "P2", "P3"), "[plan-drive] "),
         Phase("task_implementation", ("A",), "[impl-drive] "),
@@ -62,6 +63,7 @@ def test_the_task_table_is_its_ten_rows_in_order() -> None:
         Phase("task_branch_statistics", ("Ds",), "[stats-drive] "),
         Phase("task_improvement_observations", ("Do",), "[obs-drive] "),
         Phase("task_clarification_digest", ("Dc",), "[digest-drive] "),
+        Phase("task_run_complete", ("D",), "[complete-drive] "),
     )
 
 
@@ -86,6 +88,7 @@ def test_the_task_tables_graph_files_are_every_row_in_order() -> None:
             "task_clarification_digest",
             Path("/repo/scripts/flows/task_clarification_digest.graph.json"),
         ),
+        ("task_run_complete", Path("/repo/scripts/flows/task_run_complete.graph.json")),
     )
 
 
@@ -123,6 +126,7 @@ def test_setup_then_table_lists_the_setup_graph_first() -> None:
             "task_clarification_digest",
             Path("/repo/scripts/flows/task_clarification_digest.graph.json"),
         ),
+        ("task_run_complete", Path("/repo/scripts/flows/task_run_complete.graph.json")),
     )
 
 
@@ -185,7 +189,13 @@ def test_the_clarification_digest_row_owns_dc() -> None:
     )
 
 
-@pytest.mark.parametrize("entry_id", ["E", "Dd", "D"])
+def test_the_run_complete_row_owns_d() -> None:
+    assert owning_phase(PHASE_TABLES["task"], "D") == Phase(
+        "task_run_complete", ("D",), "[complete-drive] "
+    )
+
+
+@pytest.mark.parametrize("entry_id", ["E", "Dd"])
 def test_an_entry_left_to_the_engine_session_has_no_phase(entry_id: str) -> None:
     assert owning_phase(PHASE_TABLES["task"], entry_id) is None
 
