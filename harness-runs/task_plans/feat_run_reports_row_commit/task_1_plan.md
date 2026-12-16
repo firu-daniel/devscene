@@ -22,3 +22,5 @@
 - `git diff -- cli/templates/scripts/commit-on-branch.sh` shows changed lines only inside that comment paragraph, each starting with `#`, and no other hunk.
 - `bash -n cli/templates/scripts/commit-on-branch.sh` exits 0.
 - The observations sentence and the `refused session commit` clause read exactly as before.
+
+**Deviations from plan:** The `bash -n cli/templates/scripts/commit-on-branch.sh` verification was refused by the tool layer ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"). Its evidence is the configured `bash scripts/typecheck.sh` run instead, whose shell-parse step reported `Check-shell-parse: 132 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed` and ended `PASS: typecheck`.
