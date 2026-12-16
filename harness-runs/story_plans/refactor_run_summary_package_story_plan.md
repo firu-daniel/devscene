@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_run_summary_package
 6. [x] **Task 6** — Copy the two summary-only readers and their suites into devscene-run-report's records _(layer: general)_ _(points: 20)_
 7. [x] **Task 7** — Copy the task-run renderer and its template into devscene-run-report's render layer _(layer: general)_ _(points: 15)_
 8. [x] **Task 8** — Give devscene-run-report the devscene-run-summary write command and its acceptance suite _(layer: general)_ _(points: 20)_
-9. [ ] **Task 9** — Hold devscene-run-report to its boundary and layers, and register both tests as tree guards _(layer: general)_ _(points: 15)_
+9. [x] **Task 9** — Hold devscene-run-report to its boundary and layers, and register both tests as tree guards _(layer: general)_ _(points: 15)_
 10. [ ] **Task 10** — Delete the flow host's write route, renderer, template and summary-only readers _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Return the flow host README to the host's scope and its report command _(layer: devscene-flow-host)_ _(points: 10)_
 12. [ ] **Task 12** — Ship devscene-run-report in the package list and route run-summary.sh by its verb _(layer: cli)_ _(points: 20)_

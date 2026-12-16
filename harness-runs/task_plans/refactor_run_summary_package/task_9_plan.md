@@ -55,3 +55,8 @@
 
 - `bash scripts/python-service.sh --package devscene-run-report test tests/test_boundary.py` and `… test tests/test_layers.py` pass.
 - `jq '.treeGuards | map(select(.covers | startswith("devscene-run-report/")))' devscene.config.json` prints exactly the four entries, and `jq -e . devscene.config.json` exits `0`.
+
+**Deviations from plan:**
+
+- **Assumption:** `from devscene_flow_host import a, b` is one import, so it gives at most one violation, named by its first name other than `records` (`devscene_flow_host.<that name>`). The plan's "at most one violation line" per import leaves a multi-name from-import open; reversible by emitting one line per offending name in `_imported_modules`.
+- `tests/test_layers.py` matches the layers contract's report header only up to `… is not allowed to import`, plus the chain line naming both modules, because `import-linter` wraps that header line before the imported module's name (measured: the first run's output carried `…render is not allowed to import \ndevscene_run_report.commands:`). The contract name and the offending import are still both asserted.
