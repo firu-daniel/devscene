@@ -39,3 +39,6 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_summary_script.py` passes.
 - `bash scripts/typecheck.sh`, run whole-tree, reports no failure in a file this task changed.
 - `grep -n "shell=True\|create_subprocess_shell" devscene-flow-host/src/devscene_flow_host/host/summary_script.py` prints nothing.
+
+- **Deviations from plan:** `write_summary` also passes `stdin=asyncio.subprocess.DEVNULL` and, on `asyncio.CancelledError`, kills and awaits the child before re-raising, as `host/screen_calls.py` → `_run` does.
+  - **Assumption:** a non-zero exit's message keeps stderr's first line verbatim, its `run-summary: ` prefix included, since the plan says "stderr's first non-empty line" and its exit-2 case names no stripping; reversible by one `removeprefix`.
