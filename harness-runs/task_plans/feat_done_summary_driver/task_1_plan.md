@@ -32,3 +32,5 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_commit_points.py` passes.
 - `bash scripts/typecheck.sh`, run whole-tree, reports no failure in a file this task changed.
 - `grep -rn '"D"' devscene-flow-host/src/devscene_flow_host/` prints the new constant's line, and no line outside `records/ledger.py` spells the id as a literal.
+
+**Deviations from plan:** The grep also prints `STATISTICS_PAUSE_PHASE` (`host/statistics_run.py`), `OBSERVATIONS_PAUSE_PHASE` (`host/observations_run.py`) and `CLARIFICATION_DIGEST_PAUSE_PHASE` (`host/clarification_digest_run.py`), each `Final = "D"`. They spell the pause phase letter, not the ledger entry id, are outside this task's targets, and were left unchanged.

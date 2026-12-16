@@ -1,5 +1,5 @@
-"""What the statistics, observations and clarification-digest steps share: the commit that ticks a
-ledger entry alone, and the report of a landed commit and of its push.
+"""What the statistics, observations, clarification-digest and run-complete steps share: the commit
+that ticks a ledger entry alone, and the report of a landed commit and of its push.
 
 The rule:
 - `tick_entry` flips `entry` with `flip_ledger_entry` and always makes the pushed `ledger-flip`
@@ -35,6 +35,7 @@ from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit
 from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     OBSERVATIONS_ENTRY,
+    RUN_COMPLETE_ENTRY,
     STATISTICS_ENTRY,
 )
 
@@ -46,6 +47,7 @@ PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
         STATISTICS_ENTRY: "A branch-statistics commit could not be pushed",
         OBSERVATIONS_ENTRY: "An improvement-observations commit could not be pushed",
         CLARIFICATION_DIGEST_ENTRY: "A clarification-digest commit could not be pushed",
+        RUN_COMPLETE_ENTRY: "A run-summary commit could not be pushed",
     }
 )
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
