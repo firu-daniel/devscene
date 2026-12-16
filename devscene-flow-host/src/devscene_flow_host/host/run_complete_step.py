@@ -1,0 +1,244 @@
+"""The `task_run_complete` graph's function nodes as one GraphScene `FunctionHost`,
+`RunCompleteFunctions`, with `RUN_COMPLETE_FUNCTIONS`, the table of their step-mode outcomes.
+
+The rule: writing and committing the run summary are best-effort, so a summary that could not be
+written or committed is logged, observed and walked past to the tick of `RUN_COMPLETE_ENTRY`, never
+parked; only a failed completion check, a function that failed outright and a tick that did not
+land leave the entry open.
+- `check_run_complete` runs `host/completion_check.py` → `check_completion` off the event loop.
+  A passed check is `COMPLETE_OUTCOME`. A failed one narrates `INCOMPLETE_LINE` over every
+  unresolved id, then every disagreement's `phases.<name>`, and is `INCOMPLETE_OUTCOME` with
+  `completion_detail` as its detail. A `RecordError` or an `OSError` is `Failed("agent", …)`.
+- `write_run_summary` answers only `Completed`. It runs `host/summary_script.py` →
+  `write_summary` and narrates each line of the answer's section verbatim, the Done summary the
+  engine session printed. `WRITTEN_OUTCOME` is a summary on disk that differs from its bytes at
+  `HEAD`, so a summary an interrupted drive left uncommitted is committed too; otherwise
+  `NOTHING_OUTCOME`. Any `Exception` is `NOT_WRITTEN_LINE`, one `silent-failure` observation and
+  `NOT_WRITTEN_OUTCOME`.
+- `commit_run_summary` answers only `Completed`. One `run-summary` commit carries the file, the
+  `RUN_COMPLETE_ENTRY` tick and the push, a ref lock retried by `host/commit_points.py` →
+  `commit_artifact_retrying`. A commit as asked, or the wrapper's nothing-to-commit, is
+  `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or a
+  `landed_wrong_reason` is `NOT_COMMITTED_LINE`, one `silent-failure` observation and
+  `NOT_COMMITTED_OUTCOME`. The summary then goes back to its bytes at `HEAD`, because
+  `refresh-branch.sh` refuses a dirty tracked file. After a ref lock, which leaves the refused
+  summary staged, one more wrapper call with no flip and no push stages the restored bytes. A
+  summary `HEAD` does not hold stays on disk and staged, since no wrapper call can clear it, and
+  the tick's commit carries it. A failure to put it back is `NOT_PUT_BACK_LINE` and changes nothing
+  else.
+- `tick_run_complete` is `host/entry_ticks.py` → `tick_entry` over `RUN_COMPLETE_ENTRY`, an error
+  `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
+- After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
+  which changes no outcome.
+- Every quoted cause is flattened by `one_line`. The commit wrapper and `run-summary.sh` come from
+  the main checkout. An unknown function raises `LookupError`.
+
+Deliberately not covered:
+- The walk, its exits and its park: the row runner's.
+- The completion check's predicate: `host/completion_check.py`.
+- What the summary says: `run-summary.sh`'s.
+"""
+
+import asyncio
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final
+
+from graphscene import Call, Completed, Failed, NodeResult
+
+from devscene_flow_host.host.commit_points import (
+    CommitPointError,
+    CommitRefLockError,
+    CommitResult,
+    commit_artifact,
+    commit_artifact_retrying,
+    commit_wrapper_path,
+    landed_wrong_reason,
+)
+from devscene_flow_host.host.completion_check import check_completion, completion_detail
+from devscene_flow_host.host.entry_ticks import (
+    NOT_COMMITTED_OUTCOME,
+    log_landed,
+    report_push,
+    tick_entry,
+)
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.host.run_complete_park import INCOMPLETE_OUTCOME
+from devscene_flow_host.host.summary_script import write_summary
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import committed_bytes
+from devscene_flow_host.records.ledger import RUN_COMPLETE_ENTRY
+from devscene_flow_host.records.run_reports import run_summary_path
+from devscene_flow_host.records.text import one_line
+
+CHECK_RUN_COMPLETE: Final = "check_run_complete"
+WRITE_RUN_SUMMARY: Final = "write_run_summary"
+COMMIT_RUN_SUMMARY: Final = "commit_run_summary"
+TICK_RUN_COMPLETE: Final = "tick_run_complete"
+COMPLETE_OUTCOME: Final = "complete"
+WRITTEN_OUTCOME: Final = "written"
+NOTHING_OUTCOME: Final = "nothing"
+NOT_WRITTEN_OUTCOME: Final = "not_written"
+RUN_COMPLETE_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        CHECK_RUN_COMPLETE: COMPLETE_OUTCOME,
+        WRITE_RUN_SUMMARY: WRITTEN_OUTCOME,
+        COMMIT_RUN_SUMMARY: COMMITTED_OUTCOME,
+        TICK_RUN_COMPLETE: COMMITTED_OUTCOME,
+    }
+)
+RUN_SUMMARY_ARTIFACT: Final = "run-summary"
+INCOMPLETE_LINE: Final = "D: the run is not complete: {ids}"
+NOT_WRITTEN_LINE: Final = "D: the run summary was not written: {cause}"
+NOT_COMMITTED_LINE: Final = "D: the run summary was not committed: {cause}"
+NOT_PUT_BACK_LINE: Final = "D: the run summary was not put back: {cause}"
+SUMMARY_COMMITTED_LINE: Final = "D: run summary committed: {sha} {subject}"
+_ID_SEPARATOR: Final = ", "
+_PHASE_ID: Final = "phases.{name}"
+_MISSING_COST: Final = "the branch has no run summary for this run"
+
+
+class RunCompleteFunctions:
+    def __init__(
+        self,
+        *,
+        repo_root: Path,
+        main_repo: Path,
+        state_dir: str,
+        branch: str,
+        environ: Mapping[str, str],
+        narrate: Callable[[str], None],
+        observations: Observations,
+    ) -> None:
+        self._repo_root = repo_root
+        self._main_repo = main_repo
+        self._state_dir = state_dir
+        self._branch = branch
+        self._environ = environ
+        self._narrate = narrate
+        self._observations = observations
+        self._path = run_summary_path(repo_root, state_dir, branch)
+        self._rel = self._path.relative_to(repo_root).as_posix()
+
+    def provides(self, function: str) -> bool:
+        return function in RUN_COMPLETE_FUNCTIONS
+
+    async def run(self, call: Call) -> NodeResult:
+        if call.function == CHECK_RUN_COMPLETE:
+            return await self._check()
+        if call.function == WRITE_RUN_SUMMARY:
+            return await self._write()
+        if call.function == COMMIT_RUN_SUMMARY:
+            return await self._commit()
+        if call.function == TICK_RUN_COMPLETE:
+            try:
+                return await tick_entry(
+                    RUN_COMPLETE_ENTRY,
+                    repo_root=self._repo_root,
+                    main_repo=self._main_repo,
+                    state_dir=self._state_dir,
+                    branch=self._branch,
+                    narrate=self._narrate,
+                    observations=self._observations,
+                )
+            except (CommitPointError, RecordError) as error:
+                return commit_failure(error)
+        raise LookupError(f"RunCompleteFunctions provides no function '{call.function}'")
+
+    async def _check(self) -> NodeResult:
+        try:
+            check = await asyncio.to_thread(
+                check_completion, self._repo_root, self._state_dir, self._branch
+            )
+        except (RecordError, OSError) as error:
+            return Failed("agent", one_line(str(error)))
+        if check.passed:
+            return Completed(COMPLETE_OUTCOME)
+        ids = [entry for entry, _text in check.unresolved]
+        ids.extend(_PHASE_ID.format(name=item.phase) for item in check.disagreements)
+        self._narrate(INCOMPLETE_LINE.format(ids=_ID_SEPARATOR.join(ids)))
+        return Completed(INCOMPLETE_OUTCOME, detail=completion_detail(check))
+
+    async def _write(self) -> Completed:
+        try:
+            answer = await write_summary(
+                self._main_repo, self._repo_root, self._branch, self._environ
+            )
+            for line in answer.section:
+                self._narrate(line)
+            uncommitted = await asyncio.to_thread(self._uncommitted)
+        except Exception as error:
+            cause = one_line(str(error))
+            self._narrate(NOT_WRITTEN_LINE.format(cause=cause))
+            self._observations.add(
+                "silent-failure", "The run summary was not written", cause, _MISSING_COST
+            )
+            return Completed(NOT_WRITTEN_OUTCOME)
+        return Completed(WRITTEN_OUTCOME if uncommitted else NOTHING_OUTCOME)
+
+    def _uncommitted(self) -> bool:
+        """Whether the summary exists and differs from its bytes at `HEAD`."""
+        try:
+            held = self._path.read_bytes()
+        except FileNotFoundError:
+            return False
+        return held != committed_bytes(self._repo_root, self._rel)
+
+    async def _commit(self) -> Completed:
+        try:
+            result = await self._commit_file()
+        except (CommitPointError, RecordError, OSError) as error:
+            return await self._not_committed(
+                str(error), left_staged=isinstance(error, CommitRefLockError)
+            )
+        wrong = landed_wrong_reason(result, flip=RUN_COMPLETE_ENTRY)
+        if wrong is not None:
+            outcome = await self._not_committed(wrong)
+        else:
+            log_landed(SUMMARY_COMMITTED_LINE, RUN_COMPLETE_ENTRY, result, self._narrate)
+            outcome = Completed(COMMITTED_OUTCOME)
+        report_push(RUN_COMPLETE_ENTRY, result, self._narrate, self._observations)
+        return outcome
+
+    async def _commit_file(self) -> CommitResult:
+        return await commit_artifact_retrying(
+            commit_wrapper_path(self._main_repo),
+            self._repo_root,
+            RUN_SUMMARY_ARTIFACT,
+            flip=RUN_COMPLETE_ENTRY,
+            push=True,
+        )
+
+    async def _not_committed(self, cause: str, *, left_staged: bool = False) -> Completed:
+        cause = one_line(cause)
+        self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
+        self._observations.add(
+            "silent-failure",
+            "The run summary was written but not committed",
+            cause,
+            _MISSING_COST,
+        )
+        try:
+            put_back = await asyncio.to_thread(self._put_back_committed)
+            if put_back and left_staged:
+                # Exit 4 left the refused bytes staged; this call exits 3 and syncs the index.
+                await commit_artifact(
+                    commit_wrapper_path(self._main_repo),
+                    self._repo_root,
+                    RUN_SUMMARY_ARTIFACT,
+                    push=False,
+                )
+        except Exception as error:
+            self._narrate(NOT_PUT_BACK_LINE.format(cause=one_line(str(error))))
+        return Completed(NOT_COMMITTED_OUTCOME)
+
+    def _put_back_committed(self) -> bool:
+        """Whether `HEAD` holds the summary, which is then put back."""
+        committed = committed_bytes(self._repo_root, self._rel)
+        if committed is None:
+            return False
+        replace_file(self._path, committed)
+        return True
