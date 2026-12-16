@@ -46,3 +46,7 @@
 - `grep -n "feat_done_summary_driver" docs/flow-graph-walker.md` prints the four new dated lines.
 - `grep -n "### Phase D — the run-complete row" docs/flow-graph-walker.md` prints exactly one line.
 - Every code anchor the new text cites resolves: each named module and symbol exists under `devscene-flow-host/src/devscene_flow_host/`, checked with `grep -rn`.
+
+**Deviations from plan:**
+- The outcome bullet cites `devscene-run-report/src/devscene_run_report/records/task_run_phases.py` → `LedgerOutcome`, outside `devscene-flow-host/`; it was checked with the same `grep -rn` (`class LedgerOutcome` at `task_run_phases.py:133`).
+- The inserts at the row list and the ready test shift lines that point-in-time research files cite by line number (`docs/run-phases-graph-research/04-orchestrator-judgement.md` and its review → `docs/flow-graph-walker.md:244`, `:367`; earlier runs' `harness-runs/` artifacts → `:636`). The plan fixes the placement, and earlier branches' inserts had already moved those anchors; they are navigation hints in point-in-time files, so none was rewritten.

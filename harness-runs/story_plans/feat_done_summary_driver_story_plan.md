@@ -41,7 +41,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_done_summary_driver/tas
 17. [x] **Task 17** — Describe the run-complete row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 18. [x] **Task 18** — Read the run summary's outcome over every ledger entry but `D` _(layer: devscene-run-report)_ _(points: 10)_
 19. [x] **Task 19** — Describe the run-complete step in the configuration contract and validate its graph _(layer: general)_ _(points: 15)_
-20. [ ] **Task 20** — Record the run-complete row and the observations put-back in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 20)_
+20. [x] **Task 20** — Record the run-complete row and the observations put-back in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 20)_
 21. [ ] **Task 21** — Describe the run-complete row in `docs/watcher.md` _(layer: general)_ _(points: 10)_
 
 ## Scope register
