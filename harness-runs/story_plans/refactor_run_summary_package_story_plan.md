@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_run_summary_package
 11. [x] **Task 11** — Return the flow host README to the host's scope and its report command _(layer: devscene-flow-host)_ _(points: 10)_
 12. [x] **Task 12** — Ship devscene-run-report in the package list and route run-summary.sh by its verb _(layer: cli)_ _(points: 20)_
 13. [x] **Task 13** — Prove init ships and provisions devscene-run-report and run-summary.sh runs from that tree _(layer: cli)_ _(points: 15)_
-14. [ ] **Task 14** — Name the third shipped package and both console scripts in the cli READMEs _(layer: cli)_ _(points: 10)_
+14. [x] **Task 14** — Name the third shipped package and both console scripts in the cli READMEs _(layer: cli)_ _(points: 10)_
 15. [ ] **Task 15** — Bring the self-adopted copies of the changed templates level _(layer: general)_ _(points: 10)_
 16. [ ] **Task 16** — Gate 13 runs devscene-run-report's lint, type check and tests as legs 13k–13m _(layer: general)_ _(points: 20)_
 17. [ ] **Task 17** — Point the developer documents at the summary writer's and the helpers' new homes _(layer: general)_ _(points: 10)_
