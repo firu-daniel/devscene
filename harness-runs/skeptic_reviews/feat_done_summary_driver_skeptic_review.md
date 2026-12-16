@@ -26,7 +26,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Replace the false "later commits are built from the index" reason for the observations put-back with the `refresh-branch.sh` reason _(layer: devscene-flow-host, general)_
+1. [x] **Finding 1** — Replace the false "later commits are built from the index" reason for the observations put-back with the `refresh-branch.sh` reason _(layer: devscene-flow-host, general)_
 
 ## Should Fix
 

@@ -12,8 +12,8 @@ would repeat the step.
   `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or a
   `landed_wrong_reason` is `NOT_COMMITTED_LINE` and `NOT_COMMITTED_OUTCOME`, with no observation:
   the file that would hold it is what failed. The file then goes back to its bytes at `HEAD`
-  through `Observations.put_back`, re-staged after a ref lock, before a later commit of the drive
-  is built from the index.
+  through `Observations.put_back`, re-staged after a ref lock, because `refresh-branch.sh` refuses
+  a dirty tracked file.
 - `tick_observations` is `host/entry_ticks.py` → `tick_entry` over `OBSERVATIONS_ENTRY`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
