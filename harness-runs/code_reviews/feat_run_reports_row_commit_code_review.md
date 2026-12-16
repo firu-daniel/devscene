@@ -39,7 +39,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Add a drive case where a refused row commit leaves the record dirty and the next row leaves it unchanged _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Add a drive case where a refused row commit leaves the record dirty and the next row leaves it unchanged _(layer: devscene-flow-host)_
 
 ---
 

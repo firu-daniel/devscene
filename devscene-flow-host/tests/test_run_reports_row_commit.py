@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: a drive of `devscene-run-driver` commits the run reports
 record row by row. A reporting row's record commit is on the branch before the next row starts; a
-row that leaves the record unchanged makes no record commit; and a refused row commit does not stop
-the drive, the drive-end commit still committing what the record holds.
+row that leaves the record unchanged makes no record commit, even when a refused row commit left it
+dirty; and a refused row commit does not stop the drive, the drive-end commit still committing what
+the record holds.
 
 Each case runs the command over the shipped graphs and `plugin/`, read only, in a run
 `observed_run.py` plants under `tmp_path` with `commits_run_reports=True`. Every expected value is a
@@ -158,6 +159,21 @@ def test_a_refused_row_commit_does_not_stop_the_drive(
     commits = _record_commits(run)
     assert len(commits) == 1, _history(run)
     assert _record_at(run, commits[0]) == _BOTH_REVIEWERS
+
+
+def test_a_row_that_leaves_a_refused_record_unchanged_does_not_retry_its_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _reviewers_run(tmp_path, monkeypatch, _SKEPTIC_BLOCKER)
+    run.mark("refuse-once-run-reports")
+    assert run.drive() == Answer(3, "stopped: park\n", ""), run.log()
+    assert run.log().count(_NOT_COMMITTED) == 1, run.log()
+    # The skeptic row left the dirty record as it found it, so only the drive end commits it,
+    # after the observations.
+    assert run.subjects()[:2] == [RUN_REPORTS_SUBJECT, OBSERVATIONS_SUBJECT]
+    commits = _record_commits(run)
+    assert len(commits) == 1, _history(run)
+    assert _record_at(run, commits[0]) == _BRANCH_ONLY
 
 
 def test_a_refused_row_commit_is_committed_by_the_drive_end_commit(
