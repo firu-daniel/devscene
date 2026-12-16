@@ -25,7 +25,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Restate the UI-test plan reviewer's phase-gate sentence as an instruction _(layer: plugin)_
+1. [x] **Finding 1** — Restate the UI-test plan reviewer's phase-gate sentence as an instruction _(layer: plugin)_
 
 ---
 
