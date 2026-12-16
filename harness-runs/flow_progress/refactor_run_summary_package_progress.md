@@ -9,6 +9,7 @@
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/refactor_run_summary_package_task_prompt.md sha256=fe082625afc6e2b4cde94b573a606f698b4253295759e2ffcb4ee9573e0db1ff
   - screened: harness-runs/clarifications/refactor_run_summary_package/answer_1.md sha256=854c564679dabde4eb5b0642ac217d055fd8ea397ef28c7ab3355b663e37f984
+  - screened: harness-runs/clarifications/refactor_run_summary_package/answer_2.md sha256=7ba738e9533619762e1091820d375566584117bb6dec97bc453251e344e06f76
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
