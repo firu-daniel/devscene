@@ -34,7 +34,7 @@ There is no parity review: `phases.parity` is `false`. The planning rounds carry
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Replace the entry's closing "stated here because it is harness doctrine" sentence with a direct instruction in all four copies _(layer: plugin)_
+1. [x] **Finding 1** — Replace the entry's closing "stated here because it is harness doctrine" sentence with a direct instruction in all four copies _(layer: plugin)_
 
 ## Must Fix
 
