@@ -53,3 +53,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_complete_drive.py` passes.
 - `bash scripts/typecheck.sh`, run whole-tree, reports no failure in a file this task changed.
+
+**Deviations from plan:**
+- Clause 3: the plan asked for the newest subject to be `chore: Flow progress D for feat_x`. The step records the failed write or refused commit as an observation (`host/run_complete_step.py` → `"The run summary was not written"`), and the drive's closing observations commit lands after the tick, so the newest subject is `chore: Log improvement observations for feat_x`. Implemented as `subjects()[:2] == [OBSERVATIONS_SUBJECT, "chore: Flow progress D for feat_x"]`.
+- Clause 2: the question file is found by globbing `question_*.md` under `harness-runs/clarifications/feat_x/` directly rather than through `ObservedRun.questions()`, which globs every branch and returns names only; the text is needed for the `phases.docs`, `Dd` and `Raised by:` assertions.
