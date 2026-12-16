@@ -7,7 +7,7 @@
 - The engine session's own commit of the record, after `devscene-run-reports report`, is unchanged.
 - The `devscene-flow-host` tasks of this branch implement that behaviour. This task changes only the comment that describes it.
 
-**Where this layer stops.** This task edits one comment block in `cli/templates/scripts/commit-on-branch.sh` and nothing else. It changes no code line, no stage set and no artifact row. `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact` is untouched. The self-adopted copy `scripts/commit-on-branch.sh` is byte-identical to this file today. It sits in the `general` layer, and **Task 5** mirrors this edit into it. Do not edit it here.
+**Where this layer stops.** This task edits one comment block in `cli/templates/scripts/commit-on-branch.sh` and nothing else. It changes no code line, no stage set and no artifact row. `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact` is untouched. The self-adopted copy `scripts/commit-on-branch.sh` is byte-identical to this file today. It sits in the `general` layer, and **Task 6** mirrors this edit into it. Do not edit it here.
 
 ### Targets
 
