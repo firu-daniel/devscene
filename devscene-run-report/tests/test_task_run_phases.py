@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `read_task_run_phases` reads each phase of a task run into
 one form, from the flow-progress ledger first — an open entry is `Unresolved`, all-`[-]` entries are
 a skip explained by the recorded `- phases:` and `- remote-skipped:` lines — and otherwise from the
-phase's artifact; one unreadable source makes only its own field `Unreadable`, and a missing ledger
-makes every field `Unreadable` with the ledger's message.
+phase's artifact; the outcome reads every ledger entry but the run-complete entry `D`; one
+unreadable source makes only its own field `Unreadable`, and a missing ledger makes every field
+`Unreadable` with the ledger's message.
 
 Every ledger is `devscene-flow-host`'s `host/ledger_templates/task.md` copied with its marks
 filled; every repository is planted under `tmp_path` through `repo_fixtures`, with the machine's
@@ -389,6 +390,25 @@ def test_the_outcome_names_each_open_entry(tmp_path: Path) -> None:
         ),
     )
     assert phases.run_gates == Unresolved(("G",))
+
+
+def test_the_run_complete_entry_alone_open_is_ready(tmp_path: Path) -> None:
+    _repo(tmp_path, {"D": " "})
+    assert _read(tmp_path).outcome == LedgerOutcome(ready=True, unresolved=())
+
+
+def test_the_outcome_leaves_the_open_run_complete_entry_out(tmp_path: Path) -> None:
+    _repo(tmp_path, {"G": " ", "D": " "})
+    assert _read(tmp_path).outcome == LedgerOutcome(
+        ready=False,
+        unresolved=(
+            (
+                "G",
+                "Run gates passed (the Run gates wrapper printed pass: test passed, typecheck "
+                "passed or not run for <none>)",
+            ),
+        ),
+    )
 
 
 def test_a_ledger_of_done_and_skipped_entries_is_ready(tmp_path: Path) -> None:
