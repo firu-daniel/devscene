@@ -1,0 +1,47 @@
+### Task 4 — Carry the entry in `conventions-reviewer` and grade documents by it: check (18) and corpus check `C7`
+
+**Goal:** Give the conventions reviewer the same `## Minimal prose — every line carries a rule` entry that `plugin/agents/layer-implementer.md` carries, and make it a check. Non-rule prose in a conventions document draws a finding whose correction states the rule without the argument. This holds on the document pass, as check (18), and on the corpus pass, as `C7`.
+
+**Depends on:**
+
+- **Task 2**, which leaves the source section in `plugin/agents/layer-implementer.md`: the heading line `## Minimal prose — every line carries a rule` and every line after it up to, but not including, `## Read first`. Copy it byte-for-byte. **Task 6's** test compares the copy with the source and fails on any difference. That section defines non-rule prose as *"a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it"*, and allows *"the one sentence a reader needs to apply the rule correctly at the point of use"*.
+- **Task 1**, after which the shared cross-layer skeleton carries a rule block and the generic-layer skeleton still carries none.
+- **Task 3**, which already spells the corpus check-id range `` `C1`–`C7` `` in the writer's contract. This task's `C7` is the check that range names, and its title is exactly **Non-rule prose across the set**.
+
+**Where this task stops.** This reviewer has no severity band and no verdict (`## What you do not do`, "No severity band and no verdict field"). It therefore carries **no** Must Fix grading phrase and **no** `finding_grades.md` citation, and `cli/test/must-fix-triggers-corpus.test.mjs` would fail on either. The grade other reviewers give is **Task 5's**. No conventions document is edited.
+
+### Targets
+
+- `plugin/agents/conventions-reviewer.md`
+- `plugin/schemas/conventions-reviewer.return.json`
+
+**Work:**
+
+- [ ] **The entry.** Insert the copied section as a new `##` section directly before `## What to verify`. Keep the `## House rules` line `**Minimal prose.** State the rule, not the argument for it.` exactly as it is. It governs this reviewer's own returned findings, which the entry, binding durable files only, does not reach.
+- [ ] **Check (18), document pass.** Append item `18.` after item `17.` in `## What to verify`, opening exactly `18. **Every line carries a rule.**`. Its content:
+  - apply `## Minimal prose — every line carries a rule` above to every sentence of the document: a sentence of non-rule prose, as that section defines it, is the finding;
+  - four kinds of text are never this finding: the one sentence a reader needs to apply a rule at the point of use; the contract's own required parts (the `> **Read this when:**` banner, the example, the per-rule provenance citation and the document-level provenance line, and `## Not determined` entries); the rule block check (2) protects; and on `target: sweep`, the `## Sweep rows` table;
+  - a rule restated from the document that owns it is this finding, with `shared_document` as that owner where the restated rule is the shared document's;
+  - **Concrete correction:** quote the sentence and give the rule it stands in for, stated as a direct instruction without the argument, or delete it where it stands in for no rule.
+
+  In the same section:
+  - change `**Checks (1)–(17) below are the document pass's**` to `**Checks (1)–(18) below are the document pass's**`;
+  - in check (16)'s sweep run list, change `Run (1), (2), (3), (7), (8), (10), (11), (14) and (15):` to `Run (1), (2), (3), (7), (8), (10), (11), (14), (15) and (18):`, and add a sub-bullet stating that **(18)** reads every line outside `## Sweep rows`;
+  - in check (2), change `(the shipped generic-layer and shared cross-layer skeletons carry none)` to `(the shipped generic-layer skeleton carries none)`.
+
+  Keep item 17's line byte-identical. `cli/test/workflow-park-point-corpus.test.mjs` keys on `17. **The workflow-edit rule is where it is owed.**`.
+- [ ] **`C7`, corpus pass.** In `## The corpus pass — what to verify`:
+  - add after `C6.` a paragraph opening exactly `C7. **Non-rule prose across the set**`, running check (18)'s test, with check (18)'s carve-outs and correction, over every member of `corpus_documents`. That includes `role: context` members, which had no document pass this run, and the `target: project` member's two composed sections;
+  - state in it that a rule restated from **another member** that owns it is `C3`, never `C7`, and that a finding fires under one id;
+  - change `The ids below are `C1`–`C6`` to `` `C1`–`C7` ``;
+  - in the **Disjointness** paragraph, add `C7` as a third named exception beside C2's actor-name clause and the `target: project` member;
+  - in `### Return fields` → `check_id`, change `` `C1`–`C6` for a corpus check `` to `` `C1`–`C7` for a corpus check ``.
+- [ ] **`## What you do not do`.** Change `**Checks (9) and (10) are not that.**` to `**Checks (9), (10) and (18), and `C6` and `C7`, are not that.**`, so the no-nitpick line does not suppress the new check. Keep the rest of the section.
+- [ ] **Schema.** In `plugin/schemas/conventions-reviewer.return.json`, change the `check_id` description from `C1-C6 for a corpus check, …` to `C1-C7 for a corpus check, …`. Change only that string: no key, type or required set.
+
+**Verification:**
+
+- `grep -c '^## Minimal prose — every line carries a rule$' plugin/agents/conventions-reviewer.md` prints `1`. The section extracted with `awk '/^## Minimal prose — every line carries a rule$/{c=1} c&&/^## /&&!/Minimal prose/{exit} c'` is identical to the same extraction from `plugin/agents/layer-implementer.md`.
+- `grep -n '^18\. \*\*Every line carries a rule\.\*\*\|^C7\. \*\*Non-rule prose across the set\*\*' plugin/agents/conventions-reviewer.md` shows both lines. `grep -n 'C1`–`C6\|C1-C6' plugin/agents/conventions-reviewer.md plugin/schemas/conventions-reviewer.return.json` finds nothing.
+- `grep -n 'Must Fix\|finding_grades' plugin/agents/conventions-reviewer.md` finds nothing.
+- Read through: a conventions-document sentence that argues for a rule, for example *"Errors go through `Reporter` because a test can then diff the output"*, meets check (18)'s finding condition on the document pass and `C7`'s on the corpus pass. Both corrections read *"Route every error through `Reporter`."*
