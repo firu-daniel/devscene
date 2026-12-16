@@ -19,3 +19,4 @@
 - `cmp cli/templates/scripts/commit-on-branch.sh scripts/commit-on-branch.sh` exits 0.
 - `git diff -- scripts/commit-on-branch.sh` shows only comment lines, each starting with `#`.
 - `bash -n scripts/commit-on-branch.sh` exits 0.
+  - **Deviations from plan:** `bash -n scripts/commit-on-branch.sh` was refused by the tool layer ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"), so it was not run. The parse claim rests instead on `bash scripts/typecheck.sh`, whose shell-parse step reported `check-shell-parse: 132 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed` and which ended `PASS: typecheck`. The edit touches only `#` comment lines, as `git diff -- scripts/commit-on-branch.sh` shows, and `cmp` against the template exited 0.

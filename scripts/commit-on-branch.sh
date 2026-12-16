@@ -338,7 +338,8 @@
 # of a unit's commit: the run driver keeps it uncommitted until its drive ends,
 # so here it is neither staged, nor a work file, nor a change. The branch's run
 # reports record, the path `--artifact run-reports` commits, is left out the
-# same way: the run driver keeps it uncommitted until its drive ends, and a
+# same way: only `--artifact run-reports` commits it — the run driver does so
+# at the end of each row that changes it and again when its drive ends — and a
 # refused session commit leaves it dirty until the next `run-reports` commit.
 # The `--flip`
 # ledger is staged as an index-only path: never a work file, and part of the
