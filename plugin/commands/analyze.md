@@ -211,7 +211,8 @@ This section binds whether or not a conventions document (the file `layers[].con
 
    **After an accepted `layers` proposal, the asked default flips to `skip`.** In a no-argument run whose
    proposal was applied, every document in the set that the proposal did **not** newly name is still asked, with
-   **`skip`** its default answer instead of `merge`, and `--yes` takes that default with the rest.
+   **`skip`** its default answer instead of `merge`, and `--yes` takes that default with the rest. An untouched
+   skeleton is still `action: write` without asking.
 
    Every write removes that document's `<!-- devscene:unfilled -->` line and writes a provenance line
    describing this pass only — on `write` it replaces the skeleton's footer, on `merge` it replaces the

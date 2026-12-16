@@ -23,7 +23,7 @@ That leaves two findings. One is an edge case cut from `analyze.md` step (4a). T
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Delete the sentence in `branch-implement-plan-semi-autonomous.md` → `## Context` that repeats step 4 _(layer: plugin)_
-2. [ ] **Finding 1** — Restore the untouched-skeleton edge case to `analyze.md` step (4a)'s flipped-default paragraph _(layer: plugin)_
+2. [x] **Finding 1** — Restore the untouched-skeleton edge case to `analyze.md` step (4a)'s flipped-default paragraph _(layer: plugin)_
 
 ---
 
