@@ -1,5 +1,5 @@
-"""The rule this file exists to enforce: `host/run_summary.py` → `render_task_run_section` renders
-every fact form as the task plan's section contract words it, a missing fact as
+"""The rule this file exists to enforce: `render/run_summary.py` → `render_task_run_section`
+renders every fact form as the task plan's section contract words it, a missing fact as
 `could not be read — <cause>` with the section still whole, and a value carrying a newline, `{`
 or `$` as one line of plain text; `append_task_run_section` appends the section once, keeping the
 file's bytes as an exact prefix, and writes no machine path.
@@ -8,26 +8,23 @@ Every expected text is a literal written from that contract, never taken from th
 
 Deliberately not covered:
 - Committing the file and reading the records, which the module does not do.
-- The path rewriting itself, which `tests/test_machine_paths.py` covers: one planted root and one
-  home path show it is applied.
+- The path rewriting itself, which `devscene-flow-host`'s `tests/test_machine_paths.py` covers:
+  one planted root and one home path show it is applied.
 """
 
 import dataclasses
 from pathlib import Path
 from types import MappingProxyType
 
-from devscene_flow_host.host.machine_paths import machine_needles
-from devscene_flow_host.host.run_summary import (
-    append_task_run_section,
-    render_task_run_section,
-)
+from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
     NoneReported,
     NotReported,
     Reported,
     RunReports,
 )
-from devscene_flow_host.records.task_run_phases import (
+
+from devscene_run_report.records.task_run_phases import (
     Converged,
     FindingsFixed,
     GatesPassed,
@@ -50,12 +47,16 @@ from devscene_flow_host.records.task_run_phases import (
     Unresolved,
     Written,
 )
-from devscene_flow_host.records.task_run_review import (
+from devscene_run_report.records.task_run_review import (
     Delivery,
     DispatchAdditions,
     Disposition,
     TaskAssumptions,
     TaskRunReview,
+)
+from devscene_run_report.render.run_summary import (
+    append_task_run_section,
+    render_task_run_section,
 )
 
 _BRANCH = "feat_x"

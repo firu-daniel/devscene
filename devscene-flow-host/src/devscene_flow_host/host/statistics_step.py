@@ -65,7 +65,7 @@ from devscene_flow_host.host.entry_ticks import (
     report_push,
     tick_entry,
 )
-from devscene_flow_host.host.observations import Observations, one_line
+from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
 from devscene_flow_host.records.branch_artifacts import (
     STATISTICS_DIRECTORY as STATISTICS_DIRECTORY,
@@ -75,6 +75,7 @@ from devscene_flow_host.records.branch_artifacts import (
 )
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import STATISTICS_ENTRY
+from devscene_flow_host.records.text import one_line
 
 COMMIT_STATISTICS: Final = "commit_statistics"
 TICK_STATISTICS: Final = "tick_statistics"

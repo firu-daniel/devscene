@@ -11,10 +11,10 @@ The rule:
   and returns `unchanged` with that section as the file holds it, up to the next `## ` line or the
   end. Otherwise the section passes through `rewrite_machine_paths` with the caller's needles and
   then `scrub_absolute_paths`, whose `roots` are the names directly under `/`, as
-  `host/clarification_digest_step.py` applies them. A new file opens with `SUMMARY_HEADER`; an
-  existing file's bytes stay an exact prefix, followed by a `\n` where it lacks a final one, one
-  blank line and the section. The file is written whole through `host/atomic_file.py` →
-  `replace_file`.
+  `devscene-flow-host`'s `host/clarification_digest_step.py` applies them. A new file opens with
+  `SUMMARY_HEADER`; an existing file's bytes stay an exact prefix, followed by a `\n` where it lacks
+  a final one, one blank line and the section. The file is written whole through
+  `devscene_flow_host.records.atomic_file` → `replace_file`.
 
 Deliberately not covered:
 - Committing the file: the engine session commits it through `--artifact run-summary`.
@@ -31,14 +31,13 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Final, Literal
 
-from devscene_flow_host.host.atomic_file import replace_file
-from devscene_flow_host.host.machine_paths import (
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.ledger import LEDGER_DIRECTORY
+from devscene_flow_host.records.machine_paths import (
     Needle,
     rewrite_machine_paths,
     scrub_absolute_paths,
 )
-from devscene_flow_host.host.observations import one_line
-from devscene_flow_host.records.ledger import LEDGER_DIRECTORY
 from devscene_flow_host.records.run_reports import (
     REVIEWERS,
     NoneReported,
@@ -46,7 +45,9 @@ from devscene_flow_host.records.run_reports import (
     RunReports,
     run_summary_path,
 )
-from devscene_flow_host.records.task_run_phases import (
+from devscene_flow_host.records.text import one_line
+
+from devscene_run_report.records.task_run_phases import (
     BranchReviewFact,
     Converged,
     DocsFact,
@@ -77,7 +78,7 @@ from devscene_flow_host.records.task_run_phases import (
     Unresolved,
     Written,
 )
-from devscene_flow_host.records.task_run_review import (
+from devscene_run_report.records.task_run_review import (
     Delivery,
     DispatchAdditions,
     Disposition,
@@ -109,7 +110,7 @@ class AppendResult:
 
 @functools.cache
 def summary_template(name: str) -> str:
-    resource = files("devscene_flow_host.host") / SUMMARY_TEMPLATE_DIRECTORY / name
+    resource = files("devscene_run_report.render") / SUMMARY_TEMPLATE_DIRECTORY / name
     return resource.read_bytes().decode("utf-8")
 
 

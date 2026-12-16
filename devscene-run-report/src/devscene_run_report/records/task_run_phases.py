@@ -22,9 +22,9 @@ with the ledger's own message. A phase reads its ledger entries first, in this o
   - Run gates is `GatesPassed`: an index of gate key `task` is complete when it is tracked and has
     no open entry, the round is 1 + the complete count, the fixes their `[x]` entries, and
     `typecheck_run` is false exactly when `commands.typecheck` trimmed is `<none>`;
-  - docs is `Written(<count>, None)` over the branch commits `records/unit_commits.py` →
-    `read_branch_commits` reads whose subject opens `docs: `, else
-    `NoDocsCommit`;
+  - docs is `Written(<count>, None)` over the branch commits
+    `devscene_flow_host.records.unit_commits` → `read_branch_commits` reads whose subject
+    opens `docs: `, else `NoDocsCommit`;
   - statistics is `StatisticsWritten` when the file is tracked, its `success_rate` read from
     `HEAD`'s `## Summary` section, else `NotWritten(None)`;
   - observations and the digest are `Written` with `HEAD`'s count of their `## ` / `## question_`
@@ -32,9 +32,9 @@ with the ledger's own message. A phase reads its ledger entries first, in this o
     `NothingToWrite`.
 - Tasks are `TasksDone` over the story index's readiness entries, an entry with no points tag
   counting 0 points. The outcome is `LedgerOutcome` over every ledger entry.
-Every path is composed from `records/branch_artifacts.py`'s names. No bash reader of these forms
-exists; each phase's arm reads as `plan_orchestration_instructions_core.md` → `### D.2 Done
-summary` words it. It reads values and decides no wording.
+Every path is composed from `devscene_flow_host.records.branch_artifacts`'s names. No bash reader
+of these forms exists; each phase's arm reads as `plan_orchestration_instructions_core.md` →
+`### D.2 Done summary` words it. It reads values and decides no wording.
 
 Deliberately not covered:
 - A best-effort step's failure cause, which lives only in the run log: so `NotWritten.cause` is

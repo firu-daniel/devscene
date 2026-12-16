@@ -157,6 +157,22 @@
       "covers": "devscene-flow-host/pyproject.toml"
     },
     {
+      "test": "tests/test_boundary.py",
+      "covers": "devscene-run-report/src/devscene_run_report/**"
+    },
+    {
+      "test": "tests/test_boundary.py",
+      "covers": "devscene-run-report/pyproject.toml"
+    },
+    {
+      "test": "tests/test_layers.py",
+      "covers": "devscene-run-report/src/devscene_run_report/**"
+    },
+    {
+      "test": "tests/test_layers.py",
+      "covers": "devscene-run-report/pyproject.toml"
+    },
+    {
       "test": "test/python-packages-staged.test.mjs",
       "covers": "cli/src/flowHost/**"
     },

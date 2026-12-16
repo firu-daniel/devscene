@@ -45,7 +45,6 @@ from typing import Final
 
 from graphscene import Call, Completed, NodeResult
 
-from devscene_flow_host.host.atomic_file import replace_file
 from devscene_flow_host.host.clarification_digest import append_blocks
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
@@ -62,13 +61,9 @@ from devscene_flow_host.host.entry_ticks import (
     report_push,
     tick_entry,
 )
-from devscene_flow_host.host.machine_paths import (
-    machine_needles,
-    rewrite_machine_paths,
-    scrub_absolute_paths,
-)
-from devscene_flow_host.host.observations import Observations, one_line
+from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import (
     CLARIFICATION_DIGEST_DIRECTORY as CLARIFICATION_DIGEST_DIRECTORY,
 )
@@ -76,6 +71,12 @@ from devscene_flow_host.records.clarifications import read_question_files
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.ledger import CLARIFICATION_DIGEST_ENTRY
+from devscene_flow_host.records.machine_paths import (
+    machine_needles,
+    rewrite_machine_paths,
+    scrub_absolute_paths,
+)
+from devscene_flow_host.records.text import one_line
 
 WRITE_CLARIFICATION_DIGEST: Final = "write_clarification_digest"
 COMMIT_CLARIFICATION_DIGEST: Final = "commit_clarification_digest"

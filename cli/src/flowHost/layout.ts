@@ -32,7 +32,7 @@ export const FLOW_HOST_DIRNAME = 'python';
  * Every member of the shipped workspace, in order; the root `pyproject.toml`'s
  * `[tool.uv.workspace] members` lists the same names in the same order.
  */
-export const FLOW_HOST_PACKAGES: readonly string[] = ['graphscene', 'devscene-flow-host'];
+export const FLOW_HOST_PACKAGES: readonly string[] = ['graphscene', 'devscene-flow-host', 'devscene-run-report'];
 
 /**
  * The workspace root's files: staged from the workspace root's same-named files and shipped at the

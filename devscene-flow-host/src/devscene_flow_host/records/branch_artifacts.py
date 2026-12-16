@@ -1,5 +1,5 @@
 """The state-directory names of a branch's run artifacts, shared by the `host` steps that write or
-route on them and by the run summary's readers.
+route on them and by `devscene-run-report`'s run-summary readers.
 
 The rule: each name here has one owner, this module, and every other module imports it from here; a
 `host` module that used to define one imports it under the same public name. A per-branch path is

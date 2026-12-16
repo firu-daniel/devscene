@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from devscene_flow_host.host.machine_paths import (
+from devscene_flow_host.records.machine_paths import (
     Needle,
     machine_needles,
     rewrite_machine_paths,

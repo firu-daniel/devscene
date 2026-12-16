@@ -39,10 +39,11 @@
 #
 #   w=$(mktemp -d); d="$w/demo"; git init -q -b trunk "$d"; py="$d/scripts/python"
 #   printf '%s' '{"version":1,"defaultBranch":"trunk","scriptsDir":"scripts","layers":[]}' > "$d/devscene.config.json"
-#   mkdir -p "$d/scripts/lib" "$py/graphscene" "$py/devscene-flow-host" "$w/bin"
+#   mkdir -p "$d/scripts/lib" "$py/graphscene" "$py/devscene-flow-host" "$py/devscene-run-report" "$w/bin"
 #   # copy this script + lib/ to "$d/scripts"
 #   : > "$py/pyproject.toml"; : > "$py/uv.lock"
 #   : > "$py/graphscene/pyproject.toml"; : > "$py/devscene-flow-host/pyproject.toml"
+#   : > "$py/devscene-run-report/pyproject.toml"
 #   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${UV_PROJECT_ENVIRONMENT-} $*" >> "%s/uv.args"\n' "$w" > "$w/bin/uv"
 #   chmod +x "$w/bin/uv"
 #

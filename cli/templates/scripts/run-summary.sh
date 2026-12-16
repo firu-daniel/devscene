@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # run-summary.sh — writes a branch's run summary and records a dispatched
-# agent's report into it. This script is a hand-off: the work is
-# `devscene-run-summary`'s, the flow host's console script
-# (`devscene-flow-host/pyproject.toml` → `[project.scripts]`); it passes its
+# agent's report into it. This script is a hand-off, routed by its first
+# argument: `write` goes to `devscene-run-summary`
+# (`devscene-run-report/pyproject.toml` → `[project.scripts]`), `report` goes
+# to `devscene-run-reports` (`devscene-flow-host/pyproject.toml` →
+# `[project.scripts]`), and any other first argument goes to
+# `devscene-run-summary`, which refuses it with its usage. It passes its
 # arguments through untouched and never parses or re-words the command's output.
 #
 # USAGE — each call one literal command from the repository root:
@@ -56,8 +59,13 @@ for rs_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PACKAGES HR_FLOW_HOST_WORKSPACE
   [ -n "${!rs_name-}" ] || rs_predates "it sets no $rs_name"
 done
 
+case "${1-}" in
+  report) rs_script=devscene-run-reports ;;
+  *) rs_script=devscene-run-summary ;;
+esac
+
 rs_status=0
-rs_missing="$(hr_flow_host_missing "$rs_dir" devscene-run-summary)" || rs_status=$?
+rs_missing="$(hr_flow_host_missing "$rs_dir" "$rs_script")" || rs_status=$?
 if [ "$rs_status" -eq 2 ]; then
   printf 'run-summary: the flow host workspace is incomplete (%s): run npx devscene init --upgrade\n' "$rs_missing" >&2
   exit 2
@@ -66,4 +74,4 @@ elif [ "$rs_status" -ne 0 ]; then
   exit 2
 fi
 
-hr_flow_host_exec "$rs_dir" devscene-run-summary "$@"
+hr_flow_host_exec "$rs_dir" "$rs_script" "$@"

@@ -40,7 +40,6 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
-from devscene_flow_host.host.observations import one_line
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_files
@@ -55,6 +54,7 @@ from devscene_flow_host.records.test_fix_plans import (
     list_fix_plan_indices,
     test_fix_review_folder,
 )
+from devscene_flow_host.records.text import one_line
 from devscene_flow_host.records.unit_commits import (
     ARCHITECTURE_FINDING_LABEL,
     CODE_FINDING_LABEL,

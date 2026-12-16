@@ -1,20 +1,23 @@
 """The rule this file exists to enforce: `devscene-run-summary write <branch>` appends the task-run
 section once, keeping any earlier section's bytes as a prefix, renders each staleness state a drive
-or a `report` left in the run reports record, and survives an unreadable source; `report` refuses a
-path outside `<stateDir>/scratch/`, an unknown agent and a malformed return with exit `1`, one
-`run-summary: ` stderr line and no stdout; and no committed summary or record carries the fixture's
-root or `HOME`. These cases are the branch's acceptance.
+or a `report` left in the run reports record, and survives an unreadable source; any other command
+line, `report …` included, is refused with exit `1`, one `run-summary: ` stderr line and no stdout;
+and no committed summary carries the fixture's root or `HOME`. These cases are the branch's
+acceptance.
 
-Cases (a) and (e) commit through the shipped `cli/templates/scripts/commit-on-branch.sh` and its
-`lib/`, copied under the fixture's `scriptsDir` so the fixture is the wrapper's main checkout, as
-`cli/test/commit-on-branch-unit.test.mjs` plants them. Cases (c) and (d) drive `devscene-run-driver`
-in `observed_run.py`'s run, then call this command in its run copy. Every expected value is a
-literal written from the task plan's rules, never taken from the output of the code under test.
+Cases (a), (e) and the machine-path case commit through the shipped
+`cli/templates/scripts/commit-on-branch.sh` and its `lib/`, copied under the fixture's `scriptsDir`
+so the fixture is the wrapper's main checkout, as `cli/test/commit-on-branch-unit.test.mjs` plants
+them. Cases (c) and (d) plant and commit the run reports record a drive and `report` leave, in
+`devscene-flow-host/src/devscene_flow_host/records/run_reports.py`'s shape, then call this command.
+Every expected value is a literal written from the task plan's rules, never taken from the output
+of the code under test.
 
 Deliberately not covered:
 - Each fact form's wording: `tests/test_run_summary.py`.
-- How the readers read their sources: `tests/test_task_run_phases.py`,
-  `tests/test_task_run_review.py` and `tests/test_run_reports.py`.
+- How the readers read their sources: `tests/test_task_run_phases.py` and
+  `tests/test_task_run_review.py`; the reports record's reader is `devscene-flow-host`'s.
+- How a drive or `report` writes the reports record: `devscene-flow-host`'s suites.
 - The wrapper's own stage sets and refusals: the `cli` suite's.
 """
 
@@ -30,10 +33,8 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.commands.run_summary import main
-from drive_scripts import CLEAN_REVIEW_INDEX
-from observed_run import Answer, ObservedRun, writes_plan
-from round_fixtures import git
+from devscene_run_report.commands.run_summary import main
+from repo_fixtures import git
 
 _BRANCH: Final = "feat_x"
 _STATE: Final = "harness-runs"
@@ -41,11 +42,21 @@ _SUMMARY: Final = "harness-runs/run_summaries/feat_x.md"
 _RECORD: Final = "harness-runs/run_summaries/feat_x_reports.json"
 _SUMMARY_SUBJECT: Final = "chore: Add run summary for feat_x"
 _TEMPLATE_SCRIPTS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts"
-_HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
 _STALE_RULE: Final = "stale-rule: .claude/context/cli.md names a retired script"
 _UNDESCRIBED: Final = "undescribed-layer: graphscene/ has no conventions document"
 _CODE_INDEX: Final = "harness-runs/code_reviews/feat_x_code_review.md"
 _HEADING: Final = "## Phase 2 Readiness — Ordered Fix List"
+_CLEAN_REVIEW_INDEX: Final = (
+    "# Review\n"
+    "\n"
+    "## Context\n"
+    "\n"
+    "The review found nothing to fix.\n"
+    "\n"
+    "## Phase 2 Readiness — Ordered Fix List\n"
+    "\n"
+    "No findings.\n"
+)
 _CONFIG: Final = {
     "version": 1,
     "defaultBranch": "main",
@@ -75,11 +86,11 @@ _COMPLETED_RUN: Final[Mapping[str, str]] = {
     "harness-runs/flow_progress/feat_x_progress.md": _LEDGER,
     "harness-runs/story_plans/feat_x_story_plan.md": _STORY,
     "harness-runs/task_plans/feat_x/task_1_plan.md": "# Task 1\n\n- **Assumption:** kept it\n",
-    "harness-runs/architecture_branch_reviews/feat_x_arch_review.md": CLEAN_REVIEW_INDEX,
+    "harness-runs/architecture_branch_reviews/feat_x_arch_review.md": _CLEAN_REVIEW_INDEX,
     _CODE_INDEX: (
         f"# Review\n\n{_HEADING}\n\n1. [x] **Finding 1** — Fix it\n2. [ ] **Finding 2** — Later\n"
     ),
-    "harness-runs/skeptic_reviews/feat_x_skeptic_review.md": CLEAN_REVIEW_INDEX,
+    "harness-runs/skeptic_reviews/feat_x_skeptic_review.md": _CLEAN_REVIEW_INDEX,
     "harness-runs/review_plan_reviews/feat_x/review_1.md": "verdict: PASS\n",
     "harness-runs/branch_statistics/feat_x/statistics.md": (
         "# Branch statistics\n\n## Summary\n\n- `success_rate`: **`80%`** — headline metric.\n"
@@ -199,11 +210,12 @@ def _owed_after(stdout: str) -> str:
     return stdout.partition("### Owed after branch merge\n\n")[2]
 
 
-def _assert_refused(result: _Result) -> None:
-    assert result.status == 1
-    assert result.stdout == ""
-    assert result.stderr.startswith("run-summary: ")
-    assert result.stderr.count("\n") == 1 and result.stderr.endswith("\n")
+def _record(reports: Mapping[str, list[str]]) -> str:
+    """The run reports record holding one return per agent, carrying `reports[agent]`."""
+    entries = {
+        agent: {"corpus_staleness": staleness, "returns": 1} for agent, staleness in reports.items()
+    }
+    return json.dumps({"reports": entries}) + "\n"
 
 
 # --- (a) write and commit ------------------------------------------------------------------------
@@ -245,27 +257,22 @@ def test_an_existing_section_stays_an_exact_prefix(
     assert (root / _SUMMARY).read_text(encoding="utf-8") == f"{earlier}\n{_SECTION}"
 
 
-# --- (c) staleness after a driver drive -----------------------------------------------------------
+# --- (c) staleness a planning drive leaves -------------------------------------------------------
 
 
-def _drive_and_write(monkeypatch: pytest.MonkeyPatch, run: ObservedRun) -> _Result:
-    run.land_clean_reviews()
-    assert run.drive() == _HANDS_OFF_E, run.log()
-    monkeypatch.setenv("DEVSCENE_MAIN_REPO", str(run.main))
-    return _call(run.worktree, "write", _BRANCH)
+def _planted_and_written(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reports: Mapping[str, list[str]]
+) -> tuple[Path, _Result]:
+    root = _repo(tmp_path, monkeypatch, {**_COMPLETED_RUN, _RECORD: _record(reports)})
+    return root, _call(root, "write", _BRANCH)
 
 
 def test_a_planning_drives_two_entries_are_listed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = ObservedRun(
-        tmp_path,
-        monkeypatch,
-        {"task-plan-writer": [writes_plan(stale=[_STALE_RULE, _UNDESCRIBED])]},
-        qa_open=True,
-        commits_run_reports=True,
+    _, result = _planted_and_written(
+        tmp_path, monkeypatch, {"task-plan-writer": [_STALE_RULE, _UNDESCRIBED]}
     )
-    result = _drive_and_write(monkeypatch, run)
     assert result.status == 0, result.stderr
     assert _owed_after(result.stdout) == (
         "- **Corpus staleness:**\n"
@@ -277,54 +284,17 @@ def test_a_planning_drives_two_entries_are_listed(
 def test_a_planning_drive_whose_writer_omits_the_field_reports_none(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = ObservedRun(
-        tmp_path,
-        monkeypatch,
-        {"task-plan-writer": [writes_plan()]},
-        qa_open=True,
-        commits_run_reports=True,
-    )
-    result = _drive_and_write(monkeypatch, run)
+    _, result = _planted_and_written(tmp_path, monkeypatch, {"task-plan-writer": []})
     assert result.status == 0, result.stderr
     assert _owed_after(result.stdout) == (
         "- **Corpus staleness:**\n  - plan writer: none reported (the plan writer returned none)\n"
     )
 
 
-def _branch_review(staleness: list[str]) -> dict[str, object]:
-    document: dict[str, object] = {
-        "outcome": "returned",
-        "index_path": _CODE_INDEX,
-        "findings_dir": "harness-runs/code_reviews/feat_x_code_review/",
-        "finding_count": 0,
-    }
-    if staleness:
-        document["corpus_staleness"] = staleness
-    return {"return": document, "writes": {_CODE_INDEX: CLEAN_REVIEW_INDEX}}
-
-
-def _reviewed_run(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, staleness: list[str]
-) -> tuple[ObservedRun, _Result]:
-    run = ObservedRun(
-        tmp_path,
-        monkeypatch,
-        {"branch-reviewer": [_branch_review(staleness)]},
-        planned=True,
-        qa_open=True,
-        commits_run_reports=True,
-    )
-    run.land_clean_reviews()
-    run.reopen("Bg", "Bm", "C")
-    assert run.drive() == _HANDS_OFF_E, run.log()
-    monkeypatch.setenv("DEVSCENE_MAIN_REPO", str(run.main))
-    return run, _call(run.worktree, "write", _BRANCH)
-
-
 def test_a_drive_with_no_plan_writer_return_reports_it_not_reported(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _, result = _reviewed_run(tmp_path, monkeypatch, [])
+    _, result = _planted_and_written(tmp_path, monkeypatch, {"branch-reviewer": []})
     assert result.status == 0, result.stderr
     assert _owed_after(result.stdout) == "- **Corpus staleness:**\n" + _PLAN_WRITER_NOT_REPORTED
 
@@ -335,7 +305,7 @@ def test_a_drive_with_no_plan_writer_return_reports_it_not_reported(
 def test_reviewer_entries_from_a_drive_and_from_report_are_listed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run, result = _reviewed_run(tmp_path, monkeypatch, [_STALE_RULE])
+    root, result = _planted_and_written(tmp_path, monkeypatch, {"branch-reviewer": [_STALE_RULE]})
     assert result.status == 0, result.stderr
     assert _owed_after(result.stdout) == (
         "- **Corpus staleness:**\n"
@@ -343,17 +313,10 @@ def test_reviewer_entries_from_a_drive_and_from_report_are_listed(
         + f"  - branch-reviewer: {_STALE_RULE}\n"
     )
 
-    _write(
-        run.worktree,
-        "harness-runs/scratch/skeptic.json",
-        json.dumps({"outcome": "FAIL", "corpus_staleness": [_UNDESCRIBED]}),
-    )
-    reported = _call(
-        run.worktree, "report", _BRANCH, "skeptic-reviewer", "harness-runs/scratch/skeptic.json"
-    )
-    assert reported == _Result(0, "recorded: skeptic-reviewer 1\n", "")
-    (run.worktree / _SUMMARY).unlink()
-    rewritten = _call(run.worktree, "write", _BRANCH)
+    reported = {"branch-reviewer": [_STALE_RULE], "skeptic-reviewer": [_UNDESCRIBED]}
+    _commit(root, {_RECORD: _record(reported)}, "chore: Plant the reported skeptic return")
+    (root / _SUMMARY).unlink()
+    rewritten = _call(root, "write", _BRANCH)
     assert rewritten.status == 0, rewritten.stderr
     assert _owed_after(rewritten.stdout) == (
         "- **Corpus staleness:**\n"
@@ -384,45 +347,17 @@ def test_a_missing_story_index_is_written_as_unreadable(
     ) in result.stdout
 
 
-@pytest.mark.parametrize(
-    ("argv", "return_object"),
-    [
-        pytest.param(
-            ("skeptic-reviewer", "harness-runs/notes/skeptic.json"),
-            {"outcome": "FAIL"},
-            id="outside-scratch",
-        ),
-        pytest.param(
-            ("skeptic-reviewer", "harness-runs/scratch/../notes/skeptic.json"),
-            {"outcome": "FAIL"},
-            id="resolves-outside-scratch",
-        ),
-        pytest.param(
-            ("docs-writer", "harness-runs/scratch/skeptic.json"),
-            {"outcome": "FAIL"},
-            id="unknown-agent",
-        ),
-        pytest.param(
-            ("skeptic-reviewer", "harness-runs/scratch/skeptic.json"),
-            {"outcome": "FAIL", "corpus_staleness": [7]},
-            id="number-entry",
-        ),
-    ],
-)
-def test_report_refuses(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    argv: tuple[str, str],
-    return_object: Mapping[str, object],
+def test_report_is_refused_with_the_usage_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _repo(tmp_path, monkeypatch, _COMPLETED_RUN)
-    for rel in ("harness-runs/notes/skeptic.json", "harness-runs/scratch/skeptic.json"):
-        _write(root, rel, json.dumps(return_object))
-    _assert_refused(_call(root, "report", _BRANCH, *argv))
+    _write(root, "harness-runs/scratch/r.json", json.dumps({"outcome": "returned"}))
+    result = _call(root, "report", _BRANCH, "task-plan-writer", "harness-runs/scratch/r.json")
+    assert result == _Result(1, "", "run-summary: usage: devscene-run-summary write <branch>\n")
     assert not (root / _RECORD).exists()
 
 
-def test_no_machine_path_reaches_the_committed_summary_or_record(
+def test_no_machine_path_reaches_the_committed_summary(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = {
@@ -433,23 +368,11 @@ def test_no_machine_path_reaches_the_committed_summary_or_record(
     root = _repo(tmp_path, monkeypatch, run)
     home = os.environ["HOME"]
     staleness = [f"stale-rule: {root}/docs/a.md is gone", f"stale-rule: {home}/notes.md is read"]
-    _write(
-        root,
-        "harness-runs/scratch/skeptic.json",
-        json.dumps({"outcome": "FAIL", "corpus_staleness": staleness}),
-    )
-    reported = _call(
-        root, "report", _BRANCH, "skeptic-reviewer", "harness-runs/scratch/skeptic.json"
-    )
-    assert reported == _Result(0, "recorded: skeptic-reviewer 2\n", "")
+    _commit(root, {_RECORD: _record({"skeptic-reviewer": staleness})}, "chore: Plant the reports")
     assert _call(root, "write", _BRANCH).status == 0
-    assert _commit_artifact(root, "run-reports") == 0
     assert _commit_artifact(root, "run-summary") == 0
 
     needles = {str(root), str(root.resolve()), home, str(Path(home).resolve())}
-    for rel in (_SUMMARY, _RECORD):
-        text = git(root, "show", f"HEAD:{rel}")
-        assert [needle for needle in needles if needle in text] == [], text
-    assert "  - skeptic-reviewer: stale-rule: docs/a.md is gone\n" in git(
-        root, "show", f"HEAD:{_SUMMARY}"
-    )
+    text = git(root, "show", f"HEAD:{_SUMMARY}")
+    assert [needle for needle in needles if needle in text] == [], text
+    assert "  - skeptic-reviewer: stale-rule: docs/a.md is gone\n" in text

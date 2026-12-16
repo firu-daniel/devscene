@@ -89,16 +89,17 @@ from typing import Final
 from graphscene import CallRun, Completed, Failed, Launch, NodeResult
 
 from devscene_flow_host.host.claude_executor import LiveStream, SessionUsage
-from devscene_flow_host.host.machine_paths import Needle
-from devscene_flow_host.host.observations import Observations, one_line
+from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_reports import record_report
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.machine_paths import Needle
 from devscene_flow_host.records.run_reports import (
     CORPUS_STALENESS_KEY,
     OUTCOME_KEY,
     PLAN_WRITER,
     REPORTING_OUTCOMES,
 )
+from devscene_flow_host.records.text import one_line
 
 PLANNING_DIRECTORY_SUFFIX: Final = ".planning"
 MANIFEST_NAME: Final = "node-sessions.jsonl"

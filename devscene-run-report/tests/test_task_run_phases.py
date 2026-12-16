@@ -2,13 +2,12 @@
 one form, from the flow-progress ledger first — an open entry is `Unresolved`, all-`[-]` entries are
 a skip explained by the recorded `- phases:` and `- remote-skipped:` lines — and otherwise from the
 phase's artifact; one unreadable source makes only its own field `Unreadable`, and a missing ledger
-makes every field `Unreadable` with the ledger's message. Each moved state-directory name in a
-`host` module is the `records/branch_artifacts.py` object.
+makes every field `Unreadable` with the ledger's message.
 
-Every ledger is `host/ledger_templates/task.md` copied with its marks filled; every repository is
-planted under `tmp_path` through `round_fixtures`, with the machine's `git` configuration shut out;
-every expected value is a literal written from the task plan's rules, never taken from the output
-of the code under test.
+Every ledger is `devscene-flow-host`'s `host/ledger_templates/task.md` copied with its marks
+filled; every repository is planted under `tmp_path` through `repo_fixtures`, with the machine's
+`git` configuration shut out; every expected value is a literal written from the task plan's
+rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - An `OSError` launching `git`: no portable way to remove `git` from a test's `PATH` while the
@@ -22,18 +21,9 @@ from types import MappingProxyType
 from typing import Final
 
 import pytest
-
-from devscene_flow_host.host import (
-    clarification_digest_step,
-    gate_rounds,
-    loop_rows,
-    observations,
-    run_exits,
-    statistics_step,
-)
-from devscene_flow_host.records import branch_artifacts, test_fix_plans
 from devscene_flow_host.records.config import HarnessConfig
-from devscene_flow_host.records.task_run_phases import (
+
+from devscene_run_report.records.task_run_phases import (
     Converged,
     FindingsFixed,
     GatesPassed,
@@ -57,13 +47,13 @@ from devscene_flow_host.records.task_run_phases import (
     Written,
     read_task_run_phases,
 )
-from round_fixtures import git
+from repo_fixtures import git
 
 _BRANCH: Final = "feat_x"
 _STATE: Final = "state"
 
-# `host/ledger_templates/task.md`, line for line, with its two run-mode placeholders left as format
-# fields.
+# `devscene-flow-host`'s `host/ledger_templates/task.md`, line for line, with its two run-mode
+# placeholders left as format fields.
 _TEMPLATE: Final = """# Flow progress — feat_x   (engine: task)
 
 ## Run mode
@@ -163,49 +153,6 @@ def _repo(
 
 def _read(root: Path, typecheck: str | None = None) -> TaskRunPhases:
     return read_task_run_phases(root, _config(typecheck), _BRANCH)
-
-
-def test_each_moved_host_name_is_the_records_object() -> None:
-    assert observations.OBSERVATIONS_DIRECTORY is branch_artifacts.OBSERVATIONS_DIRECTORY
-    assert (
-        clarification_digest_step.CLARIFICATION_DIGEST_DIRECTORY
-        is branch_artifacts.CLARIFICATION_DIGEST_DIRECTORY
-    )
-    assert statistics_step.STATISTICS_DIRECTORY is branch_artifacts.STATISTICS_DIRECTORY
-    assert statistics_step.STATISTICS_FILENAME is branch_artifacts.STATISTICS_FILENAME
-    assert run_exits.UI_TEST_FILES_TEMPLATE is branch_artifacts.UI_TEST_FILES_TEMPLATE
-    assert loop_rows.TASK_ROW.index is branch_artifacts.STORY_PATH
-    assert loop_rows.TASK_ROW.detail_file == branch_artifacts.TASK_PLAN_PATH
-    assert loop_rows.PARITY_ROW.index is branch_artifacts.PARITY_INDEX
-    assert loop_rows.ARCHITECTURE_ROW.index is branch_artifacts.ARCH_INDEX
-    assert loop_rows.CODE_REVIEW_ROW.index is branch_artifacts.CODE_REVIEW_INDEX
-    assert loop_rows.SKEPTIC_REVIEW_ROW.index is branch_artifacts.SKEPTIC_INDEX
-    generator = loop_rows.CODE_REVIEW_ROW.generator
-    assert generator is not None and generator.meta is not None
-    assert generator.meta.folder is branch_artifacts.REVIEW_PLAN_REVIEWS
-    assert gate_rounds.TASK_GATE_KEY is test_fix_plans.TASK_GATE_KEY
-
-
-def test_the_moved_names_keep_their_values() -> None:
-    assert (
-        branch_artifacts.OBSERVATIONS_DIRECTORY,
-        branch_artifacts.CLARIFICATION_DIGEST_DIRECTORY,
-        branch_artifacts.STATISTICS_DIRECTORY,
-        branch_artifacts.STATISTICS_FILENAME,
-        branch_artifacts.STORY_PATH,
-        branch_artifacts.TASK_PLAN_PATH,
-        branch_artifacts.REVIEW_PLAN_REVIEWS,
-        branch_artifacts.UI_TEST_FILES_TEMPLATE,
-    ) == (
-        "improvement_observations",
-        "clarification_digests",
-        "branch_statistics",
-        "statistics.md",
-        "{state_dir}/story_plans/{branch}_story_plan.md",
-        "{state_dir}/task_plans/{branch}/task_{k}_plan.md",
-        "{state_dir}/review_plan_reviews/{branch}/",
-        "{state_dir}/ui_test_plans/{branch}/",
-    )
 
 
 def test_parity_seeded_off_by_the_recorded_phases_is_not_enabled(tmp_path: Path) -> None:

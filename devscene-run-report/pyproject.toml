@@ -1,0 +1,68 @@
+[project]
+name = "devscene-run-report"
+version = "0.1.0"
+description = "DevScene's run reports: the run summary, written from a run's records."
+requires-python = ">=3.11"
+dependencies = [
+    "devscene-flow-host",
+]
+
+[project.scripts]
+devscene-run-summary = "devscene_run_report.commands.run_summary:main"
+
+[tool.uv.sources]
+devscene-flow-host = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "ruff",
+    "mypy",
+    "pytest",
+    "import-linter",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/devscene_run_report"]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src", "tests"]
+mypy_path = "src"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider -rs"
+
+[tool.importlinter]
+root_package = "devscene_run_report"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+id = "devscene-run-report-layers"
+name = "Layers import downward only: commands over render over records"
+type = "layers"
+layers = [
+    "devscene_run_report.commands",
+    "devscene_run_report.render",
+    "devscene_run_report.records",
+]
+
+[[tool.importlinter.contracts]]
+id = "devscene-run-report-no-graphscene"
+name = "graphscene is never imported"
+type = "forbidden"
+source_modules = ["devscene_run_report"]
+forbidden_modules = ["graphscene"]

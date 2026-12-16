@@ -1,0 +1,5 @@
+# Revision note — round 2
+- architecture-reviewer 1 (harness-runs/architecture_reviews/refactor_run_summary_package/review_1.md) — files: harness-runs/task_plans/refactor_run_summary_package/task_1_plan.md, harness-runs/story_plans/refactor_run_summary_package_story_plan.md — resolved
+- architecture-reviewer 2 (harness-runs/architecture_reviews/refactor_run_summary_package/review_1.md) — files: harness-runs/task_plans/refactor_run_summary_package/task_16_plan.md, harness-runs/story_plans/refactor_run_summary_package_story_plan.md — resolved
+- task-plan-reviewer 1 (harness-runs/task_plan_reviews/refactor_run_summary_package/review_1.md) — files: harness-runs/task_plans/refactor_run_summary_package/task_16_plan.md, harness-runs/story_plans/refactor_run_summary_package_story_plan.md — resolved (took its second option, leaving the `layers` entry out, which also meets architecture-reviewer 2)
+Unrequested changes: harness-runs/story_plans/refactor_run_summary_package_story_plan.md — the `## Context` ship-order sentence about the old and new suites was shortened to keep `## Context` within the 500-word cap after this round's edits.

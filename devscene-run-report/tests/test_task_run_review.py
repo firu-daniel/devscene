@@ -4,7 +4,7 @@ the unit commits' `record disposition of …` body records, never an `already pa
 tracked dispatch-additions count, the story index's `Manual setup required:` list and its delivery
 counts, each field on its own, so one unreadable source makes only its own field `Unreadable`.
 
-Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
+Every repository is planted under `tmp_path` through `repo_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
 taken from the output of the code under test.
 
@@ -22,10 +22,10 @@ from types import MappingProxyType
 from typing import Final
 
 import pytest
-
 from devscene_flow_host.records.config import HarnessConfig
-from devscene_flow_host.records.task_run_phases import Unreadable
-from devscene_flow_host.records.task_run_review import (
+
+from devscene_run_report.records.task_run_phases import Unreadable
+from devscene_run_report.records.task_run_review import (
     DISPATCH_ADDITIONS_DIRECTORY,
     Delivery,
     DispatchAdditions,
@@ -34,7 +34,7 @@ from devscene_flow_host.records.task_run_review import (
     TaskRunReview,
     read_task_run_review,
 )
-from round_fixtures import git
+from repo_fixtures import git
 
 _BRANCH: Final = "feat_x"
 _STATE: Final = "state"

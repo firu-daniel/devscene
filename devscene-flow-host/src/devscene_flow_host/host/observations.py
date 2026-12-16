@@ -39,14 +39,14 @@ The rule:
   killed drive left running, never this drive's own.
 - A landed commit, or the wrapper's nothing-to-commit, takes out of the record only what the file
   held when the wrapper was called; an empty record is removed.
-- Every replacement is `host/atomic_file.py` → `replace_file`'s. A failed read or write is one
+- Every replacement is `records/atomic_file.py` → `replace_file`'s. A failed read or write is one
   `observations: ` log line, never an exception, and the next change tries again.
 - `finish` never raises. When the commit fails it puts back the file's text at `HEAD`, because
   `refresh-branch.sh` refuses a dirty tracked file; an untracked file stays. The record keeps the
   entries for the next drive.
 
 Deliberately not covered:
-- How a machine path is rewritten: `host/machine_paths.py`.
+- How a machine path is rewritten: `records/machine_paths.py`.
 - Which events are observed: the callers of the public methods above.
 - Pushing: the wrapper's `--push`, which `commit_artifact` passes.
 - An edit another process makes to the file during a drive: the next change overwrites it.
@@ -63,22 +63,23 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
-from devscene_flow_host.host.atomic_file import replace_file
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitResult,
     commit_artifact_retrying,
 )
-from devscene_flow_host.host.machine_paths import (
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.branch_artifacts import (
+    OBSERVATIONS_DIRECTORY as OBSERVATIONS_DIRECTORY,
+)
+from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.machine_paths import (
     Needle,
     machine_needles,
     rewrite_machine_paths,
     scrub_absolute_paths,
 )
-from devscene_flow_host.records.branch_artifacts import (
-    OBSERVATIONS_DIRECTORY as OBSERVATIONS_DIRECTORY,
-)
-from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.text import one_line
 
 CATEGORIES: Final = (
     "tooling-gap",
@@ -110,10 +111,6 @@ _BLANK_CHARACTERS: Final = " \t\r"
 
 def observations_path(repo_root: Path, state_dir: str, branch: str) -> Path:
     return repo_root / state_dir / OBSERVATIONS_DIRECTORY / f"{branch}.md"
-
-
-def one_line(text: str) -> str:
-    return text.replace("\r", " ").replace("\n", " ")
 
 
 @dataclass(frozen=True)

@@ -9,8 +9,9 @@ writer:
   optional `- ` or `* ` marker, opens with `**Assumption:**`: the text after it, trimmed, in file
   order, tasks in ascending number, a task with none left out. `plugin/agents/layer-implementer.md`
   → **Ask or assume.** writes it. A line carrying the marker anywhere else is skipped.
-- a disposition is a unit commit `records/unit_commits.py` → `read_unit_commits` reads with a
-  `disposition` that is not an `already passing` one: its `label` and that cause, in commit order.
+- a disposition is a unit commit `devscene_flow_host.records.unit_commits` → `read_unit_commits`
+  reads with a `disposition` that is not an `already passing` one: its `label` and that cause,
+  in commit order.
 - the dispatch additions are the `## ` headings of `<state_dir>/dispatch_additions/<branch>.md` when
   git tracks it, read at `HEAD` (the working tree when it is staged only), else `0` with no path:
   the two forms `plugin/instructions/dispatch_discipline_instructions.md` → `## The disclosure line`
@@ -19,13 +20,13 @@ writer:
   story index's `## Context`, which `plugin/agents/task-plan-writer.md` → step 7 (a) writes: each
   unindented `- `, `* ` or `<n>. ` item with that marker and any `[ ]` / `[x]` removed, blank and
   indented lines skipped, ending at any other line; `()` when there is no such line.
-- the delivery is the count and base of `records/unit_commits.py` → `read_branch_commits`, and
-  `git rev-list --count origin/<branch>..HEAD` through that module's `run_git`, `None` when
-  `refs/remotes/origin/<branch>` does not exist; a non-zero exit is a `RecordError` naming the
-  command and git's first stderr line.
-Every per-task and story path is composed from `records/branch_artifacts.py`'s names. No bash reader
-of the assumption, dispatch-additions or manual-setup forms exists. It reads values and decides no
-wording.
+- the delivery is the count and base of `devscene_flow_host.records.unit_commits` →
+  `read_branch_commits`, and `git rev-list --count origin/<branch>..HEAD` through that module's
+  `run_git`, `None` when `refs/remotes/origin/<branch>` does not exist; a non-zero exit is a
+  `RecordError` naming the command and git's first stderr line.
+Every per-task and story path is composed from `devscene_flow_host.records.branch_artifacts`'s
+names. No bash reader of the assumption, dispatch-additions or manual-setup forms exists. It reads
+values and decides no wording.
 
 Deliberately not covered:
 - Whose dispositions they are: the branch's, which for the task run, the branch's first run, are
@@ -44,13 +45,14 @@ from devscene_flow_host.records.branch_artifacts import STORY_PATH, TASK_PLAN_PA
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text, is_tracked
-from devscene_flow_host.records.task_run_phases import Unreadable
 from devscene_flow_host.records.unit_commits import (
     REMOTE,
     read_branch_commits,
     read_unit_commits,
     run_git,
 )
+
+from devscene_run_report.records.task_run_phases import Unreadable
 
 DISPATCH_ADDITIONS_DIRECTORY: Final = "dispatch_additions"
 ASSUMPTION_MARKER: Final = "**Assumption:**"
