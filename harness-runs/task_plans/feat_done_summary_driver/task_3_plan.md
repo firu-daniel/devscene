@@ -12,7 +12,7 @@
 ### Targets
 
 - `cli/templates/scripts/autonomous-watcher.sh`: `PLANNING_DRIVER_REVIEW_ENTRIES`, its comment, the header's READY paragraph and `PLANNING_DRIVER_OFF_REASON`.
-- `cli/test/watcher-planning-driver.test.mjs`: the header, `OFF_REASON`, the mirror test and the Phase D ready cases.
+- `cli/test/watcher-planning-driver.test.mjs`: the header, `OFF_REASON`, the mirror test, the Phase D ready cases, the new `ALL_DONE_LEDGER` constant and the parametrised `…resolved on the ledger and ${name}…` loop.
 
 **Work:**
 
@@ -26,8 +26,10 @@
 - [ ] `watcher-planning-driver.test.mjs` → the Phase D ready cases:
   - Rename `'Dc done with D open, no answered pair waits: the driver is off, with the all-done reason'` to `'Dc done and D open, no answered pair waits: the driver is launched, then the engine session'`. Assert as the `'Do done and Dc open …'` case does: `['uv', 'engine']`, and no `planning driver off` line. The stub driver's hand-off decides the engine call, as in that case.
   - Make `phaseADoneLedger` take `D` like the other ids: add `'D'` to the end of its mapped id list (after `'Dc'`), so it defaults open through `reviews[id] ?? ' '`, and drop the hard-coded `` `- [ ] ${'D.'.padEnd(8)} label for D` `` line. Add `D?: string` to its `@param` type, and change its doc comment to list `D` among the ids carrying `reviews`' marks, dropping *"and whose `D` is open"*. Every existing call passes no `D`, so it still plants `D` open.
-  - Update `REVIEWS_DONE_LEDGER`'s doc comment to say `D` is the one open entry.
-  - Add `'every entry done, D included, no answered pair waits: the driver is off, with the all-done reason'`. Plant `phaseADoneLedger({ ...BEFORE_GATES, G: 'x', Dd: 'x', Ds: 'x', Do: 'x', Dc: 'x', D: 'x' })` and assert the old case's two expectations: `['engine']`, and exactly one off line ending in `OFF_REASON`.
+  - Update `REVIEWS_DONE_LEDGER`'s doc comment to say `D` is the one open entry. Its one remaining user is the renamed `'Dc done and D open …'` case above.
+  - Add, after `REVIEWS_DONE_LEDGER`, `/** Every entry the driver takes resolved, `D` included. */ const ALL_DONE_LEDGER = phaseADoneLedger({ ...BEFORE_GATES, G: 'x', Dd: 'x', Ds: 'x', Do: 'x', Dc: 'x', D: 'x' });`.
+  - The parametrised loop titled `` `planning, Phase A and the implemented-branch reviews resolved on the ledger and ${name}: the driver is ${withPair ? '' : 'not '}launched` `` plants `REVIEWS_DONE_LEDGER` today. With `D` in the ready list, that ledger launches the driver, so the `'no answered pair the driver raised waits'` arm (`withPair = false`, asserting `['engine']` and one off line ending in `OFF_REASON`) would fail. Change the loop's `writeFile(join(f.dir, LEDGER), REVIEWS_DONE_LEDGER, 'utf8')` to plant `ALL_DONE_LEDGER`, and retitle it `` `every entry resolved on the ledger, D included, and ${name}: the driver is ${withPair ? '' : 'not '}launched` ``. Keep both arms' assertions unchanged: the `withPair = true` arm still expects `['uv', 'engine']`, since an answered pair the driver raised launches it on any ledger (`planning_driver_ready`'s `planning_driver_answered_park` test), and the `withPair = false` arm is now the all-done case, expecting `['engine']` and exactly one off line ending in the new `OFF_REASON`. Add no separate all-done case: this arm is it.
+  - Every other case in the file plants a ledger with an entry before `D` open or plants no ledger, so its expectation does not change.
 
 **Verification:**
 

@@ -39,9 +39,8 @@
   - `HEAD`'s subject is `chore: Add run summary for feat_x`, and `files_of("HEAD")` is the summary and the ledger, the ledger at `HEAD` carrying `- [x] D.`.
   - No subject `chore: Flow progress D for feat_x` exists.
   - The run log carries `[complete-drive] ## Task run`.
-- [ ] Clause 2:
-  - With the configuration's `phases.docs` set `true` after the ledger was planted, committed in the run copy: the answer's first line is `stopped: park` and `D` stays `[ ]`. No summary file exists, and one question file under the branch's clarifications names `phases.docs` and `Dd` and carries `Raised by: task_run_complete check (script-driven planning)`.
-  - The same with the screen entry `P0` planted `[ ]`, which no row owns and no hand-off reaches: the park names `P0`.
+- [ ] Clause 2: with the configuration's `phases.docs` set `true` after the ledger was planted, committed in the run copy: the answer's first line is `stopped: park` and `D` stays `[ ]`. No summary file exists, and one question file under the branch's clarifications names `phases.docs` and `Dd` and carries `Raised by: task_run_complete check (script-driven planning)`.
+  - Plant no open-entry case here. A whole drive reaches a failing completion check only through a `phases:` disagreement: the setup graph's `mark_screened` flips the screen entry `P0` to `[x]` on every launch (the fixture's fake screen answers `plan: clear`), and the engine hands off any other open entry before `D` that no row owns before the run-complete row runs. The open-entry half of the clause is held by `tests/test_run_complete_run.py` (Task 11's `Ds`-open case) and `tests/test_completion_check.py` (Task 7). Say so in the case's docstring.
 - [ ] Clause 3:
   - With `summary-fails` marked: `next: done`, the newest subject `chore: Flow progress D for feat_x`, and the log line `[complete-drive] D: the run summary was not written: …`.
   - With `refuse-run-summary` marked: the same, with the `not committed` line.
