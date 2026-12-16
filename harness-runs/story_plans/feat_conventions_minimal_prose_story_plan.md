@@ -21,7 +21,7 @@ Ship order exception: Task 6, the corpus test, is a `cli` task that ships after 
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_conventions_minimal_prose/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the every-line-carries-a-rule block to the shared conventions skeleton `init` ships _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Add the every-line-carries-a-rule block to the shared conventions skeleton `init` ships _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Reword `layer-implementer`'s minimal-prose entry into the shared form that defines non-rule prose _(layer: plugin)_ _(points: 10)_
 3. [ ] **Task 3** — Carry the entry in `conventions-writer` and `/devscene:analyze` _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Carry the entry in `conventions-reviewer` and grade documents by it: check (18) and corpus check `C7` _(layer: plugin)_ _(points: 20)_
