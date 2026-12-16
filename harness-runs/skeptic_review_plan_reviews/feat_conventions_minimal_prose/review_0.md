@@ -1,0 +1,15 @@
+# Review plan meta-review — iteration 0
+
+## Must Fix
+1. **Finding 1's fix names two tree guards it neither creates nor edits** — refers to review finding #1. Offending file: `harness-runs/skeptic_reviews/feat_conventions_minimal_prose_skeptic_review/finding_1.md`.
+   **Raised against:** "Then run `npm test --workspace cli -- test/minimal-prose-corpus.test.mjs` and `npm test --workspace cli -- test/direct-instruction-corpus.test.mjs`, each from the repository root as one plain foreground command."
+   **Must hold:** The finding's fix names no test file the fix neither creates nor edits, tree guards included. The fix edits only `plugin/agents/layer-implementer.md`, `plugin/agents/conventions-writer.md`, `plugin/agents/conventions-reviewer.md` and `plugin/commands/analyze.md`, and touches no test file.
+   `plugin/instructions/unit_loop_core.md` → `## The test-run rule`, point 4, says: "No plan names a tree guard the task neither creates nor edits … the guard run is the loop's, never the plan's". It binds "the code-review and skeptic findings" by name. Both named files are registered `treeGuards`. Point 7 already selects them through the `covers` globs `plugin/agents/*.md` and `plugin/commands/analyze.md`, so the loop runs them without the finding naming them. The rest of the finding holds: the sentence is added by this branch to `conventions-writer.md`, `conventions-reviewer.md` and `analyze.md` (confirmed in the diff), the Class and Failure fields meet `finding_grades.md`, and no test pins the replaced sentence (a `grep` of `cli/test` found no match).
+   **Class:** Wrong build
+   **Failure:** If the plugin implementer follows `finding_1.md`, then it runs `test/minimal-prose-corpus.test.mjs` and `test/direct-instruction-corpus.test.mjs` on the finding's instruction, although the fix neither creates nor edits either file, which `## The test-run rule` point 4 forbids.
+   **Fix:** In `finding_1.md`, under `**Fix:**`, delete the paragraph from "Then run `npm test --workspace cli -- test/minimal-prose-corpus.test.mjs`" through "which this fix leaves alone." Keep the first sentence of the `**Fix:**` paragraph: it explains why all four copies must change together and names no run. Change nothing in the index.
+
+## Should Fix
+1. **Index Context does not say how the `cli` and `general` layers came out clean** — refers to "Structure". Offending file: `harness-runs/skeptic_reviews/feat_conventions_minimal_prose_skeptic_review.md`.
+   The diff touches `cli` (`cli/templates/claude/context/conventions.md`, `cli/test/minimal-prose-corpus.test.mjs`) and `general` (`devscene.config.json`, `docs/development.md`). The Context lists these segments as reviewed. Check 1 says only that "the test holds every copy". No line says the shipped skeleton's new rule block and the `docs/development.md` Gate 8 plant passed the same non-rule-prose test that Finding 1 applies to the plugin copies.
+   **Fix:** In the index's `**Checks.**` list, add one clean-pass line that names the template's **One harness rule** block and the `docs/development.md` `C7` plant as checked against the non-rule-prose definition, with nothing found.
