@@ -7,7 +7,7 @@
  * or `XDG_CACHE_HOME` — the package is a row of a closed table, and `provision` lets a host with no
  * `uv` bootstrap (`SKIPPED`, exit 0) while the legs still exit 3 (`BLOCKED`); `probe` runs only a `.py`
  * file inside the state directory's `scratch/` and passes that file's status through, and `check`
- * grades an unprovisioned leg as exit 3, never as a failure.** The table has three rows,
+ * grades an unprovisioned leg as exit 3, never as a failure.** The table has four rows,
  * and a row with no console script or no compose project refuses `run` / `container-test` with exit 2
  * before calling `uv`; `provision` syncs every row, in table order. That is what makes
  * gate 13 runnable in a run copy, whose sandboxes allow writes to the copy and a temporary
@@ -43,13 +43,14 @@ const SCRIPT = join(WORKSPACE_ROOT, 'scripts', 'python-service.sh');
 const PACKAGE = 'docs-retrieval-service';
 const LIBRARY = 'graphscene';
 const RUNTIME = 'devscene-flow-host';
+const REPORT = 'devscene-run-report';
 /** The table's rows, in table order. */
-const ROWS = [PACKAGE, LIBRARY, RUNTIME];
+const ROWS = [PACKAGE, LIBRARY, RUNTIME, REPORT];
 const CONSOLE_SCRIPT = 'devscene-docs-retrieval';
 const OTHER_PACKAGE = 'other-package';
 const LEG_PREFIX = ['run', '--frozen', '--no-sync', '--no-cache'];
 const UNKNOWN_PACKAGE_LINE = (dir) =>
-  `python-service: unknown package '${dir}'; the packages are: ${PACKAGE}, ${LIBRARY}, ${RUNTIME}`;
+  `python-service: unknown package '${dir}'; the packages are: ${PACKAGE}, ${LIBRARY}, ${RUNTIME}, ${REPORT}`;
 const USAGE_PREFIX = 'usage: bash scripts/python-service.sh [--package <dir>] ';
 
 /**
@@ -125,7 +126,7 @@ async function buildFixture(t, { withLibrary = false } = {}) {
   const bin = join(root, 'bin');
   const home = join(root, 'home');
   const cache = join(root, 'xdg-cache');
-  for (const dir of [repo, bin, home, cache, join(repo, 'scripts'), join(repo, PACKAGE), join(repo, LIBRARY), join(repo, RUNTIME), join(repo, OTHER_PACKAGE)]) {
+  for (const dir of [repo, bin, home, cache, join(repo, 'scripts'), join(repo, PACKAGE), join(repo, LIBRARY), join(repo, RUNTIME), join(repo, REPORT), join(repo, OTHER_PACKAGE)]) {
     await mkdir(dir, { recursive: true });
   }
   await runGit(repo, ['init', '-q']);
@@ -134,6 +135,7 @@ async function buildFixture(t, { withLibrary = false } = {}) {
   await writeFile(join(repo, PACKAGE, 'pyproject.toml'), `[project]\nname = "${PACKAGE}"\n`, 'utf8');
   await writeFile(join(repo, LIBRARY, 'pyproject.toml'), `[project]\nname = "${LIBRARY}"\n`, 'utf8');
   await writeFile(join(repo, RUNTIME, 'pyproject.toml'), `[project]\nname = "${RUNTIME}"\n`, 'utf8');
+  await writeFile(join(repo, REPORT, 'pyproject.toml'), `[project]\nname = "${REPORT}"\n`, 'utf8');
   await writeFile(join(repo, OTHER_PACKAGE, 'pyproject.toml'), `[project]\nname = "${OTHER_PACKAGE}"\n`, 'utf8');
   await writeFile(join(repo, OTHER_PACKAGE, 'uv.lock'), 'version = 1\n', 'utf8');
   if (withLibrary) {
@@ -253,7 +255,7 @@ test('the legs, provisioned: each records its argv, the package directory and th
   await assertNothingUnderHome(fixture, all);
 });
 
-for (const row of [LIBRARY, RUNTIME]) {
+for (const row of [LIBRARY, RUNTIME, REPORT]) {
   test(`the legs under --package ${row}: each records its argv, ${row}/ and its four values`, async (t) => {
     const fixture = await buildFixture(t);
     await fixture.plantVenv(row);
@@ -370,7 +372,8 @@ test('provision syncs the rows in table order, each in its own directory, and re
     ok.stdout,
     'python-service: provisioned docs-retrieval-service\n' +
       'python-service: provisioned graphscene\n' +
-      'python-service: provisioned devscene-flow-host\n',
+      'python-service: provisioned devscene-flow-host\n' +
+      'python-service: provisioned devscene-run-report\n',
   );
   const calls = await fixture.takeCalls();
   assert.equal(calls.length, ROWS.length, 'provision: one sync per row');
@@ -509,7 +512,7 @@ test('check, every row provisioned: three calls per row in table order, each at 
   for (const row of ROWS) await fixture.plantVenv(row);
   const result = await fixture.runScript(['check']);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout, checkLines(['PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS']));
+  assert.equal(result.stdout, checkLines(['PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS', 'PASS']));
   const calls = await fixture.takeCalls();
   assert.equal(calls.length, CHECK_ARGVS.length * ROWS.length, 'check: three uv calls per row');
   ROWS.forEach((row, i) =>
@@ -518,12 +521,12 @@ test('check, every row provisioned: three calls per row in table order, each at 
   await assertNothingUnderHome(fixture, calls);
 });
 
-test(`check with only ${PACKAGE} provisioned grades ${LIBRARY} and ${RUNTIME} BLOCKED and exits 3`, async (t) => {
+test(`check with only ${PACKAGE} provisioned grades ${LIBRARY}, ${RUNTIME} and ${REPORT} BLOCKED and exits 3`, async (t) => {
   const fixture = await buildFixture(t);
   await fixture.plantVenv();
   const result = await fixture.runScript(['check']);
   assert.equal(result.status, 3, result.stderr);
-  assert.equal(result.stdout, checkLines(['PASS', 'PASS', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED']));
+  assert.equal(result.stdout, checkLines(['PASS', 'PASS', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED']));
   assertCalls(await fixture.takeCalls(), fixture.repo, CHECK_ARGVS, `check, ${PACKAGE}`);
 });
 
@@ -532,7 +535,7 @@ test('check with a failing tool grades FAIL over BLOCKED, exits 1 and still runs
   await fixture.plantVenv();
   const result = await fixture.runScript(['check'], { env: { FAKE_UV_STATUS: '1' } });
   assert.equal(result.status, 1, result.stderr);
-  assert.equal(result.stdout, checkLines(['FAIL', 'FAIL', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED']));
+  assert.equal(result.stdout, checkLines(['FAIL', 'FAIL', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED']));
   assertCalls(await fixture.takeCalls(), fixture.repo, CHECK_ARGVS, `check failing, ${PACKAGE}`);
 });
 
@@ -546,7 +549,7 @@ test('check with no uv on PATH prints a BLOCKED line per row and leg and exits 3
   for (const row of ROWS) await fixture.plantVenv(row);
   const result = await fixture.runScript(['check'], { noUv: true });
   assert.equal(result.status, 3, result.stderr);
-  assert.equal(result.stdout, checkLines(['BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED', 'BLOCKED']));
+  assert.equal(result.stdout, checkLines(ROWS.flatMap(() => ['BLOCKED', 'BLOCKED'])));
 });
 
 test('check takes no argument and no --package', async (t) => {

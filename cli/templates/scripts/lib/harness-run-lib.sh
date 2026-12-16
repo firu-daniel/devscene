@@ -7104,7 +7104,7 @@ EOF
 # layout name equal to its owner; `cli/test/watcher-planning-driver.test.mjs`
 # holds `HR_FLOW_HOST_DRIVER`:
 #   HR_FLOW_HOST_DIRNAME         'python'                    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_DIRNAME
-#   HR_FLOW_HOST_PACKAGES        'graphscene devscene-flow-host'  mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, space-separated in order
+#   HR_FLOW_HOST_PACKAGES        'graphscene devscene-flow-host devscene-run-report'  mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, space-separated in order
 #   HR_FLOW_HOST_WORKSPACE_FILES 'pyproject.toml uv.lock'    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_WORKSPACE_FILES, space-separated in order
 #   HR_FLOW_HOST_ENV_DIRNAME     '.venv'                     mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_ENV_DIRNAME
 #   HR_FLOW_HOST_SOURCE_DIRNAME  'src'                       mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_SOURCE_DIRNAME
@@ -7113,7 +7113,7 @@ EOF
 # ---------------------------------------------------------------------------
 
 HR_FLOW_HOST_DIRNAME='python'
-HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host'
+HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host devscene-run-report'
 HR_FLOW_HOST_WORKSPACE_FILES='pyproject.toml uv.lock'
 HR_FLOW_HOST_ENV_DIRNAME='.venv'
 HR_FLOW_HOST_SOURCE_DIRNAME='src'
