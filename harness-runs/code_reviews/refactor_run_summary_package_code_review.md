@@ -54,7 +54,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Repoint four `devscene-run-report` docstrings at the modules they name _(layer: general)_
+1. [x] **Finding 1** — Repoint four `devscene-run-report` docstrings at the modules they name _(layer: general)_
 
 ---
 

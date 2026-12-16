@@ -1,6 +1,7 @@
 """The `devscene-run-summary` command: an engine session's call that writes the run summary.
 
-The rule: the command answers by `devscene-flow-walker`'s scheme (`commands/flow_walker.py`):
+The rule: the command answers by `devscene-flow-walker`'s scheme
+(`devscene_flow_host.commands.flow_walker`):
 - `write <branch>` reads the task run's phases, its review facts and the run reports record, renders
   the task-run section and appends it once through `render/run_summary.py`, with `machine_needles`
   over the root, `DEVSCENE_MAIN_REPO` (else the root) and `HOME`. A reports record that cannot be

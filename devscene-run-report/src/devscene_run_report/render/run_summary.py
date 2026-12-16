@@ -14,7 +14,7 @@ The rule:
   `devscene-flow-host`'s `host/clarification_digest_step.py` applies them. A new file opens with
   `SUMMARY_HEADER`; an existing file's bytes stay an exact prefix, followed by a `\n` where it lacks
   a final one, one blank line and the section. The file is written whole through
-  `records/atomic_file.py` → `replace_file`.
+  `devscene_flow_host.records.atomic_file` → `replace_file`.
 
 Deliberately not covered:
 - Committing the file: the engine session commits it through `--artifact run-summary`.
