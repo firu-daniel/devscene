@@ -32,3 +32,8 @@
 
 - Re-run the story index's `## Scope register` command entry. Each of its hits in these five files is a row whose disposition is `no-change`, which leaves only `docs/remote-execution.md` → **On a self-hosted runner**.
 - Every path the edits cite exists: `git ls-files` lists `devscene-flow-host/src/devscene_flow_host/records/machine_paths.py`, `devscene-flow-host/src/devscene_flow_host/commands/run_reports.py`, `devscene-run-report/src/devscene_run_report/render/run_summary.py` and `devscene-run-report/src/devscene_run_report/commands/run_summary.py`.
+
+**Deviations from plan:**
+
+- `docs/cli.md`, same row, later sentence: *"`uv.lock` and both members live at its root"* became *"`uv.lock` and every member live at its root"*. With three members listed, "both" would have been false.
+- Verification, the scope register command: once the edits land, it hits three lines in the five files, not only `docs/remote-execution.md` → **On a self-hosted runner**. The other two are the new citations this task wrote. `docs/remote-execution.md` → the Done summary bullet now cites `devscene-run-report/src/devscene_run_report/render/run_summary.py`, which matches `run_summary\.py`. `docs/watcher.md` → the `run-summary.sh` row now names `devscene-run-summary` (`devscene-run-report`), which matches `devscene-run-summary`. Both are the target text the Work bullets specify, and both point at a home that exists, so neither is stale. Command run: the register's `git grep` restricted to the five target files.
