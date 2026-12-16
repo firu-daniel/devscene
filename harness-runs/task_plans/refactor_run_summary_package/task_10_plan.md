@@ -37,3 +37,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_branch_artifacts.py` passes.
 - The residue command's hits are a subset of the two kept above.
 - `git ls-files devscene-flow-host/src/devscene_flow_host/host/summary_templates` prints nothing.
+
+**Deviations from plan:**
+
+- The nine files were removed with a plain `rm` per path, not `git rm`: `plugin/agents/layer-implementer.md` → `## Output contract` item 2 forbids `git rm` and leaves the staging to the commit step. So `git ls-files …/summary_templates` prints nothing only after that commit. Before it, the empty directory was confirmed by `ls`.
+- The residue command returned only the two kept hits. A wider probe for `run summary` prose (`git grep -n -i -E 'task_run\b|TaskRunPhases|read_task_run|render_task|run summary|ledger_outcome|TaskRunReview' -- devscene-flow-host ':!devscene-flow-host/README.md'`) found `records/branch_artifacts.py`'s docstring naming "the run summary's readers", and those readers now live in another package. It was re-pointed to "`devscene-run-report`'s run-summary readers". `records/run_reports.py`'s "carried for the run summary" stays, because it is still true.
