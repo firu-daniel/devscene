@@ -152,7 +152,7 @@ Accuracy first. Each check names its own exemptions, and every exemption below i
 17. **The workflow-edit rule is where it is owed.** The owing document and the rule's content are `${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## The document` → **The workflow-edit rule, in the document that owns `.github/workflows/`.** On a `pass: document` dispatch whose `document_path` owes the rule under that bullet, the rule's absence, a weakened statement of it, or a lessons-ledger pointer standing in its place is the finding; the rule in any other document is a finding too. **Concrete correction: write the rule as that bullet states it, with its provenance.**
 18. **Every line carries a rule.** Apply `## Minimal prose — every line carries a rule` above to every sentence of the document: a sentence of non-rule prose, as that section defines it, is the finding.
 
-   - The text that section exempts is never this finding; take its exemptions from it. On `target: sweep`, the `## Sweep rows` table is never this finding either.
+   - The text that section exempts is never this finding; take its exemptions from it.
    - A rule restated from the document that owns it is this finding, with `shared_document` as that owner where the restated rule is the shared document's.
    - **Concrete correction: quote the sentence and give the rule it stands in for, stated as a direct instruction without the argument, or delete it where it stands in for no rule.**
 
