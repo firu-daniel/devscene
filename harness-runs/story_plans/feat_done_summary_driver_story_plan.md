@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_done_summary_driver/tas
 9. [x] **Task 9** — Run the main checkout's `run-summary.sh write` and read its answer _(layer: devscene-flow-host)_ _(points: 10)_
 10. [x] **Task 10** — Add the run-complete step's functions: check, write, commit and tick _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Add the run-complete row's runner and drive it over the real graph _(layer: devscene-flow-host)_ _(points: 15)_
-12. [ ] **Task 12** — Hold the run-complete graph to its function table in the core agreement checks _(layer: devscene-flow-host)_ _(points: 10)_
+12. [x] **Task 12** — Hold the run-complete graph to its function table in the core agreement checks _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Let the observed-run fixture drive the run-complete row _(layer: devscene-flow-host)_ _(points: 15)_
 14. [ ] **Task 14** — Add the run-complete row to the task engine's phase table _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Prove the run-complete row's place in the engine suite _(layer: devscene-flow-host)_ _(points: 10)_
