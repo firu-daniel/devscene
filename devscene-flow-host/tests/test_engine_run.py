@@ -55,7 +55,11 @@ fakes ticking `Ds`, `Do` then `Dc` leading to a hand-off at `D`, their consumed 
 outcome's; `Dd` open hands off at `Dd` and calls none of the three; `Ds` `[x]` and `Do` open with
 `Dc` `[x]` runs the observations row alone; `Do` `[x]` and `Dc` open runs the digest row alone; a
 row's entry `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the
-row, and with no saved walk does not; each runner is handed the request's fields. With the
+row, and with no saved walk does not; each runner is handed the request's fields. With a
+`run_reports` target, `commit_row_reports` is called once per row run — the setup row's first,
+with `before` the record's bytes that row saw — after the row and before the next one, through the
+main checkout's commit wrapper, and a line it returns is narrated `[run-drive] <line>` with the
+drive carrying on; with none, it is never called. With the
 real Run gates runner on an `answer` tree — round 1's index tracked with no entry and one
 answered pair naming it — and the fake `test-fix-plan-writer` returning `questions`, the drive
 parks holding that pair and consuming nothing; on a round with an open finding, an answered
@@ -71,11 +75,12 @@ The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_improvement_observations.graph.json` and `task_clarification_digest.graph.json`, read-only.
 The Run gates, statistics, observations and clarification-digest rows' runners are replaced with
 `pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`, `run_statistics_row`,
-`run_observations_row` and `run_clarification_digest_row`, and the setup row's on `run_setup` in
-one case; their own drives are `tests/test_run_gates_drive.py`'s, `tests/test_statistics_run.py`'s,
-`tests/test_observations_run.py`'s, `tests/test_clarification_digest_run.py`'s and
-`tests/test_setup_run.py`'s. The
-configuration, the ledger, the task prompt and the clarification pairs are planted under
+`run_observations_row` and `run_clarification_digest_row`, the setup row's on `run_setup` in
+two cases, and `commit_row_reports` in the row-bracket cases, its comparison rule being
+`tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
+`tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
+`tests/test_clarification_digest_run.py`'s and `tests/test_setup_run.py`'s. The configuration,
+the ledger, the task prompt and the clarification pairs are planted under
 `tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
 and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
 rule `records/graph_hash.py` states. The commit wrapper is a planted bash script logging its argv
@@ -119,6 +124,7 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
+from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
@@ -127,6 +133,7 @@ from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import IMPLEMENTATION_ENTRY
+from devscene_flow_host.records.run_reports import run_reports_path
 from drive_scripts import (
     drive_record,
     plant_drive_scripts,
@@ -1746,9 +1753,16 @@ def _done_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
 
 
 def _fake_single_row(
-    monkeypatch: pytest.MonkeyPatch, runner: str, entry: str, outcome: RowOutcome, tick: bool
+    monkeypatch: pytest.MonkeyPatch,
+    runner: str,
+    entry: str,
+    outcome: RowOutcome,
+    tick: bool,
+    *,
+    record: bytes | None = None,
 ) -> list[RowRequest]:
-    """`_fake_gates` for a single-walk row: `tick` ticks `entry`."""
+    """`_fake_gates` for a single-walk row: `tick` ticks `entry`, and `record`, when given, is
+    written as the run reports record."""
     calls: list[RowRequest] = []
 
     async def fake(request: RowRequest) -> RowOutcome:
@@ -1758,6 +1772,10 @@ def _fake_single_row(
             path = request.worktree / _LEDGER
             text = path.read_text(encoding="utf-8")
             path.write_text(text.replace(f"- [ ] {entry}. ", f"- [x] {entry}. "), encoding="utf-8")
+        if record is not None:
+            reports = run_reports_path(request.worktree, request.state_dir, request.branch)
+            reports.parent.mkdir(parents=True, exist_ok=True)
+            reports.write_bytes(record)
         return outcome
 
     monkeypatch.setattr(engine_run, runner, fake)
@@ -1987,3 +2005,116 @@ def test_a_single_walk_runner_is_handed_the_requests_fields(
     assert (passed.log_path, passed.formatter) == (tmp_path / "planning.log", "true")
     assert passed.environ is request.environ
     assert passed.observations is request.observations
+
+
+# --- The row bracket ----------------------------------------------------------------------------
+
+_STATS_BYTES: Final = b'{"reports": "written by the statistics row"}\n'
+_PLANTED_REFUSAL: Final = "run-reports: not committed — planted"
+
+
+@dataclass
+class _RowCommits:
+    wrappers: list[Path]
+    befores: list[bytes | None]
+
+
+def _fake_row_commits(monkeypatch: pytest.MonkeyPatch) -> _RowCommits:
+    """Replaces `commit_row_reports`: records each call's `wrapper` and `before`, and returns
+    `_PLANTED_REFUSAL` on the second call alone."""
+    calls = _RowCommits([], [])
+
+    async def fake(
+        wrapper: Path, worktree: Path, state_dir: str, branch: str, before: bytes | None
+    ) -> str | None:
+        calls.wrappers.append(wrapper)
+        calls.befores.append(before)
+        return _PLANTED_REFUSAL if len(calls.befores) == 2 else None
+
+    monkeypatch.setattr(engine_run, "commit_row_reports", fake)
+    return calls
+
+
+def _reports_target(root: Path) -> RunReportsTarget:
+    return RunReportsTarget(repo_root=root, state_dir="state", branch=_BRANCH, needles=())
+
+
+def _writing_statistics(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`_fake_statistics` ticking `Ds` and writing `_STATS_BYTES` as the run reports record."""
+    _fake_single_row(
+        monkeypatch, "run_statistics_row", "Ds", RowOutcome("handed_off"), True, record=_STATS_BYTES
+    )
+
+
+def test_each_row_run_commits_its_reports_after_it_and_a_returned_line_does_not_stop_the_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd="-", ds=" ")
+    _writing_statistics(monkeypatch)
+    _fake_observations(monkeypatch, RowOutcome("handed_off"), tick=True)
+    _fake_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
+    commits = _fake_row_commits(monkeypatch)
+    log: list[str] = []
+    request = replace(_done_request(tmp_path, root, log), run_reports=_reports_target(root))
+    outcome = _run(request)
+    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_NARRATED,
+        "[run-drive] run-reports: not committed — planted",
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_RESOLVED,
+        _OBS_NARRATED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_RESOLVED,
+        _OBS_RESOLVED,
+        _DIGEST_NARRATED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _STATS_RESOLVED,
+        _OBS_RESOLVED,
+        _DIGEST_RESOLVED,
+        _HANDOFF_D,
+    ]
+    assert commits.befores == [None, None, _STATS_BYTES, _STATS_BYTES]
+    assert commits.wrappers == [root / "bin" / "commit-on-branch.sh"] * 4
+
+
+def test_with_no_run_reports_target_no_row_commits_its_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd="-", ds=" ")
+    _writing_statistics(monkeypatch)
+    _fake_observations(monkeypatch, RowOutcome("handed_off"), tick=True)
+    _fake_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
+    commits = _fake_row_commits(monkeypatch)
+    outcome = _run(_done_request(tmp_path, root, []))
+    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert commits == _RowCommits([], [])
+
+
+def test_a_faked_setup_row_commits_its_reports_once_after_it_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path)
+    order: list[str] = []
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        order.append("setup")
+        return SetupOutcome("park")
+
+    async def commit_reports(
+        wrapper: Path, worktree: Path, state_dir: str, branch: str, before: bytes | None
+    ) -> str | None:
+        order.append(f"commit {wrapper} {before!r}")
+        return None
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "commit_row_reports", commit_reports)
+    request = replace(_request(tmp_path, root, []), run_reports=_reports_target(root))
+    assert _run(request) == EngineOutcome("park")
+    assert order == ["setup", f"commit {root}/bin/commit-on-branch.sh None"]

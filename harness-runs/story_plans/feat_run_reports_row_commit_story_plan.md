@@ -23,6 +23,6 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_reports_row_commit/
 1. [x] **Task 1** — Correct the commit wrapper template's account of when the run driver commits the run reports record _(layer: cli)_ _(points: 5)_
 2. [x] **Task 2** — Add `held_run_reports` and `commit_row_reports`, committing the record only when a row changed it _(layer: devscene-flow-host)_ _(points: 10)_
 3. [x] **Task 3** — Commit the run reports record after every row `run_engine` runs _(layer: devscene-flow-host)_ _(points: 20)_
-4. [ ] **Task 4** — Prove `run_engine`'s row bracket in the engine suite _(layer: devscene-flow-host)_ _(points: 10)_
+4. [x] **Task 4** — Prove `run_engine`'s row bracket in the engine suite _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — Prove the row commit end to end in a new run reports row-commit suite _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Mirror Task 1's wrapper comment into the self-adopted `scripts/commit-on-branch.sh` _(layer: general)_ _(points: 5)_
