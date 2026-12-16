@@ -33,3 +33,9 @@ This task documents them and changes no code.
 
 - `grep -c "task_run_complete" devscene-flow-host/README.md` is at least the number of places the previous step found, and `grep -n "hand.* off at \`D\`" devscene-flow-host/README.md` prints nothing.
 - `bash scripts/typecheck.sh`, run whole-tree, reports no failure in a file this task changed.
+
+**Deviations from plan:**
+- The grep step found `task_clarification_digest` listed as a table row in **Check 15.** too, so that paragraph gained `D` among the template ids and `task_run_complete` among the graphs.
+- `## The layers` → the `host` row's name list gained the five new modules' names and `RUN_COMPLETE_PHASE`, which the plan's Targets did not name; left out, that row would no longer list every `host` module.
+- Inside the `host` bullet, the `host/single_row.py` and `host/entry_ticks.py` clauses now count the run-complete row among the rows that share them ("four rows"), since `run_complete_run.py` and `run_complete_step.py` use both.
+- **The phase table.** also gained the run-complete row's resolution check (`_function_row_resolved` over `D`, matching `host/engine_run.py`) and one clause stating what the row does, from the story-wide facts.
