@@ -18,8 +18,8 @@
 **Work:**
 
 - [ ] **The entry.** Insert the copied section as a new `##` section directly before `## What to verify`. Keep the `## House rules` line `**Minimal prose.** State the rule, not the argument for it.` exactly as it is. It governs this reviewer's own returned findings, which the entry, binding durable files only, does not reach.
-- [ ] **Check (18), document pass.** Append item `18.` after item `17.` in `## What to verify`, opening exactly `18. **Every line carries a rule.**`. Its content:
-  - apply `## Minimal prose — every line carries a rule` above to every sentence of the document: a sentence of non-rule prose, as that section defines it, is the finding;
+- [ ] **Check (18), document pass.** Append item `18.` after item `17.` in `## What to verify`, opening exactly `18. **Every line carries a rule.**`. That `18.` line itself carries the citation `` `## Minimal prose — every line carries a rule` `` — for example `18. **Every line carries a rule.** Apply `## Minimal prose — every line carries a rule` above to every sentence of the document: a sentence of non-rule prose, as that section defines it, is the finding.` — so the first content point below sits on the `18.` line, never in a sub-bullet under it. **Task 6's** test asserts the citation on that line. The remaining content may follow as sub-bullets. Its content:
+  - apply `## Minimal prose — every line carries a rule` above to every sentence of the document: a sentence of non-rule prose, as that section defines it, is the finding (on the `18.` line, as stated above);
   - the text that section exempts is never this finding — the one sentence a reader needs at the point of use, and the document contract's required parts its exemption sentence names. Point at the section for them; do not list them again in (18). The one exemption (18) states itself is the reviewer-specific one: on `target: sweep`, the `## Sweep rows` table is never this finding;
   - a rule restated from the document that owns it is this finding, with `shared_document` as that owner where the restated rule is the shared document's;
   - **Concrete correction:** quote the sentence and give the rule it stands in for, stated as a direct instruction without the argument, or delete it where it stands in for no rule.
@@ -31,7 +31,7 @@
 
   Keep item 17's line byte-identical. `cli/test/workflow-park-point-corpus.test.mjs` keys on `17. **The workflow-edit rule is where it is owed.**`.
 - [ ] **`C7`, corpus pass.** In `## The corpus pass — what to verify`:
-  - add after `C6.` a paragraph opening exactly `C7. **Non-rule prose across the set**`, running check (18)'s test, with the exemptions check (18) applies and its correction, over every member of `corpus_documents`. That includes `role: context` members, which had no document pass this run, and the `target: project` member's two composed sections;
+  - add after `C6.` a paragraph opening exactly `C7. **Non-rule prose across the set**`, written as **one line** that carries the literal `check (18)` (**Task 6's** test asserts it on that line), running check (18)'s test, with the exemptions check (18) applies and its correction, over every member of `corpus_documents`. That includes `role: context` members, which had no document pass this run, and the `target: project` member's two composed sections;
   - state in it that a rule restated from **another member** that owns it is `C3`, never `C7`, and that a finding fires under one id;
   - change `The ids below are `C1`–`C6`` to `` `C1`–`C7` ``;
   - in the **Disjointness** paragraph, add `C7` as a third named exception beside C2's actor-name clause and the `target: project` member;
@@ -42,7 +42,7 @@
 **Verification:**
 
 - `grep -c '^## Minimal prose — every line carries a rule$' plugin/agents/conventions-reviewer.md` prints `1`. The section extracted with `awk '/^## Minimal prose — every line carries a rule$/{c=1} c&&/^## /&&!/Minimal prose/{exit} c'` is identical to the same extraction from `plugin/agents/layer-implementer.md`.
-- `grep -n '^18\. \*\*Every line carries a rule\.\*\*\|^C7\. \*\*Non-rule prose across the set\*\*' plugin/agents/conventions-reviewer.md` shows both lines. `grep -n 'C1`–`C6\|C1-C6' plugin/agents/conventions-reviewer.md plugin/schemas/conventions-reviewer.return.json` finds nothing.
+- `grep -n '^18\. \*\*Every line carries a rule\.\*\*\|^C7\. \*\*Non-rule prose across the set\*\*' plugin/agents/conventions-reviewer.md` shows both lines. `grep -n '^18\. \*\*Every line carries a rule\.\*\*.*## Minimal prose — every line carries a rule' plugin/agents/conventions-reviewer.md` shows exactly one line, and `grep -n '^C7\. \*\*Non-rule prose across the set\*\*.*check (18)' plugin/agents/conventions-reviewer.md` shows exactly one line. `grep -n 'C1`–`C6\|C1-C6' plugin/agents/conventions-reviewer.md plugin/schemas/conventions-reviewer.return.json` finds nothing.
 - `grep -n 'Must Fix\|finding_grades' plugin/agents/conventions-reviewer.md` finds nothing.
 - `grep -c 'Read this when:\*\*` banner' plugin/agents/conventions-reviewer.md` prints `1`: the banner is named as exempt only inside the copied entry, never again in check (18). Read through: a `## Not determined` entry, or a document-level provenance line ending `edited by hand after #<number>`, meets neither check (18)'s nor `C7`'s finding condition.
 - Read through: a conventions-document sentence that argues for a rule, for example *"Errors go through `Reporter` because a test can then diff the output"*, meets check (18)'s finding condition on the document pass and `C7`'s on the corpus pass. Both corrections read *"Route every error through `Reporter`."*
