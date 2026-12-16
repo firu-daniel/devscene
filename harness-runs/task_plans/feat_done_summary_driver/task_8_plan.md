@@ -23,7 +23,7 @@
 
 **Work:**
 
-- [ ] `run_complete_park.py`: a `host` module with a *"The rule:"* docstring.
+- [ ] `run_complete_park.py`: a `host` module whose docstring states its rule under *"The rule:"* and lists under *"Deliberately not covered"* what it leaves out: which outcome routes to the park (the graph's), which result picks this text (`host/call_failures.py` → `function_failure_park`), raising, writing and resuming the park (the row runner's), and the check's predicate and detail lines (`host/completion_check.py`).
   - `INCOMPLETE_OUTCOME: Final = "incomplete"`, `RUN_COMPLETE_TEMPLATE_DIRECTORY: Final = "run_complete_templates"` and `INCOMPLETE_PARK_TEMPLATE: Final = "incomplete_park.md"`.
   - `INCOMPLETE_TITLE: Final = "The completion check found the run not complete at {node}"`.
   - `def incomplete_park(node: str, detail: str) -> tuple[str, str]`: returns the title and the template's text, read through `importlib.resources.files("devscene_flow_host.host")` less its one trailing newline, its `<node>` and `<detail>` tokens replaced in one pass. It reads the template the way `host/gates_parks.py` reads `GATES_TEMPLATE_DIRECTORY`'s.

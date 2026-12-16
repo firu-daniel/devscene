@@ -30,7 +30,8 @@
   - `D` alone open is not named.
   - Recorded `docs=false` with live `docs: true`: one disagreement whose `entries == ("Dd",)`.
   - Live `qa` unresolvable (a non-boolean): `live is None`, `entries == ("P2", "E")`.
-  - A ledger with no `- phases:` line: the reader's exact `RecordError` message.
+  - A ledger whose `## Run mode` block has no `- phases:` line: `read_recorded_run_mode` returns an empty `phases` mapping and raises nothing, so the result is one disagreement for each `PHASES` name whose live value is boolean, each with `recorded is None`; its `completion_detail` line reads `recorded absent`.
+  - A malformed `- phases:` value (for example `docs=maybe`): `check_completion` raises the reader's `RecordError`, its exact message written as a literal (it propagates, never caught).
   - `completion_detail` over one unresolved entry and one disagreement: the literal two-line text.
 
 **Verification:**
