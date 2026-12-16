@@ -23,7 +23,7 @@ Constraints that bind every task:
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_done_summary_driver/task_<K>_plan.md`. Entries follow the configured layer order, with the catch-all layer last, except for the Task 1 exception stated in `## Context`.
 
 1. [x] **Task 1** — Name the run-complete ledger entry and let the ledger tick and the push report take it _(layer: devscene-flow-host)_ _(points: 10)_
-2. [ ] **Task 2** — Ship the `task_run_complete` graph, its shipped-table row and the configuration key's new wording _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Ship the `task_run_complete` graph, its shipped-table row and the configuration key's new wording _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Launch the run driver while the run-complete entry is open _(layer: cli)_ _(points: 15)_
 4. [ ] **Task 4** — State in the orchestration core and the flow document that the driver runs the run-complete step _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — Give `Observations` a put-back that re-stages the committed bytes after a ref lock _(layer: devscene-flow-host)_ _(points: 10)_
