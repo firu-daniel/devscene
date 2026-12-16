@@ -135,7 +135,7 @@ A trigger named on its own row is excluded from any group row that would otherwi
 
 Everything in this section applies **only when the dispatched `layers[].path` is `"."`**, in addition to the dispatched conventions document. Otherwise, skip to `## Unsolicited dispatch guidance`.
 
-**Read every layer's rules, not just this one's.** On a catch-all dispatch, read **every** conventions document `devscene.config.json` → `layers[].conventions` names, because the checks below turn on what the other layers' documents say. Still grade each layer's files only against that layer's document.
+**Read every layer's rules, not just this one's.** On a catch-all dispatch, read **every** conventions document `devscene.config.json` → `layers[].conventions` names. Still grade each layer's files only against that layer's document.
 
 **Process addition.** After step 3, cross-check the diff against `<task_file>` **and every spec file it references** — agent, instruction and command definitions, and fixtures. A new agent: verify its frontmatter (`name`, `description`, `tools`) and required sections. An edited routing table: verify it resolves end to end — every row's dispatched agent file exists on disk.
 
@@ -185,8 +185,6 @@ Save `<findings_folder>/review_{iteration}.md` under case 3's title line, by `re
 
 Save `<findings_folder>/review_{iteration}.md` with only the Should Fix and/or Nice to Have sections of case 3's template — no `## Must Fix`. Then return an `outcome` of `PASS`.
 
-The caller does not loop on this verdict; `branch-reviewer`'s Pass 2 reads these items later.
-
 ### 3. At least one Must Fix
 
 Save `<findings_folder>/review_{iteration}.md` in this format. Each finding's location is the site anchor (the repo-relative path plus the symbol, heading or short quoted substring that locates the change, with a quoted substring beside any symbol whose body spans more than the change and a bare path only when the change is the whole file; a line number may follow as a navigation hint, and nothing depends on it).
@@ -208,7 +206,7 @@ Save `<findings_folder>/review_{iteration}.md` in this format. Each finding's lo
 <same shape without `**Class:**` and `**Failure:**`, optional>
 ```
 
-Then return an `outcome` of `FAIL`. The caller passes the findings path on without reading the file.
+Then return an `outcome` of `FAIL`.
 
 An optional `## Unsolicited dispatch guidance` section precedes your return object and changes nothing in it.
 
