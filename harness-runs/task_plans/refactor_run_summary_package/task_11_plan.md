@@ -45,3 +45,8 @@
 
 - `git grep -n -E 'devscene-run-summary|host/atomic_file|host/machine_paths|run_summary\.py' -- devscene-flow-host/README.md` hits only the closing sentence's pointer to `devscene-run-summary` in `devscene-run-report`.
 - Every command in the edited sections sits in a fenced block.
+
+**Deviations from plan:**
+
+- **Assumption:** `## What it is` paragraph 2 cites `cli/src/flowHost/layout.ts` → `FLOW_HOST_PACKAGES` as carrying `devscene-run-report/`, as the plan asks; at this commit the constant is still `['graphscene', 'devscene-flow-host']`, and Task 12 adds the third member. Implemented as planned, since the sentence describes the branch's end state; reversible by one README edit if Task 12 lands otherwise.
+- **Assumption:** dropping the reporting clause from paragraph 1 left the executor's em-dash aside closing straight onto the list's last item, so the holdings end *"… headless `claude` session — and the commands over it."*, with `and` added for the list's grammar. Reversible wording.
