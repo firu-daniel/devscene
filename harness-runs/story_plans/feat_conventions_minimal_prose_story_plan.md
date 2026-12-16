@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_conventions_minimal_pro
 4. [x] **Task 4** — Carry the entry in `conventions-reviewer` and grade documents by it: check (18) and corpus check `C7` _(layer: plugin)_ _(points: 20)_
 5. [x] **Task 5** — Grade non-rule prose added to a conventions document as Must Fix in `finding_grades.md` and the three Prose-volume reviewers _(layer: plugin)_ _(points: 15)_
 6. [x] **Task 6** — Add the `minimal-prose-corpus` test holding the entry copies, the definition and the grade lines _(layer: cli)_ _(points: 15)_
-7. [ ] **Task 7** — Register the new test as a tree guard and plant the `C7` shape in Gate 8 _(layer: general)_ _(points: 10)_
+7. [x] **Task 7** — Register the new test as a tree guard and plant the `C7` shape in Gate 8 _(layer: general)_ _(points: 10)_
 
 ## Scope register
 

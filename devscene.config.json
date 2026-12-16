@@ -248,6 +248,22 @@
     {
       "test": "test/direct-instruction-corpus.test.mjs",
       "covers": "plugin/instructions/finding_grades.md"
+    },
+    {
+      "test": "test/minimal-prose-corpus.test.mjs",
+      "covers": "plugin/agents/*.md"
+    },
+    {
+      "test": "test/minimal-prose-corpus.test.mjs",
+      "covers": "plugin/commands/analyze.md"
+    },
+    {
+      "test": "test/minimal-prose-corpus.test.mjs",
+      "covers": "plugin/instructions/finding_grades.md"
+    },
+    {
+      "test": "test/minimal-prose-corpus.test.mjs",
+      "covers": "cli/templates/claude/context/conventions.md"
     }
   ],
   "execution": {
