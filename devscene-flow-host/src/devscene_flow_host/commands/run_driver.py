@@ -31,13 +31,15 @@ row's `NodeSessions` handed one `RunReportsTarget` over the worktree, `stateDir`
 `machine_needles` of the roots `ObservationsTarget` names; then, whichever way the drive ends —
 a park and a hand-off included — `Observations.finish`, which commits the file, then
 `commit_run_reports` through the same wrapper, a returned line narrated under `DRIVE_NARRATION`,
-so a resumed job finds the record committed. Narration is
-appended to `--log`: a row's lines under its phase's prefix — `[setup-drive] ` for the setup row,
-whose `write_ledger` node creates the ledger on a fresh drive, `[plan-drive] ` for the planning
-row, `[impl-drive] ` for the implementation row, `[gates-drive] ` for the Run gates row,
-`[stats-drive] ` for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] `
-for the clarification-digest row — and the driver's own lines, a fault's cause included, under
-`DRIVE_NARRATION`, `[run-drive] `.
+so a resumed job finds the record committed. Each row's own commit of the record is
+`run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
+refused row commit left untracked, never the reports of a row whose refused commit put the record
+back to its bytes at `HEAD`. Narration is appended to `--log`: a row's lines under its phase's
+prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
+fresh drive, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
+`[gates-drive] ` for the Run gates row, `[stats-drive] ` for the statistics row, `[obs-drive] `
+for the observations row, `[digest-drive] ` for the clarification-digest row — and the driver's
+own lines, a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.

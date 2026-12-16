@@ -4,7 +4,10 @@ the reviewers' entries; every unreadable shape is a `RecordError` with its exact
 adds one return with its entries flattened, stripped of machine paths and merged in first-seen
 order without a repeat inside one agent; and `commit_run_reports` commits it through the real
 `cli/templates/scripts/commit-on-branch.sh`, copied with its `lib/` and `push-branch.sh` into a
-fixture repository under `tmp_path`, or puts back the bytes at `HEAD` when the wrapper refuses.
+fixture repository under `tmp_path`, or puts back the bytes at `HEAD` when the wrapper refuses;
+`held_run_reports` is the record's bytes, or `None` when there is no file or a directory stands at
+its path; and `commit_row_reports` makes no wrapper call when the record equals the snapshot it is
+given, absent or dirty against `HEAD` alike, and commits it when it differs.
 
 Deliberately not covered:
 - A ref lock (the wrapper's exit 4): the real wrapper cannot be made to hold one from here; the
@@ -22,7 +25,12 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.host.run_reports import commit_run_reports, record_report
+from devscene_flow_host.host.run_reports import (
+    commit_row_reports,
+    commit_run_reports,
+    held_run_reports,
+    record_report,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
@@ -303,3 +311,54 @@ def test_a_missing_wrapper_is_a_line_not_an_exception(tmp_path: Path) -> None:
         "run-reports: not committed — commit-on-branch.sh --artifact run-reports"
     )
     assert os.path.exists(repo / REL)
+
+
+def test_held_run_reports_is_none_without_a_readable_file(tmp_path: Path) -> None:
+    assert held_run_reports(tmp_path, STATE, BRANCH) is None
+    (tmp_path / REL).mkdir(parents=True)
+    assert held_run_reports(tmp_path, STATE, BRANCH) is None
+
+
+def test_held_run_reports_is_the_planted_bytes(tmp_path: Path) -> None:
+    _plant(tmp_path, '{"reports": {}}\n')
+    assert held_run_reports(tmp_path, STATE, BRANCH) == b'{"reports": {}}\n'
+
+
+def test_an_unchanged_dirty_record_makes_no_wrapper_call(tmp_path: Path) -> None:
+    repo, _ = _plant_repo(tmp_path, BRANCH)
+    _plant(repo, '{"reports": {}}\n')
+    head = git(repo, "rev-parse", "HEAD")
+    line = asyncio.run(
+        commit_row_reports(
+            tmp_path / "absent" / "commit-on-branch.sh",
+            repo,
+            STATE,
+            BRANCH,
+            b'{"reports": {}}\n',
+        )
+    )
+    assert line is None
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert (repo / REL).read_bytes() == b'{"reports": {}}\n'
+
+
+def test_no_record_and_no_snapshot_is_none(tmp_path: Path) -> None:
+    repo, _ = _plant_repo(tmp_path, BRANCH)
+    head = git(repo, "rev-parse", "HEAD")
+    line = asyncio.run(
+        commit_row_reports(tmp_path / "absent" / "commit-on-branch.sh", repo, STATE, BRANCH, None)
+    )
+    assert line is None
+    assert git(repo, "rev-parse", "HEAD") == head
+
+
+def test_a_record_that_differs_from_the_snapshot_is_committed(tmp_path: Path) -> None:
+    repo, wrapper = _plant_repo(tmp_path, BRANCH)
+    record_report(repo, STATE, BRANCH, "task-plan-writer", ["x"], ())
+    line = asyncio.run(commit_row_reports(wrapper, repo, STATE, BRANCH, None))
+    assert line is None
+    assert git(repo, "log", "-1", "--pretty=%s").strip() == SUBJECT
+    assert git(repo, "show", f"HEAD:{REL}") == (
+        '{\n  "reports": {\n    "task-plan-writer": {\n      "corpus_staleness": [\n'
+        '        "x"\n      ],\n      "returns": 1\n    }\n  }\n}\n'
+    )

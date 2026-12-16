@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: a drive of `devscene-run-driver` records what the plan
 writer, `branch-reviewer` and `skeptic-reviewer` returned as `corpus_staleness` in the run reports
-record, and commits the record after the observations at the drive's end. A writer's two entries
-are committed under `task-plan-writer`, a writer that omits the field is committed with an empty
-list, and a reviewer's entry is committed under its agent while its row still routes on the
-outcome alone: the review entry is ticked and no question is written.
+record, and commits the record at the end of each reporting row, before the drive-end
+observations commit, so the drive-end record commit finds it equal to `HEAD` and makes none. A
+writer's two entries are committed under `task-plan-writer`, a writer that omits the field is
+committed with an empty list, and a reviewer's entry is committed under its agent while its row
+still routes on the outcome alone: the review entry is ticked and no question is written.
 
 Each case runs the command over the shipped graphs and `plugin/`, read only, in a run
 `observed_run.py` plants under `tmp_path`, its wrapper committing the `run-reports` artifact, with
@@ -46,11 +47,12 @@ def _record(run: ObservedRun) -> object:
     return json.loads(run.committed(RUN_REPORTS))
 
 
-def _assert_committed_after_the_observations(run: ObservedRun) -> None:
-    assert run.subjects()[:2] == [RUN_REPORTS_SUBJECT, OBSERVATIONS_SUBJECT]
-    assert run.files_of("HEAD") == [RUN_REPORTS]
-    assert run.files_of("HEAD~1") == [OBSERVATIONS]
+def _assert_committed_once_before_the_observations(run: ObservedRun) -> None:
+    assert run.subjects()[:2] == [OBSERVATIONS_SUBJECT, RUN_REPORTS_SUBJECT]
+    assert run.files_of("HEAD") == [OBSERVATIONS]
+    assert run.files_of("HEAD~1") == [RUN_REPORTS]
     assert (run.worktree / RUN_REPORTS).read_text(encoding="utf-8") == run.committed(RUN_REPORTS)
+    assert run.subjects().count(RUN_REPORTS_SUBJECT) == 1
 
 
 def test_a_planning_drives_two_entries_are_committed_under_the_plan_writer(
@@ -74,7 +76,7 @@ def test_a_planning_drives_two_entries_are_committed_under_the_plan_writer(
             }
         }
     }
-    _assert_committed_after_the_observations(run)
+    _assert_committed_once_before_the_observations(run)
 
 
 def test_a_writer_that_omits_the_field_is_committed_with_an_empty_list(
@@ -86,7 +88,7 @@ def test_a_writer_that_omits_the_field_is_committed_with_an_empty_list(
     run.land_clean_reviews()
     assert run.drive() == _HANDS_OFF_E, run.log()
     assert _record(run) == {"reports": {"task-plan-writer": {"corpus_staleness": [], "returns": 1}}}
-    _assert_committed_after_the_observations(run)
+    _assert_committed_once_before_the_observations(run)
 
 
 _BRANCH_REVIEW: Final[Mapping[str, object]] = {
@@ -143,4 +145,4 @@ def test_a_reviewers_entry_is_committed_and_its_row_routes_on_the_outcome_alone(
     for entry_id in reopened:
         assert run.committed_mark(entry_id) == "x", run.committed(LEDGER)
     assert run.questions() == []
-    _assert_committed_after_the_observations(run)
+    _assert_committed_once_before_the_observations(run)

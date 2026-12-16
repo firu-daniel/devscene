@@ -20,6 +20,12 @@ The rule:
   a ref lock, which leaves the refused bytes staged, one more wrapper call with no push stages the
   restored bytes. A failure to put the record back joins the line after `NOT_PUT_BACK_JOINER`. It
   never raises for any of those.
+- `held_run_reports` is the record's bytes, or `None` when reading them raises any `OSError`, an
+  absent file included; it never raises one. `commit_row_reports` reads it again and, when the
+  bytes equal the `before` snapshot (`None` included), returns `None` with no git command and no
+  wrapper call; otherwise it returns `commit_run_reports` unchanged. The comparison is with the
+  snapshot, never with `HEAD`, so a record a row left unchanged is not committed even when it
+  differs from `HEAD`.
 
 Deliberately not covered:
 - Which returns are recorded and when the commit runs: the drivers' and the `report` verb's.
@@ -125,6 +131,22 @@ async def commit_run_reports(
     if wrong is None:
         return None
     return await _not_committed(wrong, wrapper=wrapper, worktree=worktree, rel=rel)
+
+
+def held_run_reports(repo_root: Path, state_dir: str, branch: str) -> bytes | None:
+    try:
+        return run_reports_path(repo_root, state_dir, branch).read_bytes()
+    except OSError:
+        return None
+
+
+async def commit_row_reports(
+    wrapper: Path, worktree: Path, state_dir: str, branch: str, before: bytes | None
+) -> str | None:
+    held = await asyncio.to_thread(held_run_reports, worktree, state_dir, branch)
+    if held == before:
+        return None
+    return await commit_run_reports(wrapper, worktree, state_dir, branch)
 
 
 async def _not_committed(
