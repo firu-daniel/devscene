@@ -20,4 +20,26 @@
 - **evidence:** before pick
 - **cost this run:** planning paused
 
+# Run driver — 2026-12-16T17:45:52Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 21 implement layer-implementer 1/3 implemented 150s 1.5040736000000003; 22 implement layer-implementer 1/3 implemented 82s 0.9934076000000002; 23 implement layer-implementer 1/3 implemented 233s 1.3276992; 24 implement layer-implementer 1/3 implemented 139s 0.9908478; 25 implement layer-implementer 1/3 implemented 195s 1.375159; 26 implement layer-implementer 1/3 implemented 216s 1.2247424000000002; 27 implement layer-implementer 1/3 implemented 112s 1.0661733999999998; 28 implement layer-implementer 1/3 implemented 67s 0.5400436; 29 implement layer-implementer 1/3 implemented 86s 0.9232547999999997; 30 implement layer-implementer 1/3 implemented 111s 1.2477028; 31 implement layer-implementer 1/3 implemented 59s 0.7119848; 32 generate architecture-reviewer 1/3 PASS 98s 2.1263618000000006; 33 generate branch-reviewer 1/3 returned 324s 5.276250000000002; 34 meta review-plan-reviewer 1/3 PASS 65s 1.4919024; 35 implement layer-implementer 1/3 implemented 34s 0.44899880000000003; 36 implement layer-implementer 1/3 implemented 59s 0.8094437999999998; 37 generate skeptic-reviewer 1/3 FAIL 308s 3.2762816; 38 meta review-plan-reviewer 1/3 PASS 62s 1.5259858000000002; 39 implement layer-implementer 1/3 implemented 42s 0.4140578; 40 implement layer-implementer 1/3 implemented 33s 0.42975700000000006; 41 write test-fix-plan-writer 1/3 returned 45s 0.7597655999999999; 42 arch architecture-reviewer 1/3 PASS 37s 0.8001301999999999; 43 implement layer-implementer 1/3 implemented 52s 0.47335620000000006; 44 write statistics-plan-writer 1/3 written 34s 0.41587419999999997
+- **cost this run:** 24 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 1 call(s) in 1 session(s); branch-reviewer: 1 call(s) in 1 session(s); layer-implementer: 18 call(s) in 14 session(s); review-plan-reviewer: 2 call(s) in 2 session(s); skeptic-reviewer: 1 call(s) in 1 session(s); test-fix-plan-writer: 1 call(s) in 1 session(s)
+- **cost this run:** 24 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the architecture review; the meta-review of the code review; the meta-review of the skeptic review
+- **cost this run:** 3 phase(s) or reviewer(s) that changed nothing
+
 # Task run (Phase D)
