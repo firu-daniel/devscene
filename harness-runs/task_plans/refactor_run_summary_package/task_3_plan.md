@@ -64,3 +64,8 @@ The internal layers mirror the flow host's, as `docs/tracescene-research/04-pack
 - `grep -n '^members = ' pyproject.toml` prints the three names in the order above, and `grep -n '^PACKAGES=' scripts/python-service.sh` prints four rows ending `devscene-run-report`.
 - The type check is expected to report `python-service: check: devscene-run-report lint BLOCKED` and `… typecheck BLOCKED`, not `FAIL`, because the environment is Task 5's. Record that, and anything else, as BLOCKED rather than run.
 - Every command in the README sits in its own fenced block.
+
+**Deviations from plan:**
+
+- **Evidence downgrade — `bash -n scripts/python-service.sh`.** The tool layer refused the command (`Permission to use Bash has been denied because Claude Code is running in don't ask mode`). The parse claim rests on the shell-parse leg of `bash scripts/typecheck.sh`, which printed `check-shell-parse: 132 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed`.
+- **Evidence downgrade — the new package's lint and typecheck legs were not run.** `bash scripts/typecheck.sh` printed `python-service: check: devscene-run-report lint BLOCKED` and `python-service: check: devscene-run-report typecheck BLOCKED`, each after `python-service: not provisioned: no synced environment at …/devscene-run-report/.venv`, and the closing line `typecheck: python checks BLOCKED - uv is not on PATH or a package environment is not provisioned; …`. The environment is Task 5's lock and provision, so `ruff`, `mypy` and the `import-linter` contracts have not run over `devscene-run-report/`. Every other leg reported `PASS`, and the run ended `PASS: typecheck`. The Run gates phase's whole-tree `bash scripts/typecheck.sh` run, after Task 5, verifies these legs.

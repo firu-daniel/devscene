@@ -9,10 +9,12 @@
 # root, with the console script `run` invokes, the compose project prefix `container-test` uses and
 # the extra `sync --with-models` installs. Its rows are `docs-retrieval-service`
 # (`devscene-docs-retrieval`, `devscene-docs-retrieval-test`, `models`), `graphscene` (no console
-# script, no compose project, no `models` extra) and `devscene-flow-host` (no console script, no
-# compose project, no `models` extra). `graphscene` and `devscene-flow-host` are members of the uv
-# workspace the repository-root `pyproject.toml` declares, locked together in the root `uv.lock`,
-# and `devscene-flow-host`'s environment reads `graphscene/src/` in the same checkout.
+# script, no compose project, no `models` extra), `devscene-flow-host` (no console script, no
+# compose project, no `models` extra) and `devscene-run-report` (no console script, no compose
+# project, no `models` extra). `graphscene`, `devscene-flow-host` and `devscene-run-report` are
+# members of the uv workspace the repository-root `pyproject.toml` declares, locked together in the
+# root `uv.lock`, and `devscene-flow-host`'s environment reads `graphscene/src/` in the same
+# checkout.
 #
 # Sub-commands (paths and arguments are relative to the selected package's directory):
 #   [--package <dir>]    selects a table row, before the sub-command; default
@@ -86,9 +88,9 @@
 #
 # WHERE IT WRITES. `.venv`, `.ruff_cache` and `.mypy_cache` sit under the package directory: per
 # checkout by construction, ignored by the root `.gitignore`, and skipped by gate 6a. pytest writes
-# no `.pytest_cache` for `docs-retrieval-service`, `graphscene` or `devscene-flow-host` (each one's
-# `pyproject.toml` `addopts` carries `-p no:cacheprovider`); a row whose package leaves it on gets
-# one there, covered the same way.
+# no `.pytest_cache` for `docs-retrieval-service`, `graphscene`, `devscene-flow-host` or
+# `devscene-run-report` (each one's `pyproject.toml` `addopts` carries `-p no:cacheprovider`); a row
+# whose package leaves it on gets one there, covered the same way.
 # The legs' `--no-cache` sends `uv`'s own writes to a temporary directory under $TMPDIR. Only `lock`,
 # `sync` and `provision` touch the shared `uv` cache. A run copy's two sandboxes allow writes to that
 # copy and to a temporary directory only (`scripts/launch-sandboxed-gates.sh` → THE BWRAP VECTOR).
@@ -103,7 +105,7 @@
 # Deliberately no `-e`: each failure is mapped onto the exit contract above.
 set -uo pipefail
 
-PACKAGES="docs-retrieval-service graphscene devscene-flow-host"
+PACKAGES="docs-retrieval-service graphscene devscene-flow-host devscene-run-report"
 DEFAULT_PACKAGE="docs-retrieval-service"
 
 # Sets the row's fields; returns 1 for a directory that is not a row. An empty field means the row
@@ -121,6 +123,11 @@ package_row() {
       row_models_extra=""
       ;;
     devscene-flow-host)
+      row_console_script=""
+      row_compose_prefix=""
+      row_models_extra=""
+      ;;
+    devscene-run-report)
       row_console_script=""
       row_compose_prefix=""
       row_models_extra=""
