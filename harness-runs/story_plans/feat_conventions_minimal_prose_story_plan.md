@@ -23,7 +23,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_conventions_minimal_pro
 
 1. [x] **Task 1** — Add the every-line-carries-a-rule block to the shared conventions skeleton `init` ships _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Reword `layer-implementer`'s minimal-prose entry into the shared form that defines non-rule prose _(layer: plugin)_ _(points: 10)_
-3. [ ] **Task 3** — Carry the entry in `conventions-writer` and `/devscene:analyze` _(layer: plugin)_ _(points: 15)_
+3. [x] **Task 3** — Carry the entry in `conventions-writer` and `/devscene:analyze` _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Carry the entry in `conventions-reviewer` and grade documents by it: check (18) and corpus check `C7` _(layer: plugin)_ _(points: 20)_
 5. [ ] **Task 5** — Grade non-rule prose added to a conventions document as Must Fix in `finding_grades.md` and the three Prose-volume reviewers _(layer: plugin)_ _(points: 15)_
 6. [ ] **Task 6** — Add the `minimal-prose-corpus` test holding the entry copies, the definition and the grade lines _(layer: cli)_ _(points: 15)_

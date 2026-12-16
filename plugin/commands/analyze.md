@@ -63,6 +63,22 @@ Three standing prohibitions:
 The decisions this file applies, and what each was chosen over, are recorded in the harness repository's
 docs/analyze.md — at that repository's root, outside the plugin — and are not restated here.
 
+## Minimal prose — every line carries a rule
+
+Binds text you write into a **durable** file — one read after the round that wrote it: this plugin's agent, command and instruction definitions, the adopter's auto-loaded root instruction file and conventions documents, the standing tracked artifacts under `<state_dir>` (`lessons.md`), and code comments. It never binds a round's **point-in-time** artifacts under `<state_dir>` — plans, reviews, findings, QA reports, statistics — where detail is the product and compressing one is a defect.
+
+**The test — delete the line: who now reaches the wrong answer?** Keep it if a reader you can name would do the wrong thing, or fail to do a required thing, without it; drop it if nobody would. "It explains why" is not an answer; name the reader. The test reads the text, not a file's layout, heading set or length: there is no word count, line budget, ratio or comment-density target, and none may be introduced.
+
+**Agent, command and instruction files take the stricter bar:** an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case. State each rule as a direct instruction, never the argument for it.
+
+**A conventions document carries no non-rule prose** — a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it. State each rule there as a direct instruction too. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use. The document contract's required parts are never non-rule prose: the `> **Read this when:**` banner, the example, each rule's provenance, the document-level provenance line with any closing clause naming a hand edit, the `## Not determined` entries, and the rule block kept from the shipped skeleton.
+
+**Rationale that must be recorded goes where nothing loads it** — a point-in-time artifact under `<state_dir>` (a unit's detail file, a review finding), a commit message, or the return or report you hand back. A standing artifact's entry carries only what a future run acts on: the one-line rule, the measured numbers and the class each divergence is filed under.
+
+**Code comments take the same test.** A comment earns its place by saying what the code cannot: a non-obvious constraint, a deliberate divergence and the source it diverges from, a bug being worked around, an ordering that matters. A comment that restates its own symbol's name does not. This rule never overrides two shipped requirements: a layer conventions document that **requires** a file-header doc comment for a named deliberate divergence, and the reviewers' rule that a parity justification buried in a doc comment does not waive the requirement. The documentation corpus the docs phase produces is out of this rule's reach.
+
+This rule is stated here because it is harness doctrine rather than a project convention; where the adopter's own rules document restates it (the file `layers[].conventions` names), nothing above depends on that restatement.
+
 ## Steps
 
 1. **Resolve and announce, before writing anything.** Take the target set from `$ARGUMENTS`; with no argument
@@ -271,7 +287,8 @@ docs/analyze.md — at that repository's root, outside the plugin — and are no
 
    **The two sections this session composes are bound by the writer's own content rules, by reference.** Read
    `${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## The document` and `## House rules` before
-   composing them and apply both to what you compose. **It binds on `write` and on `merge` alike**; on a merge
+   composing them and apply both to what you compose. Apply `## Minimal prose — every line carries a rule`
+   above to every line you compose. **It binds on `write` and on `merge` alike**; on a merge
    it binds the lines this session **composes or rewrites**, the adopter's carried-over prose being governed by
    the reconciliation rule above instead. **Named, never restated.** **The one adaptation** — this target is two
    sections rather than a document, so the obligations presupposing a document contract (the skeleton banner,
