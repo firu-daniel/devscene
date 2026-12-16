@@ -1,16 +1,16 @@
 /**
  * The flow host's console scripts, each run through the library launcher from a fixture `init` wrote.
  *
- * **The rule this suite enforces: every console script the flow host declares runs through
+ * **The rule this suite enforces: every console script the shipped workspace declares runs through
  * `hr_flow_host_exec` from the tree `init` writes.** Each command is called with no arguments, so
  * it must load, parse and refuse: the exit status is that command's own usage status and stderr is
  * one line under its own prefix, with no traceback. Status and prefix are read off each command's
- * `main` and `devscene-flow-host/README.md` → `## The command line`: `devscene-flow-walker` and
- * `devscene-run-summary` answer a usage error with exit 1, `devscene-run-driver` with its fault
- * status 2.
+ * `main`: `devscene-flow-walker` answers a usage error with exit 1 under `flow-walker: `,
+ * `devscene-run-driver` with its fault status 2 under `run-driver: `, and `devscene-run-summary` and
+ * `devscene-run-reports` with exit 1 under `run-summary: `.
  *
  * The fixture borrows this checkout's provisioned environment through `linkWalkerEnv`, as every
- * walker suite does, and skips where that environment was never built or lacks one of the three
+ * walker suite does, and skips where that environment was never built or lacks one of the
  * commands; it never builds one.
  */
 
@@ -28,9 +28,10 @@ const COMMANDS = [
   { script: 'devscene-flow-walker', status: 1, prefix: 'flow-walker: ' },
   { script: 'devscene-run-driver', status: 2, prefix: 'run-driver: ' },
   { script: 'devscene-run-summary', status: 1, prefix: 'run-summary: ' },
+  { script: 'devscene-run-reports', status: 1, prefix: 'run-summary: ' },
 ];
 
-/** The reason the borrowed environment cannot run all three commands, or `false`. */
+/** The reason the borrowed environment cannot run every command, or `false`. */
 function unavailable() {
   const walker = walkerUnavailable();
   if (walker) return walker;
