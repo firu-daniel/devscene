@@ -58,7 +58,8 @@ The rule:
   therefore reaches its first `implement` with both at 0.
 - `implement` routes `implemented` to `review` when `review`, else to `advance`; `prohibited` to
   `advance`; `already_passing` to `advance` when `already_passing_closes`, else `<escalate>`
-  reason `already_passing`; `blocker` and `error` to `<escalate>`. `review`'s `FAIL` returns to
+  reason `already_passing`; `park_point_landed` to `advance` on every variant; `blocker` and
+  `error` to `<escalate>`. `review`'s `FAIL` returns to
   `implement` incrementing `iteration`, `onCap` `<escalate>` reason `cap`.
 - `commit` is `atomicWithPredecessor`. `commit` and `push` route `landed_wrong`, `push_held` and
   `branch_gone` as `task_plan_writing.graph.json` routes them, and every function node routes
@@ -110,6 +111,7 @@ from devscene_flow_host.host.loop_prompts import (
     FAIL_OUTCOME,
     IMPLEMENTED_OUTCOME,
     IMPLEMENTER_AGENT,
+    PARK_POINT_LANDED_OUTCOME,
     PROHIBITED_OUTCOME,
     REVIEWER_AGENT,
 )
@@ -342,6 +344,7 @@ def entry_loop_document(
         IMPLEMENTED_OUTCOME: {},
         PROHIBITED_OUTCOME: {},
         ALREADY_PASSING_OUTCOME: {},
+        PARK_POINT_LANDED_OUTCOME: {},
         MORE_LAYERS_OUTCOME: {},
         LAST_LAYER_OUTCOME: {},
         COMMITTED_OUTCOME: {},
@@ -390,6 +393,7 @@ def entry_loop_document(
                 IMPLEMENTED_OUTCOME: {"to": REVIEW_NODE} if review else _into_advance(),
                 PROHIBITED_OUTCOME: _into_advance(),
                 ALREADY_PASSING_OUTCOME: already_passing,
+                PARK_POINT_LANDED_OUTCOME: _into_advance(),
                 BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
                 FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
             },

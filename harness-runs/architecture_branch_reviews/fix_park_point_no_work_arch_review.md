@@ -1,0 +1,9 @@
+# Architecture review — fix_park_point_no_work
+
+## Context
+
+Branch `fix_park_point_no_work`, reviewed 2026-12-15 against `origin/dev` (implemented-solution mode, iteration 0). Reviewed: the 25 changed files of the branch diff, grouped into four segments — the shipped unit-loop graphs under `cli/templates/scripts/flows/` (`cli`); the `layer-implementer` contract, its return schema and the unit-loop instruction cores under `plugin/` (`plugin`); `host/entry_loop.py`, `host/loop_prompts.py`, the README and the suite under `devscene-flow-host/` (`devscene-flow-host`); and the self-adopted `scripts/flows/` copies plus `docs/flow-graph-walker.md` (`general`). 13 run-artifact files excluded from the reviewed diff. Headline: every change sits in the layer its kind belongs to. The six shipped graphs live in `cli/templates/`, and the self-adopted `scripts/flows/` copies are byte-identical to them. The new outcome is declared once, in the agent contract and in `plugin/schemas/layer-implementer.return.json`, and the cores cite it rather than restate it. In the flow host, the `park_point_landed` literal and its clause prefix are module-level `Final` constants in `host/loop_prompts.py`, which reads them, and the suite imports them from there. The `host` change imports nothing new, so `commands` → `host` → `records` is untouched. The flow-host README and the decision record in `docs/flow-graph-walker.md` move with the code. The routing rule has a static check over every loop flow and the Run gates graph (`tests/test_run_gates_agreement.py`), plus walk-level and executor-level cases (`tests/test_entry_loop_graph.py`, `tests/test_loop_prompts.py`). No layer boundary is crossed and nothing a conventions document requires to accompany the change is missing.
+
+## Phase 2 Readiness — Ordered Fix List
+
+No findings.

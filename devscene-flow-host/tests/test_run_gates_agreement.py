@@ -26,7 +26,8 @@ the run driver's copies of the core's literals stay equal to
    already_passing_closes=True)`), its `push` renamed `fix_push` and `pick`'s `done` going to
    `resolve`.
 10. `implement`'s `already_passing` goes to `advance` here alone: each flow of `LOOP_FLOWS` binds
-    it to `<escalate>` with the reason `already_passing`.
+    it to `<escalate>` with the reason `already_passing`. `implement`'s `park_point_landed` goes
+    to exactly `{"to": "advance", "reset": "iteration"}` here and in each flow of `LOOP_FLOWS`.
 11. `host/fix_loop.py` → `gate_fix_row(3)` is row `G.4` of `plugin/instructions/unit_loop_core.md`
     → `## Substitution table`: its index and detail file, rendered, are the row's cells resolved
     through the core's `## Setup` step 2 table, and its review first line, commit unit and
@@ -433,6 +434,25 @@ def test_already_passing_closes_a_finding_here_and_escalates_in_every_loop_flow(
         "to": "advance",
         "reset": "iteration",
     }
+
+
+def test_a_landed_park_point_advances_in_every_loop_flow_and_here() -> None:
+    routes = {
+        flow: json.loads((_FLOWS / f"{flow}.graph.json").read_text(encoding="utf-8"))["nodes"][
+            "implement"
+        ]["outcomes"].get("park_point_landed")
+        for flow in LOOP_FLOWS
+    }
+    advances = {"to": "advance", "reset": "iteration"}
+
+    assert routes == {
+        "task_implementation": advances,
+        "task_parity_review": advances,
+        "task_architecture_review": advances,
+        "task_branch_review": advances,
+        "task_skeptic_review": advances,
+    }
+    assert _graph_json()["nodes"]["implement"]["outcomes"].get("park_point_landed") == advances
 
 
 def test_row_g4_is_gate_fix_row() -> None:

@@ -20,7 +20,10 @@ stops for PAUSE and the time check only at `pick` after a whole unit, and parks 
 never ticks; a commit park answered over a fresh host set, in a tree that lost the unit's work,
 is refused by `--require-work` with the entry still `[ ]`, redoes the unit from `pick` and lands
 its work and tick in one commit; a redo whose implementer returns `prohibited` commits with its
-`dispositioned:` clause; a second refusal in a row stops with reason `no_work`; the
+`dispositioned:` clause; a second refusal in a row stops with reason `no_work`; a unit whose
+implementer returns `park_point_landed` skips review, commits without `--require-work` and ticks
+on every variant, its narration ending `; park point landed: <cause>`, while an `implemented` unit
+with no work file is still refused and redone from `pick`; the
 `closes_row` variant ticks the row's ledger entry `A` once no entry is open, then pushes and ends;
 and the `generator` variant, on a `PASS` over an index with no entry, commits the review with its
 tick and closes the row with no `implement`.
@@ -811,6 +814,96 @@ def test_already_passing_commits_on_the_closing_variant(tmp_path: Path) -> None:
     _done(walked.exit)
     assert walked.trail == [*_ONE_UNIT, "pick"]
     assert copy.index() == _index("1. [x] **Finding 1** — a _(layer: cli)_")
+
+
+_PARK_CAUSE = "abc1234 chore: Lock the Python workspace"
+
+
+def test_a_landed_park_point_skips_review_and_commits_without_require_work(
+    tmp_path: Path,
+) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _REVIEWED_TASK_ROW,
+        {"layer-implementer": [Completed("park_point_landed")], "layer-reviewer": []},
+        review=True,
+        documents={"implement": {"cause": _PARK_CAUSE}},
+        writes_work=False,
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [*_ONE_UNIT, "pick"]
+    assert [d.agent for d in walked.dispatched] == ["layer-implementer"]
+    assert walked.narrated == [
+        "[A · Task 1 · cli · iter 0] → layer-implementer",
+        f"Task 1 committed: {_SHA} {_SUBJECT}; park point landed: {_PARK_CAUSE}",
+    ]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL} --id 1"
+        " --findings state/task_reviews/feat_x/task_1/"
+    ]
+    assert copy.index() == _index("1. [x] **Task 1** — t _(layer: cli)_")
+
+
+def test_a_landed_park_point_commits_on_the_default_variant(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Finding 1** — a _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _FINDING_ROW,
+        {"layer-implementer": [Completed("park_point_landed")]},
+        review=False,
+        documents={"implement": {"cause": _PARK_CAUSE}},
+        writes_work=False,
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [*_ONE_UNIT, "pick"]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --unit review_item --plan {_INDEX_REL} --id 1"
+    ]
+    assert copy.index() == _index("1. [x] **Finding 1** — a _(layer: cli)_")
+
+
+def test_an_implemented_unit_with_no_work_file_is_still_refused(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented"), Completed("park_point_landed")],
+        "layer-reviewer": [Completed("PASS")],
+    }
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _REVIEWED_TASK_ROW,
+        script,
+        review=True,
+        documents={"implement": {"cause": _PARK_CAUSE}},
+        writes_work=False,
+    )
+
+    _done(walked.exit)
+    assert walked.trail == [
+        "pick",
+        "implement",
+        "review",
+        "advance",
+        "commit",
+        *_ONE_UNIT,
+        "pick",
+    ]
+    call = (
+        f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL} --id 1"
+        " --findings state/task_reviews/feat_x/task_1/"
+    )
+    assert copy.commits() == [f"{call} --require-work", call]
+    assert walked.narrated[2] == (
+        "Task 1 not committed: no work file in the tree — redoing the unit from pick"
+    )
 
 
 def test_a_closing_walk_over_a_ticked_index_flips_the_ledger_and_ends(tmp_path: Path) -> None:

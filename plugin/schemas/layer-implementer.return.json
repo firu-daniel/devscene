@@ -38,6 +38,17 @@
     },
     {
       "type": "object",
+      "description": "A park point whose person-made change is on HEAD; this layer changed no file.",
+      "properties": {
+        "outcome": { "const": "park_point_landed", "description": "The park point's person-made change is on HEAD and no file was changed." },
+        "cause": { "type": "string", "minLength": 1, "description": "One line naming the commit on HEAD that carries the change, or that a deleted path is absent at HEAD." },
+        "flags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "One item per thing the orchestrator should flag to the user; omitted when empty." }
+      },
+      "required": ["outcome", "cause"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
       "description": "A transient stop: everything the two disposition paragraphs exclude.",
       "properties": {
         "outcome": { "const": "blocker", "description": "A transient stop." },
