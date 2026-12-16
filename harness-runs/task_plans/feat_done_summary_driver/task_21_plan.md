@@ -30,3 +30,7 @@
 
 - `grep -n "PLANNING_DRIVER_OFF_REASON\|are all done, so none is pending" docs/watcher.md` shows the new reason, and `grep -c "task_run_complete" docs/watcher.md` is at least 2.
 - The quoted off reason in `docs/watcher.md` equals the `PLANNING_DRIVER_OFF_REASON` value in `cli/templates/scripts/autonomous-watcher.sh` character for character.
+
+**Deviations from plan:**
+- **Assumption:** the off-reason paragraph's lead-in, *"A ledger whose … clarification digest entries are all done"*, also gained the run-complete entry (*"clarification digest and run-complete entries"*), so the sentence's condition matches the quoted reason it introduces; reversible by reverting that phrase.
+- The sequence paragraph's *"neither has a session of its own"* became *"none has a session of its own"*, since three rows now share the clause.
