@@ -2,11 +2,11 @@
 
 ## Context
 
-This branch moves the run summary's `write` verb out of `devscene-flow-host`, with its command, renderer, template and the two readers only the summary uses. The new home is a new shipped workspace member, `devscene-run-report` (`devscene_run_report`). That package imports the flow host's `records` and nothing else of the flow host, and imports no scene. The flow host keeps collection: the `report` verb, under its own console script `devscene-run-reports`. `run-summary.sh` picks the script by its first argument, so the plugin's `run-summary.sh write` and `run-summary.sh report` calls do not change. The cut follows `docs/tracescene-research/04-packages-and-bridge.md` → `### 3.2 The import contracts`. `replace_file` and the machine-path functions move down into the flow host's `records`, and the two-line `one_line` is copied.
+This branch moves the run summary's `write` verb out of `devscene-flow-host`, with its command, renderer, template and the two readers only the summary uses. The new home is a new shipped workspace member, `devscene-run-report` (`devscene_run_report`). That package imports the flow host's `records` and nothing else of the flow host, and imports no scene. The flow host keeps collection: the `report` verb, under its own console script `devscene-run-reports`. `run-summary.sh` picks the script by its first argument, so the plugin's `run-summary.sh write` and `run-summary.sh report` calls do not change. The cut follows `docs/tracescene-research/04-packages-and-bridge.md` → `### 3.2 The import contracts`. The helpers the writer shares with the flow host move down into its `records`, each keeping one home.
 
 **Ship-order exception.** The new home is built before the old one is taken down. First the flow host prepares: the helpers move into `records`, and `report` gets its own command. Next comes the new package, then the maintainer's two parks, the `scripts/python` link and the re-lock. Then the moved code, then the flow host's deletions and README, then `cli`, and last the catch-all copies, gate and documents. The `cli` tasks wait for the lock because the staged-package guard compares the package list with the root manifest and `uv.lock`. While both homes exist, the old suites still run beside the new ones. That is what makes the byte-for-byte comparison possible.
 
-**Bound on every task:** no implementer locks, syncs or provisions a Python environment, and none edits `.claude/`. The new package gets no `layers` entry and no conventions document on this branch. Its files route to the catch-all layer, and its one-file test command is `bash scripts/python-service.sh --package devscene-run-report test tests/<file>.py`.
+**Bound on every task:** no implementer locks, syncs or provisions a Python environment, and none edits `.claude/`. The new package gets its `layers` entry on this branch, after the last task that edits its files. Its conventions document is not written here. The run raises it as an `undescribed-layer` entry for the maintainer. Until then its files route to the catch-all layer, and its one-file test command is `bash scripts/python-service.sh --package devscene-run-report test tests/<file>.py`.
 
 Top risks: the summary could change on its way across, so Tasks 6 to 8 copy the old suites' expected literals and compare the old and new files while both exist, before Task 10 deletes the old ones. The boundary could be held only by convention, so Task 9's AST test refuses the flow host outside `records`, GraphScene and every other scene, and it registers that test as a tree guard. The fixture proof could only skip: Task 13 runs `run-summary.sh write` on this checkout's walker environment, which only the maintainer's re-provisioning in Task 5 makes current, and otherwise it records the skip as a downgrade.
 
@@ -14,7 +14,7 @@ Manual setup required:
 
 - Task 4: the maintainer creates the `scripts/python/devscene-run-report` link and commits it, if the run's profile refuses `ln`.
 - Task 5: the maintainer re-locks the workspace and commits the root `uv.lock`, then provisions the package environments and re-provisions the walker environment, all outside the sandbox.
-- After the merge: the maintainer re-provisions the main checkout outside the sandbox with `bash scripts/flow-host-provision.sh` and `bash scripts/python-service.sh provision`. They also give `devscene-run-report` its `layers` entry and conventions document, and bring the `.claude/` documents level.
+- After the merge: the maintainer re-provisions the main checkout outside the sandbox with `bash scripts/flow-host-provision.sh` and `bash scripts/python-service.sh provision`. They also write `.claude/context/devscene-run-report.md`, the conventions document its `layers` entry names, add its `.claude/CLAUDE.md` row, and bring the `.claude/` documents level.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -22,7 +22,7 @@ Manual setup required:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/refactor_run_summary_package/task_<K>_plan.md`. The order is the exception `## Context` states.
 
-1. [ ] **Task 1** — Move replace_file and the machine-path functions down into the flow host's records layer _(layer: devscene-flow-host)_ _(points: 15)_
+1. [ ] **Task 1** — Move replace_file, the machine-path functions and one_line down into the flow host's records layer _(layer: devscene-flow-host)_ _(points: 20)_
 2. [ ] **Task 2** — Give the report verb its own flow host command under the console script devscene-run-reports _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Create the devscene-run-report package, its workspace membership and its toolchain row _(layer: general)_ _(points: 20)_
 4. [ ] **Task 4** — Link park point: scripts/python/devscene-run-report is committed on the branch _(layer: general)_ _(points: 5)_
@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_run_summary_package
 13. [ ] **Task 13** — Prove init ships and provisions devscene-run-report and run-summary.sh runs from that tree _(layer: cli)_ _(points: 15)_
 14. [ ] **Task 14** — Name the third shipped package and both console scripts in the cli READMEs _(layer: cli)_ _(points: 10)_
 15. [ ] **Task 15** — Bring the self-adopted copies of the changed templates level _(layer: general)_ _(points: 10)_
-16. [ ] **Task 16** — Gate 13 runs devscene-run-report's lint, type check and tests as legs 13k–13m _(layer: general)_ _(points: 15)_
+16. [ ] **Task 16** — Gate 13 runs devscene-run-report's lint, type check and tests as legs 13k–13m, and the package gets its layers entry _(layer: general)_ _(points: 20)_
 17. [ ] **Task 17** — Point the developer documents at the summary writer's and the helpers' new homes _(layer: general)_ _(points: 10)_
 
 ## Scope register

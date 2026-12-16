@@ -17,7 +17,6 @@
 **Where this layer stops.**
 
 - `records/run_reports.py` stays whole, `run_summary_path` included, and so does `host/run_reports.py`: `devscene-run-report` imports the first, and the flow host's collection uses both.
-- `host/observations.py` → `one_line` stays.
 - The README is Task 11's.
 
 ### Targets

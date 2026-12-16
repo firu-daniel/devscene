@@ -10,7 +10,7 @@
 
 **Depends on:**
 
-- **Task 1** — `replace_file` is in `records/atomic_file.py`, and `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` are in `records/machine_paths.py`.
+- **Task 1** — `replace_file` is in `records/atomic_file.py`, `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` are in `records/machine_paths.py`, and `one_line` is in `records/text.py`.
 - **Task 2** — the `devscene-run-reports report <branch> <agent> <return-file>` command (`commands/run_reports.py`), whose outputs and exits are those of the old `report` bullet, under the `run-summary: ` prefix and with usage `usage: devscene-run-reports report <branch> <agent> <return-file>`.
 - **Task 8** — `devscene-run-report/README.md` → `## The command line` documents `devscene-run-summary write <branch>`.
 - **Task 10** — the deletions.
@@ -30,7 +30,7 @@
 - [ ] `## What it is`, paragraph 2: the npm package carries this package together with `graphscene/` and `devscene-run-report/`, the shipped workspace's other members, under `dist/python/` (`cli/src/flowHost/layout.ts` → `FLOW_HOST_PACKAGES`), and `init` copies all three under `<scriptsDir>/python/`.
 - [ ] `## The layers`:
   - In the `host` row, remove `` `replace_file` (`host/atomic_file.py`) `` and `` `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` (`host/machine_paths.py`) ``.
-  - Add both to the `records` row, as `` `replace_file` (`records/atomic_file.py`) `` and `` `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` (`records/machine_paths.py`) ``.
+  - Add both to the `records` row, as `` `replace_file` (`records/atomic_file.py`) `` and `` `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` (`records/machine_paths.py`) ``, and add `` `one_line` (`records/text.py`) `` beside them.
   - In the `commands` row, add `` the report command's `main` (`commands/run_reports.py`) ``.
 - [ ] `## What it reads, answers and keeps`: re-point *"`host/atomic_file.py` → `replace_file`"* and *"`host/machine_paths.py`"* to their `records/` paths.
 - [ ] `## The command line`: replace the whole **`devscene-run-summary`** block (its lead paragraph, its fenced forms, the `write` and `report` bullets, its exit table and its closing line) with a **`devscene-run-reports`** (`commands/run_reports.py`) block. It holds:

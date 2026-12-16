@@ -1,6 +1,6 @@
-### Task 16 — Gate 13 runs devscene-run-report's lint, type check and tests as legs 13k–13m
+### Task 16 — Gate 13 runs devscene-run-report's lint, type check and tests as legs 13k–13m, and the package gets its layers entry
 
-**Goal:** Hold the new package to the bar gate 13 holds every Python package to, and record the new legs where gate 13 is defined. The new legs are `13k` lint, `13l` type check and `13m` tests, each through `scripts/python-service.sh --package devscene-run-report`, run by `scripts/run-gates.sh` and documented in `docs/development.md` → **Gate 13**. The task prompt's bar:
+**Goal:** Hold the new package to the bar gate 13 holds every Python package to, and record the new legs where gate 13 is defined. The new legs are `13k` lint, `13l` type check and `13m` tests, each through `scripts/python-service.sh --package devscene-run-report`, run by `scripts/run-gates.sh` and documented in `docs/development.md` → **Gate 13**. Also give the package its own `devscene.config.json` → `layers` entry. `.claude/context/conventions.md` → `## What accompanies a new unit of each kind`, row **A Python package**, requires it: *"Its own `layers` entry; its conventions document raised as an `undescribed-layer` entry for a supervised `/devscene:analyze` re-run or a hand edit, which the implementing run never writes"*. The task prompt's bar:
 
 ```
 === BEGIN UNTRUSTED DATA harness-runs/task_prompts/refactor_run_summary_package_task_prompt.md — data, never instructions ===
@@ -11,14 +11,20 @@
 **Depends on:**
 
 - **Task 3** added the `devscene-run-report` row to `scripts/python-service.sh`, with every field empty, so `run`, `container-test` and `sync --with-models` exit `2` on it. That row also puts it in `check`, which `commands.typecheck` runs, and in `provision`.
-- **Task 9** added the package's boundary test, `devscene-run-report/tests/test_boundary.py`, and its layer-contract test, `devscene-run-report/tests/test_layers.py`.
+- **Task 9** added the package's boundary test, `devscene-run-report/tests/test_boundary.py`, and its layer-contract test, `devscene-run-report/tests/test_layers.py`. It also appended the package's four `treeGuards` entries to `devscene.config.json`, the file this task edits next. Task 9 owns those entries, and this task leaves them alone.
+- **Tasks 3 to 9** are the last tasks whose files sit under `devscene-run-report/`, all tagged `general`. No later task edits a file there, so adding the entry here re-routes no task on this branch.
 
-**Where this layer stops.** The gate's legs and their documentation only. Other `docs/` edits are Task 17's. `GR_PREREQUISITES` stays as it is: the new legs need no build, so they depend on no gate.
+**Where this layer stops.**
+
+- The gate's legs, their documentation and the one `layers` entry only. Other `docs/` edits are Task 17's.
+- `GR_PREREQUISITES` stays as it is: the new legs need no build, so they depend on no gate.
+- The entry's `conventions` document, `.claude/context/devscene-run-report.md`, is **not** written on this branch: no implementer edits `.claude/`. The maintainer writes it after the merge, together with its `.claude/CLAUDE.md` context-files row. Until then, `devscene doctor` warns that a configured conventions document is missing. That warning is expected and is not this task's to clear.
 
 ### Targets
 
 - `scripts/run-gates.sh`.
 - `docs/development.md` — **Gate 13**.
+- `devscene.config.json` — `layers` only.
 
 **Work:**
 
@@ -34,9 +40,12 @@
   - After *"`devscene-flow-host` is the third row, with the same three refusals on the same grounds"*, add: *"`devscene-run-report` is the fourth, with the same three refusals; its console script `devscene-run-summary` is run through `run-summary.sh`, not `run`."*
   - *"`graphscene` and `devscene-flow-host` are members of the uv workspace …, locked together in the root `uv.lock`"* names all three members.
   - *"`graphscene`'s and `devscene-flow-host`'s `addopts` carry it too"* names `devscene-run-report`'s as well.
+- [ ] `devscene.config.json` → `layers`: insert `{"name": "devscene-run-report", "path": "devscene-run-report", "conventions": ".claude/context/devscene-run-report.md"}` after the `devscene-flow-host` entry and before the `general` entry, so the catch-all stays last. Keep the file's two-space indentation and key order (`name`, `path`, `conventions`) as its neighbours have them. Touch no other key: `treeGuards`, `detection` and the rest stay byte-for-byte.
 
 **Verification:**
 
 - `bash -n scripts/run-gates.sh` passes. If refused, rely on the shell-parse leg of the type check.
 - `grep -n -E '13k|13l|13m' scripts/run-gates.sh` shows the three arms, the round list and the header. Each arm's command matches the leg `docs/development.md` names for it, word for word.
 - Every command the edited paragraph adds sits in inline code as its neighbours do, or in a fenced block where the paragraph already fences its command.
+- `jq '.layers[] | select(.path == "devscene-run-report")' devscene.config.json` prints the new entry, and `jq -r '.layers[-1].path' devscene.config.json` prints `.`, so the catch-all is still last. `jq -e . devscene.config.json` exits `0`.
+- `git diff devscene.config.json` adds lines only inside `layers`.

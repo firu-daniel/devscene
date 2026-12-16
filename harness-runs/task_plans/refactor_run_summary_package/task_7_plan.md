@@ -6,27 +6,24 @@ The template stays a package-data file read through `importlib.resources`, never
 
 **Depends on:**
 
-- **Task 1** moved `replace_file` to `devscene_flow_host.records.atomic_file`, and `Needle`, `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` to `devscene_flow_host.records.machine_paths`.
+- **Task 1** moved `replace_file` to `devscene_flow_host.records.atomic_file`, `Needle`, `machine_needles`, `rewrite_machine_paths` and `scrub_absolute_paths` to `devscene_flow_host.records.machine_paths`, and `one_line(text: str) -> str` to `devscene_flow_host.records.text`, its one definition.
 - **Task 6** put every fact type the renderer reads under its current name in `devscene_run_report.records.task_run_phases` (`TaskRunPhases`, `Unreadable`, `Unresolved`, `NotEnabled`, `SeededSkipped`, `HeadlessSkipped`, and the phase forms). It put `TaskRunReview`, `Delivery`, `DispatchAdditions`, `Disposition` and `TaskAssumptions` in `devscene_run_report.records.task_run_review`.
 
 **Where this layer stops.** The command that reads the records and calls these two functions is Task 8's. It calls `render_task_run_section(phases, review, reports, *, branch, state_dir) -> str` and `append_task_run_section(repo_root, state_dir, branch, section, needles) -> AppendResult`, where `AppendResult` has `status`, `"written"` or `"unchanged"`, and `section`. Nothing under `devscene-flow-host/` is edited here.
 
-`one_line` is **copied**, not imported. Its home, `devscene-flow-host/src/devscene_flow_host/host/observations.py`, sits in the flow host's `host` layer, which this package may not import, and it imports `commit_points`, which reaches GraphScene (`docs/tracescene-research/04-packages-and-bridge.md` → `### 3.2 The import contracts`). The copy is the function's two replacements and nothing more.
+`one_line` is **imported**, never defined here: its one home is `devscene_flow_host.records.text`, which this package's boundary admits. No module under `devscene-run-report/src/` defines its own `one_line` (`.claude/context/conventions.md` → `### Where a new responsibility goes`).
 
 ### Targets
 
 - `devscene-run-report/src/devscene_run_report/render/summary_templates/task_run.md` (new).
-- `devscene-run-report/src/devscene_run_report/render/text.py` (new).
 - `devscene-run-report/src/devscene_run_report/render/run_summary.py` (new).
 - `devscene-run-report/tests/test_run_summary.py` (new).
 
 **Work:**
 
 - [ ] `render/summary_templates/task_run.md`: a byte-for-byte copy of `devscene-flow-host/src/devscene_flow_host/host/summary_templates/task_run.md`.
-- [ ] `render/text.py`: `one_line(text: str) -> str`, whose body is `return text.replace("\r", " ").replace("\n", " ")`, as the flow host's is. Its docstring states *"The rule:"* (a value is flattened to one line, a carriage return and a newline each becoming one space) and why it is a copy rather than an import, in one sentence naming the flow host's `host` layer.
 - [ ] `render/run_summary.py`: a copy of `devscene-flow-host/src/devscene_flow_host/host/run_summary.py` with these changes and no others:
-  - `replace_file` comes from `devscene_flow_host.records.atomic_file`, and the machine-path names from `devscene_flow_host.records.machine_paths`;
-  - `one_line` comes from `devscene_run_report.render.text`;
+  - `replace_file` comes from `devscene_flow_host.records.atomic_file`, the machine-path names from `devscene_flow_host.records.machine_paths`, and `one_line` from `devscene_flow_host.records.text`, as Task 1 left the flow host's own copy importing them;
   - the fact and review types come from `devscene_run_report.records.task_run_phases` and `devscene_run_report.records.task_run_review`;
   - `summary_template` reads `files("devscene_run_report.render") / SUMMARY_TEMPLATE_DIRECTORY / name`;
   - the docstring's citation *"as `host/clarification_digest_step.py` applies them"* names that file as `devscene-flow-host`'s.
@@ -44,5 +41,6 @@ The template stays a package-data file read through `importlib.resources`, never
 
 - `bash scripts/python-service.sh --package devscene-run-report test tests/test_run_summary.py` passes.
 - `cmp devscene-flow-host/src/devscene_flow_host/host/summary_templates/task_run.md devscene-run-report/src/devscene_run_report/render/summary_templates/task_run.md` prints nothing.
-- `git diff --no-index devscene-flow-host/src/devscene_flow_host/host/run_summary.py devscene-run-report/src/devscene_run_report/render/run_summary.py` shows only import lines, the `files(…)` line and the one docstring citation.
+- `git diff --no-index devscene-flow-host/src/devscene_flow_host/host/run_summary.py devscene-run-report/src/devscene_run_report/render/run_summary.py` shows only the fact- and review-type import lines, the `files(…)` line and the one docstring citation. The `replace_file`, machine-path and `one_line` import lines are the same on both sides.
+- `git grep -n 'def one_line' -- devscene-run-report/src` finds nothing.
 - `git diff --no-index` over the two `test_run_summary.py` files shows only import lines, and no `assert` line differs.
