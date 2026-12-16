@@ -23,6 +23,24 @@ It ships in the npm package under `dist/python/` beside the flow host and GraphS
 
 Imports point down only, and nothing imports `graphscene`. The contracts `devscene-run-report-layers` and `devscene-run-report-no-graphscene` in `pyproject.toml` hold this. The package root exports nothing (`__all__ = []`), because adopters never import it.
 
+## The command line
+
+```
+devscene-run-summary write <branch>
+```
+
+- `write` reads the task run's phases, its review facts and the run reports record, appends the task-run section to `<stateDir>/run_summaries/<branch>.md` once, and prints `written: <path>` or `unchanged: <path>`, the repo-relative summary path, then the section verbatim.
+
+| Exit | Meaning |
+|---|---|
+| `0` | The output above |
+| `1` | A usage refusal: any command line other than `write <branch>` |
+| `2` | A fault: not inside a git repository, a `RecordError` from `read_config`, any other `OSError`, or `internal error: <type>: <message>` |
+
+Every non-zero exit writes one `run-summary: <cause>` line on stderr and nothing on stdout.
+
+Callers reach it through `run-summary.sh write <branch>`, which launches it with `hr_flow_host_exec`.
+
 ## Running the toolchain
 
 Every command goes through `scripts/python-service.sh`, run from the repository root.

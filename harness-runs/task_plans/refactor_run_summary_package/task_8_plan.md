@@ -64,3 +64,10 @@
 - Every string literal the old suite `devscene-flow-host/tests/test_run_summary_command.py` asserts for a `write` case appears unchanged in the new suite. Check by reading `git diff --no-index` over the two files: no expected-value line of a carried case differs.
 - `git diff --no-index devscene-flow-host/src/devscene_flow_host/commands/run_summary.py devscene-run-report/src/devscene_run_report/commands/run_summary.py` shows only the removed `report` route, the import lines, `USAGE` and the docstring.
 - The README's command sits in a fenced block.
+
+- **Deviations from plan:**
+  - **Assumption:** the ported machine-path case is named `test_no_machine_path_reaches_the_committed_summary`, dropping `_or_record`, because it asserts the summary half only; renaming it back is reversible.
+  - **Assumption:** the copied `CLEAN_REVIEW_INDEX` text is held as the module-private `_CLEAN_REVIEW_INDEX`, matching the suite's other constants; its text is byte-identical to `devscene-flow-host/tests/drive_scripts.py` → `CLEAN_REVIEW_INDEX`.
+  - **Assumption:** case (d) plants the record twice — first `branch-reviewer` alone (the drive's state), then `branch-reviewer` plus `skeptic-reviewer` (the state after `report`), committing each and unlinking the summary before the second `write` — so both of the old case's `### Owed after merge` literals are asserted; each record carries `"returns": 1`, as `devscene-flow-host/tests/test_run_reports_drive.py` asserts a single drive leaves.
+  - **Assumption:** the no-plan-writer case plants `{"branch-reviewer": {"returns": 1, "corpus_staleness": []}}`, the record a branch-reviewer return with no `corpus_staleness` leaves; the rendered literal depends only on the absent `task-plan-writer` key.
+  - Verification bullet 2 (`git diff --no-index` over the two suites) was read: the old-suite lines that differ are the drive and `report` mechanics, the import lines, the `CLEAN_REVIEW_INDEX` references, the removed `report` refusal cases and the record half of the machine-path case; no expected-value line of a carried `write` case differs.
