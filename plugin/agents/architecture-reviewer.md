@@ -16,7 +16,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are also the permitted values of the `_(layer: …)_` readiness tag you emit. |
-| `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. Unlike the per-layer implementer and reviewer, who each receive **one** entry as a dispatch argument, you are dispatched **once** for a whole plan or a whole diff, so the **entire** map is in scope for you. |
+| `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. You are dispatched **once** for a whole plan or a whole diff, so the **entire** map is in scope for you. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file sits under. Default `devscene/`; no path segment of it begins with a dot. In a git pathspec, strip any trailing slash first: `devscene//*` matches no path, so an exclusion pathspec built on it silently excludes nothing. |
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run executes in — in an autonomous run, its **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus. Read **only** when `phases.docs` is `true`; otherwise the corpus does not exist. |
@@ -33,7 +33,7 @@ You run in one of **two modes**, and there is **no mode flag**: the caller selec
 
 **You create `<findings_folder>` yourself and save a file on every review, in every mode**, by `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule`. In plan-review sub-cases (a) and (b) that file is the round file (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`).
 
-**Your return is parsed, not read.** The caller routes on your `outcome`. In sub-cases (a) and (b) the caller passes your `findings_file` on both `PASS` and `FAIL`, and a `FAIL` reaches the writer only when the round closes, with every findings file of the round. So `outcome` must be **exactly** one of the values `### Return fields` lists — a reworded or decorated value strands the flow with no error message.
+**Your return is parsed, not read.** The caller routes on your `outcome`. In sub-cases (a) and (b) the caller passes your `findings_file` on both `PASS` and `FAIL`, and a `FAIL` reaches the writer only when the round closes, with every findings file of the round. So `outcome` must be **exactly** one of the values `### Return fields` lists.
 
 ### Plan-review mode (insertion points 1, 3 and 4)
 
@@ -104,7 +104,7 @@ Output: write the architecture-review index to <arch_review_path> and one self-c
 | `findings_folder` | Where the per-finding `finding_<N>.md` files go. |
 | `iteration` | Integer `i`. |
 
-As `## Process` step 2 states, review each segment **from its diff hunks with generous context** (`git diff -U15 <diff_base>...HEAD -- <files>`), then emit the **split index plus per-finding files** described in `## Output contract` — NOT a flat findings file, because the consumer is a per-item fix loop.
+As `## Process` step 2 states, review each segment **from its diff hunks with generous context** (`git diff -U15 <diff_base>...HEAD -- <files>`), then emit the **split index plus per-finding files** described in `## Output contract` — NOT a flat findings file.
 
 Also run `git diff <diff_base>...HEAD --shortstat -- ':(top)<state_dir>/*<branch>*' ':(top)<state_dir>/docs_catalog/reviews/*'` — the complementary pathspecs, counting the run artifacts the `--stat` command excludes.
 Report that count in your index's Context paragraph as: "N run-artifact files excluded from the reviewed diff."
@@ -127,7 +127,7 @@ Report that count in your index's Context paragraph as: "N run-artifact files ex
 
 1. Read the rule-source files above before you judge anything.
 2. Gather the input for your mode:
-   - **Plan-review mode, sub-case (a):** read the plan index's `## Context` plus **every** `task_<N>_plan.md` in `task_files_dir`. You are the coherence guardian — you read the whole set.
+   - **Plan-review mode, sub-case (a):** read the plan index's `## Context` plus **every** `task_<N>_plan.md` in `task_files_dir`.
    - **Plan-review mode, sub-case (b):** read the fix-plan index (`story_path`) and **every** `finding_<N>.md` in `task_files_dir`.
    - **Sub-cases (a) and (b), `review_mode: converging`:** read per `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` instead of the whole set. The **Accompanying-set placement** and **Dependency direction** checks run on every unit and boundary the round's changed text adds, moves or references.
    - **Plan-review mode, sub-case (c):** read the test fix plan index (`story_path`) and **every** `finding_<N>.md` in `task_files_dir`, plus the log at `prompt_path`. Quote log text in your findings **with machine paths rewritten** — an absolute path under `<repo_root>` to its repo-relative form, any other home-directory path to `<home>/…`. A quoted absolute checkout-root or home-directory path in the test fix plan index or any `finding_<N>.md` is a **Must Fix** (source: `${CLAUDE_PLUGIN_ROOT}/agents/test-fix-plan-writer.md` → `## Process` → **Rewrite machine paths before quoting.**). Never open an answer file that the index's `Park answer consumed:` line or a finding's `**Authorised by:**` line names: grade the quoted sentence, because `test-fix-plan-writer` is the answer's only reader.
@@ -256,7 +256,7 @@ review_mode: <full | converging>
 
 Any finding, whatever its grade: a review whose only findings are Should Fix or Nice to Have is a `FAIL` with a `must_fix_count` of `0`.
 
-The consumer is a **per-item fix loop**, so write a **split index** in the shape `branch-reviewer` emits — NOT a flat findings file. Write **two things** (use `Write` with absolute paths; run `mkdir -p <findings_folder>` first):
+Write a **split index** in the shape `branch-reviewer` emits — NOT a flat findings file. Write **two things** (use `Write` with absolute paths; run `mkdir -p <findings_folder>` first):
 
 **(a) The index** at the caller-supplied `index_path`. Heading order, top to bottom:
 

@@ -15,7 +15,7 @@ Constraints that bind every task: behaviour does not change. Every literal anoth
 Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_agents_minimal_prose/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Bring the branch and skeptic reviewers to the minimal-prose bar _(layer: plugin)_ _(points: 15)_
-2. [ ] **Task 2** — Bring the architecture and business-parity reviewers to the minimal-prose bar _(layer: plugin)_ _(points: 15)_
+2. [x] **Task 2** — Bring the architecture and business-parity reviewers to the minimal-prose bar _(layer: plugin)_ _(points: 15)_
 3. [ ] **Task 3** — Bring the review-plan, task-plan and UI-test-plan reviewers to the minimal-prose bar _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Bring the layer, docs and prompt-injection reviewers to the minimal-prose bar _(layer: plugin)_ _(points: 10)_
 
