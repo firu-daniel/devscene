@@ -1,0 +1,11 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-run-report.md → ## Rendering and the summary file states \"The engine session commits the file through `--artifact run-summary`; this package never commits it.\" This branch makes the run driver's run-complete step commit the summary too, with the D tick in the same commit, so the restatement owed is \"The engine session, or the run driver's run-complete step together with the D tick, commits the file through `--artifact run-summary`; this package never commits it.\" Route: a supervised `/devscene:analyze .claude/context/devscene-run-report.md` re-run or a hand edit.",
+        "stale-rule — .claude/context/devscene-run-report.md → ## Rendering and the summary file: \"The engine session commits the file through `--artifact run-summary`; this package never commits it.\" is falsified because the run driver's run-complete row now commits the summary too. The restatement would say the engine session or the run driver commits it through `--artifact run-summary`. Route: a supervised `/devscene:analyze devscene-run-report` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
