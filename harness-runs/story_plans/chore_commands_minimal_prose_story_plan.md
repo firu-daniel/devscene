@@ -15,7 +15,7 @@ Constraints that bind every task: behaviour does not change, so every instructio
 Each entry resolves 1:1 to `harness-runs/task_plans/chore_commands_minimal_prose/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Bring `analyze.md` to the minimal-prose bar _(layer: plugin)_ _(points: 20)_
-2. [ ] **Task 2** — Bring the run-control commands answer, pause, resume, status and user-review to the bar _(layer: plugin)_ _(points: 20)_
+2. [x] **Task 2** — Bring the run-control commands answer, pause, resume, status and user-review to the bar _(layer: plugin)_ _(points: 20)_
 3. [ ] **Task 3** — Bring prompt, qa-test, the semi-autonomous plan start, the user-review fix-plan start and `README.txt` to the bar _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Bring the semi-autonomous implement commands and the three autonomous engine commands to the bar _(layer: plugin)_ _(points: 20)_
 
