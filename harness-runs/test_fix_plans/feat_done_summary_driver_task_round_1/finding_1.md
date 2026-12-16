@@ -34,3 +34,5 @@ tests/test_core_agreement.py:1632: AssertionError
 
   The literal is written from the rule (row index 10 of `PHASE_TABLES["task"]`, flow name `task_run_complete`, the check's `has no graph to check` reason), per `.claude/context/devscene-flow-host.md` → `## Tests — what "done" means here` → *"Every expected value is a literal written from the rules"*. Keep the line within the package's ruff line length (wrap as the neighbouring entries do).
 - [ ] Change nothing in `host/phases.py` or `tests/core_agreement.py`.
+
+**Deviations from plan:** The fix's three-line wrapped `Violation(...)` failed `ruff format --check` (gate `devscene-flow-host lint`: "File would be reformatted" at `tests/test_core_agreement.py:1657`); the entry is written on one line, as the formatter requires and as the `tables.task[0]` entry is.

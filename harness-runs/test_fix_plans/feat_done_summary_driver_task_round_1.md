@@ -10,7 +10,7 @@
 
 This list is the **single source of truth** for the fix loop. `[ ]` markers anywhere else in this plan or its per-finding files are informational only.
 
-1. [ ] **Finding 1** — Add the `task_run_complete` row to the expected violations of `test_a_row_with_no_graph_is_found`. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Add the `task_run_complete` row to the expected violations of `test_a_row_with_no_graph_is_found`. _(layer: devscene-flow-host)_
 
 ## Must Fix
 

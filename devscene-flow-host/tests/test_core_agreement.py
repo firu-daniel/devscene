@@ -1654,6 +1654,7 @@ def test_a_row_with_no_graph_is_found() -> None:
             "tables.task[9]",
             "phase-table: flow 'task_clarification_digest' has no graph to check",
         ),
+        Violation("tables.task[10]", "phase-table: flow 'task_run_complete' has no graph to check"),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
     ]
 
