@@ -23,7 +23,7 @@ Manual setup required:
 Each entry resolves 1:1 to `harness-runs/task_plans/refactor_run_summary_package/task_<K>_plan.md`. The order is the exception `## Context` states.
 
 1. [x] **Task 1** — Move replace_file, the machine-path functions and one_line down into the flow host's records layer _(layer: devscene-flow-host)_ _(points: 20)_
-2. [ ] **Task 2** — Give the report verb its own flow host command under the console script devscene-run-reports _(layer: devscene-flow-host)_ _(points: 20)_
+2. [x] **Task 2** — Give the report verb its own flow host command under the console script devscene-run-reports _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Create the devscene-run-report package, its workspace membership and its toolchain row _(layer: general)_ _(points: 20)_
 4. [ ] **Task 4** — Link park point: scripts/python/devscene-run-report is committed on the branch _(layer: general)_ _(points: 5)_
 5. [ ] **Task 5** — Re-lock park point: the root uv.lock with devscene-run-report is committed and its environment provisioned _(layer: general)_ _(points: 5)_

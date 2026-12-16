@@ -10,7 +10,7 @@ dependencies = [
 [project.scripts]
 devscene-flow-walker = "devscene_flow_host.commands.flow_walker:main"
 devscene-run-driver = "devscene_flow_host.commands.run_driver:main"
-devscene-run-summary = "devscene_flow_host.commands.run_summary:main"
+devscene-run-reports = "devscene_flow_host.commands.run_reports:main"
 
 [tool.uv.sources]
 graphscene = { workspace = true }

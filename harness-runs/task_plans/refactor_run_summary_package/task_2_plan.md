@@ -44,3 +44,9 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_reports_command.py` passes.
 - `git grep -n 'devscene-run-summary' -- devscene-flow-host/pyproject.toml` finds nothing, and `devscene-run-reports` appears once.
 - `git diff --name-only` lists neither `commands/run_summary.py` nor `tests/test_run_summary_command.py`.
+
+**Deviations from plan:**
+
+- `test_report_refuses` keeps the old suite's four cases and adds `outcome-carries-no-report` (skeptic outcome `BLOCKED`), because the file's header rule names that refusal and the old suite had no case for it. The new usage text is asserted in full by its own case, `test_a_short_report_is_refused_with_the_usage_line`, because `_assert_refused` checks only the prefix.
+- The reviewer case (d) checks the record twice: once after the drive (branch-reviewer only) and once after `report` (both reviewers). It parses the JSON and compares it with a literal written from `record_report`'s schema. The machine-path case parses the committed record and checks for the root-rewritten entry, because the old suite read that entry out of the rendered summary.
+- The fixture's planted run is one task-plan file, not the old suite's `_COMPLETED_RUN`, because `report` reads nothing from the run. `_repo` is copied unchanged.
