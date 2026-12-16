@@ -37,4 +37,31 @@
 - **evidence:** binding <escalate> at implement, reason blocker
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-16T07:25:19Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 22 screen_review prompt-injection-reviewer 1/3 SAFE 8s 0.1187094; 23 implement layer-implementer 1/3 park_point_landed 24s 0.39697180000000004; 24 implement layer-implementer 1/3 implemented 280s 2.1086656000000006; 25 implement layer-implementer 1/3 implemented 175s 1.3879852000000001; 26 implement layer-implementer 1/3 implemented 174s 1.5661806000000005; 27 implement layer-implementer 1/3 implemented 110s 1.0054038; 28 implement layer-implementer 1/3 implemented 83s 0.8355743999999998; 29 implement layer-implementer 1/3 implemented 100s 0.8706413999999999; 30 implement layer-implementer 1/3 implemented 169s 1.5424644; 31 implement layer-implementer 1/3 implemented 92s 0.7453078000000002; 32 implement layer-implementer 1/3 implemented 31s 0.30242660000000005; 33 implement layer-implementer 1/3 implemented 56s 0.6279992; 34 implement layer-implementer 1/3 implemented 65s 0.521021; 35 implement layer-implementer 1/3 implemented 70s 0.8206721999999999; 36 generate architecture-reviewer 1/3 PASS 106s 2.4486190000000003; 37 generate branch-reviewer 1/3 returned 256s 5.041264799999999; 38 meta review-plan-reviewer 1/3 PASS 73s 1.2582821999999998; 39 implement layer-implementer 1/3 implemented 49s 0.5750472; 40 generate skeptic-reviewer 1/3 FAIL 200s 3.376750600000001; 41 meta review-plan-reviewer 1/3 PASS 91s 0.8980496; 42 implement layer-implementer 1/3 implemented 48s 0.4420348; 43 implement layer-implementer 1/3 implemented 47s 0.6087558; 44 write statistics-plan-writer 1/3 written 37s 0.4139454
+- **cost this run:** 23 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 1 call(s) in 1 session(s); branch-reviewer: 1 call(s) in 1 session(s); layer-implementer: 14 call(s) in 10 session(s); review-plan-reviewer: 1 call(s) in 1 session(s); skeptic-reviewer: 1 call(s) in 1 session(s)
+- **cost this run:** 18 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 4 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the architecture review; the meta-review of the code review; the meta-review of the skeptic review
+- **cost this run:** 3 phase(s) or reviewer(s) that changed nothing
+
+## A unit's commit changed only its index
+- **category:** optimization
+- **evidence:** Task 4 (7e803c31): harness-runs/story_plans/refactor_run_summary_package_story_plan.md, harness-runs/task_plans/refactor_run_summary_package/task_4_plan.md; Task 5 (0fbb7d56): harness-runs/story_plans/refactor_run_summary_package_story_plan.md, harness-runs/task_plans/refactor_run_summary_package/task_5_plan.md
+- **cost this run:** 2 commit(s) with no work file
+
 # Task run (Phase D)
