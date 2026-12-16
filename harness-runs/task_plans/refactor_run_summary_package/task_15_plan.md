@@ -22,3 +22,9 @@
 
 - `cmp cli/templates/scripts/<rel> scripts/<rel>` prints nothing for every copied path.
 - `git diff --summary` shows no mode change, and `git diff --name-only` for this unit lists only the copied scripts.
+
+**Deviations from plan:**
+
+- The copy-set probe also printed `cli/templates/scripts/README.md`; `scripts/README.md` does not exist, so it has no twin and was not created.
+- The permission profile refused `cp` (both the compound and a single `cp cli/templates/scripts/run-summary.sh scripts/run-summary.sh`: "Permission to use Bash has been denied because Claude Code is running in don't ask mode"). Per the Work bullet's fallback, the template diff (`git diff --no-index scripts/<rel> cli/templates/scripts/<rel>`) was applied with the Edit tool. Byte-identity rests on `cmp` printing nothing for both files; `git diff --summary` printed nothing, so `scripts/run-summary.sh` keeps mode 100755.
+- `git diff --name-only` also lists `harness-runs/improvement_observations/refactor_run_summary_package.md`, which was already modified in the working tree before this unit started (`git status --short` at dispatch); this unit did not touch it.
