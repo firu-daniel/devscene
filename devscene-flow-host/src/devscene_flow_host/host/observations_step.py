@@ -11,7 +11,9 @@ would repeat the step.
   `OBSERVATIONS_ENTRY` tick and the push. A commit as asked, or the wrapper's nothing-to-commit, is
   `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or a
   `landed_wrong_reason` is `NOT_COMMITTED_LINE` and `NOT_COMMITTED_OUTCOME`, with no observation:
-  the file that would hold it is what failed.
+  the file that would hold it is what failed. The file then goes back to its bytes at `HEAD`
+  through `Observations.put_back`, re-staged after a ref lock, before a later commit of the drive
+  is built from the index.
 - `tick_observations` is `host/entry_ticks.py` → `tick_entry` over `OBSERVATIONS_ENTRY`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
@@ -33,7 +35,11 @@ from typing import Final
 from graphscene import Call, Completed, NodeResult
 
 from devscene_flow_host.host.closing_observations import closing_entries
-from devscene_flow_host.host.commit_points import CommitPointError, landed_wrong_reason
+from devscene_flow_host.host.commit_points import (
+    CommitPointError,
+    CommitRefLockError,
+    landed_wrong_reason,
+)
 from devscene_flow_host.host.entry_ticks import (
     NOT_COMMITTED_OUTCOME,
     log_landed,
@@ -120,16 +126,19 @@ class ObservationsFunctions:
         try:
             result = await self._observations.commit(flip=OBSERVATIONS_ENTRY)
         except (CommitPointError, RecordError, OSError) as error:
-            return self._not_committed(str(error))
+            return await self._not_committed(
+                str(error), left_staged=isinstance(error, CommitRefLockError)
+            )
         wrong = landed_wrong_reason(result, flip=OBSERVATIONS_ENTRY)
         if wrong is not None:
-            outcome = self._not_committed(wrong)
+            outcome = await self._not_committed(wrong)
         else:
             log_landed(OBSERVATIONS_COMMITTED_LINE, OBSERVATIONS_ENTRY, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME)
         report_push(OBSERVATIONS_ENTRY, result, self._narrate, self._observations)
         return outcome
 
-    def _not_committed(self, cause: str) -> Completed:
+    async def _not_committed(self, cause: str, *, left_staged: bool = False) -> Completed:
         self._narrate(NOT_COMMITTED_LINE.format(cause=one_line(cause)))
+        await self._observations.put_back(left_staged=left_staged)
         return Completed(NOT_COMMITTED_OUTCOME)

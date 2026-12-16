@@ -36,3 +36,5 @@ This task only decides when the step calls it. It owns no put-back rule.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_observations_step.py` passes.
 - `bash scripts/typecheck.sh`, run whole-tree, reports no failure in a file this task changed.
 - Read `_commit` back: every path that answers `not_committed` calls `put_back` exactly once.
+
+**Deviations from plan:** `test_a_wrapper_that_cannot_be_launched_is_not_committed`'s expected lines gained `put_back`'s own `observations: '<rel>' not put back: [Errno 2] No such file or directory: 'git'` line: with `PATH` emptied, `put_back` now runs and cannot launch `git`, so the change falsifies that expectation too, beyond the file's text. The step test's fake wrapper also now stages `state/improvement_observations` before exiting 3 or 4, as the real wrapper leaves the index, so the ref-lock case's `git diff --cached --quiet` check can fail without the re-staging call.

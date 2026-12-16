@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_done_summary_driver/tas
 3. [x] **Task 3** — Launch the run driver while the run-complete entry is open _(layer: cli)_ _(points: 15)_
 4. [x] **Task 4** — State in the orchestration core and the flow document that the driver runs the run-complete step _(layer: plugin)_ _(points: 10)_
 5. [x] **Task 5** — Give `Observations` a put-back that re-stages the committed bytes after a ref lock _(layer: devscene-flow-host)_ _(points: 10)_
-6. [ ] **Task 6** — Put the observations file back after the closing step's refused commit _(layer: devscene-flow-host)_ _(points: 10)_
+6. [x] **Task 6** — Put the observations file back after the closing step's refused commit _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Add the completion check over the ledger and the live phase settings _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Word the park a failed completion check raises _(layer: devscene-flow-host)_ _(points: 10)_
 9. [ ] **Task 9** — Run the main checkout's `run-summary.sh write` and read its answer _(layer: devscene-flow-host)_ _(points: 10)_
