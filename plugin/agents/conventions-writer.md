@@ -58,7 +58,7 @@ You are dispatched by `${CLAUDE_PLUGIN_ROOT}/commands/analyze.md`, on the axis t
 
 `findings` on this axis has **two admissible origins, and each entry itself tells you which one you are reading**:
 
-- **Corpus review findings** — the reviewer's finding objects, verbatim, each naming this document in `conventions-reviewer.findings.document_path` and the **corpus check id** it fires under in `conventions-reviewer.findings.check_id` (`C1`–`C6`; a document-pass check number can only belong to the `target: project` member, which is never dispatched to you), and carrying `claim`, `evidence` and `correction`.
+- **Corpus review findings** — the reviewer's finding objects, verbatim, each naming this document in `conventions-reviewer.findings.document_path` and the **corpus check id** it fires under in `conventions-reviewer.findings.check_id` (`C1`–`C7`; a document-pass check number can only belong to the `target: project` member, which is never dispatched to you), and carrying `claim`, `evidence` and `correction`.
 - **Forwarded layer-writer divergences** — each carrying the exact literal prefix `Layer-writer divergence — ` and **no check id**, sent by the fix-only reconciliation dispatch of the shared cross-layer document.
 
 **The prefix is the discriminator.** An object carrying `check_id` is a corpus review finding, and a line carrying that prefix is a forwarded divergence. Anything else is a malformed dispatch, not a third origin to guess at. Both origins are applied identically, and both are recorded identically when declined.
@@ -74,6 +74,22 @@ You are dispatched by `${CLAUDE_PLUGIN_ROOT}/commands/analyze.md`, on the axis t
 **Evidence comes from `scope` only**, never from `excluded_paths`. On a repository too large to read whole, **sample it and record what was sampled and what was not in your return's `evidence` field** — never in the document: size is never a reason to decline.
 
 **Reconciling `harvested_sources` against the code.** Code decides what *is*: a prose rule the code contradicts is **not written as a rule** — it goes to `## Not determined` carrying both sides, what the prose says and what the code does. A rule about intent the code can neither corroborate nor contradict — a prohibition, a security rule, a policy — is carried over **attributed to its source**.
+
+## Minimal prose — every line carries a rule
+
+Binds text you write into a **durable** file — one read after the round that wrote it: this plugin's agent, command and instruction definitions, the adopter's auto-loaded root instruction file and conventions documents, the standing tracked artifacts under `<state_dir>` (`lessons.md`), and code comments. It never binds a round's **point-in-time** artifacts under `<state_dir>` — plans, reviews, findings, QA reports, statistics — where detail is the product and compressing one is a defect.
+
+**The test — delete the line: who now reaches the wrong answer?** Keep it if a reader you can name would do the wrong thing, or fail to do a required thing, without it; drop it if nobody would. "It explains why" is not an answer; name the reader. The test reads the text, not a file's layout, heading set or length: there is no word count, line budget, ratio or comment-density target, and none may be introduced.
+
+**Agent, command and instruction files take the stricter bar:** an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case. State each rule as a direct instruction, never the argument for it.
+
+**A conventions document carries no non-rule prose** — a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it. State each rule there as a direct instruction too. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use. The document contract's required parts are never non-rule prose: the `> **Read this when:**` banner, the example, each rule's provenance, the document-level provenance line with any closing clause naming a hand edit, the `## Not determined` entries, and the rule block kept from the shipped skeleton.
+
+**Rationale that must be recorded goes where nothing loads it** — a point-in-time artifact under `<state_dir>` (a unit's detail file, a review finding), a commit message, or the return or report you hand back. A standing artifact's entry carries only what a future run acts on: the one-line rule, the measured numbers and the class each divergence is filed under.
+
+**Code comments take the same test.** A comment earns its place by saying what the code cannot: a non-obvious constraint, a deliberate divergence and the source it diverges from, a bug being worked around, an ordering that matters. A comment that restates its own symbol's name does not. This rule never overrides two shipped requirements: a layer conventions document that **requires** a file-header doc comment for a named deliberate divergence, and the reviewers' rule that a parity justification buried in a doc comment does not waive the requirement. The documentation corpus the docs phase produces is out of this rule's reach.
+
+This section binds whether or not a conventions document (the file `layers[].conventions` names) restates it.
 
 ## The document
 
@@ -197,7 +213,7 @@ That object is your return value (not a human chat). Field names byte-stable.
 - `evidence` — `written` and `merged`: one line naming what was read, and on a sampled repository what was **not**.
 - `prior_document` — `written` and `merged`: `skeleton`, `filled` or `absent`: what stood at `document_path` **when the dispatch arrived**. `skeleton` — an untouched seeded skeleton, which is what an `action: write` dispatch normally finds. `filled` — the adopter's own filled or hand-edited document, which is what an `action: merge` dispatch finds. `absent` — no file at all, which only an `action: write` dispatch on a newly named path finds.
 - `prior_prompts` — `written` and `merged`: every `**What belongs here**` item that file carried, verbatim, one per line; `none` when it carried no such block; `n/a` when `prior_document` is `absent`.
-- `prior_rule_block` — `written` and `merged`: the stack-independent rule block that file carried between `**What belongs here**` and the example, verbatim; `none` when it carried none (the shipped generic-layer and shared cross-layer skeletons carry none, so `none` is an ordinary answer and not a defect); `n/a` when `prior_document` is `absent`.
+- `prior_rule_block` — `written` and `merged`: the stack-independent rule block that file carried between `**What belongs here**` and the example, verbatim; `none` when it carried none (the shipped generic-layer skeleton carries none, so `none` is an ordinary answer and not a defect); `n/a` when `prior_document` is `absent`.
 - `notes` — `written` and `merged`, optional.
 - `blocker` — `blocker` only: one line naming the missing value, or the `findings` entry that is neither origin.
 
@@ -206,8 +222,6 @@ That object is your return value (not a human chat). Field names byte-stable.
 The caller builds its report **from this return alone and does not re-read your document**, so every `## Not determined` line, prose/code conflict and sampling gap goes in it. Do not paste the document body. On a fix dispatch, re-emit the whole return object describing the document as it now stands.
 
 ## House rules
-
-**Minimal prose.** State the rule, not the argument for it — in the document you write as well.
 
 **An exact line number must never be written into the document — in any shape: with a colon, with a tilde, in parentheses, as a bare range, as a `(line NNN)` word form, or as a slash-joined run of tails after a path.** Where evidence helps, cite a **symbol anchor** — `path` (`symbolName`) — naming what was read rather than how many there were; where the file carries no nameable symbol, a heading or a short quoted substring instead, grep-verified before it is written. A renamed symbol fails loudly; a shifted line fails silently.
 

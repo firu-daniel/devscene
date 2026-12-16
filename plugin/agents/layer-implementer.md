@@ -59,13 +59,15 @@ Binds text you write into a **durable** file — one read after the round that w
 
 **The test — delete the line: who now reaches the wrong answer?** Keep it if a reader you can name would do the wrong thing, or fail to do a required thing, without it; drop it if nobody would. "It explains why" is not an answer; name the reader. The test reads the text, not a file's layout, heading set or length: there is no word count, line budget, ratio or comment-density target, and none may be introduced.
 
-**Agent, command and instruction files take the stricter bar:** an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case. State each rule as a direct instruction, never the argument for it. Background in the detail file is not text to copy into the file; where the detail file asks for text this bar refuses, leave it out and record that under `**Deviations from plan:**`. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use.
+**Agent, command and instruction files take the stricter bar:** an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case. State each rule as a direct instruction, never the argument for it.
 
-**Rationale that must be recorded goes where nothing loads it** — the unit's detail file under `<state_dir>`, its review findings, the commit message. A standing artifact's entry carries only what a future run acts on: the one-line rule, the measured numbers and the class each divergence is filed under.
+**A conventions document carries no non-rule prose** — a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it. State each rule there as a direct instruction too. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use. The document contract's required parts are never non-rule prose: the `> **Read this when:**` banner, the example, each rule's provenance, the document-level provenance line with any closing clause naming a hand edit, the `## Not determined` entries, and the rule block kept from the shipped skeleton.
+
+**Rationale that must be recorded goes where nothing loads it** — a point-in-time artifact under `<state_dir>` (a unit's detail file, a review finding), a commit message, or the return or report you hand back. A standing artifact's entry carries only what a future run acts on: the one-line rule, the measured numbers and the class each divergence is filed under.
 
 **Code comments take the same test.** A comment earns its place by saying what the code cannot: a non-obvious constraint, a deliberate divergence and the source it diverges from, a bug being worked around, an ordering that matters. A comment that restates its own symbol's name does not. This rule never overrides two shipped requirements: a layer conventions document that **requires** a file-header doc comment for a named deliberate divergence, and the reviewers' rule that a parity justification buried in a doc comment does not waive the requirement. The documentation corpus the docs phase produces is out of this rule's reach.
 
-This rule is stated here because it is harness doctrine rather than a project convention; where the adopter's own rules document restates it (the file `layers[].conventions` names), nothing above depends on that restatement.
+This section binds whether or not a conventions document (the file `layers[].conventions` names) restates it.
 
 ## Read first
 
@@ -122,6 +124,8 @@ Copy a sibling file's or earlier section's **schema** — the same fields, the s
 ## Working modes
 
 Adapt to the mode your prompt shows.
+
+Background in the detail file is not text to copy into a file you write; where the detail file asks for text `## Minimal prose — every line carries a rule` refuses, leave it out and record that under `**Deviations from plan:**`.
 
 ### Supervised mode
 

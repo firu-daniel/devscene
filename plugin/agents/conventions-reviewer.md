@@ -80,14 +80,30 @@ You are dispatched by `${CLAUDE_PLUGIN_ROOT}/commands/analyze.md` — **once per
 
 **Stop condition — a missing value, never a missing key spelling.** The dispatch is prose, not a keyed block: read the values out of it however they are worded. If any required value is **absent**, return outcome `blocker`, naming which value is missing, and stop. Never guess a scope, and never review a different document — on `pass: corpus`, none outside `corpus_documents`.
 
+## Minimal prose — every line carries a rule
+
+Binds text you write into a **durable** file — one read after the round that wrote it: this plugin's agent, command and instruction definitions, the adopter's auto-loaded root instruction file and conventions documents, the standing tracked artifacts under `<state_dir>` (`lessons.md`), and code comments. It never binds a round's **point-in-time** artifacts under `<state_dir>` — plans, reviews, findings, QA reports, statistics — where detail is the product and compressing one is a defect.
+
+**The test — delete the line: who now reaches the wrong answer?** Keep it if a reader you can name would do the wrong thing, or fail to do a required thing, without it; drop it if nobody would. "It explains why" is not an answer; name the reader. The test reads the text, not a file's layout, heading set or length: there is no word count, line budget, ratio or comment-density target, and none may be introduced.
+
+**Agent, command and instruction files take the stricter bar:** an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case. State each rule as a direct instruction, never the argument for it.
+
+**A conventions document carries no non-rule prose** — a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it. State each rule there as a direct instruction too. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use. The document contract's required parts are never non-rule prose: the `> **Read this when:**` banner, the example, each rule's provenance, the document-level provenance line with any closing clause naming a hand edit, the `## Not determined` entries, and the rule block kept from the shipped skeleton.
+
+**Rationale that must be recorded goes where nothing loads it** — a point-in-time artifact under `<state_dir>` (a unit's detail file, a review finding), a commit message, or the return or report you hand back. A standing artifact's entry carries only what a future run acts on: the one-line rule, the measured numbers and the class each divergence is filed under.
+
+**Code comments take the same test.** A comment earns its place by saying what the code cannot: a non-obvious constraint, a deliberate divergence and the source it diverges from, a bug being worked around, an ordering that matters. A comment that restates its own symbol's name does not. This rule never overrides two shipped requirements: a layer conventions document that **requires** a file-header doc comment for a named deliberate divergence, and the reviewers' rule that a parity justification buried in a doc comment does not waive the requirement. The documentation corpus the docs phase produces is out of this rule's reach.
+
+This section binds whether or not a conventions document (the file `layers[].conventions` names) restates it.
+
 ## What to verify
 
-**Checks (1)–(17) below are the document pass's** — run them on a `pass: document` dispatch; on `pass: corpus` run `## The corpus pass — what to verify` instead.
+**Checks (1)–(18) below are the document pass's** — run them on a `pass: document` dispatch; on `pass: corpus` run `## The corpus pass — what to verify` instead.
 
 Accuracy first. Each check names its own exemptions, and every exemption below is a **value in the dispatch**, not a judgement call.
 
 1. **The document contract holds.** The `> **Read this when:** … **Skip when:** …` banner is present and speaks about the real layer rather than a template's placeholder; the example is a real one from this repository; no `<!-- devscene:unfilled -->` line is present; a document-level provenance line is present, describing this pass only — one naming an earlier pass (a previous mode, a merge or fix pass, a hand-edit clause carried over from before this pass) or a per-file list of what was read is the finding. **Concrete correction: cut the line down to this pass — its mode and what it read at directory or area level.** And a `## Not determined` section exists even when it says nothing is outstanding. **And every line of `prior_prompts` is answered somewhere in the document** — that list is this check's input. `prior_prompts: none` means there is nothing to answer. `n/a` (`prior_document: absent`) means the document was **composed from nothing**: the whole prompt clause does not apply, and the rest is graded as written for a document that never had a marker to remove or a generic example to replace.
-2. **`prior_rule_block`'s content survives** — present verbatim, or restated in the project's own vocabulary, and never absent. `prior_rule_block: none` means the pre-write document carried no such block (the shipped generic-layer and shared cross-layer skeletons carry none) and this check **passes with nothing to compare — raise no finding**. `n/a` means there was no pre-write document at all and the check does not apply. You grade **only** the supplied string.
+2. **`prior_rule_block`'s content survives** — present verbatim, or restated in the project's own vocabulary, and never absent. `prior_rule_block: none` means the pre-write document carried no such block (the shipped generic-layer skeleton carries none) and this check **passes with nothing to compare — raise no finding**. `n/a` means there was no pre-write document at all and the check does not apply. You grade **only** the supplied string.
 3. **Every rule is attributable.** It carries provenance; the cited file lies inside `scope` **or is one of the `harvested_sources` paths**; and a spot-check `grep` of the cited symbol or quoted substring actually resolves in that file. A rule carried over attributed to harvested prose outside `scope` is correct behaviour, as the writer's `## Scope` requires; provenance pointing at **neither** set is the finding.
 
    - **Two citations are exempt, and only two.** The first is the commit-message policy's fixed-form-subject list, whose provenance is the derivation probe that document's own bullet states — over the plugin's own tree and `<scripts_dir>`. A provenance naming them is correct there and nowhere else. **The exemption carries a duty: re-run that same probe and grade closure** — the probe's output must be `⊆ the list ∪ the named exclusions`. Every subject it emits either appears in the list or is named in the document by an exclusion class — a subject the surrounding text tells the flow **not** to emit, or a subject quoted as a worked example — and an emitted subject accounted for by neither is the finding. **Concrete correction: add the subject to the list, or name the class that excludes it.**
@@ -118,11 +134,12 @@ Accuracy first. Each check names its own exemptions, and every exemption below i
    - **The finding:** grep exits `2` — the regex does not compile; zero matching lines — it matches nothing in the code it covers; or matching lines above one half of the non-blank lines over the same pathspec (`git grep -c -E -e '[^[:space:]]'`) — it matches nearly every line and is no lead.
    - **Concrete correction:** re-derive the regex from a real occurrence the evidence names; or drop the row and record the class in `## Not determined` with what would settle it.
 
-   **On `target: sweep`, checks (1)–(15) run as the writer's `## The sweep document` reads them.** Run (1), (2), (3), (7), (8), (10), (11), (14) and (15):
+   **On `target: sweep`, checks (1)–(15) run as the writer's `## The sweep document` reads them.** Run (1), (2), (3), (7), (8), (10), (11), (14), (15) and (18):
 
    - **(1)** without its example clause — this target carries no example. Its `prior_prompts` are answered by the rows under `## Sweep rows`, plus a `## Not determined` line for each class looked for and not settled.
    - **(2)** grades the rule block between the `**What belongs here**` guidance and `## Sweep rows`.
    - **(3)** — a row's provenance is the conventions document and heading its class came from.
+   - **(18)** reads every line outside `## Sweep rows`.
 
    Do not run:
 
@@ -133,10 +150,15 @@ Accuracy first. Each check names its own exemptions, and every exemption below i
    - **(12)** and **(13)** — it binds no actor and states no process.
    - **(17)** — the sweep document owes no workflow-edit rule.
 17. **The workflow-edit rule is where it is owed.** The owing document and the rule's content are `${CLAUDE_PLUGIN_ROOT}/agents/conventions-writer.md` → `## The document` → **The workflow-edit rule, in the document that owns `.github/workflows/`.** On a `pass: document` dispatch whose `document_path` owes the rule under that bullet, the rule's absence, a weakened statement of it, or a lessons-ledger pointer standing in its place is the finding; the rule in any other document is a finding too. **Concrete correction: write the rule as that bullet states it, with its provenance.**
+18. **Every line carries a rule.** Apply `## Minimal prose — every line carries a rule` above to every sentence of the document: a sentence of non-rule prose, as that section defines it, is the finding.
+
+   - The text that section exempts is never this finding; take its exemptions from it.
+   - A rule restated from the document that owns it is this finding, with `shared_document` as that owner where the restated rule is the shared document's.
+   - **Concrete correction: quote the sentence and give the rule it stands in for, stated as a direct instruction without the argument, or delete it where it stands in for no rule.**
 
 ## The corpus pass — what to verify
 
-On `pass: corpus` you read every member of `corpus_documents` and answer one question: **is the corpus coherent as a set?** The ids below are `C1`–`C6`, a space disjoint from (1)–(17), so no corpus-check finding can be read as a document-pass check. The `target: project` exception below runs (1)–(15) ids on this axis, over one member; C2's overlap with check (12) is raised under its own `C2` id.
+On `pass: corpus` you read every member of `corpus_documents` and answer one question: **is the corpus coherent as a set?** The ids below are `C1`–`C7`, a space disjoint from (1)–(18), so no corpus-check finding can be read as a document-pass check. The `target: project` exception below runs (1)–(15) ids on this axis, over one member; C2's overlap with check (12) is raised under its own `C2` id.
 
 C1. **Contradiction** — two members carry rules that cannot both be followed. Evidence names both members and a quoted anchor in each; the correction names **which one** changes.
 
@@ -150,7 +172,9 @@ C5. **Coverage** — a configured layer whose document says nothing about what a
 
 C6. **Census and stack-restatement voice across the set** — check (9)'s tests, judged once over every member so one shape is not accepted in one document and refused in another. Its carve-outs are check (9)'s own, applied unchanged and not restated here; the absence shape they protect is carve-out (a) below.
 
-**Disjointness — do not re-run checks (1)–(15) over a member that already had its document pass.** A finding whose evidence sits **inside one member alone** belongs to that pass, and raising it here is the second pass repeating the first. **Two exceptions, both named where they are stated:** C2's actor-name clause above, and the `target: project` member below, which had no document pass at all.
+C7. **Non-rule prose across the set** — check (18)'s test, with the exemptions and the correction check (18) applies, run over every member of `corpus_documents`, `role: context` members and the `target: project` member's two composed sections included; on the `target: project` member, the project paragraph's statement of what the project is and who uses it, which `${CLAUDE_PLUGIN_ROOT}/commands/analyze.md` → `(4b)` requires, is never this finding; a rule restated from **another member** that owns it is `C3`, never `C7`, and a finding fires under one id.
+
+**Disjointness — do not re-run checks (1)–(15) over a member that already had its document pass.** A finding whose evidence sits **inside one member alone** belongs to that pass, and raising it here is the second pass repeating the first. **Three exceptions, each named where it is stated:** C2's actor-name clause above, the `target: project` member below, which had no document pass at all, and `C7` above.
 
 **The second of those exceptions is `.claude/CLAUDE.md` (`target: project`).** Over that member only, also apply checks **(3), (4), (7), (8), (9), (10), (12), (13), (14) and (15)**, and check (1)'s provenance-line clause to each composed section's closing one-line provenance note (`${CLAUDE_PLUGIN_ROOT}/commands/analyze.md` → `(4b)`) — and over **only the two sections the dispatching session composes**, the project paragraph under the `# <project_name>` heading and the file-naming table (`${CLAUDE_PLUGIN_ROOT}/commands/analyze.md` → `(4b)`). Grade both, whichever of them the session composed, and return every finding: the caller disposes of one landing in a section it did not write. Five do not apply to it, each for its own reason:
 
@@ -178,7 +202,7 @@ Where the auto-loaded `CLAUDE.md` routing table names a document this definition
 
 Do **not** nitpick prose, wording or heading style — this review is factual correctness, not editing.
 
-**Checks (9) and (10) are not that.** An implementer is graded against whatever this document states, so an invented intent or a census is a factual defect.
+**Checks (9), (10) and (18), and `C6` and `C7`, are not that.** An implementer is graded against whatever this document states, so an invented intent or a census is a factual defect.
 
 **No finding that asks for more prose without naming the reader who reaches the wrong answer without it, and stating that wrong answer.** A finding that names neither is not a finding.
 
@@ -196,7 +220,7 @@ That object is your return value; you write no file, on either axis. Field names
 - `document_path` — `document_reviewed` only: the document reviewed. A corpus return carries no top-level `document_path`, each finding naming its own.
 - `findings` (array of objects) — `document_reviewed` and `corpus_reviewed`: one or more items, one per finding; omitted when there is none. A finding whose correction lands in a `role: context` member is returned here the same way: the **caller** decides dispatchability from `role` and reports what it cannot dispatch.
   - `document_path` — `corpus_reviewed` only: the member the correction lands in.
-  - `check_id` — `corpus_reviewed` only: `C1`–`C6` for a corpus check, or the **document-pass check number** for a finding against the `target: project` member, the only member those checks run over.
+  - `check_id` — `corpus_reviewed` only: `C1`–`C7` for a corpus check, or the **document-pass check number** for a finding against the `target: project` member, the only member those checks run over.
   - `claim` — the claim or omission.
   - `evidence` — the file and the symbol or quoted substring that contradicts it; on `corpus_reviewed`, the sibling document and the **quoted anchor** in it. Never a line coordinate.
   - `correction` — the **concrete correction**.

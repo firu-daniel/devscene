@@ -38,6 +38,8 @@ Each trigger an agent grades Must Fix names its class in that agent's `### Must 
 
 ## Never a Must Fix on its own
 
+Non-rule prose a change adds to a conventions document is never on this list, whether the sentence is true or false: `## Calibration` grades it.
+
 - A code comment or doc comment.
 - A sentence that only describes the project and has become false, including a stale count, unless the change adds it to an agent, command or instruction file.
 - Output wording that states something inaccurate but gives no step to follow.
@@ -66,6 +68,8 @@ Each trigger an agent grades Must Fix names its class in that agent's `### Must 
 | A task breaks an existing test it does not edit. | Must Fix, **Wrong build**. |
 | A change adds text to an agent, command or instruction file beyond what its reader must do, the facts it needs to do that, and every edge case. | Must Fix, **Broken contract**: "If <reader> loads <file>, then it reads <quoted text>, which changes nothing it does." |
 | A task asks for such text. | Must Fix, **Wrong build**: "If the implementer follows <task>, then <file> gains <quoted text>, which changes nothing its reader does." |
+| A change adds non-rule prose to a conventions document — a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use. The document contract's required parts are never non-rule prose: the `> **Read this when:**` banner, the example, each rule's provenance, the document-level provenance line with any closing clause naming a hand edit, the `## Not determined` entries, and the rule block kept from the shipped skeleton. | Must Fix, **Broken contract**: "If <reader> loads <document>, then it reads <quoted sentence>, which states no rule it applies." |
+| A task or finding asks for such prose. | Must Fix, **Wrong build**: "If the implementer follows <task or finding>, then <document> gains <quoted sentence>, which states no rule its reader applies." |
 
 ## Who may cite this
 

@@ -45,7 +45,7 @@
             "description": "One finding, naming the member its correction lands in and the check it fires under.",
             "properties": {
               "document_path": { "type": "string", "minLength": 1, "description": "The corpus member the correction lands in." },
-              "check_id": { "type": "string", "minLength": 1, "description": "C1-C6 for a corpus check, or a document-pass check number for a finding against the target: project member." },
+              "check_id": { "type": "string", "minLength": 1, "description": "C1-C7 for a corpus check, or a document-pass check number for a finding against the target: project member." },
               "claim": { "type": "string", "minLength": 1, "description": "The claim or omission found." },
               "evidence": { "type": "string", "minLength": 1, "description": "The sibling document and a quoted anchor in it, never a line coordinate." },
               "correction": { "type": "string", "minLength": 1, "description": "The concrete correction." }

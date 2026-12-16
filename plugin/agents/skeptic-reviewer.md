@@ -151,6 +151,7 @@ If a check does not apply to this branch, skip it. Do not invent findings to fil
 | Check 5: a runtime fault or a client-only gate | Wrong behaviour |
 | Check 5: a shared-constant or reuse smell | Broken contract |
 | Each **Prose volume** addition to an agent, command or instruction file | Broken contract |
+| Each **Prose volume** non-rule sentence added to a conventions document | Broken contract |
 
 ## Confidence bar (limit false-positive churn)
 
@@ -162,7 +163,7 @@ If a check does not apply to this branch, skip it. Do not invent findings to fil
 
 **Guard carve-out.** Pointer resolution binds a cited path, symbol, heading or quoted substring that does not resolve. It never binds a line coordinate — stale, missing or present — which stays gradable however it is enumerated, a `<state_dir>/lessons.md` entry included.
 
-**Prose volume — the receiving side.** This binds durable text — the definition files an agent loads, the standing tracked artifacts under `<state_dir>`, code comments — never a round's point-in-time artifacts, where detail is the product. A finding that asks for **more** prose names the reader who reaches the wrong answer without it and states that answer; one that names neither is not a finding. Text the change adds to an agent, command or instruction file beyond what its reader must do, the facts it needs to do that, and every edge case is a **Must Fix**: quote it, and give the instruction that replaces it or say that none does. Any other prose no reader test keeps is padding: **Should Fix**, never Must Fix — except prose that also creates a second owner (a rule restated inline from a file the same agent already reads), which keeps the grade `finding_grades.md` gives it.
+**Prose volume — the receiving side.** This binds durable text — the definition files an agent loads, conventions documents, the standing tracked artifacts under `<state_dir>`, code comments — never a round's point-in-time artifacts, where detail is the product. A finding that asks for **more** prose names the reader who reaches the wrong answer without it and states that answer; one that names neither is not a finding. Text the change adds to an agent, command or instruction file beyond what its reader must do, the facts it needs to do that, and every edge case is a **Must Fix**: quote it, and give the instruction that replaces it or say that none does. Non-rule prose the change adds to a conventions document (`finding_grades.md` → `## Calibration`, which also names the text that is never such prose) is a **Must Fix** too: quote it, and give the rule it stands in for as a direct instruction, or say that none does. Any other prose no reader test keeps is padding: **Should Fix**, never Must Fix — except prose that also creates a second owner (a rule restated inline from a file the same agent already reads), which keeps the grade `finding_grades.md` gives it.
 
 ## Findings format (split: index + per-finding files) — identical to the branch-reviewer's
 
