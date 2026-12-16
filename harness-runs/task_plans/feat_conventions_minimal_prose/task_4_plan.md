@@ -46,3 +46,7 @@
 - `grep -n 'Must Fix\|finding_grades' plugin/agents/conventions-reviewer.md` finds nothing.
 - `grep -c 'Read this when:\*\*` banner' plugin/agents/conventions-reviewer.md` prints `1`: the banner is named as exempt only inside the copied entry, never again in check (18). Read through: a `## Not determined` entry, or a document-level provenance line ending `edited by hand after #<number>`, meets neither check (18)'s nor `C7`'s finding condition.
 - Read through: a conventions-document sentence that argues for a rule, for example *"Errors go through `Reporter` because a test can then diff the output"*, meets check (18)'s finding condition on the document pass and `C7`'s on the corpus pass. Both corrections read *"Route every error through `Reporter`."*
+
+- **Deviations from plan:**
+  - **Assumption:** the corpus-pass intro's `a space disjoint from (1)–(17)` was changed to `(1)–(18)`, so the stated document-pass id space includes check (18). The plan did not list this edit; one token, reversible.
+  - **Assumption:** the **Disjointness** paragraph's `**Two exceptions, both named where they are stated:**` was changed to `**Three exceptions, each named where it is stated:**`, with `C7` added third. It is added third so that the next paragraph's `The second of those exceptions is .claude/CLAUDE.md` stays correct. Reversible wording.
