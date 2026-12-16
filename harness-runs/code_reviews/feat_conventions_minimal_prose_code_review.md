@@ -35,7 +35,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Drop check (18)'s restated `target: sweep` table exclusion _(layer: plugin)_
-2. [ ] **Finding 4** — Point `layer-implementer`'s moved Working-modes sentence at the entry by name _(layer: plugin)_
+2. [x] **Finding 4** — Point `layer-implementer`'s moved Working-modes sentence at the entry by name _(layer: plugin)_
 3. [ ] **Finding 1** — Exempt the project paragraph's required description from `C7` _(layer: plugin)_
 4. [ ] **Finding 3** — Keep the rule block out of the shared skeleton footer's "replace everything above" _(layer: cli)_
 

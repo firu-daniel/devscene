@@ -125,7 +125,7 @@ Copy a sibling file's or earlier section's **schema** — the same fields, the s
 
 Adapt to the mode your prompt shows.
 
-Background in the detail file is not text to copy into the file; where the detail file asks for text this bar refuses, leave it out and record that under `**Deviations from plan:**`.
+Background in the detail file is not text to copy into a file you write; where the detail file asks for text `## Minimal prose — every line carries a rule` refuses, leave it out and record that under `**Deviations from plan:**`.
 
 ### Supervised mode
 
