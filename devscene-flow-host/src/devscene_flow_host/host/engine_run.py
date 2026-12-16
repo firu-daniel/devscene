@@ -55,6 +55,11 @@ The rule: one drive, in this order —
    failure, never a loop.
 9. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
    id a row owns being the step-8 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
+With a `run_reports` target, every setup row step 4 runs and every row step 6 runs is bracketed
+in the run reports record: `held_run_reports` before the row, then, once it returns and whatever
+the row's outcome, before any return, hand-off or table restart, `commit_row_reports` through the
+main checkout's wrapper, its non-`None` line narrated with `DRIVE_NARRATION` and the drive going on
+as the outcome says. A resolved row commits nothing, nor does step 1, step 3 or a row that raises.
 Nothing passes between phases in memory: each row opens its own walker and re-reads the records.
 `consumed` follows the order the steps ran — the gate's and the setup rows' in whichever order
 steps 3–5 ran them, then each row's — without duplicates.
@@ -75,8 +80,8 @@ Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
   `run_planning`'s and `run_entry_loop`'s (`host/loop_run.py`), through their signals.
 - Argv, the stdout line, exit statuses, binding the observations and finishing them at the end of
-  the drive, and building the run reports target and committing its record then: the command
-  over this module. `run_reports` is only handed to each row's `NodeSessions`.
+  the drive, building the run reports target, and the drive-end commit of its record: the
+  command over this module.
 - `held` on `stop` or `kill-switch`: neither writes a question, so a held pair at the top level
   would read the run as parked and relaunch a run the operator stopped; the watcher archives it.
   A fault, a `graph_stop` or a raised error, exits `2` with no stdout, so it holds nothing either.
@@ -87,7 +92,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final, Literal, TypeAlias
+from typing import Final, Literal, TypeAlias, TypeVar
 
 from graphscene import Call, FlowGraph, FunctionNode, Interrupt, Walker
 
@@ -127,6 +132,7 @@ from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_present
 from devscene_flow_host.host.run_exits import StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
+from devscene_flow_host.host.run_reports import commit_row_reports, held_run_reports
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
@@ -160,6 +166,8 @@ _NO_OPEN_IDS: Final = "none"
 BRANCH_MISMATCH: Final = "the worktree is on branch '{current}', not '{branch}'"
 
 EngineKind: TypeAlias = StopKind | Literal["graph_stop"]
+
+_Ran = TypeVar("_Ran")
 
 
 @dataclass(frozen=True)
@@ -281,29 +289,32 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
             return stopped
 
     for phase in request.setup:
-        setup = await run_setup(
-            SetupRequest(
-                branch=branch,
-                worktree=worktree,
-                main_repo=request.main_repo,
-                state_dir=state_dir,
-                graph=request.graphs[phase.flow],
-                log_path=request.log_path,
-                formatter=request.formatter,
-                observations=request.observations,
-                narrate=request.narrator(phase.narration),
-                plugin_dir=request.plugin_dir,
-                command=request.command,
-                shared_args=request.shared_args,
-                environ=request.environ,
-                venv=request.venv,
-                scratch=request.scratch,
-                plugin_dir_added=request.plugin_dir_added,
-                engine=request.engine,
-                graph_files=request.graph_files,
-                remote_skipped=request.remote_skipped,
-                run_reports=request.run_reports,
-            )
+        setup = await _committing_reports(
+            request,
+            run_setup(
+                SetupRequest(
+                    branch=branch,
+                    worktree=worktree,
+                    main_repo=request.main_repo,
+                    state_dir=state_dir,
+                    graph=request.graphs[phase.flow],
+                    log_path=request.log_path,
+                    formatter=request.formatter,
+                    observations=request.observations,
+                    narrate=request.narrator(phase.narration),
+                    plugin_dir=request.plugin_dir,
+                    command=request.command,
+                    shared_args=request.shared_args,
+                    environ=request.environ,
+                    venv=request.venv,
+                    scratch=request.scratch,
+                    plugin_dir_added=request.plugin_dir_added,
+                    engine=request.engine,
+                    graph_files=request.graph_files,
+                    remote_skipped=request.remote_skipped,
+                    run_reports=request.run_reports,
+                ),
+            ),
         )
         _extend(consumed, setup.consumed)
         if setup.kind != "passed":
@@ -336,7 +347,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
             return _hand_off(drive, unowned, consumed)
         if phase.flow in ended:
             raise _ended_fault(phase, entries)
-        result = await runner(request, phase, state_dir)
+        result = await _committing_reports(request, runner(request, phase, state_dir))
         _extend(consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
@@ -352,6 +363,24 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         if owner is not None:
             raise _ended_fault(owner, entries)
     return _hand_off(drive, NEXT_DONE if entry is None else entry, consumed)
+
+
+async def _committing_reports(request: EngineRequest, row: Awaitable[_Ran]) -> _Ran:
+    target = request.run_reports
+    if target is None:
+        return await row
+    before = held_run_reports(target.repo_root, target.state_dir, target.branch)
+    ran = await row
+    line = await commit_row_reports(
+        commit_wrapper_path(request.main_repo),
+        target.repo_root,
+        target.state_dir,
+        target.branch,
+        before,
+    )
+    if line is not None:
+        request.narrator(DRIVE_NARRATION)(line)
+    return ran
 
 
 def _hand_off(

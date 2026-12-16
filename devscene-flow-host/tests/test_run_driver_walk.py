@@ -418,14 +418,17 @@ def test_a_converging_first_drive_records_the_graph_hash_and_narrates_the_same_h
     drive = _drive(tmp_path, recorded=False)
     assert (drive.status, drive.stdout, drive.stderr) == (0, _HANDED_OFF, ""), _show(drive)
     # The `qa` phase is off, so the UI loop is skipped: no `ui-test-plan` commit, no `P2` flip.
-    # `graph-hash` is the gate's, before the setup row; `observations` and then `run-reports`,
-    # which the plan writer's return created, are the command's flush, after.
+    # `graph-hash` is the gate's, before the setup row. The plan writer's return created
+    # `run-reports` during the planning row, so the row's own record commit follows its last
+    # commit; this wrapper commits nothing, so the command's flush, `observations` and then
+    # `run-reports`, commits the record again after.
     assert drive.wrapper == [
         "graph-hash",
         "ledger",
         "ledger-flip --entry P0",
         "plan-round --round 0 --flip P1",
         "task-plan --flip P3",
+        "run-reports --push",
         "observations --push",
         "run-reports --push",
     ], _show(drive)
@@ -476,6 +479,7 @@ def test_a_converging_drive_with_qa_makes_two_convergence_commits_each_followed_
         _push(drive),
         "commit-on-branch.sh --artifact task-plan --flip P3",
         _push(drive),
+        "commit-on-branch.sh --artifact run-reports --push",
         "commit-on-branch.sh --artifact observations --push",
         "commit-on-branch.sh --artifact run-reports --push",
     ], _show(drive)
@@ -504,6 +508,7 @@ def test_a_no_ui_drive_commits_the_p2_flip_alone_between_the_round_and_the_task_
         _push(drive),
         "commit-on-branch.sh --artifact task-plan --flip P3",
         _push(drive),
+        "commit-on-branch.sh --artifact run-reports --push",
         "commit-on-branch.sh --artifact observations --push",
         "commit-on-branch.sh --artifact run-reports --push",
     ], _show(drive)
