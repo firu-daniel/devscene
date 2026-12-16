@@ -50,3 +50,8 @@
 - `grep -n -E '13k|13l|13m' scripts/run-gates.sh` shows the three arms, the round list and the header. Each arm's command matches, word for word, the leg `docs/development.md` names for it.
 - Every command the edited paragraph adds is in inline code, as its neighbours are, or in a fenced block where the paragraph already fences its command.
 - `git diff --name-only` lists no file other than the two targets. In particular, `devscene.config.json` is unchanged.
+
+**Deviations from plan:**
+
+- The verification claim "`bash -n scripts/run-gates.sh` passes" was not executed directly: the free-standing `bash -n` was refused by the tool layer (*"Permission to use Bash has been denied because Claude Code is running in don't ask mode"*). Per the bullet's own fallback it rests on the shell-parse leg of `bash scripts/typecheck.sh`, run as written: `check-shell-parse: 132 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed`, closing `PASS: typecheck`.
+- `git diff --name-only HEAD` also lists `harness-runs/improvement_observations/refactor_run_summary_package.md`, modified before this unit started (present in `git status` before any edit); this unit did not touch it.
