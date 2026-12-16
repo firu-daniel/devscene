@@ -1,0 +1,11 @@
+# Architecture review — feat_run_reports_row_commit
+
+## Context
+
+Branch `feat_run_reports_row_commit`, reviewed 2026-12-16 against `origin/dev...HEAD` (11 changed files; 14 run-artifact files excluded from the reviewed diff). The plan index `harness-runs/story_plans/feat_run_reports_row_commit_story_plan.md` was read for context only. Segments reviewed: (1) `devscene-flow-host` source — `host/run_reports.py` (new `held_run_reports`, `commit_row_reports`), `host/engine_run.py` (new `_committing_reports` row bracket around each setup and table row), `commands/run_driver.py` (docstring only); (2) `devscene-flow-host/tests/` — the new `test_run_reports_row_commit.py` and edits to `test_engine_run.py`, `test_run_reports.py`, `test_run_reports_drive.py`, `test_run_driver_walk.py` and the support module `observed_run.py`; (3) the commit wrapper comment in `cli/templates/scripts/commit-on-branch.sh` (`cli` layer) and its byte-identical self-adopted copy `scripts/commit-on-branch.sh` (`general` layer). Rule sources: `.claude/context/devscene-flow-host.md`, `.claude/context/cli.md`, `.claude/context/conventions.md`, with the other layers' documents read and not engaged by this diff.
+
+Headline: the change respects the layering. The new commit logic sits in `host` beside the existing `commit_run_reports` (a harness rule over the record, per `.claude/context/devscene-flow-host.md` → `## The internal layers`), reuses `records/run_reports.py` → `run_reports_path` rather than restating the path, and imports point down only (`host` → `host`, `host` → `records`). `engine_run.py` takes the wrapper from the main checkout through `host/commit_points.py` → `commit_wrapper_path(request.main_repo)` (`## Errors`), narrates under `DRIVE_NARRATION` (`## Shared code and constants`), and both changed modules restate their rule and their *"Deliberately not covered"* in their docstrings. The new test file opens with *"The rule this file exists to enforce"*, imports only `devscene_flow_host` and the suite's own support modules by bare name, and plants its runs under `tmp_path`. The wrapper comment change lands in both copies, each in its own layer's path. No finding at any grade.
+
+## Phase 2 Readiness — Ordered Fix List
+
+No findings.
