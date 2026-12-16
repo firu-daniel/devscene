@@ -172,7 +172,7 @@ C5. **Coverage** — a configured layer whose document says nothing about what a
 
 C6. **Census and stack-restatement voice across the set** — check (9)'s tests, judged once over every member so one shape is not accepted in one document and refused in another. Its carve-outs are check (9)'s own, applied unchanged and not restated here; the absence shape they protect is carve-out (a) below.
 
-C7. **Non-rule prose across the set** — check (18)'s test, with the exemptions and the correction check (18) applies, run over every member of `corpus_documents`, `role: context` members and the `target: project` member's two composed sections included; a rule restated from **another member** that owns it is `C3`, never `C7`, and a finding fires under one id.
+C7. **Non-rule prose across the set** — check (18)'s test, with the exemptions and the correction check (18) applies, run over every member of `corpus_documents`, `role: context` members and the `target: project` member's two composed sections included; on the `target: project` member, the project paragraph's statement of what the project is and who uses it, which `${CLAUDE_PLUGIN_ROOT}/commands/analyze.md` → `(4b)` requires, is never this finding; a rule restated from **another member** that owns it is `C3`, never `C7`, and a finding fires under one id.
 
 **Disjointness — do not re-run checks (1)–(15) over a member that already had its document pass.** A finding whose evidence sits **inside one member alone** belongs to that pass, and raising it here is the second pass repeating the first. **Three exceptions, each named where it is stated:** C2's actor-name clause above, the `target: project` member below, which had no document pass at all, and `C7` above.
 
