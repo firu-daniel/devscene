@@ -39,3 +39,11 @@ The walker environment `scripts/python/.venv` is re-provisioned as the request's
 
 - `git status --porcelain` lists no file this unit changed.
 - The lock conditions are read off `git show HEAD:uv.lock` itself, never off a working-tree copy.
+
+**Deviations from plan:** None to the spec; the both-hold record follows. Read off `git show HEAD:uv.lock` after the maintainer's re-lock (answer_2).
+- Lock commit: `171b648b chore: Lock the Python workspace with devscene-run-report` (`git log -1 --format='%h %s' -- uv.lock`).
+- `[manifest] members`: `devscene-flow-host`, `devscene-run-report`, `graphscene`.
+- `devscene-run-report` entry: `source = { editable = "devscene-run-report" }`; `[package.metadata] requires-dist = [{ name = "devscene-flow-host", editable = "devscene-flow-host" }]` — no other runtime dependency.
+- `devscene-run-report/.venv/pyvenv.cfg` exists (`test -f`).
+- Information only: `scripts/python/.venv/bin/devscene-run-reports` is executable (`test -x`).
+- No code file changed; `git status --porcelain` lists only `harness-runs/improvement_observations/refactor_run_summary_package.md`, which this unit did not touch.

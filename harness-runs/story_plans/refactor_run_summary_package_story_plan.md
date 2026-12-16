@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/refactor_run_summary_package
 2. [x] **Task 2** — Give the report verb its own flow host command under the console script devscene-run-reports _(layer: devscene-flow-host)_ _(points: 20)_
 3. [x] **Task 3** — Create the devscene-run-report package, its workspace membership and its toolchain row _(layer: general)_ _(points: 20)_
 4. [x] **Task 4** — Link park point: scripts/python/devscene-run-report is committed on the branch _(layer: general)_ _(points: 5)_
-5. [ ] **Task 5** — Re-lock park point: the root uv.lock with devscene-run-report is committed and its environment provisioned _(layer: general)_ _(points: 5)_
+5. [x] **Task 5** — Re-lock park point: the root uv.lock with devscene-run-report is committed and its environment provisioned _(layer: general)_ _(points: 5)_
 6. [ ] **Task 6** — Copy the two summary-only readers and their suites into devscene-run-report's records _(layer: general)_ _(points: 20)_
 7. [ ] **Task 7** — Copy the task-run renderer and its template into devscene-run-report's render layer _(layer: general)_ _(points: 15)_
 8. [ ] **Task 8** — Give devscene-run-report the devscene-run-summary write command and its acceptance suite _(layer: general)_ _(points: 20)_
