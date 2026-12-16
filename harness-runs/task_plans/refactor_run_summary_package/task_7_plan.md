@@ -44,3 +44,9 @@ The template stays a package-data file read through `importlib.resources`, never
 - `git diff --no-index devscene-flow-host/src/devscene_flow_host/host/run_summary.py devscene-run-report/src/devscene_run_report/render/run_summary.py` shows only the fact- and review-type import lines, the `files(…)` line and the one docstring citation. The `replace_file`, machine-path and `one_line` import lines are the same on both sides.
 - `git grep -n 'def one_line' -- devscene-run-report/src` finds nothing.
 - `git diff --no-index` over the two `test_run_summary.py` files shows only import lines, and no `assert` line differs.
+
+**Deviations from plan:**
+
+- The renderer's docstring citation grew by `` `devscene-flow-host`'s `` and passed the 100-column `ruff` limit, so the four lines from that citation to the docstring's `replace_file` were re-wrapped. Wording is unchanged apart from the one citation, so the renderer's `git diff --no-index` shows that re-wrap as well as the import and `files(…)` lines.
+- `ruff`'s `I` rules put first-party `devscene_run_report` imports in their own block after the third-party `devscene_flow_host` block, as `tests/test_task_run_review.py` does. So the `one_line` import line, unchanged, now sits above the `devscene_run_report.records` imports in the renderer, and in the suite the `devscene_run_report.render.run_summary` import moved to the end of the import block. Each `git diff --no-index` shows that move as lines removed and added. No `assert` line differs.
+- **Assumption:** the suite's docstring is copied unchanged, as the plan says, so it still cites `` `host/run_summary.py` `` and `` `tests/test_machine_paths.py` ``, which are `devscene-flow-host` paths. This is reversible: one docstring edit, which Task 10 can make when it deletes the flow host's copies.
