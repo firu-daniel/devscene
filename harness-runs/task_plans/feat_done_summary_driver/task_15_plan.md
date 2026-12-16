@@ -34,3 +34,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes.
 - `bash scripts/typecheck.sh`, run whole-tree, reports no failure in a file this task changed.
+
+**Deviations from plan:**
+- The `D` `[x]` saved-walk case is parametrized over a saved `Call` and a saved park at `commit`, as the suite's `Ds`, `Do` and `Dc` saved-walk cases are; the plan named the `Call` alone.
+- The `Dd`-open case runs over the table `(_STATS_PHASE, CLARIFICATION_DIGEST_PHASE, RUN_COMPLETE_PHASE)`, parametrized over `Ds` open and `Ds` `[x]`: with `Ds` `[x]` the statistics and digest rows read resolved, so the hand-off at `Dd` comes from the run-complete row's own unowned-entry check.
+- **Assumption:** the run-complete graph's saved walk at `commit` is reached by `start("check")`, `next("complete", "check")`, `next("written", "write")`, read off `cli/templates/scripts/flows/task_run_complete.graph.json`; reversible by changing the helper `_save_complete_walk_at_commit`.

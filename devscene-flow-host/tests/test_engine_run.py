@@ -55,7 +55,15 @@ fakes ticking `Ds`, `Do` then `Dc` leading to a hand-off at `D`, their consumed 
 outcome's; `Dd` open hands off at `Dd` and calls none of the three; `Ds` `[x]` and `Do` open with
 `Dc` `[x]` runs the observations row alone; `Do` `[x]` and `Dc` open runs the digest row alone; a
 row's entry `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the
-row, and with no saved walk does not; each runner is handed the request's fields. With a
+row, and with no saved walk does not; each runner is handed the request's fields. With the
+clarification-digest row then the run-complete row, over the same ledger with `Do` `[x]`: `Dc`
+and `D` open run the digest fake, then the run-complete fake, in one drive, their ticks handing
+off `done` with their consumed pairs; `Dc` and `D` `[x]` with no saved walk narrate both rows
+resolved and call neither runner; `D` `[x]` with a walk saved at `commit`, as an unfinished `Call`
+or as its park, runs the run-complete row; with the statistics row first, `Dd` open hands off at
+`Dd` and never calls the run-complete runner; the runner is handed the request's `branch`,
+`worktree`, `main_repo` and `environ`; a run-complete fake returning `park` is `park`, `D` left
+open. With a
 `run_reports` target, `commit_row_reports` is called once per row run — the setup row's first,
 with `before` the record's bytes that row saw — after the row and before the next one, through the
 main checkout's commit wrapper, and a line it returns is narrated `[run-drive] <line>` with the
@@ -72,14 +80,17 @@ The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
 `task_run_gates.graph.json`, `task_branch_statistics.graph.json`,
-`task_improvement_observations.graph.json` and `task_clarification_digest.graph.json`, read-only.
-The Run gates, statistics, observations and clarification-digest rows' runners are replaced with
-`pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`, `run_statistics_row`,
-`run_observations_row` and `run_clarification_digest_row`, the setup row's on `run_setup` in
+`task_improvement_observations.graph.json`, `task_clarification_digest.graph.json` and
+`task_run_complete.graph.json`, read-only.
+The Run gates, statistics, observations, clarification-digest and run-complete rows' runners are
+replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`,
+`run_statistics_row`, `run_observations_row`, `run_clarification_digest_row` and
+`run_run_complete_row`, the setup row's on `run_setup` in
 two cases, and `commit_row_reports` in the row-bracket cases, its comparison rule being
 `tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
 `tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
-`tests/test_clarification_digest_run.py`'s and `tests/test_setup_run.py`'s. The configuration,
+`tests/test_clarification_digest_run.py`'s, `tests/test_run_complete_run.py`'s and
+`tests/test_setup_run.py`'s. The configuration,
 the ledger, the task prompt and the clarification pairs are planted under
 `tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
 and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
@@ -126,7 +137,14 @@ from devscene_flow_host.host.loop_rows import (
 )
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
-from devscene_flow_host.host.phases import PLANNING_PHASE, SETUP_TABLES, Phase, table_graph_files
+from devscene_flow_host.host.phases import (
+    CLARIFICATION_DIGEST_PHASE,
+    PLANNING_PHASE,
+    RUN_COMPLETE_PHASE,
+    SETUP_TABLES,
+    Phase,
+    table_graph_files,
+)
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
@@ -2005,6 +2023,138 @@ def test_a_single_walk_runner_is_handed_the_requests_fields(
     assert (passed.log_path, passed.formatter) == (tmp_path / "planning.log", "true")
     assert passed.environ is request.environ
     assert passed.observations is request.observations
+
+
+# --- The run-complete row ------------------------------------------------------------------------
+
+_COMPLETE_FLOW: Final = "task_run_complete"
+_COMPLETE_TABLE: Final = (CLARIFICATION_DIGEST_PHASE, RUN_COMPLETE_PHASE)
+_COMPLETE_RESOLVED: Final = "[run-drive] phase task_run_complete: resolved"
+_COMPLETE_NARRATED: Final = "[complete-drive] fake D row ran"
+_HANDOFF_NEXT_DONE: Final = "[run-drive] hand-off: next done"
+_D_OPEN: Final = "- [ ] D. Run complete"
+
+
+def _plant_complete(tmp_path: Path, *, dc: str, d: str, dd: str = "-", ds: str = "x") -> Path:
+    """`_plant_done` with `Do` `[x]` and `D`'s mark given."""
+    root = _plant_done(tmp_path, dd=dd, ds=ds, do="x", dc=dc)
+    ledger = root / _LEDGER
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text.replace(_D_OPEN, f"- [{d}] D. Run complete"), encoding="utf-8")
+    return root
+
+
+def _complete_request(
+    tmp_path: Path, root: Path, log: list[str], table: tuple[Phase, ...] = _COMPLETE_TABLE
+) -> EngineRequest:
+    request = _request(tmp_path, root, log, table=table)
+    graphs = {phase.flow: load_graph_file(_FLOWS / (phase.flow + ".graph.json")) for phase in table}
+    return replace(request, graphs={**request.graphs, **graphs})
+
+
+def _fake_run_complete(
+    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome, *, tick: bool = False
+) -> list[RowRequest]:
+    return _fake_single_row(monkeypatch, "run_run_complete_row", "D", outcome, tick)
+
+
+def _save_complete_walk_at_commit(root: Path, *, parked: bool) -> None:
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_COMPLETE_FLOW + ".graph.json")))
+    walker.start("check")
+    walker.next("complete", "check")
+    walker.next("written", "write")
+    if parked:
+        walker.next("error", "commit")
+
+
+def test_the_run_complete_row_runs_after_the_digest_row_and_its_tick_hands_off_done(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_complete(tmp_path, dc=" ", d=" ")
+    digest = _fake_digest(monkeypatch, RowOutcome("handed_off", (5,)), tick=True)
+    complete = _fake_run_complete(monkeypatch, RowOutcome("handed_off", (6,)), tick=True)
+    log: list[str] = []
+    outcome = _run(_complete_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", consumed=(5, 6), next_entry="done")
+    assert log == [
+        _SETUP_PASSED,
+        _DIGEST_NARRATED,
+        _DIGEST_RESOLVED,
+        _COMPLETE_NARRATED,
+        _DIGEST_RESOLVED,
+        _COMPLETE_RESOLVED,
+        _HANDOFF_NEXT_DONE,
+    ]
+    assert (len(digest), len(complete)) == (1, 1)
+
+
+def test_dc_and_d_ticked_with_no_saved_walk_resolve_both_rows_and_run_no_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_complete(tmp_path, dc="x", d="x")
+    digest = _fake_digest(monkeypatch, RowOutcome("park"))
+    complete = _fake_run_complete(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_complete_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert log == [_SETUP_PASSED, _DIGEST_RESOLVED, _COMPLETE_RESOLVED, _HANDOFF_NEXT_DONE]
+    assert (digest, complete) == ([], [])
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_d_ticked_with_a_walk_saved_at_commit_runs_the_run_complete_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_complete(tmp_path, dc="x", d="x")
+    _save_complete_walk_at_commit(root, parked=parked)
+    calls = _fake_run_complete(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_complete_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("park")
+    assert log == [_SETUP_PASSED, _DIGEST_RESOLVED, _COMPLETE_NARRATED]
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("ds", [" ", "x"], ids=["ds-open", "ds-ticked"])
+def test_dd_open_hands_off_at_dd_and_never_runs_the_run_complete_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ds: str
+) -> None:
+    root = _plant_complete(tmp_path, dd=" ", ds=ds, dc="x", d=" ")
+    statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off"), tick=True)
+    complete = _fake_run_complete(monkeypatch, RowOutcome("handed_off"), tick=True)
+    log: list[str] = []
+    table = (_STATS_PHASE, *_COMPLETE_TABLE)
+    outcome = _run(_complete_request(tmp_path, root, log, table))
+    assert outcome == EngineOutcome("handed_off", next_entry="Dd")
+    resolved = [_STATS_RESOLVED, _DIGEST_RESOLVED] if ds == "x" else []
+    assert log == [_SETUP_PASSED, *resolved, "[run-drive] hand-off: next Dd"]
+    assert (statistics, complete) == ([], [])
+
+
+def test_the_run_complete_runner_is_handed_the_requests_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_complete(tmp_path, dc="x", d=" ")
+    calls = _fake_run_complete(monkeypatch, RowOutcome("park"))
+    request = _complete_request(tmp_path, root, [])
+    assert _run(request) == EngineOutcome("park")
+    (passed,) = calls
+    assert (passed.state_dir, passed.graph.flow) == ("state", "task_run_complete")
+    assert (passed.branch, passed.worktree, passed.main_repo) == ("feat_x", root, root)
+    assert passed.environ is request.environ
+
+
+def test_a_run_complete_park_is_park_and_leaves_d_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_complete(tmp_path, dc="x", d=" ")
+    calls = _fake_run_complete(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_complete_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("park")
+    assert log[-1] == _COMPLETE_NARRATED
+    assert len(calls) == 1
+    assert _D_OPEN + "\n" in (root / _LEDGER).read_text(encoding="utf-8")
 
 
 # --- The row bracket ----------------------------------------------------------------------------
