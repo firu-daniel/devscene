@@ -36,7 +36,7 @@ No incidental-finding leads were recorded. The one recorded assumption, in Task 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Correct the driver docstring: the drive-end commit recovers only an untracked record a refused row commit left _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Correct the driver docstring: the drive-end commit recovers only an untracked record a refused row commit left _(layer: devscene-flow-host)_
 
 ---
 

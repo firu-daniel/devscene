@@ -32,8 +32,9 @@ row's `NodeSessions` handed one `RunReportsTarget` over the worktree, `stateDir`
 a park and a hand-off included — `Observations.finish`, which commits the file, then
 `commit_run_reports` through the same wrapper, a returned line narrated under `DRIVE_NARRATION`,
 so a resumed job finds the record committed. Each row's own commit of the record is
-`run_engine`'s, so this drive-end commit commits whatever those left uncommitted, a refused row
-commit's record included. Narration is appended to `--log`: a row's lines under its phase's
+`run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
+refused row commit left untracked, never the reports of a row whose refused commit put the record
+back to its bytes at `HEAD`. Narration is appended to `--log`: a row's lines under its phase's
 prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
 fresh drive, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
 `[gates-drive] ` for the Run gates row, `[stats-drive] ` for the statistics row, `[obs-drive] `
