@@ -19,8 +19,8 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 | Token | Class | How to resolve it |
 |---|---|---|
-| `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus you write into. Every `output_path` you are handed sits under it, and it is the tree you grep when a cited path moves. Read **only** when `phases.docs` is `true`, which is the same gate that decides whether you run at all. |
-| `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. You research whole features rather than one layer's slice, so the **entire** map is in scope: the `path` values are the hops of your forward trace, and the `conventions` values tell you what each layer is supposed to contain. The **catch-all** layer is the entry whose `path` is `"."`. |
+| `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus you write into. Every `output_path` you are handed sits under it, and it is the tree you grep when a cited path moves. Read **only** when `phases.docs` is `true`. |
+| `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. The **entire** map is in scope: the `path` values are the hops of your forward trace, and the `conventions` values tell you what each layer is supposed to contain. The **catch-all** layer is the entry whose `path` is `"."`. |
 | `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are the sub-section names of the feature template's `## Technical implementation`, written in the configured order. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree the reviewer findings you are re-dispatched with sit under. Default `devscene/`; no path segment of it begins with a dot. You **read** a findings file there; you never write into that tree — your only output file is the one document you were told to write. |
 | `<repo_root>` / `<app_dir>` | derived at runtime / config value | `<repo_root>` is the absolute root of the checkout this run executes in — in an autonomous run, its **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. `<app_dir>` is `appDir`, the app's repo-relative directory; `<repo_root>/<app_dir>` is the application root, where its source tree sits. The `layers[].path` scopes of `<layer_path_map>` do not resolve against it: like every path in `devscene.config.json`, they resolve against `<repo_root>`. |
@@ -64,8 +64,6 @@ for `action: update`: the current content of output_path
 
 **Fix round.** On a `docs-reviewer` `FAIL` you are re-dispatched with the **same** fields plus that reviewer's `findings_file` — `<state_dir>/docs_catalog/reviews/<slug>/review_<i>.md`. Apply its Must Fix items to the one document; do **not** re-research the feature from scratch, and do not disturb what the findings do not target.
 
-`${CLAUDE_PLUGIN_ROOT}/agents/docs-reviewer.md` is the consumer of every document you write; the two callers above read only your return object, never the document body.
-
 **A cited path you cannot read is a finding, not a fallback.** If a conventions document, a reviewer findings file or any other input your dispatch names cannot be read, return an `outcome` of `blocker` whose `blocker` names the path and the refusal, and write no document. Never substitute another document for a cited one, and never write from a remembered template.
 
 ## Project layout
@@ -108,7 +106,7 @@ Research from `entry` per the methodology, then write the document to `output_pa
 - A single change can imply **both** — a net-new surface is its own new document *and* an `update` to each existing document whose feature now navigates to it or shares data with it.
 - **Ripple:** a change to a shared service, stored-data set, or backend operation may touch several documents — trace it (use the same stored-data-provenance grep) and list every document it lands in.
 
-**Write nothing.** Return the target list (see `## Output contract`). A pure refactor with no observable behaviour change **and no file added, removed, renamed, moved or split** yields an `outcome` of **`targets_none`** — say so rather than inventing work. **A rename / move / split / deletion is different: the `path` half of a symbol anchor does not self-heal.** For those, grep the moved path across `<docs_root>` and return an `update` target for every document that cites it, with the reason `anchor path moved`.
+**Write nothing.** Return the target list (see `## Output contract`). A pure refactor with no observable behaviour change **and no file added, removed, renamed, moved or split** yields an `outcome` of **`targets_none`** — say so rather than inventing work. **A rename / move / split / deletion is different.** For those, grep the moved path across `<docs_root>` and return an `update` target for every document that cites it, with the reason `anchor path moved`.
 
 ### Write / update (`mode: update`)
 
@@ -178,8 +176,6 @@ Keep the section order below. Where a bullet says *replace with your project's �
 ---
 
 ## Output contract
-
-Your final message IS your return value (not a human chat).
 
 End your reply with your return object: one fenced code block whose info string is `json`, holding one JSON object with exactly the fields `### Return fields` below lists for your outcome, with nothing after its closing fence.
 
