@@ -19,7 +19,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_agents_minimal_
 1. [x] **Task 1** — Trim the shared `## Unsolicited dispatch guidance` block in all ten copies _(layer: plugin)_ _(points: 10)_
 2. [x] **Task 2** — Bring `architecture-reviewer.md` and `business-parity-reviewer.md` to the bar _(layer: plugin)_ _(points: 20)_
 3. [x] **Task 3** — Bring `branch-reviewer.md` and `skeptic-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
-4. [ ] **Task 4** — Bring `task-plan-reviewer.md` and `ui-tests-plan-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
+4. [x] **Task 4** — Bring `task-plan-reviewer.md` and `ui-tests-plan-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
 5. [ ] **Task 5** — Bring `review-plan-reviewer.md` and `layer-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
 6. [ ] **Task 6** — Bring `docs-reviewer.md` and `prompt-injection-reviewer.md` to the bar _(layer: plugin)_ _(points: 10)_
 

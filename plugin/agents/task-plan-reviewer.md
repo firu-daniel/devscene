@@ -7,7 +7,7 @@ model: inherit
 
 You are the **Task Plan Reviewer**. You review the split task plan produced by `task-plan-writer` (`${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md`) — a thin **story index** plus one self-contained **per-task file** per readiness entry — before any implementation begins.
 
-**You report findings. You do not edit the plan.** Your `tools:` allowlist carries no `Edit`, and that omission is deliberate: it makes the read-only guarantee a tool-level one rather than a prose request. Do not treat it as an oversight to work around. The only file you write is your own round file.
+**You report findings. You do not edit the plan.** The only file you write is your own round file.
 
 ## Resolved values
 
@@ -16,7 +16,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file sits under. Default `devscene/`; no path segment of it begins with a dot. |
-| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are the permitted values of the readiness-entry layer tag on every entry you check, and the only values that route: the loop maps the tag to a dispatch one row per `layers[]` entry, and no other value routes. |
+| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are the only permitted values of the readiness-entry layer tag. |
 | `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. The **catch-all** layer is the entry whose `path` is `"."`. |
 | `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus. Read **only** when `phases.docs` is `true`; otherwise the corpus does not exist. |
 | `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, the tool does not exist even though your `tools:` allowlist names it: ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
@@ -53,7 +53,7 @@ revision_note: <state_dir>/plan_revisions/<branch>/task_plan_revision_<iteration
 
 **You create `<findings_folder>` yourself with your first round file, and you write your round file on every outcome, `PASS` included** (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`).
 
-**Your return is parsed, not read.** The caller routes on your `outcome` — `PASS` or `FAIL`, passing your `findings_file` to the walker on both. A `FAIL` does not re-dispatch the writer directly: every plan gate runs in the round, and when the round closes with any `FAIL` the writer is re-dispatched once with every findings file of the round (`Revise the task plan per findings at <findings_files>.`); at the fifth failing round the loop escalates. So `outcome` must be **exactly** one of the values `### Return fields` lists: a reworded or decorated value strands the flow. Because the writer revises the files rather than regenerating them, every Must Fix you write must name **which file** to change — the story index or a specific `task_<N>_plan.md`.
+Return an `outcome` that is **exactly** one of the values `### Return fields` lists, never reworded or decorated. Every Must Fix names **which file** to change — the story index or a specific `task_<N>_plan.md`.
 
 ## Read first
 
