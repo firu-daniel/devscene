@@ -147,6 +147,12 @@ _[Add headings of your own as themes emerge — one per recurring theme — and 
 
 - **When a change makes agent definitions state one rule in two places, such as a checklist and a table, the same change ships the static check that holds the two aligned.** _(taught by: feat_must_fix_definition)_
 
+- **Read a block several files carry as their own copies against the minimal-prose bar like any other text: a copy elsewhere is a reason to make the same change in every copy, never a reason to keep the sentence.** _(taught by: chore_writer_agents_minimal_prose)_
+
+- **A plan that keeps a sentence under the minimal-prose bar names the reader who would reach the wrong answer without it; "shared", "pinned" or "never edit" is not a reason.** _(taught by: chore_writer_agents_minimal_prose)_
+
+- **Never declare a `## Resolved values` token the file's body does not use: drop the row instead of adding a sentence saying it is unused.** _(taught by: chore_writer_agents_minimal_prose)_
+
 ## Code structure
 
 - **A text template a program renders (a markdown document, a prompt) ships as its own file of package data, read through the package's resource API. Never hold it as string literals joined in code; only the values substituted into it stay in code.** _(taught by: feat_setup_ledger)_
