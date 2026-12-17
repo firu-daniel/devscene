@@ -8,7 +8,7 @@
 - [x] R0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/chore_writer_agents_minimal_prose_task_prompt.md sha256=dee0ae610afb56c15fe8bb67575850dd02679da9bbe73e894f741a5a9838b607
   - screened: harness-runs/user_reviews/chore_writer_agents_minimal_prose_review.md sha256=9836ef63c6ad7441862dc49625bdb1dc9ce6b4c49794a0ee0ee2dfb3ddf3f2c4
-- [ ] R1. Fix plan written & converged (parity + architecture gates PASS)
+- [x] R1. Fix plan written & converged (parity + architecture gates PASS)
 - [ ] R2. Fix plan + source review committed
 ## Fixing
 - [ ] R3. All fix-plan findings implemented (fix-plan index all [x])
