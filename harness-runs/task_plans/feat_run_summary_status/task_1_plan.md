@@ -43,3 +43,7 @@
 - `npm test --workspace cli -- test/watcher-completed-summary.test.mjs` passes, run from the repository root as one plain foreground command.
 - `git diff -- cli/templates/scripts/autonomous-watcher.sh` shows changes only in `classify_run_exit`'s `completed` arm and its comment. No other `notify` call changed, and `job_report` is untouched.
 - `git diff --name-only` lists no path under `scripts/`, and none under `cli/templates/scripts/` other than the watcher.
+
+**Deviations from plan:**
+
+- The fourth case is split into two: a `user_review` launch after a task launch whose stub commits the summary, and a `docs` launch on its own fixture whose stub commits the summary in its copy. A `docs` launch cuts a fresh working copy through `create-worktree.sh (docs)`, which failed over the copy the earlier launches left (`create-worktree.sh failed for 'feat_x'`), so it cannot follow them in one fixture. Both still assert the file is committed at the copy's `HEAD` and that the detail has no `run summary` text.

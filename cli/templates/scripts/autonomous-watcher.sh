@@ -4842,8 +4842,28 @@ classify_run_exit() {
     registry_set "$branch" stall_warned ""
     registry_set "$branch" park_loop_cycles 0
     log "run '$branch' completed — branch ready for review"
-    if headless_qa_skipped "$(registry_get "$branch" engine)"; then
-      notify completed "$branch" "$log_path" "ready for review; interactive tests skipped (headless run): run /devscene:branch-qa-test $branch from a terminal session"
+    # The detail gains `run summary on the branch: <state_rel>/run_summaries/<branch>.md`
+    # only when the engine is `task` (or empty), the state directory resolved,
+    # and that file is committed at the copy's HEAD; otherwise it is unchanged.
+    # The run-complete step writes and commits the file; this only reads it.
+    local completed_engine completed_detail="" summary_rel=""
+    completed_engine="$(registry_get "$branch" engine)"
+    if headless_qa_skipped "$completed_engine"; then
+      completed_detail="ready for review; interactive tests skipped (headless run): run /devscene:branch-qa-test $branch from a terminal session"
+    fi
+    case "$completed_engine" in
+      '' | task)
+        if [ -n "$state_abs" ]; then
+          summary_rel="${state_rel%/}/run_summaries/$branch.md"
+          git -C "$worktree" cat-file -e "HEAD:$summary_rel" >/dev/null 2>&1 || summary_rel=""
+        fi
+        ;;
+    esac
+    if [ -n "$summary_rel" ]; then
+      completed_detail="${completed_detail:+$completed_detail; }run summary on the branch: $summary_rel"
+    fi
+    if [ -n "$completed_detail" ]; then
+      notify completed "$branch" "$log_path" "$completed_detail"
     else
       notify completed "$branch" "$log_path"
     fi
