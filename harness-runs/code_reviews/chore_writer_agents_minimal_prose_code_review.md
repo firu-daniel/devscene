@@ -26,7 +26,7 @@
 
 **This section is the single source of truth for the per-item fix loop.** The orchestrator walks the `[ ]` entries below top to bottom. **Only the committing role flips a marker**: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. `[ ]` markers anywhere else, such as sub-step bullets inside a per-finding file, are informational only, and the commit step never touches them. Each entry resolves 1:1 to `harness-runs/code_reviews/chore_writer_agents_minimal_prose_code_review/finding_<K>.md`.
 
-1. [ ] **Finding 1** — Restore the sentence terminator after the bold relaxation sentence in `conventions-writer.md` _(layer: plugin)_
+1. [x] **Finding 1** — Restore the sentence terminator after the bold relaxation sentence in `conventions-writer.md` _(layer: plugin)_
 
 ---
 

@@ -26,7 +26,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 Where the auto-loaded `CLAUDE.md` routing table names a document this definition does not, this definition wins.
 
-**One relaxation, on a `pass: corpus` fix only: you may read any sibling a finding names — every conventions document, and the always-loaded project file `.claude/CLAUDE.md`** You still resolve no value of your own from it, and it is a **read** permission only: `## Scope` fences every write.
+**One relaxation, on a `pass: corpus` fix only: you may read any sibling a finding names — every conventions document, and the always-loaded project file `.claude/CLAUDE.md`.** You still resolve no value of your own from it, and it is a **read** permission only: `## Scope` fences every write.
 
 ---
 
