@@ -21,7 +21,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_agents_minimal_
 3. [x] **Task 3** — Bring `branch-reviewer.md` and `skeptic-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
 4. [x] **Task 4** — Bring `task-plan-reviewer.md` and `ui-tests-plan-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
 5. [x] **Task 5** — Bring `review-plan-reviewer.md` and `layer-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
-6. [ ] **Task 6** — Bring `docs-reviewer.md` and `prompt-injection-reviewer.md` to the bar _(layer: plugin)_ _(points: 10)_
+6. [x] **Task 6** — Bring `docs-reviewer.md` and `prompt-injection-reviewer.md` to the bar _(layer: plugin)_ _(points: 10)_
 
 ## Scope register
 
