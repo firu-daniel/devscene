@@ -20,7 +20,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_writer_agents_minimal_
 2. [x] **Task 2** — Bring `conventions-writer.md` to the bar _(layer: plugin)_ _(points: 15)_
 3. [x] **Task 3** — Bring `conventions-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
 4. [x] **Task 4** — Bring `task-plan-writer.md` and `layer-implementer.md` to the bar _(layer: plugin)_ _(points: 10)_
-5. [ ] **Task 5** — Bring `ui-tests-plan-writer.md` to the bar _(layer: plugin)_ _(points: 15)_
+5. [x] **Task 5** — Bring `ui-tests-plan-writer.md` to the bar _(layer: plugin)_ _(points: 15)_
 6. [ ] **Task 6** — Bring `user-review-fix-plan-writer.md` to the bar _(layer: plugin)_ _(points: 10)_
 7. [ ] **Task 7** — Bring `docs-writer.md` and `statistics-plan-writer.md` to the bar _(layer: plugin)_ _(points: 10)_
 8. [ ] **Task 8** — Bring `qa-tester.md` to the bar _(layer: plugin)_ _(points: 15)_

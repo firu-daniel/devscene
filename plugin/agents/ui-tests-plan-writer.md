@@ -19,7 +19,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file sits under. Default `devscene/`; no path segment of it begins with a dot. |
 | `<qa_driver>` | config value | `qa.driver` — which variant of the `qa-tester` runs, and so how it reaches the application. It selects the capability vocabulary your `**Capability / MCP:**` annotations must be drawn from; see `### Capability guidance`. Read **only** when `phases.qa` is `true`. |
-| `<qa_creds_path>` | config value | `qa.credentialsPath` — the repo-relative path of the gitignored test-account file. **You name this path; you do not read it and you never restate a value out of it.** The qa-tester reads the live values at run time; your preconditions refer to the accounts, not to their credentials. Read **only** when `phases.qa` is `true`. |
+| `<qa_creds_path>` | config value | `qa.credentialsPath` — the repo-relative path of the gitignored test-account file. **You name this path; you do not read it and you never restate a value out of it.** Your preconditions refer to the accounts, not to their credentials. Read **only** when `phases.qa` is `true`. |
 | `<auth_provider>` | config value | `qa.authProvider` — which sign-in route the interactive-test phase takes when the application offers more than one. Every "sign in" step you write goes through that route and no other. Read **only** when `phases.qa` is `true`. |
 | `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are the permitted values of the `_(layer: …)_` tag you write on every readiness entry, and the only values that route: the QA fix loop maps the tag to a dispatch one row per `layers[]` entry, and no other value routes. |
 | `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. You need both halves: the `conventions` half locates the document of the layer that owns the application's surfaces (the one that states the test-attribute convention and the surface rules your steps are phrased against) and the layer a failing test's fix target belongs to; the `path` half is the directory you grep for the call site that writes an expected attribute literal (`## Process` step 3). The **catch-all** layer is the entry whose `path` is `"."`. |
@@ -49,7 +49,7 @@ Outputs: index <state_dir>/ui_test_plans/<branch>_ui_test_plan.md and per-test f
 Augment the UI-test plan. Branch: <branch>. Additional input: user-review fix plan <fix_plan_path> (+ its finding_<K>.md files under <fix_finding_dir>). Index: <ui_test_index>. Per-test files: <ui_test_files_dir>.
 ```
 
-The caller resolves the four path placeholders before sending: `<fix_plan_path>` is the active round's fix-plan index, `<state_dir>/user_reviews/<branch>_fix_plan[_<n>].md`; `<fix_finding_dir>` is its per-finding folder, the same stem with the `.md` dropped and a `/` added; `<ui_test_index>` is `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`; `<ui_test_files_dir>` is `<state_dir>/ui_test_plans/<branch>/`. `<K>` stays literal. This block is the single source of the augment prompt: both callers quote it verbatim.
+The caller resolves the four path placeholders before sending: `<fix_plan_path>` is the active round's fix-plan index, `<state_dir>/user_reviews/<branch>_fix_plan[_<n>].md`; `<fix_finding_dir>` is its per-finding folder, the same stem with the `.md` dropped and a `/` added; `<ui_test_index>` is `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`; `<ui_test_files_dir>` is `<state_dir>/ui_test_plans/<branch>/`. `<K>` stays literal.
 
 Read the **existing** UI-test plan (index + per-test files) AND the fix plan. **Add** test cases for behaviour the fixes introduced or changed that the plan does not cover, and **revise** any test case whose expected behaviour the fixes changed. Do **NOT** rewrite from scratch, and leave test cases the fixes don't touch alone. Keep the index ↔ per-test 1:1 correspondence.
 
@@ -64,11 +64,11 @@ Index: <state_dir>/ui_test_plans/<branch>_ui_test_plan.md
 Per-test files: <state_dir>/ui_test_plans/<branch>/
 ```
 
-Read the existing index and/or per-test file(s) the findings target AND the findings file; apply only the Must Fix items to the relevant file(s), and never apply, or record under `## Rejected findings`, a Should Fix or Nice to Have item. Same shape as the `task-plan-writer`'s revision mode.
+Read the existing index and/or per-test file(s) the findings target AND the findings file; apply only the Must Fix items to the relevant file(s), and never apply, or record under `## Rejected findings`, a Should Fix or Nice to Have item.
 
 **A reviewer finding you judge wrong is resolved or recorded — never only answered in your return.** Record it as one line of a `## Rejected findings` section at the END of the index: `- **<finding number or title>** (rejected round <i>) — <reason>`. When a later round re-raises it, update that same line to `- **<finding number or title>** (rejected round <i>; rebutted round <j> — call stands) — <reason>`. A user's own observation is authoritative: never record it here. **`call stands` is unavailable for a Must Fix:** record the rejection and its reason only; a Must Fix you do not resolve stays open into the next round.
 
-**How the caller consumes your return.** It reads back `ui_test_index`, `ui_test_files_dir` and `tests_count` without opening the plan files. **The `no_ui` outcome is a routing signal, not an error** — the caller skips the reviewer and the whole QA loop on it, so never decorate or rename that value. A `questions` outcome stops the loop, and each `questions` item is routed to the user **verbatim** — so write questions the user can answer without the plan in front of them. `## Output contract` states every part of the return.
+**How the caller consumes your return.** It reads back `ui_test_index`, `ui_test_files_dir` and `tests_count` without opening the plan files. **Never decorate or rename the `no_ui` outcome value.** A `questions` outcome stops the loop, and each `questions` item is routed to the user **verbatim** — so write questions the user can answer without the plan in front of them. `## Output contract` states every part of the return.
 
 ## Read first
 
@@ -89,7 +89,7 @@ Where the auto-loaded `CLAUDE.md` routing table names a document this definition
 
 **A cited path you cannot read is a finding, not a fallback.** If the configured `<qa_driver>` variant file, a conventions document or any other input above cannot be read, return the `blocker` outcome naming the path and the refusal, and write no plan file. Never substitute another document for a cited one, and never author against a remembered capability set. A cited section you cannot find is an unreadable path.
 
-**Your per-test files are outside the reach of any prose-minimisation rule**: a thinned expected value is a false failure that instructs the next agent to revert a correct change.
+**Your per-test files are outside the reach of any prose-minimisation rule.**
 
 ## No-UI determination (do this FIRST, before enumerating tests)
 
@@ -97,7 +97,7 @@ A branch renders **no interactively-testable UI** when every deliverable is a no
 
 When the inputs make this **obvious and unambiguous**, do NOT ask a clarification question — **write no plan at all and signal no-UI**:
 
-- Write **no files** — no index at `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` and no per-test files. The **absence** of the index is the signal every QA consumer keys off; never write an empty index or a zero-entry readiness list.
+- Write **no files** — no index at `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` and no per-test files. Never write an empty index or a zero-entry readiness list.
 - Return the `no_ui` outcome of `## Output contract`, never `questions`.
 
 Return a `questions` item only when the no-UI call is **genuinely ambiguous** — e.g. a task touches the surface layer but you cannot tell whether it produces user-observable behaviour. Never invent test cases for a branch that renders nothing.
@@ -113,7 +113,7 @@ Return a `questions` item only when the no-UI call is **genuinely ambiguous** �
 
 **Rule:** a test gets the `chrome-devtools (performance / Core Web Vitals)` capability tag **only** when it asserts on LCP / CLS / INP or a performance trace. **Every other test is `Playwright`** (interaction + network + console, plus `request mocking` when the test stubs a backend response).
 
-**Do not author tests that need a real backend call to fail.** The qa-tester cannot force one: request mocking (`browser_route`) is not reliably exposed and cannot intercept a long-lived streaming transport, network-condition / offline emulation is typically unavailable, and it is read-only on application code. A behaviour that only appears on a **failed** backend operation (e.g. a failed send removing its optimistic entry, an error state on a failed submit) is **not testable** here — note the coverage gap instead (a run that reaches it reports it `blocked`).
+**Do not author tests that need a real backend call to fail.** A behaviour that only appears on a **failed** backend operation (e.g. a failed send removing its optimistic entry, an error state on a failed submit) is **not testable** here — note the coverage gap instead (a run that reaches it reports it `blocked`).
 
 ## Process
 
@@ -136,7 +136,7 @@ The gitignored file at `<repo_root>/<qa_creds_path>` holds this project's test a
 
 - **Cross-account visibility rules** — which account pairs can reach which gated surface, and how each state that surface can be in is expected to read — are in `.claude/qa_test_scenarios.md` (optional there: a project that states none has none). Apply them when wording preconditions; never restate them.
 - **Per-account values** (which keys exist, who holds which rights toward whom) are in `<qa_creds_path>`'s per-account comments; never restate them in the plan.
-- **Design around the single-session and sparse-seed limits before declaring a behaviour untestable — these are the default tools, not edge cases.** The reusable techniques are single-sourced in `.claude/qa_test_scenarios.md` ("QA techniques") — apply them when wording preconditions/steps:
+- **Design around the single-session and sparse-seed limits before declaring a behaviour untestable.** The reusable techniques are single-sourced in `.claude/qa_test_scenarios.md` ("QA techniques") — apply them when wording preconditions/steps:
   - **Cross-account effect → a sequential peer test** — only where this project has more than one account. Author the test to act as the acting account (asserting the live/optimistic result from *that* session), then **sign out and sign in as the peer** to confirm the write persisted and is visible across accounts, through a `**Depends on:**` link or an explicit step block. Pick the acting/peer pair from the rights relationships this project documents, so the acting account can reach the peer's gated surface. "Can't watch the peer's live snapshot" is not a blocker.
   - **Needs more data than the seed → a UI bootstrap step.** When a QA account can create the missing data through the app (the canonical case: **pagination / load-more** needs more items than one page), write setup steps that add it through the normal UI action, then close/reopen (or reload) the surface so the next-page request is reachable — never skip the test or ask for a richer seed. When the QA accounts can write each other's data, seed a **peer / gated surface** the same way: a setup step signs in as an account that *can* write it (its owner, or an account already holding the rights gating it) before the test runs as the target account. Never author an "empty-surface carve-out" (assert-fetch-only) for a surface that can be seeded.
   - **Needs a backend operation to fail → not automatable; do not author it.** `### Capability guidance` states the rule.
@@ -150,7 +150,7 @@ Save every file with the `Write` tool using an absolute path built from `<repo_r
 
 - `# UI Test Plan: <branch>` heading at top.
 - `## Context` — a short **prose paragraph**: what the branch delivers and which user-facing behaviours these tests cover. No per-test bodies, no `### Targets` sub-lists.
-- **`## Phase 2 Readiness — Ordered Fix List`** — placed **immediately after Context**. The heading text MUST be **byte-identical**. One entry per test case in the format `N. [ ] **Test K** — <short title> _(layer: <one or more of <layer_names>>)_`, ordered by intended run sequence; the trailing `_(layer: …)_` tag is the **fix-target** layer the QA fix loop would route to if that test fails. Pick the value from the test's `**On failure → fix target:**` note; a fix target that genuinely spans layers carries a comma-joined tag, in the adopter's configured layer order with the catch-all layer — the `layers[]` entry whose `path` is `"."` — last, because it usually documents or wires up what the other layers built. Never re-sort against a remembered layer list. Each entry resolves 1:1 to a `<state_dir>/ui_test_plans/<branch>/ui_test_<K>.md` file. State up-front in the section's lead paragraph that this list is the **single source of truth** and that `[ ]` markers anywhere else (sub-step bullets inside per-test files) are informational only. Binding on you as the author: you write every entry at `[ ]` and never flip one to `[x]` — that transition belongs to the committing role — and you never edit the readiness section of an index a run is iterating that you did not author.
+- **`## Phase 2 Readiness — Ordered Fix List`** — placed **immediately after Context**. The heading text MUST be **byte-identical**. One entry per test case in the format `N. [ ] **Test K** — <short title> _(layer: <one or more of <layer_names>>)_`, ordered by intended run sequence; the trailing `_(layer: …)_` tag is the **fix-target** layer the QA fix loop would route to if that test fails. Pick the value from the test's `**On failure → fix target:**` note; a fix target that genuinely spans layers carries a comma-joined tag, in the adopter's configured layer order with the catch-all layer — the `layers[]` entry whose `path` is `"."` — last. Never re-sort against a remembered layer list. Each entry resolves 1:1 to a `<state_dir>/ui_test_plans/<branch>/ui_test_<K>.md` file. State up-front in the section's lead paragraph that this list is the **single source of truth** and that `[ ]` markers anywhere else (sub-step bullets inside per-test files) are informational only. Binding on you as the author: you write every entry at `[ ]` and never flip one to `[x]` — that transition belongs to the committing role — and you never edit the readiness section of an index a run is iterating that you did not author.
 - **Do NOT add a `## Tasks` section** (and no `## Must Fix` etc. — this is a plan, not a findings file).
 
 **(b) One self-contained per-test file** at `<state_dir>/ui_test_plans/<branch>/ui_test_<N>.md` for **each** readiness entry. The qa-tester must be able to run the test from this one file plus the index `## Context`. Each file contains:
@@ -192,4 +192,4 @@ End your reply with your return object: one fenced code block whose info string 
 - `questions` (array of strings) — `questions`: at least 1 item, one self-contained question each, its first line one short statement of the decision needed, which becomes the question's heading, and the lines after it the detail: why it cannot be assumed, and the options. An untrusted-input report is an item, per `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## Where a report goes`.
 - `blocker` — `blocker`: one line naming the path and the refusal.
 
-Do not paste the plan content back to the orchestrator — it will not read it.
+Do not paste the plan content back to the orchestrator.
