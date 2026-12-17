@@ -8,7 +8,7 @@ Run `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_core.md` 
 
 ## Resolved values
 
-The two tokens below are neither Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) nor ordinary **path placeholders** (`<branch>`, which resolves from the core's `## Setup` as every path placeholder this flow uses does): they resolve from the adopting repository's `devscene.config.json`, are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The two tokens below are neither Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) nor ordinary **path placeholders** (`<branch>`, which resolves from the core's `## Setup` as every path placeholder this flow uses does): they resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

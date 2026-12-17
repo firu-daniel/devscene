@@ -19,8 +19,7 @@ discipline as Overrides D/E/F).
 ## Resolved values
 
 The `<…>` names in this file that resolve from **outside** it — from the runtime, or from the adopting
-repository's `devscene.config.json` — are declared here once. After this table the body uses each one as an
-ordinary path placeholder, exactly as it uses `<branch>`, `<entry-id>` and `<n>`.
+repository's `devscene.config.json` — are declared in the table below.
 
 | Token | Class | How to resolve it |
 |---|---|---|

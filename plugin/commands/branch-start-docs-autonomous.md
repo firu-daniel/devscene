@@ -8,7 +8,7 @@ description: Run the current branch's documentation checklist end-to-end autonom
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<slug>`, which this file's own text resolves): they resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<slug>`, which this file's own text resolves): they resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime.
 
 | Token | Class | How to resolve it |
 |---|---|---|

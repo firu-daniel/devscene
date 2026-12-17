@@ -6,7 +6,7 @@ This file defines the **mechanism** by which a mode-free `…_instructions_core.
 
 ## Resolved values
 
-**These are a third vocabulary.** The tokens below are neither the **bindings** this file defines (`## Binding vocabulary`, which a fork supplies) nor the **path placeholders** `### Bindings vs. path placeholders` governs (which resolve from a flow's entry core `## Setup`): they resolve from the runtime or from the adopting repository's `devscene.config.json`, identically for every flow, and are declared here once so the body below can use each one as an ordinary placeholder. Adding them does not blur this file's own two-vocabulary distinction — it names a third that resolves from neither place.
+**These are a third vocabulary.** The tokens below are neither the **bindings** this file defines (`## Binding vocabulary`, which a fork supplies) nor the **path placeholders** `### Bindings vs. path placeholders` governs (which resolve from a flow's entry core `## Setup`): they resolve from the runtime or from the adopting repository's `devscene.config.json`, identically for every flow. Adding them does not blur this file's own two-vocabulary distinction — it names a third that resolves from neither place.
 
 **`<app_root>` and `<app_dir>` are deliberately two names.** `<app_root>` is the **binding** — the flow's app root, the value a fork supplies — and `<app_dir>` is the **config token** it is built from (`<app_root>` = `<repo_root>/<app_dir>`). `<repo_root>` is the one name that appears in both tables: `## Binding vocabulary` declares it as a binding a fork must supply, and the row below states how a fork obtains its value.
 

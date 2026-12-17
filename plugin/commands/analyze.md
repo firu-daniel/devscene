@@ -10,8 +10,7 @@ argument-hint: "[<target>] [--existing|--greenfield] [--dry-run] [--yes] [--appl
 The tokens below are not ordinary **path placeholders** (`<target>` and `<json>`, which this file's own text
 resolves — `<target>` in `## Context`, `<json>` in step 5): they resolve from the adopting repository's
 `devscene.config.json`, `<shared_conventions_path>` from it where a layer names that document and from the
-literal in its own row otherwise. They are declared here once, and after this table the body uses each one as
-an ordinary placeholder.
+literal in its own row otherwise.
 
 | Token | Class | How to resolve it |
 |---|---|---|

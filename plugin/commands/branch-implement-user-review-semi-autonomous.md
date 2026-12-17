@@ -6,7 +6,7 @@ description: Implement every item of the current branch's user-review fix plan e
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, `<K>`, and the `<fix_plan_path>` / `<fix_finding_dir>` this file's own step 3 computes and hands off): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, `<K>`, and the `<fix_plan_path>` / `<fix_finding_dir>` this file's own step 3 computes and hands off): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

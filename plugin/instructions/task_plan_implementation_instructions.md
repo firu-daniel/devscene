@@ -1,6 +1,6 @@
 ## Resolved values
 
-The three tokens below are neither Mode-contract **bindings** (this file declares none) nor an ordinary **path placeholder** (`<N>`, which the orchestration loop in Phase 2 resolves): two are derived at runtime and one resolves from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The three tokens below are neither Mode-contract **bindings** (this file declares none) nor an ordinary **path placeholder** (`<N>`, which the orchestration loop in Phase 2 resolves): two are derived at runtime and one resolves from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

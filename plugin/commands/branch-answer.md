@@ -7,7 +7,7 @@ argument-hint: "[<branch>[#<n>]:] <answer text>"
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<n>`, `<MAIN_REPO>`, `<worktree>`, `<branch_fold>`, `<scratch>`, `<engine>`, which this file's own text resolves — `<MAIN_REPO>` in step 1, `<worktree>` from the registry record in step 3, and `<branch_fold>`, `<scratch>` and `<engine>` in step 8): they resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<n>`, `<MAIN_REPO>`, `<worktree>`, `<branch_fold>`, `<scratch>`, `<engine>`, which this file's own text resolves — `<MAIN_REPO>` in step 1, `<worktree>` from the registry record in step 3, and `<branch_fold>`, `<scratch>` and `<engine>` in step 8): they resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

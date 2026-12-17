@@ -6,7 +6,7 @@ description: Draft the current branch's user-review fix plan — a thin index pl
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, `<K>`, which this file's own text resolves): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, `<K>`, which this file's own text resolves): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
