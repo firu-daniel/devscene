@@ -19,7 +19,7 @@ Each entry resolves to `harness-runs/user_reviews/chore_writer_agents_minimal_pr
 3. [x] **Finding 6** — Replace the bold opening of the rejected-findings paragraph with a direct instruction in the four plan writers. _(layer: plugin)_
 4. [x] **Finding 5** — Drop the explanatory clauses from the `<docs_root>` and `<docs_retrieval>` rows in every agent file that carries them. _(layer: plugin)_
 5. [x] **Finding 3** — Rewrite the body of `## Unsolicited dispatch guidance` once, byte-identical in all ten roster files. _(layer: plugin)_
-6. [ ] **Finding 2** — Drop the unused `<app_dir>` declaration and its qualifying sentence from ten agent files. _(layer: plugin)_
+6. [x] **Finding 2** — Drop the unused `<app_dir>` declaration and its qualifying sentence from ten agent files. _(layer: plugin)_
 7. [ ] **Finding 1** — Cut the "declared here once" sentence everywhere in `plugin/`, and reword the path-placeholder sentence in 19 agent files. _(layer: plugin)_
 
 ---
