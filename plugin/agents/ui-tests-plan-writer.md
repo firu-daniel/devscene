@@ -13,7 +13,7 @@ The test cases are **black-box / behavioural**: what a user does and what the ap
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the three prompt forms of `## Invocation contract` and the `<findings_file>` the third of them carries, `<branch>` / `<N>` / `<K>` in the artifact paths and the entry shapes, and `<title>` / `<short title>` in the templates.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

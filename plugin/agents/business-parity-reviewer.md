@@ -13,7 +13,7 @@ You are the **Business Parity Reviewer**. You check that work matches the busine
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last two, which resolve from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the dispatch keys of `## Invocation contract` and the values the caller substitutes into them, `<branch>` / `<N>` / `<iteration>` in the artifact paths, `<files>` in the diff command, and `<file>` / `<symbol>` / `<title>` in the findings templates.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last two, which resolve from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

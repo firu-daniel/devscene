@@ -6,7 +6,7 @@ description: Run the current branch's task plan end-to-end — implement, branch
 
 ## Resolved values
 
-The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, which this file's own text resolves): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses each one as an ordinary placeholder.
+The tokens below are not ordinary **path placeholders** (`<branch>`, `<N>`, which this file's own text resolves): one is derived at runtime and two resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

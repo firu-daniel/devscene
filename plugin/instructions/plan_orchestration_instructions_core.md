@@ -16,7 +16,7 @@ If any agent returns a long output, summarize it down to its contract in your ow
 
 ## Resolved values
 
-**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings this file uses`, immediately below) resolve from the binding table of the fork you were dispatched via. Ordinary **path placeholders** (`<story_path>`, `<code_review_path>`, …) resolve from `## Setup` when this file is the flow's entry core. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`, are declared here once, and after this table the body uses each one as an ordinary placeholder.
+**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings this file uses`, immediately below) resolve from the binding table of the fork you were dispatched via. Ordinary **path placeholders** (`<story_path>`, `<code_review_path>`, …) resolve from `## Setup` when this file is the flow's entry core. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

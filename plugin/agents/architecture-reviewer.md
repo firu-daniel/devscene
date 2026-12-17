@@ -11,7 +11,7 @@ You are the **Architecture Reviewer**. You check that work respects the layering
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last, which resolves from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the dispatch keys of `## Invocation contract` and the values the caller substitutes into them, `<branch>` / `<N>` / `<iteration>` in the artifact paths, `<home>` in the machine-path rewrite, `<files>` in the diff command, and `<file>` / `<title>` in the findings templates.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last, which resolves from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

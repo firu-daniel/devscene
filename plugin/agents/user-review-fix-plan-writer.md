@@ -9,7 +9,7 @@ You are the **User-Review Fix Plan Writer**. You turn the user's freeform review
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the three prompt forms of `## Invocation contract` and the `<user_review_path>` / `<fix_plan_path>` / `<findings_files>` / `<feedback>` values they carry, `<branch>` / `<N>` / `<K>` / `<fix_round>` in the artifact paths, `<sha>` / `<files>` in the commit-resolution step, `<file>` / `<line>` in the user's file-and-line citation form, `<sha>` / `<file>` / `<line>` in the pull-request review comment form, and `<title>` / `<short title>` / `<rule>` in the plan templates.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

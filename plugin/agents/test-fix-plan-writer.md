@@ -9,7 +9,7 @@ You are the **Test Fix Plan Writer**. You turn one failed gate run into the fix 
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the prompt forms of `## Invocation contract` and the `<branch>` / `<log_path>` / `<test_fix_plan_path>` / `<findings_file>` / `<question_file>` / `<answer_file>` values they carry, `<sanitized branch>` / `<gate_key>` / `<gate_round>` / `<N>` / `<K>` in the artifact paths, `<status>` in the log's marker lines, `<home>` in the path-rewrite rule, `<i>` / `<j>` in the rejected-findings line, `<gate name>` in the `**Failing test:**` line, and `<title>` / `<short title>` / `<index path>` / `<per-finding folder>` in the plan templates and the return object.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime) and the last one, which resolves from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

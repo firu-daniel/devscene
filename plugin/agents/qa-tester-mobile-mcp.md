@@ -21,7 +21,7 @@ Stopping loudly is the point. A silent success here would report "nothing observ
 
 ## Resolved values
 
-The token below resolves from the adopting repository's `devscene.config.json`. It is declared here once; after this table the body uses it as an ordinary placeholder. Ordinary **path placeholders** are deliberately not listed — the body's own text resolves each where it appears.
+The token below resolves from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

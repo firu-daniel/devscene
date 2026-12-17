@@ -8,7 +8,7 @@ Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_in
 
 ## Resolved values
 
-**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) are the values *this fork supplies* to the core. Ordinary **path placeholders** (`<branch>`) resolve from the core's `## Setup`, which this fork does not restate. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`, are declared here once, and after this table the body uses each one as an ordinary placeholder. (The counters `<n>` / `<N>` and the `<path>` inside a quoted wrapper behaviour are none of the three: each is bound where it is written. `<app_root>` is named once in the table below solely to record that this fork declares no such binding.)
+**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) are the values *this fork supplies* to the core. Ordinary **path placeholders** (`<branch>`) resolve from the core's `## Setup`, which this fork does not restate. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`. (The counters `<n>` / `<N>` and the `<path>` inside a quoted wrapper behaviour are none of the three: each is bound where it is written. `<app_root>` is named once in the table below solely to record that this fork declares no such binding.)
 
 | Token | Class | How to resolve it |
 |---|---|---|

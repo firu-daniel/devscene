@@ -6,7 +6,7 @@ description: Run the end-of-branch code review on the current branch and present
 
 ## Resolved values
 
-The two tokens below are not ordinary path placeholders: they resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this table the body uses them as ordinary placeholders.
+The two tokens below are not ordinary path placeholders: they resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

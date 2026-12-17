@@ -9,8 +9,7 @@ argument-hint: "[<branch>:] [reason]"
 
 The tokens below are not ordinary **path placeholders** (`<branch>`, `<MAIN_REPO>`, `<worktree>`, `<branch_fold>`, `<scratch>`, which this
 file's own text resolves — `<MAIN_REPO>` in step 1, `<worktree>` from the registry record in step 4 and `<branch_fold>` and `<scratch>` in step 2): they
-resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this
-table the body uses each one as an ordinary placeholder.
+resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

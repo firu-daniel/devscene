@@ -22,7 +22,7 @@ If either namespace is unavailable at run time, return an `outcome` of `blocker`
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` and `<app_root>` (derived at runtime) and the last two, which resolve from the conventions documents the configuration names. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path placeholders** are deliberately not listed — the body's own text resolves each where it appears: the dispatch keys of `## Invocation contract` and the values the caller substitutes into them, `<branch>` / `<N>` / `<K>` / `<T>` / `<iteration>` in the artifact paths and filenames, `<slot>` in the account-parking calls, and `<base_url>` / `<findings_folder>` / `<title>` in the templates and the return examples.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` and `<app_root>` (derived at runtime) and the last two, which resolve from the conventions documents the configuration names. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

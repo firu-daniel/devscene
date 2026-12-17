@@ -11,7 +11,7 @@ Write one file, with **no** `## Phase 2 Readiness` section and no per-finding fi
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>`, which is derived at runtime. They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path and template placeholders** are deliberately not listed — the body's own text resolves each where it appears: the two prompt forms of `## Invocation contract`, `<branch>` / `<N>` / `<K>` / `<P>` in the artifact paths and the entry shapes, `<story_index>` in the two extraction commands, and `<title>` in the templates.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>`, which is derived at runtime. Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

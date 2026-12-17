@@ -13,7 +13,7 @@ You are the **Docs Reviewer**. You review **one** document `docs-writer` just wr
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime). They are declared here once; after this table the body uses each one as an ordinary placeholder. Ordinary **path placeholders** are deliberately not listed — the body's own text resolves each where it appears: the dispatch keys of `## Invocation contract` and the values the caller substitutes into them (`doc_path`, `entry`, `existing_doc`, `diff_ref`, `findings_path`, `iteration`), and `<slug>` / `<i>` in the findings path.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>` (derived at runtime). Every other `<…>` name in this file is resolved by the body's own text where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|
