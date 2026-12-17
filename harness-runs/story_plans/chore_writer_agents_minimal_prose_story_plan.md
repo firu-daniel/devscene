@@ -24,7 +24,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_writer_agents_minimal_
 6. [x] **Task 6** — Bring `user-review-fix-plan-writer.md` to the bar _(layer: plugin)_ _(points: 10)_
 7. [x] **Task 7** — Bring `docs-writer.md` and `statistics-plan-writer.md` to the bar _(layer: plugin)_ _(points: 10)_
 8. [x] **Task 8** — Bring `qa-tester.md` to the bar _(layer: plugin)_ _(points: 15)_
-9. [ ] **Task 9** — Bring `qa-tester-mobile-mcp.md` and `README.txt` to the bar _(layer: plugin)_ _(points: 10)_
+9. [x] **Task 9** — Bring `qa-tester-mobile-mcp.md` and `README.txt` to the bar _(layer: plugin)_ _(points: 10)_
 
 ## Scope register
 

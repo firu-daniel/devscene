@@ -31,13 +31,13 @@ The token below resolves from the adopting repository's `devscene.config.json`. 
 
 ## What this variant would drive
 
-- An **already-installed build** of the application on a physical device or an emulator, driven through a **device-automation MCP server** the adopting project registers itself — snapshotting the on-screen view hierarchy, tapping and typing into elements, and reading state back off element identifiers and rendered text. The plugin ships no server registration, for this variant no more than for the implemented one.
+- An **already-installed build** of the application on a physical device or an emulator, driven through a **device-automation MCP server** the adopting project registers itself — snapshotting the on-screen view hierarchy, tapping and typing into elements, and reading state back off element identifiers and rendered text.
 - It reaches the application through that server alone: no browser and **no `base_url`**. Its dispatch handle is a device/emulator target and an installed build, and pinning that key is part of implementing this file.
 - It would assert on the project's own test-attribute family, read off the conventions documents the configuration names, as the implemented variant does.
 
 ## Tool closure — why the allowlist is `Read` only today
 
-This file ships with a single built-in tool, `Read` — enough to resolve `<qa_driver>` from `devscene.config.json` — and the narrowing is deliberate: every dispatch stops at the not-implemented `blocker` above, so this variant writes no file and runs no shell command. **The allowlist widens at implementation time, with the tools the implementation actually uses** — never restored on sight.
+This file ships with a single built-in tool, `Read`, enough to resolve `<qa_driver>` from `devscene.config.json`. **The allowlist widens at implementation time, with the tools the implementation actually uses** — never restored on sight.
 
 A device-automation tool namespace joins the allowlist only when this variant is implemented and the server that provides it is pinned. That later addition may **never** include a browser-automation namespace: `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md` holds the plugin's only grant of those tools, and this file's omission stays load-bearing after implementation.
 
