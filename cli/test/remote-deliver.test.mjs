@@ -12,7 +12,10 @@
  * `HARNESS_PR_TOKEN` scoping the create and the flip alone, GitHub's Actions refusal (no retry, the setting named on the issue alone), any
  * other create failure (one retry without `--draft`, then the compare link on the issue alone), a bundle
  * that is not `completed` or is missing, the forge coupling off, and `phases.qa` naming the local
- * interactive-test step still owed.
+ * interactive-test step still owed. A task run's comments carry the run summary's outcome line and its link at
+ * origin's tip, on every comment site, the create-failure arm's issue-only comment included; a summary with no
+ * outcome line carries the link alone; with no summary on origin the comments are as without one and one line
+ * says so; a round's comments never carry it, nor print that line.
  *
  * The fixture is `remote-report.test.mjs`'s — `feat_x` on origin with its provenance line for issue 7 and
  * its ledger — plus a bundle directory whose `status.json` (schema `1`) the test writes. `gh` is a stub
@@ -36,6 +39,12 @@ const ISSUE_URL = `https://github.com/${REPOSITORY}/issues/7`;
 const FORBIDDEN = 'GitHub Actions is not permitted to create or approve pull requests';
 const JOB_TOKEN = 'job-token';
 const PR_TOKEN = 'pr-token';
+const SUMMARY_PATH = `${STATE_DIR}/run_summaries/feat_x.md`;
+const OUTCOME = '**Outcome:** ready for review — 3 commit(s) on feat_x ahead of origin/dev, 0 not on the remote';
+const SUMMARY = `# Run summary — feat_x\n\n## Task run\n\n${OUTCOME}\n\n### Phases\n`;
+const NO_OUTCOME_SUMMARY = '# Run summary — feat_x\n\n## Task run\n\n### Phases\n';
+const NO_SUMMARY_LINE =
+  'remote-run.sh: deliver: feat_x has no run summary at devscene/run_summaries/feat_x.md on origin; the completed comment carries none';
 
 const STUB = `#!/usr/bin/env node
 const { appendFileSync, existsSync, readFileSync, writeFileSync } = require('node:fs');
@@ -74,9 +83,9 @@ if (args[0] === 'pr' && args[1] === 'list') {
  * unless `issue` is false) and its ledger, and a bundle directory.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ forge?: string | null, qa?: boolean, status?: string | null, engine?: string | null, issue?: boolean }} [options]
+ * @param {{ forge?: string | null, qa?: boolean, status?: string | null, engine?: string | null, issue?: boolean, summary?: string | null }} [options]
  */
-async function deliverFixture(t, { forge = 'github', qa = false, status = 'completed', engine = 'task', issue = true } = {}) {
+async function deliverFixture(t, { forge = 'github', qa = false, status = 'completed', engine = 'task', issue = true, summary = null } = {}) {
   const fixture = await createFixture({
     files: {
       'package.json': { name: 'fixture-project', private: true, version: '0.0.0', scripts: { test: 'echo test' } },
@@ -105,6 +114,11 @@ async function deliverFixture(t, { forge = 'github', qa = false, status = 'compl
   const provenance = issue ? `\n---\n\nStarted from ${ISSUE_URL} by @alice, who applied the label \`devscene\`.\n` : '';
   writeFileSync(join(dir, files[0]), `# Add comments\n\nDo it.\n${provenance}`);
   writeFileSync(join(dir, files[1]), '# Progress\n');
+  if (summary !== null) {
+    files.push(SUMMARY_PATH);
+    mkdirSync(join(dir, STATE_DIR, 'run_summaries'), { recursive: true });
+    writeFileSync(join(dir, SUMMARY_PATH), summary);
+  }
   await runGit(dir, ['add', '--force', ...files]);
   await runGit(dir, ['commit', '--quiet', '--no-verify', '-m', 'fixture: feat_x']);
   const push = await runGit(dir, ['push', '--quiet', '--no-verify', 'origin', 'HEAD:refs/heads/feat_x']);
@@ -125,8 +139,11 @@ async function deliverFixture(t, { forge = 'github', qa = false, status = 'compl
   writeFileSync(stub, STUB, { mode: 0o755 });
   const log = join(stubDir, 'gh.log');
 
+  const tip = (await runGit(dir, ['rev-parse', 'refs/remotes/origin/feat_x'])).stdout.trim();
+
   return {
     defaultBranch: config.defaultBranch,
+    tip,
     /** @param {Record<string, string>} [env] */
     deliver: (env = {}) =>
       runBash(dir, [SCRIPT, 'deliver', 'feat_x', bundle], {
@@ -426,4 +443,67 @@ test('with phases.qa true each comment names the local branch-qa-test still owed
   const calls = f.calls();
   assert.match(commentsOn(calls, 7)[0].body, /\/devscene:branch-qa-test feat_x/);
   assert.match(commentsOn(calls, 12)[0].body, /\/devscene:branch-qa-test feat_x/);
+});
+
+const summaryLink = (tip) => `Run summary: https://github.com/octo/fixture/blob/${tip}/devscene/run_summaries/feat_x.md`;
+
+test('a task run\'s comments carry the summary\'s outcome line and its link before the marker', async (t) => {
+  const f = await deliverFixture(t, { summary: SUMMARY });
+  assert.match(f.tip, /^[0-9a-f]{40}$/);
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes(NO_SUMMARY_LINE), result.stdout);
+  const calls = f.calls();
+  const bodies = [commentsOn(calls, 12)[0].body, commentsOn(calls, 7)[0].body];
+  for (const body of bodies) {
+    assert.ok(body.includes(`\n\n${OUTCOME}\n${summaryLink(f.tip)}\n`), body);
+    assert.ok(body.indexOf(summaryLink(f.tip)) < body.indexOf(MARKER), body);
+    assert.ok(body.endsWith(MARKER), body);
+    assert.doesNotMatch(body, /### Phases/);
+  }
+});
+
+test('a task run with no summary on origin posts no link and prints the no-summary line', async (t) => {
+  const f = await deliverFixture(t);
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.split('\n').includes(NO_SUMMARY_LINE), result.stdout);
+  assert.deepEqual(warningsOf(result), []);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const call of allComments(calls)) assert.ok(!call.body.includes('Run summary:'), call.body);
+});
+
+test('a round\'s comments carry no summary even when one is committed, and print no no-summary line', async (t) => {
+  const f = await deliverFixture(t, { engine: 'user_review', summary: SUMMARY });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(!result.stdout.includes('has no run summary'), result.stdout);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const call of allComments(calls)) assert.ok(!call.body.includes('Run summary:'), call.body);
+});
+
+test('a summary with no outcome line gives the comments the link alone', async (t) => {
+  const f = await deliverFixture(t, { summary: NO_OUTCOME_SUMMARY });
+  const result = await f.deliver({ STUB_PRS: openDraft });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 2);
+  for (const call of allComments(calls)) {
+    assert.ok(call.body.includes(`requests changes starts another round.\n\n${summaryLink(f.tip)}\n`), call.body);
+    assert.ok(!call.body.includes('**Outcome:**'), call.body);
+  }
+});
+
+test('with no pull request opened, the issue-only comment carries the summary block', async (t) => {
+  const f = await deliverFixture(t, { summary: SUMMARY });
+  const result = await f.deliver({ STUB_FAIL_ON: 'pr create', STUB_FAIL_TIMES: '5', STUB_FAIL_MESSAGE: 'boom' });
+  assert.equal(result.status, 0, result.stderr);
+  const calls = f.calls();
+  assert.equal(allComments(calls).length, 1);
+  const [posted] = commentsOn(calls, 7);
+  assert.match(posted.body, /boom/);
+  assert.ok(posted.body.includes(`\n\n${OUTCOME}\n${summaryLink(f.tip)}\n`), posted.body);
+  assert.ok(posted.body.endsWith(MARKER), posted.body);
 });

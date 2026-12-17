@@ -21,7 +21,7 @@ Constraints that bind every task:
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_run_summary_status/task_<K>_plan.md`. Entries follow the configured layer order, with the catch-all layer last.
 
 1. [x] **Task 1** — Name the run summary in a task run's `completed` notification _(layer: cli)_ _(points: 15)_
-2. [ ] **Task 2** — Carry the run summary's outcome line and link in a task run's `completed` comment _(layer: cli)_ _(points: 20)_
+2. [x] **Task 2** — Carry the run summary's outcome line and link in a task run's `completed` comment _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Show the task run's summary in the focused `/devscene:branch-status` view _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Describe the run summary on the three surfaces in the watcher, remote-execution and run-control docs _(layer: general)_ _(points: 15)_
 
