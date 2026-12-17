@@ -2,7 +2,7 @@
 
 **Goal:** Cut every line of `plugin/agents/ui-tests-plan-writer.md` that no named reader needs: rationale, narrative about the qa-tester and the callers, and maintainer notes. Restate as a direct instruction any rule that is carried only by its argument. Every instruction, fact, edge case and quoted literal stays.
 
-**Depends on:** Task 1, which rewrites this file's phase-off skip sentence. Leave that paragraph as Task 1 left it.
+**Depends on:** Task 1, which rewrites this file's phase-off skip sentence and, in the `## Read first` surface-layer conventions bullet, cuts the location clause so the bullet reads ``— take the pairing from `<layer_path_map>`.``, making the same cut in `ui-tests-plan-reviewer.md`. Leave that paragraph and that clause as Task 1 left them.
 
 **The bar you apply.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`: an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case, each rule stated as a direct instruction, never the argument for it. For each line, ask: if it were deleted, which named reader would reach the wrong answer? The reader here is the dispatched UI-test plan writer. A sentence that settles which of two rules wins is a rule, and it stays.
 
@@ -26,9 +26,7 @@
   - Cut `This block is the single source of the augment prompt: both callers quote it verbatim.` Keep the placeholder-resolution sentences before it.
   - Cut ``Same shape as the `task-plan-writer`'s revision mode.``
   - Replace ``**The `no_ui` outcome is a routing signal, not an error** — the caller skips the reviewer and the whole QA loop on it, so never decorate or rename that value.`` with ``**Never decorate or rename the `no_ui` outcome value.**``
-- [ ] **`## Read first`.**
-  - In the surface-layer conventions bullet, replace ``— the document `init` generates at that layer's configured `layers[].conventions` path (conventionally under `.claude/context/`); take the pairing from `<layer_path_map>`.`` with ``— take the pairing from `<layer_path_map>`.``
-  - Replace `**Your per-test files are outside the reach of any prose-minimisation rule**: a thinned expected value is a false failure that instructs the next agent to revert a correct change.` with `**Your per-test files are outside the reach of any prose-minimisation rule.**`
+- [ ] **`## Read first`.** Replace `**Your per-test files are outside the reach of any prose-minimisation rule**: a thinned expected value is a false failure that instructs the next agent to revert a correct change.` with `**Your per-test files are outside the reach of any prose-minimisation rule.**`
 - [ ] **`## No-UI determination` and `### Capability guidance`.**
   - Replace `The **absence** of the index is the signal every QA consumer keys off; never write an empty index or a zero-entry readiness list.` with `Never write an empty index or a zero-entry readiness list.`
   - Cut ``The qa-tester cannot force one: request mocking (`browser_route`) is not reliably exposed and cannot intercept a long-lived streaming transport, network-condition / offline emulation is typically unavailable, and it is read-only on application code. `` Keep the bold rule before it and the not-testable sentence after it.
@@ -39,6 +37,6 @@
 
 **Verification:**
 
-- `git diff HEAD -- plugin/agents/ui-tests-plan-writer.md` changes no frontmatter line, no heading, no line inside a fenced block, no `### Return fields` line, and not the skip paragraph Task 1 rewrote.
+- `git diff HEAD -- plugin/agents/ui-tests-plan-writer.md` changes no frontmatter line, no heading, no line inside a fenced block, no `### Return fields` line, and neither the skip paragraph nor the surface-layer conventions clause Task 1 rewrote.
 - For each literal in **Literals stay byte-identical** above, `git grep -n -F -e '<literal>' -- plugin/agents/ui-tests-plan-writer.md` still prints a match. Both kept phrases are still present.
 - Against `git show HEAD:plugin/agents/ui-tests-plan-writer.md`, every behaviour has a surviving statement: the three prompts and their placeholders, augment and zero-change augment, revision and rejection recording, the no-UI stop and its return, the capability selection and its not-applicable marker, the no-backend-failure rule, the authority rule for expected literals, the test-data techniques and their question bound, both halves of the split output, the quality checks, and every return field. Name in your return any cut that removed one.

@@ -1,8 +1,8 @@
-### Task 1 — Rewrite the four shared blocks in every file that carries a copy
+### Task 1 — Rewrite the five shared blocks in every file that carries a copy
 
 **Goal:** Cut the non-rule text from the blocks that several agent files carry as their own copies, and make the same edit in every copy so the copies still read alike. Every instruction in each block stays.
 
-**Where this task stops.** This task edits only the sentences named below. The other edits to `conventions-writer.md`, `conventions-reviewer.md`, `task-plan-writer.md`, `ui-tests-plan-writer.md`, `docs-writer.md`, `qa-tester.md` and `qa-tester-mobile-mcp.md` belong to Tasks 2–9, which run after this one and leave these sentences as this task leaves them. In the seven reviewer files (`architecture-reviewer.md`, `branch-reviewer.md`, `business-parity-reviewer.md`, `review-plan-reviewer.md`, `skeptic-reviewer.md`, `task-plan-reviewer.md`, `docs-reviewer.md`), change nothing else: their other prose belongs to another branch.
+**Where this task stops.** This task edits only the sentences named below. The other edits to `conventions-writer.md`, `conventions-reviewer.md`, `task-plan-writer.md`, `ui-tests-plan-writer.md`, `docs-writer.md`, `qa-tester.md` and `qa-tester-mobile-mcp.md` belong to Tasks 2–9, which run after this one and leave these sentences as this task leaves them. In the eight reviewer files (`architecture-reviewer.md`, `branch-reviewer.md`, `business-parity-reviewer.md`, `review-plan-reviewer.md`, `skeptic-reviewer.md`, `task-plan-reviewer.md`, `docs-reviewer.md`, `ui-tests-plan-reviewer.md`), change nothing else: their other prose belongs to another branch.
 
 **The bar you apply.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`: an agent, command or instruction file carries only what its reader must do, the facts it needs to do that, and every edge case, each rule stated as a direct instruction, never the argument for it. A sentence that settles which of two rules wins is a rule, and it stays.
 
@@ -30,10 +30,13 @@
 - `plugin/agents/skeptic-reviewer.md`
 - `plugin/agents/task-plan-reviewer.md`
 - `plugin/agents/docs-reviewer.md`
+- `plugin/agents/ui-tests-plan-reviewer.md`
 
 **Work:**
 
-- [ ] **The conventions-document location clause.** In the `## Read first` bullet opening ``- **Every conventions document `<layer_path_map>` names**`` of `task-plan-writer.md`, `qa-tester.md`, `architecture-reviewer.md`, `branch-reviewer.md`, `business-parity-reviewer.md`, `review-plan-reviewer.md`, `skeptic-reviewer.md` and `task-plan-reviewer.md`, replace ``— the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value.`` with ``— one per distinct `layers[].conventions` value.`` Leave the rest of each bullet unchanged.
+- [ ] **The conventions-document location clauses.** Leave the rest of each bullet unchanged.
+  - In the `## Read first` bullet opening ``- **Every conventions document `<layer_path_map>` names**`` of `task-plan-writer.md`, `qa-tester.md`, `architecture-reviewer.md`, `branch-reviewer.md`, `business-parity-reviewer.md`, `review-plan-reviewer.md`, `skeptic-reviewer.md` and `task-plan-reviewer.md`, replace ``— the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value.`` with ``— one per distinct `layers[].conventions` value.``
+  - In the `## Read first` bullet opening `- **The conventions document of the layer that owns the application's surfaces**` of `ui-tests-plan-writer.md` and `ui-tests-plan-reviewer.md`, replace ``— the document `init` generates at that layer's configured `layers[].conventions` path (conventionally under `.claude/context/`); take the pairing from `<layer_path_map>`.`` with ``— take the pairing from `<layer_path_map>`.`` In `ui-tests-plan-reviewer.md` this is the only edit; change nothing else in that file.
 - [ ] **The phase-off skip sentence.** Keep each `**Skip this phase unless …**` lead sentence and replace only the text named here:
   - In `ui-tests-plan-writer.md`, replace `With the phase off the project runs no interactive tests. A dispatch that arrives anyway is a caller bug, not a licence to improvise — read nothing, write` with `On a dispatch with the phase off, read nothing, write`.
   - In `qa-tester.md`, `qa-tester-mobile-mcp.md` and `qa-tester-mobile-maestro.md`, replace `With the phase off the project runs no interactive tests. A dispatch that arrives anyway is a caller bug, not a licence to improvise — read nothing, drive nothing,` with `On a dispatch with the phase off, read nothing, drive nothing,`.
@@ -53,7 +56,7 @@
 
 **Verification:**
 
-- `git grep -l -F -e "generates at those configured paths (conventionally under" -e "not a licence to improvise" -e "are the wire between you and the" -e "a harness fact the policy must exempt" -e "which anticipates output rather than evidencing it" -e "binds regardless of who wrote it" -e "so writer and reviewer cannot disagree" -e "The dispatch is prose, not a keyed block" -- plugin` prints nothing.
-- `git grep -l -F -e '— one per distinct `layers[].conventions` value.' -- plugin/agents` prints exactly the eight files the first **Work:** bullet names. `git grep -l -F -e 'On a dispatch with the phase off, read nothing, drive nothing,' -- plugin/agents` prints exactly the three QA files.
+- `git grep -l -F -e "generates at those configured paths (conventionally under" -e "generates at that layer's configured" -e "not a licence to improvise" -e "are the wire between you and the" -e "a harness fact the policy must exempt" -e "which anticipates output rather than evidencing it" -e "binds regardless of who wrote it" -e "so writer and reviewer cannot disagree" -e "The dispatch is prose, not a keyed block" -- plugin` prints nothing.
+- `git grep -l -F -e '— one per distinct `layers[].conventions` value.' -- plugin/agents` prints exactly the eight files the first **Work:** bullet's first sub-bullet names. `git grep -l -F -e '** — take the pairing from `<layer_path_map>`.' -- plugin/agents` prints exactly `ui-tests-plan-writer.md` and `ui-tests-plan-reviewer.md`. `git grep -l -F -e 'On a dispatch with the phase off, read nothing, drive nothing,' -- plugin/agents` prints exactly the three QA files.
 - `git diff -U0 HEAD` touches only the target files and only the sentences named above. It changes no frontmatter line, no heading, no `### Return fields` line, no line of `## Minimal prose — every line carries a rule` and no line of `## Unsolicited dispatch guidance`.
 - Each edited paragraph still states every behaviour it stated before: the phase-off stop and its return, the never-reorder rule, the one-probe exemption and its no-other-rule bound, the read-however-worded stop condition, the build-output source rule and the bounded merge correction.
