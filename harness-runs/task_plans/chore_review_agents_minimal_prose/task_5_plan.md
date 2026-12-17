@@ -1,6 +1,6 @@
 ### Task 5 — Bring `review-plan-reviewer.md` and `layer-reviewer.md` to the bar
 
-**Goal:** Cut every line of `plugin/agents/review-plan-reviewer.md` and `plugin/agents/layer-reviewer.md` that no named reader needs: rationale, narrative about what the caller or the fix loop does with the return, the `## Resolved values` lead-in, conventional paths the dispatch already passes, and restatements of another section. Restate as a direct instruction any rule that is carried only by its argument. Every instruction, fact, edge case and quoted literal stays.
+**Goal:** Cut every line of `plugin/agents/review-plan-reviewer.md` and `plugin/agents/layer-reviewer.md` that no named reader needs: rationale, narrative about what the caller or the fix loop does with the return, conventional paths the dispatch already passes, and restatements of another section. Restate as a direct instruction any rule that is carried only by its argument. Every instruction, fact, edge case and quoted literal stays.
 
 **Depends on:** Task 1, which rewrites the two bullets of `## Unsolicited dispatch guidance` in both files. Leave that section exactly as Task 1 left it.
 
@@ -10,8 +10,9 @@
 - **Behaviour does not change.** Every instruction, fact and edge case the reviewer acts on stays, reworded or not.
 - **Literals stay byte-identical:** frontmatter; every `#`-prefixed heading; every dispatch key and fenced dispatch block; every return-field name and `outcome` value; every bold label and heading a `### Must Fix triggers` row names (`cli/test/must-fix-triggers-corpus.test.mjs` resolves them); the fallback sentence `Where git reports \`origin/<default_branch>\` unknown — a repository with no \`origin\` remote — re-issue that command once with \`<default_branch>\` in its place and say which base you used.` (`cli/test/diff-base-corpus.test.mjs`); every `${CLAUDE_PLUGIN_ROOT}` citation that stays; and every `<placeholder>` the body still uses.
 - **No new graded line.** No rewording adds `Must Fix` to a line that did not carry it.
-- **The per-cut check.** Before you remove or reword a sentence, run this from the checkout root: `git grep -n -F -e '<a distinctive substring of it>' -- plugin cli devscene-flow-host devscene-run-report graphscene docs-retrieval-service docs scripts .claude README.md ARCHITECTURE.md ':(exclude)docs/work-report-research'`. The excluded directory is a dated research record quoting these files by line range, and it holds nothing. A hit outside this file that quotes or cites the sentence means the sentence stays. A hit that only shares the words with an unrelated sentence does not. Record under **Deviations from plan:** every sentence the check made you keep.
+- **The per-cut check.** Before you remove or reword a sentence, run this from the checkout root: `git grep -n -F -e '<a distinctive substring of it>' -- plugin cli devscene-flow-host devscene-run-report graphscene docs-retrieval-service docs scripts .claude README.md ARCHITECTURE.md ':(exclude)docs/work-report-research'`. The excluded directory is a dated research record quoting these files by line range, and it holds nothing. A hit outside this file that quotes or cites the sentence, or carries its own copy of it, means the sentence stays. A hit that only shares the words with an unrelated sentence does not. Record under **Deviations from plan:** every sentence the check made you keep.
 - **Tests.** None of the cuts below removes a phrase a test pins; this was checked against `cli/test` and the Python suites when the plan was written. A hit in a test file therefore means a cut this plan did not foresee. Leave that cut out, and record it under **Deviations from plan:** with the test and the phrase.
+- **Shared blocks left whole.** The `## Resolved values` lead-in paragraph (opening `The tokens below resolve from the adopting repository's`) in both files, and `review-plan-reviewer.md`'s `<repo_root>` / `<app_dir>` row, are carried word for word, or in their `<app_dir>` sentences, by agent files outside this branch's scope. Do not change them.
 - A cut listed below that the per-cut check refuses stays in the file. Make no cut not listed below.
 
 ### Targets
@@ -29,11 +30,9 @@
 
 **Work:**
 
-- [ ] **Openings and `## Resolved values`.**
+- [ ] **Openings.**
   - In `review-plan-reviewer.md`, cut `Your \`tools:\` allowlist carries no \`Edit\`, and that omission is deliberate: it makes the read-only guarantee a tool-level one rather than a prose request. Do not treat it as an oversight to work around.` Keep the **One agent, two review families.** paragraph whole.
   - In `layer-reviewer.md`, cut `This is **a rule you keep, not a boundary the tool layer enforces**.`. The sentences before it already say `Write` and the probe route are no licence to fix anything.
-  - In both files, cut the lead-in paragraph opening `The tokens below resolve from the adopting repository's`.
-  - `review-plan-reviewer.md`: the `<repo_root>` / `<app_dir>` row becomes a `<repo_root>` row of class `derived at runtime`. Keep its first three sentences, then replace everything from `` `<app_dir>` is `appDir` `` to the row's end with `Resolve the \`layers[].path\` scopes of \`<layer_path_map>\` against it, never against \`appDir\` — and so the changed paths you map onto them, which \`git diff --name-only\` emits relative to the repository root.`
 - [ ] **`review-plan-reviewer.md` → `## Invocation contract`.**
   - In the `findings_folder` row, cut the sentence opening `Conventionally \`<state_dir>/review_plan_reviews/<branch>/\``.
   - Replace the paragraph opening `**Your return is parsed, not read.**` with `Return an \`outcome\` that is **exactly** one of the values \`### Return fields\` lists, never reworded or decorated. Every Must Fix names **which file** to change — the index or a specific \`finding_<N>.md\`.`
@@ -52,5 +51,5 @@
 
 - `git diff HEAD -- plugin/agents/review-plan-reviewer.md plugin/agents/layer-reviewer.md` changes no frontmatter line, no `#`-prefixed line, no line inside `## Unsolicited dispatch guidance`, no `### Must Fix triggers` row and no pinned line listed above.
 - For each pinned literal above, `git grep -n -F -e '<literal>' -- <file>` still prints a match. The fallback sentence still appears in `review-plan-reviewer.md`.
-- Every token left in each `## Resolved values` table is used in that file's body, and `review-plan-reviewer.md` no longer names `<app_dir>`.
+- `git diff HEAD -- <file>` shows no changed line in the `## Resolved values` lead-in of either file or in `review-plan-reviewer.md`'s `<repo_root>` / `<app_dir>` row.
 - Against `git show HEAD:<file>`, every behaviour has a surviving statement: both dispatch blocks and the index-agnostic rule, the diff and layer mapping, every index, per-finding and correspondence check, the missed-check rule and its unfilled-table case, the unactionable-gate test, the three layer-reviewer output cases, the stop condition and the return fields. Name in your return any cut that removed one.
