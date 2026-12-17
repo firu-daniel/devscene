@@ -18,7 +18,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** The only permitted values of every readiness entry's `_(layer: …)_` tag. |
 | `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` document. |
 | `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus. Read **only** when `phases.docs` is `true`. |
-| `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, the tool does not exist even though your `tools:` allowlist names it: ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
+| `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
 | `<impl_stack>` | conventions document | The implementation stack's names as they appear in prose — the language, the test-runner idiom, the gate tooling. Read them off the conventions documents `<layer_path_map>` names; never assume a stack. |
 
 ---

@@ -21,8 +21,8 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | `<qa_driver>` | config value | `qa.driver` — which variant of the `qa-tester` runs, and so how it reaches the application. It fixes the capability vocabulary every `**Capability / MCP:**` annotation in the plan must be drawn from; see `### Capability/MCP correctness`. Read **only** when `phases.qa` is `true`. |
 | `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are the only permitted values of the `_(layer: …)_` tag on a readiness entry. |
 | `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the repo-relative directory that layer's source lives in, and the document that supplies that layer's rules. The **catch-all** layer is the entry whose `path` is `"."`. |
-| `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus. Read **only** when `phases.docs` is `true`; otherwise the corpus does not exist. |
-| `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, the tool does not exist even though your `tools:` allowlist names it: ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
+| `<docs_root>` | config value | `docs.root` — the repo-relative directory holding the documentation corpus. Read **only** when `phases.docs` is `true`. |
+| `<docs_retrieval>` | config value | `docs.retrieval` — whether the docs-retrieval search tool is wired. Read **only** when `phases.docs` is `true`; an absent key is `false`. When `false`, ignore `mcp__devscene-docs__search_docs` wherever this file names it. |
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run executes in — in an autonomous run, its **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 
 ---
