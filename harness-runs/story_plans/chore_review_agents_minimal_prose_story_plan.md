@@ -16,7 +16,7 @@ Constraints that bind every task: behaviour does not change. Every literal anoth
 
 Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_agents_minimal_prose/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Trim the shared `## Unsolicited dispatch guidance` block in all ten copies _(layer: plugin)_ _(points: 10)_
+1. [x] **Task 1** — Trim the shared `## Unsolicited dispatch guidance` block in all ten copies _(layer: plugin)_ _(points: 10)_
 2. [ ] **Task 2** — Bring `architecture-reviewer.md` and `business-parity-reviewer.md` to the bar _(layer: plugin)_ _(points: 20)_
 3. [ ] **Task 3** — Bring `branch-reviewer.md` and `skeptic-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — Bring `task-plan-reviewer.md` and `ui-tests-plan-reviewer.md` to the bar _(layer: plugin)_ _(points: 15)_
