@@ -57,3 +57,9 @@
 - For each pinned literal above, `git grep -n -F -e '<literal>' -- <file>` still prints a match. The fallback sentence still appears in each file.
 - `git diff HEAD -- <file>` shows no changed line in the `## Resolved values` lead-in or the `<repo_root>` / `<app_dir>` row of either file. `<deploy_project_id>` is still used in check 2.
 - Against `git show HEAD:<file>`, every behaviour has a surviving statement: both modes and Pass 2, both re-dispatches, the sweep's exit handling, the caller check, the two-leg test, the de-duplication rule and its carve-out for checks 1, 3 and 4, the confidence bar, every write and the return fields. Name in your return any cut that removed one.
+
+**Deviations from plan:**
+- The per-cut check kept no sentence. Outside-file hits that were judged and did not block a cut:
+  - The allowlist sentence has byte-identical copies in `docs-reviewer.md`, `review-plan-reviewer.md`, `task-plan-reviewer.md` and `ui-tests-plan-reviewer.md`. Tasks 2, 4, 5 and 6 cut every copy, so removing it here leaves no copy behind on the branch. `.claude/context/plugin.md` → `## Frontmatter` quotes `conventions-reviewer.md`'s own wording, which this task does not touch.
+  - These hits are independent sentences that only share wording, not copies or quotes of the cut text: `last automated review before QA` (`plan_orchestration_instructions_core.md` → `## Phase C2`); `The gate is scoped to` and `the orchestrator and the commit step key off it` (`review-plan-reviewer.md`); `Your return is parsed, not read.` (each reviewer's own paragraph, with different content); `round-suffix logic depends on it` (`plugin/samples/`).
+- **Assumption:** In skeptic check 2's **Parity leg.**, the replacement parenthetical comes straight after the earlier `(… claiming parity)` and ends with a full stop, because the old `(Real escapes: …)` was its own sentence. This is punctuation only and can be reverted.
