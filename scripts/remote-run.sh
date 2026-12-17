@@ -515,7 +515,18 @@
 # — the Actions setting and `DEVSCENE_GIT_TOKEN` on `PR_CREATE_FORBIDDEN`, else
 # gh's error — with the branch's compare URL; nowhere when neither is known.
 # Each names reviewing and requesting changes as the next action, and with
-# `phases.qa` true the `branch-qa-test` still owed from a terminal session. Then
+# `phases.qa` true the `branch-qa-test` still owed from a terminal session.
+# A task run's (`engine` `task` or empty; never `user_review` or `docs`) every
+# `completed` comment carries, after its text and before that sentence, a blank
+# line, the run summary's outcome line — the first line beginning
+# `**Outcome:** ` after the line `## Task run` and before the next `## ` line,
+# its trailing CR stripped — and `Run summary: <server>/<repo>/blob/<tip>/<path>`,
+# the outcome line omitted when there is none. <path> is
+# `<state_dir>/run_summaries/<branch>.md` and both it and <tip> are read from
+# `refs/remotes/origin/<branch>` after the fetch, never the file's contents
+# copied in. With no state directory, tip or file there, the comments are as
+# without it and one plain line says `<branch> has no run summary at <path> on
+# origin`. A round's comments never carry it. Then
 # `devscene: done` on the issue and the pull request, each when known. It
 # writes at most one pull request, one conversion back to a draft, one flip,
 # a round's thread replies and
@@ -5655,10 +5666,12 @@ forge_open_pr() {
 }
 
 # deliver_comment <number> <tmp> <text> — one `completed` comment on <number>:
-# <text>, the `phases.qa` sentence when that phase is on, this run's URL when
-# GITHUB_RUN_ID is set, then the marker. A failure is one line.
+# <text>, verb_deliver's summary_block when non-empty, the `phases.qa` sentence
+# when that phase is on, this run's URL when GITHUB_RUN_ID is set, then the
+# marker. A failure is one line.
 deliver_comment() {
   local number="$1" tmp="$2" text="$3" file
+  text="$text${summary_block-}"
   if hr_phase_enabled "$root" qa; then
     text="$text
 
@@ -5887,6 +5900,39 @@ verb_deliver() {
   forge_repo_var || exit "$EXIT_OK"
 
   forge_fetch_branch "$branch"
+
+  # Read once; every deliver_comment of this invocation appends summary_block.
+  local summary_block="" state_rel summary_path tip summary line in_task=0 outcome=""
+  if [ "$engine" = task ] || [ -z "$engine" ]; then
+    state_rel=$(hr_state_dir "$root" 2>/dev/null) || state_rel=""
+    state_rel="${state_rel%/}"
+    if [ -n "$state_rel" ]; then
+      summary_path="$state_rel/run_summaries/$branch.md"
+    else
+      summary_path="<state_dir>/run_summaries/$branch.md"
+    fi
+    if [ -n "$state_rel" ] \
+      && tip=$(git -C "$root" rev-parse "refs/remotes/origin/$branch" 2>/dev/null) && [ -n "$tip" ] \
+      && summary=$(git -C "$root" show "refs/remotes/origin/$branch:$summary_path" 2>/dev/null); then
+      while IFS= read -r line || [ -n "$line" ]; do
+        line="${line%$'\r'}"
+        if [ "$in_task" -eq 1 ]; then
+          case "$line" in
+            '**Outcome:** '*) outcome="$line"; break ;;
+            '## '*) break ;;
+          esac
+        elif [ "$line" = '## Task run' ]; then
+          in_task=1
+        fi
+      done <<<"$summary"
+      summary_block=$'\n'
+      [ -z "$outcome" ] || summary_block="$summary_block"$'\n'"$outcome"
+      summary_block="$summary_block"$'\n'"Run summary: $FORGE_SERVER/$FORGE_REPO/blob/$tip/$summary_path"
+    else
+      echo "remote-run.sh: deliver: $branch has no run summary at $summary_path on origin; the completed comment carries none"
+    fi
+  fi
+
   forge_issue_var "$branch" || FORGE_ISSUE=""
   forge_pr_var "$branch" || { FORGE_PR=""; FORGE_PR_DRAFT=""; lookup_failed=1; create_err="whether a pull request is already open could not be read ($GH_ERR)"; }
 
