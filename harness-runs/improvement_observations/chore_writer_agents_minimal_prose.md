@@ -16,3 +16,21 @@
 - **cost this run:** 4 phase(s) or reviewer(s) that changed nothing
 
 # Task run (Phase D)
+
+# User-review fix round 1 — seven Must Fix prose cuts across plugin/ (findings 1–7)
+
+## Three implementers reported "no tree guard selected" for edits the plugin/**/*.md guards cover
+- **category:** agent-contract
+- **evidence:** the `layer-implementer` returns for Finding 4 (commit f84d069d, edits `plugin/agents/qa-tester.md`: "Tree guards: none selected"), Finding 7 (commit fd41af4f, edits `plugin/agents/qa-tester-mobile-maestro.md` and `plugin/agents/qa-tester-mobile-mcp.md`: "the test-run rule selected no tree guard") and Finding 5 (commit fd95eef4, edits 12 files under `plugin/agents/`: "no tree guard was selected"). `devscene.config.json` → `treeGuards` carries entries whose `covers` is `plugin/**/*.md` or `plugin/agents/*.md` (e.g. `test/main-repo-resolution-corpus.test.mjs`, `test/minimal-prose-corpus.test.mjs`). The implementers for Findings 6, 3, 2 and 1, editing paths of the same shape, each selected and ran 12 guards.
+- **cost this run:** 3 of 7 units shipped without the tree-guard run `unit_loop_core.md` → `## The test-run rule` point 7 requires; the Phase G round-1 gates passed afterwards, so no defect resulted.
+- **hypothesis:** (guess) the implementers matched `covers` against a narrower set than `git diff --name-only HEAD`.
+
+## Scripted bulk edits were refused, so multi-file prose cuts were made one Edit at a time
+- **category:** tooling-gap
+- **evidence:** the `layer-implementer` returns for Finding 5 ("My first attempt was a single scripted replace across all files, which the permission system refused") and Finding 1 ("Scripted bulk edits were refused here, so I made each edit by hand"); the Finding 1 dispatch made 202 tool calls over 351 s across 70 committed files (commit 8f5aba73).
+- **cost this run:** ~6 min and 202 tool calls on one unit; the Finding 1 implementer also had to restore a blank line its manual edits removed in 29 files.
+
+## The per-unit layer reviewer changed nothing on any unit
+- **category:** optimization
+- **evidence:** `harness-runs/user_review_fix_plan_point_reviews/chore_writer_agents_minimal_prose_fix_plan/item_1/` … `item_7/` each hold exactly one file, `review_0.md`; all seven `layer-reviewer` returns were `PASS` at iteration 0, so no fix iteration was dispatched.
+- **cost this run:** 7 of 7 units reviewed, 7 reviewer dispatches, 0 fix iterations (one review, item 7, recorded a Should Fix that no loop acts on).
