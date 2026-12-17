@@ -21,7 +21,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Cut the "key off it" clause Task 5 kept in `review-plan-reviewer.md` _(layer: plugin)_
+1. [x] **Finding 2** — Cut the "key off it" clause Task 5 kept in `review-plan-reviewer.md` _(layer: plugin)_
 2. [ ] **Finding 3** — Split the back-to-back parentheticals in the skeptic's Parity leg _(layer: plugin)_
 3. [ ] **Finding 1** — Cut the allowlist sentence still in `review-plan-reviewer.md` and `docs-reviewer.md` _(layer: plugin)_
 
