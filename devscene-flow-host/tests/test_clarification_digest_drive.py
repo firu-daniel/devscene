@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: a drive of `devscene-run-driver` that finds `Dc` open
 writes the branch's clarification digest after the observations, commits it with `Dc` ticked and
-hands off at `D`, and no failure of the digest keeps it from that hand-off.
+hands off `done`, the planted `D` being `[x]`, and no failure of the digest keeps it from that
+hand-off.
 - Every question file has one block, in index order, its text and its answer's whole, with no agent
   run for it. A branch with no question gets no digest, and `Dc` is ticked alone.
 - A drive killed at the digest's commit and resumed adds no second block, and a block already
@@ -45,7 +46,7 @@ from observed_run import (
 from round_fixtures import git
 
 _STATISTICS_WRITER: Final = "statistics-plan-writer"
-_HANDS_OFF_D: Final = Answer(0, "consumed:\nnext: D\n", "")
+_HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
 _CLARIFICATIONS: Final = "harness-runs/clarifications/feat_x"
 _OUT_OF_BAND: Final = " no answer file on disk — resolved out of band"
 
@@ -114,7 +115,7 @@ def test_one_drive_commits_the_observations_then_the_digest_with_dc_ticked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _parked_run(tmp_path, monkeypatch)
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.committed(DIGEST) == f"{_BLOCK_2}\n{_BLOCK_3}\n{_BLOCK_10}"
     assert run.subjects()[:3] == [DIGEST_SUBJECT, OBSERVATIONS_SUBJECT, STATISTICS_SUBJECT]
     assert run.files_of("HEAD") == [DIGEST, LEDGER]
@@ -133,7 +134,7 @@ def test_a_branch_with_no_question_gets_no_digest_and_dc_is_ticked_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _open_run(tmp_path, monkeypatch)
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert not (run.worktree / DIGEST).exists()
     assert run.subjects()[:3] == [DC_SUBJECT, OBSERVATIONS_SUBJECT, STATISTICS_SUBJECT]
     assert DIGEST_SUBJECT not in run.subjects()
@@ -154,7 +155,7 @@ def test_a_drive_killed_at_the_digest_commit_resumes_with_each_block_once(
     assert DIGEST_SUBJECT not in run.subjects()
     assert run.committed_mark("Dc") == " "
 
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.committed(DIGEST) == expected
     assert run.subjects().count(DIGEST_SUBJECT) == 1
     assert run.committed_mark("Dc") == "x"
@@ -184,7 +185,7 @@ def test_a_committed_engine_block_keeps_its_bytes_and_only_the_missing_block_is_
             "answered/answer_2.md": _ANSWER_2,
         }
     )
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.committed(DIGEST) == f"{engine_block}\n{_BLOCK_2}"
     assert run.files_of("HEAD") == [DIGEST, LEDGER]
 
@@ -204,7 +205,7 @@ def test_a_hostile_question_stays_in_its_own_block_and_hides_no_later_one(
     )
     run = _open_run(tmp_path, monkeypatch)
     run.clarify({"question_2.md": hostile, "question_3.md": _QUESTION_3})
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     block = _block(2, _quoted("question_2.md (2)", hostile, fence="````"))
     assert run.committed(DIGEST) == f"{block}\n{_BLOCK_3}"
 
@@ -219,7 +220,7 @@ def test_no_commit_holds_a_machine_path_a_question_or_an_answer_names(
     )
     cleaned = "See docs/a.md, tools/b.sh (main checkout), ~/c.md and d.md (machine path)\n"
     run.clarify({"question_1.md": f"Asked. {named}", "answer_1.md": f"Ruled. {named}"})
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert run.committed(DIGEST) == _block(
         1,
         _quoted("question_1.md", f"Asked. {cleaned}"),
@@ -251,7 +252,7 @@ def test_a_refused_digest_commit_is_logged_and_observed_and_dc_is_ticked_alone(
 ) -> None:
     run = _parked_run(tmp_path, monkeypatch)
     run.mark("refuse-clarification-digest")
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     refusal, ticked = run.log("[digest-drive] ").splitlines()
     assert refusal == (
         "[digest-drive] D: the clarification digest was not committed: "
@@ -271,7 +272,7 @@ def test_a_digest_directory_that_cannot_be_written_is_logged_and_dc_is_ticked_al
     directory = (run.worktree / DIGEST).parent
     directory.mkdir()
     directory.chmod(0o555)
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     failure, ticked = run.log("[digest-drive] ").splitlines()
     assert failure.startswith("[digest-drive] D: the clarification digest was not written: ")
     assert "Permission denied" in failure

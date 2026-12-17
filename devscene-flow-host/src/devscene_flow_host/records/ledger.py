@@ -65,6 +65,8 @@ OBSERVATIONS_ENTRY: Final = "Do"
 # The clarification-digest entry's id in the same template: "- [ ] Dc.     Clarification digest
 # resolved …".
 CLARIFICATION_DIGEST_ENTRY: Final = "Dc"
+# The task engine's run-complete entry's id, the template's last: "- [ ] D.      Run complete …".
+RUN_COMPLETE_ENTRY: Final = "D"
 OPEN_MARK: Final = "- [ ] "
 DONE_MARK: Final = "- [x] "
 SKIPPED_MARK: Final = "- [-] "

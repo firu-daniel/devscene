@@ -41,9 +41,13 @@ The rule:
   held when the wrapper was called; an empty record is removed.
 - Every replacement is `records/atomic_file.py` → `replace_file`'s. A failed read or write is one
   `observations: ` log line, never an exception, and the next change tries again.
-- `finish` never raises. When the commit fails it puts back the file's text at `HEAD`, because
-  `refresh-branch.sh` refuses a dirty tracked file; an untracked file stays. The record keeps the
-  entries for the next drive.
+- `finish` and `put_back` never raise. When `finish`'s commit fails, `put_back` runs: the file goes
+  back to its bytes at `HEAD`, because `refresh-branch.sh` refuses a dirty tracked file; an
+  untracked one stays. After a ref lock, which leaves the refused file staged, one more wrapper call
+  with no flip and no push stages the restored bytes; a file `HEAD` does not hold stays staged,
+  since no wrapper call can clear it. A failure to put it back is one `observations: ` log line and
+  changes nothing else. On an unbound object `put_back` does nothing. The record keeps the entries,
+  so the next write and commit carry them again.
 
 Deliberately not covered:
 - How a machine path is rewritten: `records/machine_paths.py`.
@@ -65,7 +69,9 @@ from typing import Final
 
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
+    CommitRefLockError,
     CommitResult,
+    commit_artifact,
     commit_artifact_retrying,
 )
 from devscene_flow_host.records.atomic_file import replace_file
@@ -284,11 +290,24 @@ class Observations:
                 await self._land(target, None)
             except Exception as error:
                 target.log(f"observations: the commit of '{target.rel}' failed: {error}")
-                self._put_back_committed(target)
+                await self.put_back(left_staged=isinstance(error, CommitRefLockError))
         except Exception as error:
             target.log(
                 f"observations: '{target.rel}' not finished: {type(error).__name__}: {error}"
             )
+
+    async def put_back(self, *, left_staged: bool) -> None:
+        target = self._target
+        if target is None:
+            return
+        try:
+            if self._put_back_committed(target) and left_staged:
+                # Exit 4 left the refused bytes staged; this call exits 3 and syncs the index.
+                await commit_artifact(
+                    target.wrapper, target.repo_root, OBSERVATIONS_ARTIFACT, push=False
+                )
+        except Exception as error:
+            target.log(f"observations: '{target.rel}' not put back: {one_line(str(error))}")
 
     def _put_redone(self, restored: str | None) -> None:
         facts: list[str] = []
@@ -392,15 +411,17 @@ class Observations:
         self._save_record(target)
         return result
 
-    def _put_back_committed(self, target: ObservationsTarget) -> None:
+    def _put_back_committed(self, target: ObservationsTarget) -> bool:
+        """Whether `HEAD` holds the file, which is then put back."""
         committed = committed_text(target.repo_root, target.rel)
         if committed is None:
-            return
+            return False
         replace_file(target.path, committed.encode("utf-8"))
         self._unwritten = True
         self._recovered_in_file = False
         for entry in self._entries:
             entry.in_file = entry.committed
+        return True
 
 
 def _block(category: str, problem: str, evidence: str, cost: str) -> str:

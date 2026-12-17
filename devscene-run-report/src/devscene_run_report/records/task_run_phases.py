@@ -31,7 +31,8 @@ with the ledger's own message. A phase reads its ledger entries first, in this o
     headings when tracked, else `NotCommitted` when the file is in the working tree, else
     `NothingToWrite`.
 - Tasks are `TasksDone` over the story index's readiness entries, an entry with no points tag
-  counting 0 points. The outcome is `LedgerOutcome` over every ledger entry.
+  counting 0 points. The outcome is `LedgerOutcome` over every ledger entry but `D`, the terminal
+  entry, since the summary is written as part of ticking it.
 Every path is composed from `devscene_flow_host.records.branch_artifacts`'s names. No bash reader
 of these forms exists; each phase's arm reads as `plan_orchestration_instructions_core.md` →
 `### D.2 Done summary` words it. It reads values and decides no wording.
@@ -81,6 +82,7 @@ from devscene_flow_host.records.ledger import (
     PARITY_REVIEW_ENTRIES,
     QA_ENTRY,
     RESOLVED_VALUES,
+    RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     SKIPPED_VALUE,
@@ -344,7 +346,9 @@ class _Run:
         marks = self._marks
         texts = read_ledger_entry_texts(self._root, self._state_dir, self._branch)
         unresolved = tuple(
-            (entry, texts[entry]) for entry, mark in marks.items() if mark not in RESOLVED_VALUES
+            (entry, texts[entry])
+            for entry, mark in marks.items()
+            if entry != RUN_COMPLETE_ENTRY and mark not in RESOLVED_VALUES
         )
         return LedgerOutcome(ready=not unresolved, unresolved=unresolved)
 

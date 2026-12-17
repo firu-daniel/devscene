@@ -8,7 +8,10 @@ only the paths `unit-commit-lib.sh` → `ucl_artifact` gives the artifact, with 
 restore and screen fakes; the home directory `home`; and an agent CLI running
 `fake_planning_agent.py` over `returns`. The graphs and `plugin/` are this checkout's, read only.
 The ledger is planted with `Dc` `[x]`, so the clarification-digest row runs nothing and the
-observations' commits stay the newest, unless `digest_open` plants it `[ ]`.
+observations' commits stay the newest, unless `digest_open` plants it `[ ]`; and with `D` `[x]`, so
+a drive that reaches the end hands off `done`, unless `complete_open` plants it `[ ]`. Its
+`## Run mode` carries `- phases:` and `- remote-skipped:` as the configuration plants them, and a
+`- graph-hash:` over the setup and phase tables' flows, taken from `host/phases.py`.
 - `drive` runs the command's `main` in this process and `child` runs it as a process of its own,
   killed on leaving the `with` block if it still runs. `drive` ends by asserting that no committed
   version of the observations file or of the digest names one of `machine_paths`.
@@ -17,7 +20,16 @@ observations' commits stay the newest, unless `digest_open` plants it `[ ]`.
   that artifact; `refuse-once-<kind>` refuses its first commit only, removing itself;
   `push-fails` reports `pushed: failed` for the closing step's commit; `kill-driver` kills the
   driver with `SIGKILL` at that commit, once, before anything is staged, and `kill-driver-digest`
-  does so at the digest's commit.
+  does so at the digest's commit; `lock-<kind>`, on a call of that kind carrying `--push`, stages
+  its paths without ticking the ledger, prints `error: a ref lock is held — the given paths are
+  left staged` and exits `4`, while a call without `--push` answers as usual.
+- The `run-summary` artifact commits `harness-runs/run_summaries/feat_x.md` as
+  `chore: Add run summary for feat_x`.
+- A fake `run-summary.sh` beside the wrapper, called as `write feat_x` from the run copy, writes
+  `harness-runs/run_summaries/feat_x.md` and prints `written: <path>`, or `unchanged: <path>` when
+  the file already holds a `## Task run` line, then `## Task run` and
+  `**Outcome:** ready for review`, exiting `0`; the `summary-fails` marker makes it print
+  `run-summary: planted failure` on stderr and exit `2`.
 - `--unit review_plan_file` commits `--plan`, its folder, `--extra` and the `--flip`ped ledger.
 - The `run-reports` artifact is refused as an unknown one unless `commits_run_reports` planted the
   `commits-run-reports` marker, so the suites written before the drive committed the run reports
@@ -46,6 +58,7 @@ import pytest
 
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
+from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES
 from drive_scripts import (
     FINISHED_STORY_INDEX,
     plant_clean_review_indexes,
@@ -80,22 +93,15 @@ _POLL_SECONDS: Final = 0.02
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _ROOT / "cli" / "templates" / "scripts" / "flows"
 _PLUGIN_DIR: Final = _ROOT / "plugin"
-_RUN_FLOWS: Final = (
-    "task_setup",
-    "task_plan_writing",
-    "task_implementation",
-    "task_parity_review",
-    "task_architecture_review",
-    "task_branch_review",
-    "task_skeptic_review",
-    "task_run_gates",
-    "task_branch_statistics",
-    "task_improvement_observations",
-    "task_clarification_digest",
-)
+_RUN_FLOWS: Final = tuple(phase.flow for phase in SETUP_TABLES["task"] + PHASE_TABLES["task"])
 _LEDGER_TEMPLATE: Final = (
     "# Flow progress — feat_x   (engine: task)\n\n"
-    "## Run mode\n- skipped: none\n- graph-hash: {digest}\n\n"
+    "## Run mode\n- skipped: none\n"
+    "- phases: parity=true, qa=false, docs=false   (from devscene.config.json, read at this write;"
+    " an unset flag is false)\n"
+    "- remote-skipped: none   (from the launch prompt's headless-run clause, read at this write;"
+    " `none` for a session started from a terminal)\n"
+    "- graph-hash: {digest}\n\n"
     "## Planning\n"
     "- [x] P0. Untrusted input screened\n"
     "- [{plan}] P1. Task plan converged\n"
@@ -119,7 +125,7 @@ _LEDGER_TEMPLATE: Final = (
     "- [ ] Ds.     Branch statistics resolved\n"
     "- [ ] Do.     Improvement observations resolved\n"
     "- [{dc}] Dc.     Clarification digest resolved\n"
-    "- [ ] D.      Run complete\n"
+    "- [{d}] D.      Run complete\n"
 )
 # Called as `--repo <worktree> --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>]
 # [--push]`, or `--repo <worktree> --unit review_plan_file --plan <index> [--extra <dir>]
@@ -128,7 +134,7 @@ _WRAPPER: Final = r"""#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$2" || exit 1
 kind="$4"
-round=""; entry=""; flip=""; plan=""; extra=""; pushed=no; previous=""
+round=""; entry=""; flip=""; plan=""; extra=""; pushed=no; push=no; previous=""
 for word in "$@"; do
   case "$previous" in
     --round) round="$word" ;;
@@ -137,7 +143,7 @@ for word in "$@"; do
     --plan) plan="$word" ;;
     --extra) extra="$word" ;;
   esac
-  if [ "$word" = --push ]; then pushed=yes; fi
+  if [ "$word" = --push ]; then pushed=yes; push=yes; fi
   previous="$word"
 done
 if [ -f "$here/refuse-$kind" ]; then echo "error: refused"; exit 1; fi
@@ -182,12 +188,22 @@ case "$kind" in
     fi
     subject="chore: Record run reports for feat_x"
     paths=("$s/run_summaries/feat_x_reports.json") ;;
+  run-summary)
+    subject="chore: Add run summary for feat_x"
+    paths=("$s/run_summaries/feat_x.md") ;;
   review_plan_file)
     subject="chore: add code review for feat_x"
     paths=("$plan" "${plan%.md}")
     if [ -n "$extra" ]; then paths+=("$extra"); fi ;;
   *) echo "error: unexpected artifact $kind"; exit 1 ;;
 esac
+g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }
+if [ "$push" = yes ] && [ -f "$here/lock-$kind" ]; then
+  for path in "${paths[@]}"; do
+    if [ -e "$path" ]; then g add -- "$path" || exit 1; fi
+  done
+  echo "error: a ref lock is held — the given paths are left staged"; exit 4
+fi
 flipped=none
 if [ -n "$flip" ]; then
   sed "s/^- \[ \] $flip\./- [x] $flip./" "$ledger" >"$here/ticked.md"
@@ -195,7 +211,6 @@ if [ -n "$flip" ]; then
   flipped="$(grep "^- \[x\] $flip\." "$ledger")"
   paths+=("$ledger")
 fi
-g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }
 for path in "${paths[@]}"; do
   if [ -e "$path" ]; then g add -- "$path" || exit 1; fi
 done
@@ -208,6 +223,22 @@ echo "files_committed: $files"
 echo "plan_flipped: none"
 echo "ledger_flipped: $flipped"
 echo "pushed: $pushed"
+"""
+# Called as `write feat_x`, from the run copy.
+_SUMMARY_SCRIPT: Final = r"""#!/usr/bin/env bash
+here="$(cd "$(dirname "$0")" && pwd -P)"
+if [ -f "$here/summary-fails" ]; then echo "run-summary: planted failure" >&2; exit 2; fi
+file=harness-runs/run_summaries/feat_x.md
+if [ -f "$file" ] && grep -qx '## Task run' "$file"; then
+  verb=unchanged
+else
+  mkdir -p "$(dirname "$file")" || exit 2
+  printf '# Run summary — feat_x\n\n## Task run\n\n**Outcome:** ready for review\n' >"$file"
+  verb=written
+fi
+echo "$verb: $file"
+echo "## Task run"
+echo "**Outcome:** ready for review"
 """
 
 WRITES_STATISTICS: Final[Mapping[str, object]] = {
@@ -272,8 +303,9 @@ class Answer:
 
 class ObservedRun:
     """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`;
-    `digest_open` leaves the clarification-digest row to run; `commits_run_reports` lets the
-    wrapper commit the run reports record."""
+    `digest_open` leaves the clarification-digest row to run; `complete_open` leaves the
+    run-complete row to run; `commits_run_reports` lets the wrapper commit the run reports
+    record."""
 
     def __init__(
         self,
@@ -284,6 +316,7 @@ class ObservedRun:
         planned: bool = False,
         qa_open: bool = False,
         digest_open: bool = False,
+        complete_open: bool = False,
         commits_run_reports: bool = False,
     ) -> None:
         self._tmp_path = tmp_path
@@ -314,6 +347,7 @@ class ObservedRun:
         self._scripts = self.main / "bin"
         _write(self.main / "devscene.config.json", config)
         _write(self._scripts / "commit-on-branch.sh", _WRAPPER).chmod(0o755)
+        _write(self._scripts / "run-summary.sh", _SUMMARY_SCRIPT).chmod(0o755)
         self.record_dir = tmp_path / "scripts"
         plant_drive_scripts(self._scripts, self.record_dir, branch=BRANCH)
         if commits_run_reports:
@@ -327,6 +361,7 @@ class ObservedRun:
             plan="x" if planned else " ",
             qa=" " if qa_open else "-",
             dc=" " if digest_open else "x",
+            d=" " if complete_open else "x",
         )
         seed = {LEDGER: ledger, f"{STATE}/task_prompts/feat_x_task_prompt.md": "# Task prompt\n"}
         if planned:

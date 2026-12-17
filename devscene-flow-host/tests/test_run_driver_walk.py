@@ -93,6 +93,7 @@ _RUN_FLOWS: Final = (
     "task_branch_statistics",
     "task_improvement_observations",
     "task_clarification_digest",
+    "task_run_complete",
 )
 _BRANCH: Final = "feat_x"
 _PLANNING_AGENTS: Final = (

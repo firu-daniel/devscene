@@ -19,12 +19,13 @@
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
  * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
  * a launch whose planning, Phase A, implemented-branch review, branch review, skeptic review, Run
- * gates, branch-statistics, improvement-observations and clarification-digest entries (`A1.5g`,
- * `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do`, `Dc`) are no longer
- * pending is ready only while an answered pair the driver raised waits; that entry list is the flow
- * host's `PARITY_REVIEW_ENTRIES`, `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`,
- * `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`, `STATISTICS_ENTRY`,
- * `OBSERVATIONS_ENTRY` then `CLARIFICATION_DIGEST_ENTRY`, and the watcher's raised-by suffix is its
+ * gates, branch-statistics, improvement-observations, clarification-digest and run-complete entries
+ * (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do`, `Dc`, `D`)
+ * are no longer pending is ready only while an answered pair the driver raised waits; that entry
+ * list is the flow host's `PARITY_REVIEW_ENTRIES`, `ARCHITECTURE_REVIEW_ENTRIES`,
+ * `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
+ * `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY`, `CLARIFICATION_DIGEST_ENTRY` then `RUN_COMPLETE_ENTRY`,
+ * and the watcher's raised-by suffix is its
  * `RAISED_BY_SUFFIX`, byte for byte.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
@@ -63,7 +64,7 @@ const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
 const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
 const OFF_REASON =
-  "the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the branch statistics, the improvement observations and the clarification digest are all done, so none is pending";
+  "the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending";
 const DRIVER = 'devscene-run-driver';
 const DRIVER_ENTRY = 'devscene_flow_host.commands.run_driver:main';
 const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
@@ -824,7 +825,7 @@ test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte f
   );
 });
 
-test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY then CLARIFICATION_DIGEST_ENTRY", () => {
+test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY then RUN_COMPLETE_ENTRY", () => {
   const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
   const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_REVIEW_ENTRIES="([^"]*)"$/gm)].map((m) => m[1]);
   assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_REVIEW_ENTRIES="<ids>" exactly once`);
@@ -851,9 +852,10 @@ test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, AR
       single('STATISTICS_ENTRY'),
       single('OBSERVATIONS_ENTRY'),
       single('CLARIFICATION_DIGEST_ENTRY'),
+      single('RUN_COMPLETE_ENTRY'),
     ].join(' '),
     `${WATCHER} → PLANNING_DRIVER_REVIEW_ENTRIES mirrors ${LEDGER_RECORDS} → PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, ` +
-      'BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY; edit both together',
+      'BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY, RUN_COMPLETE_ENTRY; edit both together',
   );
 });
 
@@ -876,10 +878,10 @@ const PLANNED_LEDGER = [
 
 /**
  * A task ledger whose planning (P0–P3) and Phase A (A) are done, whose implemented-branch review,
- * branch review, skeptic review, `E`, `G`, `Dd`, `Ds`, `Do` and `Dc` entries carry `reviews`' marks
- * (`x`, `-` or ` `, open by default), and whose `D` is open.
+ * branch review, skeptic review, `E`, `G`, `Dd`, `Ds`, `Do`, `Dc` and `D` entries carry `reviews`'
+ * marks (`x`, `-` or ` `, open by default).
  *
- * @param {{ 'A1.5g'?: string, 'A1.5f'?: string, A2g?: string, A2f?: string, Bg?: string, Bm?: string, C?: string, C2g?: string, C2m?: string, C2f?: string, E?: string, G?: string, Dd?: string, Ds?: string, Do?: string, Dc?: string }} [reviews]
+ * @param {{ 'A1.5g'?: string, 'A1.5f'?: string, A2g?: string, A2f?: string, Bg?: string, Bm?: string, C?: string, C2g?: string, C2m?: string, C2f?: string, E?: string, G?: string, Dd?: string, Ds?: string, Do?: string, Dc?: string, D?: string }} [reviews]
  */
 function phaseADoneLedger(reviews = {}) {
   return [
@@ -893,10 +895,9 @@ function phaseADoneLedger(reviews = {}) {
     '',
     '## Implementation',
     `- [x] ${'A.'.padEnd(8)} label for A`,
-    ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc'].map(
+    ...['A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'].map(
       (id) => `- [${reviews[id] ?? ' '}] ${`${id}.`.padEnd(8)} label for ${id}`,
     ),
-    `- [ ] ${'D.'.padEnd(8)} label for D`,
     '',
   ].join('\n');
 }
@@ -916,8 +917,11 @@ const BEFORE_GATES = {
   E: 'x',
 };
 
-/** Every entry the driver takes resolved, `Ds`, `Do` and `Dc` included, and `Dd`; `D` open. */
+/** Every entry before `D` resolved, `Ds`, `Do` and `Dc` included, and `Dd`; `D` is the one open entry. */
 const REVIEWS_DONE_LEDGER = phaseADoneLedger({ ...BEFORE_GATES, G: 'x', Dd: 'x', Ds: 'x', Do: 'x', Dc: 'x' });
+
+/** Every entry the driver takes resolved, `D` included. */
+const ALL_DONE_LEDGER = phaseADoneLedger({ ...BEFORE_GATES, G: 'x', Dd: 'x', Ds: 'x', Do: 'x', Dc: 'x', D: 'x' });
 
 /** The id of the first `function` node in the shipped planning graph. */
 function functionNodeId() {
@@ -931,11 +935,11 @@ for (const [name, withPair] of [
   ['an answered pair the driver raised at a function node waits', true],
   ['no answered pair the driver raised waits', false],
 ]) {
-  test(`planning, Phase A and the implemented-branch reviews resolved on the ledger and ${name}: the driver is ${withPair ? '' : 'not '}launched`, async (t) => {
+  test(`every entry resolved on the ledger, D included, and ${name}: the driver is ${withPair ? '' : 'not '}launched`, async (t) => {
     const f = await pilotFixture(t);
     if (f === null) return;
     await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
-    await writeFile(join(f.dir, LEDGER), REVIEWS_DONE_LEDGER, 'utf8');
+    await writeFile(join(f.dir, LEDGER), ALL_DONE_LEDGER, 'utf8');
     if (withPair) {
       await f.writeQuestion(
         1,
@@ -1053,17 +1057,15 @@ test('Do done and Dc open, no answered pair waits: the driver is launched, then 
   assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
 });
 
-test('Dc done with D open, no answered pair waits: the driver is off, with the all-done reason', async (t) => {
+test('Dc done and D open, no answered pair waits: the driver is launched, then the engine session', async (t) => {
   const f = await pilotFixture(t);
   if (f === null) return;
   await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
   await writeFile(join(f.dir, LEDGER), REVIEWS_DONE_LEDGER, 'utf8');
   await f.armPauseResume();
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['engine'], show(f));
-  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
-  assert.equal(off.length, 1, show(f));
-  assert.ok(off[0].endsWith(`planning driver off for '${BRANCH}': ${OFF_REASON}`), off[0]);
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
 });
 
 test("the off reason is the watcher's literal, byte for byte", () => {

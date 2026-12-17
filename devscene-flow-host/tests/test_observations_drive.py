@@ -2,7 +2,7 @@
 observed is in a commit of the branch's observations file, and no failure of the file keeps the run
 from its hand-off. A park, a PAUSE, a time stop and a fault each commit the recorded entry. After
 the statistics the closing step writes the counted conditions, commits them with `Do` ticked and
-hands off at `D`, the planted `Dc` being `[x]`; a drive killed between the write and the
+hands off `done`, the planted `Dc` and `D` being `[x]`; a drive killed between the write and the
 commit adds no duplicate when resumed.
 A refused observations commit, or a directory that cannot be written, is logged and `Do` is still
 ticked. Every drive also asserts that no committed version of the file holds a machine path
@@ -48,7 +48,7 @@ from observed_run import (
 
 _WRITER: Final = "task-plan-writer"
 _STATISTICS_WRITER: Final = "statistics-plan-writer"
-_HANDS_OFF_D: Final = Answer(0, "consumed:\nnext: D\n", "")
+_HANDS_OFF_DONE: Final = Answer(0, "consumed:\nnext: done\n", "")
 _HANDS_OFF_E: Final = Answer(0, "consumed:\nnext: E\n", "")
 _WRITER_REFUSED: Final = refused_block("task-plan-writer: 2 call(s) in 1 session(s)", 2)
 _REFUSED_HEADING: Final = "## Agent sessions had refused tool calls"
@@ -168,7 +168,7 @@ def test_a_run_with_every_condition_has_each_heading_once_and_commits_do_with_th
     )
     run.land_counted_conditions()
     set_restore_stdout(run.record_dir, "restored: 1 tracked, 0 untracked\n")
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert sorted(headings(run.committed())) == sorted(
         [_REDONE_HEADING, SESSIONS_HEADING, _REFUSED_HEADING, _STALE_HEADING, *CLOSING_HEADINGS]
     )
@@ -186,7 +186,7 @@ def test_a_clean_run_has_no_counted_heading(
         tmp_path, monkeypatch, {_STATISTICS_WRITER: [WRITES_STATISTICS]}, planned=True
     )
     run.land_fixed_reviews()
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     # The session table is no condition: it lists the statistics writer's own session.
     assert headings(run.committed()) == [SESSIONS_HEADING]
     assert run.subjects()[:2] == [OBSERVATIONS_SUBJECT, STATISTICS_SUBJECT]
@@ -206,7 +206,7 @@ def test_a_drive_killed_between_the_write_and_the_commit_resumes_with_no_duplica
     assert run.subjects()[0] == STATISTICS_SUBJECT
     assert run.committed_mark("Do") == " "
 
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert headings(run.committed()) == expected
     assert run.subjects()[:2] == [OBSERVATIONS_SUBJECT, STATISTICS_SUBJECT]
     assert run.committed_mark("Do") == "x"
@@ -231,7 +231,7 @@ def test_a_planning_drives_staleness_is_in_the_file_after_a_later_closing_step(
     ledger = run.committed(LEDGER)
     run.land({LEDGER: ledger.replace("- [ ] E.", "- [x] E.")}, "chore: Flow progress E for feat_x")
 
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     text = run.committed()
     assert headings(text).count(_STALE_HEADING) == 1
     assert (
@@ -249,7 +249,7 @@ def test_a_refused_observations_commit_is_logged_and_do_is_ticked_alone(
 ) -> None:
     run = _closing_run(tmp_path, monkeypatch)
     run.mark("refuse-observations")
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     refusal, ticked = run.log("[obs-drive] ").splitlines()
     assert refusal == (
         "[obs-drive] D: the improvement observations were not committed: "
@@ -270,7 +270,7 @@ def test_a_directory_that_cannot_be_written_is_logged_and_do_is_ticked_alone(
     directory = (run.worktree / OBSERVATIONS).parent
     directory.mkdir()
     directory.chmod(0o555)
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert f"[run-drive] observations: cannot write '{OBSERVATIONS}': " in run.log()
     # The wrapper skips the missing file, so the tick is all its commit holds.
     assert run.files_of("HEAD") == [LEDGER]
@@ -284,7 +284,7 @@ def test_a_failed_push_of_the_closing_commit_reaches_the_file_after_the_tick(
 ) -> None:
     run = _closing_run(tmp_path, monkeypatch)
     run.mark("push-fails")
-    assert run.drive() == _HANDS_OFF_D, run.log()
+    assert run.drive() == _HANDS_OFF_DONE, run.log()
     assert "[obs-drive] D: the push did not land: failed\n" in run.log()
     assert run.subjects()[:3] == [OBSERVATIONS_SUBJECT, OBSERVATIONS_SUBJECT, STATISTICS_SUBJECT]
     assert run.files_of("HEAD~1") == [LEDGER, OBSERVATIONS]

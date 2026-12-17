@@ -3,6 +3,8 @@ raised by the node itself, its title and body naming the node and its function a
 call's failed reason — `Failed.reason`, else `Completed.detail`, else `not captured` — and ending
 with one question to re-run the node; a `push_held` and a `landed_wrong` result park with their
 own text, quoting the held paths and the `commit_sha:` reason, and stay answerable; an
+`incomplete` result parks with the completion check's own text, quoting its detail verbatim, else
+`not captured`, and ending with the question to re-run the check; an
 answered pair's origin is a function node only when the
 text of its `Raised by:` origin before the first space is a `FunctionNode` id of the graph, so a
 dispatch agent, a round and `Phase G` are not; a `<flow> <node>` origin is read as its node
@@ -12,8 +14,8 @@ pair's setup origin is the `(flow, node)` of a
 whose first is a setup flow, and `None` otherwise; and a saved `Interrupt` at a function node is
 answered only when it resumes at that node and an answered pair names it.
 
-The graphs are the real `cli/templates/scripts/flows/task_plan_writing.graph.json` and
-`task_implementation.graph.json`, read only, and
+The graphs are the real `cli/templates/scripts/flows/task_plan_writing.graph.json`,
+`task_implementation.graph.json` and `task_run_complete.graph.json`, read only, and
 every pair and interrupt is built by hand. Every expected value is a literal written from the
 rule, never taken from the code under test.
 
@@ -48,6 +50,13 @@ from devscene_flow_host.records.clarifications import AnsweredPair
 _FLOWS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts" / "flows"
 _GRAPH: Final = _FLOWS / "task_plan_writing.graph.json"
 _LOOP_GRAPH: Final = _FLOWS / "task_implementation.graph.json"
+_RUN_COMPLETE_GRAPH: Final = _FLOWS / "task_run_complete.graph.json"
+_INCOMPLETE_QUESTION: Final = (
+    "## Q1 — Re-run the completion check?\n"
+    "\n"
+    "Answering re-runs `check` once the ledger or the configuration is put right; with nothing"
+    " changed it parks again. `D` stays open, and no run summary is written, until it passes."
+)
 
 
 def _graph() -> FlowGraph:
@@ -190,6 +199,29 @@ def test_a_held_and_a_landed_wrong_park_stay_answerable() -> None:
     assert answered_function_interrupt(
         graph, _interrupt("commit_task_plan", "commit_task_plan"), pairs[1:]
     )
+
+
+def test_a_failed_completion_check_parks_its_detail_with_its_own_text() -> None:
+    node = _function(load_graph_file(_RUN_COMPLETE_GRAPH), "check")
+    park = function_failure_park(node, Completed("incomplete", "- Ds — Branch statistics resolved"))
+    assert park.raised_by == "check"
+    assert park.title == "The completion check found the run not complete at check"
+    assert park.body.startswith(
+        "The completion check at `check` found the run not complete. Every entry but `D` must be"
+        " `[x]` or `[-]`, and the ledger's recorded `phases:` line must match the live"
+        " `devscene.config.json`:\n"
+        "\n"
+        "- Ds — Branch statistics resolved\n"
+    )
+    assert "the run never edits a marker to clear this check" in park.body
+    assert park.body.endswith(_INCOMPLETE_QUESTION)
+
+
+def test_a_failed_completion_check_with_no_detail_parks_not_captured() -> None:
+    node = _function(load_graph_file(_RUN_COMPLETE_GRAPH), "check")
+    park = function_failure_park(node, Completed("incomplete"))
+    assert "`devscene.config.json`:\n\nnot captured\n" in park.body
+    assert park.body.endswith(_INCOMPLETE_QUESTION)
 
 
 def test_a_pair_raised_by_a_function_node_names_it() -> None:

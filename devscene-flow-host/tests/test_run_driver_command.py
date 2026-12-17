@@ -76,6 +76,7 @@ _RUN_FLOWS: Final = (
     "task_branch_statistics",
     "task_improvement_observations",
     "task_clarification_digest",
+    "task_run_complete",
 )
 _SETUP_PASSED: Final = "[setup-drive] setup: passed"
 _BRANCH: Final = "feat_x"

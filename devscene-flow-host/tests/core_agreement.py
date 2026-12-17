@@ -1,7 +1,8 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
 graph, the skeptic review graph, the Run gates graph, the branch-statistics graph, the
-improvement-observations graph and the clarification-digest graph — agrees with the plugin
+improvement-observations graph, the clarification-digest graph and the run-complete graph —
+agrees with the plugin
 documents it duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
@@ -66,7 +67,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/statistics_step.py` → `STATISTICS_FUNCTIONS`
   for `task_branch_statistics`, `host/observations_step.py` → `OBSERVATIONS_FUNCTIONS` for
   `task_improvement_observations`, `host/clarification_digest_step.py` →
-  `CLARIFICATION_DIGEST_FUNCTIONS` for `task_clarification_digest` — so a flow with no table makes
+  `CLARIFICATION_DIGEST_FUNCTIONS` for `task_clarification_digest`, `host/run_complete_step.py` →
+  `RUN_COMPLETE_FUNCTIONS` for `task_run_complete` — so a flow with no table makes
   every function node a finding; and every `vocabulary.functions` name is bound by a function node,
   so no declared name escapes the first clause. Nodes come first, then the declared names in
   declaration order. GraphScene's own command line loads a graph with no host, so it cannot make
@@ -83,8 +85,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/statistics_step.py` → `TICK_STATISTICS`,
   or `host/observations_step.py` → `TICK_OBSERVATIONS`, or `host/clarification_digest_step.py` →
-  `TICK_CLARIFICATION_DIGEST`, owes a `LANDED_WRONG_OUTCOME` edge — `COMMIT_STATISTICS`,
-  `COMMIT_OBSERVATIONS` and `COMMIT_CLARIFICATION_DIGEST` owe none, because a refused or wrong
+  `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, owes a
+  `LANDED_WRONG_OUTCOME` edge — `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
+  `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
   commit there is the outcome `not_committed`, which goes to the tick: no such step's commit blocks
   the run;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
@@ -199,6 +202,7 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
+from devscene_flow_host.host.run_complete_step import RUN_COMPLETE_FUNCTIONS, TICK_RUN_COMPLETE
 from devscene_flow_host.host.run_gates import (
     COMMIT_TEST_FIX_PLAN,
     ROUND_CAP_OUTCOME,
@@ -220,6 +224,7 @@ RUN_GATES_FLOW: Final = "task_run_gates"
 STATISTICS_FLOW: Final = "task_branch_statistics"
 OBSERVATIONS_FLOW: Final = "task_improvement_observations"
 CLARIFICATION_DIGEST_FLOW: Final = "task_clarification_digest"
+RUN_COMPLETE_FLOW: Final = "task_run_complete"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -234,6 +239,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
         CLARIFICATION_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
+        RUN_COMPLETE_FLOW: "plugin/instructions/plan_orchestration_instructions_autonomous.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -272,6 +278,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         STATISTICS_FLOW: STATISTICS_FUNCTIONS,
         OBSERVATIONS_FLOW: OBSERVATIONS_FUNCTIONS,
         CLARIFICATION_DIGEST_FLOW: CLARIFICATION_DIGEST_FUNCTIONS,
+        RUN_COMPLETE_FLOW: RUN_COMPLETE_FUNCTIONS,
     }
 )
 
@@ -319,6 +326,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         TICK_STATISTICS: LANDED_WRONG_OUTCOME,
         TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
         TICK_CLARIFICATION_DIGEST: LANDED_WRONG_OUTCOME,
+        TICK_RUN_COMPLETE: LANDED_WRONG_OUTCOME,
     }
 )
 

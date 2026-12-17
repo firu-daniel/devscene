@@ -10,7 +10,9 @@ sessions, each on disk as `running` until it ends; a session a killed drive left
 next object's `interrupted()`. A drive that redoes work, after such a session or after a first
 restore that changed something, has one entry that says so. A failed write and a refused commit are
 one log line each and never an exception, and a refused commit leaves a tracked file at its
-committed text.
+committed text. After a ref lock, which leaves the refused file staged, one more wrapper call with
+no flip and no push stages the committed text, so the index matches `HEAD` for the file; any other
+refusal, an untracked file and an object bound to nothing make no further call.
 
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
@@ -28,6 +30,7 @@ import asyncio
 import json
 import os
 import shutil
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -35,6 +38,7 @@ import pytest
 
 from devscene_flow_host.host.commit_points import CommitPointError
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.run_control import BACKOFF_ENV
 from round_fixtures import commit, git
 
 _REL = "state/improvement_observations/feat_x.md"
@@ -46,12 +50,24 @@ _REFUSED = (
     f"observations: the commit of '{_REL}' failed: "
     "commit-on-branch.sh --artifact observations exited 1: refused"
 )
+_LOCKED = (
+    f"observations: the commit of '{_REL}' failed: "
+    "commit-on-branch.sh --artifact observations exited 4: a ref lock is held"
+)
+_RESTAGE = "--artifact observations"
 _WRAPPER = """#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
 repo="$2"
 shift 2
 printf '%s\\n' "$*" >>"$here/calls.log"
 if [ -e "$here/refuse" ]; then echo 'error: refused'; exit 1; fi
+left="$(cat "$here/locks" 2>/dev/null || echo 0)"
+if [ "$left" -gt 0 ]; then
+  echo "$((left - 1))" >"$here/locks"
+  git -C "$repo" add -- state/improvement_observations
+  echo 'error: a ref lock is held'
+  exit 4
+fi
 git -C "$repo" add -- state/improvement_observations
 if git -C "$repo" diff --cached --quiet; then echo 'error: nothing to commit'; exit 3; fi
 git -C "$repo" -c user.name=r -c user.email=r@r commit -q -m observations
@@ -114,6 +130,17 @@ class _Branch:
         observations = self.bound(hour)
         observations.start()
         return observations
+
+    def lock(self, times: int) -> None:
+        (self.wrapper.parent / "locks").write_text(f"{times}\n", encoding="utf-8")
+
+    @property
+    def index_matches_head(self) -> bool:
+        staged = subprocess.run(
+            ["git", "-C", str(self.worktree), "diff", "--cached", "--quiet", "--", _REL],
+            check=False,
+        )
+        return staged.returncode == 0
 
     def refuse(self, refused: bool) -> None:
         marker = self.wrapper.parent / "refuse"
@@ -631,6 +658,57 @@ def test_a_refused_commit_leaves_an_untracked_file(tmp_path: Path) -> None:
     asyncio.run(observations.finish())
     assert branch.text == _HEADING + _entry("p") + _LABEL
     assert branch.lines == [_REFUSED]
+
+
+def test_a_lasting_ref_lock_puts_a_tracked_file_back_and_stages_it_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(BACKOFF_ENV, "0")
+    branch = _Branch(tmp_path)
+    branch.track("# Improvement observations\n")
+    branch.lock(3)
+    observations = branch.started()
+    observations.add("convention", "p", "e", "c")
+    asyncio.run(observations.finish())
+    assert branch.text == "# Improvement observations\n"
+    assert branch.index_matches_head
+    assert branch.calls == [_CALL, _CALL, _CALL, _RESTAGE]
+    assert branch.lines == [_LOCKED]
+    assert branch.recorded == {"text": _HEADING + _entry("p")}
+
+
+def test_a_refusal_puts_a_tracked_file_back_with_no_further_call(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.track("# Improvement observations\n")
+    branch.refuse(True)
+    observations = branch.started()
+    observations.add("convention", "p", "e", "c")
+    asyncio.run(observations.finish())
+    assert branch.text == "# Improvement observations\n"
+    assert branch.index_matches_head
+    assert branch.calls == [_CALL]
+
+
+def test_a_lasting_ref_lock_leaves_an_untracked_file_with_no_further_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(BACKOFF_ENV, "0")
+    branch = _Branch(tmp_path)
+    branch.lock(3)
+    observations = branch.started()
+    observations.add("convention", "p", "e", "c")
+    asyncio.run(observations.finish())
+    assert branch.text == _HEADING + _entry("p") + _LABEL
+    assert branch.calls == [_CALL, _CALL, _CALL]
+    assert branch.lines == [_LOCKED]
+
+
+def test_put_back_on_an_unbound_object_does_nothing(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = Observations()
+    observations.add("convention", "p", "e", "c")
+    asyncio.run(observations.put_back(left_staged=True))
+    assert branch.calls == []
 
 
 def test_commit_lets_the_refusal_out_and_keeps_the_record(tmp_path: Path) -> None:

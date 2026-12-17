@@ -17,7 +17,8 @@ flattened, and nothing to stdout; no exception but `KeyboardInterrupt` and `Syst
 `git rev-parse --show-toplevel`; the configuration's `stateDir`; then the verb.
 
 Deliberately not covered:
-- Committing the summary: the engine session commits it through `--artifact run-summary`.
+- Committing the summary: the engine session, or the run driver's run-complete step together with
+  the `D` tick, commits it through `--artifact run-summary`.
 - The launch route and `uv`: `run-summary.sh` → `harness-run-lib.sh` → `hr_flow_host_exec`.
 - A dropped machine needle: its log is discarded, because `scrub_absolute_paths` still runs after.
 - Recording a report: `devscene-flow-host`'s `devscene-run-reports`.
