@@ -14,7 +14,7 @@
 
 Each entry resolves to `harness-runs/user_reviews/chore_writer_agents_minimal_prose_fix_plan/finding_<K>.md` through its `**Finding K**` reference. The entries are sorted lowest blast radius first.
 
-1. [ ] **Finding 4** — Cut the rationale and the repeated `layers[].path` sentence from `qa-tester.md`'s `<app_root>` row. _(layer: plugin)_
+1. [x] **Finding 4** — Cut the rationale and the repeated `layers[].path` sentence from `qa-tester.md`'s `<app_root>` row. _(layer: plugin)_
 2. [ ] **Finding 7** — Delete the `## Operating contract — inherited by pointer` section from both mobile QA variants. _(layer: plugin)_
 3. [ ] **Finding 6** — Replace the bold opening of the rejected-findings paragraph with a direct instruction in the four plan writers. _(layer: plugin)_
 4. [ ] **Finding 5** — Drop the explanatory clauses from the `<docs_root>` and `<docs_retrieval>` rows in every agent file that carries them. _(layer: plugin)_
