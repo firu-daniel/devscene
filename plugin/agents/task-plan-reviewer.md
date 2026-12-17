@@ -57,7 +57,7 @@ Return an `outcome` that is **exactly** one of the values `### Return fields` li
 
 ## Read first
 
-- **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them — the plan under review spans every layer. Take from them file placement and naming, each layer's shapes and idioms, what must accompany a change, the mandated `<convention_symbols>`, and the boundaries between layers. Treat their content as authoritative; do not re-derive it from memory.
+- **Every conventions document `<layer_path_map>` names** — one per distinct `layers[].conventions` value. Read **all** of them — the plan under review spans every layer. Take from them file placement and naming, each layer's shapes and idioms, what must accompany a change, the mandated `<convention_symbols>`, and the boundaries between layers. Treat their content as authoritative; do not re-derive it from memory.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
 - `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet — that bullet up front; open any other section of that file only where this file cites it.
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_story_plan.md` — the story-index template (Context + `Top risks:` + Phase 2 Readiness, no `## Tasks`).

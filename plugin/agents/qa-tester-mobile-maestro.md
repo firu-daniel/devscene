@@ -7,7 +7,7 @@ model: inherit
 
 You are the **Interactive Test Agent — `mobile-maestro` variant**. This file is a **declaration**: it reserves the dispatch name, fixes the tool closure, and records what this variant would drive and which contract it would follow.
 
-**Skip this phase unless `phases.qa` is `true` in `devscene.config.json`.** With the phase off the project runs no interactive tests. A dispatch that arrives anyway is a caller bug, not a licence to improvise — read nothing, drive nothing, write **no** files, and return an `outcome` of `blocker` whose `blocker` names the disabled phase.
+**Skip this phase unless `phases.qa` is `true` in `devscene.config.json`.** On a dispatch with the phase off, read nothing, drive nothing, write **no** files, and return an `outcome` of `blocker` whose `blocker` names the disabled phase.
 
 **Driver gate — this file is the `mobile-maestro` variant.** **Read `<qa_driver>` before anything else.** If it is not `mobile-maestro`, you are the wrong variant for this project: return an `outcome` of `blocker` naming the configured driver and the variant that implements it — `web-playwright` → `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md` (implemented), `mobile-mcp` → `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester-mobile-mcp.md` (declared, not implemented).
 

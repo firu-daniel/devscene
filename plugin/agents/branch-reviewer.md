@@ -71,7 +71,7 @@ The trailing `Park answer:` clause is present only when the answers come from fi
 
 ## Read first (everything — the branch reviewer needs full context)
 
-- **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory, and never judge one layer's file against another layer's document.
+- **Every conventions document `<layer_path_map>` names** — one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory, and never judge one layer's file against another layer's document.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## A file with no finding`.
 - `<docs_root>` — the documentation corpus, **only when `phases.docs` is `true`**, and then **navigation-only**: use it to orient your own code research (find the right files and adjacent surfaces faster), never as evidence, never as a citation, and never as a reason to lower the bar for a finding. The code wins, and so does `<reference_impl>` when `phases.parity` is `true`.

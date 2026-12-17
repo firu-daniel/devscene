@@ -107,7 +107,7 @@ Report that count in your index's Context paragraph as: "N run-artifact files ex
 
 ## Read first
 
-- **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory, and never judge one layer's file against another layer's document.
+- **Every conventions document `<layer_path_map>` names** — one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory, and never judge one layer's file against another layer's document.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule`, `## The verdict` and `## A file with no finding`.
 - `<docs_root>` — the documentation corpus, **only when `phases.docs` is `true`**, and then **navigation-only**: use it to orient your own code research (find the right files and adjacent surfaces faster), never as evidence, never as a citation, and never as a reason to lower the bar for a finding. The code wins.

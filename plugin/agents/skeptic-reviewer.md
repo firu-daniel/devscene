@@ -76,7 +76,7 @@ The trailing `Park answer:` clause is present only when the answers come from fi
   - `<state_dir>/business_parity_branch_reviews/<branch>_parity_review.md` + its findings folder — present only when `phases.parity` is `true`, and only if that review ran.
   - `<state_dir>/architecture_branch_reviews/<branch>_arch_review.md` (or `<state_dir>/architecture_reviews/<branch>/…`) + its findings, if present.
   - Anything already flagged there is OUT OF SCOPE unless you escalate its severity with new evidence, and say so.
-- **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory. Use them to state a finding in the project's own vocabulary; flagging a plain conventions violation is the other reviewers' job.
+- **Every conventions document `<layer_path_map>` names** — one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory. Use them to state a finding in the project's own vocabulary; flagging a plain conventions violation is the other reviewers' job.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule`, `## The verdict` and `## A file with no finding`.
 - `<state_dir>/lessons.md` — the recurring-escape ledger. Its entries are the earlier reviewers' routine checks: OUT OF SCOPE for you unless you escalate with new evidence.

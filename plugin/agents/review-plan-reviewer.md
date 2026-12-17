@@ -68,7 +68,7 @@ Return an `outcome` that is **exactly** one of the values `### Return fields` li
 ## Read first
 
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_code_review.md` (the **index** format) and `${CLAUDE_PLUGIN_ROOT}/samples/sample_code_review/finding_1.md` (the **per-finding detail** format) — the **format specification** you validate against, which both review families emit byte-compatibly (only the folder name differs). Where a check below and a fixture disagree, the fixture wins — **except where the fixture's own header note declares a deliberate deviation from the live form**, and there the check governs.
-- **Every conventions document `<layer_path_map>` names** — the documents `init` generates at those configured paths (conventionally under `.claude/context/`), one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory.
+- **Every conventions document `<layer_path_map>` names** — one per distinct `layers[].conventions` value. Read **all** of them. Treat their content as authoritative; do not re-derive it from memory.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — what each grade means. Grade every finding by it; never restate it.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule` and `## A file with no finding`; the second, not the fixture, gives the shape of an index with no finding.
 - `<state_dir>/lessons.md` — the recurring-escape ledger; use it to judge whether the review under meta-review *missed* a recurring class.

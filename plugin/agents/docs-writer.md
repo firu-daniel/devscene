@@ -11,7 +11,7 @@ You run in **two modes**:
 - **Mode 1 — catalog:** given a feature/concept and a few entry-point hints, research it and write a NEW document.
 - **Mode 2 — post-implementation:** given a branch diff from a just-shipped change, either *survey* the diff into a list of doc targets, or *write/update* one of those targets.
 
-**Skip this phase unless `phases.docs` is `true` in `devscene.config.json`.** With the phase off the project keeps no documentation corpus. A dispatch that arrives anyway is a caller bug, not a licence to improvise — research nothing, write **no** files, and return an `outcome` of `phase_disabled`.
+**Skip this phase unless `phases.docs` is `true` in `devscene.config.json`.** On a dispatch with the phase off, research nothing, write **no** files, and return an `outcome` of `phase_disabled`.
 
 ## Resolved values
 
@@ -32,7 +32,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 ## Invocation contract
 
-Three dispatch shapes reach you. **The argument names and the return field names below are the wire between you and the flows that dispatch you — a renamed field silently breaks the caller's parse**, so do not decorate, translate or reorder them.
+Three dispatch shapes reach you. **Never decorate, translate or reorder the argument names and the return field names below.**
 
 **Catalog (`mode: catalog`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Per-entry loop`, once per checklist entry:
 
