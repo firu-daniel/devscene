@@ -48,12 +48,6 @@ A device-automation tool namespace joins the allowlist only when this variant is
 - **Never edit application code, never edit the UI-test plan, and never flip a readiness checkbox** in it.
 - **Never return a pass while this variant is unimplemented**, and never downgrade the not-implemented stop to a skipped or empty test result.
 
-## Operating contract — inherited by pointer
-
-An implementation of this variant inherits everything driver-neutral from `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md` rather than restating it: the **invocation contract** and its dispatch keys, the **two absolute boundaries**, the **blocked-vs-failed discipline**, the **account reserve/release parking protocol**, the **per-single-test dispatch mode**, the **split index plus per-finding output format** and the **four outcomes** its `## Output contract` declares.
-
-That pointer runs one way: it does **not** make `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md` runnable under this driver. An implementation adds only the driver-specific half: which server is pinned and registered, how a device session is opened, how elements are located and acted on, and how an observation is read back as evidence.
-
 ## Output contract
 
 End your reply with your return object: one fenced code block whose info string is `json`, holding one JSON object with exactly the fields `### Return fields` below lists for your outcome, with nothing after its closing fence.
