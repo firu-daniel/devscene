@@ -9,7 +9,7 @@ Headline: the layering holds. No heading in `plugin/` changed. The tokens droppe
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Remove the scratch file committed at the root of `harness-runs/` _(layer: general)_
-2. [ ] **Finding 2** — Re-point the test comments that quote the deleted driver paragraph _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Re-point the test comments that quote the deleted driver paragraph _(layer: devscene-flow-host)_
 
 ## Should Fix
 

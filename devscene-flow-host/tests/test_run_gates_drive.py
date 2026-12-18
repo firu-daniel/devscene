@@ -394,8 +394,9 @@ def test_no_index_and_a_pass_commits_g_ticked_then_pushes(tmp_path: Path) -> Non
 
 
 # Route 2 — G.1 "`fail <log>` otherwise → … go to **G.2**"; G.2.1 "`PASS` → **G.3**"; G.3 "Then run
-# **G.4** when the index has `[ ]` entries"; the driver paragraph "one commit and one push per
-# finding"; G.5 "Increment `<gate_round>` … and return to **G.1**".
+# **G.4** when the index has `[ ]` entries"; `docs/flow-graph-walker.md` → `### Phase G — the Run
+# gates row`: each finding gets one commit and one push; G.5 "Increment `<gate_round>` … and return
+# to **G.1**".
 def test_a_fail_is_planned_fixed_one_commit_per_finding_and_regated_in_one_drive(
     tmp_path: Path,
 ) -> None:
@@ -606,8 +607,9 @@ def test_a_not_fixable_plan_is_committed_pushed_then_parked_and_stays_parked(
 
 
 # Route 2c — G.0 "**Pending an answer** … Resume at **G.2 for this round, in answer mode**"; G.2
-# "`returned` with `fixable` `0`, **under** the clause → **G.3**, then **G.5**"; the driver
-# paragraph "A pair it passed to the writer is consumed once G.3's commit lands".
+# "`returned` with `fixable` `0`, **under** the clause → **G.3**, then **G.5**";
+# `docs/flow-graph-walker.md` → `### Phase G — the Run gates row`: an answer pair the writer was
+# given is consumed once G.3's commit lands.
 def test_an_answered_not_fixable_park_is_written_in_answer_mode_then_round_two_runs(
     tmp_path: Path,
 ) -> None:
@@ -887,7 +889,8 @@ def test_a_second_failed_round_gets_its_own_plan_and_its_own_finding_file(tmp_pa
     ]
 
 
-# The driver paragraph: "one commit and one push per finding, the `already_passing` close included".
+# `docs/flow-graph-walker.md` → `### Phase G — the Run gates row`: each finding gets one commit and
+# one push, an `already_passing` close included.
 def test_an_already_passing_finding_is_committed_without_work_and_the_next_round_runs(
     tmp_path: Path,
 ) -> None:
@@ -1016,8 +1019,9 @@ def test_pause_after_a_findings_commit_resumes_at_the_next_finding(tmp_path: Pat
     _assert_resumes_at_finding_two(tmp_path, main, worktree, record, command)
 
 
-# The driver paragraph: "An answered park of a finding reaches that finding's next implementer, and
-# is consumed once that finding's commit lands." Round 2's finding carries the same id.
+# `docs/flow-graph-walker.md` → `### Phase G — the Run gates row`: an answered park of a finding
+# reaches that finding's next implementer and is consumed once its commit lands. Round 2's finding
+# carries the same id.
 def test_an_answered_blocker_reaches_round_ones_finding_and_not_round_twos(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path,
@@ -1118,8 +1122,9 @@ def _round_cap(
     return main, worktree, record, _agents(tmp_path, {})
 
 
-# Route 2e — G.5 "a `fail` on round 5 escalates without a fifth" fix loop; the driver paragraph "On
-# a `fail` at `MAX_GATE_ROUNDS` or later it raises G.1's round-cap park itself, and writes no plan."
+# Route 2e — G.5 "a `fail` on round 5 escalates without a fifth" fix loop;
+# `docs/flow-graph-walker.md` → `### Phase G — the Run gates row`: on a `fail` at `MAX_GATE_ROUNDS`
+# or later the driver raises the round-cap park and writes no plan.
 def test_a_fail_at_the_round_cap_parks_and_stays_parked(tmp_path: Path) -> None:
     main, worktree, record, command = _round_cap(tmp_path, [fake_launcher.pending(_FAIL_5)])
     head = git(worktree, "rev-parse", "HEAD")
@@ -1267,8 +1272,8 @@ def test_a_refusal_parks_until_answered_then_relaunches(tmp_path: Path) -> None:
     assert _committed_ledger(worktree) == _TICKED
 
 
-# Route 8 — G.1 "The one exception is the run driver's own wait, which tries to end the round's
-# process group on STOP, the kill switch or a PAUSE, best effort".
+# Route 8 — `docs/flow-graph-walker.md` → `### Phase G — the Run gates row`: a PAUSE during the wait
+# tries, best effort, to end the round's process group, and the resumed drive starts it again.
 def test_pause_tries_to_end_the_round_and_a_resumed_drive_launches_it_again(tmp_path: Path) -> None:
     main, worktree, record = _setup(
         tmp_path,
@@ -1304,8 +1309,8 @@ def test_pause_tries_to_end_the_round_and_a_resumed_drive_launches_it_again(tmp_
     ]
 
 
-# Route 9 — Phase G's driver paragraph "STOP, the kill switch and a PAUSE during the wait each make
-# the driver try to end the round's process group, which it finds and signals itself, best effort".
+# Route 9 — `docs/flow-graph-walker.md` → `### Phase G — the Run gates row`: STOP, the kill switch
+# and a PAUSE during the wait each try, best effort, to end the round's process group.
 def test_stop_mid_wait_tries_to_end_the_round_and_halts(tmp_path: Path) -> None:
     main, worktree, record = _setup(tmp_path, [fake_launcher.pending()])
     outcome, lines = _drive(tmp_path, main, worktree, on_heartbeat=worktree / _STATE / "STOP")

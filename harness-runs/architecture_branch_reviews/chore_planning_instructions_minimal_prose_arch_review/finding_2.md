@@ -22,3 +22,7 @@
 
 - `git grep -n "driver paragraph" -- devscene-flow-host` prints nothing.
 - `git diff -- devscene-flow-host/tests/test_run_gates_drive.py` shows changed comment lines only.
+
+**Deviations from plan:**
+
+- Two further comments in the same file quoted text the core no longer holds and were re-pointed the same way: the one above `test_an_answered_not_fixable_park_is_written_in_answer_mode_then_round_two_runs` (its "driver paragraph" was split across two lines, so the `git grep` above does not find it) and the one above `test_pause_tries_to_end_the_round_and_a_resumed_drive_launches_it_again` (a deleted G.1 sentence).
