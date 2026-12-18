@@ -30,7 +30,8 @@
  *
  * RED ONCE (roster check) — 2026-10-29, the `${CLAUDE_PLUGIN_ROOT}/commands/branch-status.md`
  * entry deleted from `## Who may cite this` in the working tree only, then restored: the roster
- * check failed its `deepEqual`, `plugin/commands/branch-status.md` missing from the roster.
+ * check failed its `deepEqual`, `plugin/commands/branch-status.md` missing from the roster. The
+ * roster has since moved to `docs/instruction-files.md`.
  *
  * RED ONCE (row, missing sentence) — 2026-11-10, the literal-spelling sentence deleted from
  * `plugin/commands/branch-start-docs-autonomous.md`'s `<MAIN_REPO>` row in the working tree only,
@@ -83,7 +84,7 @@
  * `deepEqual` with `plugin/commands/branch-status.md: 1` in `needle`'s actual and absent from its
  * expected; the roster check failed with that file in the tree's carriers and absent from `ROSTER`;
  * the binder-classification test failed with it in the binders-plus-`EXEMPT` set and absent from
- * the carriers.
+ * the carriers. The roster has since moved to `docs/instruction-files.md`.
  */
 
 import assert from 'node:assert/strict';

@@ -13,7 +13,7 @@ Every layer the diff touched (`cli`, `plugin`, `general`) has a finding below.
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Stop quoting the reworded overload sentence in a walker test comment _(layer: cli)_
-2. [ ] **Finding 4** — Name the roster's new home in two recorded-failure comments _(layer: cli)_
+2. [x] **Finding 4** — Name the roster's new home in two recorded-failure comments _(layer: cli)_
 3. [ ] **Finding 5** — Restore the code span around the directory command in the digest's write step _(layer: plugin)_
 4. [ ] **Finding 1** — Point the sandbox record's note at the list that now quotes its heading _(layer: general)_
 5. [ ] **Finding 2** — Delete two citer headings left with nothing under them _(layer: plugin)_
