@@ -76,22 +76,11 @@ This section is the `<existing_artifact_decision>` value the core's `## Flow` st
 
 **Trigger / ordering.** Fires **after both gates PASS** — steps 7 (business-parity) and 8 (architecture) of the core, at the join — and **before `<terminal_handoff>` falls through to fix implementation in the same session**. Run it once, at that single convergence point, on a zero-finding round too.
 
-**Active-round suffix.** Use the **active round** this fork already resolved via the core's steps 2–3 (latest `<branch>_review[_<n>].md`), passed as `--round <N>`, `<N>` the user-review round — `1` for the unsuffixed file. The wrapper derives `<round_suffix>` from it: empty for round 1, `_<N>` for round N. A round-2 run commits `_fix_plan_2.md` / `_fix_plan_2/` / `_review_2.md`, never the round-1 files.
+**Active-round suffix.** Pass the **active round** the core's steps 2–3 resolved (latest `<branch>_review[_<n>].md`) as `--round <N>`, `<N>` the user-review round — `1` for the unsuffixed file. The wrapper derives `<round_suffix>` from it: empty for round 1, `_<N>` for round N.
 
 **Commit mechanism (the `fix-plan` artifact kind).** Commit through the main checkout's copy of the wrapper — never a direct `git add` / `git commit` — spelled as `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 states: `<MAIN_REPO>`, `<repo_root>` and `<N>` each written as the text they resolve to, with no `$` anywhere in the command.
 
-**Exact staging + commit.** The wrapper fixes the subject and the paths the kind stages, in this order, skipping an absent path with a warning:
-
-- `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>.md` — the fix-plan index for the active round,
-- `<state_dir>/user_reviews/<branch>_review<round_suffix>.md` — the watcher-copied source review for the active round,
-- `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>/` — the per-finding folder, which a zero-finding round never writes,
-- `<state_dir>/business_parity_user_review_reviews/<branch>/` — the plan-mode parity gate's round files, in one `user_review_<N>/` subfolder per user-review round, written every round, `PASS` included (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`),
-- `<state_dir>/architecture_user_review_reviews/<branch>/` — the plan-mode architecture gate's round files, likewise,
-- `<state_dir>/plan_revisions/<branch>/` — the writer's revision notes.
-
-**Neither gate folder is round-suffixed**: no `<round_suffix>` goes on them. Files under `<state_dir>/user_review_fix_plan_point_reviews/` are never committed.
-
-Issue the call once, alone:
+**Exact staging + commit.** The wrapper fixes the subject and the paths. A warning that it skipped an absent path is no failure. Issue the call once, alone:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact fix-plan --round <N> --push
@@ -105,40 +94,44 @@ Exit 3 (nothing to commit) is normal on a resumed run. Surface every other refus
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
-**Create OR re-seed the R-ledger at Setup.** As this fork's first Setup act (alongside the dispatch-counter reset in **Safety scaffolding**, on every entry — fresh or resumed), create or re-seed `<state_dir>/flow_progress/<branch>_progress.md` from the **user-review-engine template** (canonical-doc §1.3), seeded with the **active round `<n>`** (the latest `<branch>_review[_<n>].md` the core's steps 1–3 resolve), **per the per-round rule in canonical-doc §1.4**: if the existing ledger's header round **==** the active round → resume (read, do NOT reset); if it is **older** → re-seed from the template with the new round number (fresh all-`[ ]`); if absent → create. Commit with canonical-doc §1.6's creation call, `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`; the same-round resume path commits nothing (wrapper exit 3). The create and re-seed writes lay `R0` down `[x]` — the one entry a re-seed does not lay `[ ]` — with the prompt-injection screen's `SAFE` pairs plus every `screened:` line carried from the ledger being replaced, per canonical-doc §1.4, in the same one write and the same one commit; the round comparison that decides create, re-seed or resume is unchanged. **The round comparison is load-bearing: without it a round-≥2 run reads the prior round's all-`[x]` ledger and §1.7 skips the entire fix cycle (the fixes carried by a prior round are already committed; the ledger must track the CURRENT round).**
+**Create OR re-seed the R-ledger at Setup.** As this fork's first Setup act (alongside the dispatch-counter reset in **Safety scaffolding**, on every entry — fresh or resumed), compare the header round of `<state_dir>/flow_progress/<branch>_progress.md` with the **active round `<n>`** (the latest `<branch>_review[_<n>].md` the core's steps 1–3 resolve), per canonical-doc §1.4:
 
-**Record the phase lines on the create and re-seed paths.** All three cases above carry the `## Run mode` block, and the case decision itself is untouched — this adds a block to what is written, never a change to what decides between the three:
+- **same round** → resume: read it, do NOT reset it, leave its `## Run mode` block alone, and commit nothing;
+- **older round** → re-seed: overwrite it from the **user-review-engine template** (canonical-doc §1.3) with the new round number;
+- **no ledger** → create it from that template with the active round.
 
-- **create** — the `## Run mode` block is written for the active round in the same write as the template, and `R4` is seeded `[-]` rather than `[ ]` on **either** of two grounds: `phases.qa` `false` on the recorded `phases:` line, or `qa` on the recorded `remote-skipped:` line, written from this round's launch prompt's headless-run clause; `R0` is laid `[x]` in that same write, as the paragraph above states;
-- **re-seed** — the same, both grounds re-evaluated **and re-recorded** for the **new** round in the same write as the fresh all-`[ ]` `R1–R5` and `RG` and the `[x]` `R0` carrying the replaced ledger's `screened:` lines, so the new round inherits the configuration and its own execution environment as they stand now instead of the prior round's markers — a round started from a terminal after a headless one is not excluded;
-- **same-round resume** — nothing is rewritten: the existing "read, do NOT reset" rule stands for the block exactly as for every entry around it, and the wrapper's exit 3 still means no commit.
+A create and a re-seed each do all of this in one write, every entry not named here `[ ]`:
 
-The block's shape, the three markers, the `[-]`-eligible set and the seeding rule are canonical-doc §1.3–§1.5's and none of them is restated here.
+- write the `## Run mode` block from `devscene.config.json` and this round's launch prompt as they stand now, never from the ledger being replaced;
+- seed `R4` `[-]` when `phases.qa` is `false` or the `remote-skipped:` line names `qa`;
+- lay `R0` down `[x]` with the prompt-injection screen's `SAFE` pairs plus every `screened:` line of the ledger being replaced.
+
+Then commit it with canonical-doc §1.6's creation call, `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
+
+The block's shape, the three markers, the `[-]`-eligible set and the seeding rule are canonical-doc §1.3–§1.5's.
 
 **Flip the `## Fix planning` entries** — each an edit of the ledger followed by one `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push` call, in canonical-doc §1.6's form:
 - `R0` — on a same-round resume whose screen handed pairs not yet recorded: append their record lines under `R0`, inserting `R0` `[x]` as the first `## Fix planning` line where the ledger has none, and commit them with the §1.6 call, `--entry R0`, before the first `user-review-fix-plan-writer` dispatch. `R0` is never `[-]` and never reverts.
-- `R1` — when **both gates PASS** (business-parity step 7 and architecture step 8, one round): the fix plan has converged. A plan *gate* `phases.parity` excluded is *passed by exclusion* inside a phase that still runs — with `phases.parity` `false` the business-parity gate does not run at all — so "both gates PASS" is satisfied on the gates that actually ran, and `R1` still flips `[x]` in the ordinary way. `R1` is **never** `[-]`; `R4` is this template's one `[-]`-eligible entry (canonical-doc §1.3), and its eligibility has two grounds — `phases.qa` being `false`, or `qa` on the recorded `remote-skipped:` line — under either of which it is **seeded** at the create/re-seed act above rather than flipped.
-- `R2` — right after **Override 3** commits the fix-plan family + source review at convergence. Flip `R2` as the **last fix-planning action** before `<terminal_handoff>` falls through to fix implementation.
+- `R1` — when the core's `## Convergence` condition is met, a gate excluded by `phases.parity` counting as passed. `R1` is never `[-]`.
+- `R2` — after **Override 3**'s commit, as the last act before `<terminal_handoff>` falls through to fix implementation.
 
-**Resume-from-ledger.** Override 2's resumability composes with the ledger (canonical-doc §1.7): on re-entry, `R1`/`R2` `[x]` mean the fix plan is converged-and-committed — skip the gates and fall through to fixing (the fixes fork resumes from the fix-plan index checkboxes for R3). `R1` is the only convergence signal: Override 2(b) and (d) read it, never a fix-plan file on disk.
+**Resume-from-ledger.** On re-entry, `R1`/`R2` `[x]` mean the fix plan is converged-and-committed — skip the gates and fall through to fixing (the fixes fork resumes from the fix-plan index checkboxes for R3).
 
 ---
 
 ## Override 5 — commit the lessons ledger after the writer's initial write
 
-The writer appends net-new lessons to `<state_dir>/lessons.md` (`${CLAUDE_PLUGIN_ROOT}/agents/user-review-fix-plan-writer.md` → step 6) and commits nothing; left modified, the ledger is swept into the first Phase A `review_item` commit, and a park or gate-cap `<escalate>` after the write leaves a modified tracked file that halts the fused command's launch check on resume.
+The writer appends lessons to `<state_dir>/lessons.md` and commits nothing: commit them here.
 
-**Trigger.** Immediately after **every** initial-write return of `user-review-fix-plan-writer` — the core's `## Flow` step 5, and step 6's redispatch with answers appended, which is the same mode — and **before** step 6 routes any `` `user-review-fix-plan-writer.questions` `` through `<ask>` and before either gate. A revision-mode return never triggers it: the writer appends lessons in initial-write mode only.
+**Trigger.** Immediately after **every** initial-write return of `user-review-fix-plan-writer` — the core's `## Flow` step 5, and step 6's redispatch with answers appended, which is the same mode — and **before** step 6 routes any `` `user-review-fix-plan-writer.questions` `` through `<ask>` and before either gate. A revision-mode return never triggers it.
 
-**Commit.** The wrapper's `lessons` artifact kind, whose table row fixes the one path, `<state_dir>/lessons.md`, and the subject — the same form and the same spelling as `## Override 3` above:
+**Commit.** Issue the call once, alone, spelled as Override 3's:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact lessons --push
 ```
 
-Exit 3 (nothing to commit) is the normal outcome when the writer appended nothing; the call still pushes, sending only commits already landed. Any other `error:` line is surfaced exactly as Override 3 surfaces one.
-
-**One owner.** `## Override 3`'s staging list deliberately does **not** repeat the ledger: this point is its one owner.
+Exit 3 (nothing to commit) is normal when the writer appended nothing; the call still pushes. Surface every other `error:` line as Override 3 states.
 
 ---
 
@@ -148,41 +141,39 @@ Exit 3 (nothing to commit) is the normal outcome when the writer appended nothin
 
 **Commit mechanism.** Spelled as Override 3's.
 
-**Exact staging + commit.** The wrapper's `fix-plan-round` artifact kind stages the planning path set, in this order — `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>.md`, `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>/`, `<state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/`, `<state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/` and `<state_dir>/plan_revisions/<branch>/`, an absent path the wrapper's skip-with-warning — and commits it under `chore: Fix plan <N> round <k> for <branch>`, the subject `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` finds the previous round by:
+**Exact staging + commit.** The call stages the planning path set — `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>.md`, `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>/`, `<state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/`, `<state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/` and `<state_dir>/plan_revisions/<branch>/` — and commits it under `chore: Fix plan <N> round <k> for <branch>`. Issue it once, alone:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact fix-plan-round --round <N> --iteration <k> --push
 ```
 
-Exit 3 (nothing to commit) is the normal outcome on a re-entry whose round already landed; the call pushes regardless. Every other `error:` line is surfaced as Override 3 states.
+Exit 3 (nothing to commit) is normal on a re-entry whose round already landed; the call still pushes. Surface every other `error:` line as Override 3 states.
 
 ---
 
 ## Ask-vs-assume policy
 
-Carried over **by reference** from `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`: for low-stakes / reversible ambiguity, make a reasonable **documented assumption** and proceed — record each one as a `> Assumption:` note in the fix-plan index `## Context` and roll them up in the Done summary. **Park-and-ask only** for high-stakes / irreversible / security choices, or — when `phases.parity` is `true` — `<parity_vocabulary>` business-logic parity the writer cannot resolve from the run copy's own `<reference_impl>`.
+Apply `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`. Record each assumption as a `> Assumption:` note in the fix-plan index `## Context`, and roll them up in the Done summary. When `phases.parity` is `true`, `<parity_vocabulary>` parity the writer cannot resolve from the run copy's own `<reference_impl>` is park-and-ask.
 
 ---
 
 ## Safety scaffolding (delta — the core states none)
 
-The core states no dispatch counter and no `STOP`-file check, and the supervised fork over it adds none (it is a single supervised session). This autonomous fork **adds** them, matching the shape of the semi-auto planning loop's safety contract (`task_plan_writing_instructions_core.md` → `## Safety contract`).
-
-**Initialize at session start (once, on every entry — fresh or resumed):** run `echo 0 > <state_dir>/.dispatch_counter` to reset the persistent counter before the first dispatch, exactly as the semi-auto planning loop's Setup does (`task_plan_writing_instructions_core.md` → `## Setup (once per session)` step 4). This family's core has no `## Setup` section to inherit a reset from — its `## Flow` steps 1–3 resolve the paths and state no counter — so the reset must be stated here: without it, a reused run copy still carries the prior run's implementation-phase count, sized against that flow's much larger cap, and the first fix-plan dispatch would spuriously trip `MAX_TOTAL_DISPATCHES = 24`. Each (re-)entered session gets a fresh 24 budget, matching the per-session semantics of the planning flow.
+**Initialize at session start (once, on every entry — fresh or resumed):** run `echo 0 > <state_dir>/.dispatch_counter` before the first dispatch.
 
 Before **every** agent dispatch (writer or either gate reviewer). For the gates' set, step 1, the counter increment and the heartbeat run once per gate before the set goes out, and step 2's PAUSE check runs once, before the first; a halt at either gate sends neither.
 
 1. **STOP checks.** Check the per-run `<state_dir>/STOP` AND the global `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` (`<MAIN_REPO>` resolves per its `## Resolved values` row). If either exists, halt and report it; do NOT delete either file — the user controls them.
 2. **PAUSE check.** Immediately after the STOP checks, apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.2: if `<state_dir>/PAUSE` is present, pause at the next clean tracked-tree boundary, applying §2.2's **Planning artifacts only** step with `## Override 6`'s path set and `--artifact fix-plan-round-partial --round <N> --iteration <k>`, `<k>` the `fix_round` of the dispatch the pause interrupts; then append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — fix-planning`, and end the session. Do NOT delete `<state_dir>/PAUSE` (the watcher owns it). **For the gates' set**, the check runs once per set and `<k>` is the set's `fix_round`; the path set and the kind's flags stay as above. Where a PAUSE placed while the set is out is honoured, and where the walk resumes after it, is `autonomous_pause_and_ledger.md` §2.2 → **A round's set.** and §2.3.
 3. **API-overload self-pause.** When a dispatch dies on an API-infrastructure error rather than on anything the sub-agent did (`Agent terminated early due to an API error: API Error: 529 Overloaded`, likewise `500` / `503`), apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.5: it is not a reviewer `FAIL` and does not advance `fix_round` — re-dispatch immediately, then once more after a backoff of **at most 60 s**, and on the third consecutive failure **self-pause** (first commit through §2.5's **Planning artifacts only** step, with `## Override 6`'s path set and `--artifact fix-plan-round-partial --round <N> --iteration <k>`, `<k>` the `fix_round` of the dispatch that died; then append `<state_dir>/PAUSE_PROGRESS.md` with the reason + the undelivered dispatch, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — fix-planning (API overload)`, end the session). **For the gates' set**, when one gate's dispatch dies and the other returns, the single dead gate is the one re-dispatched; which gate's `review_<k>.md` is kept, what the partial commit takes and what a resume dispatches is `autonomous_pause_and_ledger.md` §2.5 step 0. ⚠️ Never schedule a `Monitor`, never sleep for minutes, and never end the turn intending to continue after a backoff.
-3. **Increment counter.** Re-read `<state_dir>/.dispatch_counter` from disk, add 1, persist, with `MAX_TOTAL_DISPATCHES = 24`. Never trust an in-memory copy from before the current dispatch. 24 still holds: one initial write plus five rounds of three dispatches (the writer and both gates, every round) is 16, and the rest absorbs clarification and refused-round-file re-dispatches.
-4. **Print the one-line heartbeat** before the dispatch:
+4. **Increment counter.** Re-read `<state_dir>/.dispatch_counter` from disk, add 1, persist, with `MAX_TOTAL_DISPATCHES = 24`. Never trust an in-memory copy from before the current dispatch.
+5. **Print the one-line heartbeat** before the dispatch:
 
    ```
    [fix-plan-write · iter <i>] → <agent_name>  (#<total_dispatches>)
    ```
 
-In the **headless** entry point, a `MAX_TOTAL_DISPATCHES` cap hit **parks** (write a `question_<n>.md` naming the non-convergence and the latest findings path, emit the `PARKED:` line, end the session) rather than silently failing. In the **manual** entry point, halt and tell the user, as the semi-auto safety contract does.
+In the **headless** entry point, a `MAX_TOTAL_DISPATCHES` cap hit **parks** (write a `question_<n>.md` naming the non-convergence and the latest findings path, emit the `PARKED:` line, end the session). In the **manual** entry point, halt and tell the user.
 
 ---
 
