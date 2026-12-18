@@ -49,3 +49,8 @@
 - WS binds every binding the fix-plan core declares, and no other; FSA binds every binding the fixes core declares.
 - A search of WS for `<app_root>` and `<app_dir>` prints nothing.
 - A supervised session can still tell what to do on approval, on rejection, on **stop**, on a question, on a missing review file and at the cap.
+
+**Deviations from plan:**
+
+- The `<repo_root>` binding row of `plugin/instructions/plan_orchestration_instructions_semi_autonomous.md` was a copy of the FSA row, so it took the same edit: `The supervised checkout root` is now `The checkout root`.
+- The copy of `That declared set covers` in `plugin/instructions/user_review_fixes_instructions_autonomous.md` was left in place: Task 13 cuts it.

@@ -25,10 +25,10 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | Report the blocker and the relevant path(s) in your text output, then stop the session and wait for direction — do not continue. |
-| `<ask>` | Surface each item of the reviewer's `questions` — `` `branch-reviewer.questions` `` or `` `skeptic-reviewer.questions` `` — verbatim to the user in your text output and wait for their answer — the flow resumes in this same session, which is what distinguishes `<ask>` from `<escalate>`. |
+| `<ask>` | Surface each item of the reviewer's `questions` — `` `branch-reviewer.questions` `` or `` `skeptic-reviewer.questions` `` — verbatim to the user in your text output and wait for their answer — the flow resumes in this same session. |
 | `<park_answer_lookup>` | `none` — this flow writes no answer file. |
 | `<gate_launcher>` | `none` — the core's G.1 issues the run form directly. |
-| `<repo_root>` | The supervised checkout root, resolved as `## Resolved values` above states. |
+| `<repo_root>` | The checkout root, resolved as `## Resolved values` above states. |
 | `<app_root>` | `<repo_root>/<app_dir>`. It is **not** a working directory: every `commands.*` string runs from `<repo_root>`. |
 | `<per_unit_review>` | **`on`** — the per-unit `layer-reviewer` step runs between implementer and the commit step. Its body is `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`. |
 | `<commit_call>` | `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root>` — the prefix of every commit this flow lands, ahead of the call's `--unit` / `--artifact` arguments. No `--push`: leave the commits unpushed. |

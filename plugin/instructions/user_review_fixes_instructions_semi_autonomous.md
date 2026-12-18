@@ -1,6 +1,7 @@
 # Semi-autonomous user-review fix loop
 
 Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md` Phases **A → QA → G → D** verbatim by reference, with the bindings below.
+
 ---
 
 ## Resolved values
@@ -19,15 +20,14 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## Mode contract — bindings
 
-One row per binding declared in `user_review_fixes_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. That declared set covers the sections the core **cites** as well as the core's own, so this one table completes the whole flow (`mode_contract.md` rule (5)).
-
+One row per binding declared in `user_review_fixes_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**.
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | Stop, surface the blocker plus whatever path(s) the core's site names (for a non-convergent review loop, the latest findings file and a one-paragraph summary) in your text output, then wait for direction — do not continue. |
 | `<ask>` | Stop and surface each `` `ui-tests-plan-writer.questions` `` item, verbatim, in your text output; do **not** run the QA loop with an incomplete plan. |
 | `<park_answer_lookup>` | `none` — this flow writes no answer file. |
 | `<gate_launcher>` | `none` — the core's G.1 issues the run form directly. |
-| `<repo_root>` | The supervised checkout root, resolved as `## Resolved values` above states. |
+| `<repo_root>` | The checkout root, resolved as `## Resolved values` above states. |
 | `<app_root>` | `<repo_root>/<app_dir>`. It is **not** a working directory: every `commands.*` string runs from `<repo_root>`. |
 | `<per_unit_review>` | **`on`** — the per-unit `layer-reviewer` step runs between implementer and the commit step. Its body is `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`. |
 | `<commit_call>` | `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root>` — the prefix of every commit this flow lands, ahead of the call's `--unit` / `--artifact` arguments. No `--push`: leave the commits unpushed. |
@@ -38,4 +38,4 @@ One row per binding declared in `user_review_fixes_instructions_core.md` → `##
 
 ## What this fork does NOT redefine
 
-Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Every path placeholder, in the cited sections too, resolves from the core's `## Setup`.
+Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`.
