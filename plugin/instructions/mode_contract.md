@@ -102,7 +102,6 @@ Relocating either therefore needs **no** `autonomous-watcher.sh` edit — **ever
 
 **Class (ii) — autonomous-only coordination facts with no core surface.**
 
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`, cited by no sibling fork, and by `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `## 3. Interaction with the clean-tree invariant + hard boundary`, `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Push` and `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## The steps` step 4.
 - The reciprocal "which fork owns which commit point / ledger range" sentences those four forks exchange.
 
 *Reason:* no mode-free core can state these — they describe one mode's forks to each other, which mechanism rule (3) keeps in the fork.
