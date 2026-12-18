@@ -20,7 +20,7 @@ The cuts hold up. The resume cases, the review round's set, the clarification re
 4. [x] **Finding 6** — Remove the autonomous fix-plan fork from the plan-review-rounds citer list _(layer: plugin)_
 5. [x] **Finding 3** — Cut the reason behind the run-copy wrapper ban in both forks _(layer: plugin)_
 6. [x] **Finding 4** — Apply this branch's cuts to the supervised fix command _(layer: plugin)_
-7. [ ] **Finding 7** — Restore the final newlines and one blank line the cuts removed _(layer: plugin)_
+7. [x] **Finding 7** — Restore the final newlines and one blank line the cuts removed _(layer: plugin)_
 
 ---
 

@@ -21,6 +21,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 ## Mode contract — bindings
 
 One row per binding declared in `user_review_fixes_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**.
+
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | Stop, surface the blocker plus whatever path(s) the core's site names (for a non-convergent review loop, the latest findings file and a one-paragraph summary) in your text output, then wait for direction — do not continue. |
