@@ -55,3 +55,8 @@
 - `git grep -n -F -e 'owned by whoever created it' -e 'survives harness auto-compaction' -e 'boundary is restated here' -e 'this list does not restate them' -e 'column is load-bearing' -e 'deliberately a different name' -e 'not necessarily the configured string' -e 'Context discipline is critical' -- plugin` prints only `mode_contract.md`, if it prints anything.
 - Every literal listed above is still present, byte for byte.
 - The `<app_dir>`, refused-call, STOP, counter and compose-the-prompt text reads the same in every file that carries it.
+
+**Deviations from plan:**
+
+- OC's `<app_root>` binding row worded the cut clause as `distinct from the config token <app_dir> it is built from`, not `deliberately a different name`. It is the same clause as FC's, so it got the same cut.
+- Left as is, because the plan allows no other edit: the `Used at` cell of the `<app_root>` row in OC and FC still names `## Setup` step 3, whose prescribed replacement text no longer mentions `<app_root>`.
