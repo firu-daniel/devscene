@@ -1,0 +1,34 @@
+### Task 17 — Bring the autonomous orchestration fork's Overrides I to L and commit-point list to the bar
+
+**Goal:** Override I explains at length how its inputs are named, and the commit-point list restates 21 commits that their own overrides already specify. Keep what this session does and the one list of points. Cut the rest.
+
+**Depends on:** Task 16, which owns the file above Override I.
+
+**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`: keep what the reader must do, the facts it needs, and every edge case.
+
+**How to edit.** Apply the edits below and no other. Before each cut, run `git grep -n -F -e '<a distinctive part>' -- plugin cli devscene-flow-host devscene-run-report docs .claude`, ignoring dated records under `docs/*-research/`. Another plugin copy gets the same edit here, recorded under **Deviations from plan:**. A file quoting the text as a literal keeps it in both places, recorded the same way. A test that pins it is a `blocker` naming the test.
+
+**Literals that stay byte-identical:** every heading, Override K's and the clean-tree section's included, because other files cite them; every command in Override L; the label **The reviewers' reports.**; `--flip Do`, `--flip Dc`; the two `📋` bullet forms.
+
+### Targets
+
+- `plugin/instructions/plan_orchestration_instructions_autonomous.md`, from `## Override I` to the end
+
+**Work:**
+
+- [ ] **Override I, what the step does.** Keep: skip it when `Do` is resolved; where it runs; best-effort; one write per run; skipped with `Do` flipped alone when nothing was observed and no file is tracked; corpus staleness as one entry, with what it names per type; dispositioned units as entries, with the two inputs this fork supplies; a reviewer's questions never written here; when `Do` rides the commit and when it is flipped alone; and the findings-read exception as a pointer to the module. Cut the reasons, the comparisons with other overrides, and the sentences on which document words the summary bullet.
+- [ ] **Override I, what to count.** Keep the unit definition and each root by placeholder: the four plan-review folders from the planning core's paths table, with the plan's round count taken as the distinct indices across the first three; the four review indices; the two meta folders, countable only while their index has no suffix; the QA round folders; the test fix plans. Say once that roots are named by placeholder and never spelled out. Keep that the per-unit reviewer roots stay empty in this fork, so the two trip-wires that measure per-unit reviewers do not apply to them.
+- [ ] **Overrides J, K and L.**
+  - Override J: keep the skip when `Dc` is resolved, where it runs, best-effort, and when `Dc` rides or is flipped alone.
+  - Override K: ``Retired: the run summary of `## Override L` reports the headless QA skip.``
+  - Override L: no cut beyond Task 7's. Its steps are for a session that reaches the end of the run and must commit, run, commit and report in that order; its fallback arm is for one whose summary script failed; **The reviewers' reports.** is for one that received a reviewer's return itself.
+- [ ] **The clean-tree section.** Keep the heading and the invariant in the blockquote, without its parenthesis. Replace the paragraph before the list and the 21 entries with one line per commit point, in run order for the task flow and then for the user-review-fix flow. Each line gives the point and the document and heading that specify it, plus `gate` where a refusal stops the run. Before removing an entry, find each fact it states in the document it names. A fact with no other home stays on its line. Replace the closing paragraphs with: ``Every point pushes in the same call as its commit. The exception is the docs flows' free-form commits, which push with `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>` right after. No failed push undoes a commit or is escalated.``
+- [ ] **`## What this file does NOT redefine`.** Replace the bullets with ``Everything else is canonical in the core and in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`. Three changes apply: Override G's PAUSE check follows the STOP check, Override L replaces D.2's bullet list, and Override I may read findings files at Phase D.``
+
+**Who needs the commit-point list:** `autonomous_pause_and_ledger.md`, `dispatch_discipline_instructions.md` and `prompt_injection_screen.md` send their readers here. An orchestrator about to pause or launch reads it to tell whether a dirty tracked file is expected.
+
+**Verification:**
+
+- Every literal listed above is still present.
+- `git grep -n -F -e 'the clean-tree invariant' -- plugin cli/templates` shows no citation of an entry number this task removed.
+- For each of the 21 old entries in `git show HEAD:plugin/instructions/plan_orchestration_instructions_autonomous.md`, the new list has its line, and the cited heading exists.
