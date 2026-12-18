@@ -28,7 +28,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_planning_instructions_
 6. [x] **Task 6** — Cut the binding-table blocks the forks share _(layer: plugin)_ _(points: 15)_
 7. [x] **Task 7** — Cut the override blocks the autonomous forks share _(layer: plugin)_ _(points: 20)_
 8. [x] **Task 8** — Bring the supervised loop, its entry file and `plan_review_rounds.md` to the bar _(layer: plugin)_ _(points: 15)_
-9. [ ] **Task 9** — Bring `task_plan_writing_instructions_core.md` to the bar _(layer: plugin)_ _(points: 20)_
+9. [x] **Task 9** — Bring `task_plan_writing_instructions_core.md` to the bar _(layer: plugin)_ _(points: 20)_
 10. [ ] **Task 10** — Bring the two semi-autonomous forks to the bar _(layer: plugin)_ _(points: 15)_
 11. [ ] **Task 11** — Bring the autonomous planning fork's bindings and Overrides 2 and 5 to the bar _(layer: plugin)_ _(points: 20)_
 12. [ ] **Task 12** — Bring the autonomous planning fork's commit overrides, channel and closing sections to the bar _(layer: plugin)_ _(points: 20)_

@@ -66,3 +66,7 @@
 - Every literal listed above is still present, and `git diff HEAD` changes no line inside a fence.
 - The four UI-test end states are each still reported in their own words: passed, `no_ui`, phase off, seeded.
 - The file still says what to do on each walker action, on a refused round file, on a non-zero exit, on a dispatch that did not return, and when a saved walk is unusable.
+
+**Deviations from plan:**
+
+- **Assumption:** the bold label of the seeded-`P2` paragraph, `A seeded `P2` is a third terminal state.`, became `A seeded `P2`.`: it ranked the state as the cut sentence did, and nothing under `plugin`, `cli`, `devscene-flow-host` or `docs` quotes it. Reversible wording.
