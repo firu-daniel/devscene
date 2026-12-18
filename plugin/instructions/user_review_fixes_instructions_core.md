@@ -42,7 +42,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 | `<repo_root>` | `## Setup` step 3; `## Phase E — QA testing` | Absolute root of the checkout this flow runs in. |
 | `<app_root>` | `## Phase E — QA testing` | The flow's app root, as your fork's table resolves it. |
 | `<per_unit_review>` | `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | `on` \| `off` — whether the per-unit reviewer step (and its `iteration >= 5` convergence cap) runs between implementer and the commit step. |
-| `<commit_call>` | `## Phase QA`; `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | The wrapper prefix each commit step issues ahead of its `--unit` / `--artifact` arguments — the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` where the flow pushes. |
+| `<commit_call>` | `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | The wrapper prefix each commit step issues ahead of its `--unit` / `--artifact` arguments — the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` where the flow pushes. |
 | `<reentry_command>` | `## Setup` step 4; `## Safety contract` step 1 | The command named in a halt message ("… re-run X to continue"). |
 | `<next_step_note>` | `## Phase D — Done` | The hand-off line that closes the Done summary. |
 
