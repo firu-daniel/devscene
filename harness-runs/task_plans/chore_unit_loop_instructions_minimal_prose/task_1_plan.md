@@ -23,5 +23,5 @@
 
 - For each of the six modules, the members under its section equal the members of the source list, compared entry by entry.
 - Every `plugin/…`, `cli/…` and `docs/…` path the document names exists.
-- `npm run validate:config` passes.
+- `jq empty devscene.config.json` exits zero, and `git diff HEAD -- devscene.config.json` shows only two added `treeGuards` entries. Each has exactly the keys `test` and `covers`; `covers` is `docs/instruction-files.md` in both, and `test` is `test/agent-return-schemas.test.mjs` in one and `test/main-repo-resolution-corpus.test.mjs` in the other.
 - `git diff HEAD --stat` names no file under `plugin/` or `cli/`.

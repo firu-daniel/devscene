@@ -30,6 +30,8 @@
 
 | Kept text | Agent that goes wrong without it |
 |---|---|
+| The `<repo_root>` token row: the root of the checkout the flow runs in, from a bare `git rev-parse --show-toplevel` | An orchestrator that builds `<app_root>` from this file and assumes the main checkout's path while it runs in a copy. |
+| The same row: never nest the `$(…)`, never carry it in a shell variable | An unattended orchestrator whose command with a substitution is refused, or whose variable is empty in the next Bash call. |
 | A STOP halt never goes through `<escalate>` | An autonomous orchestrator that would park with a question after a person asked it to stop. |
 | `none` is a value the fork states | An orchestrator that reads `none` as unbound and halts. |
 | Configured commands run from `<repo_root>`, not `<app_root>` | An orchestrator that changes into the app directory and breaks every wrapper path. |

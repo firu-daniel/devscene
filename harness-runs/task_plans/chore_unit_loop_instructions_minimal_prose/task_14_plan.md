@@ -38,4 +38,4 @@
 - `git diff HEAD -- plugin/instructions/autonomous_pause_and_ledger.md` touches no heading and, above `## 2.`, only the two token rows.
 - Every token in the table is used outside its own row.
 - `git grep -n -E -e 'canonical-doc|§2\.[0-5]' -- plugin` — each citing sentence still finds what it cites.
-- Each removed fact is in `docs/watcher.md`, `docs/remote-execution.md`, `docs/sandbox-verification.md` or `docs/instruction-files.md`. Add a missing one to the last of these, section 4.
+- Each removed fact is in `docs/watcher.md`, `docs/remote-execution.md`, `docs/sandbox-verification.md` or `docs/instruction-files.md`. Keep a fact that is in none of them in the plugin file, and name it in the return. Edit no file under `docs/`.

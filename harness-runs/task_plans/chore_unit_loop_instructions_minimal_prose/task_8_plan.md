@@ -2,7 +2,15 @@
 
 **Goal:** State the loop's six steps, its review step and its three closing outcomes as direct instructions, without losing a route, a literal or an edge case.
 
-**Depends on:** Task 7, which trimmed the sections above `## The unit loop` and deleted the `Used at` column of the binding table. If its return lists a fact no step states, add it to that step here.
+**Depends on:** Task 7, which trimmed the sections above `## The unit loop` and deleted the `Used at` column of the binding table.
+
+**What the deleted column said.** The steps already state all of it, so there is nothing to add. They are now its only home, so keep each of these:
+
+- `<escalate>`, step 3: an `outcome` of `blocker`, of `already_passing` on a row other than `G.4`, or a third return that fails the check. An `outcome` of `prohibited`, of `park_point_landed`, or of `already_passing` on row `G.4` never reaches it.
+- `<escalate>`, the review step: no convergence at `iteration >= 5`, an `outcome` of `blocker`, or a third return that fails the check.
+- `<escalate>`, step 5: the commit call exits 1, 2 or 4, or a landed commit is wrong.
+- `<per_unit_review>`: whether step 4 runs the review step, whether the `iteration >= 5` cap applies, and whether step 5 passes `--findings`, which commits the unit's findings folder.
+- `<commit_call>`: the start of step 5's call, before `--unit`.
 
 **Where this task stops.** It edits `## The unit loop` with its subsections `### Per-unit review step (<per_unit_review> = on)` and `### The dispositioned outcome`, up to the rule line before `## The test-run rule`. Task 9 owns what follows.
 

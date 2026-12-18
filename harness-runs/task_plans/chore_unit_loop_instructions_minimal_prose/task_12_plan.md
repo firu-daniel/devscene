@@ -8,7 +8,7 @@
 
 **The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. Keep every instruction, fact and edge case it acts on.
 
-**Fixed text.** Every heading. Both fenced templates, byte for byte: the flow host ships a copy, and its tests and the watcher's library parse them. The `screened:` line form. The label **Which switch reaches which entry** with items 1 to 4, which `ledger_creation.py` cites by that name.
+**Fixed text.** Every heading. Both fenced templates, byte for byte: the flow host ships a copy, and its tests and the watcher's library parse them. The `screened:` line form, which `prompt-injection-screen.sh plan` reads back. The sentence `Which switch reaches which entry:` with items 1 to 4, for the agent named below.
 
 ### Targets
 
@@ -25,6 +25,13 @@
 
 | Kept text | Agent that goes wrong without it |
 |---|---|
+| The `<repo_root>` row: the run copy's root, not the main checkout's, from a bare `git rev-parse --show-toplevel` | A fork that writes the ledger or `PAUSE_ACK` into the main checkout, where its own run never reads it. |
+| The same row: never nest the `$(…)`, never carry it in a shell variable | An unattended fork whose commit call with a substitution is refused, or whose variable is empty in the next Bash call. |
+| The templates' title lines, with the engine and the round | The fix-plan fork, which compares the header's round with the active one to resume or re-seed. |
+| The templates' two `## Run mode` lines, with the notes in parentheses | The creating fork, which copies those lines into the ledger: it would leave an unset flag blank, or not know that the headless-run clause supplies `remote-skipped:`. |
+| The templates' section headings | The fork that inserts a missing `P0` or `R0` as the first line of its section. |
+| The templates' entry lines, with the outcomes in parentheses | The driving fork, which ticks from the ledger: it would leave `E` open on `no_ui`, or `A1.5g` open because the review had findings. |
+| `Which switch reaches which entry:` and items 1 to 4 | The fork that creates or re-seeds a ledger and must know which entries to write as `[-]` for each switch. Without the sentence, the items are arrows with nothing to say what they map. |
 | A failed Phase D step is resolved and not retried | A resumed orchestrator that repeats the docs phase on every entry. |
 | `[x]` does not say which outcome was reached | An orchestrator that reads `E` `[x]` as proof that QA ran. |
 | `remote-skipped: qa` reaches `E` and `R4`, never `P2` | A headless planner that skips the UI-test plan a later terminal run needs. |

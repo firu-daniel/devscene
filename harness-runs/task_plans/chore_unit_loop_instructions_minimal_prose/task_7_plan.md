@@ -33,5 +33,5 @@
 **Verification:**
 
 - `git diff HEAD -- plugin/instructions/unit_loop_core.md` touches no line from `## The unit loop` on, and no heading.
-- Each fact in the deleted `Used at` column is stated by the step it names in `## The unit loop`. Where one is not, list it in the return so that Task 8 adds it.
+- The deleted `Used at` column takes no fact with it: every use it lists is stated by the step or section it names. The plan compared the two, and Task 8 lists the facts those steps must keep.
 - Each removed maintainer note is in `docs/instruction-files.md`, section 3.

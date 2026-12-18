@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 13. [ ] **Task 13** — Bring ledger creation, flips, resume and the completion check to the bar _(layer: plugin)_ _(points: 20)_
 14. [ ] **Task 14** — Bring the pause and self-pause protocol to the bar _(layer: plugin)_ _(points: 20)_
 15. [ ] **Task 15** — Bring the clarification digest to the bar, with its sibling modules' copies _(layer: plugin)_ _(points: 20)_
-16. [ ] **Task 16** — Drop the review-files test's allowance for the removed roster _(layer: cli)_ _(points: 5)_
+16. [ ] **Task 16** — Update two tests that name text the plugin files no longer carry _(layer: cli)_ _(points: 5)_
 17. [ ] **Task 17** — Point the developer documents and the typo check at the moved notes _(layer: general)_ _(points: 10)_
 
 ## Scope register
@@ -44,9 +44,9 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 
 **Derivation entry D1 — the listed files (command).** Re-run verbatim from the checkout root: `git ls-files plugin/instructions/unit_loop_core.md plugin/instructions/autonomous_pause_and_ledger.md plugin/instructions/dispatch_discipline_instructions.md plugin/instructions/mode_contract.md plugin/instructions/clarification_digest_instructions.md plugin/instructions/agent_return_contract.md plugin/instructions/run_reports.md plugin/instructions/main_repo_resolution.md plugin/instructions/probe_route.md`
 
-**Derivation entry D2 — copies of the shared sentences this branch changes (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'points and never restates' -e 'A citer points' -e 'otherwise inert' -e 'a copy creates a second owner' -e 'never from the immediate citing file' -e 'rather than repo-relative, because the main checkout' -e 'The run-copy root this run executes in' -e 'owns the mechanism and the full vocabulary' -e 'second activation point' -e 'bullet list is edited to add it' -e 'absolute write, repo-relative commit' -e 'Phase D re-runnable region' -- plugin cli docs scripts devscene-flow-host devscene-run-report .claude README.md ARCHITECTURE.md`
+**Derivation entry D2 — copies of the shared sentences this branch changes (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'points and never restates' -e 'A citer points' -e 'otherwise inert' -e 'a copy creates a second owner' -e 'never from the immediate citing file' -e 'rather than repo-relative, because the main checkout' -e 'The run-copy root this run executes in' -e 'owns the mechanism and the full vocabulary' -e 'second activation point' -e 'bullet list is edited to add it' -e 'absolute write, repo-relative commit' -e 'Phase D re-runnable region' -e 'resolves as the **Placeholder resolution.** note below states' -- plugin cli docs scripts devscene-flow-host devscene-run-report .claude README.md ARCHITECTURE.md`
 
-**Derivation entry D3 — what parses, quotes or describes the moved text (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'Who may cite this' -e 'named above may activate it' -e 'Sanctioned cross-fork anchors' -e 'Which files use this' -e 'returns hits only under' -e 'mode_contract.md|Ein' -e 'git grep -Ein' -e 'activation' -- plugin cli/test scripts docs/analyze.md docs/development.md docs/sandbox-verification.md docs/structured-agent-returns.md .claude`
+**Derivation entry D3 — what parses, quotes or describes the moved text (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'Who may cite this' -e 'named above may activate it' -e 'Sanctioned cross-fork anchors' -e 'Which files use this' -e 'returns hits only under' -e 'mode_contract.md|Ein' -e 'git grep -Ein' -e 'activation' -e 're-flipping an already-' -- plugin cli/test scripts docs/analyze.md docs/development.md docs/sandbox-verification.md docs/structured-agent-returns.md .claude`
 
 **Derivation entry D4 — standing-artifact rows (procedure).** **First step, runnable:** `grep -nE '^## |^- ' harness-runs/lessons.md`. **Artifact:** the lessons ledger. **Traversal:** its topic headings in file order, then the rules under each. **Decision rule:** a rule is reached when it names a file D1 prints. No rule is reached, so no row comes from this entry.
 
@@ -55,7 +55,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 | # | Site | Copy | Evidence | Disposition | Owning task or reason |
 |---|---|---|---|---|---|
 | 1 | `plugin/instructions/unit_loop_core.md` | — | D1, D2, D3 | `change` | Tasks 4, 7, 8, 9 |
-| 2 | `plugin/instructions/autonomous_pause_and_ledger.md` | — | D1 | `change` | Tasks 12, 13, 14 |
+| 2 | `plugin/instructions/autonomous_pause_and_ledger.md` | — | D1, D3 | `change` | Tasks 12, 13, 14 |
 | 3 | `plugin/instructions/dispatch_discipline_instructions.md` | — | D1, D2, D3 | `change` | Tasks 4, 10, 11 |
 | 4 | `plugin/instructions/mode_contract.md` | — | D1, D2, D3 | `change` | Task 6 |
 | 5 | `plugin/instructions/clarification_digest_instructions.md` | — | D1, D2, D3 | `change` | Tasks 4, 15 |
@@ -88,6 +88,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 | 32 | `docs/work-report-research/test-fix-plan-writer.md` | — | D2 | `no-change` | a dated research record that quotes the corpus as it stood |
 | 33 | `.claude/context/plugin.md` | — | D3 | `no-change` | a conventions document, never a plan target; what this branch makes stale in it is raised in `corpus_staleness` and quoted under **Owed after the merge** |
 | 34 | `.claude/review-sweep.md` | — | D3 | `no-change` | written by `/devscene:analyze sweep`; its **Repo-rooted plugin path in a contract** exemption quotes a sentence Task 6 moves, so the next sweep drops it |
+| 35 | `cli/test/flow-walker-resume.test.mjs` | — | D3 | `change` | Task 16 — the comment that quotes §1.6's **Idempotency** sentence |
 
 **Kept undecided, for a person to settle.** The `<state_dir>` row's sentence *"It is never dot-named: no path segment of it may begin with a dot."* is carried by many plugin files, and the configuration check already refuses such a value. The action that may depend on it: an agent that picks a state directory itself when the key is missing or looks wrong. `.claude/context/plugin.md` → `## A worked example` also quotes the row as a literal. It stays in every copy.
 

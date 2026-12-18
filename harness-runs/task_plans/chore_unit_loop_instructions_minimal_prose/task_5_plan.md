@@ -27,6 +27,8 @@
 | `agent_return_contract.md` → `## Resolved values`, its one sentence | An orchestrator that meets `<escalate>` here and looks for a value in this file. `.claude/context/plugin.md` also quotes its opening. |
 | `## Reading a return` step 1, whole | An orchestrator that parses the frame, the notice or the trailer as part of the reply and re-dispatches a valid return. |
 | `## A return that fails the check`, whole | An orchestrator that records a failed return, or retries without a limit. |
+| `run_reports.md`, the `<repo_root>` row: the root comes from a bare `git rev-parse --show-toplevel`, spelled as a literal path | The engine session, which would write the return object under another checkout, or put a placeholder in the commit call. |
+| The same row: never embed the `$(…)`, never carry it in a shell variable | The engine session, whose command with a substitution is refused, or whose variable is empty in the next Bash call. |
 | `run_reports.md` items 1 to 4 | The engine session, which would record the wrong return, write the `Agent` result instead of its object, or have the commit refused over a `$`. |
 | The run-every-command-bare paragraph, the stop sentence and F1 to F8 | A command in a run clone with the variable unset, which would otherwise act on the clone as if it were the main checkout. |
 | `A probe file never sits in the source tree … a probe that proves a check becomes a committed test` | An implementer that plants a file to prove a check and deletes it before the commit. |
@@ -38,4 +40,4 @@
 - `git diff HEAD` on the four files removes three headings only: the two `## Who may cite this` named above and `## What this repeats …`.
 - The stop sentence's opening, `cannot resolve the main checkout — `, and the exact phrase `a probe that proves a check becomes a committed test` are unchanged.
 - Every token in each `## Resolved values` table is used in that file outside its own row. Drop a row that is not.
-- Each removed note is in `docs/instruction-files.md`; add a missing one there under the matching section.
+- Each removed note is in `docs/instruction-files.md`. Keep a note that is not there in its plugin file, and name it in the return. Do not edit the document.
