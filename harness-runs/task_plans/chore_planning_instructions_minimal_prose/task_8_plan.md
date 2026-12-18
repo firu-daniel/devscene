@@ -6,7 +6,7 @@
 
 **The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`: keep what the reader must do, the facts it needs, and every edge case.
 
-**How to edit.** Apply the edits below and no other. Every heading stays byte-identical. Before each cut, run `git grep -n -F -e '<a distinctive part>' -- plugin cli devscene-flow-host docs .claude`, ignoring dated records under `docs/*-research/`. Another plugin copy gets the same edit here, recorded under **Deviations from plan:**. A file quoting the text as a literal keeps it in both places, recorded the same way. A test that pins it is a `blocker` naming the test.
+**How to edit.** Apply the edits below and no other. Every heading stays byte-identical. Before each cut, run `git grep -n -F -e '<a distinctive part>' -- plugin cli devscene-flow-host docs .claude`, ignoring dated records under `docs/*-research/`. The known copies are under **Targets**; a further plugin copy gets the same edit here too, recorded under **Deviations from plan:**. A file quoting the text as a literal keeps it in both places, recorded the same way. A test that pins it is a `blocker` naming the test.
 
 ### Targets
 
@@ -14,12 +14,13 @@
 - `plugin/instructions/task_plan_implementation_instructions.md`
 - `plugin/instructions/plan_review_rounds.md`
 - `plugin/instructions/probe_route.md`, `plugin/instructions/review_files.md` (one shared sentence each)
+- `plugin/instructions/unit_loop_core.md` → `## Layer routing table` (one shared paragraph)
 
 **Work:**
 
 - [ ] **`plan_orchestration_instructions.md`, opening.** Keep the first blockquote: `.claude/context/plugin.md` states that this file opens on one. Cut the second, opening `**What this file is — read this before "fixing" it.**`. In the paragraph opening `Work through items in the order recorded`, cut the clause saying where in the index the section sits and that there is no `## Tasks` section.
 - [ ] **`plan_orchestration_instructions.md`, steps 1 to 4.**
-  - Replace the `**The table is generic because …**` paragraph with ``Do not dispatch `layer-reviewer`: step 3 is this loop's review, and you perform it in this session.``
+  - Replace the `**The table is generic because …**` paragraph with ``Do not dispatch `layer-reviewer`: step 3 is this loop's review, and you perform it in this session.`` `unit_loop_core.md` carries the same paragraph: cut it whole there. That loop does dispatch `layer-reviewer`, so it takes no replacement, and its table already says there is one row per `layers[]` entry.
   - Cut `No agent overhead for two-token edits.`
   - In step 2's cross-layer bullet, cut `— bottom-layer mistakes propagate up and are expensive to unwind`.
   - In step 4, end the last bullet at `pause and wait for their go-ahead.`
@@ -47,4 +48,4 @@
 
 - Every heading other files cite in these three files resolves: check with `git grep -n -F -e 'plan_review_rounds.md' -- plugin`.
 - The supervised loop still says how to pick an item, who implements it, who reviews it, when to stop for the user, and what the commit holds.
-- `git grep -n -F -e 'is not a roster member' -- plugin` prints nothing.
+- `git grep -n -F -e 'is not a roster member' -e 'The table is generic because' -- plugin` prints nothing.

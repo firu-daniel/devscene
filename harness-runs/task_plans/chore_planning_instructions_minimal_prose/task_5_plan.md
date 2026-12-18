@@ -8,19 +8,21 @@
 
 **How to edit.** Apply the edits below and no other. Short names: **OC** `plan_orchestration_instructions_core.md`, **PC** `task_plan_writing_instructions_core.md`, **FC** `user_review_fixes_instructions_core.md`, **WC** `user_review_fix_plan_writing_instructions_core.md`, all under `plugin/instructions/`. Before each cut, run `git grep -n -F -e '<a distinctive part>' -- plugin cli devscene-flow-host devscene-run-report docs`, ignoring dated records under `docs/*-research/`. Another plugin file with its own copy gets the same edit here, recorded under **Deviations from plan:**. A file that quotes the text as a literal keeps it in both places, recorded the same way. A test that pins it is a `blocker` naming the test.
 
-**Literals that stay byte-identical:** every heading; the two `Halted …` report lines, with `5-revision caps` in PC's; the `cat …` / `echo …` counter commands; each `MAX_TOTAL_DISPATCHES = <N>`; the heartbeat formats and examples; OC's `2. **Establish file paths.**` and PC's `2. **Paths.**` tables.
+**Literals that stay byte-identical:** every heading; the two `Halted …` report lines, with `5-revision caps` in PC's; the `cat …` / `echo …` counter commands; each `MAX_TOTAL_DISPATCHES = <N>`; the heartbeat formats and examples; in OC's `2. **Establish file paths.**` and PC's `2. **Paths.**` steps, the step labels, the placeholder or artifact names, and the backticked paths. The prose in those two tables is not frozen: Task 13 cuts OC's and Task 9 cuts PC's, so leave it here.
 
 ### Targets
 
 - `plugin/instructions/plan_orchestration_instructions_core.md`, `task_plan_writing_instructions_core.md`, `user_review_fixes_instructions_core.md`, `user_review_fix_plan_writing_instructions_core.md`
 - Row copies: `plugin/instructions/plan_orchestration_instructions_autonomous.md`, `plan_orchestration_instructions_semi_autonomous.md`, `user_review_fixes_instructions_autonomous.md`, `user_review_fix_plan_writing_instructions.md`, `user_review_fix_plan_writing_instructions_autonomous.md`, `qa_test_instructions.md`
 - Closing-list copy: `plugin/instructions/docs_orchestration_instructions_autonomous.md`
+- Refused-call copies, for that sentence alone: `plugin/commands/branch-implement-plan.md`, `branch-implement-plan-semi-autonomous.md`, `branch-implement-review.md`, `branch-implement-user-review.md`, `branch-implement-user-review-semi-autonomous.md`, `branch-qa-test.md`, `branch-start-user-review-fix-plan.md`, `branch-start-plan-autonomous.md`, `branch-start-user-review-fix-autonomous.md`
 
 **Work:**
 
 - [ ] **Token rows, in every file that carries them.**
   - `<app_dir>` rows: cut `and is deliberately a different name: this row is the configured directory, that one is the resolved root`. `<app_root>` binding rows: cut the clause or sentence saying it is `deliberately a different name from the config token <app_dir>`. Keep that `<app_root>` is `<repo_root>/<app_dir>` and is not a working directory.
-  - `<test_cmd>` / `<typecheck_cmd>` rows, and the same text in FC's autonomous fork's `<app_root>` row: replace the refused-call sentence with ``If that call is **refused**, run `bash <scripts_dir>/<name>.sh` instead and report in your return which string you ran.``
+  - `<test_cmd>` / `<typecheck_cmd>` rows, `qa_test_instructions.md`'s `<dev_server_cmd>` row, and the same text in FC's autonomous fork's `<app_root>` row: replace the refused-call sentence with ``If that call is **refused**, run `bash <scripts_dir>/<name>.sh` instead and report in your return which string you ran.`` The `<dev_server_cmd>` row keeps `start-dev-server.sh` as the name.
+  - The nine commands carry it as a clause of a longer sentence. Change that clause alone. In the seven supervised and semi-autonomous ones: ``if a configured string is **refused**, run `bash <scripts_dir>/<name>.sh` instead and report which string you ran``. In the two autonomous engine commands: ``if a configured string is **refused**, the run uses `bash <scripts_dir>/<name>.sh` instead and the fork reports which string it ran``.
 - [ ] **OC and FC, opening.** Replace the `**Context discipline is critical.**` paragraph with `**Context discipline.** Trust the contracts:`, keeping its bullets. Cut `This is the flow's progress signal — whoever is watching reads it and can interrupt or …` after the heartbeat examples, keeping `Keep it on a single line.`
 - [ ] **OC, PC and FC, Setup.**
   - STOP step: cut ` — it is owned by whoever created it, never by this flow` and replace the parenthesis about a user-initiated stop with ``Never route this halt through `<escalate>`.``
@@ -41,6 +43,7 @@
 | OC and FC `## Phase boundaries`: run the record step before the completion marker; best-effort; nothing owed, nothing written | An orchestrator that flips the marker first and loses the record at a pause, that halts on a failed record, or that writes an empty one. |
 | OC and FC **Phase-gated rows.** | An orchestrator that treats an absent gated directory as a missing path and escalates. |
 | `<parity_vocabulary>` / `<reference_impl>`, `<qa_creds_path>` and `<qa_port_seed>` rows | An orchestrator in a repository with that phase off, which would dereference an unset key; with it on, one that guesses the path or the port. |
+| The refused-call sentence, in rows and commands | An orchestrator whose configured string is a raw command line the guard refuses: it would stop, or improvise a command. |
 | ``Where `commands.typecheck` holds exactly `<none>` `` sentence | An orchestrator that substitutes its own type checker or reports a pass for a gate that never ran. |
 
 **Verification:**
