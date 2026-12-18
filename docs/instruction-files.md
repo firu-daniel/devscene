@@ -8,12 +8,14 @@
 
 ## 1. Who cites each shared module
 
-These rules hold for every module below:
+These rules hold for every shared module, whether its list is below or in its own file:
 
 - A citer points at a section of the module and never copies its text.
 - A new citer joins the module's list in the same change.
 - A document that is not on a closed list does not point at that module.
 - An edit that rewords or moves a heading updates every listed document in the same change.
+
+Five modules keep their list in their own `## Who may cite this` section. The lists in `plugin/instructions/finding_grades.md`, `plugin/instructions/plan_review_rounds.md` and `plugin/instructions/review_files.md` are closed for plugin files, and the one in `plugin/instructions/untrusted_input.md` is closed for every document. The list in `plugin/instructions/prompt_injection_screen.md` is not closed, and a new citer still joins it.
 
 ### `plugin/instructions/agent_return_contract.md`
 
