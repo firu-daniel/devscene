@@ -12,7 +12,7 @@ One net-new finding, a Should Fix. The branch cut the only sentence saying that 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Tell the UI-test plan writer to reset a revised test to `[ ]` _(layer: plugin)_
+1. [x] **Finding 1** — Tell the UI-test plan writer to reset a revised test to `[ ]` _(layer: plugin)_
 
 ---
 
