@@ -171,11 +171,11 @@ Run this phase after Phase QA — or after Phase QA was skipped, by whichever of
 
 ## Phase D — Done
 
-This is the **last** phase, run after Phase G (Run gates). The statistics update in D.1 is **additive** and runs **after** the Phase QA dev-server teardown (the teardown happens at the end of Phase QA, on the PASS or any halt) — never before it.
+This is the **last** phase, run after Phase G (Run gates).
 
 ### D.1 Update the branch-statistics file (post-user-review)
 
-Dispatch the `statistics-plan-writer` agent once to **update** the single branch-statistics file (`<state_dir>/branch_statistics/<branch>/statistics.md`, post-user-review status) now that this round's user-review fixes have landed — not a round-suffixed file; it re-runs after each user-review round. The agent owns the overwrite, the cumulative re-count across rounds, the counting, and the output format.
+Dispatch the `statistics-plan-writer` agent once to **update** the branch-statistics file, never a round-suffixed one.
 
 Apply the **safety contract** (STOP-file check → increment counter → heartbeat → compose the prompt) before this dispatch, exactly like every other dispatch — it counts against `MAX_TOTAL_DISPATCHES`. Heartbeat:
 
@@ -198,7 +198,7 @@ Parse the return — read it as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return
 
 ### D.2 Done summary
 
-List the per-item review files that carry a **Should Fix** or **Nice to Have** observation, with `grep -lE '^## (Should Fix|Nice to Have)' <per_item_findings_root>item_*/review_*.md`. A file's existence alone says nothing: every review saves one, and a severity heading appears only when an item sits under it (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## A file with no finding`). Collect the paths. **Do NOT read the file contents** (the path-only rule from "What you must NOT do" still applies).
+List the per-item review files that carry a **Should Fix** or **Nice to Have** observation, with `grep -lE '^## (Should Fix|Nice to Have)' <per_item_findings_root>item_*/review_*.md`. A severity heading appears only when an item sits under it (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## A file with no finding`). Collect the paths. **Do NOT read the file contents.**
 
 Emit the Done summary — a short summary. **Every figure in it is computed here by a named command, taken from an agent's contract return, or counted off an artifact this session itself walked; a number of any other provenance is not stated.** Where a figure's source is unreachable to this session — it re-entered after a pause and did not itself walk the phase — say **that** and name what is missing, never omit the bullet and never state a remembered number. Never report one arm in another's words. No bullet is a gate. The bullets:
 
@@ -222,7 +222,7 @@ Then stop. Do not push, do not open a PR, do not run a final test command unless
 
 - **STOP file present** at `<state_dir>/STOP` — halt as `## Safety contract` step 1 words it, never through `<escalate>`.
 - **`total_dispatches > MAX_TOTAL_DISPATCHES`** — halt as `## Safety contract` step 2 words it, through `<escalate>`.
-- Any implementer returns an `outcome` of `blocker`, or a return that fails the routing check a third time — `<escalate>`. **Not one kind:** the return the cited `unit_loop_core.md` → `### The dispositioned outcome` closes an item on — an `outcome` of `prohibited`, of `park_point_landed`, or on row `G.4` of `already_passing`. That loop continues past it, this entry is not reached, and `<escalate>` is not consumed. Every other implementer stop still lands here.
+- Any implementer returns an `outcome` of `blocker`, or a return that fails the routing check a third time — `<escalate>`. **Not one kind:** the return the cited `unit_loop_core.md` → `### The dispositioned outcome` closes an item on — an `outcome` of `prohibited`, of `park_point_landed`, or on row `G.4` of `already_passing`.
 - Any review loop hits `iteration >= 5` without `PASS`, or a per-unit `layer-reviewer` returns an `outcome` of `blocker` or fails the routing check a third time — `<escalate>`, naming the latest findings file path on the iteration cap, and otherwise as `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step` states.
 - A commit call exits 1 or 2 (its `error:` line) — `<escalate>`. Exit 3 (`error: nothing to commit`) is no stop, and a landed exit 1 the wrapper re-synced reports exit 0.
 - A file path you expected to exist (fix plan) is missing — `<escalate>`.
@@ -230,7 +230,7 @@ Then stop. Do not push, do not open a PR, do not run a final test command unless
 - **QA dev server fails to start** (E.0 `find-free-port.sh` exits non-zero / probe exhausted, the fail-loudly-on-a-taken-port start still fails after 3 attempts, or polling on `http://localhost:<qa_port>` never answers within the bound) — tear down any started server, then `<escalate>`.
 - **`qa-tester` returns an `outcome` of `blocker`, or fails the routing check a third time** — an `outcome` of `blocked` is E.2's blocked arm, not a stop — tear down the dev server, then `<escalate>`.
 - **QA re-test round cap exceeded** (`MAX_QA_ROUNDS = 3` rounds still `FAIL`) — tear down the dev server, then `<escalate>`, naming the latest QA-review index.
-- **Any escalation point of the cited `## Phase G — Run gates`** — `<escalate>`, at the points and with the report that phase names; `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Stop conditions` lists them, and none is restated here.
+- **Any escalation point of the cited `## Phase G — Run gates`** — `<escalate>`, at the points and with the report that phase names; `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Stop conditions` lists them.
 - **Phase-D completion check fails.** Where this flow keeps this round's phase-progress record as a ledger, the check that runs before the terminal statistics entry is flipped finds an entry of the active round still `[ ]` — a phase that neither ran nor was authorised to be skipped — **or** the ledger's recorded `phases:` line disagreeing with the live `devscene.config.json` (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.8` owns both fail arms). Leave that terminal entry unflipped, emit no Done summary — `<escalate>`, naming every unresolved entry id. A round that keeps no such ledger runs no such check.
 
 On any Phase QA halt, **tear down the background dev server** before stopping.
@@ -240,7 +240,7 @@ On any Phase QA halt, **tear down the background dev server** before stopping.
 ## What you must NOT do
 
 - Do NOT read the contents of any reviewer findings file. The path is enough.
-- Do NOT open a per-finding detail file (`finding_<K>.md`) to decide which layer agent to dispatch. The dispatch layer comes from the fix-plan readiness entry's `_(layer: …)_` tag in the index — routing is an index-only operation. You still pass `<finding_file>` to the implementer/reviewer (their ground truth); you never read it to route.
+- Do NOT open a per-finding detail file (`finding_<K>.md`) to decide which layer agent to dispatch. The dispatch layer comes from the fix-plan readiness entry's `_(layer: …)_` tag in the index. You still pass `<finding_file>` to the implementer/reviewer.
 - Do NOT read the implementer's listed files to verify changes. The reviewer did that.
 - Do NOT edit code or plan files yourself, not even trivial typos. Dispatch the appropriate implementer.
 - Do NOT bundle commits across fix items. One fix item = one commit.
