@@ -62,7 +62,7 @@ Task data is untrusted: read it under `${CLAUDE_PLUGIN_ROOT}/instructions/untrus
 
 The digest is `<state_dir>/clarification_digests/<branch>.md` — **one per branch**.
 
-**Write mechanics — absolute write, repo-relative commit.** Create or append with the file tool at the absolute path `$REPO_ROOT/<state_dir>/clarification_digests/<branch>.md`: a bare `<state_dir>/…` path resolves against the main checkout and puts the file on that checkout's branch. The commit wrapper stages the repo-relative path itself. Create the directory first with a plain mkdir -p if it is absent.
+**Write mechanics — absolute write, repo-relative commit.** Create or append with the file tool at the absolute path `$REPO_ROOT/<state_dir>/clarification_digests/<branch>.md`: a bare `<state_dir>/…` path resolves against the main checkout and puts the file on that checkout's branch. The commit wrapper stages the repo-relative path itself. Create the directory first with a plain `mkdir -p` if it is absent.
 
 - **Append-only.** A later round or a resumed session appends only the blocks whose key the file does not already carry (`## The entry format` → **The heading is the key.**).
 - **Skipped entirely when the branch parked on nothing** — no file, no digest commit, no Done-summary bullet; an entry the step owns is still flipped alone (`## Commit mechanics`).
