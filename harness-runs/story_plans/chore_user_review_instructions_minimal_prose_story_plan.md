@@ -25,7 +25,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_user_review_instructio
 1. [x] **Task 1** — Add the user-review notes to `docs/instruction-files.md` _(layer: general)_ _(points: 10)_
 2. [x] **Task 2** — Cut the blocks the orchestrating cores share _(layer: plugin)_ _(points: 20)_
 3. [x] **Task 3** — Cut the blocks the autonomous forks share _(layer: plugin)_ _(points: 20)_
-4. [ ] **Task 4** — Bring the supervised fixes file to the bar, with its sibling files' copies _(layer: plugin)_ _(points: 20)_
+4. [x] **Task 4** — Bring the supervised fixes file to the bar, with its sibling files' copies _(layer: plugin)_ _(points: 20)_
 5. [ ] **Task 5** — Bring the fix-plan core's opening, tables and steps 1 to 6 to the bar _(layer: plugin)_ _(points: 20)_
 6. [ ] **Task 6** — Bring the fix-plan core's gates, round close and convergence to the bar _(layer: plugin)_ _(points: 20)_
 7. [ ] **Task 7** — Bring the supervised fix-plan fork and the semi-autonomous fixes fork to the bar _(layer: plugin)_ _(points: 20)_

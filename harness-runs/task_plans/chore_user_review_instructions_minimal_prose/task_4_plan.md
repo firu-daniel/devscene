@@ -47,3 +47,8 @@
 - `git grep -n -F -e 'because the implementers this' -e 'always belongs to the committing role' -e 'NOT the shared core' -e 'Guard it on the full list being' -e 'The index carries the Context paragraph' -e 'On a main-repo run that is the main checkout' -- plugin` prints nothing.
 - The `pending` route reads the same in FS, RF and RV.
 - FS still names its label `review_<n>_supervised` and how `<n>` is found, and the update prompt is unchanged.
+
+**Deviations from plan:**
+
+- FS Phase 1 item 1 also loses the parenthesis `(substituted for <branch>_fix_plan*.md references throughout this file)`. The Phase 3 cut removed the file's only other use of that pattern, and `plugin/commands/branch-implement-user-review.md` step 4 states the substitution.
+- **Assumption:** the kept `## The test-run rule` sentence sits directly after `**Run the gates.**`, ahead of the label or command, in FS, RF and RV — the plan gives its wording and not its place, and moving it is a one-line edit.
