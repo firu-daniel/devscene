@@ -42,12 +42,16 @@
 | `4. **Compose the prompt — knowledge, not conclusions.**`, its first two sentences | An orchestrator that adds its own verdict to a reviewer's prompt. |
 | OC and FC `## Phase boundaries`: run the record step before the completion marker; best-effort; nothing owed, nothing written | An orchestrator that flips the marker first and loses the record at a pause, that halts on a failed record, or that writes an empty one. |
 | OC and FC **Phase-gated rows.** | An orchestrator that treats an absent gated directory as a missing path and escalates. |
-| `<parity_vocabulary>` / `<reference_impl>`, `<qa_creds_path>` and `<qa_port_seed>` rows | An orchestrator in a repository with that phase off, which would dereference an unset key; with it on, one that guesses the path or the port. |
+| `<parity_vocabulary>` / `<reference_impl>` row, in a file whose steps use the token | An orchestrator in a repository with parity off, which would dereference an unset key; with it on, one that guesses the name or the path. |
+| `<qa_port_seed>` row | An orchestrator starting the QA server at E.0, which would guess the port the probe starts from. |
 | The refused-call sentence, in rows and commands | An orchestrator whose configured string is a raw command line the guard refuses: it would stop, or improvise a command. |
 | ``Where `commands.typecheck` holds exactly `<none>` `` sentence | An orchestrator that substitutes its own type checker or reports a pass for a gate that never ran. |
 
+**Rows a later task deletes, so left alone here:** PC's `<layer_names>` row and its `<reference_impl>` half (Task 9); OC's `<parity_vocabulary>` / `<reference_impl>` row (Task 13); the `<qa_creds_path>` rows of OC and FC, and OC's `<worktree_glob>` row (Task 14). Each of those tasks cuts the token's last use.
+
 **Verification:**
 
+- No cut here removes the last use of a token: each token whose mention you cut still appears in that file outside its own `## Resolved values` row.
 - `git grep -n -F -e 'owned by whoever created it' -e 'survives harness auto-compaction' -e 'boundary is restated here' -e 'this list does not restate them' -e 'column is load-bearing' -e 'deliberately a different name' -e 'not necessarily the configured string' -e 'Context discipline is critical' -- plugin` prints only `mode_contract.md`, if it prints anything.
 - Every literal listed above is still present, byte for byte.
 - The `<app_dir>`, refused-call, STOP, counter and compose-the-prompt text reads the same in every file that carries it.

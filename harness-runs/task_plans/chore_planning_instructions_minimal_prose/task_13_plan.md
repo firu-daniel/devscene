@@ -19,6 +19,7 @@
 
 - [ ] **Token table and Setup.**
   - `<default_branch>` row: keep that `origin/<default_branch>` is the diff base and the delivery count's base, that no step fetches it, and `Never a remembered branch name.` Cut the account of how the ref goes stale.
+  - Delete this file's `<parity_vocabulary>` / `<reference_impl>` row: the openings of Phases A1.5 and C2, cut below, hold its only uses. Search the file for both tokens first.
   - `MAX_TOTAL_DISPATCHES` bullet: ``- `MAX_TOTAL_DISPATCHES = 800` — the ceiling on Agent dispatches across the session. If you hit it, halt.`` FC's bullet takes the same text with its own `450`.
   - Setup step 2: keep its first two sentences; cut the closing parenthesis. In the Notes column:
     - keep `<story_path>`'s rule for a missing file, `<qa_review_findings_dir>`'s and `<qa_fix_findings_root>`'s round suffix, and the two pointers to `#### Notes on the QA-review paths`;
@@ -56,6 +57,7 @@
 **Verification:**
 
 - Every literal listed above is still present, and no fenced line changed.
+- Every token declared in the orchestration core's `## Resolved values` table appears in that file outside its own row. Search for each one.
 - `git grep -n -F -e 'Nothing of the loop is restated here' -e 'hard ceiling on Agent dispatches' -e 'will be created later' -- plugin/instructions` prints nothing.
 - Each phase still states its entry condition, its dispatch block, every outcome with its route, its commit call and its next phase.
 - `git grep -n -e 'script-driven planning path' -- plugin/instructions/plan_orchestration_instructions_core.md` prints only lines in Phases G and D.

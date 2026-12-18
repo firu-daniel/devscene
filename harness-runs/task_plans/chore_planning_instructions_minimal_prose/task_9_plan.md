@@ -27,7 +27,7 @@
 - [ ] **Opening and Setup.**
   - Cut the paragraph opening `On the opt-in script-driven planning path no session reads this file`.
   - Replace the `Context discipline applies just like in implementation` paragraph with `Do not read findings files, and do not echo agent output back verbatim. Pass paths between agents and summarize at the end.`
-  - In the paragraph after the binding table, keep only that `<branch>` and `<prompt_path>` resolve from `## Setup` below, and that an unresolved one means you have not read it and is no stop condition.
+  - In the paragraph after the binding table, keep only that `<branch>` and `<prompt_path>` resolve from `## Setup` below, and that an unresolved one means you have not read it and is no stop condition. That paragraph holds the last use of two tokens of `## Resolved values`. Search the file for each, then delete the `<layer_names>` row, and reduce the `<parity_vocabulary>` / `<reference_impl>` row to `<parity_vocabulary>` and `parity.referenceName` alone, keeping that it is read only when `phases.parity` is `true`.
   - Setup step 2: cut `Every path this flow reads or writes:`. In the table, cut every parenthesis after a path (what a folder holds, what the writer writes there, and `reached only when …`), except the task-prompt row's, which becomes `(if it is missing, halt and report via `<escalate>`)`.
   - Setup step 4: replace the `MAX_TOTAL_DISPATCHES` bullet with ``- `MAX_TOTAL_DISPATCHES = 40` — a backstop behind both loops' own caps. If you hit it, halt.``
 - [ ] **`## The walker`.**
@@ -62,6 +62,7 @@
 **Verification:**
 
 - `git grep -n -F -e 'because a STOP file is a user-initiated stop' -e "Do NOT execute this file without a fork's binding table" -e 'produces the same round' -e 'producing it opens no' -- plugin` prints nothing.
+- Every token declared in `task_plan_writing_instructions_core.md` → `## Resolved values` appears in that file outside its own row. Search for each one.
 - Every literal listed above is still present, and `git diff HEAD` changes no line inside a fence.
 - The four UI-test end states are each still reported in their own words: passed, `no_ui`, phase off, seeded.
 - The file still says what to do on each walker action, on a refused round file, on a non-zero exit, on a dispatch that did not return, and when a saved walk is unusable.

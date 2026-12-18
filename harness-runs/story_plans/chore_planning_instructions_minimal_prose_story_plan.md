@@ -64,10 +64,10 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_planning_instructions_
 | 7 | `plugin/instructions/task_plan_writing_instructions_semi_autonomous.md` | — | both command entries | `change` | Tasks 4, 6, 9, 10 |
 | 8 | `plugin/instructions/task_plan_implementation_instructions.md` | — | both command entries | `change` | Tasks 3, 4, 8 |
 | 9 | `plugin/instructions/plan_review_rounds.md` | — | both command entries | `change` | Tasks 3, 8 |
-| 10 | `plugin/instructions/mode_contract.md` | — | shared-sentence entry | `change` | Tasks 3, 7, 10, 12, 15 — the shared sentences, and the statements about text this branch cuts |
+| 10 | `plugin/instructions/mode_contract.md` | — | shared-sentence entry | `change` | Tasks 3, 7, 10, 12, 14, 15 — the shared sentences, and the statements about text this branch cuts |
 | 11 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | shared-sentence entry | `change` | Tasks 3, 4, 5, 9, 13, 14, 15 — shared blocks only |
 | 12 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` | — | shared-sentence entry | `change` | Tasks 3, 4, 5, 6, 7, 11, 12, 14, 16, 17 — shared blocks only |
-| 13 | `plugin/instructions/user_review_fixes_instructions_semi_autonomous.md` | — | shared-sentence entry | `change` | Tasks 3, 4, 6, 10 — shared blocks only |
+| 13 | `plugin/instructions/user_review_fixes_instructions_semi_autonomous.md` | — | shared-sentence entry | `change` | Tasks 3, 4, 6, 10, 14 — shared blocks, and what it says of Phase E.1's credentials text |
 | 14 | `plugin/instructions/user_review_fixes_instructions.md` | — | shared-sentence entry | `change` | Tasks 3, 4 — shared blocks only |
 | 15 | `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` | — | shared-sentence entry | `change` | Tasks 4, 5, 9 — shared blocks only |
 | 16 | `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` | — | shared-sentence entry | `change` | Tasks 3, 4, 5, 6, 7, 11, 12 — shared blocks only |
