@@ -46,13 +46,3 @@ Compute the changed files (`git diff --name-only origin/<default_branch>...HEAD 
 ## Commit mechanics
 
 Identical to the docs-catalog engine (`${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`): the main checkout's copy of the `commit-on-branch.sh` wrapper only (never raw `git add`/`commit`), explicit paths before `--`, then the main checkout's copy of `push-branch.sh` issued unconditionally as a separate statement — **no exit-code gate** (that section says why: the gate is refused in a headless run, and an unconditional push is a harmless no-op when no commit landed).
-
-## Activation (wired via Override H — recorded here for reference)
-
-This phase is activated by **Override H** in both autonomous flows, which dispatch it at the
-**start of Phase D** (before the D.1 `statistics-plan-writer` dispatch):
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` → `## Override H — docs phase (keep the "second brain" in sync) (autonomous fork only)` — task flow.
-- `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override H — docs phase (keep the "second brain" in sync) (autonomous fork only)` — user-review-fix flow.
-
-It runs best-effort and never blocks "branch ready for review"; the two Override-H sections own the
-run-order, ledger, and non-blocking rules.
