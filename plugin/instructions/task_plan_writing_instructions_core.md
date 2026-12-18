@@ -22,7 +22,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 
 ## Mode contract — bindings this file uses
 
-The names below are Mode-contract **bindings**: this core states behaviour, and the fork you were dispatched via carries the values inline. `mode_contract.md` owns the mechanism and the full vocabulary. **None of these has a default here — an unbound binding is a stop condition** (mechanism rule (1)): halt and report rather than guessing a value.
+The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
 | Binding | Used at | Meaning (short) |
 |---|---|---|

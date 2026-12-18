@@ -19,8 +19,6 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md`
 
-A citer points here and never restates the steps; a new citer joins this list.
-
 ## Recording a report
 
 1. **Which returns.** Every `task-plan-writer` return whose `outcome` is `returned`, with or without `corpus_staleness`. Every `branch-reviewer` return whose `outcome` is `returned`, and every `skeptic-reviewer` return whose `outcome` is `PASS` or `FAIL`, that carries `corpus_staleness`. No other return is recorded.

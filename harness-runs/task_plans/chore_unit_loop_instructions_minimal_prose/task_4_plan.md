@@ -43,3 +43,7 @@ All under `plugin/instructions/`:
 - `git grep -n -F -e 'points and never restates' -e 'otherwise inert' -e 'a copy creates a second owner' -e 'never from the immediate citing file' -e 'rather than repo-relative, because the main checkout' -e 'The run-copy root this run executes in' -e 'owns the mechanism and the full vocabulary' -e 'second activation point' -e 'resolves as the **Placeholder resolution.** note below states' -- plugin` prints hits only in `dispatch_discipline_instructions.md` → `## Activation` and in `mode_contract.md`, which Tasks 11 and 6 edit.
 - The lead-in and the two rows read the same in their three files, and the binding sentence reads the same in its five.
 - `git diff HEAD -- plugin` changes no heading and removes no citer-list entry.
+
+**Deviations from plan:**
+
+- **Assumption:** in `improvement_observations_instructions.md` → `## Activation (wired via Override I — recorded here for reference)`, cutting "Do not add a second activation point" left the last paragraph's "and does not violate that rule" with no rule to refer to, so that clause is cut too, with the paragraph's closing sentence naming "the single activation point". Reversible: both are wording in one paragraph, and what the early pointer may read and write is unchanged.

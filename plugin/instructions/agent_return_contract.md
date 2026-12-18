@@ -39,5 +39,3 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md`
 - `${CLAUDE_PLUGIN_ROOT}/instructions/run_reports.md`
-
-A citer points and never restates; a new citer joins this list.

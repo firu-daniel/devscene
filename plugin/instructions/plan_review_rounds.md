@@ -34,8 +34,6 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
 - `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
 
-A citer **points and never restates**, and no plugin asset beyond this list points at this file. A new citer joins this list.
-
 ## The round file
 
 A reviewer writes `<findings_folder>/review_<iteration>.md` every round, **`PASS` included**, creating the folder itself on its first file. If `review_<iteration>.md` is already present it comes from an interrupted round or from one the round-file check refused (`## The Must Fix entry`): review again in the mode the dispatch names, and replace it either way.

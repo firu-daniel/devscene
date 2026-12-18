@@ -33,7 +33,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 
 ## Mode contract — bindings this file uses
 
-The names below are Mode-contract **bindings**: this core states behaviour, and the fork you were dispatched via carries the values inline. `mode_contract.md` owns the mechanism and the full vocabulary. **None of these has a default here — an unbound binding is a stop condition** (mechanism rule (1)): halt and report rather than guessing a value.
+The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
 The `Used at` column names the sections **this file cites by reference** as well as this file's own, because a flow that enters here executes all of them: the declared set below is therefore complete for the whole flow, and a fork over this core binds everything it needs from **one** table (`mode_contract.md` rule (5)).
 

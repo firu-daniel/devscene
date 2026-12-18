@@ -25,7 +25,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 ## Mode contract — bindings this file uses
 
-The three names below are Mode-contract **bindings**. This file states behaviour; the fork the citing flow was dispatched via carries the values inline. `mode_contract.md` owns the mechanism and the full vocabulary. **None of these has a default here — an unbound binding is a stop condition** (mechanism rule (1)): halt and report rather than guessing a value.
+The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
 | Binding | Used at | Meaning (short) |
 |---|---|---|
@@ -215,8 +215,6 @@ A layer on any row that returns an `outcome` of `park_point_landed` takes this o
 - `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`
 - `docs/config.md`
 - `docs/cli.md`
-
-A citer **points and never restates**, and **no document beyond this roster may point at this heading.** Pointers from this file's own sections are not roster entries.
 
 ---
 

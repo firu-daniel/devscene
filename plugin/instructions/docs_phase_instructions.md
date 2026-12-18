@@ -17,8 +17,6 @@ The tokens below resolve from the adopting repository's `devscene.config.json`. 
 
 A **terminal, best-effort phase** for the code-implementation flows (the autonomous task flow and the user-review-fix flow). After a branch's work is done — new feature, fix, or both — this phase writes/updates the affected docs under `<docs_root>` **on the same branch**, so documentation ships and is reviewed together with the code. It reuses the `docs-writer` / `docs-reviewer` agents in **mode 2**.
 
-This file is the canonical loop. A flow **activates** it by adding one dispatch point (see "Activation"); this file is otherwise inert.
-
 ## Where it runs & the non-blocking rule
 
 - Runs **after** the branch's implementation + reviews are complete, at the **start of Phase D** — before the statistics and improvement-observations writes, so documentation ships on the branch with the code.
@@ -57,5 +55,4 @@ This phase is activated by **Override H** in both autonomous flows, which dispat
 - `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override H — docs phase (keep the "second brain" in sync) (autonomous fork only)` — user-review-fix flow.
 
 It runs best-effort and never blocks "branch ready for review"; the two Override-H sections own the
-run-order, ledger, and non-blocking rules. This file remains the canonical *loop*; do not add a
-second activation point.
+run-order, ledger, and non-blocking rules.

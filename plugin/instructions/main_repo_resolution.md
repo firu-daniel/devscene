@@ -77,5 +77,3 @@ These documents point at `## The fallback`:
 - `docs/cli.md` — the main-checkout anchor-rule bullet
 - `docs/sandbox-verification.md` — the dated note **2026-10-29: AN5–AN6 are owed measurements, not results, …**
 - `cli/test/main-root-fallback.test.mjs` — the header's *Not covered* paragraph
-
-A citer **points and never restates**, and **no document beyond these 29 points at `## The fallback`.** A document not on this list does not point here.

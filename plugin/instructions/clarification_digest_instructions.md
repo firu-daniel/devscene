@@ -2,27 +2,25 @@
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime. Every other `<…>` name in this file resolves as the **Placeholder resolution.** note below states.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the generated wrapper scripts live in. The one script this file names by path, `commit-on-branch.sh` in `## Commit mechanics`, runs the `push-branch.sh` beside it under `--push`. It is invoked under `<MAIN_REPO>` rather than repo-relative, because the main checkout's copy is the one the unattended permission profile runs outside the sandbox. |
+| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the wrapper scripts live in. Invoke `commit-on-branch.sh` under `<MAIN_REPO>`, never repo-relative. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
-| `<repo_root>` | derived at runtime | The run-copy root this run executes in — the value the activating flow's `<repo_root>` binding gives and `$REPO_ROOT` holds. In the commit command, spell it as a literal absolute path, never through a substitution or a variable. |
+| `<repo_root>` | derived at runtime | The run-copy root, from your flow's `<repo_root>` binding; `$REPO_ROOT` holds the same value. In the commit command, spell it as a literal absolute path, never through a substitution or a variable. |
 
 ---
 
 The **last of Phase D's artifact writes** — it follows the improvement-observations intake — and best-effort, for the two autonomous flows (the autonomous task flow and the autonomous user-review-fix flow). The park-and-ask clarification channel is machine-local: its question and answer files go with the run copy, so a park's diagnosis and the operator's ruling are destroyed when that copy is removed. This step writes the copy that survives — one committed block per clarification the branch parked on, at `<state_dir>/clarification_digests/<branch>.md`. An engine session writes it, unless the run driver already ran the step (`## The script-driven path — what the run driver writes`).
-
-This file is the canonical policy. A flow **activates** it by adding one `Override J` (see `## Activation`); this file is otherwise inert.
 
 **What the activating flow's Override J supplies.** This file states everything that is fork-independent. Each activating Override states only what its own fork binds:
 
 1. The exact Phase-D placement point, and **one flow-progress ledger entry**: the entry this step owns, or, in an engine whose step owns none, the terminal entry the write must precede (the step there has no `[ ]`/`[x]` flip of its own, so it must land before the flip that would let a resume skip past it).
 2. The emission of the D.2 Done-summary bullet (`## Surfacing it in the Done summary`).
 
-**Placeholder resolution.** Per `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` → `### Bindings vs. path placeholders`, the `<branch>` path placeholder and the `$REPO_ROOT` shell value resolve from the **activating flow's own entry core `## Setup`** and that flow's `<repo_root>` binding — never from the immediate citing file, and never from this file. If a placeholder here is unresolved, you arrived without your entry core's `## Setup` — go read it.
+**Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, and `$REPO_ROOT` from that flow's `<repo_root>` binding, never from the file that cites this one. If either is unresolved, read that `## Setup` first.
 
 ## What is digested
 
@@ -103,12 +101,10 @@ When blocks were written, the run's D.2 Done summary carries one additional bull
 
 `📋 <N> clarification(s) digested → <state_dir>/clarification_digests/<branch>.md`
 
-`<N>` is the number of blocks **this session wrote** — never the file's total, and never an earlier session's or round's blocks. **Omit the bullet entirely when this session wrote none**: a branch that parked on nothing, or a re-entry that appended nothing. Neither core's D.2 bullet list is edited to add it — the **activating Override** states that its own fork emits this bullet.
+`<N>` is the number of blocks **this session wrote** — never the file's total, and never an earlier session's or round's blocks. **Omit the bullet entirely when this session wrote none**: a branch that parked on nothing, or a re-entry that appended nothing.
 
 ## Activation (wired via Override J — recorded here for reference)
 
 This policy is activated by **`Override J`** in both autonomous flows, which run it at **Phase D — after that flow's `Override I` improvement-observations intake, and before its D.2 Done summary**:
 - `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` → `## Override J — clarification digest (autonomous fork only)` — task flow.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → `## Override J — clarification digest (autonomous fork only)` — fix flow.
-
-Each activating fork adds exactly one; **do not add a second activation point in a fork.** Until a fork adds one, nothing runs this file.
