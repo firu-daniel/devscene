@@ -50,3 +50,8 @@
 - In the fork and in PA, the `<escalate>` and `<ask>` rows name no trigger and no exclusion, and the reroute subsection still names each one the rows lost.
 - The fork binds every binding the core declares, and no other.
 - A search of the fork for `<app_root>`, `<app_dir>` and `$REPO_ROOT` prints nothing, and the command no longer says that both forks take `<app_root>`.
+
+**Deviations from plan:**
+
+- The copy of `exactly as a supervised flow does` in `plugin/instructions/user_review_fixes_instructions_autonomous.md` was left in place: Task 13 cuts it.
+- The fork's headless bullet opened on two triggers only, a writer's questions and the round cap. It now says `write every question or blocker of this park`, and the manual bullet says `the questions or the blocker`, so that both cover every trigger in the list above them, the missing review file included.
