@@ -23,7 +23,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Drop the two unused token rows in `plan_review_rounds.md` _(layer: plugin)_
+1. [x] **Finding 2** — Drop the two unused token rows in `plan_review_rounds.md` _(layer: plugin)_
 2. [ ] **Finding 1** — Delete the clean-tree bullet from the fork-to-fork citation list _(layer: plugin)_
 3. [ ] **Finding 5** — Correct where `Override 2(a)` is named in `mode_contract.md` _(layer: plugin)_
 4. [ ] **Finding 3** — Delete the QA-skip reporting sentence both cores repeat from D.2 _(layer: plugin)_
