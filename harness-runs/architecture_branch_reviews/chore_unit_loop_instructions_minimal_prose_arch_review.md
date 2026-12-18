@@ -7,7 +7,7 @@ Branch `chore_unit_loop_instructions_minimal_prose`, reviewed 2026-12-18 against
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — State in `docs/instruction-files.md` which modules keep their own citer list _(layer: general)_
-2. [ ] **Finding 1** — Delete the leftover scratch file `harness-runs/.task8_section.md` _(layer: general)_
+2. [x] **Finding 1** — Delete the leftover scratch file `harness-runs/.task8_section.md` _(layer: general)_
 
 ## Should Fix
 
