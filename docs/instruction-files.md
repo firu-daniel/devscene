@@ -228,3 +228,215 @@ git grep -in "clean-tree invariant"
 ```
 
 A hit that is a negation, or that mentions the concept without naming the file or the heading, is not a citation. Resolve each hit to a pointer before grading it.
+
+---
+
+## 3. The unit loop
+
+`plugin/instructions/unit_loop_core.md` is the one owner of the implement, review and commit loop. A phase that runs the loop names its row of `## Substitution table` and states nothing else about it. The file also holds `## The test-run rule`, because every plan that rule governs is executed by this loop.
+
+### Adding or changing a row
+
+- A family that needs a variant adds a row to `## Substitution table` and fills every column, `Placeholder owner` included. It never forks the table or the loop body.
+- A per-row difference goes in that row's `Exceptions` cell, or in a subsection of `### Named exceptions` that the cell names. It never goes in the loop body or in `### Per-unit review step`.
+- A fork sets `<per_unit_review>` and nothing more about the review. It does not restate the review step, and no fork cites another fork for it.
+- The commit step's `--unit review_item` works on any index with a `## Phase 2 Readiness — Ordered Fix List` section, so a new review kind needs no new commit unit.
+- Every row passes `--id <K>`, because the commit step finds the entry by its token and never by position. A review index is sorted by ship order, so its leading number and the finding's `K` differ; `plugin/samples/sample_code_review.md` shows this on purpose.
+
+### Why row `E.3` names an entry core and not a file
+
+Two cores reach row `E.3` and define its QA folders differently. Family 1 uses the folder of its own QA round, unsuffixed in round 1. Family 3 takes the next free `<round>` suffix, so that it does not write into a folder the task flow already produced. The two give the same folder only while the branch has no QA review. A family-3 flow that took family 1's value would write into the task flow's folder, and nothing would report it.
+
+### Outcomes and markers
+
+- **The dispositioned outcome is not a fourth binding.** It takes no value from a fork, and an unbound binding is a stop condition, so a new one halts every fork that has not bound it. `already_passing` and `park_point_landed` add no binding for the same reason.
+- **There is no third readiness marker.** Step 1's walk, the commit step and every completion check read only `[ ]` and `[x]`, so a third marker would have to be taught to all of them at once. `[x]` means the unit is closed; the detail file and the commit's body line say how.
+- **An outcome the row does not admit escalates.** A unit escalated by mistake costs one hand-off. A unit closed by mistake closes a finding nobody fixed.
+- **The admissibility tests have one owner**, `plugin/agents/layer-implementer.md`. The loop acts on the outcome and repeats no test.
+- **The review cap stops one stuck layer.** It does not limit the session.
+- **`--findings` keeps the reviewer's files out of the work-file test.** They are run artifacts, so a commit that carries them and no work file still prints `staged: index-only`.
+
+### Wording that stays uneven
+
+The labels `Task N` / `Task <K>`, `Item N` / `Item <K>` and `Item` / `Finding`, and row `UR-A`'s `Review the in-progress task.`, are output carried over from the loops this file replaced. In row `A` and row `UR-A`, `N` and `K` name the same number. Do not make any of them uniform: they are run output or an agent's dispatch text.
+
+### What reads the file
+
+- `devscene-flow-host/tests/core_agreement.py` reads every `` `iteration >= <N>` `` in `### Per-unit review step` and compares it with the graphs' cap.
+- `devscene-flow-host/tests/test_run_gates_agreement.py` reads row `G.4`'s cells by column name: the readiness index, the detail file, the review prompt's first line, the commit unit and the heartbeat label.
+- `plugin/agents/layer-implementer.md` reads the `Detail file` column to find the row it is on, and the `Placeholder owner` column to find the core whose phase order applies.
+
+### The never-repair rule
+
+Step 5's rule that a landed commit is never repaired is the one statement of it for every commit made through the main checkout's `commit-on-branch.sh`, artifact commits and plain-form calls included. An artifact commit point cites the rule and reports through its own flow's escalation path.
+
+---
+
+## 4. The ledger and the pause protocol
+
+`plugin/instructions/autonomous_pause_and_ledger.md` is the one definition of the flow-progress ledger and of the pause protocol. Both belong to the autonomous forks alone. In a supervised or semi-autonomous flow a person interrupts and re-runs, so neither goes into the files those flows use.
+
+### Who parses the templates
+
+Changing an entry id, a header form or a line form in `### 1.3 Templates` is an edit to each of these in the same change:
+
+| Reader | What it depends on |
+|---|---|
+| `devscene-flow-host/src/devscene_flow_host/records/ledger.py` | the entry form and its marks, the ids it names, the `## Run mode` heading and that block's line forms |
+| `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` | the `## Run mode` heading and the `graph-hash` line |
+| `devscene-flow-host/src/devscene_flow_host/host/ledger_creation.py` | a line-for-line copy of the task-engine block, `host/ledger_templates/task.md`, and the list of which switch reaches which entry; `devscene-flow-host/tests/test_ledger_creation.py` compares the copy |
+| `devscene-flow-host/tests/core_agreement.py` | the task-engine entry ids, which the graphs' `ledger` values must name |
+| `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_ledger_phases` | the ids and both header forms, which it groups into the four phases a GitHub run's progress comment shows |
+| `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_ledger_entry` | the entry form, for `--flip` |
+| `cli/templates/scripts/prompt-injection-screen.sh`, its `plan` command | the exact `screened:` line |
+| `plugin/commands/branch-status.md` | the `Bg` id and both header forms |
+
+`hr_ledger_phases` counts `P0` and `R0` only where the ledger carries their line, so a ledger written before they existed keeps its meaning. An old ledger may also hold `Source:`, `- skipped:` and `- ignored:` lines, which no reader acts on.
+
+### The third marker, `[-]`
+
+`[-]` means the phase was switched off before the run began. Without it, a switched-off phase would be either `[ ]`, where every resume would land on a phase that cannot run, or `[x]`, which would claim a phase that never ran. `[x]` does not say which of an entry's outcomes was reached, because the branch shows that. Only the ledger can show whether the phase ran at all.
+
+Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd` and `R4` may carry it, because only those name a phase that a switch turns off whole. The others may not:
+
+- `P0`, `R0`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `R2`, `R3`, `G`, `RG`, `Ds`, `Do`, `Dc`, `D` and `R5` are steps no switch can turn off.
+- `A2g` and `A2f` are the architecture review, which always runs. No switch reaches `P3` or `A` either.
+- `P1` and `R1` each contain the parity plan gate. With `phases.parity` off the gate does not run, but the phase around it does and its entry is flipped as usual.
+- The user-review engine's docs phase has no ledger entry, so `phases.docs` marks nothing there.
+
+`remote-skipped: qa` does not reach `P2`, because a later QA run from a terminal executes the UI-test plan that entry covers.
+
+`no_ui`, a `phases.*` flag and the headless-run exclusion stay separate because they last for different spans: one branch's finding, every run of the repository, and one run or round. The reader of the Done summary is owed a different sentence for each, and for the last one a way to close the gap from a terminal.
+
+A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledger_phases` and `ucl_ledger_entry` read all three marks. `plugin/commands/branch-status.md` and the autonomous forks name all three. The resume prompts in `cli/templates/scripts/autonomous-watcher.sh` name `[ ]` and `[x]`, which stays true beside `[-]`. `/devscene:branch-resume` names none and points at the ledger. Before changing the set, search for the literal `[-]`.
+
+### Why the entries are split as they are
+
+- **Planning entries are coarse.** A revision re-runs the round's gates together, so there is no lasting state in which one gate has passed and another has not.
+- **Review entries split into generate and fix** (`*g` and `*f`). A resume between the two keeps the committed review and continues the fixes.
+- **The meta-review entries record convergence, not rounds.** The `>= 5` caps count the rounds.
+
+### The `## Run mode` block
+
+- It holds no checkbox, so the scan for the first `[ ]` cannot take one of its lines for an entry.
+- It records both switches when the ledger is written, so a later reader does not derive a `[-]`'s cause from a configuration or a prompt that has changed since. `remote-skipped: none` is written out to tell a run where QA can run from one where nobody recorded it.
+- The completion check compares only the `phases:` line with the live configuration, because the `remote-skipped:` line has no live counterpart.
+- The `graph-hash` line is the digest of the run driver's graphs. Only the run driver, `devscene-run-driver`, writes it, so neither template carries it, and a ledger without it has not been driven. How it is written and checked is [`flow-graph-walker.md`](flow-graph-walker.md), **The graph hash.** and **What `write_ledger` writes.**
+
+### Creating, flipping and checking the ledger
+
+- **The ledger is committed and pushed** because it has to survive a run copy that is made again.
+- **The user-review engine compares rounds** because the previous round's finished ledger is committed and present when the next round starts. Without the comparison a resume would skip the whole new round.
+- **A re-seed carries the old `screened:` lines over**, so a round does not screen again a file an earlier run passed.
+- **A flip rides in the commit of the phase's last artifact** so that a crash cannot leave the work committed and its entry open.
+- **The calls name the main checkout's `commit-on-branch.sh`** because the unattended profile runs that copy outside the sandbox; the run copy's own scripts stay inside it, where a commit cannot move the main checkout's branch. The profile's literal `allow` entry is the call's only grant, so a call with a shell expansion matches nothing. The scripts' side is [`cli.md`](cli.md) §6.
+- **An `[x]` over a phase that never ran is worse than an open entry**, because it destroys the one record that tells a real completion from a false one.
+- **The completion check does not pass through the ask-vs-assume policy.** That policy asks whether a decision can be undone. Whether the run may call itself done is the decision this check takes away from the fork. The check only reads, so it costs no dispatch and adds no commit point, and its failure leaves a clean tree.
+- **Flips, creation and the planning forks' round and pause commits are commit points.** A new one joins `plugin/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`.
+
+### The pause files
+
+- **`PAUSE_ACK` is separate from `PAUSE`.** `PAUSE` asks; `PAUSE_ACK` says the run did pause. A run that finishes while a `PAUSE` is waiting writes no ack, so the watcher cannot take its completion for a pause. The watcher never checks that a request came first, which is what lets a run pause itself.
+- **The four files are flat under `<state_dir>/`.** On a case-insensitive file system, the macOS default, `PAUSE` and a `pause/` directory are the same path.
+- **The overload pause is raised by the run.** The watcher could detect an overload, but a `PAUSE` it dropped would be honoured only at the run's next check, and a run that ends its turn before that writes no ack and is recorded as `unfinished`. The ack decides how the exit is classified, so the run has to write it.
+
+### Why the pause steps are as they are
+
+- **A pause falls between dispatches** because the safety contract has control only there. An agent already running finishes first. Waiting for a pending commit call costs one bounded call and leaves a clean tree to resume from.
+- **`git status --porcelain` is run bare.** With `-C` it matches no allow entry and is refused. A pipe is not refused, but it hides lines the classification needs.
+- **`touch` and `rm` are not on the profile's allow list**, so a run writes the ack with `Write` or `echo`, and the watcher removes the files.
+- **A permission rule over an absolute path starts with `//`.** A single `/` is resolved against the settings file's root and matches nothing. `Read` and `Edit` rules both work this way, `Edit` covers the `Write` tool, and a `Write` path rule is never consulted.
+- **An overload pause ignores the tree state** because the commit that would clean the tree waits on a dispatch that also fails. It is safe: an entry is ticked only by its commit, so a stray edit belongs to a unit still marked `[ ]`, which the resumed run does again.
+- **A planning fork commits its round before an overload pause.** Otherwise the next session would review the committed round beside newer drafts.
+- **A verdict whose commit did not land is earned again.** Repeating one test is the price of never marking a test passed on an uncommitted claim.
+- **No local run resumes itself after an overload**, because an outage has no reset time to wait for, unlike a usage limit.
+
+### Recorded elsewhere
+
+- The watcher's half of a pause, the usage gate and the clean-up of the four files: [`watcher.md`](watcher.md) → `## 4. Pausing, parking and the usage gate`.
+- The carried pause note: [`remote-execution.md`](remote-execution.md) → `### Resuming without the local watcher`. The bounded automatic resume: the same file → `### API errors`. The job's own time-budget pause: the same file → `### Runs longer than a job`.
+- What a headless session does when its turn ends: [`sandbox-verification.md`](sandbox-verification.md) §5, rows BG1 to BG8. Those rows are observed behaviour of the CLI versions they name, so the protocol does not rely on them.
+
+---
+
+## 5. Main-checkout resolution
+
+`plugin/instructions/main_repo_resolution.md` resolves `<MAIN_REPO>` when a bare `printenv DEVSCENE_MAIN_REPO` prints nothing.
+
+**Why it is its own file.** It would otherwise be a section of `plugin/instructions/dispatch_discipline_instructions.md`, whose list of citing documents is closed ([section 1](#1-who-cites-each-shared-module)), and many documents outside that list need this rule.
+
+**How it relates to the outer loop's clone check.** That check is `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_clone_target_check_var`, whose header comment numbers its conditions. A change to one of them is a reason to read the fallback again.
+
+| Clone check | Fallback |
+|---|---|
+| Condition 1, the registry records this copy as a clone | Repeated as F6. Its read of the `HEAD` file is dropped: F5's bare `git rev-parse --abbrev-ref HEAD` replaces it. |
+| Condition 2, the copy is at its derived path | Repeated as F7. |
+| Condition 4, the alternates file names the main checkout | Repeated as F3. |
+| Conditions 3 and 5 | Dropped. They protect the git calls an unsandboxed wrapper makes inside the clone, and the reader makes none. |
+| Canonical paths in every comparison | Dropped. No literal command the profile can allow makes a path canonical, so a difference in spelling stops the reader and never gives it a wrong answer. |
+
+F4 is the test for a main checkout, plus the rule that the reader never uses the copy itself. `<candidate>/.git/HEAD` being readable shows that `.git` is a directory there.
+
+**Platform posture.** On macOS a sandboxed command cannot open the alternates file for writing ([`sandbox-verification.md`](sandbox-verification.md), row CL5). The Linux row records the `git config` write and gives no result for that file. So nothing trusts the alternates file alone. F6 needs a registry at the candidate that records this copy at this path, and the main checkout's own registry is write-protected. F7 puts the candidate at the work root. What remains is a directory at the work root shaped like a main checkout, with its own registry naming this copy.
+
+**Known cost.** A main checkout that itself borrows objects through `alternates` takes the clone route and stops. Such a repository sets `DEVSCENE_MAIN_REPO`.
+
+**Permissions.** The fallback needs no new entry in the unattended profile. `Bash(git rev-parse:*)`, `Bash(git worktree:*)` and the profile's two `Read(…/**)` rules cover it.
+
+---
+
+## 6. The dispatch policy and the clarification digest
+
+### Why conclusions are barred and knowledge is allowed
+
+`plugin/instructions/dispatch_discipline_instructions.md` governs what an orchestrator adds to a dispatch prompt. Such text exists only in the session transcript, while the findings and verdicts it shaped are committed and read as the agent's own.
+
+Withholding a fact the agent cannot get from its files causes wrong work, so knowledge is allowed. A conclusion takes away the independence that makes a review evidence. Pointing an agent at something means nobody can tell a finding it found from one it was given. Pointing it away means nobody can know what it would have found. Neither leaves a trace in the artifact, which is why additions are recorded.
+
+The checkout root is not knowledge in this sense: the agent gets it from a bare `git rev-parse --show-toplevel`.
+
+Style directives are barred for a related reason. An agent told to follow the pattern of the committed sections matches or exceeds the longest one, because a shorter result looks incomplete, and the effect grows over a plan. A bare pointer to a rule is allowed and a paraphrase is not, because a paraphrase changes the weight of what the agent would have read.
+
+**The evidence** is three additions seen on one measured run:
+
+1. **A paragraph on where to be most suspicious.** It named classes of flaw and said more existed. Two of the reviewer's three findings fell inside what it named, and the artifacts cannot show whether they were found or pointed at. The fact beneath it, that the branch edits the instructions the orchestrator obeys, was knowledge.
+2. **An instruction to report a Must Fix only for a defect that would cause wrong work.** Both times it was used, the loop's final PASS came next. The round count was therefore produced against a bar the orchestrator had moved. A bare pointer to `plugin/instructions/finding_grades.md` was the right form.
+3. **"Verification already established… do not re-litigate."** Which gate ran, at which commit and with what result was knowledge. Telling the agent not to check again was not, even near the dispatch cap: the agent decides whether to spend the dispatch.
+
+### The `context_notes:` line
+
+- **It has one fixed place**, at the end of the dispatch block, so any added text elsewhere is visibly a violation and nobody has to judge its intent.
+- **It is left out when there is no fact**, because a field that is always present invites filling.
+- **No agent definition declares it.** An agent reads it as prose, like the rest of its prompt, so it works on any dispatch without a change to an agent.
+- **It fixes where text goes, not what the text says.** A conclusion written there is still a conclusion, which is why the record and the agents' own report exist as well.
+
+### The grading agents' report
+
+Every agent that an activating document dispatches to grade carries `## Unsolicited dispatch guidance`, which makes it report steering in its prompt. A new grading agent carries the section too and joins the list in the policy's `## The receiving side — the roster that carries the backstop`. The rule's text is in each agent's definition because an agent loads its own file and never the policy, and a pointer from the agent would add a document to a closed list.
+
+There are two exclusions:
+
+- **An agent that produces work**, an implementer or a writer, has no verdict to steer, and a grading agent reviews its result.
+- **`conventions-reviewer`** does grade, but the command that dispatches it, `plugin/commands/analyze.md`, does not activate the policy. [`analyze.md`](analyze.md) records that decision.
+
+### The record
+
+- **One file per branch.** Only one run writes it. A file that every run appended to would conflict on almost every merge and force parallel runs into sequence.
+- **Not a field on a review index.** An index belongs to the reviewer or writer that wrote it. Orchestrators may not edit it, and the agent's next rewrite would drop the field.
+- **Keyed by the dispatch, with the agent and the iteration.** Two dispatches of one fix loop would otherwise share a key, and the second would be skipped as already recorded.
+- **Quoted, never paraphrased**, because a single "only" can decide which side of the boundary an addition falls on. An agent's report forces a block even when the orchestrator believes its prompt was clean, since that belief is what the report checks.
+- **Written once per phase**, because a write per dispatch would be a commit per dispatch. Additions in a phase that pauses before its write are lost, and writing per phase limits the loss to that one.
+- **The step pushes its own commit.** A commit that leaves its push to a later step is pushed only if such a step runs. After the last write before a phase boundary, or a planning loop's write at convergence, none does. A flow that pushes none of its commits does not push here either.
+- **The disclosure line is always printed**, so that "nothing was added" and "no record was kept" read differently.
+- **The commit command is written out in the policy**, not taken from `<commit_call>`, because not every activating document binds it.
+
+### The clarification digest
+
+`plugin/instructions/clarification_digest_instructions.md` keeps what a park asked and how it was answered. The question and answer files are machine-local and are removed with the run copy; the digest is the committed copy.
+
+- **One Override activates each module in each autonomous fork.** The digest is activated by `Override J` and the improvement-observations intake, `plugin/instructions/improvement_observations_instructions.md`, by `Override I`. Both are in `plugin/instructions/plan_orchestration_instructions_autonomous.md` and `plugin/instructions/user_review_fixes_instructions_autonomous.md`. Do not add a second activation in a fork. Until a fork has one, nothing runs the module. The early pointer that two start commands carry to the observations rules is read-only and is not an activation.
+- **An Override states only what its fork binds:** where the step runs in Phase D, which ledger entry it owns or must precede, and the Done-summary bullet. No core's bullet list is edited for it.
+- **Where the step owns no ledger entry, it runs before the flow's last flip.** A pause after that flip resumes into a Phase D that the resume skips, and the write would be lost.
+- **It is built from files, never from memory**, so a resumed session derives the same blocks. A block's key is the question file's number, which is unique for the branch, the `answered/` folder included.
+- **A missing digest means nothing to digest on a run that finished.** It does not mean the branch never parked, because only a run that reaches Phase D writes one.
+- **The wrapper's artifact kind fixes the path and the subject**, so the two forks cannot drift apart on either.

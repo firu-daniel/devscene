@@ -31,3 +31,9 @@
 - Read each source section named above beside its new section. Every maintainer fact is present or linked. The return names any fact left out, with the reason that nobody needs it.
 - Every path, heading and symbol the document cites exists: search for each.
 - `git diff HEAD -- docs/instruction-files.md` removes no line of sections 1 and 2.
+
+**Deviations from plan:**
+
+- The plan names `/devscene:branch-resume` as the prose that states the marker set, as §1.7 of the ledger file does. `plugin/commands/branch-resume.md` no longer names any marker. The document names the prose and code that do.
+- §2.5 of the ledger file says BG8 is not measured, and `main_repo_resolution.md` says row CL5 on Linux is `blocked: F9`. `docs/sandbox-verification.md` has since recorded both. The document links BG8 and states what the Linux CL5 row covers.
+- The reader table adds `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_ledger_entry` and `devscene-flow-host/tests/test_ledger_creation.py`, which the plan does not list and which also depend on the templates.
