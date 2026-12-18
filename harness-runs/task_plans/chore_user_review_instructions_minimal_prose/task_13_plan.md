@@ -56,3 +56,8 @@
 - Compare the old list of blocker points with the core's stop list and the cited sections. Each point is named in at least one of them. Where one is not, keep it here and record it under **Deviations from plan:**.
 - The fork binds every binding the core declares.
 - Each of these has one instruction: a blocker the policy would assume; one it would ask about; a failed completion check; a writer's question; a manual session; a resume with a Phase A answer; a resume with only a Phase G answer.
+
+**Deviations from plan:**
+
+- The `<escalate>` trigger rule also names `## Override L`. The plan limits it to the core and the sections it cites, "and nothing else", but Override L of this fork names `<escalate>` itself, for a writer that returns other paths.
+- The old list of blocker points was compared with the core's stop list, its QA.0 step, `unit_loop_core.md`, and Phases E and G of the orchestration core. Each point is named in at least one of them, so none was kept here.

@@ -32,7 +32,7 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 | `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in the **`<escalate>` — the clarification reroute** subsection below. For a review park, the same command takes the string `Review park: <index path>` in place of `'<test_fix_plan_path>'`, `<index path>` being the review index's repo-relative path. |
 | `<gate_launcher>` | **By entry point** — the two the engine command's `## Two entry points, one engine` names. **Headless / watcher entry point:** `bash <MAIN_REPO>/<scripts_dir>/launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` — `<MAIN_REPO>` and `<repo_root>` each spelled as the literal absolute path it resolves to, with no `$` anywhere in the command. **Manual / interactive entry point:** `none` — the core's G.1 issues the run form directly. Never issue the launcher here, in the main checkout or in a run copy. |
 | `<repo_root>` | The **current run copy** root, never the main checkout — resolved exactly as `## Resolved values` above states, and written `$REPO_ROOT` in the paths below; the commit and push wrapper invocations spell it as the literal path it resolves to. Derive it **once at session start**. |
-| `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string, `<typecheck_cmd>` and `<test_cmd>` included, from `$REPO_ROOT`, exactly as written. Take any other package script the flow needs from its own `commands.*` key, and never invoke the underlying tool directly. |
+| `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |
 | `<per_unit_review>` | **`off`** — the per-unit `layer-reviewer` step does **not** run between implementer and the commit step, and its `iteration >= 5` convergence cap does not apply. |
 | `<commit_call>` | `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --push` — the prefix of **every** commit this flow lands, ahead of the call's `--unit` / `--artifact` arguments. Stated in full in the **`<commit_call>` — the main checkout's wrapper, with `--push`** subsection below. |
 | `<reentry_command>` | `/devscene:branch-start-plan-autonomous` |
@@ -91,8 +91,6 @@ The autonomous flow ends at **Phase D "branch ready for review"** and must **nev
 ---
 
 ## Per-run statistics / Done summary across parallel runs
-
-Each run writes its own `<state_dir>/branch_statistics/<branch>/statistics.md` inside its run copy. There is **no** roll-up across runs.
 
 ### Override D — commit the branch-statistics file after the writer returns (autonomous fork only)
 
