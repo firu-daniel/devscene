@@ -61,7 +61,7 @@ In both modes the section says to answer only after the push, and that an answer
 
 **Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit task` / `--unit review_item` call, the core's `--unit review_plan_file` and `--unit ui_test_pass` phase commits, and this fork's own `--artifact` commits (Override D, Override G, Override L).
 
-- **Never call the run copy's own copy of the wrapper.** It runs inside the sandbox and cannot move the branch.
+- **Never call the run copy's own copy of the wrapper.**
 - **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
 - **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal, whose record fails the run through the watcher (§1.6).
 
