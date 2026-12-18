@@ -19,9 +19,9 @@
     "evidence": "package.json#workspaces",
     "commandFamily": "npm",
     "review": {
-      "verdict": "applied",
-      "rationale": "Read devscene-run-report/README.md, devscene-run-report/pyproject.toml, the root pyproject.toml workspace members and scripts/python-service.sh PACKAGES; #633 added devscene-run-report/ as a shipped workspace package with no layer covering it, so a devscene-run-report row (path devscene-run-report, conventions .claude/context/devscene-run-report.md) was added beside cli, plugin, docs-retrieval, graphscene, devscene-flow-host and the retained general catch-all at path .",
-      "at": "2026-12-16"
+      "verdict": "considered-no-change",
+      "rationale": "Read devscene.config.json layers, the root pyproject.toml workspace members and exclude, package.json workspaces and the top-level directories (evals, examples, schemas, docs); every shipped package already has its own row and the general row at path . covers the rest, so no change was proposed",
+      "at": "2026-12-17"
     }
   },
   "layers": [
@@ -143,6 +143,14 @@
     },
     {
       "test": "tests/test_layers.py",
+      "covers": "graphscene/pyproject.toml"
+    },
+    {
+      "test": "tests/test_boundary.py",
+      "covers": "graphscene/src/graphscene/**"
+    },
+    {
+      "test": "tests/test_boundary.py",
       "covers": "graphscene/pyproject.toml"
     },
     {

@@ -4,7 +4,7 @@
 
 ## How this was researched
 
-- **Date and route.** 2026-12-15, on branch `chore_tracescene_research` at `b0917748`, in `../devscene-chore_tracescene_research`. Issues #621 and #494 were read with `gh issue view`. Only `grep`, `sed`, `wc`, `ls`, `git show`, `git log` and `gh issue view` were run; no test, driver, watcher or wrapper. The revision also read the Studio repository at `/Users/daniel/Work/devscenestudio`, commit `7a4b15b` (2026-12-10).
+- **Date and route.** 2026-12-15, on branch `chore_tracescene_research` at `b0917748`, in `../devscene-chore_tracescene_research`. Issues #621 and #494 were read with `gh issue view`. Only `grep`, `sed`, `wc`, `ls`, `git show`, `git log` and `gh issue view` were run; no test, driver, watcher or wrapper. The revision also read the Studio repository at `~/Work/devscenestudio`, commit `7a4b15b` (2026-12-10).
 - **Sources.** `devscene-flow-host/src/devscene_flow_host/{commands,host,records}/`, `devscene-flow-host/{README.md,pyproject.toml}`, `graphscene/src/graphscene/model/{run_control,walk_state}.py`, `scripts/{run-analytics,autonomous-watcher,run-summary,remote-run,autonomous-format-stream}.sh`, `scripts/lib/{unit-commit-lib,harness-run-lib}.sh`, `cli/templates/github/workflows/devscene-run.yml`, `schemas/devscene.config.schema.json`, `cli/src/generators/{stateDir,repoRoot}.ts`, `.gitignore`, `plugin/instructions/` (task, user-review and docs autonomous forks, `run_reports.md`, `dispatch_discipline_instructions.md`), `plugin/commands/branch-status.md`, `plugin/agents/statistics-plan-writer.md`, `harness-runs/architecture_branch_reviews/feat_run_summary_file_arch_review/finding_4.md` (commit `0e1ffb1b`), `ROADMAP.md`, `docs/scene-integration-layer-research/02-flow-host-module-map.md`.
 - **No web search.** This question is about this repository's records.
 - **Three kinds of statement**, as in `docs/paid-team-layer-research.md` → `## How this was researched`: **Documented** (a cited file states it), **Inference** (this fork's conclusion), **Unverified**. Prose under a citation with no label is Documented. In tables, *(I)* marks Inference.
@@ -170,7 +170,7 @@ Records differ by engine and route. A pilot task run leaves the ledger, the run 
 - SF1 — applied: cites changed to `harness-run-lib.sh:6323-6340` and `devscene-run.yml:1079-1087`, *(I)* dropped; side stores cited to `:6326-6329`, `:6343-6345` and the side-store path functions.
 - SF2 — applied: "unless" notes on run analytics (`autonomous-watcher.sh:4466-4474`, `devscene-run.yml:1023-1025`), the reports record (kill and stall reset, `harness-run-lib.sh:4636`) and observations; the verdict is qualified.
 - SF3 — applied: §1.0 table by engine and pilot (`schemas/devscene.config.schema.json:373-376`, `autonomous-watcher.sh:3932-3937`); §1.1 heading, §2, §5, Proposed answer 7 and follow-up 4 say pilot task runs only.
-- SF4 — applied after checking: Studio at `/Users/daniel/Work/devscenestudio`, `7a4b15b`, has no reader in `src/` or `tests/`; Studio cells removed, Open question 3 closed as a future reader.
+- SF4 — applied after checking: Studio at `~/Work/devscenestudio`, `7a4b15b`, has no reader in `src/` or `tests/`; Studio cells removed, Open question 3 closed as a future reader.
 - SF5 — applied: §1.3 rows for job status and GitHub state, §1.2 row for `PAUSE_PROGRESS.md`.
 - SF6 — applied: `replace_file` named in Proposed answer 4 and follow-up 1; both helper modules checked as standard-library only.
 - NtH1 — applied: cite widened to `host/observations.py:250-409`.

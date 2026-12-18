@@ -6,7 +6,7 @@
    - *"Verify the edit with the layer's own single-file command, run from the repository root: `bash scripts/python-service.sh --package devscene-flow-host test tests/test_gate_round.py`"*
    - *"Because the change reaches `devscene-flow-host/src/devscene_flow_host/**`, also run the tree guards `tests/test_boundary.py` and `tests/test_layers.py` in the same form, as `devscene.config.json` → `treeGuards` requires."*
 
-   Two rules in `/Users/daniel/Work/devscene/plugin/instructions/unit_loop_core.md` → `## The test-run rule` forbid this:
+   Two rules in `<repo_root>/plugin/instructions/unit_loop_core.md` → `## The test-run rule` forbid this:
    - **Point 4:** no finding fix names a test file the unit neither creates nor edits. `tests/test_gate_round.py` is such a file.
    - **Point 4 also:** no plan names a tree guard the task neither creates nor edits, because *"the guard run is the loop's, never the plan's"*.
 

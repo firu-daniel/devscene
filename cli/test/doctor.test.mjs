@@ -4702,7 +4702,7 @@ const FLAT_DIRS = Object.freeze(['cmd', 'lib', 'pkg', 'tools', 'test']);
  * fragment.
  *
  * It is this branch's regression on the half F73 does not change: the composer
- * (`core/layerGapRemedy.ts`) now writes both callers' remedy, so the no-record arm has to come back
+ * (`config/layerGapRemedy.ts`) now writes both callers' remedy, so the no-record arm has to come back
  * byte-identical to the string this check emitted before it was extracted. A fragment match would
  * pass on a reworded sentence.
  */

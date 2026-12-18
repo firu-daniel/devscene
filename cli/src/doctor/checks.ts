@@ -157,8 +157,8 @@ import {
   WORKFLOW_SCOPE_REASON,
 } from '../core/defaultBranchPush.js';
 import { HarnessError, internal } from '../core/errors.js';
-import { layerCoverage } from '../core/layerCoverage.js';
-import { layerGapRemedy, recordedVerdictClause } from '../core/layerGapRemedy.js';
+import { layerCoverage } from '../config/layerCoverage.js';
+import { layerGapRemedy, recordedVerdictClause } from '../config/layerGapRemedy.js';
 import { MAIN_REPO_ANCHOR_READ, MAIN_REPO_ANCHOR_RULE, MAIN_REPO_ANCHOR_VARIABLE } from '../core/mainRepoAnchor.js';
 import { nameList } from '../core/nameList.js';
 import { lstatOrUndefined, ownManifestString, readTemplate, workRoot } from '../core/paths.js';
@@ -4670,7 +4670,7 @@ const LAYER_PROFILE_CHECK: Check = {
  *
  * **A `warn`, never a `fail`**, for {@link SETUP_ANALYSIS_CHECK}'s reason — a repository routing a
  * directory to the catch-all runs, with worse routing. **The remedy is
- * `core/layerGapRemedy.ts`'s**, shared with `init`'s note so the two commands cannot word one
+ * `config/layerGapRemedy.ts`'s**, shared with `init`'s note so the two commands cannot word one
  * repository's next step two ways; that module is where either arm's spelling changes.
  *
  * **It reads `detection.review` for reporting only, never as a gate.** A recorded review does not
@@ -4711,7 +4711,7 @@ const LAYER_DRIFT_CHECK: Check = {
       // time, so this check keeps naming every directory the profile does not cover, including any
       // added since. Dropped where there is nothing recorded to quote, and each field rendered only
       // where it is present, for {@link detectionProvenance}'s reason — no `undefined` token reaches
-      // an adopter. Both the clause and the remedy are `core/layerGapRemedy.ts`'s single spelling,
+      // an adopter. Both the clause and the remedy are `config/layerGapRemedy.ts`'s single spelling,
       // shared with `init`'s gap note; this arm passes only its own command constants.
       const review = config.detection?.review;
       const clause = recordedVerdictClause(review);

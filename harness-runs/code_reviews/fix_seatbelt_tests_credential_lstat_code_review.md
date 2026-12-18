@@ -25,7 +25,7 @@
 - **Tests were not run by this review.** That is the Run gates phase's job. The in-sandbox half of the task prompt's done-when (`(sb1)`/`(sb5)` passing in a macOS Seatbelt Run gates round) is owed to this branch's own round, as F18's **Confirmation owed:** says.
 - **The test-side mirror of the bwrap arm was not changed.** It is task-prompt out of scope, and F18 records the observation.
 - **Pass 0 sweep:**
-  - `bash /Users/daniel/Work/devscene/scripts/review-sweep.sh --repo /Users/daniel/Work/devscene-fix_seatbelt_tests_credential_lstat` exited 0, with 0 hits and 0 findings. `<MAIN_REPO>` was resolved by the main-checkout fallback (alternates, then the registry's `clone` entry).
+  - `bash <repo_root>/scripts/review-sweep.sh --repo ~/Work/devscene-fix_seatbelt_tests_credential_lstat` exited 0, with 0 hits and 0 findings. `<MAIN_REPO>` was resolved by the main-checkout fallback (alternates, then the registry's `clone` entry).
   - The new-exported-symbol caller check had nothing to check, because the branch adds no exported symbol.
   - No planning round recorded an `## Incidental findings (not gating)` entry.
   - No task plan carries an `**Assumption:** ` line.

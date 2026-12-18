@@ -12,7 +12,7 @@
 - **Behaviour.** Every rewording keeps the behaviour it replaced: phase gates, outcome exactness, the which-file rule for Must Fix, and catch-all reading.
 - **Literals.** The pinned literals named in the story index are untouched: the `### Must Fix triggers` labels, the `**Prose volume — the receiving side.**` paragraph and the diff-base fallback sentence.
 - **Tests.** This review ran no test suite. The tree guards that cover `plugin/agents/*.md` are the Run gates phase's to establish.
-- **Pass 0 sweep.** `bash /Users/daniel/Work/devscene/scripts/review-sweep.sh --repo /Users/daniel/Work/devscene-chore_review_agents_minimal_prose` exited 0 with 0 hits, so 0 findings came from it. The new-exported-symbol caller check had nothing to check: the diff changes Markdown only and adds no exported symbol.
+- **Pass 0 sweep.** `bash <repo_root>/scripts/review-sweep.sh --repo ~/Work/devscene-chore_review_agents_minimal_prose` exited 0 with 0 hits, so 0 findings came from it. The new-exported-symbol caller check had nothing to check: the diff changes Markdown only and adds no exported symbol.
 - **Parity and other inputs.** Parity is not reviewed, because `phases.parity` is `false`. The planning rounds have no incidental findings, and the per-unit findings root holds no review files. The task plans record no `**Assumption:** ` line.
 
 **Findings.** Three are left. The branch's behaviour is intact. What remains is cuts the plan assigned but did not make, plus one punctuation nit.
