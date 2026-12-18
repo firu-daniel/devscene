@@ -19,9 +19,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`. 
 
 ## Mode contract — bindings
 
-One row per binding declared in `task_plan_writing_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. The core supplies no defaults (`mode_contract.md` rule (1)), so these values are what complete it; both read orders converge on this pair of files and neither is complete alone (rule (2)).
-
-**Values only.** No row below restates a loop step or a dispatch block. One value — `<terminal_handoff>` — is a procedure too long for a table cell and is stated in full in the subsection **of this same section**, immediately below the table; it is inline in this fork, not a pointer to a third file (rule (2)). That subsection is also the one place this fork restates text the core also carries — the core's `## Convergence` fact list, deliberately, and to be mirrored on change; see the `## Convergence` bullet below.
+One row per binding declared in `task_plan_writing_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**.
 
 | Binding | Value for this flow |
 |---|---|
@@ -54,5 +52,3 @@ Then stop. Do not auto-proceed to implementation — the user must approve the p
 - `## UI-test-plan write loop` — steps 1–3, including every prompt, every dispatch block and the **No-UI short-circuit** hand-off note, canonical in the core; the `no_ui` short-circuit and the `phases.qa` gate, canonical in the planning graph the walker walks.
 - `## Convergence` — the condition both loops must meet, and the **owner** of the fact set the hand-off carries. Canonical in the core. `<terminal_handoff>` above carries a deliberate verbatim copy of those facts, because its value *is* the five-step body that delivers them (it names a slash command and states a gate the autonomous fork removes, so the core cannot hold it): a change to the core's fact list must be mirrored in that subsection.
 - `## Stop conditions` and `## What you must NOT do`. Canonical in the core.
-
-**Ownership.** This fork **binds** values; it never restates a body, and it is never cited by another fork. Anything that reads as *what to do* rather than *what a value is* belongs in the core (`mode_contract.md` rules (3) and (5)) — the one exception being `<terminal_handoff>`, whose value *is* a procedure the core is forbidden to contain: it names a slash command and states a gate the autonomous fork removes.

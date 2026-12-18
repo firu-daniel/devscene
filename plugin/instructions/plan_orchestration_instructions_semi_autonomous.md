@@ -22,16 +22,14 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## Mode contract — bindings
 
-One row per binding declared in `plan_orchestration_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. The core supplies no defaults (`mode_contract.md` rule (1)), so these values are what complete it; both read orders converge on this pair of files and neither is complete alone (rule (2)).
-
-**Values only.** No row below restates a body. Where a binding switches a step on, the row names the file that owns that step and stops there.
+One row per binding declared in `plan_orchestration_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**.
 
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | Report the blocker and the relevant path(s) in your text output, then stop the session and wait for direction — do not continue. |
 | `<ask>` | Surface each item of the reviewer's `questions` — `` `branch-reviewer.questions` `` or `` `skeptic-reviewer.questions` `` — verbatim to the user in your text output and wait for their answer — the flow resumes in this same session, which is what distinguishes `<ask>` from `<escalate>`. (What the answer is re-dispatched with is the core's `## Review questions — every one parks`, not restated here.) |
 | `<park_answer_lookup>` | `none` — this flow's `<escalate>` reports the blocker and stops, and writes no answer file, so neither the core's G.0 pending-answer test nor its review pending-answer test ever holds here. |
-| `<gate_launcher>` | `none` — this flow runs under the session's own settings, in which `init` writes no sandbox block, so the run form's detached worker outlives its call there and the core's G.1 issues the run form directly. A user whose own settings turn the sandbox on under Linux meets `docs/sandbox-verification.md` §5 F10 in this flow too. |
+| `<gate_launcher>` | `none` — the core's G.1 issues the run form directly. |
 | `<repo_root>` | The supervised checkout root, resolved as `## Resolved values` above states. On a main-repo run that is the main checkout; a worktree run resolves the same way to that worktree's own root. |
 | `<app_root>` | `<repo_root>/<app_dir>`, resolved once at session start. It anchors where the app's source tree sits and is **not** a working directory: every `commands.*` string is repo-relative, so the core's Setup step 3 runs each one from `<repo_root>` — resolving one against this root would resolve a nested `<app_dir>` twice. |
 | `<per_unit_review>` | **`on`** — the per-unit `layer-reviewer` step runs between implementer and the commit step. Its body is `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`, which the unit loop's step 4 enters on this value; that file is its only owner and this fork restates none of it. |
@@ -49,5 +47,3 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 - **The unit loop** — its body, the layer routing table, the gated per-unit review step, the substitution table and the named exceptions. Canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`, which the core cites by reference.
 - Every phase body — **A, A1.5, A2, B, C, C2, E, G, D**, including each phase's dispatch blocks and hand-offs. Canonical in the core.
 - `## Stop conditions (halt and do NOT continue)` and `## What you must NOT do`. Canonical in the core.
-
-**Ownership.** This fork **binds** values; it never restates a body, and it is never cited by another fork. Anything that reads as *what to do* rather than *what a value is* belongs in the core — or in `unit_loop_core.md` when it is loop content (`mode_contract.md` rules (3) and (5)).

@@ -20,9 +20,7 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## Mode contract — bindings
 
-One row per binding declared in `user_review_fix_plan_writing_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. The core supplies no defaults (`mode_contract.md` rule (1)), so these values are what complete it; both read orders converge on this pair of files and neither is complete alone (rule (2)).
-
-**Values only.** No row below restates a flow step, a dispatch block or a writer prompt. One value — `<terminal_handoff>` — is a procedure too long for a table cell and is stated in full in the subsection **of this same section**, immediately below the table; it is inline in this fork, not a pointer to a third file (rule (2)). That subsection is also the one place this fork restates text the core also carries — the core's `## Convergence` fact list, deliberately, and to be mirrored on change; see the `## Convergence` bullet below.
+One row per binding declared in `user_review_fix_plan_writing_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**.
 
 | Binding | Value for this flow |
 |---|---|
@@ -56,5 +54,3 @@ One row per binding declared in `user_review_fix_plan_writing_instructions_core.
 - `## Flow` **step 11** — the writer-revision dispatch and its re-run-**both**-gates ordering. Canonical in the core, **under its own number**. It is mode-free (both modes make that dispatch) and it is cited by number from outside this file, so a copy here would fork the prompt and make another fork depend on this one for flow-body content, which `mode_contract.md` rule (5) prohibits outright. `<terminal_handoff>` above names this fork's *entry* into it and stops there.
 - `## Convergence` — the condition both gates must meet, and the **owner** of the fact set the hand-off carries. Canonical in the core. `<terminal_handoff>` above carries a deliberate copy of those facts, because its value *is* the two-step body that delivers them (it states an approval gate the autonomous fork removes outright and names a slash command, so the core cannot hold it): a change to the core's fact list must be mirrored in that subsection.
 - `## Context discipline` — **all** of its rules, including never reading the fix plan, the review file or either gate's findings, never editing a fix-plan file directly, the execute-only-with-a-fork's-binding-table rule with its binding-vs-path-placeholder distinction, and the closing add-nothing-to-a-dispatch-prompt rule. Canonical in the core.
-
-**Ownership.** This fork **binds** values; it never restates a body. Anything that reads as *what to do* rather than *what a value is* belongs in the core (`mode_contract.md` rules (3) and (5)) — the one exception being `<terminal_handoff>`, whose value *is* a procedure the core is forbidden to contain: it names a slash command and states an approval gate the autonomous fork removes.

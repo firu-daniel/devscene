@@ -23,9 +23,7 @@ Mode-contract **bindings** are the values this fork supplies to the core. **Path
 
 ## Mode contract — bindings
 
-One row per binding declared in `task_plan_writing_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. The core supplies no defaults (`mode_contract.md` rule (1)), so these values are what complete it; both read orders converge on this pair of files and neither is complete alone (rule (2)).
-
-**Values only.** No row restates a loop step or a dispatch block. Two values are procedures too long for a table cell — the shared `<escalate>` / `<ask>` reroute and `<terminal_handoff>` — and are stated in full in the two subsections **of this same section**, immediately below the table; they are inline in this fork, not a pointer to a third file (rule (2)). `<existing_artifact_decision>` is the one value stated outside this section, in `## Override 2 — resumability` below, for one reason only: that heading and its `(a)` / `(b)` / `(c)` case labels are resolved **by name** by the watcher, so the section cannot be dissolved into a table cell.
+One row per binding declared in `task_plan_writing_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**.
 
 | Binding | Value for this flow |
 |---|---|

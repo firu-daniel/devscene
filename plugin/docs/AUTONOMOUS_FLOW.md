@@ -84,7 +84,7 @@ This document uses it for the global kill switch in `## Safety / reversibility` 
 
 ## Instruction-file shape
 
-Across the **four instruction families** — orchestration, planning, hands-on-review fixes and fix-plan writing — the per-mode files are **thin forks over a mode-free core**, not overrides layered on the supervised file. The core owns every phase body; each fork carries only its own binding values plus what its mode purely adds. Neither file is complete alone, and both read orders converge on the same pair: a core names the binding set it uses and sends the reader to the fork it was dispatched via, and a fork names its core and carries the values inline rather than by pointer.
+Across the **four instruction families** — orchestration, planning, hands-on-review fixes and fix-plan writing — the per-mode files are **thin forks over a mode-free core**, not overrides layered on the supervised file. The core owns every phase body; each fork carries only its own binding values plus what its mode purely adds.
 
 `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` holds the binding vocabulary and the five rules that keep a pair honest — no defaults in a core, read-order independence, additions stay in the fork, cores are literal-free, and a core may cite another core but never copy it. Reading it is optional for execution: a fork's binding table plus its core is self-sufficient.
 

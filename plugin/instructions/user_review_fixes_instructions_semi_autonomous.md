@@ -21,16 +21,14 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 
 ## Mode contract — bindings
 
-One row per binding declared in `user_review_fixes_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. That declared set covers the sections the core **cites** as well as the core's own, so this one table completes the whole flow (`mode_contract.md` rule (5)). The core supplies no defaults (rule (1)), so these values are what complete it; both read orders converge on this pair of files and neither is complete alone (rule (2)).
-
-**Values only.** No row below restates a body. Where a binding switches a step on, the row names the file that owns that step and stops there.
+One row per binding declared in `user_review_fixes_instructions_core.md` → `## Mode contract — bindings this file uses`, carrying **this flow's value**. That declared set covers the sections the core **cites** as well as the core's own, so this one table completes the whole flow (`mode_contract.md` rule (5)).
 
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | Stop, surface the blocker plus whatever path(s) the core's site names (for a non-convergent review loop, the latest findings file and a one-paragraph summary) in your text output, then wait for direction — do not continue. |
 | `<ask>` | Stop and surface each `` `ui-tests-plan-writer.questions` `` item, verbatim, in your text output; do **not** run the QA loop with an incomplete plan. |
 | `<park_answer_lookup>` | `none` — this flow's `<escalate>` surfaces the blocker and waits, and writes no answer file, so the cited G.0's pending-answer test never holds here. |
-| `<gate_launcher>` | `none` — this flow runs under the session's own settings, in which `init` writes no sandbox block, so the run form's detached worker outlives its call there and the core's G.1 issues the run form directly. A user whose own settings turn the sandbox on under Linux meets `docs/sandbox-verification.md` §5 F10 in this flow too. |
+| `<gate_launcher>` | `none` — the core's G.1 issues the run form directly. |
 | `<repo_root>` | The supervised checkout root, resolved as `## Resolved values` above states. On a main-repo run that is the main checkout; a worktree run resolves the same way to that worktree's own root. The core's QA.1+ `test_credentials` clause therefore names `<repo_root>/<qa_creds_path>`. |
 | `<app_root>` | `<repo_root>/<app_dir>`, resolved once at session start. It anchors where the app's source tree sits and is **not** a working directory: every `commands.*` string is repo-relative, so the core's Setup step 3 runs each one from `<repo_root>` — resolving one against this root would resolve a nested `<app_dir>` twice. Take the string from its `commands.*` key and run it as-is unless that call is **refused**, or `commands.typecheck` holds `<none>` and that gate is therefore not run and recorded as not run — the core's `<test_cmd>` / `<typecheck_cmd>` row states both cases — never invoking the underlying package manager directly and never rewriting a configured command into an absolute path. |
 | `<per_unit_review>` | **`on`** — the per-unit `layer-reviewer` step runs between implementer and the commit step. Its body is `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `### Per-unit review step`, which the unit loop's step 4 enters on this value; that file is its only owner and this fork restates none of it. |
@@ -47,5 +45,3 @@ One row per binding declared in `user_review_fixes_instructions_core.md` → `##
 - **The unit loop** — its body, the layer routing table, the gated per-unit review step, the substitution table and the named exceptions, this flow's row `UR-A` included. Canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`, which the core cites by reference.
 - Every phase body — **A, QA (the QA.0 augment and the QA.1+ loop), G, D**, including each phase's dispatch blocks and hand-offs. Canonical in the core, and for the QA loop's E.0–E.4 in `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase E — QA testing`, which the core cites by reference.
 - `## Stop conditions (halt and do NOT continue)` and `## What you must NOT do`. Canonical in the core.
-
-**Ownership.** This fork **binds** values; it never restates a body. Anything that reads as *what to do* rather than *what a value is* belongs in the core — or in `unit_loop_core.md` when it is loop content (`mode_contract.md` rules (3) and (5)).

@@ -21,16 +21,16 @@ And `plugin/docs/AUTONOMOUS_FLOW.md`, for one sentence.
 
 **Work:**
 
-- [ ] **Binding-table opening, all eight forks.** In the paragraph opening `One row per binding declared in`, cut the sentence that says the core supplies no defaults, that these values complete it, and that both read orders converge. Keep the first sentence. In the two user-review-fixes forks, also keep the sentence that the table covers the sections the core cites, and the autonomous one's sentence about `<planning_command>`. In `AUTONOMOUS_FLOW.md`, in the paragraph opening `Across the **four instruction families**`, cut the last sentence whole, from `Neither file is complete alone` to `rather than by pointer.` The sentence before it already says what the core owns and what a fork carries.
-- [ ] **`**Values only.**`, all eight forks.** Cut the whole paragraph. Each long value's own row already says which subsection states it in full; check that before cutting, and add `Stated in full in … below.` to a row that does not.
-- [ ] **`**Ownership.**`.** Cut the paragraph wherever it stands: `plan_orchestration_instructions_semi_autonomous.md`, `task_plan_writing_instructions_semi_autonomous.md`, `user_review_fixes_instructions_semi_autonomous.md`, `user_review_fix_plan_writing_instructions.md`.
-- [ ] **`<gate_launcher>`, the two autonomous orchestration forks.** Make the row read exactly this in both:
+- [x] **Binding-table opening, all eight forks.** In the paragraph opening `One row per binding declared in`, cut the sentence that says the core supplies no defaults, that these values complete it, and that both read orders converge. Keep the first sentence. In the two user-review-fixes forks, also keep the sentence that the table covers the sections the core cites, and the autonomous one's sentence about `<planning_command>`. In `AUTONOMOUS_FLOW.md`, in the paragraph opening `Across the **four instruction families**`, cut the last sentence whole, from `Neither file is complete alone` to `rather than by pointer.` The sentence before it already says what the core owns and what a fork carries.
+- [x] **`**Values only.**`, all eight forks.** Cut the whole paragraph. Each long value's own row already says which subsection states it in full; check that before cutting, and add `Stated in full in … below.` to a row that does not.
+- [x] **`**Ownership.**`.** Cut the paragraph wherever it stands: `plan_orchestration_instructions_semi_autonomous.md`, `task_plan_writing_instructions_semi_autonomous.md`, `user_review_fixes_instructions_semi_autonomous.md`, `user_review_fix_plan_writing_instructions.md`.
+- [x] **`<gate_launcher>`, the two autonomous orchestration forks.** Make the row read exactly this in both:
 
   ```
   | `<gate_launcher>` | **By entry point** — the two the engine command's `## Two entry points, one engine` names. **Headless / watcher entry point:** `bash <MAIN_REPO>/<scripts_dir>/launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` — `<MAIN_REPO>` and `<repo_root>` each spelled as the literal absolute path it resolves to, with no `$` anywhere in the command. **Manual / interactive entry point:** `none` — the core's G.1 issues the run form directly. Never issue the launcher here, in the main checkout or in a run copy. |
   ```
 
-- [ ] **`<gate_launcher>`, the two semi-autonomous orchestration forks.** Make the row read exactly: `` | `<gate_launcher>` | `none` — the core's G.1 issues the run form directly. | ``
+- [x] **`<gate_launcher>`, the two semi-autonomous orchestration forks.** Make the row read exactly: `` | `<gate_launcher>` | `none` — the core's G.1 issues the run form directly. | ``
 
 **Kept, and who needs it:**
 
