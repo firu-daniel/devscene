@@ -24,7 +24,7 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 const COVERED_FILES = 'agent, command or instruction file';
 const MAY_STAY = 'what its reader must do, the facts it needs to do that, and every edge case';
 const READER =
-  "The reader of an agent, command or instruction file is the agent that runs it, never a person who edits the harness or wants to learn how it works: a sentence stays only if that agent would do something different without it. A sentence that reads like documentation but changes what that agent does stays, stated as a direct instruction. A maintainer note or a description of how a feature works goes in the project's documentation, never in one of these files, and is not written at all when nobody needs it. A README in the plugin's directories is written for people, so this definition does not apply to it.";
+  "The reader of an agent, command or instruction file is the agent that runs it, never a person who edits the harness or wants to learn how it works: a sentence stays only if that agent would do something different without it. A sentence that reads like documentation but changes what that agent does stays, stated as a direct instruction. A maintainer note or a description of how a feature works goes in the project's documentation, never in one of these files, and is not written at all when nobody needs it. This definition does not apply to a README in the plugin's directories or to the project's root instruction file: people read those too.";
 const MAINTAINER_REFUSAL =
   'Naming a maintainer as the reader of text in an agent, command or instruction file never clears that text.';
 const PARAGRAPH_START = '**Prose volume — the receiving side.**';

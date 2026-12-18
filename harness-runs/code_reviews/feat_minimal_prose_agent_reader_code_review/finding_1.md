@@ -41,3 +41,10 @@ The plugin text and the `READER` constant must change together: the suite fails 
 - `git grep -nF "is written for people, so this definition does not apply to it" -- plugin cli` prints nothing.
 - `git grep -cF "or to the project's root instruction file: people read those too." -- plugin cli` lists the eleven files above, each with a count of 1.
 - `npm test --workspace cli -- test/direct-instruction-corpus.test.mjs`, the suite this fix edits, exits zero.
+
+**Deviations from plan:**
+
+- **`plugin` layer pass, evidence downgrade:** this pass changed the ten `plugin/` files only. The `READER` constant in `cli/test/direct-instruction-corpus.test.mjs` is outside its path and belongs to the unit's `cli` pass. Until that lands, two of the three checks above are not met:
+  - The old-sentence grep still prints the suite's `READER` line, and the new-sentence grep lists the ten plugin files, each with a count of 1, but not the suite.
+  - `npm test --workspace cli -- test/direct-instruction-corpus.test.mjs` exits 1 with 11 failing tests, each comparing the new plugin text with the old `READER`: the five "names the agent that runs the file as its reader" tests, the reader lines of `layer-implementer.md` and `finding_grades.md`, and the four drift cases that edit or match those lines. The `cli` pass must rerun this suite after changing `READER`.
+- **`cli` layer pass, downgrade closed:** this pass changed `READER`, then ran all three checks above, and all three are met.
