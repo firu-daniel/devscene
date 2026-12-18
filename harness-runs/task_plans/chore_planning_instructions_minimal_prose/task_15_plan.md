@@ -58,6 +58,14 @@
 
 **Not copies, so left alone:** FC's `## Phase G — Run gates` and `user_review_fixes_instructions.md` Phase 3 cite G.1 in their own words and repeat none of its reasons.
 
+**Deviations from plan:**
+
+- Phase G's opening keeps a one-sentence pointer to `unit_loop_core.md` → `## The test-run rule`. It is this file's only citation of that heading, and the heading's **Who may cite this.** list names this file as one that points at it.
+- In the QA bullet of both cores, the sentence opening `That clause qualifies the passed arm` went too. It counted against the "three exclusion arms" sentence the plan cuts, and the sentence before it already says the clause is appended to the **passed** arm.
+- In G.1's forbidden-waits bullet, the closing sentence opening `A pending background task or` went with reasons (a) to (c): it only qualified (c).
+- Left alone, outside the edits listed: `plan_orchestration_instructions_autonomous.md` (the `G` ledger entry) and `plugin/docs/AUTONOMOUS_FLOW.md` (the Run gates row and the planning-loop routing row) describe the run driver and cite this core's `## Phase G — Run gates` or `## Phase D — Done`. The headings still resolve, but those sections no longer state the driver's behaviour.
+- Left alone, outside this layer: comments in `devscene-flow-host/tests/test_run_gates_drive.py` quote the cut driver paragraph and the cut `The one exception is the run driver's own wait` sentence. They are comments, and no assertion reads them.
+
 **Verification:**
 
 - `git grep -n -F -e 'This is a hand-off line, never a gate' -e 'no shipped script ever fast-forwards the local' -e 'arms are **not** interchangeable' -e 'an absent bullet and an unreachable figure' -- plugin` prints nothing.

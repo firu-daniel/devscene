@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_planning_instructions_
 12. [x] **Task 12** — Bring the autonomous planning fork's commit overrides, channel and closing sections to the bar _(layer: plugin)_ _(points: 20)_
 13. [x] **Task 13** — Bring the orchestration core's setup and review phases to the bar _(layer: plugin)_ _(points: 20)_
 14. [x] **Task 14** — Bring the orchestration core's Phase E to the bar _(layer: plugin)_ _(points: 20)_
-15. [ ] **Task 15** — Bring the orchestration core's Phases G and D and closing lists to the bar _(layer: plugin)_ _(points: 20)_
+15. [x] **Task 15** — Bring the orchestration core's Phases G and D and closing lists to the bar _(layer: plugin)_ _(points: 20)_
 16. [ ] **Task 16** — Bring the autonomous orchestration fork's bindings and Overrides A to H to the bar _(layer: plugin)_ _(points: 20)_
 17. [ ] **Task 17** — Bring the autonomous orchestration fork's Overrides I to L and commit-point list to the bar _(layer: plugin)_ _(points: 20)_
 18. [ ] **Task 18** — Record the cap change and any missing driver fact in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 10)_
