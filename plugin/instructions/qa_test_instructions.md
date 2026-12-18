@@ -6,7 +6,7 @@ The tokens below are neither Mode-contract **bindings** (this file declares none
 
 | Token | Class | How to resolve it |
 |---|---|---|
-| `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Obtain it with a **bare** `git rev-parse --show-toplevel` and build every literal path from the result. Never embed the `$(…)` substitution inside another shell command, and never stash it in a shell variable across separate Bash calls — separate calls do not share shell state. |
+| `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<worktree_glob>` | derived at runtime | The **parent directory of `<repo_root>`** (the work root) joined to the configured `projectName` stem and a `-*` suffix — the sibling run-copy pattern every autonomous run copy matches, and the pattern the generated permission profile is materialized with. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The app root the dev server serves is `<repo_root>/<app_dir>`. |

@@ -12,9 +12,9 @@ This file defines the **mechanism** by which a mode-free `…_instructions_core.
 
 | Token | Class | How to resolve it |
 |---|---|---|
-| `<repo_root>` | derived at runtime | The absolute root of the checkout the flow is executing in. Obtain it with a **bare** `git rev-parse --show-toplevel` and build every literal path from the result. Never embed the `$(…)` substitution inside another shell command, and never stash it in a shell variable across separate Bash calls — separate calls do not share shell state. |
+| `<repo_root>` | derived at runtime | The absolute root of the checkout the flow is executing in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<app_dir>` | config value | `devscene.config.json` → `appDir` — the app's directory inside the checkout, repo-relative. The binding `<app_root>` is built from it. |
-| `<scripts_dir>` | config value | `scriptsDir` — the directory the wrapper scripts named in this file live in. The commit / push / watcher scripts named by path here are outer-loop scripts rather than generated wrappers — they are named by their destination path, and the item that delivers them settles it. |
+| `<scripts_dir>` | config value | `scriptsDir` — the directory the wrapper scripts named in this file live in. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<reference_impl>` | config value | `parity.referenceImplPath` — the reference implementation this project is kept in parity with. Read **only** when `phases.parity` is `true`. |
 | `<qa_creds_path>` | config value | `qa.credentialsPath` — the repo-relative path of the gitignored test-account file. Read only when `phases.qa` is `true`. |

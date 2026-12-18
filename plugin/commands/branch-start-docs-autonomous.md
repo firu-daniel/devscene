@@ -45,7 +45,7 @@ You are the **orchestrator** for the whole session. You do not write docs and yo
 ## Steps
 
 1. **Derive anchors once, at session start — never hardcode an absolute machine path:**
-   - `REPO_ROOT=$(git rev-parse --show-toplevel)` — the current checkout (the run copy, or the main repo in the manual entry point). Obtain it with a **bare** `git rev-parse --show-toplevel` and build every literal path from the result; never embed the `$(…)` substitution inside another shell command, and never stash it in a shell variable across separate Bash calls — separate calls do not share shell state.
+   - `REPO_ROOT=$(git rev-parse --show-toplevel)` — the current checkout (the run copy, or the main repo in the manual entry point). Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable.
 
 2. **Global kill switch — check at session start.** If `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists (the global switch in the **main** repo — `<MAIN_REPO>` resolves per its `## Resolved values` row), halt immediately and report it. Do NOT delete it.
 

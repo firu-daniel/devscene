@@ -19,7 +19,7 @@ On the opt-in script-driven planning path no session reads this file: the watche
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory `init` writes the flow walker into, `flow-walker.sh` beside its `flows/` graphs. |
 | `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`; when it is `false` this flow's parity gate does not run and neither token is dereferenced. |
-| `<layer_names>` | config value | `layers[].name` — the values a readiness entry's `_(layer: …)_` tag carries, which is what `## Setup` step 5 reads back off an existing story index. **No substitution of the names themselves**: the configured names travel through this flow unchanged. `general` is one of the `layers[]` rows a generated config emits (`{ "name": "general", "path": ".", "conventions": … }`), not an entry beside the array. |
+| `<layer_names>` | config value | `layers[].name` — the values a readiness entry's `_(layer: …)_` tag carries, which is what `## Setup` step 5 reads back off an existing story index. **No substitution of the names themselves**: the configured names travel through this flow unchanged. |
 
 ---
 

@@ -140,4 +140,4 @@ These documents point at a section of this file:
 - `README.md` — the harness repository's root README, `## Scope and limits`
 - `docs/watcher.md` — the harness repository's watcher document, its outer-loop script table (the `prompt-injection-screen.sh` row)
 
-A citer **points and never restates**, and a new citer joins this list. An edit that rewords or moves a heading updates every roster member in the same change.
+A citer **points and never restates**, and a new citer joins this list.

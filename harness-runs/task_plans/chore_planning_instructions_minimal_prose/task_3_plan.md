@@ -35,3 +35,7 @@
 - Each bullet's `git grep` prints no file afterwards.
 - `git grep -n -F -e 'Take it from a **bare**' -- plugin/instructions plugin/commands` shows the two replacement sentences identical in every copy.
 - `git diff HEAD -- plugin` changes no heading and no roster entry.
+
+**Deviations from plan:**
+
+- **Assumption:** in the `<scripts_dir>` rows of `clarification_digest_instructions.md`, `dispatch_discipline_instructions.md` and `improvement_observations_instructions.md`, the outer-loop-scripts sentence is reworded to ``The one script this file names by path, `commit-on-branch.sh` in `## Commit mechanics`, runs the `push-branch.sh` beside it under `--push`.`` rather than cut whole. The plan cuts the `--push` tail only in the two planning forks, and the kept next sentence, `It is invoked under <MAIN_REPO> …`, needs the script named before it. Reversible: one sentence per file.
