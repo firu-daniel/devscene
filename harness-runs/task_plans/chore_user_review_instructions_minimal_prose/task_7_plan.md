@@ -4,7 +4,7 @@
 
 **Depends on:** Tasks 2 and 4, which edited the disclosure clause and the `<repo_root>` binding rows; Task 5, after which the fix-plan core declares no `<app_root>`.
 
-**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it.
+**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it. If a search finds another plugin copy of a sentence you cut, give it the same edit and record it under **Deviations from plan:**.
 
 **Literals that stay byte-identical:** every heading; in the semi-autonomous fork, the `<gate_launcher>` and `<commit_call>` rows; the `<MAIN_REPO>` row; the text of `<next_step_note>`; every slash-command name.
 
@@ -12,14 +12,15 @@
 
 - `plugin/instructions/user_review_fix_plan_writing_instructions.md` (**WS**)
 - `plugin/instructions/user_review_fixes_instructions_semi_autonomous.md` (**FSA**)
+- For copies of two clauses WS loses: `plugin/instructions/task_plan_writing_instructions_semi_autonomous.md` (**PS**) and `plugin/instructions/plan_orchestration_instructions_semi_autonomous.md` (**OSA**)
 
 **Work:**
 
 - [ ] **WS, opening and tables.** Keep the first paragraph. Replace the second with ``Keep no dispatch counter and check no `STOP` file, around the gates included.`` Cut the `<app_dir>` row and the `<app_root>` binding row. In the `<repo_root>` binding row, keep only ``The checkout root, resolved as `## Resolved values` above states.``
-- [ ] **WS, other bindings.** `<escalate>`: keep the value and the parenthesis on what to name at the cap and for a missing review file. `<ask>`: keep the value, and end it at `the flow resumes in this same session.` `<existing_artifact_decision>`: change nothing.
+- [ ] **WS, other bindings.** `<escalate>`: keep the value and the parenthesis on what to name at the cap and for a missing review file. `<ask>`: keep the value, and end it at `the flow resumes in this same session.` End the `<ask>` row of PS and of OSA at the same words. `<existing_artifact_decision>`: change nothing.
 - [ ] **WS, `### <terminal_handoff>`.**
   - Lead: ``**Entered from `## Convergence`:**`` followed by steps 9 and 10; cut the clause on the numbers they have always had.
-  - Step 9: keep what to present, the disclosure line, the request for approval and `Do not paste the fix plan content back`. Keep naming the gate folders that exist, and `lessons.md` when `git status --short` reports it modified, as uncommitted files to include in the commit. Cut the reasons: what a commit would lose, when a folder can be absent, what would be swept into the first fix commit.
+  - Step 9: keep what to present, the disclosure line, the request for approval and `Do not paste the fix plan content back`. Keep naming the gate folders that exist, and `lessons.md` when `git status --short` reports it modified, as uncommitted files to include in the commit. Cut the reasons: what a commit would lose, when a folder can be absent, what would be swept into the first fix commit. In PS → ``### `<terminal_handoff>` — Present to user`` item 3, cut the matching reason, from `: no flow step on this path stages them` to `at PR time`.
   - Step 10: cut the sentence saying the file is already on disk.
   - Rejection: ``**On rejection-with-feedback:** carry the user's feedback as `<feedback>` into the core's **step 11**, then present the plan again here once both gates have passed it.``
 - [ ] **FSA.** Put the missing blank line before the first `---`, which today turns the opening sentence into a heading. In the paragraph above the binding table, cut the sentence opening `That declared set covers`. In the `<repo_root>` binding row, keep only ``The checkout root, resolved as `## Resolved values` above states.`` In the closing section, cut the sentence on path placeholders, which the lead-in states.
@@ -42,6 +43,7 @@
 
 **Verification:**
 
+- `git grep -n -F -e 'which is what distinguishes' -e 'loses them at PR time' -- plugin` prints nothing.
 - WS binds every binding the fix-plan core declares, and no other; FSA binds every binding the fixes core declares.
 - A search of WS for `<app_root>` and `<app_dir>` prints nothing.
 - A supervised session can still tell what to do on approval, on rejection, on **stop**, on a question, on a missing review file and at the cap.

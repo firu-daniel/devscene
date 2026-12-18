@@ -2,22 +2,23 @@
 
 **Goal:** The reroute of `user_review_fixes_instructions_autonomous.md` opens on one sentence of some 300 words that lists every blocker the core already names. Leave when to park, what the file must say, and how a resume picks the answers up.
 
-**Depends on:** Task 3, which edited this file's Overrides A, B and H, its `<commit_call>` subsection and shared rows. Task 14 owns `## Override G` and what follows it.
+**Depends on:** Task 3, which edited this file's Overrides A, B and H, its `<commit_call>` subsection and shared rows, and the same parts of **OA** below. Task 14 owns `## Override G` and what follows it.
 
-**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it.
+**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it. If a search finds another plugin copy of a sentence you cut, give it the same edit and record it under **Deviations from plan:**.
 
 **Literals that stay byte-identical:** every heading; the `<MAIN_REPO>`, `<park_answer_lookup>`, `<gate_launcher>` and `<commit_call>` rows, which `plan_orchestration_instructions_autonomous.md` also carries; the text of `<next_step_note>`; the `PARKED:` line; the three `Phase G …` origins; the one citation of `untrusted_input.md` → `## The markers`; the label **On resume**, which `task_plan_writing_instructions_autonomous.md` cites; the sentence opening `Before Phase D, never open, quote or summarise a Phase G pair's`.
 
 ### Targets
 
 - `plugin/instructions/user_review_fixes_instructions_autonomous.md`
+- `plugin/instructions/plan_orchestration_instructions_autonomous.md` (**OA**), for its `<app_root>` row and its statistics paragraph
 
 **Work:**
 
 - [ ] **Tables.**
   - Paragraph above the binding table: keep the first sentence. Cut the rest, on what the declared set covers and on `<planning_command>`.
   - `<repo_root>` binding: ``The **current run copy** root, never the main checkout, resolved as `## Resolved values` above states. Derive it **once at session start**.``
-  - `<app_root>`: ``` `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written.``` The core's `<test_cmd>` row states the refused-call form and `<none>`. `<per_unit_review>` and `<reentry_command>`: change nothing.
+  - `<app_root>`: ``` `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written.``` Give OA's row the same words. Each core's `<test_cmd>` row states the refused-call form and `<none>`, and its `## Setup` step 3 the rule for any other package script. `<per_unit_review>` and `<reentry_command>`: change nothing.
 - [ ] **The reroute, what triggers it.** Replace the first two paragraphs with these rules:
   - both bindings resolve to the same file-based channel, and differ only in what triggers them;
   - `<ask>`: the `ui-tests-plan-writer` returns `questions` in QA.0;
@@ -26,7 +27,7 @@
   - when the policy says *ask*, act by entry point.
 - [ ] **The reroute, the two bullets.** Headless: keep one file per park and what it names (the phase, the item, the latest findings path, the decision needed); the Phase G origins and which parks name the index; the `PARKED:` line; tearing the server down; ending the session; the ban on polling; the pointer to the file format, without `it is not restated here`. Manual: keep surfacing it live, stopping and writing no file.
 - [ ] **On resume, and the last paragraph.** Keep: Phases A and QA resume from their readiness entries; read every top-level answered pair whose question file names a Phase `A`/`QA`/`D` origin; append each question file and its answer, between the markers, to the next prompt for the blocked item or phase; a Phase `G` pair is never appended, with the pointer to what G.0 consumes; leave the pairs where they are. Cut the aside on the other fork's Override 2(a) and the last sentence, on which command a halt names. In the paragraph opening `**Neither binding reaches a STOP-file halt.**`, keep that sentence and that the cap hit does go through `<escalate>`.
-- [ ] **`## Per-run statistics / Done summary` and `### Override D`.** Replace the first paragraph with ``In the Done summary, also roll up every assumption made under the ask-vs-assume policy during this run.`` `## Override K` states when it replaces a bullet. Change nothing in Override D.
+- [ ] **`## Per-run statistics / Done summary` and `### Override D`.** Replace the first paragraph with ``In the Done summary, also roll up every assumption made under the ask-vs-assume policy during this run.`` `## Override K` states when it replaces a bullet. In OA, under `## Per-run statistics / Done summary across parallel runs`, cut the matching paragraph, opening `Each run writes its own`: the core's D.1 names the file. Keep that heading. Change nothing in either Override D.
 
 **Kept without change, and who needs it:**
 
@@ -45,6 +46,8 @@
 
 **Verification:**
 
+- `git grep -n -F -e 'Take any other package script' -e 'exactly as a supervised flow does' -e 'inside its run copy' -- plugin/instructions` prints nothing.
+- The `<app_root>` row reads the same in this file and in OA.
 - Compare the old list of blocker points with the core's stop list and the cited sections. Each point is named in at least one of them. Where one is not, keep it here and record it under **Deviations from plan:**.
 - The fork binds every binding the core declares.
 - Each of these has one instruction: a blocker the policy would assume; one it would ask about; a failed completion check; a writer's question; a manual session; a resume with a Phase A answer; a resume with only a Phase G answer.

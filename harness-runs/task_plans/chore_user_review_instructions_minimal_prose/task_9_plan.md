@@ -32,6 +32,7 @@
 | The exit paragraph: exit 3 | A resumed orchestrator that takes `nothing to commit` for a failure. |
 | The exit paragraph: 1, 2 and 4, never bypassing | An orchestrator that works around a protected-branch refusal, or gives up on a lock it may retry. |
 | The exit paragraph: `index_sync`, best-effort push | An orchestrator that undoes a landed commit. |
+| `task_plan_writing_instructions_autonomous.md` → `## Override 4`: its staging list, with `skipping an absent path with a warning`. Not a target. | A planning orchestrator honouring a pause: that file's Override 6 takes its path set from this list, where this fork's Override 6 carries its own. |
 | Override 6's path list | An orchestrator honouring a pause, which must tell planning files from other changes (`autonomous_pause_and_ledger.md` §2.2). |
 | STOP, PAUSE and counter steps, with the rule for a set | An orchestrator that stops between two gates of one set, clears the operator's file, or trusts a stale count. |
 | The overload step, each sentence | An orchestrator that counts an overload as a failed round, retries for ever, or ends its turn waiting. |

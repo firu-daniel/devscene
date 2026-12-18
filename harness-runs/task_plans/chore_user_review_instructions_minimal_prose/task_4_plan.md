@@ -16,9 +16,9 @@
 - [ ] **Openings and one row.**
   - Replace the opening blockquote with a title line: in FS `# Supervised user-review fixes`, in OS `# Supervised item loop`.
   - In the three forks' `<repo_root>` **binding** row, cut the sentence opening `On a main-repo run that is the main checkout`. Keep the sentence before it. Leave any sentence after it to the task that owns the file.
-- [ ] **FS, Phases 1 and 2.**
-  - Phase 1 item 1: cut the list of what the index carries. Keep which index to read, where each finding's file is, the round suffix on the folder, and to read only the one for the item in hand.
-  - Phase 1 item 2: ``**Do not read** the task prompt, the story plan, the user-review file or any code-review file. The fix plan is self-contained.``
+- [ ] **Phases 1 and 2.**
+  - Phase 1 item 1, FS and RF: cut the list of what the index carries. Keep which index to read, where each finding's file is, the round suffix on the folder, and to read only the one for the item in hand.
+  - Phase 1 item 2, FS only: ``**Do not read** the task prompt, the story plan, the user-review file or any code-review file. The fix plan is self-contained.``
   - Phase 2, FS and RF: keep the pointer, which index is the iteration source, and which file is the detail file. Replace the parenthesis about the committing role with ``flip each entry to `[x]` yourself, at that loop's step 6``. In FS, also cut `same mechanism as the code-review fixes flow`.
 - [ ] **When Phase 3 runs, FS and RF.** Keep: run it once, when every entry in the index's readiness list is `[x]`, and never after each item. Cut the reason about rewriting the file and the parenthesis about the writer overwriting it.
 - [ ] **The gate run, FS, RF and RV.** Make the same edits in all three; keep each file's own label, command name and step numbers.
@@ -34,6 +34,7 @@
 | Lead-in and token rows | A supervised session that cannot tell where a `<…>` name resolves, or whose configuration omits `stateDir`. |
 | `<repo_root>` row: bare command, no nesting, not across calls | A session that reads a shell variable the next call does not have. |
 | Read only the one item's file | A session that reads every finding and fills its context. |
+| `task_plan_implementation_instructions.md`, Phase 1 item 1: the two index sections it names. Not a target. | A session that opens the story index without its `## Context`: those are the sections to read, not a list of what the index holds. |
 | `pass`, `fail`, no-line and `pending` routes | A session that writes statistics over a failing branch, or waits on a run that never started. |
 | The `.commit` file sentence | A session whose user cleared the cause outside the branch and gets the same `fail` back. |
 | The `written` route: relay, never open the file | A session that opens the file to check it. |
@@ -43,6 +44,6 @@
 
 **Verification:**
 
-- `git grep -n -F -e 'because the implementers this' -e 'always belongs to the committing role' -e 'NOT the shared core' -e 'Guard it on the full list being' -e 'On a main-repo run that is the main checkout' -- plugin` prints nothing.
+- `git grep -n -F -e 'because the implementers this' -e 'always belongs to the committing role' -e 'NOT the shared core' -e 'Guard it on the full list being' -e 'The index carries the Context paragraph' -e 'On a main-repo run that is the main checkout' -- plugin` prints nothing.
 - The `pending` route reads the same in FS, RF and RV.
 - FS still names its label `review_<n>_supervised` and how `<n>` is found, and the update prompt is unchanged.

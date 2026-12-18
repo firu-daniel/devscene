@@ -4,11 +4,12 @@
 
 **The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it.
 
-**How to edit.** Make the edits below and no other. Short names, all under `plugin/instructions/`: **OC** `plan_orchestration_instructions_core.md`, **PC** `task_plan_writing_instructions_core.md`, **FC** `user_review_fixes_instructions_core.md`, **WC** `user_review_fix_plan_writing_instructions_core.md`, **DA** `docs_orchestration_instructions_autonomous.md`, **WS** `user_review_fix_plan_writing_instructions.md`, **WA** `user_review_fix_plan_writing_instructions_autonomous.md`. If a search finds another plugin copy of a sentence you cut, give it the same edit and record it under **Deviations from plan:**. No test pins these phrases; if you find one that does, return a `blocker` naming it.
+**How to edit.** Make the edits below and no other. Short names, all under `plugin/instructions/`: **OC** `plan_orchestration_instructions_core.md`, **PC** `task_plan_writing_instructions_core.md`, **FC** `user_review_fixes_instructions_core.md`, **WC** `user_review_fix_plan_writing_instructions_core.md`, **DA** `docs_orchestration_instructions_autonomous.md`, **WS** `user_review_fix_plan_writing_instructions.md`, **WA** `user_review_fix_plan_writing_instructions_autonomous.md`, **PA** `task_plan_writing_instructions_autonomous.md`. If a search finds another plugin copy of a sentence you cut, give it the same edit and record it under **Deviations from plan:**. No test pins these phrases; if you find one that does, return a `blocker` naming it.
 
 ### Targets
 
 - OC, PC, FC, WC, DA, WS, WA
+- PA, for the disclosure clause alone
 
 **Work:**
 
@@ -22,7 +23,7 @@
   - OC and FC, Phase D: make the `**Write the dispatch-additions record.**` paragraph read ``**Write the dispatch-additions record** for Phase D (`## Phase boundaries`) **before** the D.2 summary below, anything added in Phase D itself included.`` In FC, cut the rest of that paragraph, on rounds appending to one file: the dispatch policy owns where a block goes.
   - PC and WC, `## Convergence`: ``**Write the dispatch-additions record.** If this loop owes a block under `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The entry format`, run that file's record step **once here, before the hand-off**. Best-effort, never a gate: log a failure and hand off unchanged.`` In PC write `If either loop above owes`.
 - [ ] **The disclosure line and the hand-off.**
-  - In OC, PC, FC, WC, DA, WS and WA, replace ``gives it (including its `none` form, which is a normal outcome)`` with ``gives it, its `none` form included``. WA's parenthesis goes on to define `<N>`: keep that definition as its own clause. In PC and WC, replace `This one value is **yours**, not a writer's:` (or `the writer's`) with nothing, keeping the sentence on `<N>`.
+  - In OC, PC, FC, WC, DA, WS and WA, replace ``gives it (including its `none` form, which is a normal outcome)`` with ``gives it, its `none` form included``. WA's parenthesis goes on to define `<N>`: keep that definition as its own clause. PA's parenthesis is the same without `which is a normal outcome`: give it WA's new wording, with its definition of `<N>` kept. In PC and WC, replace `This one value is **yours**, not a writer's:` (or `the writer's`) with nothing, keeping the sentence on `<N>`.
   - In PC and WC, cut the sentence that closes `## Convergence`, opening `Whether the flow stops at the hand-off`. The closing list of each already forbids deciding that.
 - [ ] **The closing bullet, OC, PC, FC, WC and DA.** Cut the bullet opening `Do NOT add anything to a dispatch prompt beyond`. Each file already states the rule, with the same pointer, at the step that composes a prompt.
 
@@ -34,7 +35,7 @@
 | Lead-in: where path placeholders resolve | An orchestrator that enters one core from another family and writes a QA review into another round's folder. |
 | Lead-in: where the table's tokens resolve | An orchestrator that looks for a configured value in the fork. |
 | `<state_dir>` row: default, and no dot-named segment | An orchestrator whose configuration omits `stateDir`, or holds a value the tool layer protects. |
-| `<scripts_dir>` row | An orchestrator that looks for a wrapper under the plugin, or for a QA helper under the repository. |
+| `<scripts_dir>` row, its first sentence | An orchestrator that looks for a wrapper under the plugin. Task 10 cuts the sentence on the QA helper scripts from every file that carries it; leave it here. |
 | `<test_cmd>` row: run as-is; the refused-call form; `<none>` | An orchestrator that rebuilds a command, stops on a refusal, or substitutes its own type checker. FC's reader enters OC's Phases E and G without reading OC's table. |
 | `<qa_port_seed>` and `<default_branch>` rows | An orchestrator that guesses the first port at E.0, or counts commits against a remembered branch at D.2. |
 | `<parity_vocabulary>` row | An orchestrator with parity off that reads an unset key. |
@@ -52,6 +53,6 @@
 
 **Verification:**
 
-- `git grep -n -F -e 'then the Run gates phase, which runs the whole-tree type check' -e 'A gated directory that is absent' -e 'and that ordering rule itself' -e 'the one ordering this phase adds' -e 'which is a normal outcome' -e 'has exactly one write point' -e 'Whether the flow stops at the hand-off' -e 'Do NOT add anything to a dispatch prompt beyond' -- plugin` prints nothing.
+- `git grep -n -F -e 'then the Run gates phase, which runs the whole-tree type check' -e 'A gated directory that is absent' -e 'and that ordering rule itself' -e 'the one ordering this phase adds' -e 'which is a normal outcome' -e 'gives it (including its' -e 'has exactly one write point' -e 'Whether the flow stops at the hand-off' -e 'Do NOT add anything to a dispatch prompt beyond' -- plugin` prints nothing.
 - Each of the five files that lost the closing bullet still cites `dispatch_discipline_instructions.md` where it composes a prompt.
 - OC's `## Setup` paths, headings, halt lines and fenced blocks are unchanged in `git diff HEAD`.

@@ -2,15 +2,16 @@
 
 **Goal:** Cut the description of the two gates, the paragraphs about how the binding table is built, and the second statements of a rule, from the first half of `user_review_fix_plan_writing_instructions_core.md`.
 
-**Depends on:** Task 2, which edited this file's `## Convergence` and closing list. Task 6 owns `## Flow` from step 7 on, `## Convergence` and `## Context discipline`.
+**Depends on:** Task 2, which edited the `## Convergence` section and closing list of both targets. Task 6 owns `## Flow` from step 7 on, `## Convergence` and `## Context discipline`.
 
-**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it.
+**The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it. If a search finds another plugin copy of a sentence you cut, give it the same edit and record it under **Deviations from plan:**.
 
 **Literals that stay byte-identical:** every heading; every step number; the label `**The round counters.**`; the `ls … | grep -E` line; the paths in step 3's table; the fenced writer prompt; the citation of `untrusted_input.md` → `## The markers`.
 
 ### Targets
 
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
+- `plugin/instructions/task_plan_writing_instructions_core.md`, for its copies of two sentences
 
 **Work:**
 
@@ -18,9 +19,9 @@
 - [ ] **Tables.**
   - Cut the `<app_dir>` row. Cut the `<parity_vocabulary>` / `<reference_impl>` row and, in step 7's first sentence, the words `<parity_vocabulary>` that are its last use.
   - `<escalate>`: end the meaning at `an **agent/flow blocker**.` `<terminal_handoff>`: reduce `Used at` to ``` `## Flow` step 4's **stop** outcome; `## Convergence`; step 11 ```.
-  - Cut the `<app_root>` row, and both paragraphs under the table: the one opening `**`<app_root>` is declared here` and the one opening `Every **other** `<…>` name`. The lead-in above the first table already says that path placeholders resolve from steps 1 to 3.
+  - Cut the `<app_root>` row, and both paragraphs under the table: the one opening `**`<app_root>` is declared here` and the one opening `Every **other** `<…>` name`. The lead-in above the first table already says that path placeholders resolve from steps 1 to 3. In `task_plan_writing_instructions_core.md`, cut the matching paragraph under its binding table, opening `` `<branch>` and `<prompt_path>` resolve from ``: its lead-in and its closing list both say it.
 - [ ] **`## Flow` preamble.** Cut the paragraphs opening `**Safety scaffolding is your fork's to state` and `**Step numbers are stable`. Make the dispatch paragraph: ``**Dispatch composition.** Every prompt you send is exactly the block its step defines, plus at most the sanctioned `context_notes:` line. What may go in it, and the record you owe for anything you added, are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`: **read that file once at session start; it binds every dispatch you make.**``
-- [ ] **Steps 2 to 4.** Step 3: cut the last sentence, on what the writer produces; step 5 says that you pass the index path alone and the writer derives the folder. Step 4: cut ` — this core supplies no default`. Change nothing else here.
+- [ ] **Steps 2 to 4.** Step 3: cut the last sentence, on what the writer produces; step 5 says that you pass the index path alone and the writer derives the folder. Step 4: cut ` — this core supplies no default`, and the same words at the end of `task_plan_writing_instructions_core.md` → `## Setup (once per session)` step 5. Change nothing else here.
 - [ ] **Steps 5 and 6.** In **The round counters.**, keep what each counter names, when `cap_base` is set, that `fix_round − cap_base` alone drives the cap and `<review_mode>`, and that it is never derived from round files. Step 6: change nothing.
 
 **Kept without change, and who needs it:**
@@ -39,6 +40,7 @@
 
 **Verification:**
 
-- A search of the file for `<app_root>`, `<app_dir>`, `<parity_vocabulary>` and `<reference_impl>` prints nothing.
+- `git grep -n -F -e 'this core supplies no default' -e 'an unresolved one means you have not read it' -- plugin` prints nothing.
+- A search of the fix-plan core for `<app_root>`, `<app_dir>`, `<parity_vocabulary>` and `<reference_impl>` prints nothing.
 - Each token left in the first table is used in the body, and each binding left in the second is used at the step its row names.
 - The fenced prompt and the `ls` line are unchanged in `git diff HEAD`.

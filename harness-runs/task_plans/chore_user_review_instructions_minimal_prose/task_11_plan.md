@@ -2,7 +2,7 @@
 
 **Goal:** Phase QA tells the reader to follow the orchestration core's Phase E and then retells it. Leave the gate, the round, the augment and the few substitutions.
 
-**Depends on:** Task 10, which edited the first half of this file. Task 12 owns Phase D and what follows.
+**Depends on:** Task 10, which edited the first half of this file; Task 16, after which the README that `init` ships no longer cites QA.0 for the reason cut here. Task 12 owns Phase D and what follows.
 
 **The bar.** `plugin/agents/layer-implementer.md` → `## Minimal prose — every line carries a rule`. The reader is the agent that runs the file. A sentence stays only if that agent would do something different without it.
 
@@ -39,7 +39,7 @@
 | The cap clause | An orchestrator that starts at folder 4 and believes the cap is already spent. |
 | `It is the only step of this flow that runs <test_cmd>` | An orchestrator that runs the suite after Phase A to be sure. |
 
-**Where the cut facts live.** Why the augment gets no second review, and why QA.0 always dispatches the writer: `docs/instruction-files.md` section 7. What the writer does in each case: `plugin/agents/ui-tests-plan-writer.md` → `## Invocation contract`. How QA runs: `plan_orchestration_instructions_core.md` → `## Phase E — QA testing`. Nobody needs the rest.
+**Where the cut facts live.** Why the augment gets no second review, and why QA.0 always dispatches the writer: `docs/instruction-files.md` section 7. For an adopter, why the augment is not re-graded: `cli/templates/state-dir/ui_test_plans/README.md`. What the writer does in each case: `plugin/agents/ui-tests-plan-writer.md` → `## Invocation contract`. How QA runs: `plan_orchestration_instructions_core.md` → `## Phase E — QA testing`. Nobody needs the rest.
 
 **Verification:**
 
