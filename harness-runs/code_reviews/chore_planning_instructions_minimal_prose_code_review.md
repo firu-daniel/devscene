@@ -30,7 +30,7 @@
 5. [x] **Finding 6** — Cut the push-guard description from three `<protected_branches>` rows _(layer: plugin)_
 6. [x] **Finding 7** — Cut the guard-hook sentence from three `<scripts_dir>` rows _(layer: plugin)_
 7. [x] **Finding 4** — Point the run-driver rows of `AUTONOMOUS_FLOW.md` at the document that describes the driver _(layer: plugin)_
-8. [ ] **Finding 8** — Update the test comment that quotes a deleted sentence _(layer: cli)_
+8. [x] **Finding 8** — Update the test comment that quotes a deleted sentence _(layer: cli)_
 
 ---
 
