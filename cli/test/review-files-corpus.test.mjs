@@ -55,11 +55,10 @@ const SCHEMAS = {
   'ui-tests-plan-reviewer': { saves: VERDICT, field: 'findings_file', minimum: 1 },
 };
 
-/** Files that name `review_files.md` without being citers: itself, the directory's index, and two rosters listing it. */
+/** Files that name `review_files.md` without being citers: itself, the directory's index, and one roster listing it. */
 const NAMERS_OFF_ROSTER = new Set([
   RULE_FILE,
   'plugin/instructions/README.md',
-  'plugin/instructions/agent_return_contract.md',
   'plugin/instructions/plan_review_rounds.md',
 ]);
 
