@@ -17,7 +17,7 @@
 **Work:**
 
 - [ ] **WS, opening and tables.** Keep the first paragraph. Replace the second with ``Keep no dispatch counter and check no `STOP` file, around the gates included.`` Cut the `<app_dir>` row and the `<app_root>` binding row. In the `<repo_root>` binding row, keep only ``The checkout root, resolved as `## Resolved values` above states.``
-- [ ] **WS, other bindings.** `<escalate>`: keep the value and the parenthesis on what to name at the cap and for a missing review file. `<ask>`: keep the value, and end it at `the flow resumes in this same session.` End the `<ask>` row of PS and of OSA at the same words. `<existing_artifact_decision>`: change nothing.
+- [ ] **WS, other bindings.** `<escalate>`: keep the value and the parenthesis on what to name at the cap and for a missing review file. `<ask>`: keep the value, and end it at `the flow resumes in this same session.` End the `<ask>` row of PS and of OSA at the same words. `<existing_artifact_decision>`: ``Ask the user to pick **extend** / **rewrite** / **stop**. Their answer is the outcome of the same name in the core's `## Flow` step 4.`` That step already says where each outcome goes.
 - [ ] **WS, `### <terminal_handoff>`.**
   - Lead: ``**Entered from `## Convergence`:**`` followed by steps 9 and 10; cut the clause on the numbers they have always had.
   - Step 9: keep what to present, the disclosure line, the request for approval and `Do not paste the fix plan content back`. Keep naming the gate folders that exist, and `lessons.md` when `git status --short` reports it modified, as uncommitted files to include in the commit. Cut the reasons: what a commit would lose, when a folder can be absent, what would be swept into the first fix commit. In PS → ``### `<terminal_handoff>` — Present to user`` item 3, cut the matching reason, from `: no flow step on this path stages them` to `at PR time`.
@@ -33,6 +33,8 @@
 | `<repo_root>` token row: bare command, no nesting, not across calls | A session that reads a shell variable the next call does not have. |
 | FSA `<MAIN_REPO>` and `<scripts_dir>` rows | An orchestrator that commits through the wrong checkout's wrapper. |
 | `One row per binding declared in …` | An orchestrator that meets a binding in the core and does not know this table holds it. |
+| WS `<existing_artifact_decision>`: the question | A supervised orchestrator that finds a fix plan on disk and picks an outcome itself, or stops because the core gives no default. |
+| WS `<existing_artifact_decision>`: the answer is the outcome of the same name | The same orchestrator, which has the user's word and does not know that the core's step 4 says what to do with it. |
 | FSA `<app_dir>` and `<app_root>` rows | An orchestrator at E.0 that serves the wrong folder, or runs a command from it. |
 | FSA `<per_unit_review>` | An orchestrator that skips the per-unit reviewer. |
 | FSA `<commit_call>`: no `--push` | An orchestrator that pushes a branch the user has not reviewed. |

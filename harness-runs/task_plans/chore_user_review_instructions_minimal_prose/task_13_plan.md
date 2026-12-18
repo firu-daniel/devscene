@@ -18,10 +18,12 @@
 - [ ] **Tables.**
   - Paragraph above the binding table: keep the first sentence. Cut the rest, on what the declared set covers and on `<planning_command>`.
   - `<repo_root>` binding: ``The **current run copy** root, never the main checkout, resolved as `## Resolved values` above states. Derive it **once at session start**.``
-  - `<app_root>`: ``` `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written.``` Give OA's row the same words. Each core's `<test_cmd>` row states the refused-call form and `<none>`, and its `## Setup` step 3 the rule for any other package script. `<per_unit_review>` and `<reentry_command>`: change nothing.
+  - `<app_root>`: ``` `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written.``` Give OA's row the same words. Each core's `<test_cmd>` row states the refused-call form and `<none>`, and its `## Setup` step 3 the rule for any other package script. `<per_unit_review>`: change nothing.
+  - `<escalate>`: end the row after ``### `<escalate>` / `<ask>` — the park-and-yield clarification reroute`` below`, with a full stop, cutting `, together with the closed list of the sites it covers — and the one halt it never covers`. `<ask>`: ``**The same park-and-yield reroute.** Stated in full in the same subsection below.``
+  - `<reentry_command>`: keep the command name alone. Cut the clause on "the calling command": the paths that command passes have already arrived when this row is read.
 - [ ] **The reroute, what triggers it.** Replace the first two paragraphs with these rules:
   - both bindings resolve to the same file-based channel, and differ only in what triggers them;
-  - `<ask>`: the `ui-tests-plan-writer` returns `questions` in QA.0;
+  - `<ask>`: the `ui-tests-plan-writer` returns `questions` in QA.0, each item one `## Q<k>` section;
   - `<escalate>`: every other point where the core, or a section it cites, names it, and nothing else;
   - first apply the ask-vs-assume policy, at its cited section, with one exception: the Phase-D completion check (`## Override G`) always parks;
   - when the policy says *ask*, act by entry point.
@@ -37,6 +39,8 @@
 | `<park_answer_lookup>` row | A resumed orchestrator at G.0 that misses an answer already moved to `answered/`, or takes a question without one. |
 | `<gate_launcher>` row, both arms | A headless orchestrator whose launcher call is refused, or a hand-started one that issues a launcher it has no profile for. |
 | `<per_unit_review>` row | An orchestrator that skips the per-unit reviewer. |
+| `<escalate>` and `<ask>` rows, as cut | An unattended orchestrator that meets either binding in the core, and stops to wait for a user or guesses where the steps are. |
+| `<reentry_command>` row: the command name | An orchestrator halted by a STOP file that tells the user to re-run a supervised command. |
 | `<next_step_note>` | The user, who reads it as the run's closing line; the orchestrator prints it as written. |
 | `Before Phase D, never open …` | A resumed orchestrator that feeds a Phase G answer to an implementer. |
 | **The Phase G answer lookup.** | An orchestrator whose park leaves out the index path, so that the resumed run never finds the answer. |
@@ -46,7 +50,8 @@
 
 **Verification:**
 
-- `git grep -n -F -e 'Take any other package script' -e 'exactly as a supervised flow does' -e 'inside its run copy' -- plugin/instructions` prints nothing.
+- `git grep -n -F -e 'Take any other package script' -e 'exactly as a supervised flow does' -e 'inside its run copy' -e 'closed list of the sites it covers' -- plugin/instructions` prints nothing.
+- Every row of the binding table that points at the reroute subsection describes only what that subsection still holds.
 - The `<app_root>` row reads the same in this file and in OA.
 - Compare the old list of blocker points with the core's stop list and the cited sections. Each point is named in at least one of them. Where one is not, keep it here and record it under **Deviations from plan:**.
 - The fork binds every binding the core declares.
