@@ -45,3 +45,8 @@
 - `git grep -n -F -e 'mode_contract.md' -- plugin` — open each citation and confirm the section it names still states what the citing sentence relies on. Correct a citing clause that no longer holds, and record the file under **Deviations from plan:**.
 - Every token in the table is used outside its own row.
 - Each removed note is in `docs/instruction-files.md`, section 2. The historical "Exists because" reasons are needed by nobody and are not recorded.
+
+**Deviations from plan:**
+
+- Citing clauses that relied on removed text were corrected in four more files: `plugin/instructions/unit_loop_core.md` (**Ownership.** no longer points at rule (5) for the cross-fork list; **Transitional clause** no longer names `mode_contract.md` as its owner), `plugin/instructions/plan_orchestration_instructions_core.md` (`## The unit loop`, the "never copy it" gloss on rule (5)), `plugin/docs/AUTONOMOUS_FLOW.md` (the two descriptions of the five rules) and `plugin/docs/README.md` (the sentence saying `mode_contract.md` mentions `AUTONOMOUS_FLOW.md`).
+- `.claude/context/plugin.md` still describes the removed rule text, anchor list and file list of `mode_contract.md`. It is outside this layer and the story leaves it to a person after the merge, so it was not edited.

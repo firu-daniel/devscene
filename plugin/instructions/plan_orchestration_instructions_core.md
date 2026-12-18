@@ -140,7 +140,7 @@ Before you spawn any sub-agent (implementer, reviewer — every single one), do 
 
 ## The unit loop
 
-The loop body, the layer routing table, the per-unit review extension and the substitution table are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, `## Layer routing table`, `### Per-unit review step` and `## Substitution table` (`mode_contract.md` rule (5) — a core may cite another core by reference, never copy it). Each phase below names the substitution row it runs.
+The loop body, the layer routing table, the per-unit review extension and the substitution table are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, `## Layer routing table`, `### Per-unit review step` and `## Substitution table` (`mode_contract.md` rule (5)). Each phase below names the substitution row it runs.
 
 ---
 
