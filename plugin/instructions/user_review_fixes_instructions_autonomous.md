@@ -53,7 +53,7 @@ Both bindings resolve to the **same** file-based channel and differ only in what
 
 **The Phase G answer lookup.** A Phase G park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks the cited `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for. The **manual / interactive** entry point writes no files, so the lookup finds nothing there and G.0 behaves as it does with no park.
 
-**Neither binding reaches a STOP-file halt.** The `MAX_TOTAL_DISPATCHES` hit does go through `<escalate>`.
+**Neither binding reaches a STOP-file halt.**
 
 ### `<commit_call>` — the main checkout's wrapper, with `--push`
 

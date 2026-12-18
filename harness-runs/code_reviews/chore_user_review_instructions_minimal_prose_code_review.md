@@ -14,7 +14,7 @@ The cuts hold up. The resume cases, the review round's set, the clarification re
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Cut the sentence that repeats where the dispatch-cap halt goes _(layer: plugin)_
+1. [x] **Finding 2** — Cut the sentence that repeats where the dispatch-cap halt goes _(layer: plugin)_
 2. [ ] **Finding 1** — Cut the second "never skip on an absent index" rule from Phase QA _(layer: plugin)_
 3. [ ] **Finding 5** — Drop Phase QA from the commit-call row's Used at cell _(layer: plugin)_
 4. [ ] **Finding 6** — Remove the autonomous fix-plan fork from the plan-review-rounds citer list _(layer: plugin)_
