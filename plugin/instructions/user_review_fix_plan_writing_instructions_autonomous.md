@@ -94,21 +94,7 @@ Exit 3 (nothing to commit) is normal on a resumed run. Surface every other refus
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
-**Create OR re-seed the R-ledger at Setup.** As this fork's first Setup act (alongside the dispatch-counter reset in **Safety scaffolding**, on every entry — fresh or resumed), compare the header round of `<state_dir>/flow_progress/<branch>_progress.md` with the **active round `<n>`** (the latest `<branch>_review[_<n>].md` the core's steps 1–3 resolve), per canonical-doc §1.4:
-
-- **same round** → resume: read it, do NOT reset it, leave its `## Run mode` block alone, and commit nothing;
-- **older round** → re-seed: overwrite it from the **user-review-engine template** (canonical-doc §1.3) with the new round number;
-- **no ledger** → create it from that template with the active round.
-
-A create and a re-seed each do all of this in one write, every entry not named here `[ ]`:
-
-- write the `## Run mode` block from `devscene.config.json` and this round's launch prompt as they stand now, never from the ledger being replaced;
-- seed `R4` `[-]` when `phases.qa` is `false` or the `remote-skipped:` line names `qa`;
-- lay `R0` down `[x]` with the prompt-injection screen's `SAFE` pairs plus every `screened:` line of the ledger being replaced.
-
-Then commit it with canonical-doc §1.6's creation call, `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
-
-The block's shape, the three markers, the `[-]`-eligible set and the seeding rule are canonical-doc §1.3–§1.5's.
+**Create OR re-seed the R-ledger at Setup.** As this fork's first Setup act (alongside the dispatch-counter reset in **Safety scaffolding**, on every entry — fresh or resumed), apply canonical-doc §1.4's **User-review engine** rules, **The screen entry.** included, to `<state_dir>/flow_progress/<branch>_progress.md`, with the **active round `<n>`** the core's steps 1–3 resolve. Commit a create or a re-seed with canonical-doc §1.6's creation call, `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`. A same-round resume commits nothing here.
 
 **Flip the `## Fix planning` entries** — each an edit of the ledger followed by one `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push` call, in canonical-doc §1.6's form:
 - `R0` — on a same-round resume whose screen handed pairs not yet recorded: append their record lines under `R0`, inserting `R0` `[x]` as the first `## Fix planning` line where the ledger has none, and commit them with the §1.6 call, `--entry R0`, before the first `user-review-fix-plan-writer` dispatch. `R0` is never `[-]` and never reverts.

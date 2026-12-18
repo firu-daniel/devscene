@@ -6,7 +6,7 @@ Branch `chore_user_review_instructions_minimal_prose`, reviewed 2026-12-18 again
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Point at the ledger creation rule instead of restating it _(layer: plugin)_
+1. [x] **Finding 1** — Point at the ledger creation rule instead of restating it _(layer: plugin)_
 
 ## Should Fix
 
