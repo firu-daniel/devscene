@@ -28,6 +28,13 @@
 
 **Who needs the commit-point list:** `autonomous_pause_and_ledger.md`, `dispatch_discipline_instructions.md` and `prompt_injection_screen.md` send their readers here. An orchestrator about to pause or launch reads it to tell whether a dirty tracked file is expected.
 
+**Deviations from plan:**
+
+- The `gate` mark follows the old list's own wording: only its entries 15 to 19 were called gates. A sentence above the new list sends the reader to the cited heading for what a refusal does on any other point.
+- The section's opening paragraph, above the blockquote, is cut too. The plan names only the heading and the blockquote as kept, and it stated no rule.
+- Kept in Override I although the plan's keep list does not name them, because the module or the core reads them from the fork: the cap's owning `## Setup`, the failed-round test (`verdict: FAIL`), the **Rework after resume** source, the exemption of corpus staleness from the rule-3 cap, and the hand-over of dispositioned units to D.2 (on Override L's fallback arm only, in the task fork).
+- Facts with no other home, kept on their commit-point lines: the two `<state_dir>/run_summaries/` paths, and that a planning pause never honours a dirty tree.
+
 **Verification:**
 
 - `git grep -n -F -e 'omit-when-zero rule are' -e 'A baked-in literal would' -- plugin` prints nothing.
