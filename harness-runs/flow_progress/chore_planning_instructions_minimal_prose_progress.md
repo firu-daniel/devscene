@@ -10,7 +10,7 @@
   - screened: harness-runs/task_prompts/chore_planning_instructions_minimal_prose_task_prompt.md sha256=4db66fd03fd5ce594abb10562de4acf8c63fbf5be6db47fd05623daa8dae0f10
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
