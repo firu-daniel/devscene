@@ -126,7 +126,7 @@ This list is closed. Being on it means the document activates the policy, by a p
 
 The policy file is the one owner of the boundary, the sanctioned form and the record, and no document beyond the six named above may activate it.
 
-An activating document may carry the pointer at several sites: its dispatch composition step, its record write point, its disclosure line and its prohibitions list. Each is a different moment in that flow. The set of activating documents may not grow, and no site may restate the policy.
+An activating document may carry the pointer at several sites: its dispatch composition step, its record write point and its disclosure line. Each is a different moment in that flow. The set of activating documents may not grow, and no site may restate the policy.
 
 A mode fork that supplies a core's `<terminal_handoff>` value is not a seventh activator. Where the hand-off is a value the fork holds, the disclosure line has to be emitted inside that value, so the fork carries the pointer there. A fork and its core count as one document here, because neither is complete alone (`plugin/instructions/mode_contract.md`, rule (2)).
 
@@ -188,11 +188,10 @@ This is the closed list of fork-to-fork citations that are kept on purpose. Do n
 
 - `plugin/instructions/autonomous_pause_and_ledger.md` §1.7 names the planner's section. It also cites that section by file and heading, and that citation only needs repointing.
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`, in the **Headless / watcher entry point** bullet, names the planner's section.
-- `plugin/instructions/user_review_fixes_instructions_autonomous.md`, in **On resume**, names the fix-plan fork's section.
 - `plugin/instructions/prompt_injection_screen.md`, in **Discarded, never consumed.**, names the label for a planning fork in general.
 - `cli/templates/scripts/autonomous-watcher.sh` and `cli/templates/scripts/prompt-injection-screen.sh` name the label in comments only. No script parses it.
 
-The fix-plan fork's section mirrors the planner's and opens by citing it, so the two move together.
+The fix-plan fork's section and the planner's mirror each other and move together.
 
 **Class (i-b): shared autonomous-only contracts that could move to a family-neutral core.**
 
