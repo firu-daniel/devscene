@@ -41,3 +41,7 @@
 - The stop sentence's opening, `cannot resolve the main checkout — `, and the exact phrase `a probe that proves a check becomes a committed test` are unchanged.
 - Every token in each `## Resolved values` table is used in that file outside its own row. Drop a row that is not.
 - Each removed note is in `docs/instruction-files.md`. Keep a note that is not there in its plugin file, and name it in the return. Do not edit the document.
+
+**Deviations from plan:**
+
+- The last `**Verification:**` bullet keeps a note that `docs/instruction-files.md` does not hold, while `**Work:**` names three such explanations as cuts. `**Work:**` was followed, so these are gone from the plugin files and are not in that document: why `<\` appears in a return (`agent_return_contract.md`), why F2's read answers `ENOTDIR` in a linked worktree (`main_repo_resolution.md`), and that `scratch-run.sh` runs a `.py` file under the `python3` on `PATH` (`probe_route.md`). The rule each one explained is kept.
