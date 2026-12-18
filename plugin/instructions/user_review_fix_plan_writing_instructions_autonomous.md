@@ -8,7 +8,7 @@ Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan
 
 ## Resolved values
 
-**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) are the values *this fork supplies* to the core. Ordinary **path placeholders** (`<branch>`, `<findings_file>`) resolve from the core's `## Flow` steps 1–3, which this fork does not restate. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`. (The counters `<n>` / `<K>` / `<i>`, the core's user-review round `<N>` and review round `<k>` (its `fix_round`), the heartbeat's `<agent_name>` and `<total_dispatches>`, the `<path>` inside a quoted wrapper behaviour, and `<round_suffix>` are none of the three: each is bound where it is written — `<round_suffix>` in `## Override 3 — commit the fix plan + source review after the gates converge`.)
+Mode-contract **bindings** are the values this fork supplies to the core. **Path placeholders** (`<branch>`, `<findings_file>`) resolve from the core's `## Flow` steps 1–3. The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

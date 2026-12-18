@@ -10,7 +10,7 @@ Before the fix plan is handed off, it passes through **two** plan-review gates: 
 
 ## Resolved values
 
-**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings this file uses`, immediately below) resolve from the binding table of the fork you were dispatched via. Ordinary **path placeholders** (`<branch>`, `<user_review_path>`, `<fix_plan_path>`, `<fix_finding_dir>`) resolve from `## Flow` steps 1–3, which are this family's Setup. The tokens in the table below are neither: they resolve from the adopting repository's `devscene.config.json`.
+Mode-contract **bindings** resolve from the binding table of the fork you were dispatched via. **Path placeholders** (`<branch>`, `<user_review_path>`, `<fix_plan_path>`, `<fix_finding_dir>`) resolve from `## Flow` steps 1–3, which are this family's Setup. The tokens below resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

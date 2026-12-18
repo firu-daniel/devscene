@@ -4,7 +4,7 @@
 
 ## Resolved values
 
-The tokens below are neither Mode-contract **bindings** (this file declares none) nor ordinary **path placeholders** (`<branch>`, `<slug>`, `<i>`, `<n>`, `<doc_title>`, which this file's own text resolves): they resolve from the adopting repository's `devscene.config.json`.
+The tokens below resolve from the adopting repository's `devscene.config.json`. Every other `<…>` name in this file is resolved where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

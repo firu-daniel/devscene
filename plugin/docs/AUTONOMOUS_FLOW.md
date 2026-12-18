@@ -12,7 +12,7 @@ The flow takes a branch's **task prompt** and carries it to "branch ready for re
 
 ## Resolved values
 
-The tokens below are neither Mode-contract **bindings** (this document declares none; the one it names in passing, `<per_unit_review>`, is supplied by each flow's own fork) nor ordinary **path placeholders** (`<branch>`, `<n>`, `<N>`, `<layer>`, which this document's own text resolves at their point of use): they resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>`, which is derived at runtime.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>`, which is derived at runtime. `<per_unit_review>` is supplied by each flow's own fork. Every other `<…>` name in this file is resolved where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

@@ -12,7 +12,7 @@ On the opt-in script-driven planning path no session reads this file: the watche
 
 ## Resolved values
 
-**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings this file uses`, immediately below) resolve from the binding table of the fork you were dispatched via. Ordinary **path placeholders** (`<branch>`, `<prompt_path>`) resolve from `## Setup` in this file, which is this family's entry core. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`.
+Mode-contract **bindings** resolve from the binding table of the fork you were dispatched via. **Path placeholders** (`<branch>`, `<prompt_path>`) resolve from `## Setup` in this file, which is this family's entry core. The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

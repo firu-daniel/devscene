@@ -8,7 +8,7 @@ Autonomous variant. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_i
 
 ## Resolved values
 
-**Three vocabularies of `<…>` name appear in this file, and they resolve from three different places.** Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) are the values *this fork supplies* to the core. Ordinary **path placeholders** (`<branch>`, `<code_review_path>`, `<parity_review_path>`, …) resolve from the core's `## Setup`, which this fork does not restate. The tokens in the table below are neither: they resolve from the runtime or from the adopting repository's `devscene.config.json`. (The counters and ids `<n>` / `<i>` / `<N>` / `<phase>` and the `<path>` inside a quoted wrapper behaviour are none of the three: each is bound where it is written.)
+Mode-contract **bindings** are the values this fork supplies to the core. **Path placeholders** (`<branch>`, `<code_review_path>`, `<parity_review_path>`, …) resolve from the core's `## Setup`. The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|

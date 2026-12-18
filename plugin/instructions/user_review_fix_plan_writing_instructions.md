@@ -8,7 +8,7 @@ Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instruction
 
 ## Resolved values
 
-The tokens below are neither Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) nor ordinary **path placeholders** (`<branch>`, and the `<findings_file>` / `<feedback>` the core binds at their points of use): they resolve from the runtime or from the adopting repository's `devscene.config.json`.
+The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`. The core binds `<branch>`, `<findings_file>`, `<feedback>` and every other path placeholder at their points of use.
 
 | Token | Class | How to resolve it |
 |---|---|---|

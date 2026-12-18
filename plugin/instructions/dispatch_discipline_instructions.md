@@ -2,7 +2,7 @@
 
 ## Resolved values
 
-The tokens below are neither Mode-contract **bindings** (this file declares none — the `**Placeholder resolution.**` note below states where the ones it *uses* come from) nor ordinary **path placeholders** (`<branch>`, plus the names this file's own text defines at their use sites — the `**Placeholder resolution.**` note below enumerates them): they resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<MAIN_REPO>` and `<repo_root>`, which are derived at runtime. Every other `<…>` name in this file resolves as the **Placeholder resolution.** note below states.
 
 | Token | Class | How to resolve it |
 |---|---|---|

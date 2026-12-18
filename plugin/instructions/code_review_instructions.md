@@ -2,7 +2,7 @@
 
 ## Resolved values
 
-The tokens below are neither Mode-contract **bindings** (this file declares none) nor ordinary **path placeholders** (`<branch>`, `<N>`, `<log>`, which this file's own text resolves): `<repo_root>` is derived at runtime and the rest resolve from the adopting repository's `devscene.config.json`.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>`, which is derived at runtime. Every other `<…>` name in this file is resolved where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|

@@ -6,7 +6,7 @@ Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md` 
 
 ## Resolved values
 
-The six tokens below are neither Mode-contract **bindings** (`## Mode contract — bindings`, immediately below) nor ordinary **path placeholders** (`<branch>`, which resolves from the core's `## Setup (once per session)` as every path placeholder this flow uses does): two are derived at runtime and four resolve from the adopting repository's `devscene.config.json`.
+The tokens below resolve from the runtime or from the adopting repository's `devscene.config.json`. `<branch>` and every other path placeholder resolve from the core's `## Setup (once per session)`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
