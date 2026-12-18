@@ -45,3 +45,10 @@
 - `git grep -n -F -e 'collectively keep the clean-tree' -e 'with nothing pending, the headless process exits' -e 'is the one later step that reads it' -e 'free of dispatch cost' -e "operator's brake" -e 'which is evaluated before any' -- plugin` prints nothing outside `autonomous_pause_and_ledger.md`.
 - The sentence opening `Before Phase D, never open, quote or summarise a Phase G pair's` is still in PA, FA and WA, byte for byte.
 - Every override still says when it fires and the command it issues.
+
+**Deviations from plan:**
+
+- The `mode_contract.md` citer grep also prints `improvement_observations_instructions.md`, a mention that names neither the clean-tree section's file nor its heading, so it is not listed as a citer. `autonomous-watcher.sh` no longer matches the grep and was dropped from the bullet.
+- Three paragraphs cut whole (PA Override 4, WA Override 3, FA Override D) also held a sentence calling the override an analogue of another one; it went with the paragraph. FA's analogue sentences in Overrides E, H, I and J stay for Task 16.
+- OA's clean-tree section still says `Each block back-references this section`, which these cuts make untrue. Left for Task 17, which replaces that section's closing paragraphs.
+- `plugin/commands/branch-answer.md` step 3 also says the question and answer files are machine-local. Left as is: it is worded differently and points at the digest in its step 7.

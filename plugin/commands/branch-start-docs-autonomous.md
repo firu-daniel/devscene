@@ -59,6 +59,6 @@ You are the **orchestrator** for the whole session. You do not write docs and yo
 
 ## Hard boundary
 
-The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. Two layers enforce this at the harness level — the `pre-push` git hook, and above it the plugin's `PreToolUse` protected-branch guard together with the generated permission profile's `Bash(git push:*)` **`ask`** entry, which is evaluated before any `allow` and which an unattended run's permission mode refuses — and this command states the intent so the orchestrator never attempts it. The user does the final review and opens the PR out-of-band.
+The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final review and opens the PR out-of-band.
 
 The flow **does** push its own **non-protected** run branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — expected behaviour, not a boundary violation (`push-branch.sh` self-refuses a branch in `<protected_branches>`).
