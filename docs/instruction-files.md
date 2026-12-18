@@ -2,7 +2,7 @@
 
 **Who reads this:** a maintainer editing a file under `plugin/instructions/`. No agent running one of those files reads this document.
 
-**What it owns.** Who cites each shared module, the mode contract's authoring rules, and the design notes behind the unit loop, the ledger, the pause protocol, main-checkout resolution, the dispatch policy and the clarification digest.
+**What it owns.** Who cites each shared module, the mode contract's authoring rules, and the design notes behind the unit loop, the ledger, the pause protocol, main-checkout resolution, the dispatch policy, the clarification digest and the user-review families.
 
 ---
 
@@ -441,3 +441,24 @@ There are two exclusions:
 - **It is built from files, never from memory**, so a resumed session derives the same blocks. A block's key is the question file's number, which is unique for the branch, the `answered/` folder included.
 - **A missing digest means nothing to digest on a run that finished.** It does not mean the branch never parked, because only a run that reaches Phase D writes one.
 - **The wrapper's artifact kind fixes the path and the subject**, so the two forks cannot drift apart on either.
+
+---
+
+## 7. The user-review families
+
+### The fix-plan loop
+
+- **Step numbers are cited from outside.** Commands and agent definitions name steps of `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow` by number. Steps 9 and 10 are the fork's hand-off. Never renumber a step or reuse 9 or 10.
+- **There is no `## Setup`.** `## Flow` steps 1 to 3 are this family's Setup for resolving path placeholders, so the autonomous fork resets the dispatch counter itself.
+- **The counter reset matters.** Without it a reused run copy still holds the count of an earlier implementation phase, which has a much larger cap, and the first fix-plan dispatch would trip this loop's cap.
+- **How the cap of 24 is sized.** One initial write plus five rounds of three dispatches, the writer and both gates, is 16. The rest covers clarification re-dispatches and refused round files.
+- **The family binds no `<app_root>`**, because no step of the fix-plan core resolves a path against the app's directory.
+- **The lessons ledger has its own commit point.** The writer appends to `lessons.md` and commits nothing. An uncommitted ledger would go into the first fix commit, and a park after the write would leave a modified tracked file that stops the resumed run at its launch check. `Override 5` of `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` is the one owner, so `Override 3` does not repeat the path.
+
+### The fixes loop
+
+- **Phase QA is the orchestration core's Phase E, cited and not copied.** Only the starting round and the plan augment differ.
+- **QA.0 always dispatches the plan writer**, because a user review can introduce UI on a branch that had none.
+- **The augmented plan gets no second review.** Its only new input is a fix plan that already passed the gates. `ui-tests-plan-reviewer` grades against the task prompt, the story index and the per-task files, so it would grade the augment against the wrong requirement. A review loop would also add a findings folder, a commit point and more dispatches. A wrong test is still caught when QA runs it.
+- **The augment is committed before anything else acts on the writer's return**, because a park commits nothing and the resumed command stops on a modified tracked file.
+- **The fork's override letters match the orchestration fork's, except `L`**, so some letters are missing. Per-unit review is on here, so there is no `Override F`. `Override L` commits the UI-test plan augment here and the run summary file in the orchestration fork.

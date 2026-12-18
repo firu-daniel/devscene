@@ -30,3 +30,7 @@
 - Each fact above is in the new section, once.
 - `git diff HEAD -- docs/instruction-files.md` shows only added lines, apart from the `**What it owns.**` paragraph.
 - Each path the section names exists.
+
+**Deviations from plan:**
+
+- The plan says the fixes fork's override letters match the orchestration fork's. `L` does not: it is the UI-test plan augment commit in `user_review_fixes_instructions_autonomous.md` and the run summary file in `plan_orchestration_instructions_autonomous.md`. The bullet states that exception.

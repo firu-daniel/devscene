@@ -22,7 +22,7 @@ No test changes: the search for pins found none on a phrase this branch cuts.
 
 Each entry resolves 1:1 to `harness-runs/task_plans/chore_user_review_instructions_minimal_prose/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the user-review notes to `docs/instruction-files.md` _(layer: general)_ _(points: 10)_
+1. [x] **Task 1** — Add the user-review notes to `docs/instruction-files.md` _(layer: general)_ _(points: 10)_
 2. [ ] **Task 2** — Cut the blocks the orchestrating cores share _(layer: plugin)_ _(points: 20)_
 3. [ ] **Task 3** — Cut the blocks the autonomous forks share _(layer: plugin)_ _(points: 20)_
 4. [ ] **Task 4** — Bring the supervised fixes file to the bar, with its sibling files' copies _(layer: plugin)_ _(points: 20)_
