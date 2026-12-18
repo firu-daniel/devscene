@@ -102,7 +102,7 @@ Phase D stops after the Done summary exactly as the core's Phase D does ("Do not
 
 ## Per-run statistics / Done summary
 
-Phase D's `statistics-plan-writer` dispatch and the Done summary remain **purely per-run-copy**, unchanged from the core's Phase D except for Override K's QA arm — each run writes (here: **updates**) `<state_dir>/branch_statistics/<branch>/statistics.md` inside its run copy. Beyond the statistics commit below, the Done summary differs from the core's in two ways only: any **assumptions** made under the ask-vs-assume policy during this run are rolled up in it, so nothing is silently decided; and Override K **replaces** its QA (Phase QA) bullet when the round's recorded `## Run mode` block carries `remote-skipped: qa`.
+Phase D's `statistics-plan-writer` dispatch and the Done summary remain **purely per-run-copy**, unchanged from the core's Phase D except for Override K's QA arm — each run writes (here: **updates**) `<state_dir>/branch_statistics/<branch>/statistics.md` inside its run copy. Beyond the statistics commit below, the Done summary differs from the core's in two ways only: any **assumptions** made under the ask-vs-assume policy during this run are rolled up in it; and Override K **replaces** its QA (Phase QA) bullet when the round's recorded `## Run mode` block carries `remote-skipped: qa`.
 
 ### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)
 

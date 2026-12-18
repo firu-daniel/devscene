@@ -74,15 +74,13 @@ This section is the `<existing_artifact_decision>` value the core's `## Flow` st
 
 ## Override 3 — commit the fix plan + source review after the gates converge
 
-**Why a commit is needed here.** Nothing else in the autonomous user-review-fix flow commits these durable artifacts. The fix-plan **index** is only committed opportunistically by Phase A's commit step, `--unit review_item`, as it flips a finding checkbox — so on a **zero-finding round** (Phase A issues no commit step at all) the index dangles untracked. That commit step stages the index, the work files and every changed path (`<scripts_dir>/commit-on-branch.sh` → **THE STAGE SET**), so the per-finding `finding_<K>.md` files and, for a local run, the **source review file** the watcher copied into the run copy before launch (`autonomous-watcher.sh` defers committing it to "the flow's normal commits") land only as untracked paths swept into Phase A's first finding commit — on a zero-finding round, never. For a run whose `execution.target` is `github-actions` the watcher has already committed that review as `chore: add user review for <branch>` and pushed it before dispatch, because a job boundary before the flow's own commit would otherwise lose it; staging that tracked, unchanged file below is a no-op, so this override's procedure, trigger and commit are the same for both. The same holds for the two plan-gate findings folders the core's steps 7 and 8 write and for the writer's revision notes. This override commits them all once, at fix-plan convergence, so they are tracked from the planning phase forward.
-
-**Trigger / ordering.** Fires **after both gates PASS** — steps 7 (business-parity) and 8 (architecture) of the core, at the join — and **before `<terminal_handoff>` falls through to fix implementation in the same session**. Run it once, at that single convergence point.
+**Trigger / ordering.** Fires **after both gates PASS** — steps 7 (business-parity) and 8 (architecture) of the core, at the join — and **before `<terminal_handoff>` falls through to fix implementation in the same session**. Run it once, at that single convergence point, on a zero-finding round too.
 
 **Active-round suffix.** Use the **active round** this fork already resolved via the core's steps 2–3 (latest `<branch>_review[_<n>].md`), passed as `--round <N>`, `<N>` the user-review round — `1` for the unsuffixed file. The wrapper derives `<round_suffix>` from it: empty for round 1, `_<N>` for round N. A round-2 run commits `_fix_plan_2.md` / `_fix_plan_2/` / `_review_2.md`, never the round-1 files.
 
-**Commit mechanism (the `fix-plan` artifact kind).** Commit through the main checkout's copy of the wrapper, `<MAIN_REPO>/<scripts_dir>/commit-on-branch.sh`, with `--repo <repo_root>`, the wrapper's `fix-plan` artifact kind, `--round <N>` and `--push`, as the call's only command — never a direct `git add` / `git commit` here. The spelling, and why it is the only one an unattended run is granted, are `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6's: `<MAIN_REPO>`, `<repo_root>` and `<N>` are each written as the text they resolve to, with no `$` anywhere in the command.
+**Commit mechanism (the `fix-plan` artifact kind).** Commit through the main checkout's copy of the wrapper — never a direct `git add` / `git commit` — spelled as `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 states: `<MAIN_REPO>`, `<repo_root>` and `<N>` each written as the text they resolve to, with no `$` anywhere in the command.
 
-**Exact staging + commit.** The wrapper's artifact table fixes the subject and the paths the kind stages, in this order — an absent path is the wrapper's skip-with-warning:
+**Exact staging + commit.** The wrapper fixes the subject and the paths the kind stages, in this order, skipping an absent path with a warning:
 
 - `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>.md` — the fix-plan index for the active round,
 - `<state_dir>/user_reviews/<branch>_review<round_suffix>.md` — the watcher-copied source review for the active round,
@@ -91,21 +89,15 @@ This section is the `<existing_artifact_decision>` value the core's `## Flow` st
 - `<state_dir>/architecture_user_review_reviews/<branch>/` — the plan-mode architecture gate's round files, likewise,
 - `<state_dir>/plan_revisions/<branch>/` — the writer's revision notes.
 
-**Why the two gate folders belong here.** They are durable evidence of what the plan gates found and what the writer had to fix, they are read at PR time, and no other flow step claims them — the same grounds `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `Override 4` gives for the four plan-review folders it stages. The transient per-point files under `<state_dir>/user_review_fix_plan_point_reviews/` are out of scope and stay uncommitted, exactly as before.
+**Neither gate folder is round-suffixed**: no `<round_suffix>` goes on them. Files under `<state_dir>/user_review_fix_plan_point_reviews/` are never committed.
 
-**Neither gate folder is round-suffixed.** They are staged as `<branch>/`, which holds one `user_review_<N>/` subfolder per user-review round, so no `<round_suffix>` goes on them. `## Override 6` has already committed each round's files at its close, so exit 3 is common here and the wrapper stages only what is new. A gate folder whose gate was skipped or excluded is the wrapper's skip-with-warning.
-
-The **whole-commit idempotency** is satisfied by the wrapper's **nothing-to-commit status**: under Override 2 resumability the index and review may already be tracked from a parked-then-resumed run, so the staged set produces no diff and the wrapper prints `error: nothing to commit` and exits 3 — which skips the commit. Issue the call once, alone; it commits and then pushes. On a zero-finding round this is the *only* commit the fix flow makes:
+Issue the call once, alone:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact fix-plan --round <N> --push
 ```
 
-Surface every refusal, never retrying or bypassing it: the wrapper prints `error: <line>` on stdout and exits 1 (a refusal or a git failure) or 2 (protected branch). A landed exit 1 — the commit stands, the run copy's index did not take it — is re-synced by the wrapper itself, which exits 0 and adds an `index_sync: failed — …` line only when that re-sync did not take (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-
-**Push after the commit.** The call's `--push` pushes the run branch to its upstream after exit 0 and after exit 3 — Override 3 commits on every non-zero-finding round and, even on a zero-finding round, commits the source-review + index (that is its whole point), so a commit at convergence is the normal case; on exit 3 (a parked-then-resumed run whose index + review are already tracked) it sends only commits already landed — and never after a refusal. Its `<repo_root>` is the root the calling command (`/devscene:branch-start-user-review-fix-autonomous`) derived at session start, spelled as the literal path it resolves to (see the `<repo_root>` binding above). The push is best-effort (exits 0 and logs on any failure — non-git dir, detached HEAD, protected branch, transient push failure) and reaches only the run's own non-protected branch; it never extends the flow or fails the fix-plan phase.
-
-**Interaction with the Phase A `review_item` commits (complementary, not conflicting).** Phase A later flips the index's per-finding readiness checkboxes one at a time and commits the index (and code diff) through the commit step's `--unit review_item`. That is **unchanged and complementary**: this override commits the *initial* fix plan family + source review at convergence so they are tracked from the planning phase; Phase A commits the per-finding checkbox flips on top later. On a zero-finding round Phase A commits nothing, which is exactly why this convergence commit is the only thing that keeps those artifacts tracked.
+Exit 3 (nothing to commit) is normal on a resumed run. Surface every other refusal, never retrying or bypassing it: the wrapper prints `error: <line>` on stdout and exits 1 (a refusal or a git failure), 2 (protected branch) or 4 (the branch moved or its ref could not be locked — nothing committed, and §1.6 lets the same call be issued again). An `index_sync: failed — …` line on exit 0 is a landed commit, not a refusal (§1.6). The push, after exit 0 or 3, is best-effort: its failure never fails the fix-plan phase.
 
 ---
 
@@ -152,11 +144,9 @@ Exit 3 (nothing to commit) is the normal outcome when the writer appended nothin
 
 ## Override 6 — commit each fix-plan review round
 
-This override runs identically in a local run and in a remote job, because both run this fork.
-
 **Trigger (when it fires).** At the core's step-8 **round close** for round `<k>`, once both gates of that round have returned — a skipped or excluded gate counts — and before the flow acts on the close: the writer's revision dispatch, `## Convergence`, or the cap `<escalate>`. `<k>` is the round that closed, its `fix_round` before the round close increments it; `<N>` is the core's step-3 user-review round, from which the wrapper derives `<round_suffix>` as `## Override 3` states.
 
-**Commit mechanism.** Exactly Override 3's: the main checkout's copy of the wrapper, `--repo <repo_root>`, `--push`, the call's only command, never a direct `git add` / `git commit`, spelled as `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 spells it — every placeholder written as the text it resolves to, no `$` and no `if` anywhere in the command.
+**Commit mechanism.** Spelled as Override 3's.
 
 **Exact staging + commit.** The wrapper's `fix-plan-round` artifact kind stages the planning path set, in this order — `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>.md`, `<state_dir>/user_reviews/<branch>_fix_plan<round_suffix>/`, `<state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/`, `<state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/` and `<state_dir>/plan_revisions/<branch>/`, an absent path the wrapper's skip-with-warning — and commits it under `chore: Fix plan <N> round <k> for <branch>`, the subject `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## Converging mode` finds the previous round by:
 
@@ -164,13 +154,13 @@ This override runs identically in a local run and in a remote job, because both 
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact fix-plan-round --round <N> --iteration <k> --push
 ```
 
-Exit 3 (nothing to commit) is the normal outcome on a re-entry whose round already landed; the call pushes regardless. Every other `error:` line is surfaced, never retried or bypassed; a landed exit 1 is re-synced by the wrapper itself, which exits 0 (§1.6).
+Exit 3 (nothing to commit) is the normal outcome on a re-entry whose round already landed; the call pushes regardless. Every other `error:` line is surfaced as Override 3 states.
 
 ---
 
 ## Ask-vs-assume policy
 
-Carried over **by reference** from `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`: for low-stakes / reversible ambiguity, make a reasonable **documented assumption** and proceed — record each one as a `> Assumption:` note in the fix-plan index `## Context` and roll them up in the Done summary. **Park-and-ask only** for high-stakes / irreversible / security choices, or — when `phases.parity` is `true` — `<parity_vocabulary>` business-logic parity the writer cannot resolve from the run copy's own `<reference_impl>`. Nothing is silently decided.
+Carried over **by reference** from `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Ask-vs-assume policy`: for low-stakes / reversible ambiguity, make a reasonable **documented assumption** and proceed — record each one as a `> Assumption:` note in the fix-plan index `## Context` and roll them up in the Done summary. **Park-and-ask only** for high-stakes / irreversible / security choices, or — when `phases.parity` is `true` — `<parity_vocabulary>` business-logic parity the writer cannot resolve from the run copy's own `<reference_impl>`.
 
 ---
 
@@ -198,15 +188,4 @@ In the **headless** entry point, a `MAX_TOTAL_DISPATCHES` cap hit **parks** (wri
 
 ## What this file does NOT redefine
 
-- The two gates' dispatch blocks (arg shapes, findings folders), step 7's `phases.parity` gate sentence, and the one five-round cap step 8 applies at the round close, naming every gate that failed the round — canonical in `user_review_fix_plan_writing_instructions_core.md` (steps 7–8).
-- The round-suffix resolution (latest `<branch>_review[_<n>].md` → matching `_fix_plan[_<n>]` index + folder) — canonical there (steps 2–3).
-- The writer's initial-write and revision prompts — canonical there (steps 5, 7, 8, 11).
-- `## Convergence` — the condition both gates must meet, and the **owner** of the fact set the hand-off carries. Canonical there. ``### `<terminal_handoff>` — no approval gate`` above restates those facts deliberately, because its value *is* the body that emits them; a change to the core's fact list must be mirrored there.
-- The Context-discipline rules (never read the fix plan, the user review, or the gate findings yourself; never edit the fix-plan files directly) — canonical there.
-- The clarification-channel file format and the consume-then-archive contract — canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format`.
-
-**Anchors resolved from outside this file.** `## Override 2 — resumability` (also cited as `Override 2(a)`) is cited from outside this file. **Do not rename it, do not relocate it, do not dissolve it into the binding table, and do not inline a copy elsewhere.** Those prohibitions are unconditional: they rest on outside citers existing, not on any enumeration of them.
-
-**Resolution form is a per-site fact — never state one form for the whole anchor.** `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md` → ``### `<escalate>` / `<ask>` — the park-and-yield clarification reroute``, in its **On resume** paragraph, names only the `Override 2(a)` label, with no filename; the `/devscene:branch-start-user-review-fix-autonomous` command names filename **and** heading text, at more than one site. Both forms are in scope. Re-derive the citer set *and* each citer's form with a case-insensitive `git grep -in "override 2"` before acting. No list of the citers you need exists: `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` → `### Sanctioned cross-fork anchors` closes only the **fork→fork** citations it classifies, and the sites a move would falsify reach well past them — shared instruction modules, command files, scripts outside the instruction set — so the grep **is** the citer set.
-
-**No out-of-scope file names this section — and no out-of-scope file mentions `Override 2` at all.** `autonomous-watcher.sh` uses neither the label nor any heading of this file: `grep -in "override 2"` against the shipped script returns nothing, and a case-insensitive sweep of the tree puts every hit under `plugin/instructions/` and `plugin/commands/`. Nothing outside the ported instruction set gates a move. `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` → `### Sanctioned cross-fork anchors` classes this section (i) on two in-scope grounds: it is the planner's override mirrored (see `## Override 2 — resumability` above, which opens by citing it), so it can only move together with the planner's; and the citing site named in the paragraph above resolves it by the `Override 2(a)` label alone, which a family-neutral core — stating no Overrides — cannot carry, so that site needs rewriting rather than repointing.
+Everything else is canonical in the core.

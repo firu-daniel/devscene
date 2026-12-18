@@ -42,3 +42,9 @@
 - Every literal listed above is still present, and every fenced call is unchanged.
 - `git grep -n -F -e 'Resolution form is a per-site fact' -e 'Anchors resolved from outside' -e 'Class (iii)' -e 'Push after the commit' -e 'othing is silently decided' -- plugin` prints nothing.
 - `git grep -n -i -e 'override 4' -e 'clarification channel' -- plugin docs/watcher.md` shows no citation of a paragraph this task cut.
+
+**Deviations from plan:**
+
+- WA's Override 3 named only exits 1 and 2. It now also states exits 3 and 4, as the Work bullet asks, in the wording of `autonomous_pause_and_ledger.md` §1.6.
+- Both Override 6 sections also lost their opening sentence on local runs and remote jobs, which is in neither keep list.
+- Kept the bold label **Commit mechanism** in every override: `devscene-flow-host/src/devscene_flow_host/host/commit_points.py` cites Override 4's by that name.
