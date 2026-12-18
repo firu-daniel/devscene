@@ -25,7 +25,7 @@
 
 1. [x] **Finding 2** — Drop the two unused token rows in `plan_review_rounds.md` _(layer: plugin)_
 2. [x] **Finding 1** — Delete the clean-tree bullet from the fork-to-fork citation list _(layer: plugin)_
-3. [ ] **Finding 5** — Correct where `Override 2(a)` is named in `mode_contract.md` _(layer: plugin)_
+3. [x] **Finding 5** — Correct where `Override 2(a)` is named in `mode_contract.md` _(layer: plugin)_
 4. [ ] **Finding 3** — Delete the QA-skip reporting sentence both cores repeat from D.2 _(layer: plugin)_
 5. [ ] **Finding 6** — Cut the push-guard description from three `<protected_branches>` rows _(layer: plugin)_
 6. [ ] **Finding 7** — Cut the guard-hook sentence from three `<scripts_dir>` rows _(layer: plugin)_
