@@ -1,5 +1,11 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/plugin.md → ## Naming: the bullet on supervised item-loop flows says plan_orchestration_instructions.md and user_review_fixes_instructions.md each open on a blockquote saying they are not cores. This branch replaced both blockquotes with a plain title. Follow-up: a hand edit with the replacement text the story index quotes under \"Owed after the merge\", or /devscene:analyze plugin."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/plugin.md → ## Naming: the bullet on supervised item-loop files says plugin/instructions/plan_orchestration_instructions.md and plugin/instructions/user_review_fixes_instructions.md each open on a blockquote saying they are not cores. Task 4 replaces both blockquotes with a title line. The restatement drops that clause and keeps the rule never to bind either file as a core; its full text is in the story index under 'Owed after the merge, by hand'. Route: a supervised /devscene:analyze plugin re-run or a hand edit.",
