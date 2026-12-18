@@ -27,8 +27,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 | `<qa_creds_path>` | config value | `qa.credentialsPath` — the repo-relative path of the gitignored test-account file. Read only when `phases.qa` is `true`. |
 | `<qa_port_seed>` | config value | `qa.portSeed` — the base the QA port probe counts up from. Default `3001`. |
 | `<worktree_glob>` | derived at runtime | The **parent directory of `<repo_root>`** joined to the configured `projectName` stem and a `-*` suffix — the sibling run-copy pattern the generated permission profile is materialized with. |
-| `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`. |
-| `<default_branch>` | config value | `defaultBranch` — the branch work starts from and merges back into. Its **remote-tracking** ref `origin/<default_branch>` is both the diff base the implemented-solution reviewers compute against and the base of the commit range `### D.2 Done summary`'s delivery bullet counts. No step of this flow fetches for that ref. A diff or range against a stale `origin/<default_branch>` widens to every `<default_branch>` commit the branch carries and the ref does not — one merged by `refresh-branch.sh --local`, or one the branch was cut on top of from a local `<default_branch>` holding unpushed commits. `refresh-branch.sh`'s default mode cannot cause it, because it fetches `origin/<base>` before merging, and a run copy cannot, because its branch is cut from the commit origin reports. Never a remembered branch name. |
+| `<default_branch>` | config value | `defaultBranch` — the branch work starts from and merges back into. Its **remote-tracking** ref `origin/<default_branch>` is both the diff base the implemented-solution reviewers compute against and the base of the commit range `### D.2 Done summary`'s delivery bullet counts. No step of this flow fetches for that ref. Never a remembered branch name. |
 
 ---
 
@@ -40,7 +39,7 @@ A flow that enters this file by reference from another family's core binds only 
 
 | Binding | Used at | Meaning (short) |
 |---|---|---|
-| `<escalate>` | `## Setup` step 2 (story index missing); the blocker paths inside Phases A, A1.5, A2, B, C, C2, E and G — including the unit loop (cited by reference); Phase D's ledger completion check, on the flows that keep a ledger; `## Stop conditions` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt or the dispatch-cap halt — see `## Setup` step 4 and `## Safety contract`. **Phase D has exactly one `<escalate>` site, and only where this flow keeps a flow-progress ledger:** the completion check that must pass before the terminal ledger flip, listed in `## Stop conditions`. D.1's `statistics-plan-writer` `not_written` route (`### D.1`) is **not** a site: it is a non-halting report the flow continues past. |
+| `<escalate>` | `## Setup` step 2 (story index missing); the blocker paths inside Phases A, A1.5, A2, B, C, C2, E and G — including the unit loop (cited by reference); Phase D's ledger completion check, on the flows that keep a ledger; `## Stop conditions` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt or the dispatch-cap halt — see `## Setup` step 4 and `## Safety contract`. |
 | `<ask>` | `## Review questions — every one parks` (a reviewer's `questions` in Phases B and C2); `## Stop conditions` | This flow's clarification path — what to do when the flow needs an answer before it can continue. Distinct from `<escalate>`: an answer brings the flow back. |
 | `<park_answer_lookup>` | `## Phase G — Run gates` → `### G.0 Resolve the round` (the pending-answer test); `## Review questions — every one parks` → **A resumed session.** | The procedure that yields the complete question/answer pairs of a park naming a given string — a Phase G park's `<test_fix_plan_path>`, or a review park's `Review park: <index path>` line — or `none`, for a flow whose `<escalate>` and `<ask>` write no answer file. |
 | `<gate_launcher>` | `## Phase G — Run gates` → `### G.1 Run the gates` (step 2) | The launcher invocation G.1 issues before the run form — or `none`. |
@@ -57,57 +56,57 @@ A flow that enters this file by reference from another family's core binds only 
 ## Setup (once per session)
 
 1. **Determine branch:** `git branch --show-current` → save as `<branch>`.
-2. **Establish file paths.** When this file is the flow's **entry core** — i.e. the core named by the fork you were dispatched via — every `<bracketed-name>` path placeholder used in this file, and in any file this file cites, resolves from the table below. A flow that entered via **another family's core** resolves its path placeholders from **that** core's `## Setup` instead, even while reading sections of this file (`${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` → `### Bindings vs. path placeholders`; a path placeholder is not a binding and never halts a flow).
+2. **Establish file paths.** When this file is the flow's **entry core** — i.e. the core named by the fork you were dispatched via — every `<bracketed-name>` path placeholder used in this file, and in any file this file cites, resolves from the table below. A flow that entered via **another family's core** resolves its path placeholders from **that** core's `## Setup` instead, even while reading sections of this file.
 
    | Placeholder | Path | Notes |
    |---|---|---|
-   | `<story_path>` | `<state_dir>/story_plans/<branch>_story_plan.md` | The **story index** (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List`; no `## Tasks`). **This file must exist.** If it is missing, halt and report the blocker via `<escalate>`: the plan has not been written — `<planning_command>` produces it and must be run first. |
-   | `<task_files_dir>` | `<state_dir>/task_plans/<branch>/` | The folder of self-contained per-task detail files (`task_<N>_plan.md`). |
+   | `<story_path>` | `<state_dir>/story_plans/<branch>_story_plan.md` | **This file must exist.** If it is missing, halt and report the blocker via `<escalate>`: the plan has not been written — `<planning_command>` produces it and must be run first. |
+   | `<task_files_dir>` | `<state_dir>/task_plans/<branch>/` | — |
    | `<task_prompt_path>` | `<state_dir>/task_prompts/<branch>_task_prompt.md` | — |
    | `<per_task_findings_root>` | `<state_dir>/task_plan_point_reviews/<branch>_task_plan/` | — |
-   | `<code_review_path>` | `<state_dir>/code_reviews/<branch>_code_review.md` | (will be created later) The code-review **index** (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List` + finding pointers). |
-   | `<code_review_findings_dir>` | `<state_dir>/code_reviews/<branch>_code_review/` | (will be created later) The per-finding detail folder (`finding_<N>.md`). |
-   | `<arch_review_path>` | `<state_dir>/architecture_branch_reviews/<branch>_arch_review.md` | (will be created later) The architecture-review **index** (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List` + finding pointers). |
-   | `<arch_review_findings_dir>` | `<state_dir>/architecture_branch_reviews/<branch>_arch_review/` | (will be created later) The per-finding detail folder (`finding_<N>.md`). |
-   | `<arch_fix_findings_root>` | `<state_dir>/architecture_branch_review_point_reviews/<branch>_arch_review/` | The per-item layer-reviewer findings root (`item_<N>/`), mirroring `review_plan_point_reviews/`. |
-   | `<parity_review_path>` | `<state_dir>/business_parity_branch_reviews/<branch>_parity_review.md` | (will be created later) The business-parity-review **index** (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List` + finding pointers). |
-   | `<parity_review_findings_dir>` | `<state_dir>/business_parity_branch_reviews/<branch>_parity_review/` | (will be created later) The per-finding detail folder (`finding_<N>.md`). |
-   | `<parity_fix_findings_root>` | `<state_dir>/business_parity_branch_review_point_reviews/<branch>_parity_review/` | The per-item layer-reviewer findings root (`item_<N>/`), mirroring `<arch_fix_findings_root>`. |
-   | `<review_plan_review_folder>` | `<state_dir>/review_plan_reviews/<branch>/` | New files take the next free `review_<n>.md` index (B.2). |
+   | `<code_review_path>` | `<state_dir>/code_reviews/<branch>_code_review.md` | — |
+   | `<code_review_findings_dir>` | `<state_dir>/code_reviews/<branch>_code_review/` | — |
+   | `<arch_review_path>` | `<state_dir>/architecture_branch_reviews/<branch>_arch_review.md` | — |
+   | `<arch_review_findings_dir>` | `<state_dir>/architecture_branch_reviews/<branch>_arch_review/` | — |
+   | `<arch_fix_findings_root>` | `<state_dir>/architecture_branch_review_point_reviews/<branch>_arch_review/` | — |
+   | `<parity_review_path>` | `<state_dir>/business_parity_branch_reviews/<branch>_parity_review.md` | — |
+   | `<parity_review_findings_dir>` | `<state_dir>/business_parity_branch_reviews/<branch>_parity_review/` | — |
+   | `<parity_fix_findings_root>` | `<state_dir>/business_parity_branch_review_point_reviews/<branch>_parity_review/` | — |
+   | `<review_plan_review_folder>` | `<state_dir>/review_plan_reviews/<branch>/` | — |
    | `<per_review_findings_root>` | `<state_dir>/review_plan_point_reviews/<branch>_review/` | — |
-   | `<skeptic_review_path>` | `<state_dir>/skeptic_reviews/<branch>_skeptic_review.md` | (will be created later, by every skeptic review) The adversarial-review **index** (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List` + finding pointers + call-outs), same split format as the code-review index. |
-   | `<skeptic_review_findings_dir>` | `<state_dir>/skeptic_reviews/<branch>_skeptic_review/` | (will be created later) The per-finding detail folder (`finding_<N>.md`). |
-   | `<skeptic_review_meta_folder>` | `<state_dir>/skeptic_review_plan_reviews/<branch>/` | Where the `review-plan-reviewer` writes its meta-review of the skeptic index (mirrors `<review_plan_review_folder>`). New files take the next free `review_<n>.md` index (C2.2). |
-   | `<skeptic_fix_findings_root>` | `<state_dir>/skeptic_review_point_reviews/<branch>_skeptic_review/` | The per-item layer-reviewer findings root (`item_<N>/`) for the Phase C2 fix loop, mirroring `<per_review_findings_root>`. |
-   | `<ui_test_index>` | `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` | The UI-test plan **index** (produced by the planning flow; an input to Phase E). |
-   | `<ui_test_files_dir>` | `<state_dir>/ui_test_plans/<branch>/` | The per-test detail folder (`ui_test_<N>.md`). |
-   | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review/` | (will be created later, by the first test that passes or fails) The QA-review folder the qa-tester writes into. The folder name mirrors the round suffix on re-test rounds (`<branch>_qa_review_2/` for round 2). What it holds per round: see `#### Notes on the QA-review paths`. |
-   | `<qa_review_path>` | `<qa_review_findings_dir>/qa_review_<iteration>.md` — **do NOT pre-compute this as a literal** | The merged round-level QA index the orchestrator assembles in E.2. Full rule: see `#### Notes on the QA-review paths`. |
-   | `<qa_fix_findings_root>` | `<state_dir>/qa_review_point_reviews/<branch>_qa_review/` | The QA-fix per-item reviewer findings root (`item_<N>/`), mirroring `review_plan_point_reviews/`. Mirrors the round suffix on re-test rounds. |
-   | `<gate_key>` | `task` | The Run gates key of this flow: the wrapper label's and every test-fix path's leading segment. |
-   | `<test_fix_plan_path>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>.md` | (will be created later, on the first round the gates fail) The test fix plan **index** (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List` + finding pointers). `<gate_round>` is bound in `### G.0 Resolve the round` and re-bound each round — resolve this path through it every time, never as a literal. |
-   | `<test_fix_findings_dir>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>/` | (will be created later) The per-finding detail folder (`finding_<N>.md`). |
-   | `<test_fix_review_folder>` | `<state_dir>/test_fix_plan_reviews/<branch>_<gate_key>_round_<gate_round>/` | Where the `architecture-reviewer` writes its review of the test fix plan (G.2). New files take the next free `review_<n>.md` index (G.2). |
-   | `<test_fix_findings_root>` | `<state_dir>/test_fix_point_reviews/<branch>_<gate_key>_round_<gate_round>/` | The per-item layer-reviewer findings root (`item_<N>/`) for the G.4 fix loop. |
+   | `<skeptic_review_path>` | `<state_dir>/skeptic_reviews/<branch>_skeptic_review.md` | — |
+   | `<skeptic_review_findings_dir>` | `<state_dir>/skeptic_reviews/<branch>_skeptic_review/` | — |
+   | `<skeptic_review_meta_folder>` | `<state_dir>/skeptic_review_plan_reviews/<branch>/` | — |
+   | `<skeptic_fix_findings_root>` | `<state_dir>/skeptic_review_point_reviews/<branch>_skeptic_review/` | — |
+   | `<ui_test_index>` | `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` | — |
+   | `<ui_test_files_dir>` | `<state_dir>/ui_test_plans/<branch>/` | — |
+   | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review/` | The folder name carries the round suffix on re-test rounds (`<branch>_qa_review_2/` for round 2). What it holds per round: see `#### Notes on the QA-review paths`. |
+   | `<qa_review_path>` | `<qa_review_findings_dir>/qa_review_<iteration>.md` — **do NOT pre-compute this as a literal** | Full rule: see `#### Notes on the QA-review paths`. |
+   | `<qa_fix_findings_root>` | `<state_dir>/qa_review_point_reviews/<branch>_qa_review/` | The folder name carries the same round suffix on re-test rounds. |
+   | `<gate_key>` | `task` | — |
+   | `<test_fix_plan_path>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>.md` | — |
+   | `<test_fix_findings_dir>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>/` | — |
+   | `<test_fix_review_folder>` | `<state_dir>/test_fix_plan_reviews/<branch>_<gate_key>_round_<gate_round>/` | — |
+   | `<test_fix_findings_root>` | `<state_dir>/test_fix_point_reviews/<branch>_<gate_key>_round_<gate_round>/` | — |
+
+   A review, QA or test-fix path that does not exist yet is created by the phase that writes it; its absence is no missing-file stop.
 
    **Phase-gated rows.** `init` materializes an artifact directory, with its contract README, only when the phase that owns it is `true` in `devscene.config.json`: every path above under `<state_dir>/business_parity_*` is gated on `phases.parity`, and every one under `<state_dir>/qa_*` or `<state_dir>/ui_test_*` on `phases.qa`. The rest are always written. A gated directory that is absent means its phase is off, not a write the flow missed.
 
 #### Notes on the QA-review paths
 
-Two rows of the table above carry rules too long for a table cell.
+**`<qa_review_findings_dir>` — what the folder holds, per round:**
 
-**`<qa_review_findings_dir>` — what the folder holds, per round.** The QA phase dispatches the qa-tester **once per test case** (E.1), so this folder holds, per round:
+- **Per-dispatch artefacts**, written by the qa-tester and namespaced by test id `<T>`: an index `qa_review_<iteration>_t<T>.md` for each test that passed or failed, and detail files `finding_t<T>_<N>.md` for each failing one. A blocked test writes none.
+- **The round index** `qa_review_<iteration>.md`, on a FAIL round only. The orchestrator assembles it in E.2 from the failing tests' per-dispatch indices. `<iteration>` is `0` in every round: the round suffix is in the folder name only, never in a file name. Round 1 → `<state_dir>/qa_reviews/<branch>_qa_review/qa_review_0.md`; round 2 → `<state_dir>/qa_reviews/<branch>_qa_review_2/qa_review_0.md`.
 
-- **Per-dispatch artefacts** (written by the qa-tester, namespaced by test id `<T>`): a per-dispatch index `qa_review_<iteration>_t<T>.md` and per-finding detail files `finding_t<T>_<N>.md` — one index per test that passed or failed, plus the finding files of a failing one; a blocked test writes none (`qa-tester.md` "Per-single-test invocation"). The names never collide, and the orchestrator merges the failing tests' indices only.
-- The round-level QA-review **index**: `<qa_review_findings_dir>/qa_review_<iteration>.md` (thin: `## Context` + `## Phase 2 Readiness — Ordered Fix List` + finding pointers). It exists only on a FAIL round. **The orchestrator assembles this merged index** from the failing tests' per-dispatch indices (E.2) — the qa-tester does not write the round-level file in per-single-test mode. The round suffix lives in the `<qa_review_findings_dir>` folder segment, NOT in a `<branch>_qa_review.md` sibling file (no such sibling is ever created). Round 1 / iteration 0 → `<state_dir>/qa_reviews/<branch>_qa_review/qa_review_0.md`; round 2 / iteration 0 → `<state_dir>/qa_reviews/<branch>_qa_review_2/qa_review_0.md`.
-
-**`<qa_review_path>` — do NOT pre-compute this as a literal.** It is the **merged round-level index** at `<qa_review_findings_dir>/qa_review_<iteration>.md` that the orchestrator assembles in E.2 (iteration is `0` for each round; the round suffix lives in the folder). Use that path verbatim for the E.2 commit and as the E.3 `plan_path` / readiness source. (The qa-tester's per-dispatch `qa-tester.findings_file` values name the per-test index files `qa_review_<iteration>_t<T>.md`, NOT this merged file — a `FAIL` return's file is a merge input, a `PASS` return's is committed by E.1, and neither is the readiness source.)
+**`<qa_review_path>` is that round index — do NOT pre-compute it as a literal.** Use it for the E.2 commit and as the E.3 `plan_path` / readiness source. A per-test `qa-tester.findings_file` names a per-dispatch index, never this one: a `FAIL` return's file is a merge input, and E.1 commits a `PASS` return's.
 
 3. **Working directory:** stay where you are; never `cd`. Anchor every path at `<repo_root>` and run every configured command from there, as the commands row of `## Resolved values` states. For any other package script, run the string its `commands.*` key holds, as written.
 4. **STOP file soft-fail at launch:** if `<state_dir>/STOP` exists, halt and report: `Halted by STOP file at <state_dir>/STOP. Delete the file and re-run <reentry_command> to continue.` Do NOT delete the STOP file yourself. Then stop. Never route this halt through `<escalate>`.
 5. **Initialize safety counters:**
    - Run `echo 0 > <state_dir>/.dispatch_counter`. Keep the counter file out of commits, and never stage `<state_dir>/` as a directory.
-   - `MAX_TOTAL_DISPATCHES = 800` — the hard ceiling on Agent dispatches across the entire session (Phases A+A1.5+A2+B+C+C2+E+G+D). Phase D's single `statistics-plan-writer` dispatch (the first branch-statistics write) also counts against this ceiling — one extra dispatch, well within the existing headroom, so no numeric change is required for it. Raised from 600 to absorb the **per-test QA fan-out**: Phase E now dispatches the `qa-tester` once per UI test, plus per-failure fix loops, across up to `MAX_QA_ROUNDS` rounds (skip-`[x]` shrinks re-test rounds to only the still-failing tests) — so the QA phase scales with the UI-test count rather than a single dispatch; its per-test mark-pass commits are Bash calls and count nothing. Phase A1.5's business-parity review of the implemented branch (one `business-parity-reviewer` dispatch plus, on FAIL, a handful of fix-loop dispatches), Phase A2's architecture review of the implemented branch (one `architecture-reviewer` dispatch plus, on FAIL, a handful of fix-loop dispatches), Phase C2's adversarial skeptic review (one `skeptic-reviewer` dispatch plus, on FAIL, a meta-review loop and a handful of fix-loop dispatches), and Phase G's Run gates rounds (per failing round, one `test-fix-plan-writer` dispatch, an `architecture-reviewer` loop and the G.4 fix-loop dispatches, across at most `MAX_GATE_ROUNDS` rounds; the gate runs and the G.3 commit are Bash commands and count nothing) also count against this ceiling — 800 already has the headroom, so no numeric change is required for them. If you hit it, halt.
+   - `MAX_TOTAL_DISPATCHES = 800` — the ceiling on Agent dispatches across the session. If you hit it, halt.
 
 ---
 
@@ -155,11 +154,9 @@ Before you leave a phase that owes a block under `${CLAUDE_PLUGIN_ROOT}/instruct
 
 ## Phase A — Task plan implementation
 
-Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `A`**. That file owns the loop body — pick → route → implement → \[review\] → commit — and row `A` supplies every value this phase substitutes into it. Nothing of the loop is restated here.
+Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `A`**.
 
 Row `A`'s readiness index is the **story index** (`<story_path>`), so Phase A runs until every `[ ]` entry inside its `## Phase 2 Readiness — Ordered Fix List` section is `[x]` — including on entry, when they already all are (a resumed run). Then proceed to **Phase A1.5**.
-
-On the opt-in script-driven planning path no session runs this phase: the watcher's run driver, `devscene-run-driver`, walks the `task_implementation` row of its phase table itself, reading `<scripts_dir>/flows/task_implementation.graph.json` — the unit loop's row `A` over the story index, with no per-unit review step and one headless `layer-implementer` session per unit — commits each unit, and ticks the flow-progress ledger's entry `A` once no readiness entry is open. The engine session therefore enters with `A` already `[x]`, and its ledger resume starts at the next open entry. An answered escalation of a unit reaches that unit's next implementer dispatch on a `context_notes:` line, verbatim between the untrusted-data markers. Off that path, this phase runs as written above.
 
 ---
 
@@ -167,9 +164,9 @@ On the opt-in script-driven planning path no session runs this phase: the watche
 
 **Skip this phase unless `phases.parity` is `true` in `devscene.config.json`.**
 
-Where this flow keeps a flow-progress ledger, this phase's entries were seeded with the skipped-phase marker rather than `[ ]` under that gate, so a resumed run does not re-enter the phase; that marker, its seeding and the resume rule are `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`'s. The gate is read off the `phases:` line of the `## Run mode` block that seeded the entries, and that recorded line, never a re-read of the live `devscene.config.json`, is what `### D.2`'s configuration arm reports from. A flow keeping no such ledger notes the gate at the moment it skips. Otherwise run the phase in full, as written below.
+Where this flow keeps a flow-progress ledger, this phase's entries were seeded with the skipped-phase marker under that gate, so a resumed run does not re-enter the phase (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`). `### D.2`'s configuration arm reports from the `phases:` line recorded in the `## Run mode` block that seeded the entries, never from a re-read of the live `devscene.config.json`. A flow keeping no such ledger notes the gate at the moment it skips. Otherwise run the phase in full, as written below.
 
-Run this phase only after **every** `[ ]` entry inside the **story index**'s `## Phase 2 Readiness — Ordered Fix List` is `[x]` (Phase A complete), and **before** the architecture review of the implemented branch (Phase A2). It catches business-logic parity deviations between this project and `<parity_vocabulary>` — the reference implementation at `<reference_impl>` — in the *implemented* branch diff: remote-call names and payload shapes, stored-document shapes / stored-data set paths / queries / serialized field names, threshold constants and gating predicates, side-effect ordering, strict-vs-loose inequalities — so a parity deviation is caught before architecture or structural review effort is spent. On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `A1.5.3`, against the parity-review index) until the branch passes; then the flow proceeds to Phase A2.
+Run this phase only after **every** `[ ]` entry inside the **story index**'s `## Phase 2 Readiness — Ordered Fix List` is `[x]` (Phase A complete), and **before** the architecture review of the implemented branch (Phase A2). On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `A1.5.3`, against the parity-review index) until the branch passes; then the flow proceeds to Phase A2.
 
 ### A1.5.1 Generate the parity review
 
@@ -209,13 +206,11 @@ Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` �
 
 When the loop ends — every `[ ]` entry inside the parity-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — proceed to **Phase A2**.
 
-On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_parity_review.graph.json` after Phase A — one headless `business-parity-reviewer` session given A1.5.1's dispatch block. On either verdict it commits the index with `<commit_call> --unit review_plan_file --plan <parity_review_path> --flip A1.5g`. On `FAIL` it then runs the unit loop's row `A1.5.3` with no per-unit review step and one `review_item` commit per finding; a `PASS` dispatches no implementer. Then it ticks `A1.5f`. With `phases.parity` off the ledger seeded both entries `[-]` and the driver runs nothing. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. Off that path, this phase runs as written above.
-
 ---
 
 ## Phase A2 — Architecture review of the implemented branch
 
-Run this phase only after **every** `[ ]` entry inside the **story index**'s `## Phase 2 Readiness — Ordered Fix List` is `[x]` (Phase A complete) and the business-parity review of the implemented branch (Phase A1.5) has passed, **or was not enabled for this repository (`phases.parity` is `false`)**. It catches layering violations in the *implemented* branch diff — a change landing outside the `layers[].path` of the layer it was assigned to, logic placed in a layer whose `layers[].conventions` document reserves it for another, a layer reaching past its declared neighbour, and transport/domain type placement — before the general `branch-reviewer` runs. On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `A2.3`, against the architecture-review index) until the branch passes; then the flow proceeds to Phase B.
+Run this phase only after **every** `[ ]` entry inside the **story index**'s `## Phase 2 Readiness — Ordered Fix List` is `[x]` (Phase A complete) and the business-parity review of the implemented branch (Phase A1.5) has passed, **or was not enabled for this repository (`phases.parity` is `false`)**. On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `A2.3`, against the architecture-review index) until the branch passes; then the flow proceeds to Phase B.
 
 ### A2.1 Generate the architecture review
 
@@ -254,8 +249,6 @@ On `PASS` and `FAIL` alike, issue, as **one** Bash call, alone (this stages the 
 Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `A2.3`** — that row carries the architecture-review index as its readiness index and every other per-phase value the loop substitutes.
 
 When the loop ends — every `[ ]` entry inside the architecture-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — proceed to **Phase B**.
-
-On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_architecture_review.graph.json` after Phase A1.5 — one headless `architecture-reviewer` session given A2.1's dispatch block. On either verdict it commits the index with `<commit_call> --unit review_plan_file --plan <arch_review_path> --flip A2g`. On `FAIL` it then runs the unit loop's row `A2.3` with no per-unit review step and one `review_item` commit per finding; a `PASS` dispatches no implementer. Then it ticks `A2f`. A `blocker` parks the run, and its answer reaches the reviewer's re-dispatch on a `context_notes:` line. The engine session therefore enters at Phase B with `A2f` already resolved. Off that path, this phase runs as written above.
 
 ---
 
@@ -318,7 +311,7 @@ per_task_findings_root: <per_task_findings_root>
 Output: write the code-review **index** to <code_review_path> and one self-contained finding_<N>.md per finding to <code_review_findings_dir>, then report back with the index path.
 ```
 
-The `per_task_findings_root` argument triggers the `branch-reviewer`'s **two-pass mode** — it does its independent end-of-branch review first, then reconciles against the Should Fix / Nice to Have items from per-task layer reviews (which would otherwise be lost).
+The `per_task_findings_root` argument triggers the `branch-reviewer`'s **two-pass mode**.
 
 When it returns, treat the **index** at `<code_review_path>` (Context + `## Phase 2 Readiness — Ordered Fix List` + finding pointers) plus the per-finding files in `<code_review_findings_dir>` as the review plan.
 
@@ -330,11 +323,9 @@ Read every `branch-reviewer` return in this phase — this dispatch's and each B
 
 ### B.2 Meta-review the review plan
 
-`iteration` is reset to 0 at the start of this loop; the cap exists to prevent one stuck loop from running forever, not to limit the whole session. Hitting the cap stops this loop and reports — it does not end the whole flow.
-
 `iteration = 0`. Loop:
 
-1. Spawn `review-plan-reviewer`. `<meta_review_index>` is the **next free index** in `<review_plan_review_folder>`, resolved immediately before **every** dispatch: `ls <review_plan_review_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the loop counter `iteration`, which only caps the loop. It is bound here, at its point of use, and is neither a Mode-contract binding nor a path placeholder. The folder is keyed by branch alone, so a later code-review round continues the branch's series rather than restarting it at `review_0.md`.
+1. Spawn `review-plan-reviewer`. `<meta_review_index>` is the **next free index** in `<review_plan_review_folder>`, resolved immediately before **every** dispatch: `ls <review_plan_review_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the loop counter `iteration`.
 
 ```
 review_path: <code_review_path>
@@ -344,7 +335,7 @@ findings_folder: <review_plan_review_folder>
 iteration: <meta_review_index>
 ```
 
-   `review_path` is the code-review **index**; `findings_dir` is the per-finding detail folder it cross-checks for index↔finding correspondence; `plan_path` is the **story index** (read for context only — what the diff was trying to do); `findings_folder` is where the meta-reviewer saves its own file. (The `review-plan-reviewer` saves its file on every meta-review, findings or none, and creates `findings_folder` itself — do NOT `mkdir -p` here.)
+   `review_path` is the code-review **index**; `findings_dir` is the per-finding detail folder. (The `review-plan-reviewer` saves its file on every meta-review, findings or none, and creates `findings_folder` itself — do NOT `mkdir -p` here.)
 2. Parse the return — read it as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
    - An `outcome` of `PASS` (no Must Fix) → break, without re-dispatching `branch-reviewer`, whatever Should Fix or Nice to Have the file holds.
    - An `outcome` of `FAIL` → increment `iteration`. If `>= 5`, `<escalate>`, naming `` `review-plan-reviewer.findings_file` ``. Else spawn `branch-reviewer` again with: `Adjust the code-review index at <code_review_path> and the per-finding files in <code_review_findings_dir> per findings at <findings_file>.`, where `<findings_file>` is `` `review-plan-reviewer.findings_file` ``. Then loop.
@@ -358,27 +349,21 @@ Issue, as **one** Bash call, alone (this commits the code-review index + all per
 <commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder>
 ```
 
-(`--extra` is what gets B.2's meta-review files committed: the commit step derives the per-finding folder from `--plan` by stripping `.md`, and `<review_plan_review_folder>` is a different tree it cannot reach that way, so this phase passes it explicitly. Pass it **unconditionally**: the wrapper skips a path neither the branch's tip nor the working tree holds, with a warning (`<scripts_dir>/commit-on-branch.sh` → **STAGING POLICY**), and a folder still holding an earlier round's tracked files is staged as an unchanged no-op.)
-
-On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_branch_review.graph.json` after Phase A2. Before the generating dispatch, and before an answer re-dispatch, it restores `<code_review_path>` and `<code_review_findings_dir>` to what the branch has committed, which removes them when it has committed neither. It then runs one headless `branch-reviewer` session given B.1's dispatch block, then `review-plan-reviewer` given B.2's, each meta-review file taking `<review_plan_review_folder>`'s next free index. A meta `FAIL` re-dispatches the writer with B.2's revision sentence, under B.2's `>= 5` cap counted within one drive. A meta `PASS` commits the review with `<commit_call> --unit review_plan_file --plan <code_review_path> --extra <review_plan_review_folder> --flip Bg`, then ticks `Bm` alone. Every `` `branch-reviewer.questions` `` item parks, ungraded, as `## Review questions — every one parks` → **Commit, then ask.** states: B.3's call with no `--flip`, a push, `Bg` left `[ ]`, and a question file carrying that section's origin and `Review park:` line, raised by the driver so the watcher relaunches the driver once it is answered. A resumed drive finds a pending answer as that section's **A resumed session.** does and re-dispatches `branch-reviewer` with that section's Phase B form ending in ` Park answer: <question_file> + <answer_file>.`, advancing no meta iteration, and the meta-review runs over the adjusted index. A `blocker`, or the cap, parks the run, and its answer reaches the reviewer's next dispatch on a `context_notes:` line. No node runs the review sweep: the reviewer's own Pass 0 does. Off that path, this phase runs as written above.
+(Pass `--extra` unconditionally: the wrapper skips an absent path with a warning.)
 
 ---
 
 ## Phase C — Review plan implementation
 
-Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `C`**. That file owns the loop body — pick → route → implement → \[review\] → commit — and row `C` supplies every value this phase substitutes into it. Nothing of the loop is restated here.
+Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `C`**.
 
 When every `[ ]` entry inside the code-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]`, end the loop and proceed to **Phase C2**.
-
-On the opt-in script-driven planning path no session runs this phase: the same graph, `<scripts_dir>/flows/task_branch_review.graph.json`, walks the unit loop's row `C` with no per-unit review step and one `review_item` commit per finding, then ticks `C` once no readiness entry is open. The run driver then walks Phase C2 (`## Phase C2 — Adversarial skeptic review of the implemented branch`). Off that path, this phase runs as written above.
 
 ---
 
 ## Phase C2 — Adversarial skeptic review of the implemented branch
 
-Run this phase after Phase C (the code-review fixes) and **before** Phase E (QA). It is the **last automated review before QA**: the `skeptic-reviewer` re-examines the now-fixed branch adversarially, hunting the flaw classes that ship past a trusting pass — un-wired/dead new code, parity that faithfully copies a bug in `<parity_vocabulary>` (that class applies only when `phases.parity` is `true`), fabricated/miscited justifications, misgraded "intentional divergence" calls, runtime/cross-task correctness, and client-only security gates (see `skeptic-reviewer.md`). It emits **only net-new findings** the branch / parity / architecture reviewers did not already raise. On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `C2.4`, against the skeptic-review index) until the branch passes; then the flow proceeds to Phase E.
-
-Running it **after** B + C (not before) is deliberate: the skeptic reviews the branch in its most-complete state and can also catch defects introduced by the Phase C fixes.
+Run this phase after Phase C (the code-review fixes) and **before** Phase E (QA). On FAIL the fixes loop back through the normal implement → \[review\] → commit agents (the unit loop's substitution row `C2.4`, against the skeptic-review index) until the branch passes; then the flow proceeds to Phase E.
 
 ### C2.1 Generate the skeptic review
 
@@ -412,11 +397,11 @@ On `PASS` and `FAIL`, `` `skeptic-reviewer.questions` `` is optional — absent 
 
 ### C2.2 Meta-review the skeptic review
 
-Because the skeptic is adversarial it is the review most prone to false positives, and its fixes are auto-applied — so meta-review it exactly as Phase B.2 meta-reviews the code review, to drop bogus findings before any fix lands.
+Meta-review the skeptic review as Phase B.2 meta-reviews the code review.
 
 `iteration = 0`. Loop:
 
-1. Spawn `review-plan-reviewer`. `<meta_review_index>` is the **next free index** in `<skeptic_review_meta_folder>`, resolved immediately before **every** dispatch: `ls <skeptic_review_meta_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the loop counter `iteration`, which only caps the loop. It is bound here, at its point of use, and is neither a Mode-contract binding nor a path placeholder. The folder is keyed by branch alone, so a later skeptic round continues the branch's series rather than restarting it at `review_0.md`.
+1. Spawn `review-plan-reviewer`. `<meta_review_index>` is the **next free index** in `<skeptic_review_meta_folder>`, resolved immediately before **every** dispatch: `ls <skeptic_review_meta_folder>` and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none — never the loop counter `iteration`.
 
 ```
 review_path: <skeptic_review_path>
@@ -440,15 +425,13 @@ On C2.1's `PASS`, and once C2.2's loop breaks, issue, as **one** Bash call, alon
 <commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder>
 ```
 
-(The commit step's `review_plan_file` unit is index-agnostic and derives the per-finding folder from `--plan` by stripping `.md`, so the skeptic index works unmodified. `<skeptic_review_meta_folder>` is **not** derivable that way — it is a separate tree — so C2.2's meta-review files are passed explicitly, exactly as B.3 passes `<review_plan_review_folder>`, and unconditionally for the same reason. Its fixed subject `chore: add code review for <branch>` is reused as-is — same as the QA-review commit in E.2; the extra staged folder does not change it.)
+(Pass `--extra` unconditionally, as in B.3. Reuse the fixed subject `chore: add code review for <branch>` as it is.)
 
 ### C2.4 Fix loop
 
 Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, substitution row `C2.4`** — that row carries the skeptic-review index as its readiness index and every other per-phase value the loop substitutes.
 
 When the loop ends — every `[ ]` entry inside the skeptic-review index's `## Phase 2 Readiness — Ordered Fix List` is `[x]` — end C2.4 and proceed to **Phase E**.
-
-On the opt-in script-driven planning path no session runs this phase: the run driver, `devscene-run-driver`, walks `<scripts_dir>/flows/task_skeptic_review.graph.json` after Phase C. Before the generating dispatch, and before an answer re-dispatch, it restores `<skeptic_review_path>` and `<skeptic_review_findings_dir>` to what the branch has committed, which removes them when it has committed neither. It then runs one headless `skeptic-reviewer` session given C2.1's dispatch block. A question-free `PASS` commits the index with `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder> --flip C2g`, then ticks `C2m` and `C2f`, each alone. On `FAIL` it runs `review-plan-reviewer` given C2.2's dispatch block, each meta-review file taking `<skeptic_review_meta_folder>`'s next free index. A meta `FAIL` re-dispatches the skeptic with C2.2's revision sentence, under C2.2's `>= 5` cap counted within one drive. A meta `PASS` commits the review with `<commit_call> --unit review_plan_file --plan <skeptic_review_path> --extra <skeptic_review_meta_folder> --flip C2g`, ticks `C2m` alone, runs the unit loop's row `C2.4` with no per-unit review step and one `review_item` commit per finding, then ticks `C2f`. Every `` `skeptic-reviewer.questions` `` item parks, ungraded, as `## Review questions — every one parks` → **Commit, then ask.** states: on either verdict, C2.3's call with no `--flip`, a push, `C2g` left `[ ]`, and a question file carrying that section's origin and `Review park:` line, raised by the driver so the watcher relaunches the driver once it is answered. A resumed drive finds a pending answer as that section's **A resumed session.** does and re-dispatches `skeptic-reviewer` with that section's Phase C2 form ending in ` Park answer: <question_file> + <answer_file>.`, advancing no meta iteration. Its return is read as C2.1's. On either dispatch, a `PASS` over an index that lists a finding is read as `FAIL` (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review`), so committed findings whose answer added nothing still get C2.2 to C2.4. A `blocker`, or the cap, parks the run, and its answer reaches the reviewer's next dispatch on a `context_notes:` line. The engine session therefore enters at the ledger's next open entry after `C2f`; where that entry is `G`, `## Phase G — Run gates` → its driver paragraph runs first. Off that path, this phase runs as written above.
 
 ---
 

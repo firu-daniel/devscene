@@ -70,13 +70,15 @@ Every **other** `<…>` name in this file is either a **config value** declared 
    | `<ui_test_index>` | `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` | The UI-test plan **index** (produced by the planning flow). Its absence does **not** skip `## Phase QA` — see that phase. |
    | `<ui_test_files_dir>` | `<state_dir>/ui_test_plans/<branch>/` | The per-test detail folder (`ui_test_<N>.md`). |
    | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review_<round>/` | The QA-review folder. Each per-test qa-tester dispatch writes its **namespaced per-dispatch artefacts** here (`qa_review_<iteration>_t<T>.md` per-dispatch index + `finding_t<T>_<N>.md` per-finding files), and the orchestrator assembles the **merged round index** `qa_review_<iteration>.md` here from them (Phase E's E.2). The `<round>` suffix is resolved in QA.0 to the **next free** slot so it never collides with a QA review the task-plan flow's Phase E already produced. |
-   | `<qa_review_path>` | **do NOT pre-compute as a literal** | Bind it at runtime to the orchestrator-assembled **merged round index** `<qa_review_findings_dir>qa_review_<iteration>.md` (Phase E's E.2), exactly as the task-plan flow's Phase E does. (Phase E no longer binds it from the qa-tester's return — that return now names a per-dispatch index `qa_review_<iteration>_t<T>.md`, not the merged index the fix loop consumes.) |
+   | `<qa_review_path>` | **do NOT pre-compute as a literal** | Bind it at runtime to `<qa_review_findings_dir>qa_review_<iteration>.md`, the merged round index of the cited Phase E's E.2. |
    | `<qa_fix_findings_root>` | `<state_dir>/qa_review_point_reviews/<branch>_qa_review_<round>/` | The QA-fix per-item reviewer findings root (`item_<N>/`), mirroring the same `<round>` suffix. |
    | `<gate_key>` | `review_<n>` | The Run gates key of this flow: the wrapper label's and every test-fix path's leading segment. `<n>` is the round `<fix_plan_path>` carries — the unsuffixed `<branch>_fix_plan.md` is `1`, `<branch>_fix_plan_<N>.md` is `N` — so no round's gate artifacts collide with another round's or with the task flow's `task` key. |
-   | `<test_fix_plan_path>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>.md` | (will be created later, on the first round the gates fail) The test fix plan **index**. `<gate_round>` is bound in the cited `### G.0 Resolve the round` and re-bound each round — resolve this path and the next three through it every time, never as a literal. |
-   | `<test_fix_findings_dir>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>/` | (will be created later) The per-finding detail folder (`finding_<N>.md`). |
-   | `<test_fix_review_folder>` | `<state_dir>/test_fix_plan_reviews/<branch>_<gate_key>_round_<gate_round>/` | Where the `architecture-reviewer` writes its review of the test fix plan (G.2). |
-   | `<test_fix_findings_root>` | `<state_dir>/test_fix_point_reviews/<branch>_<gate_key>_round_<gate_round>/` | The per-item layer-reviewer findings root (`item_<N>/`) for the G.4 fix loop. |
+   | `<test_fix_plan_path>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>.md` | — |
+   | `<test_fix_findings_dir>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>/` | — |
+   | `<test_fix_review_folder>` | `<state_dir>/test_fix_plan_reviews/<branch>_<gate_key>_round_<gate_round>/` | — |
+   | `<test_fix_findings_root>` | `<state_dir>/test_fix_point_reviews/<branch>_<gate_key>_round_<gate_round>/` | — |
+
+   A review, QA or test-fix path that does not exist yet is created by the phase that writes it; its absence is no missing-file stop.
 
    **On the QA-phase paths.** The five rows `<ui_test_index>` through `<qa_fix_findings_root>` are the same `qa_reviews` family the task-plan flow's Phase E uses, so the qa-tester and the commit step behave identically across both flows.
 
@@ -86,7 +88,7 @@ Every **other** `<…>` name in this file is either a **config value** declared 
 4. **STOP file soft-fail at launch:** if `<state_dir>/STOP` exists, halt and report: `Halted by STOP file at <state_dir>/STOP. Delete the file and re-run <reentry_command> to continue.` Do NOT delete the STOP file yourself. Then stop. Never route this halt through `<escalate>`.
 5. **Initialize safety counters:**
    - Run `echo 0 > <state_dir>/.dispatch_counter`. Keep the counter file out of commits, and never stage `<state_dir>/` as a directory.
-   - `MAX_TOTAL_DISPATCHES = 450` — the hard ceiling on Agent dispatches across the entire session. Phases are: **A** (fix-plan implementation) → **QA** (UI-test augment + QA loop) → **G** (Run gates). Phase A is ~6 dispatches per item × ~30 items = 180 worst case. The QA phase now fans out **per test**: the augment dispatch, then per round (up to `MAX_QA_ROUNDS`) a `qa-tester` dispatch **per test** (skip-`[x]` shrinks re-test rounds to only the still-failing tests), plus per-failure fix loops — ≈2–3× the UI-test count, ~200 worst case for a large plan. 450 gives headroom across both. Phase G's dispatches count against the same ceiling — per failing round, one `test-fix-plan-writer` dispatch, an `architecture-reviewer` loop and the G.4 fix-loop dispatches, across at most `MAX_GATE_ROUNDS` rounds; the gate runs and every commit call are Bash commands and count nothing. If you hit it, halt.
+   - `MAX_TOTAL_DISPATCHES = 450` — the ceiling on Agent dispatches across the session. If you hit it, halt.
 
 ---
 
@@ -125,7 +127,7 @@ Before you leave a phase that owes a block under `${CLAUDE_PLUGIN_ROOT}/instruct
 
 ## Phase A — Fix plan implementation
 
-Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`, substitution row `UR-A`**. That file owns the loop body — pick → route → implement → \[review\] → commit — and row `UR-A` supplies every value this phase substitutes into it, including its `### Named exceptions` → **Row `UR-A`** (the severity→`commit_prefix` rule and its narrow first-paragraph exception, the commit step's staging note, the item numbering and the progress line). Nothing of the loop is restated here.
+Run **the unit loop of `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`, substitution row `UR-A`**. Apply its `### Named exceptions` → **Row `UR-A`** too.
 
 Row `UR-A`'s readiness index is the **fix-plan index** (`<fix_plan_path>`), so Phase A runs until every `[ ]` entry inside its `## Phase 2 Readiness — Ordered Fix List` section is `[x]` — including on entry, when they already all are (a resumed run). Then proceed to **Phase QA**.
 

@@ -61,3 +61,8 @@
 - `git grep -n -F -e 'Nothing of the loop is restated here' -e 'hard ceiling on Agent dispatches' -e 'will be created later' -- plugin/instructions` prints nothing.
 - Each phase still states its entry condition, its dispatch block, every outcome with its route, its commit call and its next phase.
 - `git grep -n -e 'script-driven planning path' -- plugin/instructions/plan_orchestration_instructions_core.md` prints only lines in Phases G and D.
+
+**Deviations from plan:**
+
+- FC's `<qa_review_path>` row keeps `Bind it at runtime to <qa_review_findings_dir>qa_review_<iteration>.md`: that row's Path cell states no path, so the note is the only place in FC that gives it.
+- The pre-cut search ran as combined `git grep -n -F` calls over the distinctive parts, not one call per cut; the per-cut loop form was refused. It found one further plugin copy, the ledger paragraph of FC's `## Phase QA`, left alone because Task 14 owns that section. No test file under `cli/test` or `devscene-flow-host` matched a cut phrase.
