@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_user_review_instructio
 9. [x] **Task 9** — Bring the autonomous fix-plan fork's commits, ledger and safety steps to the bar _(layer: plugin)_ _(points: 20)_
 10. [x] **Task 10** — Bring the fixes core's opening, tables and setup to the bar _(layer: plugin)_ _(points: 20)_
 11. [x] **Task 16** — State in the shipped UI-test README why an augment is not re-graded _(layer: cli)_ _(points: 5)_
-12. [ ] **Task 11** — Bring the fixes core's QA and Run gates phases to the bar _(layer: plugin)_ _(points: 15)_
+12. [x] **Task 11** — Bring the fixes core's QA and Run gates phases to the bar _(layer: plugin)_ _(points: 15)_
 13. [ ] **Task 12** — Bring the fixes core's closing phase and stop lists to the bar _(layer: plugin)_ _(points: 15)_
 14. [ ] **Task 13** — Bring the autonomous fixes fork's bindings and reroute to the bar _(layer: plugin)_ _(points: 20)_
 15. [ ] **Task 14** — Bring the autonomous fixes fork's ledger and Phase D overrides to the bar _(layer: plugin)_ _(points: 15)_

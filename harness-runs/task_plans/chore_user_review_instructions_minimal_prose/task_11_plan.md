@@ -46,3 +46,7 @@
 - For each rule cut from QA.1+, Phase E of `plan_orchestration_instructions_core.md` states the same rule. Where one is missing there, keep it here and record it under **Deviations from plan:**.
 - The augment prompt is identical to the one in `plugin/agents/ui-tests-plan-writer.md`.
 - Each of these has one route: QA off; `R4` seeded `[-]`; `no_ui`; a question from the writer; no existing plan; every test already `[x]`; a `PASS`; a halt with the server up.
+
+**Deviations from plan:**
+
+- The cut skip-`[x]` bullet also said that tests the augment adds or revises are `[ ]` in the index. Phase E does not say it. It was not kept: it describes the writer's output and gives the orchestrator nothing to do. `plugin/agents/ui-tests-plan-writer.md` says `you write every entry at `[ ]``, but does not say outright that a revised test already at `[x]` goes back to `[ ]`; E.1 skips such a test if it does not. That file is not a target of this task.
