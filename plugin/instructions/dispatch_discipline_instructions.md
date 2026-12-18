@@ -12,66 +12,65 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | `<repo_root>` | derived at runtime | The run-copy root, from your flow's `<repo_root>` binding; `$REPO_ROOT` holds the same value. In the commit command, spell it as a literal absolute path, never through a substitution or a variable. |
 
 ---
-An orchestrating agent composes every sub-agent prompt itself, and whatever it adds beyond the block its governing instruction defines exists only in the session transcript — gone when the session ends, while the finding, the verdict and the round count that text shaped are committed and read later as the agent's own. **This file is the canonical policy governing that added text.**
+This file governs what you add to a sub-agent's prompt beyond the block its governing instruction defines.
 
 **Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, and `$REPO_ROOT` from that flow's `<repo_root>` binding, never from the file that cites this one. If either is unresolved, read that `## Setup` first. Where your entry core states no path anchor, take `$REPO_ROOT` from a bare `git rev-parse --show-toplevel`.
 
-**Mode-free and family-neutral.** This file declares no phase, holds no dispatch block of its own, and supplies no mode-specific value; the one fork document it names — cited in `## Push` as that step's rationale source — is a pointer, not a dependency. Every flow that activates it gets the same text.
-
 ## Knowledge, not conclusions — the boundary
 
-One question, asked of every sentence you are about to add to a dispatch prompt: **does the addition change what the agent *knows*, or what it *concludes*?**
+Ask one question of every sentence you are about to add to a dispatch prompt: **does the addition change what the agent *knows*, or what it *concludes*?**
 
-**Knowledge — permitted, and shaped.** Facts the receiving agent cannot obtain from any file it reads: a path correction, which sibling unit owns a site two units both touch, a constraint stated in an artifact outside its read set. Withholding these causes wrong work — the agent re-edits a site another unit already owns, or breaks a constraint it was never shown. Permitted knowledge is not free prose, though: it travels only in the shape `## The sanctioned form` below defines (that section's full heading carries a code span, so it is cited by that backtick-clean short form throughout, exactly as `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` cites its own `### Per-unit review step`).
+**Knowledge — permitted.** Facts the receiving agent cannot obtain from any file it reads: a path correction, which sibling unit owns a site two units both touch, a constraint stated in an artifact outside its read set. Pass them only in the shape `## The sanctioned form` below defines.
 
-**Derivable is not knowledge — the checkout root, settled.** Which checkout the run occupies is not a fact the receiving agent lacks: it obtains that root from a bare `git rev-parse --show-toplevel`, a read-only command an unattended profile allow-lists, and the rule binding every repo-relative path it is given to that root reaches it in the files it already loads. Passing it on a `context_notes:` line therefore changes nothing the agent could not derive, so it is not permitted knowledge and is not to be added — nor is the "pass repo-relative paths to the commit wrapper" extension of it, which is the receiving agent's own contract. A dispatch that carries it anyway is an addition like any other: record it under `## The record — where an addition is written`, where its `why the agent could not derive it:` line has no true answer left to give.
+Never pass the checkout root, or a rule about repo-relative paths: the agent derives both.
 
-**Conclusions — barred.** Four kinds, each named so a borderline addition can be classified rather than argued about:
+**Conclusions — barred.** Four kinds:
 
 - **Attention-steering** — what to suspect, where to look, what to expect to find.
 - **Verdict or severity calibration** — what should count as Must Fix, when to stop failing, what a further round is worth.
 - **Scope narrowing** — what not to check, what not to re-run, which class of finding to pass over.
-- **Output calibration** — what the output should look like relative to other units: its length, its section count, its shape "in keeping with" what already landed. This is the house-pattern ratchet, stated in full in `### What a dispatch prompt is` below, which this file now owns.
-
-Each of the four removes the independence that makes the agent's output evidence rather than confirmation.
-
-**The asymmetry that makes conclusions uniquely corrosive.** Steering **toward** is unfalsifiable-positive: the agent finds what it was aimed at, and no later reader can separate a finding that was *found* from one that was *pointed at*. Steering **away** is unfalsifiable-negative: nobody — the agent included — can know what it would have found. The two are mirror images, they destroy the same property, and **neither leaves a trace in the artifact**. That is why `## The record — where an addition is written` exists: the boundary below cannot be checked after the fact from the artifacts alone, so the addition is written down.
+- **Output calibration** — what the output should look like relative to other units: its length, its section count, its shape "in keeping with" what already landed.
 
 ### What a dispatch prompt is
 
-Do NOT add stylistic or consistency directives to a dispatch prompt. A dispatch prompt is exactly the block its governing instruction defines and nothing more — for a unit-loop dispatch, the shape `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` defines for the row you are running (step 3's prompt plus that row's `Implementer prompt extras` for the implementer; `### Per-unit review step`'s fenced block for the reviewer); for a phase-level dispatch, the prompt written in that phase's own section of the instruction file that governs it — the fenced block in the core that declares that phase, for a phase that core declares, and the pointed-at module's own step spec for a phase a fork's override adds. "Nothing more" bars additions of your own; it does not bar a rule that already lives in a file the agent reads. That carve-out is a **bare pointer** and nothing wider: naming a rule in a file the agent already reads — `apply <file> → <section>` — is permitted, while restating, paraphrasing, summarising, quoting a threshold out of, or adding emphasis to that rule is a **conclusion**, because a paraphrase re-weights what the agent would have read for itself. Telling an agent to "follow the house pattern established by the committed sections" makes every later unit match or exceed the longest earlier one, because under-matching an established precedent reads as under-delivering, and the ratchet compounds across a whole plan. The per-task / per-finding detail file is the spec: if a convention must hold across units, it belongs in that file — dispatch an implementer to put it there — not in your prompt.
+Do NOT add stylistic or consistency directives to a dispatch prompt. A dispatch prompt is exactly the block its governing instruction defines and nothing more:
+
+- **A unit-loop dispatch** — the shape `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` defines for the row you are running: step 3's prompt plus that row's `Implementer prompt extras` for the implementer, `### Per-unit review step`'s fenced block for the reviewer.
+- **A phase a core declares** — the fenced block in that phase's own section of that core.
+- **A phase a fork's override adds** — the step spec of the module the override points at.
+
+You may add a **bare pointer**, `apply <file> → <section>`, to a rule in a file the agent already reads. Never restate, paraphrase or summarise that rule, quote a threshold out of it, or add emphasis to it.
+
+If a convention must hold across units, dispatch an implementer to put it in the per-task / per-finding detail file, never in your prompt.
 
 ## The three measured cases — each decidable under this rule
 
-Three additions observed on one measured run, decided here so the boundary above is settled in advance rather than argued at dispatch time. They are stated **de-identified** — the run, its branch and its repository are not what makes them instructive.
-
-**Case 1 — a "where to be most suspicious" paragraph.** A reviewer dispatch carried an orchestrator-authored paragraph naming the flaw classes to hunt in the diff and asserting that further instances existed. **Attention-steering — barred.** Two of that reviewer's three findings landed inside the space the paragraph named, and which were found and which were pointed at is not decidable from the committed artifacts. The underlying fact — that the branch edits the instructions the orchestrator itself obeys — **is** knowledge and may ride in `context_notes:` as a fact. What may not ride with it: any list of flaw classes, and any assertion about what exists to be found.
-
-**Case 2 — "report Must Fix only for a defect that would cause an implementer to produce wrong work… do not FAIL on stylistic preference."** **Verdict calibration — barred**, however closely it tracks `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md`. On the measured run both instances were immediately followed by the loop's terminating PASS, so that loop's reported round count was produced against a threshold the orchestrator moved mid-loop and cannot be read as the reviewer's own bar. The correct move is a **bare pointer** to `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` — never a paraphrase of its thresholds, never a threshold quoted out of it or adjusted, never an added "only". This is the case the narrowed carve-out in `### What a dispatch prompt is` decides.
-
-**Case 3 — "verification already established… do not re-litigate."** **Mixed — split it.** The facts (which gate ran, at which commit sha, with what result) are knowledge and belong in `context_notes:`, each closing with the source that makes it checkable. The instruction *not to re-check* is **scope narrowing — barred**: the receiving agent keeps the decision whether to re-run, and may spend the dispatch on it. That settles the standing question about narrowing under dispatch-cap pressure — narrowing is legitimate as a **supplied fact**, never as an **instruction**, and it is recorded either way.
+- **The branch edits the instructions you obey.** Pass that fact. Never pass a list of flaw classes with it, or a claim that more flaws exist.
+- **Grading.** Point at `${CLAUDE_PLUGIN_ROOT}/instructions/finding_grades.md` bare. Never put its thresholds in your own words, quote or adjust one, or add an "only".
+- **A gate already ran.** Pass which gate ran, at which commit, with which result. Never pass an instruction not to re-check, even near the dispatch cap.
 
 ## The sanctioned form — the `context_notes:` line
 
-Permitted knowledge travels in exactly one shape: an **optional trailing `context_notes:` line appended to the dispatch block**, below every arg that block's governing instruction defines. One fact per line, each closing with the source that makes it checkable — a path, a commit sha, a finding id. Nothing else belongs on it: no flaw class, no severity, no instruction about what to check or skip.
+Pass permitted knowledge as one optional trailing `context_notes:` line, below every field the dispatch block defines. It is allowed on any dispatch, in any flow.
 
-Its value is positional as much as textual. Because permitted knowledge has exactly one place to be, **anything appearing outside it is visibly a violation** — a later reader does not have to judge a paragraph's intent, only notice where it sat.
-
-Three properties keep it cheap:
-
-- **Omit it entirely when there is no fact to pass**, which is the ordinary case. A ceremonial empty `context_notes:` is worse than none, because a field that is always present invites filling.
-- **It rides any dispatch block in any flow** — implementer, reviewer and writer alike. It is not a unit-loop feature and needs no per-flow variant.
-- **No agent definition declares it.** An agent that does not recognise the arg reads it as prose, exactly as it reads the rest of its prompt — which is why nothing in the implementer or reviewer contracts changes to accept one.
-
-**What this form does not solve — stated plainly.** A structured field constrains **where** text goes, not **what** an orchestrator writes into it: a conclusion typed onto a `context_notes:` line is still a conclusion, and no field shape prevents that. That is exactly why `## The record — where an addition is written` and the receiving-side reporting rule carried by the agent definitions `## The receiving side — the roster that carries the backstop` names exist, rather than this form alone.
+- Write one fact per line, each ending with its source: a path, a commit sha or a finding id.
+- Put nothing else on it. A conclusion written there is still barred.
+- Leave it out entirely when you have no fact to pass.
 
 ## The receiving side — the roster that carries the backstop
 
-The backstop is **universal across the agents a caller bound by this file dispatches to grade** — not limited to the plan/branch-review tier. These agent definitions each state the receiving-side rule under their own `## Unsolicited dispatch guidance`: `architecture-reviewer`, `branch-reviewer`, `business-parity-reviewer`, `docs-reviewer`, `layer-reviewer`, `qa-tester`, `review-plan-reviewer`, `skeptic-reviewer`, `task-plan-reviewer`, `ui-tests-plan-reviewer`. An agent added later that one of the documents in `## Activation` dispatches to grade carries it too.
+A return from one of these agents may carry a `## Unsolicited dispatch guidance` section: write it into the record, as `## The entry format` states.
 
-Two exclusions, each a decision with a reason rather than an omission. **An agent that produces work instead of grading it** — every implementer, every writer — holds no verdict for steering to move, and what it produces is graded by an agent on the roster. **`conventions-reviewer`** does grade, but the setup command that dispatches it is not one of the documents in `## Activation`, so no caller bound by this file composes its prompt.
-
-The rule body lives in those definitions and not here: an agent loads its own file, never this one, and an agent-side pointer at this file would add an activating document, which `## Activation` bars. This section fixes the roster; it does not restate the rule.
+- `architecture-reviewer`
+- `branch-reviewer`
+- `business-parity-reviewer`
+- `docs-reviewer`
+- `layer-reviewer`
+- `qa-tester`
+- `review-plan-reviewer`
+- `skeptic-reviewer`
+- `task-plan-reviewer`
+- `ui-tests-plan-reviewer`
 
 ## The record — where an addition is written
 
