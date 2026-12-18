@@ -18,5 +18,3 @@ An orchestrating caller applies this **routing check** to a return before acting
 A return that fails `## Reading a return` is **not a return**. Record nothing for it, and send the same dispatch again through the dispatching flow's safety contract — a heartbeat and a counted dispatch like any other.
 
 After the **third** consecutive failing return for the same dispatch, take the dispatching section's `error` route: the route that section names as its `error` route, where it names one; otherwise `--outcome error` where that section passes outcomes to `flow-walker.sh`; otherwise the flow's blocker route — `<escalate>` where the flow binds it, else stop and report. Name the agent and the check that failed.
-
-## Who may cite this

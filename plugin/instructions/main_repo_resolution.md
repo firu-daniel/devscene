@@ -28,5 +28,3 @@ Run every command **bare and literal**: no substitution, no variable, no pipe, n
 6. **F6.** `Read` `<candidate>/devscene.config.json`. Take `stateDir` from it, default `devscene`, with any trailing `/` removed, and `projectName`, default the last path segment of `<candidate>`. A config that does not exist takes both defaults. `Read` the registry, `<candidate>/<stateDir value>/autonomous_logs/registry.json`. Its `.runs` object must hold a `<branch>` entry whose `copy_kind` is `clone` and whose `worktree` is `<copy>`. Anything else: stop.
 7. **F7.** Build `<parent of candidate>/<projectName>-<branch>`, with every `/` in `<branch>` turned into `-` and `<parent of candidate>` being `<candidate>` with its last path segment removed. It must equal `<copy>`. Anything else: stop.
 8. **F8.** Every check held: `<MAIN_REPO>` is `<candidate>`.
-
-## Who may cite this
