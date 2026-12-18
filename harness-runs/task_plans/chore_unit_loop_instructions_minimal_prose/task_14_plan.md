@@ -39,3 +39,9 @@
 - Every token in the table is used outside its own row.
 - `git grep -n -E -e 'canonical-doc|§2\.[0-5]' -- plugin` — each citing sentence still finds what it cites.
 - Each removed fact is in `docs/watcher.md`, `docs/remote-execution.md`, `docs/sandbox-verification.md` or `docs/instruction-files.md`. Keep a fact that is in none of them in the plugin file, and name it in the return. Edit no file under `docs/`.
+
+**Deviations from plan:**
+
+- `### 2.5` step c keeps what the `(API overload)` suffix is for: it tells this pause apart in the notification's log tail. A search of the four named documents found that fact in none of them.
+- `### 2.3` also keeps that a resumed run does not reconcile the uncommitted edits a §2.5 pause can leave, but re-runs the unit. The resumed fork acts on it.
+- Six of the seven selected tree guards ran in one single-file-command call naming all six files, rather than one call each. All passed.
