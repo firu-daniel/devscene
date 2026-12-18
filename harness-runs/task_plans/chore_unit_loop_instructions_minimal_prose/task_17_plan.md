@@ -26,3 +26,8 @@
 - `git grep -n -F -e 'Ein' -- plugin/instructions/mode_contract.md scripts/check-typos.sh` prints nothing.
 - `git grep -n -F -e 'Who may cite this' -- docs/structured-agent-returns.md` prints nothing that sends a reader to the plugin file for the list.
 - Every path and heading `docs/instruction-files.md` cites exists.
+
+**Deviations from plan:**
+
+- `docs/instruction-files.md`, the list for `## The test-run rule`: removed `plugin/instructions/plan_orchestration_instructions_autonomous.md`. `git grep -F 'The test-run rule'` finds no pointer in that file, at the branch tip or at `e9a1f72c`, so the entry was stale when the list was copied.
+- `docs/development.md`, **The audit it stands over, measured.**: "in the deliberate set above" now reads "in the deliberate set as it stood then", because the dated measurement was taken while `Ein` was in the set.

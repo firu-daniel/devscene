@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 14. [x] **Task 14** — Bring the pause and self-pause protocol to the bar _(layer: plugin)_ _(points: 20)_
 15. [x] **Task 15** — Bring the clarification digest to the bar, with its sibling modules' copies _(layer: plugin)_ _(points: 20)_
 16. [x] **Task 16** — Update two tests that name text the plugin files no longer carry _(layer: cli)_ _(points: 5)_
-17. [ ] **Task 17** — Point the developer documents and the typo check at the moved notes _(layer: general)_ _(points: 10)_
+17. [x] **Task 17** — Point the developer documents and the typo check at the moved notes _(layer: general)_ _(points: 10)_
 
 ## Scope register
 

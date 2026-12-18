@@ -103,7 +103,6 @@ This list is for the heading `## The test-run rule` alone, and it is closed. Poi
 - `plugin/agents/branch-reviewer.md`
 - `plugin/agents/skeptic-reviewer.md`
 - `plugin/instructions/plan_orchestration_instructions_core.md`
-- `plugin/instructions/plan_orchestration_instructions_autonomous.md`
 - `plugin/instructions/code_review_instructions.md`
 - `plugin/instructions/code_review_fixes_instructions.md`
 - `plugin/instructions/user_review_fixes_instructions.md`
