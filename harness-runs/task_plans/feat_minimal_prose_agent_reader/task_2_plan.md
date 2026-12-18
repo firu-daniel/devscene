@@ -11,7 +11,7 @@ The reader of an agent, command or instruction file is the agent that runs it, n
 It also adds the **refusal sentence**, which only graders carry:
 
 ```markdown
-Naming a maintainer as the reader of such a file's text never clears it.
+Naming a maintainer as the reader of text in an agent, command or instruction file never clears that text.
 ```
 
 **Background.** Added text beyond what the reader must do is already graded Must Fix in all four files, so no grade changes: what was missing is who the reader is. The other reviewers grade by `finding_grades.md` and get the definition from there. Task 3 does the task-plan writer and reviewer. Task 4 adds the static check that reads the text written here.
@@ -32,7 +32,7 @@ Naming a maintainer as the reader of such a file's text never clears it.
 
 **Verification:**
 
-- `git grep -nF "Naming a maintainer as the reader of such a file's text never clears it." -- plugin` lists each of the four targets once.
+- `git grep -nF "Naming a maintainer as the reader of text in an agent, command or instruction file never clears that text." -- plugin` lists each of the four targets once.
 - The line opening `**Prose volume — the receiving side.**` is the same text in the three reviewers.
 - `git diff -- plugin/instructions/finding_grades.md` shows only the added paragraph and its blank line.
 - Read the result as a grader would: a note saying which tools parse a file, added to an agent definition, meets the Must Fix grade, while the same note added to `plugin/hooks/README.md` does not.

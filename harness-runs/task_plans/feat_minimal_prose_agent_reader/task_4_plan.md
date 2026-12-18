@@ -13,7 +13,7 @@ The reader of an agent, command or instruction file is the agent that runs it, n
 The **refusal sentence**:
 
 ```markdown
-Naming a maintainer as the reader of such a file's text never clears it.
+Naming a maintainer as the reader of text in an agent, command or instruction file never clears that text.
 ```
 
 Where each stands:
