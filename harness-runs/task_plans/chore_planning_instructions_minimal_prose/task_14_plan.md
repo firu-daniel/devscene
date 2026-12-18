@@ -40,6 +40,13 @@
 
 **Not copies, so left alone:** QT's steps 1 and 4 and its **No auto-skip** paragraph state what the supervised flow does differently. FC's QA.0 is that flow's own, and so is the rest of its QA.1+ beyond the credentials clause.
 
+**Deviations from plan:**
+
+- The merged opening keeps the words `skip Phase E entirely` and `do not fail`, because `plan_orchestration_instructions_autonomous.md` quotes them as the core's own.
+- FC → `## Phase QA`: the merged paragraph joins the phase's opening gate line, as in the core. The sentence `Phase QA is skipped only when the writer returns …` and its parenthesis went with it, because the merged paragraph now carries that ground and *only* contradicted the other two.
+- QT step 2's lead paragraph said the core states *why* the root is not discovered by globbing. The core now states only that the root is never searched for, so the pointer says that.
+- **Assumption:** the refused-probe paragraph states that a readable log with no bind or exit error lets the flow go on to step 4. The old text only implied it; reversible by deleting one clause in the core and in QT.
+
 **Verification:**
 
 - `git grep -n -F -e 'The two skips have different provenances' -e 'Both halves of that spelling' -e 'one above the port a dev server takes by default' -- plugin` prints nothing.
