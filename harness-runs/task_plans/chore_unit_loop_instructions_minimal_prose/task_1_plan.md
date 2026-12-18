@@ -25,3 +25,7 @@
 - Every `plugin/…`, `cli/…` and `docs/…` path the document names exists.
 - `jq empty devscene.config.json` exits zero, and `git diff HEAD -- devscene.config.json` shows only two added `treeGuards` entries. Each has exactly the keys `test` and `covers`; `covers` is `docs/instruction-files.md` in both, and `test` is `test/agent-return-schemas.test.mjs` in one and `test/main-repo-resolution-corpus.test.mjs` in the other.
 - `git diff HEAD --stat` names no file under `plugin/` or `cli/`.
+
+**Deviations from plan:**
+
+- The reasons of classes (i) and (i-b) are corrected, not copied. `mode_contract.md` says `override 2` has no hit outside `plugin/instructions/` and `plugin/commands/`, and that no shipped out-of-scope file names a class (i-b) anchor by file or heading. `git grep -n -i "override 2" -- cli` shows the label in comments of `cli/templates/scripts/autonomous-watcher.sh` and `cli/templates/scripts/prompt-injection-screen.sh`, and a comment in the second names the clarification channel's file and heading. The document states this, and adds `plugin/instructions/prompt_injection_screen.md` to the sites that use the label.
