@@ -144,103 +144,74 @@ While a meta-review loop runs, neither `*g` nor `*m` is `[x]`. After its `PASS` 
 review's commit.
 
 ### 1.4 Creation
-**Task engine — the `planner fork's Setup` creates the ledger once per branch, idempotently.** If
-`<state_dir>/flow_progress/<branch>_progress.md` already exists (a resume), do NOT recreate or reset it — read
-it. The task engine has exactly one ledger per branch and it only ever grows monotonically. On the create
-path the fork writes the `## Run mode` block — on the `phases:` line the flags it read from
-`devscene.config.json`, and on the `remote-skipped:` line the phase ids the launch prompt's headless-run clause
-excludes (`none` when it carries no such clause) — and, in that **same write**, seeds a `[-]`-eligible entry
-as `[-]` rather than `[ ]` when the `phases.*` flag gating it is `false` in `devscene.config.json`, **or** the
-recorded `remote-skipped:` line names `qa` and the entry is `E` — never `P2` (§1.3 maps switch to entry). The
-configuration and the launch prompt are read before the ledger is written, so both provenances are known at
-that one write, and a resume, which
-re-reads the recorded block rather than the prompt, keeps the `remote-skipped:` line. Because a
-resume does **not** re-read or reset the ledger (the rule just above), the block recorded at creation is what
-governs the branch from then on.
+**Task engine — the planner fork's Setup creates the ledger once per branch.** If
+`<state_dir>/flow_progress/<branch>_progress.md` already exists, read it: never recreate or reset it, and keep
+its recorded `## Run mode` block, which governs the branch from its creation on. Otherwise read
+`devscene.config.json` and the launch prompt first, then in **one write**:
+- write the `## Run mode` block: on the `phases:` line the flags from `devscene.config.json`, on the
+  `remote-skipped:` line the phase ids the launch prompt's headless-run clause excludes, or `none` when it
+  carries no such clause;
+- seed `[-]` each entry §1.3's switch list reaches from that block — `E`, never `P2`, when the
+  `remote-skipped:` line names `qa` — and every other entry `[ ]`, except `P0` (**The screen entry.** below).
 
-**Under script-driven planning, the run driver's `task_setup` graph creates the ledger instead**, before the
-screen runs, on the same idempotent terms. It takes the `remote-skipped:` line from the driver's
-`--remote-skipped`, seeds `P0` `[ ]`, and commits with `commit-on-branch.sh --artifact ledger` and no
-`--push` — the one creation commit that departs from §1.6's creation call; the planning row's drive-start
-publish pushes it. Once the screen is clear, the graph flips `P0` `[x]`, committed as
-`chore: Flow progress P0 for <branch>`.
+When the run driver made the ledger, it already exists. Its `P0` may still be `[ ]`, in which case a passed
+screen flips it (**A later launch** below).
 
-**User-review engine — the `fix-plan fork's Setup` creates OR re-seeds the ledger per round.** Each
-user-review round is a fresh `R1–R5` + `RG` fix cycle against the same branch/run copy, and the ledger is committed,
-so the *previous* round's all-`[x]` ledger is present at the next round's start. Decide by comparing the
-existing ledger's header round to the **active round** (the latest `<branch>_review[_<n>].md`):
-- exists **and** header round **==** active round → **resume** (read it, do NOT reset — a pause/park resume
-  within the same round);
-- exists with an **older** header round (a fresh round) → **re-seed**: overwrite from the template with the
-  new round number (fresh all-`[ ]` `R1–R5` and `RG`), so §1.7 does not skip the new round as already-done;
-- absent → **create** from the template with the active round.
+**User-review engine — the fix-plan fork's Setup creates or re-seeds the ledger per round.** Compare the
+existing ledger's header round with the **active round** (the latest `<branch>_review[_<n>].md`):
+- header round **==** active round → **resume**: read it, do not reset it, and leave its `## Run mode` block
+  as it is;
+- **older** header round → **re-seed**: overwrite it from the template with the new round number;
+- no ledger → **create** it from the template with the active round.
 
-⚠️ The round comparison is **load-bearing**: without it a round-≥2 run reads the stale all-`[x]` ledger and
-§1.7 skips the entire fix cycle — **silently voiding the round**.
+⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
+§1.7 skips the entire fix cycle, **silently voiding the round**.
 
-On the **create** and **re-seed** paths alike the `## Run mode` block is derived for the active round from the
-flags the fork read from `devscene.config.json` and **that round's** launch prompt's headless-run clause, in the
-same write as the fresh all-`[ ]` `R1–R5` and `RG`, and `R4` is seeded `[-]` when `phases.qa` is `false` in
-`devscene.config.json`, **or** the recorded `remote-skipped:` line names `qa`. Because the re-seed re-records that line from the round's own launch
-prompt, a round started from a terminal after a headless one is not excluded. On the **same-round resume** path the block
-is read, never rewritten — like every entry around it.
+A create and a re-seed each write, in one write, the `## Run mode` block — the `phases:` line from
+`devscene.config.json`, the `remote-skipped:` line from **that round's** own launch prompt, never from the
+ledger being replaced — with `R1–R5` and `RG` `[ ]`, except that `R4` is seeded `[-]` when `phases.qa` is
+`false` or the `remote-skipped:` line names `qa`.
 
-**Tie-break.** A `phases.*` value edited mid-branch does not re-seed a ledger. Each phase's
-**`Skip this phase unless …`** configuration gate re-reads the **live `devscene.config.json`** on every entry,
-so a flag edit can run a phase whose entries were seeded `[-]`, or skip one whose entries are `[ ]` — and no
-flip repairs either state (§1.5). **Changing a `phases.*` value mid-branch therefore means editing the live
-file, the recorded `phases:` line and the markers it seeded in one act — all three, or none.** A ledger whose
-`phases:` line disagrees with the live configuration is an **unresolved ledger** for §1.8 and is escalated
-there, never silently reconciled.
+**Tie-break.** Each phase's **`Skip this phase unless …`** gate re-reads the **live `devscene.config.json`** on
+every entry, while the ledger keeps the markers it was seeded with. **Changing a `phases.*` value mid-branch
+therefore means editing the live file, the recorded `phases:` line and the markers it seeded in one act — all
+three, or none.** A fork never re-seeds a ledger for such an edit and never reconciles a disagreement silently:
+§1.8 escalates it.
 
-**The screen entry.** The screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) runs
-before every creation, re-seed and resume, and hands the owning fork its `SAFE` `(path, sha)` pairs.
-- **Task engine:** the creation write lays `P0` down `[x]` with one §1.3 record line per pair — still one
-  write and one commit.
+**The screen entry.** Run the screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) before
+every creation, re-seed and resume. It hands the owning fork its `SAFE` `(path, sha)` pairs.
+- **Task engine:** the creation write lays `P0` down `[x]` with one §1.3 record line per pair.
 - **User-review engine:** the create and re-seed writes lay `R0` down `[x]` with this session's pairs **plus
-  every `screened:` line of the ledger being replaced**, whether it sat under `P0` or an earlier `R0`, so a
-  round never re-screens a file an earlier run passed.
+  every `screened:` line of the ledger being replaced**, whether it sat under `P0` or an earlier `R0`.
 - **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
   flip (§1.5). On a ledger with no `P0` / `R0` line, that flip first inserts the entry `[x]` as the first
-  line of its section. A task-engine launch whose screen passed and that finds `P0` `[ ]` (left so by the
-  run driver's setup graph, whose screen stopped before its `mark_screened` node) flips it to `[x]` in that
-  same edit, whether or not it appends a line. Under script-driven planning, the run driver's setup graph
-  appends its pairs under `P0` the same way, one pair per commit, each committed as
-  `chore: Flow progress P0 for <branch>`.
-- **A launch whose screen parks** writes nothing to the ledger on the engine session's path. Under the run
-  driver, the ledger is already committed with `P0` `[ ]` when its screen parks.
+  line of its section. A task-engine launch whose screen passed and that finds `P0` `[ ]` flips it to `[x]`
+  in that same edit, whether or not it appends a line.
+- **A launch whose screen parks** writes nothing to the ledger.
 
-In every create/re-seed case, commit the ledger immediately via the wrapper (§1.6) so it is tracked from step
-one; on the same-round resume path there is nothing to commit (wrapper exit 3).
+Commit every creation and re-seed at once with §1.6's creation call. A same-round resume commits nothing.
 
 ### 1.5 Who flips
-The **driving fork** flips only its own entries — the **planner** flips `P1–P3`, the **orchestrator** flips
-`A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included, the **fix-plan fork** flips `R1–R2`, the **fixes fork** flips `R3–R5`, `RG` included.
-On the script-driven path the run driver owns `Ds`, `Do` and `Dc` and flips each when it runs that step. **Sub-agents never touch the
-ledger** (implementers and reviewers stay single-purpose). Flip points are named in each fork's thin
-override.
+The **driving fork** flips only its own entries, at the flip points its own overrides name:
 
-`P0` is written by the planner fork or, under script-driven planning, by the run driver's setup graph, which
-also appends its record lines; `R0` is written by the fix-plan fork; a flip of either commits under §1.6's
-fixed subject `chore: Flow progress <entry-id> for <branch>`. Neither
-ever goes back to `[ ]`: a later file that parks stops the run at the screen, which gates every launch, and
-the marker is not what gates it.
+| Fork | Entries |
+|---|---|
+| planner | `P0`, `P1–P3` |
+| orchestrator | `A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
+| fix-plan fork | `R0`, `R1–R2` |
+| fixes fork | `R3–R5`, `RG` included |
 
-`[-]` is **not** a flip: it is set at ledger **creation / re-seed by the creating fork**, from the recorded
-`## Run mode` block and the phase configuration (§1.4), so it does not disturb "the driving fork flips only
-its own entries" above. A `[-]` entry is already **resolved**, and the seeding act is the **only** thing that
-resolves it — nothing later in the run does. A driving fork that reaches a `[-]` entry leaves it alone: no
-fork flips it, in either direction. Re-running creation is idempotent exactly as §1.6 describes (no diff →
-wrapper exit 3).
+The run driver flips `Ds`, `Do` and `Dc` when it ran those steps. **Sub-agents never touch the ledger.**
 
-**No rule anywhere licenses writing `[x]` over an entry whose phase never ran** — not for a `phases.*` flag
-that is `false`, not for an execution-environment exclusion, and not for an entry a fork finds still `[ ]` at
-the end of a run.
-`[x]` asserts, on §1.2's terms, that the phase ran and committed its artifact, so an `[x]` over a phase that
-was switched off destroys the one record a reader consults to tell a real completion from a false one. It is
-strictly worse than leaving the entry `[ ]`, which at least reads as unfinished. An eligible entry that
-should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, never by flipping it. A
-Phase D step that failed did run, so its `[x]` is §1.2's outcome and not a breach of this rule.
+`P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.
+
+`[-]` is **not** a flip: the creating fork sets it at creation or re-seed (§1.4), and the entry is then
+resolved. No fork flips a `[-]` entry, in either direction.
+
+**Never write `[x]` over an entry whose phase never ran** — not for a `phases.*` flag that is `false`, not for
+an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it
+`[ ]`. An entry that should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, as
+§1.8's remedy states, never by flipping it. A Phase D step that failed did run, so its `[x]` is §1.2's outcome.
 
 ### 1.6 How to flip / create — direct `commit-on-branch.sh`, never a bare `git commit`
 A flip takes one of two forms, chosen by §1.2:
@@ -254,148 +225,113 @@ Of the task engine's Phase D steps, one that commits an artifact rides on that c
 nothing or whose commit was refused flips alone, and so does `Dd` always, because the docs phase's commits are
 its own.
 
-For the initial creation, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
-That one call commits and pushes. Call each wrapper once, alone. **Once, alone** means
+For the initial creation and a re-seed, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
+
+Call each wrapper once, alone. **Once, alone** means
 its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`,
-`$(…)` or shell variable before or after it. It names `<MAIN_REPO>`'s copy, because that copy
-is the one the unattended permission profile runs outside the sandbox: the run copy's own scripts stay sandboxed,
-where a commit cannot move the main checkout's branch, whose whole `.git` the profile write-denies.
+`$(…)` or shell variable before or after it. Name `<MAIN_REPO>`'s copy, never the run copy's own, which runs
+inside the sandbox and cannot move the branch.
 Spell the command literally — `<MAIN_REPO>`,
 `<repo_root>` and `<entry-id>` each as the text it resolves to, with no `$` anywhere
-in the command: never `"$REPO_ROOT"`, `${branch}` or any other variable. From a run copy, the script-allowlist
-guard does not vouch for the main checkout's copy, so the profile's literal `allow` entry is each call's only
-grant, and a command carrying a shell expansion does not match it. The wrapper's artifact table fixes the
-ledger path and the subject, so the call names neither: a ride-on flip lands under its carrying commit's subject,
+in the command: never `"$REPO_ROOT"`, `${branch}` or any other variable. A call carrying a shell expansion is
+refused. `<entry-id>` matches `[A-Za-z0-9.]+`.
+
+The wrapper fixes the ledger path and the subject, so the call names neither, and adds no trailer and no
+`--no-verify`: a ride-on flip lands under its carrying commit's subject,
 and a flip-alone as `chore: Flow progress <entry-id> for <branch>`
 (e.g. `chore: Flow progress A1.5f for <branch>`; for creation, `chore: Add flow-progress ledger for
-<branch>`), with no `Co-Authored-By:` / trailer and no `--no-verify`. `<entry-id>` matches `[A-Za-z0-9.]+`.
+<branch>`).
 
-The flip is a Bash call costing **zero** dispatches against `MAX_TOTAL_DISPATCHES`.
+Read the call by its exit. A failing call prints `error: <line>`:
+- **0** — committed. An `index_sync: failed — …` line beside it is still a landed commit.
+- **1** — a refusal or a git failure.
+- **2** — protected branch.
+- **3** — nothing to commit.
+- **4** — the branch moved or its ref could not be locked: nothing committed, and the same call may be issued
+  again.
+- **5** — `--require-work` found no work file: nothing committed.
 
-`commit-on-branch.sh` stages by explicit path — never `git add -A`/`.` — refuses a protected branch, and
-commits by plumbing, so no commit hook runs. It prints its return block, or `error: <line>` with exit 1 (a
-refusal or a git failure), 2 (protected branch), 3 (nothing to commit), 4 (the branch moved or its ref could
-not be locked — nothing committed, and the same call may be issued again) or 5 (`--require-work` found no
-work file — nothing committed). A landed exit 1 — the commit stands,
-the run copy's index did not take it — is re-synced by the wrapper itself, which then exits 0 and adds an
-`index_sync: failed — …` line only when that re-sync did not take. `--push` runs after exit 0 or exit 3 and
-never after a refusal. **Idempotency:** re-flipping an already-`[x]`
-entry stages no diff → the wrapper prints `error: nothing to commit` and exits **3** → no commit is made, and
-the same call still pushes. Re-running a ride-on call whose commit already landed is the same exit **3**, with
-the push still running. This makes every flip safe to re-run on a resumed run. If a flip is ever refused,
-treat the commit as **not landed** and re-run it as a plain single-statement command.
+**Idempotency:** a flip or ride-on call issued again after its commit landed prints `error: nothing to commit`,
+exits **3**, commits nothing and still pushes. That is not a failure: every flip is safe to re-run on a
+resumed run.
 
 `--flip` is refused with exit 1 before anything is ticked, a refusal no re-run lifts: on a `[-]` entry, on an entry the ledger does not
-name, and on a `task` / `review_item` unit whose readiness index keeps another `[ ]`. A ride-on call's
-`ledger_flipped:` line names the ledger line it ticked — or `already-[x]: <line> — not flipped by this call`,
-or `none` without `--flip`.
+name, and on a `task` / `review_item` unit whose readiness index keeps another `[ ]`. Any other refused flip
+has **not landed**: issue it again as a plain single-statement command.
 
-`--push`'s `pushed:` line is one of `yes`, `no` (no `--push`), `failed`, `gone` or `refused`. `failed` is
-transient and non-blocking. `gone` means the remote deleted the branch, which no later push re-creates.
-`refused` is the push guard's refusal of the commits to send: its record fails the run through the watcher,
-and the flow does nothing about it. None of them undoes the commit.
+A ride-on call's `ledger_flipped:` line names the ledger line it ticked — or
+`already-[x]: <line> — not flipped by this call`, which needs no action, or `none` without `--flip`.
 
-**A landed commit is never repaired.** A flip, a creation, or any artifact commit that cites this section, that
-landed stays as it landed, whatever is wrong with it — the rule
-`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states for every commit
-through the main checkout's wrapper: no amend, reset, rebase, `git update-ref` or second commit in its place.
-The commit point halts and hands off through the flow's **existing** `<escalate>` binding, naming the commit and
-what is wrong with it.
+`--push` runs after exit 0 or exit 3 and never after a refusal. Its `pushed:` line never undoes the commit, and
+none of its values stops the flow:
+- `yes`, or `no` (no `--push`).
+- `failed` — transient and non-blocking.
+- `gone` — the remote deleted the branch, which no later push re-creates.
+- `refused` — the push guard refused the commits to send. Do nothing about it: its record fails the run
+  through the watcher.
+
+**A landed commit is never repaired**, whatever is wrong with it —
+`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states the rule, which binds
+every flip, creation and artifact commit that cites this section. Halt and hand off through the flow's
+`<escalate>` binding, naming the commit and what is wrong with it.
 
 ### 1.7 Resume-from-ledger (every fork, on every (re-)entry)
 1. Read `<state_dir>/flow_progress/<branch>_progress.md`.
-2. The **first `[ ]` phase entry** is the resume point. A `[-]` entry is not a `[ ]` entry, so a phase
-   excluded before the run began — by a `phases.*` flag or the execution environment — is provably never the resume point
-   — not on this entry and not on any later one.
+2. The **first `[ ]` phase entry** is the resume point. A `[-]` entry is never the resume point.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
-   re-commit. This holds step by step inside the task engine's Phase D: a session that enters it starts at
-   its first `[ ]` entry and runs no resolved step again.
-4. Within the resume-point phase, the phase's **detail index** drives within-phase resume, exactly as the
-   per-task / per-finding / per-test loops already do today (find the first `[ ]` item). A review phase is
-   resumed from its ledger mark and its index's `[ ]` entries, never from a file's existence: an index on
-   disk whose `*g` is still `[ ]` is regenerated, unless an answered review question is pending for it (§1.3). The planning
-   entries `P1` and `P2` have no detail index: their within-phase position is the planning walker's
-   saved walk, as `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` →
-   `## Override 2 — resumability` applies it. That walk is machine-local and never a second record — where it
-   and this ledger disagree, this ledger wins — and a planning loop whose entry is `[ ]`, with its draft on
-   disk and no usable walk, is reviewed again rather than skipped. Whether that draft is committed changes
-   nothing: an unconverged plan is in branch history by design, and `P1` / `R1` is the only signal a
-   planning loop converged. Without a usable walk the within-round position is read, best effort, by the
-   walker's `start` from the round files (task plan; the loop counter starts at 0, because only a continued
-   saved walk carries it) or by the fork's own rule (fix plan), with the round's whole set of due
-   reviewers as the fallback. This holds on every resume of a planning loop — after a pause, a park or an overload
-   self-pause, and on a re-entry with or without a saved walk.
-5. `PAUSE_PROGRESS.md` (§2) is read only as a **human-readable hint / audit trail** — the ledger is
-   authoritative. This composes with the clarification park/resume (`Override 2(a)`): the top-level answered pairs
-   the watcher resumed for are consumed as `Override 2(a)` states; the ledger independently says which phase to be in.
+   re-commit. This holds step by step inside the task engine's Phase D: start at its first `[ ]` entry and run
+   no resolved step again.
+4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
+   - **A review phase** resumes from its ledger mark and its index's `[ ]` entries, never from a file's
+     existence: regenerate an index on disk whose `*g` is still `[ ]`, unless an answered review question is
+     pending for it (§1.3).
+   - **`P1` and `P2`** have no detail index: the planning walker's saved walk gives the position, as
+     `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` →
+     `## Override 2 — resumability` applies it. Where the walk and this ledger disagree, this ledger wins.
+   - **A planning loop whose entry is `[ ]`**, with its draft on disk and no usable walk, is reviewed again,
+     never skipped, whether or not that draft is committed: `P1` / `R1` is the only signal that a planning loop
+     converged. Take the within-round position from the walker's `start`, which reads the round files and
+     starts the loop counter at 0 (task plan), or from the fork's own rule (fix plan). Where neither gives one,
+     dispatch the round's whole set of due reviewers.
+5. Read `PAUSE_PROGRESS.md` (§2) only as a **hint**: the ledger is authoritative. A clarification resume
+   consumes its answered pairs as `Override 2(a)` states, and this ledger still says which phase to be in.
 
 **The Run gates entries.** `G` and `RG` have no detail index: within that phase the resume point is the
 phase's own derivation, `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
-`## Phase G — Run gates` → `### G.0 Resolve the round`, which this file does not restate. A ledger created
-before the Run gates phase shipped carries no `G.` / `RG.` line; a resume whose first `[ ]` entry is `D.` /
-`R5.` on such a ledger runs Phase G before Phase D. There is no entry to flip, so it records no flip, and
-§1.8's predicate is unaffected — it reads only the entries present.
-
-This is what makes resume deterministic and answers "will the fork know where to resume" — it also removes
-the naive re-run of the non-checkbox review phases that the existing clarification park/resume otherwise
-suffers.
-
-**Consumer cost of the third marker — zero parsers, one prose edit.** Three consumers, none of which parses
-the ledger. The watcher (`<scripts_dir>/autonomous-watcher.sh`) only *names* it in the resume prose it emits
-into a relaunch prompt ("continue at the first phase entry still marked [ ] and SKIP every phase already
-marked [x]"), which stays true verbatim under `[-]`, since a `[-]` entry is neither of the two markers that
-sentence quantifies over. `/devscene:branch-status` reads the ledger to name its first `[ ]` entry as the run's
-phase and to see whether `Bg` is `[x]`, so a `[-]` entry, being neither marker it looks for, leaves its output
-unchanged. `/devscene:branch-resume` **does**
-state the marker set in its own resume prose ("skipping every phase already marked `[x]` or `[-]`"), so it is
-edited whenever that set changes — it already carries the third marker. To re-derive which surfaces name a
-marker at all, grep the corpus for the literal `[-]`.
+`## Phase G — Run gates` → `### G.0 Resolve the round`. An older ledger may carry no `G.` / `RG.` line: a
+resume whose first `[ ]` entry is `D.` / `R5.` on such a ledger runs Phase G before Phase D and records no flip
+for it. §1.8 reads only the entries present.
 
 ### 1.8 Completion check — no Done summary over an unresolved ledger
-No run declares itself done over a ledger that still carries an unresolved entry. The driving fork verifies
-the ledger is fully resolved **before** it flips the terminal entry:
+Verify that the ledger is fully resolved **before** flipping the terminal entry:
 
 - **When.** Once per run, at Phase D, **after** every other Phase-D step that writes an artifact (the branch
   statistics, the phase's dispatch-additions record, the improvement-observations write, and the
-  clarification-digest write) and **immediately before** the terminal entry's flip.
-  Not per phase, and not after the flip. In the task engine that is when `D` is the only Phase D entry still
-  `[ ]`, and the check covers `Dd`, `Ds`, `Do` and `Dc` (resolved on §1.2's terms) with every other entry.
-- **What is read.** The committed ledger, whole — both checklist sections, every phase entry — plus the
-  `## Run mode` block's `phases:` line and the live `devscene.config.json`. The block contributes no *entry*:
-  it carries no checkbox by design (§1.3).
+  clarification-digest write) and **immediately before** the terminal entry's flip. In the task engine that is
+  when `D` is the only Phase D entry still `[ ]`, and the check covers `Dd`, `Ds`, `Do` and `Dc` with every
+  other entry.
+- **What is read.** The committed ledger, whole — both checklist sections and the `## Run mode` block's
+  `phases:` line — and the live `devscene.config.json`.
 - **The predicate.** Every phase entry **other than the terminal entry itself** is `[x]` or `[-]`, **and**
-  the recorded `phases:` line matches the live `devscene.config.json`. The terminal entry is `[ ]` at this
-  instant by construction — it is the flip this check gates — so it is never its own subject. A `phases:`
-  disagreement means a `phases.*` value was edited mid-branch (§1.4 **Tie-break**), so at least one `[-]` or
-  `[ ]` no longer describes what the gates did.
-- **Pass.** Flip the terminal entry and continue to the Done summary, unchanged.
+  the recorded `phases:` line matches the live `devscene.config.json`.
+- **Pass.** Flip the terminal entry and continue to the Done summary.
 - **Fail — any other entry still `[ ]`, or a `phases:` disagreement.** Do **not** flip the terminal entry and
-  do **not** emit the Done
-  summary. That entry is a phase that neither ran nor was authorised to be skipped, which is a blocker and
-  not a summary line. On a disagreement, name the entry ids the edited flags gate exactly as an unresolved
-  `[ ]` is named. Halt and hand off through the flow's **existing** `<escalate>` binding, at the halt
+  do **not** emit the Done summary. Halt and hand off through the flow's `<escalate>` binding, at the halt
   site its core states in `## Stop conditions (halt and do NOT continue)`, naming every unresolved entry id
-  and the phase each one names. This document defines **no channel of its own**: it owns the check, the
-  cores own where a flow may halt. This site is **unconditional**: it does not pass through the
-  ask-vs-assume policy, and there is no assume-and-proceed arm for it. That policy weighs whether a decision
-  is reversible enough to take alone; the decision here is whether the run may declare itself done, which is
-  the one thing the check exists to take out of the fork's hands. It borrows the cores' halt channel and
-  nothing else about how that channel is normally entered.
+  and the phase each one names. On a disagreement, name the entry ids the edited flags gate in the same way.
+  This halt is **unconditional**: the ask-vs-assume policy does not apply to it, and there is no
+  assume-and-proceed arm.
 
-**The remedy the hand-off must carry.** The fork picks none of the four dispositions — the **operator**
-does, over the entry ids the hand-off named: the phase genuinely did not run and is owed, so re-enter and
-run it; the phase was switched off before the run began but its marker was never seeded (an in-flight ledger
-created before this rule shipped), so the marker is corrected the way §1.4's **Tie-break** already
-prescribes — edit the recorded block and the markers it seeded, then resume; a `phases.*` value was edited
-mid-branch, so the operator restores the recorded `phases:` line and its markers, or re-seeds the ledger
-deliberately; or the entry is stale for a fourth reason the operator names. **The fork never edits a marker to clear its own check**, which would make
-the check self-satisfying; §1.5 already bars writing `[x]` over a phase that never ran, and correcting a
-wrongly seeded entry is a seeding fix, not a flip.
+**The remedy the hand-off must carry.** List these four dispositions over the entry ids named. The
+**operator** picks one; the fork picks none:
+1. The phase did not run and is owed: re-enter and run it.
+2. The phase was switched off before the run began but its marker was never seeded: correct the recorded block
+   and the markers it seeds, as §1.4's **Tie-break** prescribes, then resume.
+3. A `phases.*` value was edited mid-branch: restore the recorded `phases:` line and its markers, or re-seed
+   the ledger deliberately.
+4. The entry is stale for another reason the operator names.
 
-**Cost, and interaction with the invariants.** The check is a read of one short committed file the fork
-already opens on every (re-)entry (§1.7), plus `devscene.config.json`. It dispatches nothing, so it touches no `MAX_TOTAL_DISPATCHES`
-budget; it commits nothing, so it adds no commit point to §3's clean-tree set. Its fail path leaves the tree
-clean, because every earlier Phase-D artifact is already committed.
+**The fork never edits a marker to clear its own check.**
 
 ---
 

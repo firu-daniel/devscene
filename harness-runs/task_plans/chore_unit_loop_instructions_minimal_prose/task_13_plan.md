@@ -41,3 +41,9 @@
 - Every command, subject and quoted output line of §1.6 is byte-identical.
 - `git grep -n -E -e 'canonical-doc|§1\.[4-8]|### 1\.[4-8]' -- plugin` — each citing sentence still finds what it cites.
 - Each removed driver fact is in `docs/flow-graph-walker.md`, and each removed note is in `docs/instruction-files.md`, section 4. Name in the return any that is in neither, and keep it in the file.
+
+**Deviations from plan:**
+
+- The Work bullet for `### 1.7` cuts the paragraph opening `This is what makes resume deterministic`, and the last Verification bullet keeps any removed note that is in neither document. That paragraph's argument is in neither. It was cut, as the Work bullet names it outright and it instructs nothing beyond steps 1 to 5.
+- `### 1.6` keeps one clause of the sandbox reason, that the run copy's own wrapper runs inside the sandbox and cannot move the branch, because `plan_orchestration_instructions_autonomous.md`, `user_review_fixes_instructions_autonomous.md` and `plugin/docs/AUTONOMOUS_FLOW.md` cite §1.6 for it.
+- Two facts in neither document stay in the file: each phase's gate re-reads the live configuration (`### 1.4`, **Tie-break**), and a later file that parks stops the run at the screen, so `P0` / `R0` never revert (`### 1.5`).
