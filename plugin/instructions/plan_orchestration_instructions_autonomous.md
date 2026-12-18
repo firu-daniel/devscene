@@ -288,7 +288,7 @@ Retired: the run summary of `## Override L` reports the headless QA skip.
 - The round so far, before a planning pause is honoured — the same file → `## Override 5 — pause/resume + flow-progress ledger (planning half)`. `gate`: a planning pause never honours a dirty tree.
 - The UI-test plan, at convergence — the same file → `## Override 3 — commit the UI-test plan after it converges`.
 - The task plan, at convergence — the same file → `## Override 4 — commit the task plan after it converges`.
-- The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`.
+- The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
 - The run reports record, `<state_dir>/run_summaries/<branch>_reports.json`, after a Phase B or C2 reviewer return and again before the run summary — `## Override L`.
 - The branch statistics, in Phase D — `### Override D`.
 - The improvement observations, in Phase D — `## Override I`.
@@ -306,7 +306,7 @@ Retired: the run summary of `## Override L` reports the headless QA skip.
 - The round's improvement observations, in Phase D — the same file → `## Override I — improvement observations intake (autonomous fork only)`.
 - The round's clarification digest, in Phase D — the same file → `## Override J — clarification digest (autonomous fork only)`.
 
-Every point pushes in the same call as its commit. The exception is the docs flows' free-form commits, which push with `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>` right after. No failed push undoes a commit or is escalated.
+Every point the session commits pushes in the same call as its commit. The exception is the docs flows' free-form commits, which push with `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>` right after. No failed push undoes a commit or is escalated.
 
 ---
 
