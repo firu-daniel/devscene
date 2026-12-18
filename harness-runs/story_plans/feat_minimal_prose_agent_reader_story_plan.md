@@ -24,7 +24,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_minimal_prose_agent_rea
 1. [x] **Task 1** — Define the reader in the four copies of the minimal-prose entry _(layer: plugin)_ _(points: 10)_
 2. [x] **Task 2** — Grade added prose by the same reader in the finding grades and the three diff reviewers _(layer: plugin)_ _(points: 15)_
 3. [x] **Task 3** — Apply the same reader when a task plan is written and reviewed _(layer: plugin)_ _(points: 10)_
-4. [ ] **Task 4** — Hold the reader definition identical across its copies in the direct-instruction suite _(layer: cli)_ _(points: 15)_
+4. [x] **Task 4** — Hold the reader definition identical across its copies in the direct-instruction suite _(layer: cli)_ _(points: 15)_
 
 ## Scope register
 

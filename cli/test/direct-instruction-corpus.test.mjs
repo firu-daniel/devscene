@@ -2,8 +2,9 @@
  * The wording and grade of the rule on what an agent, command or instruction file may carry.
  *
  * **The rule this suite exists to enforce: every definition that states the rule names the same
- * covered files and the same content that may stay, and every reviewer that grades a breach grades
- * it alike.**
+ * covered files, the same content that may stay and the same reader, and every reviewer that grades a
+ * breach grades it alike.** The implementer's copy of the reader definition stands for the three other
+ * copies of its section, which `minimal-prose-corpus.test.mjs` holds identical.
  *
  * Registered as a tree guard in `devscene.config.json` → `treeGuards`.
  *
@@ -22,10 +23,16 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 const COVERED_FILES = 'agent, command or instruction file';
 const MAY_STAY = 'what its reader must do, the facts it needs to do that, and every edge case';
+const READER =
+  "The reader of an agent, command or instruction file is the agent that runs it, never a person who edits the harness or wants to learn how it works: a sentence stays only if that agent would do something different without it. A sentence that reads like documentation but changes what that agent does stays, stated as a direct instruction. A maintainer note or a description of how a feature works goes in the project's documentation, never in one of these files, and is not written at all when nobody needs it. A README in the plugin's directories is written for people, so this definition does not apply to it.";
+const MAINTAINER_REFUSAL =
+  'Naming a maintainer as the reader of text in an agent, command or instruction file never clears that text.';
 const PARAGRAPH_START = '**Prose volume — the receiving side.**';
 const GRADED_ADDITION = `${MAY_STAY} is a **Must Fix**`;
 const TRIGGERS_HEADING = '### Must Fix triggers';
+const SECTION_HEADING = '## Minimal prose — every line carries a rule';
 
+const PLAN_WRITER = 'plugin/agents/task-plan-writer.md';
 const PLAN_REVIEWER = 'plugin/agents/task-plan-reviewer.md';
 const IMPLEMENTER = 'plugin/agents/layer-implementer.md';
 const GRADES = 'plugin/instructions/finding_grades.md';
@@ -35,13 +42,17 @@ const PARAGRAPH_FILES = [
   'plugin/agents/skeptic-reviewer.md',
 ];
 const WORDING_FILES = [
-  'plugin/agents/task-plan-writer.md',
+  PLAN_WRITER,
   PLAN_REVIEWER,
   IMPLEMENTER,
   ...PARAGRAPH_FILES,
   GRADES,
 ];
+/** The files whose line holding `MAY_STAY` also holds the reader definition. */
+const READER_FILES = [PLAN_WRITER, PLAN_REVIEWER, ...PARAGRAPH_FILES];
 
+const IMPLEMENTER_READER_LINE = `**Who the reader is.** ${READER}`;
+const GRADES_READER_LINE = `${READER} ${MAINTAINER_REFUSAL}`;
 const PROSE_VOLUME_ROW =
   '| Each **Prose volume** addition to an agent, command or instruction file | Broken contract |';
 const PLAN_ROW = '| **No text without a reader** | Wrong build |';
@@ -55,6 +66,8 @@ const FALSE_SENTENCE_BULLET =
 const GRADE_LINES = [
   ...PARAGRAPH_FILES.map((rel) => [rel, TRIGGERS_HEADING, PROSE_VOLUME_ROW]),
   [PLAN_REVIEWER, TRIGGERS_HEADING, PLAN_ROW],
+  [IMPLEMENTER, SECTION_HEADING, IMPLEMENTER_READER_LINE],
+  [GRADES, '## Calibration', GRADES_READER_LINE],
   [GRADES, '## Calibration', IMPLEMENTER_ADDS_ROW],
   [GRADES, '## Calibration', TASK_ASKS_ROW],
   [GRADES, '## Never a Must Fix on its own', FALSE_SENTENCE_BULLET],
@@ -62,10 +75,27 @@ const GRADE_LINES = [
 
 const read = (rel) => readFileSync(join(WORKSPACE_ROOT, rel), 'utf8');
 
-function checkWording(rel, text) {
+/** The line of one file holding `MAY_STAY`, which must occur once. */
+function mayStayLine(rel, text) {
   const lines = text.split('\n').filter((line) => line.includes(MAY_STAY));
   assert.equal(lines.length, 1, `${rel}: expected exactly one line holding "${MAY_STAY}", found ${lines.length}`);
-  assert.ok(lines[0].includes(COVERED_FILES), `${rel}: the line holding "${MAY_STAY}" lacks "${COVERED_FILES}"`);
+  return lines[0];
+}
+
+function checkWording(rel, text) {
+  const line = mayStayLine(rel, text);
+  assert.ok(line.includes(COVERED_FILES), `${rel}: the line holding "${MAY_STAY}" lacks "${COVERED_FILES}"`);
+}
+
+/** Every file but the plan writer grades a breach, so it also refuses a maintainer as the reader. */
+function checkReader(rel, text) {
+  const line = mayStayLine(rel, text);
+  assert.ok(line.includes(READER), `${rel}: the line holding "${MAY_STAY}" lacks "${READER}"`);
+  if (rel === PLAN_WRITER) return;
+  assert.ok(
+    line.includes(`${READER} ${MAINTAINER_REFUSAL}`),
+    `${rel}: the reader definition is not followed by "${MAINTAINER_REFUSAL}"`,
+  );
 }
 
 /** The shared paragraph of one file, which must occur once and grade the addition. */
@@ -101,12 +131,18 @@ for (const rel of WORDING_FILES) {
   });
 }
 
+for (const rel of READER_FILES) {
+  test(`${rel} names the agent that runs the file as its reader`, () => {
+    checkReader(rel, read(rel));
+  });
+}
+
 test('the three reviewers carry the shared paragraph byte-identical, graded Must Fix', () => {
   checkParagraphs(PARAGRAPH_FILES.map((rel) => [rel, read(rel)]));
 });
 
 for (const [rel, heading, line] of GRADE_LINES) {
-  test(`${rel} states its grade under ${heading}: ${line.slice(0, 60)}`, () => {
+  test(`${rel} holds its line under ${heading}: ${line.slice(0, 60)}`, () => {
     checkGradeLine(rel, read(rel), heading, line);
   });
 }
@@ -165,17 +201,39 @@ const DRIFT_CASES = [
     check: checkParagraphsWith,
     message: `${SECOND_REVIEWER}: shared paragraph differs from ${FIRST_REVIEWER}'s`,
   },
-  ...[
-    [FIRST_REVIEWER, PROSE_VOLUME_ROW],
-    [PLAN_REVIEWER, PLAN_ROW],
-  ].map(([rel, row]) => ({
-    title: 'a triggers row moved out of its section',
+  {
+    title: 'a person added as a reader',
+    rel: PLAN_WRITER,
+    edit: (text) => replaceOnce(text, 'is the agent that runs it, never', 'is the agent that runs it or a maintainer, never'),
+    check: checkReader,
+    message: `${PLAN_WRITER}: the line holding "${MAY_STAY}" lacks "${READER}"`,
+  },
+  ...[PLAN_REVIEWER, SECOND_REVIEWER].map((rel) => ({
+    title: 'a dropped refusal of a maintainer as the reader',
     rel,
-    edit: (text) => `${replaceOnce(text, `${row}\n`, '')}\n## Elsewhere\n\n${row}\n`,
-    check: (file, text) => checkGradeLine(file, text, TRIGGERS_HEADING, row),
-    message: `${rel}: expected one line "${row}" under "${TRIGGERS_HEADING}", found 0`,
+    edit: (text) => replaceOnce(text, ` ${MAINTAINER_REFUSAL}`, ''),
+    check: checkReader,
+    message: `${rel}: the reader definition is not followed by "${MAINTAINER_REFUSAL}"`,
   })),
   ...[
+    ['a triggers row', FIRST_REVIEWER, TRIGGERS_HEADING, PROSE_VOLUME_ROW],
+    ['a triggers row', PLAN_REVIEWER, TRIGGERS_HEADING, PLAN_ROW],
+    ['the reader definition', IMPLEMENTER, SECTION_HEADING, IMPLEMENTER_READER_LINE],
+  ].map(([what, rel, heading, line]) => ({
+    title: `${what} moved out of its section`,
+    rel,
+    edit: (text) => `${replaceOnce(text, `${line}\n`, '')}\n## Elsewhere\n\n${line}\n`,
+    check: (file, text) => checkGradeLine(file, text, heading, line),
+    message: `${rel}: expected one line "${line}" under "${heading}", found 0`,
+  })),
+  ...[
+    [
+      'a dropped refusal of a maintainer as the reader',
+      '## Calibration',
+      GRADES_READER_LINE,
+      ` ${MAINTAINER_REFUSAL}`,
+      '',
+    ],
     ['a lowered grade for added text', '## Calibration', IMPLEMENTER_ADDS_ROW, 'Must Fix', 'Should Fix'],
     ['a lowered grade for a task asking for such text', '## Calibration', TASK_ASKS_ROW, 'Must Fix', 'Should Fix'],
     [
