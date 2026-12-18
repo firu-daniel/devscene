@@ -74,22 +74,17 @@ A return from one of these agents may carry a `## Unsolicited dispatch guidance`
 
 ## The record — where an addition is written
 
-The record is `<state_dir>/dispatch_additions/<branch>.md` — **one file per branch, never shared.** A single file appended to at EOF by every run is among the most reliable git-conflict generators there is, and a record every run had to touch would re-serialise runs that are otherwise free to proceed in parallel. A per-branch file is written by exactly one run, so the conflict risk is none.
+The record is `<state_dir>/dispatch_additions/<branch>.md` — **one file per branch, never shared.**
 
-**Its own file, not a field on an artifact already being committed.** Two structural reasons, either of which alone is decisive:
-
-- **It has its own artifact kind.** The record is a **non-readiness** artifact, committed by the wrapper's `dispatch-additions` kind (`## Commit mechanics`), the direct-wrapper form `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 gives a non-readiness artifact.
-- **A review index is not yours to edit.** Every index that would host such a field is written by a reviewer or writer agent, and each orchestrating core carries its own *do NOT edit plan files yourself* rule. A field on one would put the orchestrator inside an artifact it is barred from touching, and would make the record's survival depend on that agent's next rewrite of the file.
-
-**Write mechanics — absolute write, repo-relative commit.** Create or append with the file tool at the **absolute**, `$REPO_ROOT`-anchored path `$REPO_ROOT/<state_dir>/dispatch_additions/<branch>.md`, so the record lands in **this** run copy. Then pass the **repo-relative** path `<state_dir>/dispatch_additions/<branch>.md` to the commit wrapper, which resolves its staging paths against `--repo`. The split is not cosmetic: a bare `<state_dir>/…` write resolves against the main checkout, which would put this run's record on **that checkout's branch** instead of the run's own.
+**Write mechanics — absolute write, repo-relative commit.** Create or append with the file tool at the absolute path `$REPO_ROOT/<state_dir>/dispatch_additions/<branch>.md`: a bare `<state_dir>/…` path resolves against the main checkout and puts the file on that checkout's branch. The commit wrapper stages the repo-relative path itself.
 
 ## The entry format
 
-**One block per dispatch that carried an addition, and one per dispatch whose return carried a `## Unsolicited dispatch guidance` section** — never one per phase, never one summary per run. Each block is keyed by the dispatch's own identity **as the flow already names it**, so the key needs no new vocabulary and cannot drift from the transcript:
+Write one block per dispatch that carried an addition, and one per dispatch whose return carried a `## Unsolicited dispatch guidance` section — never one per phase, never one summary per run. Take the block's key from the dispatch, always with the agent name and the iteration in it:
 
-- **Where the flow emits a heartbeat that already names the agent and the iteration**, the heartbeat line *is* the key — the `[<phase> · <unit> · <layer-or-step> · iter <i>] → <agent_name>  (#<total_dispatches>)` line its core's `## Safety contract` prints immediately before the dispatch.
-- **Where its heartbeat is coarser than one dispatch** — a per-entry or per-step line carrying no agent name and no iteration — extend it with both: `<heartbeat> → <agent_name> (iter <i>)`. A step that re-dispatches inside a fix loop is several dispatches under one heartbeat, so an un-extended key collides: the second block reads as already present under `## Write point — once per phase, never per dispatch` → **Resume safety** and is silently skipped. Extending the key is a write-time act only — it changes nothing the flow prints, and no flow's heartbeat line is edited to satisfy this.
-- **Where it emits none**, the flow's own **step number** plus the agent name and that step's iteration counter. A core that states no safety scaffolding of its own prints no heartbeat, so this fallback is not a rare case — it is how a whole family keys every block it writes.
+- **The flow's heartbeat names the agent and the iteration** — the key is that heartbeat line: `[<phase> · <unit> · <layer-or-step> · iter <i>] → <agent_name>  (#<total_dispatches>)`.
+- **The heartbeat lacks the agent or the iteration** — the key is `<heartbeat> → <agent_name> (iter <i>)`. Extend it in the block only, never in the heartbeat the flow prints.
+- **The flow prints no heartbeat** — the key is the flow's own step number, the agent name and that step's iteration counter.
 
 ```markdown
 ## <dispatch key>
@@ -99,23 +94,20 @@ The record is `<state_dir>/dispatch_additions/<branch>.md` — **one file per br
 - **reported back by the agent:** the receiving agent's own `## Unsolicited dispatch guidance` section, copied verbatim (omit this line entirely when the return carried none)
 ```
 
-**A returned report forces a block, whatever you believe you added.** When a receiving agent's return carries a `## Unsolicited dispatch guidance` section, write the block even where you judge that you added nothing beyond the governing block: set `added:` to `outside the sanctioned form`, or to `nothing — reported by the agent` where you hold the prompt was clean, and copy the agent's section verbatim on the `reported back by the agent:` line either way. In a `nothing — reported by the agent` block the `why the agent could not derive it:` line has no subject — write `n/a` rather than inventing one. Your own judgement about your own prompt is exactly what the report exists to check, so it is not the thing that decides whether the report outlives the session.
+**A returned report forces a block, whatever you believe you added.** Copy the agent's section verbatim on the `reported back by the agent:` line. Set `added:` to `outside the sanctioned form`, or to `nothing — reported by the agent` where you hold the prompt was clean; in that second case write `n/a` on the `why the agent could not derive it:` line.
 
-**`verbatim:` means verbatim.** A paraphrase of what you added is composed by the same judgement that decided to add it, and it is precisely the wording — an "only", a named flaw class, a "do not" — that decides which side of the boundary an addition fell on. Quote it.
-
-The block is finished when a reader holding **only the committed artifacts** can answer, of the dispatch it names: *was this agent told anything beyond its instruction, and if so, what?* Nothing that fails to serve that question belongs in the block.
+**`verbatim:` is a quotation.** Never paraphrase what you added.
 
 ## Write point — once per phase, never per dispatch
 
-- **Carry additions in-session and write once per phase.** The write happens at the end of each phase that owes at least one block — an addition made, or a return that carried a report, per `## The entry format` — **before the flow leaves that phase** and before any durable phase-completion marker its fork records for that phase — a write that lands after such a marker is skipped by a resume and lost with it. A write per dispatch would mean a commit per dispatch; that is not this step.
-- **A flow with no phase sequence writes once, at its terminal point.** Three of the activating documents have no phases: the two planning loops write once at their `## Convergence`, before the hand-off, and the docs flow — which has no `## Convergence` — writes once before its Done summary, never per entry. Each activating document names its own terminal point; this bullet only fixes the cardinality.
-- **A phase that owes no block writes nothing** — no empty block, no empty commit, no note that there was nothing to note. Silence is the ordinary outcome.
-- **The honest limit, stated rather than papered over.** Additions made in a phase that pauses before that phase's boundary write are **not recoverable**, exactly as an in-session observation is not: nothing on disk holds them. Writing per phase rather than per run is what bounds that loss to a single phase, and it is the only thing that does.
-- **Resume safety.** Read the existing file before appending and **skip any block whose `## <dispatch key>` is already present**. The key is unique per dispatch because every form `## The entry format` allows carries the agent name and the iteration, however the flow spells the rest of it — so a re-entered phase can neither duplicate an entry nor renumber an earlier one. Never rewrite, re-label or reorder a block that is already there.
+- **Write once at the end of each phase that owes a block**, before the flow leaves that phase and before any durable phase-completion marker its fork records for it.
+- **A flow with no phases writes once, at its terminal point**: a planning loop at its `## Convergence`, before the hand-off; the docs flow before its Done summary, never per entry.
+- **A phase that owes no block writes nothing** — no empty block, no empty commit, no note.
+- **Resume safety.** Read the existing file before appending and skip any block whose `## <dispatch key>` is already present. Never rewrite, re-label or reorder a block that is already there.
 
 ## Commit mechanics
 
-Commit through the main checkout's copy of the wrapper, as its own Bash command, with the wrapper's `dispatch-additions` artifact kind. The kind's table row fixes the one path it stages — `<state_dir>/dispatch_additions/<branch>.md` — and the subject `chore: Log dispatch additions for <branch>`, so the call names neither. `## Push` decides which of the two literals the flow issues. In a flow that pushes its commits:
+Commit through the main checkout's copy of the wrapper, as its own Bash command. The call stages `<state_dir>/dispatch_additions/<branch>.md` and writes the subject `chore: Log dispatch additions for <branch>`, so name neither. In a flow that pushes its commits:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions --push
@@ -127,26 +119,24 @@ In a flow that pushes none:
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact dispatch-additions
 ```
 
-Spell every token literally, with no `$` in the command, per `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`. The literal is written out here rather than taken from a `<commit_call>` binding, because not every activating document binds one.
+Spell every token literally, with no `$` in the command, per `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`.
 
-The call prints its return block, or one `error: <line>` with exit 1 (a refusal or a git failure), 2 (protected branch), 3 (nothing to commit) or 4 (the branch moved or its ref could not be locked, and nothing was committed). A landed exit 1 is re-synced by the wrapper itself, which exits 0. Two deltas belong to this step and to nothing else:
+The call prints its return block, or one `error: <line>` with exit 1 (a refusal or a git failure), 2 (protected branch), 3 (nothing to commit) or 4 (the branch moved or its ref could not be locked, and nothing was committed).
 
-- **Exit 3 is the expected outcome of a re-entry that appended nothing** — every block this session would write is already in the file. Not an error, not something to retry.
-- **An exit 1, 2 or 4 on a write to an already-tracked record leaves the tracked tree dirty.** Read the printed `error:` line and the exit, then revert the block you just added **with the file tool**, restoring the file to its committed content — `git restore` / `git checkout` sit in the headless profile's `ask` list, so either is refused. On a first write the file is merely untracked and there is nothing to revert. Either way, report the exit code where `## The disclosure line` says.
+- **Exit 3 is normal for a re-entry that appended nothing.** It is not an error; do not retry it.
+- **An exit 1, 2 or 4 on a write to an already-tracked record leaves the tracked tree dirty.** Revert the block you just added with the file tool, restoring the file to its committed content: `git restore` and `git checkout` are refused. On a first write the file is untracked and there is nothing to revert. Either way, report the exit code where `## The disclosure line` says.
 
 ## Push
 
-**This commit carries its own push — do not leave it to a later step.** In a flow that pushes its commits, the `## Commit mechanics` call carries `--push`, which pushes in the same call immediately after the commit — after exit 0 or exit 3, never after a refusal — best-effort. In a flow that pushes **none** of its own commits — one whose fork deliberately leaves them unpushed for a human merge step — the call carries no `--push` and nothing here pushes: this step pushes exactly where the flow it runs in pushes, which is what keeps it family-neutral. A phase that owes no block skips the step whole (`## Write point — once per phase, never per dispatch`), so it issues neither commit nor push.
-
-**Why it is issued here, and where the rationale lives.** A commit that leaves its push to a later step is pushed only where a later pushing step in fact runs, and this step's write points include ones where none does — the last write before a phase boundary, and a no-phase loop's terminal write at its convergence. The register this commit point belongs to, and the invariant its own push preserves, are single-sourced in `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`; read the rationale there rather than restating it.
+Use the form with `--push` in a flow that pushes its commits, and the form without it in a flow that does not. Issue no separate push.
 
 ## Best-effort — never a gate
 
-Any failure at this step — a write error, a wrapper refusal, a push that did not land — is **logged, and the flow proceeds unchanged**. This step must never block "branch ready for review", and it is never a stop condition. Best-effort does not license walking away from a dirty tree: `## Commit mechanics` states what to revert when the commit did not land.
+Log any failure at this step — a write error, a wrapper refusal, a push that did not land — and proceed unchanged: it never blocks "branch ready for review" and is never a stop condition. Still revert a dirty tree as `## Commit mechanics` states.
 
 ## The disclosure line
 
-The disclosure is **mandatory and affirmative** in the activating flow's Done summary / hand-off, so that *nothing was recorded* and *no record was kept* are distinguishable without opening a file:
+Always print one of these two lines in the flow's Done summary or hand-off:
 
 `📌 Dispatch additions: <N> recorded → <state_dir>/dispatch_additions/<branch>.md`
 
@@ -154,20 +144,6 @@ or, when this session added nothing to any dispatch prompt **and no return carri
 
 `📌 Dispatch additions: none`
 
-— in which case this session writes no file and makes no commit, which is a normal outcome and the one this whole policy is trying to make ordinary. `<N>` is the number of blocks **actually written by this session**: never an estimate, never a count of blocks an earlier session or round already wrote, and never a number that survived a revert. Where the commit did not land, say so on the same line with the wrapper's exit code.
+`<N>` is the number of blocks this session wrote: never an estimate, and never counting a block an earlier session or round wrote or one you reverted. Where the commit did not land, say so on the same line with the wrapper's exit code.
 
 ## Activation
-
-Five orchestrating documents activate this file **by pointer**, at the site where each one's orchestrator composes a prompt:
-
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md`
-
-`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` carries the same pointer in its pre-dispatch rule, for the two dispatches it owns — implementer, per-unit reviewer — so a flow reaching a dispatch through the shared loop is bound identically to one reaching it through its own phase.
-
-A citer **points and never restates**: this file stays the canonical policy for the boundary, the sanctioned form and the record alike, and **no document beyond the six named above may activate it.** A document that does activate it may carry the pointer at more than one site — its dispatch composition step, its record write point, its disclosure line, its prohibitions list — because each is a different moment in that flow; what may not multiply is the set of activating documents, and what may never appear at any site is a restatement.
-
-**A mode fork that supplies a core's `<terminal_handoff>` binding value is not a seventh activator.** Where a core's hand-off is a fork-held value, the disclosure line has to be emitted inside that value — that is where the hand-off actually happens — so the fork carries the pointer at its own disclosure site. A fork and its core are **one** document for this purpose: `${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` rule (2) makes neither complete alone, so a fork pointer completes an already-activating core rather than adding a document to the list above.

@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 8. [x] **Task 8** — Bring the unit loop's steps, review step and dispositioned outcome to the bar _(layer: plugin)_ _(points: 20)_
 9. [x] **Task 9** — Bring the test-run rule and the substitution table to the bar _(layer: plugin)_ _(points: 20)_
 10. [x] **Task 10** — State the dispatch boundary and the `context_notes:` form as rules _(layer: plugin)_ _(points: 15)_
-11. [ ] **Task 11** — State the dispatch record, its commit and its disclosure as rules _(layer: plugin)_ _(points: 15)_
+11. [x] **Task 11** — State the dispatch record, its commit and its disclosure as rules _(layer: plugin)_ _(points: 15)_
 12. [ ] **Task 12** — Bring the ledger's opening, outcomes and templates to the bar _(layer: plugin)_ _(points: 20)_
 13. [ ] **Task 13** — Bring ledger creation, flips, resume and the completion check to the bar _(layer: plugin)_ _(points: 20)_
 14. [ ] **Task 14** — Bring the pause and self-pause protocol to the bar _(layer: plugin)_ _(points: 20)_

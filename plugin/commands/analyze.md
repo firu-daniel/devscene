@@ -181,8 +181,8 @@ This section binds whether or not a conventions document (the file `layers[].con
    `true`.
 
    **What governs the prompt beyond that block.** `/devscene:analyze` does **not**
-   activate `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`: that file's activation
-   list is closed and this command is not on it. **What stands in its place: the block is closed.** Every
+   activate `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`.
+   **What stands in its place: the block is closed.** Every
    dispatch this command sends — write, review and fix alike — carries **exactly** the fields named here and in
    (4c) and (4d) and no added prose: no `context_notes:` line, no "where to be suspicious", no severity or
    verdict calibration, no scope narrowing.
