@@ -1,8 +1,6 @@
 # User-review fix-plan writing loop — core (mode-free)
 
-You are the **orchestrator** for a branch's user-review fix-plan writing phase. You dispatch the `user-review-fix-plan-writer` sub-agent, drive its output through two plan-review gates, and hand the converged fix plan off. You do not draft the fix plan yourself and you do not review it yourself. You never edit a fix-plan file directly — when revision feedback arrives, you redispatch the writer in revision mode (step 11).
-
-Before the fix plan is handed off, it passes through **two** plan-review gates: a **business-parity gate** (`business-parity-reviewer` in plan-review mode), which catches `<parity_vocabulary>` business-logic deviations in the *planned* fixes (backend function names/payloads and document shapes/stored-data set paths/queries as the reference project's backend contract defines them, threshold constants, gating predicates, side-effect ordering, strict-vs-loose inequalities), and an **architecture-review gate** (`architecture-reviewer` in plan-review mode), which catches layer-placement / dependency-direction problems in the *drafted* fixes — both before any of the fixes is implemented. The two gates review each draft together in every **review round**, and the round is closed once, at the join, after both are in: no gate recorded `FAIL` → hand off; otherwise re-dispatch the writer in revision mode with every findings file of the round, capped at five rounds.
+You are the **orchestrator** for a branch's user-review fix-plan writing phase. Dispatch the `user-review-fix-plan-writer`, put its plan through the two plan-review gates, and hand the converged plan off. Do not draft, review or edit the fix plan yourself.
 
 > **You were dispatched via a mode fork — read that fork's binding table too.**
 
@@ -15,9 +13,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The **binding** `<app_root>` is built from it (`<repo_root>/<app_dir>`). |
 | `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory `init` writes `flow-walker.sh` and the other wrapper scripts into. |
-| `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`; when it is `false` this flow's business-parity gate (`## Flow` step 7) does not run and neither token is dereferenced. |
 
 ---
 
@@ -27,26 +23,17 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 
 | Binding | Used at | Meaning (short) |
 |---|---|---|
-| `<escalate>` | `## Flow` step 2 (no user-review file exists for this branch); `## Flow` step 6 (the writer returns an `outcome` of `blocker`, or fails the check a third time); step 8's round close, at the `fix_round` cap and on a held binding at the join | This flow's path for halting and reporting an **agent/flow blocker**. This core states no `<state_dir>/STOP` check and no dispatch cap of its own, so neither halt appears here. Where a fork adds them: a STOP-file halt is a **user-initiated stop, not a blocker**, and is **never** routed through `<escalate>` — it halts as that fork words it — while this family's dispatch-cap halt **is** routed through it (`mode_contract.md` → `<escalate>`). |
+| `<escalate>` | `## Flow` step 2 (no user-review file exists for this branch); `## Flow` step 6 (the writer returns an `outcome` of `blocker`, or fails the check a third time); step 8's round close, at the `fix_round` cap and on a held binding at the join | This flow's path for halting and reporting an **agent/flow blocker**. |
 | `<ask>` | `## Flow` step 6 (the writer returns an `outcome` of `questions`) — re-entered from step 8's round close and from step 11, each of which routes back through step 6 | This flow's clarification path — what to do when the flow **needs an answer before it can continue**. Distinct from `<escalate>`: an answer can bring the flow back. |
-| `<terminal_handoff>` | `## Flow` step 4's **stop** outcome (the existing plan is good — this loop has nothing to do); the steps 9–10 line in `## Flow`; `## Convergence`; step 11's trigger — this binding's rejection-with-feedback branch is the **first of the two entries step 11's own opening line names** (the second is a fork's own resumability rule; step 4's **extend** outcome also routes into step 11, from outside that line, so "two" counts that line's enumeration, not every route in) | What happens when both gates converge — present-and-stop, or emit-a-summary-and-fall-through — and, at step 4's stop outcome, what happens when there is nothing to converge. |
+| `<terminal_handoff>` | `## Flow` step 4's **stop** outcome; `## Convergence`; step 11 | What happens when both gates converge — present-and-stop, or emit-a-summary-and-fall-through — and, at step 4's stop outcome, what happens when there is nothing to converge. |
 | `<existing_artifact_decision>` | `## Flow` step 4 | How this flow decides what to do when a fix-plan index already exists at the round-matched output path. |
 | `<repo_root>` | `## Flow` steps 2–3 and both gate dispatch blocks — every `<state_dir>/…` path in this file is written relative and resolves against this anchor | Absolute root of the checkout this flow runs in. |
-| `<app_root>` | **No step in this core.** Declared as this family's second path anchor, so that a fork binds both anchors as a pair. It does **not** anchor the wrapper calls a fork *adds* (mechanism rule (3)): a commit-wrapper call a fork adds names the main checkout's copy of `<scripts_dir>/commit-on-branch.sh`, with `--repo <repo_root>`, as a push names the main checkout's copy of the push wrapper; `<app_root>` anchors neither call | The flow's app root, `<repo_root>/<app_dir>` — where the app's own source tree sits, not a working directory. |
-
-**`<app_root>` is declared here, not consumed here.** No step of this core resolves a path against `<app_root>`, so no section of it uses this binding. That is not a problem under `mode_contract.md` rule (1): rule (1) makes an **unbound** binding a stop condition, and both forks over this core bind `<app_root>`, so it is never unbound — a declared-but-unused binding simply sits idle. It is declared at all so this family's forks can bind both path anchors as a pair, from one table: rule (4) forbids this core from carrying a machine path itself, and the `<app_dir>`-rooted reads a fork *adds* (rule (3)) need a root that resolves against the run's own checkout. It is **not** what the wrapper calls a fork adds resolve against — a commit-wrapper call a fork adds names the main checkout's copy of `<scripts_dir>/commit-on-branch.sh`, with `--repo <repo_root>`, as a push names the main checkout's copy of the push wrapper; `<app_root>` anchors neither call (`mode_contract.md` → `## Binding vocabulary`, its `<app_root>` row). (Rule (5)'s narrowing — *a binding the **cited** core declares for sections the citing flow never executes is not a stop condition* — is **not** what applies: it is scoped to a core→core citation, and this core cites no other core.)
-
-Every **other** `<…>` name in this file is either a **config value** declared in `## Resolved values` above or a **path placeholder**, not a binding (`${CLAUDE_PLUGIN_ROOT}/instructions/mode_contract.md` → `### Bindings vs. path placeholders`). This family computes its paths inside the flow rather than in a separate `## Setup` section, so for placeholder-resolution purposes **`## Flow` steps 1–3 are this core's Setup**: `<branch>`, `<user_review_path>`, `<fix_plan_path>` and `<fix_finding_dir>` all resolve there. `<findings_file>`, `<findings_files>`, `<feedback>`, `<review_mode>`, `<revision_note>`, the user-review round `<N>` and the counters `fix_round` and `cap_base` are neither kind — they are bound below, at their point of use. An unresolved placeholder is not a stop condition; it means you arrived here without reading steps 1–3.
 
 ---
 
 ## Flow
 
-**Safety scaffolding is your fork's to state, not this core's.** This core states no dispatch counter and no `STOP`-file check around its dispatches; the review round below is bounded by its five-round cap at step 8's round close and nothing else. A fork that adds scaffolding states it in its own text — this core neither requires nor forbids it.
-
-**Dispatch composition — binding on every dispatch this flow makes.** It binds all four dispatch sites below: the writer's initial-write prompt (step 5), the writer's revision prompts (steps 8 and 11), and the two gate reviewers (step 7's `business-parity-reviewer`, step 8's `architecture-reviewer`). The prompt you send is exactly the block that step defines, plus at most the sanctioned `context_notes:` line. The rule — **Knowledge, not conclusions** — and the record you owe for anything you added are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`: **read that file once at session start; it binds every dispatch you make.**
-
-**Step numbers are stable and are cited by number from outside this file.** Steps 9–10 are `<terminal_handoff>` and live in your fork; their numbers are not reused for anything else, and the remaining steps keep the numbers they have always had.
+**Dispatch composition.** Every prompt you send is exactly the block its step defines, plus at most the sanctioned `context_notes:` line. What may go in it, and the record you owe for anything you added, are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`: **read that file once at session start; it binds every dispatch you make.**
 
 1. **Determine the current git branch** with `git branch --show-current` → `<branch>`.
 
@@ -67,15 +54,13 @@ Every **other** `<…>` name in this file is either a **config value** declared 
 
    `<N>` is the user-review round: `1` for the unsuffixed review, `<N>` for a `_<N>` suffix. It also names the gate folders (steps 7–8) and the revision notes.
 
-   The writer agent produces both in one invocation; you only pass it the index output path (`<fix_plan_path>`) and it derives the folder.
-
 4. **If the fix plan already exists** at that index output path, do NOT silently overwrite. Apply `<existing_artifact_decision>`, which decides between:
 
    - **extend** — preserve existing items, only revise per new feedback (dispatch the writer in revision mode in step 11).
    - **rewrite** — start fresh because the existing plan is wrong or stale (dispatch the writer in initial-write mode in step 5).
    - **stop** — the existing plan is good, so this loop has nothing to do; what happens next is `<terminal_handoff>`'s to state.
 
-   Do not pick one of the three yourself — this core supplies no default. If no fix plan exists at that path, proceed to step 5.
+   Do not pick one of the three yourself. If no fix plan exists at that path, proceed to step 5.
 
 5. **Dispatch the `user-review-fix-plan-writer` agent** with the initial-write prompt (`<fix_plan_path>` is the index path from step 3; the agent derives the per-finding folder from it):
 
@@ -85,7 +70,7 @@ Every **other** `<…>` name in this file is either a **config value** declared 
 
    Then set `fix_round` to one past the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders (steps 7–8), read with an `ls` (names only, never contents), or `0` when neither holds one; and set `cap_base = fix_round`.
 
-   **The round counters.** `fix_round` is the review round's index `<k>`: it names both gates' round files and the revision note, and carries on across user-review round `<N>`'s history. `cap_base` is `fix_round` at the last step-5 or step-11 writer dispatch, or at a fork's resume of this loop in a new session — the fork sets it. `fix_round − cap_base` is the loop's **counter**: it alone drives the cap (step 8's round close) and `<review_mode>`, and it is never derived from round files. For the round under review:
+   **The round counters.** `fix_round` is the review round's index `<k>`: it names both gates' round files and the revision note. `cap_base` is `fix_round` at the last step-5 or step-11 writer dispatch, or at a fork's resume of this loop in a new session, which the fork sets. `fix_round − cap_base` alone drives the cap (step 8's round close) and `<review_mode>`; never derive it from round files. For the round under review:
 
    - `<review_mode>` is `full` while `fix_round − cap_base < 2`, and `converging` from 2.
    - `<revision_note>` is `<state_dir>/plan_revisions/<branch>/fix_plan_<N>_revision_<fix_round>.md` — the note of the revision that feeds round `fix_round`.
@@ -98,7 +83,7 @@ Every **other** `<…>` name in this file is either a **config value** declared 
 
 7. **Business-parity-review gate (plan-review mode).** **Skip this gate unless `phases.parity` is `true` in `devscene.config.json`.** A skipped gate dispatches nothing, writes no round file and is not among the round's due gates: the join counts it as passed, and `## Convergence` reports no verdict for it.
 
-   Once the writer has returned an `outcome` of `returned`, review the *drafted* fix plan for `<parity_vocabulary>` business-logic parity problems **before** the hand-off — catching a parity deviation in the planned fixes before the plan is acted on. Steps 7 and 8 are review round `fix_round`'s set, and the join decides what follows. Do NOT pause between rounds — the plan is handed off only once a round closes with no `FAIL` (or the cap trips).
+   Once the writer has returned an `outcome` of `returned`, review the *drafted* fix plan for business-logic parity problems **before** the hand-off — catching a parity deviation in the planned fixes before the plan is acted on. Steps 7 and 8 are review round `fix_round`'s set, and the join decides what follows. Do NOT pause between rounds — the plan is handed off only once a round closes with no `FAIL` (or the cap trips).
 
    **The round's set — due gates, join, held binding.** The **due gates** are step 7 unless `phases.parity` is `false`, and step 8 always — step 7's own skip rule, read once before the set goes out. Once step 6 has cleared, dispatch the due gates **together, in one message**, so they run concurrently. Record each return as it is read, in any order. **The round-file check:** on a gate's `outcome` of `PASS` or `FAIL`, before recording it, run `bash <scripts_dir>/flow-walker.sh check-round-file --findings <findings_file>` from the checkout root as one literal command, `<findings_file>` replaced by its plain value. Exit 0 records the outcome. Exit 3 is a return that fails the check under `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`: record nothing and dispatch that gate again, and on the third consecutive failure take the held binding, naming the printed line. Every other non-zero exit, or a missing script, is a held binding at once, naming the printed line, with no reviewer re-dispatch: exit 1 is a usage refusal or a walker too old to have the subcommand, and no reviewer can fix either. A gate's `outcome` of `blocker`, or its third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`), is a **held binding**: record it — `` `business-parity-reviewer.blocker` `` / `` `architecture-reviewer.blocker` ``, or the check that failed — and act on none until the join. The **join** is the round close at the end of step 8, reached once every due gate has recorded an `outcome` of `PASS` or `FAIL`, or a held binding, and every skip or exclusion is noted. At the join a held binding is `<escalate>`d once, naming every gate that returned one, instead of closing the round; the round files of the recorded `PASS` and `FAIL` outcomes stand.
 
