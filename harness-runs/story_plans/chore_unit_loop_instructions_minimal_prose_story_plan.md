@@ -73,7 +73,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 | 17 | `plugin/instructions/plan_orchestration_instructions_core.md` | — | D2 | `change` | Task 4 — the paragraph above the binding table; Task 7 — one sentence of the opening blockquote |
 | 18 | `plugin/instructions/task_plan_writing_instructions_core.md` | — | D2 | `change` | Task 4 — the paragraph above the binding table; Task 7 — one sentence of the opening blockquote |
 | 19 | `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` | — | D2 | `change` | Task 4 — the paragraph above the binding table; Task 7 — one sentence of the opening blockquote |
-| 20 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | D2 | `change` | Task 4 — the paragraph above the binding table; Task 7 — one sentence of the opening blockquote and the `<layer_names>` row |
+| 20 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | D2 | `change` | Task 4 — the paragraph above the binding table; Task 7 — one sentence of the opening blockquote, and the `<layer_names>` row, which is deleted |
 | 21 | `plugin/commands/analyze.md` | — | D2, D3 | `change` | Task 7 — the `<layer_names>` row; Task 11 — the clause that names the activation list |
 | 22 | `cli/test/agent-return-schemas.test.mjs` | — | D3 | `change` | Task 3 |
 | 23 | `cli/test/main-repo-resolution-corpus.test.mjs` | — | D3 | `change` | Task 3 |
