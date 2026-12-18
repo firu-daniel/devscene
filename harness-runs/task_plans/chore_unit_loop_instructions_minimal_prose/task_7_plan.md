@@ -51,3 +51,8 @@
 - `git diff HEAD` on the other targets shows only the named row or sentence.
 - The deleted `Used at` column takes no fact with it: every use it lists is stated by the step or section it names. The plan compared the two, and Task 8 lists the facts those steps must keep.
 - Each removed maintainer note is in `docs/instruction-files.md`, section 3.
+
+**Deviations from plan:**
+
+- No edit deviates. One leftover for Task 8: `unit_loop_core.md` → `## The unit loop` step 6 ends with *"as the note at the top of this file states"*, and the opening blockquote's second sentence it points at is cut here. The step is Task 8's, so it is left unchanged.
+- The last verification bullet is met except for two reasons that `docs/instruction-files.md` section 3 does not hold: a layer is passed as an argument rather than used to pick an agent file name, and the catch-all layer runs last because it usually documents or wires up what the others built. Both rules stay in `unit_loop_core.md` (the `<layer_names>` row; `#### Shared — multi-layer fixes run bottom-up`). The document is outside this task's path scope, so it is left unchanged.

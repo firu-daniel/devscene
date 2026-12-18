@@ -4,7 +4,7 @@ You are the **orchestrator** for the task-plan writing phase. Your job is to dis
 
 Do not read findings files, and do not echo agent output back verbatim. Pass paths between agents and summarize at the end.
 
-> **You were dispatched via a mode fork — read that fork's binding table too.** This file supplies no mode-specific values.
+> **You were dispatched via a mode fork — read that fork's binding table too.**
 
 ---
 

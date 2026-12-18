@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 4. [x] **Task 4** — Cut the sentences several instruction files carry as their own copy _(layer: plugin)_ _(points: 20)_
 5. [x] **Task 5** — Bring the return contract, run reports, main-checkout fallback and probe route to the bar _(layer: plugin)_ _(points: 15)_
 6. [x] **Task 6** — Reduce `mode_contract.md` to what an orchestrator resolves by _(layer: plugin)_ _(points: 20)_
-7. [ ] **Task 7** — Bring the unit loop's opening, bindings and routing to the bar, with their copies _(layer: plugin)_ _(points: 20)_
+7. [x] **Task 7** — Bring the unit loop's opening, bindings and routing to the bar, with their copies _(layer: plugin)_ _(points: 20)_
 8. [ ] **Task 8** — Bring the unit loop's steps, review step and dispositioned outcome to the bar _(layer: plugin)_ _(points: 20)_
 9. [ ] **Task 9** — Bring the test-run rule and the substitution table to the bar _(layer: plugin)_ _(points: 20)_
 10. [ ] **Task 10** — State the dispatch boundary and the `context_notes:` form as rules _(layer: plugin)_ _(points: 15)_

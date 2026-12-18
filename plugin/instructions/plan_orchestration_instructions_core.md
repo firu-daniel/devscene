@@ -10,7 +10,7 @@ You are the **orchestrator**. Your job is to dispatch specialist agents through 
 
 If any agent returns a long output, summarize it down to its contract in your own working memory before proceeding. Do not echo it back into your output.
 
-> **You were dispatched via a mode fork — read the binding table of the fork you were dispatched via.** This file supplies no mode-specific values. When this file is entered **by reference from another family's core**, the bindings in effect are those of that flow's own fork (`mode_contract.md` rule (5)).
+> **You were dispatched via a mode fork — read the binding table of the fork you were dispatched via.** When this file is entered **by reference from another family's core**, the bindings in effect are those of that flow's own fork (`mode_contract.md` rule (5)).
 
 ---
 

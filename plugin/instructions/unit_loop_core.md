@@ -1,22 +1,20 @@
 # The unit loop — canonical implement → [review] → commit loop (mode-free, family-neutral)
 
-This file is the **single owner** of the implement → \[review\] → commit loop that every phase-driven flow runs over a readiness list: pick the next unit, route it to a layer, dispatch an implementer, optionally review, commit, repeat. Callers **cite it by reference and never restate it** — a phase says which substitution row it runs and nothing more. A family that needs its own variant **appends a row to the substitution table below**; it does not declare a copy of the loop elsewhere.
+Run this loop over the readiness index of the substitution row your phase names: pick the next unit, route it to a layer, dispatch an implementer, review it when `<per_unit_review>` is on, commit, repeat.
 
-It also owns `## The test-run rule`: the rule every plan a unit loop walks is written and graded against. It is homed here because the unit loop is where every such plan is executed; its citers, listed in that section's roster, reach beyond the loop's own callers to the plan writers and plan reviewers.
-
-> **The bindings in effect here are those of the fork the citing flow was dispatched via** (`mode_contract.md` rule (5)). This file supplies no mode-specific values and names no fork.
+> **The bindings in effect here are those of the fork the citing flow was dispatched via.**
 
 ---
 
 ## Resolved values
 
-The tokens below resolve from the adopting repository's `devscene.config.json`, except `<test_file_cmd>`, which resolves from a conventions document. Two other kinds of `<…>` name in this file resolve elsewhere and are deliberately **not** listed here: mode-contract **bindings** (`<escalate>`, `<per_unit_review>`, `<commit_call>`) resolve from the binding table of the fork the citing flow was dispatched via, and ordinary **path placeholders** (`<branch>`, `<story_path>`, `<task_file>`, …) resolve from the flow's entry core `## Setup`. `### Placeholder resolution` below states that split and the substitution table's `Placeholder owner` column applies it — this section changes neither, and its clause (ii) is about the remaining `<…>` names rather than the tokens here.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<test_file_cmd>`, which resolves from a conventions document. Mode-contract **bindings** resolve from the binding table of the fork you were dispatched via. Every other `<…>` name the table below does not declare resolves as `### Placeholder resolution` states.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `devscene.config.json` → `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves** — the configured names travel through this file unchanged, because `## Layer routing table` passes the layer as a dispatch argument rather than selecting an agent filename by it. |
-| `<layer_path_map>` | config value | `layers[].path` together with `layers[].conventions` — the two values `## Layer routing table` passes to the implementer and the reviewer alongside the layer name. |
+| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves**: pass a name to the agent unchanged, as a dispatch argument. |
+| `<layer_path_map>` | config value | `layers[].path` together with `layers[].conventions`. |
 | `<test_cmd>` / `<typecheck_cmd>` | config value | `commands.test` / `commands.typecheck` — the full test suite and the type check. Where `commands.typecheck` holds exactly `<none>`, the repository states it has no type check. |
 | `<test_file_cmd>` | conventions document | The single-file test command a conventions document states, read from the dispatched layer's `layers[].conventions` document or from the catch-all layer's — the entry whose `path` is `"."`. Used for a unit's own test files, for the tree guards `## The test-run rule` point 7 selects and, on row `G.4`, for the test file(s) its finding names (`## The test-run rule`). |
 | `<tree_guards>` | config value | `treeGuards` — a list of `{ test, covers }` entries: `test` is the argument `<test_file_cmd>` takes, `covers` a repo-relative glob. Absent means none. |
@@ -27,21 +25,17 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
-| Binding | Used at | Meaning (short) |
-|---|---|---|
-| `<escalate>` | `## The unit loop` step 3 (the implementer returns an `outcome` of `blocker`, an `outcome` of `already_passing` on a row other than `G.4`, or a return that fails the routing check a third time; an `outcome` of `prohibited`, of `park_point_landed`, or of `already_passing` on row `G.4`, takes `### The dispositioned outcome` and never reaches this binding); `### Per-unit review step` (the review loop does not converge, the reviewer returns an `outcome` of `blocker`, or its return fails the routing check a third time); `## The unit loop` step 5 (the commit call exits 1 or 2, or a landed commit is wrong) | This flow's path for halting and reporting an **agent/flow blocker**. |
-| `<per_unit_review>` | `## The unit loop` step 4 (the extension point); the whole of `### Per-unit review step`, including its `iteration >= 5` convergence cap; `## Layer routing table` (its `Reviewer` column); `## The unit loop` step 5 (whether `--findings` is passed); the row `A` and `review_item` **Commit staging** bullets (whether the unit's findings folder is staged) | `on` \| `off` — whether the per-unit reviewer step runs between implementer and commit. |
-| `<commit_call>` | `## The unit loop` step 5 (the commit call) | The wrapper prefix the fork binds, ahead of the call's `--unit` arguments. |
-
-This file declares no other binding. Every remaining `<…>` name it uses is a **config value** (`## Resolved values`), a **path placeholder**, or a locally-defined name — see `### Placeholder resolution`.
-
-**The third unit outcome adds none either.** `### The dispositioned outcome` is deliberately **not** a fourth binding: it takes no per-fork value, and a fourth row here would halt every fork that has not bound it — the mechanism rule stated above. Its other outcomes, `already_passing` and `park_point_landed`, add no binding either, for the same reason.
+| Binding | Meaning (short) |
+|---|---|
+| `<escalate>` | This flow's path for halting and reporting an **agent/flow blocker**. |
+| `<per_unit_review>` | `on` \| `off` — whether the per-unit reviewer step runs between implementer and commit. |
+| `<commit_call>` | The wrapper prefix the fork binds, ahead of the call's `--unit` arguments. |
 
 ---
 
 ## Layer routing table
 
-Read the `_(layer: …)_` tag on the readiness entry selected in step 1 — it is on the line already read off the row's index. **Do NOT open the detail file to route**; that file is the implementer's (and, when per-unit review is on, the reviewer's) ground truth, not a routing source. The tag lists one or more layer names in bottom-up order. Map each tag value to its dispatch:
+Read the `_(layer: …)_` tag on the readiness entry selected in step 1 — it is on the line already read off the row's index. **Do NOT open the detail file to route.** The tag lists one or more layer names in bottom-up order. Map each tag value to its dispatch:
 
 | Layer tag value | Implementer | Reviewer | Dispatch arguments |
 |---|---|---|---|
@@ -49,11 +43,9 @@ Read the `_(layer: …)_` tag on the readiness entry selected in step 1 — it i
 
 **Catch-all.** Work that lands in none of the other layers' paths goes to **the layer whose `path` is `"."`** — the row every `init`-generated config supplies as `general`. If a hand-written `layers[]` carries no such row, that is a **configuration gap**: report it through `<escalate>`; never invent a layer name, widen another layer's `path`, or edit the config.
 
-**The `Reviewer` column is consumed only when `<per_unit_review>` is `on`.** When it is `off`, the routing table selects an implementer and nothing else.
-
-**A story-plan `**Task K**` entry always carries exactly one layer**, so for a story-plan task this step selects exactly **one** implementer (and, when per-unit review is on, its reviewer) from the table and runs that single layer through the loop.
-
-The multi-layer case applies to **`**Finding K**` (code-review) and `**Test K**` (UI-test) entries only** — their tag is a fix-target path that can legitimately span layers. When a finding/test tag is comma-joined, the multi-layer set comes from that tag, already in bottom-up order — the layer whose `path` is `"."` runs last, because it usually documents or wires up what the other layers built (in a `layers[]` of `data`, `domain`, `presentation`, `general` that reads `data → domain → presentation → general`). Run the layers in the tag's listed order — **each one through steps 3–4 of `## The unit loop`, with step 5's commit landing once, after the last**.
+- The `Reviewer` column applies only when `<per_unit_review>` is `on`.
+- A `**Task K**` entry carries one layer.
+- A comma-joined tag on a `**Finding K**` or `**Test K**` entry runs its layers in the order listed, never re-sorted, each through steps 3 and 4 of `## The unit loop`, with one commit after the last.
 
 ---
 

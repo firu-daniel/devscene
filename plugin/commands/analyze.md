@@ -15,7 +15,7 @@ literal in its own row otherwise.
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<layer_path_map>` | config value | Every `layers[]` entry's `path` together with its `conventions` — the directory that layer's source lives in, and the document this command writes for it. The **entire** map is in scope: a no-argument run covers every document in it, and each layer's evidence is gathered from its own `path`. |
-| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves** — the configured names travel through this file unchanged. They are the targets `$ARGUMENTS` may name, beside the four reserved words. |
+| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves.** They are the targets `$ARGUMENTS` may name, beside the four reserved words. |
 | `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. Mode detection in step 1 reads it: source present outside that directory's harness-generated paths is what makes the mode `existing`. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree. **Excluded from evidence gathering:** it is the harness's own tree, and a rule derived from it describes this package rather than the adopter's code. |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the generated wrapper scripts live in. **Excluded from evidence gathering** for the same reason; this file invokes none of them. |
