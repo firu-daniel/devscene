@@ -19,7 +19,7 @@ A core leaves the names below open and your fork supplies their values. This fil
 
 | Binding | What it stands for |
 |---|---|
-| `<escalate>` | The flow's path for an **agent or flow blocker**. The flow does not continue. A `<state_dir>/STOP` or global `AUTONOMOUS_STOP` halt never goes through it: emit that halt's own message and name `<reentry_command>`. A `MAX_TOTAL_DISPATCHES` halt goes where your own core says. |
+| `<escalate>` | The flow's path for an **agent or flow blocker**. The flow does not continue. A `<state_dir>/STOP` or global `AUTONOMOUS_STOP` halt never goes through it: emit that halt's own message and name `<reentry_command>`. A `MAX_TOTAL_DISPATCHES` halt goes where your own core says, or your fork where the core states no cap. |
 | `<ask>` | The flow's path when it **needs an answer before it can continue**. A supervised fork waits and resumes; an autonomous one parks. |
 | `<park_answer_lookup>` | The procedure that yields the complete question/answer pairs of a park naming a given string — a Phase G park's `<test_fix_plan_path>`, or the orchestration core's review-question park's `Review park: <index path>` line — the command that finds the question files naming that index, plus the rule for when a printed question file has its answer — or the explicit value `none`, for a flow whose `<escalate>` writes no answer file. `none` is a value the fork states. Read on **re-entry**; unlike `<escalate>`, it never halts the flow. |
 | `<gate_launcher>` | The command `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.1 Run the gates` issues before the run form, so that the round's gates run where a detached worker survives — or the explicit value `none`. `none` is a value the fork states. |
