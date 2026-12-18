@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_user_review_instructio
 12. [x] **Task 11** — Bring the fixes core's QA and Run gates phases to the bar _(layer: plugin)_ _(points: 15)_
 13. [x] **Task 12** — Bring the fixes core's closing phase and stop lists to the bar _(layer: plugin)_ _(points: 15)_
 14. [x] **Task 13** — Bring the autonomous fixes fork's bindings and reroute to the bar _(layer: plugin)_ _(points: 20)_
-15. [ ] **Task 14** — Bring the autonomous fixes fork's ledger and Phase D overrides to the bar _(layer: plugin)_ _(points: 15)_
+15. [x] **Task 14** — Bring the autonomous fixes fork's ledger and Phase D overrides to the bar _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 15** — Correct the developer documents that describe the changed text _(layer: general)_ _(points: 5)_
 
 ## Scope register

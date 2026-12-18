@@ -124,16 +124,23 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 ```
 
 `<entry-id>` is the flipped entry's id (`R3`, `R4`, `RG`, `R5`), and every placeholder is written as the text it resolves to. Flip:
-- `R3` — after Phase A leaves the fix-plan index's readiness list all `[x]` (every valid finding implemented). On a **zero-finding round** Phase A implements nothing, so flip `R3` immediately (nothing to fix).
-- `R4` — after Phase QA passes: the UI-test index all `[x]`, or only per-test-blocked tests left `[ ]` (E.2's round PASS), or `no_ui`, or a no-op augment (QA added no new tests). An `R4` seeded `[-]` by the fix-plan fork — **whether by `phases.qa` being `false` or by the round's recorded `remote-skipped:` line naming `qa`** (canonical-doc §1.3) — is **already resolved and is not flipped in either direction**: Phase QA never ran, there is nothing to record, and canonical-doc §1.5 bars both the `[x]` direction and the `[ ]` one.
-- `RG` — once the cited Phase G's wrapper prints `pass`, which covers the test and, unless `commands.typecheck` is `<none>`, the whole-tree type check (the entry's *"Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)"*). It is never seeded `[-]`. A cap-exhaustion or other Phase G escalation leaves it `[ ]`, and a resume re-enters Phase G, whose `### G.0` derives the round.
-- `R5` — after **Override D** commits the post-user-review statistics and **Override E** pushes it, **the phase's dispatch-additions record has landed** (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`, which for Phase D lands here rather than at the phase's end, so the two artifact writes after it stay the last of the phase), **Override I has written and committed any improvement observations and Override J its clarification digest**, and only once **canonical-doc `### 1.8`'s completion check** has passed over this round's `R1`–`R4`; flip `R5` as the **last ledger action** before the D.2 Done summary. The check is a **precondition** of this flip, not a step after it: where it fails, `R5` stays `[ ]`, no Done summary is emitted, and the round halts through the core's `## Stop conditions` entry for it. Overrides I and J have no ledger entry of their own and must both precede the check and the flip — their writes still precede the terminal flip, with the check between them.
+- `R3` — after Phase A leaves the fix-plan index's readiness list all `[x]`; on a **zero-finding round**, immediately.
+- `R4` — after Phase QA passes: the UI-test index all `[x]`, or only per-test-blocked tests left `[ ]` (E.2's round PASS), or `no_ui`, or a no-op augment (QA added no new tests). Never flip an `R4` seeded `[-]`, in either direction.
+- `RG` — once the cited Phase G's wrapper prints `pass`. A Phase G escalation leaves it `[ ]`, and a resume re-enters Phase G at its `### G.0`.
+- `R5` — last, in this order:
+  1. Override D's commit.
+  2. The phase's dispatch-additions record.
+  3. Override I.
+  4. Override J.
+  5. Canonical-doc `### 1.8`'s completion check, over this round's `R1`–`R4` and `RG`. Where it fails, leave `R5` `[ ]`, emit no Done summary, and halt through the core's `## Stop conditions` entry for it.
+  6. The `R5` flip.
+  7. The D.2 Done summary.
 
 **The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For `R5`, commit it before `Override I`.
 
-**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7: read the ledger, jump to the first `[ ]` `## Fixing` entry, skip every `[x]` phase **and every `[-]` phase** (a `[-]` is not a `[ ]`, so a phase the fix-plan fork seeded `[-]` for this round — whether by the `phases.*` flag gating it being `false` or by the round's recorded `remote-skipped:` line naming its id — is never the resume point — §1.7 steps 2 and 3, not restated here). This composes with this fork's existing checkbox resumability (Phase A and Phase QA already resume from the fix-plan index and UI-test index `[ ]` entries — the ledger adds the coarse phase pointer so a resumed run skips a fully-done Phase A / QA entirely rather than re-scanning it) and with the clarification-answer resume.
+**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7: read the ledger, go to the first `[ ]` `## Fixing` entry, and skip every `[x]` and every `[-]` phase. Within Phase A and Phase QA, resume from the phase's own index, the fix-plan index or the UI-test index; at `R5`, run Phase D from its start.
 
-**Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session). Ledger flips are Bash commits, not dispatches (no effect on `MAX_TOTAL_DISPATCHES`).
+**Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session).
 
 **Self-pause on API overload.** When an Agent dispatch dies on an API-infrastructure error rather than on anything the sub-agent did (`Agent terminated early due to an API error: API Error: 529 Overloaded`, likewise `500` / `503`), apply canonical-doc **§2.5**: it is not a reviewer `FAIL` and advances no iteration cap — re-dispatch immediately, then once more after a backoff of **at most 60 s**, and on the third consecutive failure **self-pause** (append `<state_dir>/PAUSE_PROGRESS.md` with the reason + the undelivered dispatch + any dirty tracked paths, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase> (API overload)`, end the session). Unlike a §2.2 pause this one does **not** wait for a clean tracked-tree boundary. A verdict lost with the dispatch — a `qa-tester` PASS whose mark-pass commit never landed — is re-earned on resume, not trusted from the note: its index box is still `[ ]`. ⚠️ Never schedule a `Monitor`, never sleep for minutes, and never end the turn intending to continue after a backoff.
 
@@ -201,21 +208,19 @@ When the active round's ledger carries `remote-skipped: qa` on its recorded `## 
 
 `` QA (Phase QA): skipped — this round was launched headless by the watcher, locally or on GitHub Actions, and its sandboxed session cannot drive a browser (authority: the `remote-skipped:` line the round's ledger recorded). Run /devscene:branch-qa-test <branch> from a terminal session before merging. ``
 
-An `R4` seeded `[-]` on this ground is therefore never reported as one of the core's configuration or `no_ui` provenances. A block with no `remote-skipped:` line, or `remote-skipped: none`, leaves the core's bullet in force. Phase QA itself is closed by the `[-]` the fix-plan fork seeded (Override G's `R4` bullet); this override words only its disclosure.
+A block with no `remote-skipped:` line, or `remote-skipped: none`, leaves the core's bullet in force.
 
 ---
 
 ## Override L — commit the QA.0 UI-test plan augment (autonomous fork only)
 
-The core's `### QA.0` step 2 dispatches `ui-tests-plan-writer`, which may add `ui_test_<K>.md` files, revise existing ones and rewrite the UI-test index. This override commits that augment.
-
-**Trigger.** Right after `### QA.0` step 2's writer returns carrying `` `ui-tests-plan-writer.ui_test_index` `` — an `outcome` of `returned`, **or** an `outcome` of `questions` that carries it because the augment wrote files first — and before anything else that return leads to: before E.0 starts the dev server, so E.1's per-test `ui_test_pass` commits and any E.3 `review_item` commit start from a tree in which the augment is already tracked, and before the `` `ui-tests-plan-writer.questions` `` items are routed through `<ask>`, because the park commits nothing and the resumed fused command halts on any modified tracked file before it reaches QA.0. A resumed QA.0 re-dispatches the writer and fires this override again on its return; wrapper exit 3 then covers an unchanged plan. It does **not** fire on an `outcome` of `no_ui` (nothing was written).
+**Trigger.** Commit right after the writer of the core's `### QA.0` step 2 returns carrying `` `ui-tests-plan-writer.ui_test_index` ``, on an `outcome` of `returned` **or** of `questions`, and before acting on anything else in that return. Do not commit on an `outcome` of `no_ui`.
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ui-test-plan --push
 ```
 
-Issue it once, alone, spelled as `### Override D` → **Exact staging + commit.** spells its call. The wrapper's artifact table fixes the subject, `chore: Add UI-test plan for <branch>`, and the two paths it stages, which are this flow's `<ui_test_index>` and `<ui_test_files_dir>`; a writer whose `` `ui-tests-plan-writer.ui_test_index` `` or `` `ui-tests-plan-writer.ui_test_files_dir` `` names other paths is a `<escalate>`. No `if` and no existence guard. **Wrapper exit 3** (nothing to commit) is the normal outcome of a zero-test augment, which leaves every file byte-identical. Any other non-zero exit is surfaced, as in `### Override D` → **Wrapper exit status (surface the error).**
+Issue it once, alone, spelled as `### Override D` → **Exact staging + commit.** spells its call. A writer whose `` `ui-tests-plan-writer.ui_test_index` `` or `` `ui-tests-plan-writer.ui_test_files_dir` `` names a path other than this flow's `<ui_test_index>` and `<ui_test_files_dir>` is a `<escalate>`. **Wrapper exit 3** (nothing to commit) is normal, on a resume too. Surface any other non-zero exit, as in `### Override D` → **Wrapper exit status (surface the error).**
 
 ---
 

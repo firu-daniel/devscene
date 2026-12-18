@@ -45,3 +45,7 @@
 - `RG` is in the completion check's list, as canonical-doc `### 1.8` covers every entry but the last.
 - Both wrapper calls, the `PAUSED:` lines and the `📋` bullets are unchanged in `git diff HEAD`.
 - A session resumed at each of `R3`, `R4`, `RG` and `R5` can tell from this file what it runs first.
+
+**Deviations from plan:**
+
+- **Resume-from-ledger.** names the index of Phase A and of Phase QA, and says that a resume at `R5` runs Phase D from its start. The plan asked only for "resume from its own index", but Phase D has no index, so the last verification bullet could not be met for `R5`. Override H already says that a resume before the `R5` flip runs the docs phase again.
