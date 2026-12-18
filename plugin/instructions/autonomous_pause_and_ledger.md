@@ -1,31 +1,18 @@
 # Autonomous pause/resume + flow-progress ledger (canonical, single source of truth)
 
-This file is the **one** definition of two coupled, **autonomous-fork-only** mechanisms. The engine forks
-(planner, orchestrator, user-review-fix-plan, user-review-fixes) reference this file at the points named
-below and do **not** restate its body; the watcher (`<scripts_dir>/autonomous-watcher.sh`) implements
-the file lifecycle + registry status and back-references this file.
-
-1. **Flow-progress ledger** — a committed, phase-level checklist that makes the whole autonomous flow
-   deterministically resumable (turns "where do I resume" from a judgment into a computed fact).
-2. **Pause/resume protocol** — a clean-boundary suspend/resume built on the ledger, the lighter sibling of
-   the clarification park/resume.
-
-Both are **autonomous only**. The supervised / semi-autonomous flows have a live human who interrupts and
-re-runs, and are **unchanged** — do not propagate any of this into the shared semi-auto files (same
-discipline as Overrides D/E/F).
+This file states the flow-progress ledger and the pause/resume protocol of the autonomous forks. Supervised and semi-autonomous flows use neither.
 
 ---
 
 ## Resolved values
 
-The `<…>` names in this file that resolve from **outside** it — from the runtime, or from the adopting
-repository's `devscene.config.json` — are declared in the table below.
+The `<…>` names that resolve from outside this file are declared here.
 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — in an autonomous run, the **run copy**, not the main checkout. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to, the ledger and the four pause sentinels included. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the directory the project-command wrapper scripts live in. The three outer-loop scripts this file names (`autonomous-watcher.sh`, `commit-on-branch.sh`, `push-branch.sh`) are written into it by setup as well — copied verbatim rather than rendered from a detected command line, since each reads the configuration at run time — so every `<scripts_dir>/…` invocation below resolves in a wired repository. `commit-on-branch.sh` and `push-branch.sh` are both invoked as the main checkout's copy, `<MAIN_REPO>/<scripts_dir>/…`. |
+| `<scripts_dir>` | config value | `scriptsDir` — the directory the project-command wrapper scripts and the outer-loop scripts live in. `commit-on-branch.sh` and `push-branch.sh` are both invoked as the main checkout's copy, `<MAIN_REPO>/<scripts_dir>/…`. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 | `<protected_branches>` | config value | `protectedBranches` — the branches the commit wrapper and the `git-commit-branch-guard.sh` hook refuse to commit or push to, and the set the guard quotes back in its refusal message (§1.6). The effective set is these together with the branch `defaultBranch` names. |
 | `<worktree_glob>` | derived at runtime | The **parent directory of `<repo_root>`** (the work root) joined to the configured `projectName` stem and a `-*` suffix — the sibling pattern an autonomous run's run copies match, and the pattern the generated permission profile is materialized with. It is **absolute**, so a permission rule written over it takes one leading slash of its own — `Edit(/<worktree_glob>/**)`, two slashes in the rendered rule, never three; §2.2 sub-step (a) states that rule where it is used. |
@@ -35,28 +22,23 @@ repository's `devscene.config.json` — are declared in the table below.
 ## 1. Flow-progress ledger
 
 ### 1.1 File
-`<state_dir>/flow_progress/<branch>_progress.md`, in the run copy. **Committed & pushed** — it is the
-authoritative durable resume state, so it must survive a run-copy recreate (the user-review path can
-recreate a run copy) and reach origin like every other autonomous commit.
+`<state_dir>/flow_progress/<branch>_progress.md`, in the run copy. **Committed & pushed.**
 
 ### 1.2 Two levels — do not conflate
-- **Phase-level ledger** (this file): flow-structural and *fixed* per engine, independent of the branch's
-  work. Authoritative for **which phase** the run is in.
-- **Item-level detail indices** (already exist, unchanged owners): the story index's `## Phase 2 Readiness`
-  task list, each review's findings index, the UI-test index. Authoritative for **which item within a phase**.
+The ledger says **which phase** the run is in. The phase's detail index — the story index's
+`## Phase 2 Readiness`, a review's findings index, the UI-test index — says **which item within the phase**.
 
-A phase entry flips `[x]` **only after** its phase reached one of the **recorded outcomes** the entry names:
-for a review's `*g` entry, its index committed by the phase's closing commit, whatever the verdict — its one
-recorded outcome; for the task engine's Phase D entries before `D`, one of the three outcomes stated below;
-for any other entry, its underlying detail checklist fully `[x]` **and** its artifact committed where the
-phase produces one, or the no-artifact outcome the entry names where it correctly produces none, such as a QA phase with `no_ui` — never merely "the phase ended". A flip that
-carries an artifact therefore lands **in** the commit that makes the phase's last artifact durable, so a
-crash or pause can never leave the work committed with the entry still `[ ]`. A phase whose closing step
-writes nothing flips alone.
+Flip an entry `[x]` **only after** its phase reached an outcome the entry names, never merely because the
+phase ended:
+- **A review's `*g` entry** — its index is committed by the phase's closing commit, whatever the verdict.
+- **The task engine's Phase D entries before `D`** (`Dd`, `Ds`, `Do`, `Dc`) — the step wrote and committed its
+  artifact, had nothing to write, or failed and logged why. A failed one is resolved: it never blocks the run
+  and is never retried, on a resume included.
+- **Every other entry** — its detail checklist is fully `[x]` **and** its artifact is committed where the phase
+  produces one, or the phase reached another outcome the entry names, such as `no_ui`.
 
-**The task engine's Phase D steps.** `Dd`, `Ds`, `Do` and `Dc` each name one best-effort step, resolved `[x]`
-once the step wrote and committed its artifact, had nothing to write, or failed and logged why. None of the
-four ever blocks the run, and a resume never retries a failed one.
+A flip that carries an artifact lands **in** the commit of the phase's last artifact. A phase whose closing
+step writes nothing flips alone.
 
 ### 1.3 Templates (fixed — the driving fork lays this down verbatim, substituting `<branch>`)
 
@@ -114,57 +96,22 @@ four ever blocks the run, and a resume never retries a failed one.
 - [ ] R5. Post-user-review statistics committed
 ```
 
-**The `## Run mode` heading is a wire.** `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` and
-`devscene-flow-host/src/devscene_flow_host/records/ledger.py` key on it, so it keeps that text. A ledger already
-on disk may carry block lines these templates do not write — `Source:`, `- skipped:`, `- ignored:` — and no
-reader acts on them. The `[-]` entries such a ledger carries stay resolved: seeding is the only act that
-resolves a `[-]` (§1.5).
+An existing ledger may hold lines these templates do not write; act on none of them.
 
 **The screening record.** `P0` and `R0` each carry, under the entry, one indented line per screened file:
-`  - screened: <repo-relative path> sha256=<64 lowercase hex>`. These lines are not entries: they carry no
-checkbox and §1.7's first-`[ ]` scan never reads them. `<scripts_dir>/prompt-injection-screen.sh plan` reads
-them back by that exact form, so the form is a wire.
-
-**A shell reader keys on these templates too.** `<scripts_dir>/lib/harness-run-lib.sh` → `hr_ledger_phases`
-reads the entry ids and the two header forms above and maps them to the four phases a GitHub run's progress
-comment shows, so renaming, adding or removing an id here is an edit to that function in the same change.
-It counts `P0` / `R0` only where the ledger carries their line, so a ledger created before them keeps its
-meaning. `${CLAUDE_PLUGIN_ROOT}/commands/branch-status.md` keys on the `Bg` entry id and on the two header
-forms, so renaming or removing either is an edit to that command in the same change, as it is to
-`hr_ledger_phases`.
+`  - screened: <repo-relative path> sha256=<64 lowercase hex>`. Write that exact form. These lines are not
+entries.
 
 **The three markers.** Every phase entry carries exactly one of:
 - `[ ]` — **not yet done.** The first one is the resume point (§1.7).
-- `[x]` — **done**, on §1.2's terms: its phase reached a recorded outcome the entry names. A review's `*g`
-  entry has one, its committed index; whether the review found anything is read from that index. §1.2
-  lists the outcomes of `Dd`, `Ds`, `Do` and `Dc`.
-  Where an entry names more than one admissible outcome — `E`'s passed QA **or** `no_ui`, say — its `[x]`
-  asserts that one of them was reached, **not which**: *which* is answerable from
-  the branch, the artifact being there or not, whereas *whether the phase ran at all* is answerable only here,
-  and that is the distinction this marker set exists to carry.
-- `[-]` — **skipped before the run began.** The phase never ran, no artifact exists, and none is owed. Two
-  provenances put an entry here and there is no third: a **`phases.*` flag that is `false`** in
-  `devscene.config.json`, and an **execution-environment exclusion** — the run executes where the phase cannot
-  run, which the launch prompt's headless-run clause states — every run the watcher launches, locally or in a GitHub Actions job, runs under the sandboxed autonomous profile, where the phase cannot drive a browser. Both are knowable at ledger-creation time, because
-  the ledger is created after the configuration and the launch prompt have been read. Both are also
-  **recorded** at that moment, each on its own line — the configuration on the block's `phases:` line, the
-  execution environment on its `remote-skipped:` line — so a later reader, and the Done summary's arms, read a
-  `[-]`'s provenance off the ledger rather than re-deriving it from a file or a prompt that may have changed
-  since.
+- `[x]` — **done**, on §1.2's terms: the phase reached an admissible outcome. It does not say which one; read
+  that from the branch.
+- `[-]` — **skipped before the run began**; no artifact is owed. Set it only when the ledger is created or
+  re-seeded (§1.4), from a `phases.*` flag that is `false` or from the launch prompt's headless-run exclusion.
 
-`[-]` is admissible on **exactly** the entries those two reach — `A1.5g`, `A1.5f`, `P2`, `E` and `Dd` in the
-task-engine template, and `R4` in the user-review-engine template — and on **no other entry**, because every
-other entry either names a step inside the **safety floor**, which **neither switch** can turn off (`P0`/`R0`
-the prompt-injection screen, `Bg`/`Bm` the branch review and its meta-review, `C`/`C2g`/`C2m`/`C2f` the
-fixes and skeptic phases, `R2`/`R3` the fix-plan commit and its fix loop, `G`/`RG` the run gates, a step no
-flag gates, `Ds`, `Do`, `Dc` and `D` the closing steps, and `R5`), or names something **neither switch** reaches: `A2g` and
-`A2f` name the architecture review, which no flag gates and which always runs; `P3` and `A` name steps no flag
-gates; and `P1` and `R1` are the **gate-bearing** entries — each contains the business-parity plan gate the
-`phases.parity` flag *does* switch off, yet each still runs and still flips. In the user-review engine the
-**docs** phase, which `phases.docs` switches off, has **no ledger entry of its own**, so there is nothing to
-mark for it there.
+Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd` and `R4` may carry `[-]`; no other entry may.
 
-The `remote-skipped:` line reaches a subset of what `phases.qa` reaches. Which switch reaches which entry:
+Which switch reaches which entry:
 1. `phases.parity` → `A1.5g`, `A1.5f`.
 2. `phases.qa` → `P2` and `E` in the task-engine template, and `R4` in the user-review-engine one.
 3. `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what a later QA run from a terminal
@@ -172,71 +119,29 @@ The `remote-skipped:` line reaches a subset of what `phases.qa` reaches. Which s
 4. `phases.docs` → `Dd` in the task-engine template, and nothing in the user-review-engine one, whose docs
    phase has no entry of its own.
 
-Two mechanisms, so a reader never has to guess which applies:
-- **Seeded, never flipped.** The `[-]`-eligible phase entries above are written `[-]` at ledger
-  creation / re-seed (§1.4), from the recorded `## Run mode` block **and** the phase configuration read at
-  that same moment, and are never flipped afterwards.
-- **Passed by exclusion.** A *gate* that never ran sits **inside a phase that still runs** — `phases.parity`
-  is `false`, so the business-parity plan gate does not run at all — so the gate-bearing phase entry flips
-  `[x]` in the ordinary way and is correctly **not** `[-]`-eligible. `P1` flips when the task plan converges;
-  `R1` flips "when **both gates PASS** (business-parity step 7 and architecture step 8, one round)" — and a
-  gate passed by exclusion **counts as passed**, so `P1` and `R1` still flip `[x]` on a round where
-  `phases.parity` is `false`. `R4` — the QA entry `phases.qa` switches off whole — is the **one**
-  `[-]`-eligible entry in that template.
+`P1` and `R1` still flip `[x]` when `phases.parity` is `false`: a gate passed by exclusion counts as passed.
 
-`P2` is in the seeded set and **not** in the passed-by-exclusion one under the `phases.qa` provenance (the
-execution-environment one never reaches it, item 3 above): it names the UI-test-plan loop *itself*, which
-`phases.qa` switches off whole, so under that exclusion nothing ever flips it — and a `P2` left `[ ]` would
-make §1.7's first-`[ ]` rule land the resume squarely on a phase that cannot run, the exact defect the third
-marker removes.
+`no_ui`, a `phases.*` flag and the headless-run exclusion each take their own wording in the Done summary.
 
-**Keep the three provenances apart.** `E` and `R4` already read `[x] … / no_ui`, and `P2` `… — or no_ui`.
-`no_ui` is the **flow's own finding** that there is nothing to test; a **`phases.*` flag** is a
-**repository-level** exclusion that holds for every branch of every run; a **headless-run exclusion** is an
-**execution-environment** exclusion that holds for the run (or, in the user-review engine, the round) whose
-ledger recorded it — a resume keeps it (§1.4), and only a fresh user-review round started from a terminal, or a
-QA-testing run of the branch from a terminal, runs the phase. The first is the flow's own and is not a `[-]`; the other two
-are. All three are non-re-entrant, and each owes the reader a **different disclosure** — which the flow's Done
-summary words, not this file. The headless-run exclusion's disclosure
-also owes the reader **a route, from a terminal session, to close the gap**, and it is worded by the autonomous fork that drives
-the run, not by this file and not by a core.
+**The `## Run mode` block.** Its lines are not entries.
+- Write both data lines even when nothing is excluded: every `phases.*` value, `false` included, and
+  `remote-skipped: none`.
+- `remote-skipped:` carries `devscene.config.json` → `phases` keys, today only `qa`, never entry ids such as
+  `E` or `R4`. Treat a missing line as `none`.
+- Leave a `- graph-hash:` line as it is, and never write one.
 
-**The `## Run mode` block** carries, on its `phases:` line, the configuration the same write seeded from, and
-on its `remote-skipped:` line, the execution-environment exclusion the same write seeded from. It deliberately
-holds **no checkboxes**, so §1.7's first-`[ ]` scan cannot mistake any of its lines for a phase entry. Both
-data lines are written **affirmatively even when there is nothing to exclude** (every `phases.*` recorded,
-false included; `remote-skipped: none`), which is what keeps *this run executed where QA cannot run*
-distinguishable from *nobody recorded where it ran*. A ledger created before the `remote-skipped:` line
-existed carries none, and a reader treats that absence as `none`. That line carries **phase ids, spelled as
-`devscene.config.json` → `phases` keys**, never ledger entry ids such as `E` or `R4`, and the only id it can carry today is `qa`: every reader of it —
-§1.3 item 3, §1.4's seeding, the autonomous forks' Done-summary override — keys on that literal. §1.8's completion
-check compares only the `phases:` line with the live `devscene.config.json`: the `remote-skipped:` line has no
-live counterpart, so it is never a §1.8 disagreement. The block may also carry a
-`- graph-hash: sha256:<64 lowercase hex>` line, the canonical-JSON digest of every graph of the run driver's
-setup and phase tables (today `task_setup.graph.json` and `task_plan_writing.graph.json`). Only the run driver, `devscene-run-driver`, writes it.
-Under script-driven planning its `task_setup` graph writes it in the ledger's creation write (§1.4), and the
-line is committed with the ledger. Its graph-change gate
-(`devscene-flow-host/src/devscene_flow_host/host/graph_change.py`) writes it on a ledger that has none, such
-as one the engine session created, and again when a person answers `continue` to a graph-change park, and
-commits it through `commit-on-branch.sh --artifact graph-hash`. Neither fenced template carries it, the fork's
-create path never lays it down, and a resume never rewrites it. A ledger without it has not been driven yet. Every other reader
-ignores it: it carries no checkbox for §1.7's scan, the readers key on `phases:` and `remote-skipped:`, and
-§1.8 compares only the `phases:` line.
+**What the review entries assert.**
+- `*g` — the review's index is committed, whatever the verdict, read as
+  `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states. A review committed
+  before a review-question park leaves its entry (`Bg`, `C2g`) `[ ]`, so §1.7 re-enters the phase, where
+  `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
+  `## Review questions — every one parks` → **A resumed session.** decides between the answer re-dispatch and a
+  fresh generation.
+- `Bm` — the committed review passed its meta-review.
+- `C2m` — the same for the skeptic review, or not owed because C2.1 returned `PASS`.
 
-**Planning entries are coarse on purpose.** Planning converges as a unit (a revision re-runs
-the round's gates together, as one set), so there is no durable "parity passed but architecture didn't"
-mid-state to checkpoint. The **Implementation** review phases *do* split into generate/fix (`*g` / `*f`),
-which is where resume precision pays off: resume between "review generated + committed" and "findings fixed"
-**skips regeneration** (no reviewer re-dispatch) and resumes the fix loop from the findings index. `Bm`/`C2m`
-(meta-reviews): `*g` = "the review's index is committed, whatever the verdict", that index read as
-`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## Reading a saved review` states — a review
-committed before a review-question park resolves neither `Bg` nor `C2g`, so that entry stays `[ ]` and §1.7
-re-enters the phase, where `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` →
-`## Review questions — every one parks` → **A resumed session.** decides between the answer re-dispatch and a fresh generation; `Bm` = "the
-committed review passed its meta-review"; `C2m` = that, or not owed because C2.1 passed clean so C2.2 never
-ran. A meta-review `FAIL` re-dispatches the writer before any review commit, so neither `*g` nor `*m` is
-`[x]` while the meta-review loop runs, and both flip after its `PASS`, `*g` first with the review's commit; the
-ledger tracks convergence, not the iteration count (the existing `>= 5` caps own that).
+While a meta-review loop runs, neither `*g` nor `*m` is `[x]`. After its `PASS` both flip, `*g` first, with the
+review's commit.
 
 ### 1.4 Creation
 **Task engine — the `planner fork's Setup` creates the ledger once per branch, idempotently.** If
