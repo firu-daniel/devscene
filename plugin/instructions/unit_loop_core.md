@@ -51,30 +51,31 @@ Read the `_(layer: …)_` tag on the readiness entry selected in step 1 — it i
 
 ## The unit loop
 
-**Pre-dispatch rule — binding on both dispatches this loop makes.** Before **each** of the implementer and reviewer dispatches below, apply the `## Safety contract` of the **flow's own entry core** — the core named by the fork the flow was dispatched via, resolved exactly as `### Placeholder resolution` defines it, **never the immediate citing file**: STOP-file check → dispatch-counter increment → heartbeat → compose the prompt. Build the heartbeat from the **active substitution row's `Heartbeat unit label`** cell and the layer being dispatched, per the entry core's heartbeat examples. E.g. row `E.3` → `[E · Finding 2 · presentation · iter 0] → layer-implementer  (#N)`. Step 5's commit is a Bash call, not a dispatch: no safety-contract step applies to it and the dispatch counter does not move. On that fourth item: the prompt for each of the two dispatches is this row's spec and nothing more, plus at most the one sanctioned `context_notes:` line — **Knowledge, not conclusions**, canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`, which this file points at and does not restate.
+**Pre-dispatch rule — binding on both dispatches this loop makes.** Before **each** implementer and reviewer dispatch below, apply the `## Safety contract` of the **flow's own entry core** — the core named by the fork the flow was dispatched via, **never the immediate citing file** (`### Placeholder resolution`): STOP-file check → dispatch-counter increment → heartbeat → compose the prompt.
 
-**This file neither owns nor restates that contract.** The STOP path, the counter commands and their headless-guard warning, and the heartbeat format all live in the entry core, and the compose step is owned by `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` — the boundary, the sanctioned form and the record it names are that file's, in full; this file says only *apply it, with this row's label*. That is exactly what keeps the rule mode- **and** family-neutral. A reader who reaches this file with no entry core in hand has entered it wrongly and must go read one (same resolution as `### Placeholder resolution` below).
+- **Heartbeat:** build it from the active substitution row's `Heartbeat unit label` cell and the layer being dispatched. E.g. row `E.3` → `[E · Finding 2 · presentation · iter 0] → layer-implementer  (#N)`.
+- **Prompt:** the row's spec, plus at most one trailing `context_notes:` line as `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` defines it, and nothing else.
+
+Step 5's commit is a Bash call, not a dispatch: none of this applies to it, the dispatch counter does not move, and it takes no `context_notes:`.
 
 The steps, in order:
 
-1. **Pick the unit.** Read **only** the row's readiness index (not the detail files). Locate its `## Phase 2 Readiness — Ordered Fix List` section — positioned near the top of the file, immediately after `## Context` — and walk the entries top-to-bottom. The **first `[ ]` entry** is the next unit of work — and if **no** `[ ]` entry remains (including on first entry, e.g. a resumed run that re-enters an already-complete index), the loop is already complete: end it and return to the calling phase, exactly as step 6 does. **Strictly ignore `[ ]` markers anywhere else**: implementer agents tick `- [ ]` sub-step bullets inside detail files to track their own progress, and those are informational only, never iteration targets. Resolve the entry's reference token (the row's `Entry token`) to the row's `Detail file` path, and derive the unit's heading from the row's `Heading source`. Where the row's `Per-item findings folder` is keyed by `item_<N>`, `<N>` comes from that same walk: the first `[ ]` entry inside the section is `item_1`, the second is `item_2`, and so on.
+1. **Pick the unit.** Read **only** the row's readiness index, not the detail files. Walk the entries of its `## Phase 2 Readiness — Ordered Fix List` section top-to-bottom: the **first `[ ]` entry** is the next unit of work. If **no** `[ ]` entry remains, on first entry included (a resumed run can re-enter a complete index), end the loop and return to the calling phase. **Ignore `[ ]` markers anywhere else**: the sub-step bullets in detail files are never iteration targets. Resolve the entry's reference token (the row's `Entry token`) to the row's `Detail file` path, and derive the unit's heading from the row's `Heading source`. Where the row's `Per-item findings folder` is keyed by `item_<N>`, `<N>` is the walk position: the first `[ ]` entry inside the section is `item_1`, the second is `item_2`, and so on.
 2. **Route.** Read the entry's `_(layer: …)_` tag and map it via `## Layer routing table`. **Never open the detail file to route.**
 3. **Per layer in scope.** On entering a layer, `iteration = 0`. **Apply the pre-dispatch rule**, then dispatch `layer-implementer` — with `<layer>` and its `<layer_path_map>` values as dispatch arguments, per `## Layer routing table` — carrying the row's prompt:
    - First iteration: `Implement <heading> from <detail_file>.` — plus the row's `Implementer prompt extras`, if any.
-   - Fix iteration: `Fix <heading> per <findings_file> from <detail_file>.` where `<findings_file>` is `` `layer-reviewer.findings_file` `` from **this layer's** reviewer's most recent `outcome` of `FAIL` — never a listing of the row's `Per-item findings folder`, which every layer of a multi-layer unit shares, so its highest-numbered file may be another layer's.
+   - Fix iteration: `Fix <heading> per <findings_file> from <detail_file>.` where `<findings_file>` is `` `layer-reviewer.findings_file` `` from **this layer's** reviewer's most recent `outcome` of `FAIL`. Never take it from a listing of the row's `Per-item findings folder`: every layer of the unit writes there, so its highest-numbered file may be another layer's.
 
-   Either prompt may carry one optional trailing `context_notes:` line, as `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` defines it, and **nothing else may be appended** to it. Step 5's commit call takes no `context_notes:`.
+   Read the implementer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states. The fields that check reads are `` `layer-implementer.cause` `` for an `outcome` of `prohibited`, `already_passing` or `park_point_landed`, `` `layer-implementer.blocker` `` for an `outcome` of `blocker`, and none beyond `outcome` for an `outcome` of `implemented`. `` `layer-implementer.flags` `` is **optional**: on every route below but the last, keep each item for step 6.
 
-   Read the implementer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states. The fields that check reads are `` `layer-implementer.cause` `` for an `outcome` of `prohibited`, `already_passing` or `park_point_landed`, `` `layer-implementer.blocker` `` for an `outcome` of `blocker`, and none beyond `outcome` for an `outcome` of `implemented`. `` `layer-implementer.flags` `` is **optional**.
-
-   - An `outcome` of `implemented` → continue, keeping each `` `layer-implementer.flags` `` item for step 6.
-   - An `outcome` of `prohibited` → `### The dispositioned outcome` below, keeping each `` `layer-implementer.flags` `` item for step 6.
-   - An `outcome` of `already_passing`, on row `G.4` only → `### The dispositioned outcome`'s route, per its `#### The already-passing close`, keeping each `` `layer-implementer.flags` `` item for step 6.
-   - An `outcome` of `park_point_landed`, on any row → `### The dispositioned outcome`'s route, per its `#### The park-point close`, keeping each `` `layer-implementer.flags` `` item for step 6.
+   - An `outcome` of `implemented` → continue to step 4.
+   - An `outcome` of `prohibited` → `### The dispositioned outcome` below.
+   - An `outcome` of `already_passing`, on row `G.4` only → `#### The already-passing close` below.
+   - An `outcome` of `park_point_landed`, on any row → `#### The park-point close` below.
    - An `outcome` of `blocker`, an `outcome` of `already_passing` on any other row, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → stop the whole loop and `<escalate>`, quoting `` `layer-implementer.blocker` `` for an `outcome` of `blocker`, `` `layer-implementer.cause` `` for an `outcome` of `already_passing`, or naming the check that failed.
 
-   **The fail-safe direction is escalate** — an outcome the row does not admit is the escalating kind: a wrongly-escalated unit costs one hand-off, a wrongly-closed one closes a finding nobody fixed.
-4. **Per-unit review — extension point, governed by `<per_unit_review>`.** When it is `on`, run `### Per-unit review step` below before continuing. When it is `off`, skip the review: `iteration` stays `0`, the per-unit convergence cap does not apply, and the implementer's own blocker report (step 3) is the only per-unit stop. **Either way, when this layer finishes cleanly, continue with the next layer in scope (back to step 3); go to step 5 only after the last in-scope layer has finished** — the commit lands **once per unit**, never once per layer.
+   Escalate an outcome the row does not admit; never close the unit on it.
+4. **Per-unit review, governed by `<per_unit_review>`.** When it is `on`, run `### Per-unit review step` below before continuing. When it is `off`, skip the review: `iteration` stays `0`, the per-unit convergence cap does not apply, and step 3's escalation is the only per-unit stop. **Either way, when this layer finishes cleanly, continue with the next layer in scope (back to step 3); go to step 5 only after the last in-scope layer has finished.**
 5. **Commit.** Issue, as **one** Bash call, with every placeholder spelled as the literal text it resolves to and no `$` anywhere:
 
    ```
@@ -83,22 +84,39 @@ The steps, in order:
 
    `K` is the unit token from step 1's entry, never the walk position `N`. Issue the call once, alone. **Once, alone** means its own Bash call holding that one command and nothing else — no `cd`, `;`, `&&`, `||`, pipe, `echo "exit $?"`, `$(…)` or shell variable before or after it.
 
-   The call reads the entry, the detail file and the tree itself; the loop passes nothing else, and nothing extra for `### The dispositioned outcome`. When `<per_unit_review>` is `on`, the row's `commit extra args` carry `--findings` set to the row's `Per-item findings folder` as resolved for this unit, passed whether or not a reviewer wrote into it. The folder holds this unit's reviewer findings, which are run artifacts of the unit rather than its work: the argument commits them with the unit and keeps them out of the work-file test, so a commit that landed no work file still prints `staged: index-only` to step 6.
+   When `<per_unit_review>` is `on`, the row's `commit extra args` carry `--findings` set to the row's `Per-item findings folder` as resolved for this unit, passed whether or not a reviewer wrote into it. Pass nothing else.
 
-   Read the call by its exit. **0** — committed: continue to step 6. **3** — `error: nothing to commit`, a unit with nothing left to commit: continue, returning to step 1. **1, 2 or 4** — the `error:` line it prints `<escalate>`s; 4 means the branch moved or its ref could not be locked, and nothing was committed.
+   Read the call by its exit:
 
-   **A commit that landed is never repaired.** Exit 0 is a commit that stands — the wrapper's landed exit 1 included, which it re-syncs itself and reports as exit 0 — and it stays exactly as it landed, whatever is wrong with it: no `git commit --amend`, `git reset`, `git rebase`, `git update-ref` or second commit in its place. A line step 6 names is appended there, as step 6 says; anything else wrong with a landed commit — a subject, body line, staged path or ticked entry the unit did not mean — `<escalate>`s, naming the `commit_sha:` and what is wrong, and the loop does not continue. This is the canonical statement for every commit an orchestrator lands through the main checkout's `commit-on-branch.sh`, an artifact commit or a plain-form call included; an artifact commit point cites it rather than restating it, and reports through its own flow's escalation path.
-6. **Emit one progress line** naming the unit just committed — the row's `Heartbeat unit label` followed by `committed: <sha> <subject>`, taken from the call's printed `commit_sha:` and `subject:` lines (row `A`: `Task N committed: <sha> <subject>` — the source loop's own wording, where `N` is the same task number row `A`'s `Task <K>` label calls `K`; see `### Named exceptions` → **Row A**), and when the call prints a `plan_flipped: already-[x]: <entry> — not flipped by this call` report, append that report to the same line verbatim — no halt, no park, no `<escalate>`; the run continues and the fact is on the record. **A `staged: index-only — …` line in that same output takes the same treatment** — append it to the line verbatim, no halt, no park, no `<escalate>` — it is the loop's only notice that this unit's commit staged the readiness index and no work file. **So does an `index_sync: failed — …` line**: the commit landed, and the line is the loop's only notice that the working copy's index did not take it — no halt by design, since the next unit's commit stages those paths and re-syncs it. **So does every item of `` `layer-implementer.flags` `` an implementer of this unit returned (none when the field was absent or empty, as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states) — any layer, any iteration**: append each to the same line verbatim, no halt, no park, no `<escalate>` — it is the loop's only notice of what the implementer asked the orchestrator to flag to the user, a refused instruction carried in task data among it. **When any layer of this unit took `### The dispositioned outcome` on an `outcome` of `prohibited`, the line gains one more clause** — `dispositioned: ` followed by the one-line cause — in that same shape: appended verbatim, no halt, no park, no `<escalate>`, the run continues. **When no layer was dispositioned and a layer took `#### The already-passing close`, the clause is `already passing: ` followed by its cause**, in the same shape. The cause is `` `layer-implementer.cause` ``, carried verbatim and never re-worded. **One clause, one cause:** the **first** such layer's, in the readiness entry's `_(layer: …)_` tag order. **When a layer took `#### The park-point close`, the line gains the clause `park point landed: ` followed by that layer's `` `layer-implementer.cause` ``**, verbatim, in the same shape — no halt, no park, no `<escalate>`. It is added beside the one dispositioned or already-passing clause, never in its place; one such clause, the first park-point layer's in the same tag order. Then return to step 1. Do not pause for input. When every `[ ]` in the row's readiness index is `[x]`, the loop ends and the calling phase continues. **Where the dispositioned fact goes on:** a flow that keeps an improvement-observations intake and a Done summary reports it in both, through its own override; a flow that keeps neither leaves the record in the unit's detail file, on its commit and on this line. This file names no fork, no override and no phase — `mode_contract.md` rule (5)'s boundary, as the note at the top of this file states.
+   - **0** — committed: continue to step 6.
+   - **3** — `error: nothing to commit`, a unit with nothing left to commit: return to step 1.
+   - **1, 2 or 4** — `<escalate>` with the `error:` line it prints. 4 means the branch moved or its ref could not be locked, and nothing was committed.
+
+   **A commit that landed is never repaired.** Exit 0 is a commit that landed, the wrapper's landed exit 1 included, which it re-syncs itself and reports as exit 0. Whatever is wrong with it, run no `git commit --amend`, `git reset`, `git rebase` or `git update-ref`, and make no second commit in its place. Append the lines step 6 names there. For anything else wrong with it — a subject, body line, staged path or ticked entry the unit did not mean — `<escalate>`, naming the `commit_sha:` and what is wrong, and do not continue the loop.
+6. **Emit one progress line** naming the unit just committed: the row's `Heartbeat unit label` followed by `committed: <sha> <subject>`, taken from the call's printed `commit_sha:` and `subject:` lines (row `A`: `Task N committed: <sha> <subject>`, where `N` is the entry's `K`). Append to that same line, verbatim, each of these that applies:
+
+   - a `plan_flipped: already-[x]: <entry> — not flipped by this call` report the call printed;
+   - a `staged: index-only — …` line the call printed;
+   - an `index_sync: failed — …` line the call printed;
+   - every item of `` `layer-implementer.flags` `` an implementer of this unit returned, from any layer and any iteration;
+   - `dispositioned: ` followed by the cause, when a layer took `### The dispositioned outcome` on an `outcome` of `prohibited`; or, when none did and a layer took `#### The already-passing close`, `already passing: ` followed by the cause;
+   - `park point landed: ` followed by the cause, when a layer took `#### The park-point close`.
+
+   None of them halts, parks or escalates. The cause is that layer's `` `layer-implementer.cause` ``, never re-worded.
+
+   **One clause, one cause:** print at most one `dispositioned: ` or `already passing: ` clause, `dispositioned` before `already passing`, with the cause of the **first** such layer in the readiness entry's `_(layer: …)_` tag order. Print the `park point landed: ` clause beside it, never in its place, at most once, with the first park-point layer's cause in the same order.
+
+   Then return to step 1. Do not pause for input. When every `[ ]` in the row's readiness index is `[x]`, the loop ends and the calling phase continues.
 
 ### Per-unit review step (`<per_unit_review>` = `on`)
 
-This is the **one and only** statement of the per-unit review body. It runs between step 3 and step 5, once per layer in scope, and only while `<per_unit_review>` is `on`. Everywhere it is cited — this file's own cells and steps, and its callers — it is named by the short form `### Per-unit review step`; the gate suffix this heading carries is not part of that name.
+Run this between step 3 and step 5, once per layer in scope, only while `<per_unit_review>` is `on`.
 
-`iteration` — the cap counter, and what the heartbeat's `iter` shows, never a file index — is reset to `0` at the start of each layer of each unit (step 3); the cap below exists to prevent one stuck layer from running forever, **not** to limit the whole session. Hitting it stops that layer's loop and reports — it does not end the whole flow.
+`iteration` is the cap counter and what the heartbeat's `iter` shows, never a file index. Step 3 resets it to `0` at the start of each layer of each unit.
 
-**The pre-dispatch rule of `## The unit loop` applies here too**: apply the **flow's entry core's** `## Safety contract` before the reviewer dispatch, and again before each fix re-dispatch of the implementer, with the heartbeat label taken from the row's `Heartbeat unit label` cell and the layer under review.
+**Apply the pre-dispatch rule of `## The unit loop`** before the reviewer dispatch, and again before each fix re-dispatch of the implementer.
 
-Dispatch `layer-reviewer` — with the same `<layer>` and `<layer_path_map>` dispatch arguments the implementer took — with this fenced block, whose first line and whose `task_file:` / `task_heading:` / `findings_folder:` values all come from the **active substitution row**; `iteration:` carries `<review_index>`, the **next free index** in that `Per-item findings folder` — list the folder, take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none. Resolve it immediately before **each** reviewer dispatch: the previous layer or the previous iteration may just have added a file — every review saves one — and every layer of a multi-layer unit writes into the same folder:
+Dispatch `layer-reviewer` — with the same `<layer>` and `<layer_path_map>` dispatch arguments the implementer took — with this fenced block, its values taken from the **active substitution row**. `iteration:` carries `<review_index>`, the **next free index** in the row's `Per-item findings folder`: list the folder and take one past the highest `review_<n>.md`, or `0` when the folder is absent or holds none. Resolve it immediately before **each** reviewer dispatch: every review, of any layer of the unit, adds a file there (`${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule`).
 
 ```
 <the row's `Review prompt first line`>
@@ -109,51 +127,50 @@ iteration: <review_index>
 context_notes: <omit entirely when you have no fact to pass — see ${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md>
 ```
 
-Anything added to this block outside that last line is a violation the record `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` defines must show.
+Add nothing to this block outside that last line; anything you did add goes in the record `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` defines.
 
-(The reviewer creates the findings folder itself and saves a file on every review, by `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rule` — do **NOT** `mkdir -p` here.)
+Do **NOT** `mkdir -p` the findings folder: the reviewer creates it.
 
 Read the reviewer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
 
 - An `outcome` of `PASS` → whatever the saved file holds, leave this layer and continue the loop (the next layer in scope, or step 5 if this was the last).
-- An `outcome` of `FAIL` → increment `iteration`. **If `iteration >= 5`, `<escalate>`** with the `` `layer-reviewer.findings_file` `` path this return carries and a one-paragraph summary of the situation — `5 review iterations on …, layer X, did not converge`, naming the unit with the row's `Heartbeat unit label` (row `A`: `5 review iterations on Task N, layer X, did not converge`). Otherwise loop back to **step 3's implementer dispatch** with the fix prompt, its `<findings_file>` being that same `` `layer-reviewer.findings_file` `` path — step 3's `iteration = 0` reset is per layer, per unit, and is **not** re-applied on a fix iteration.
+- An `outcome` of `FAIL` → increment `iteration`. **If `iteration >= 5`, `<escalate>`** with the `` `layer-reviewer.findings_file` `` path this return carries and a one-paragraph summary of the situation — `5 review iterations on …, layer X, did not converge`, naming the unit with the row's `Heartbeat unit label` (row `A`: `5 review iterations on Task N, layer X, did not converge`). Otherwise go back to **step 3's implementer dispatch** with the fix prompt, its `<findings_file>` being that same path, and do **not** reset `iteration`.
 - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, quoting `` `layer-reviewer.blocker` `` or naming the check that failed.
-
-**Ownership.** A fork binds `<per_unit_review>` and **nothing more**: no fork restates this body, and no fork may cite another fork *for it*. The review step is flow-body content owned here. Per-row wording deltas belong in that row's `Exceptions` cell, never in this body.
 
 ### The dispositioned outcome
 
-Step 3's **third** exit for a layer, reached by an `outcome` of `prohibited`, by an `outcome` of `park_point_landed` (`#### The park-point close` below), or on row `G.4` an `outcome` of `already_passing` (`#### The already-passing close` below). It is neither a success nor a stop: the unit is **closed**. The `prohibited` and `park_point_landed` routes apply to every row of `## Substitution table` unchanged and no row owes a cell for them; the `already_passing` route is row-scoped to `G.4`. (The cause each outcome carries is `` `layer-implementer.cause` ``.)
+A layer that returned an `outcome` of `prohibited`, of `already_passing` on row `G.4`, or of `park_point_landed` is finished. For all three:
 
-- **What it is.** This layer's work is accepted as correctly diagnosed and impossible for **any** agent in this flow. This file states the outcome; `layer-implementer`'s contract states the admissibility test that let it return that outcome. Neither restates the other, and this loop re-runs no part of that test.
-- **What already exists on disk.** The implementer appended a `## Disposition` section to the unit's detail file before returning. The loop writes nothing itself and opens no detail file and no findings body to decide — the outcome is the whole decision.
-- **The review step is skipped.** Step 4 is not entered for this layer: there is no code to review. `iteration` is untouched.
-- **The loop continues.** This layer is finished — continue with the next layer in scope (back to step 3), or go to step 5 if it was the last.
-- **It never parks and never escalates.** This exit adds no channel, no sentinel file and no clarification question, and the flow's `<escalate>` binding is not reached from it.
+- Skip the review step for this layer and leave `iteration` as it is.
+- Continue with the next layer in scope (back to step 3), or go to step 5 if this was the last.
+- Never park and never escalate.
+- Decide on the outcome alone: open no detail file and no findings body.
+- Pass nothing extra to step 5's call. It flips the readiness entry `[ ]`→`[x]` as for any other unit, and writes the body line itself, one per unit: a `## Disposition` section in the detail file wins over an `## Already passing` one, and either wins over the park-point line. Where several layers wrote the same section, the line carries the first one's cause.
 
-**The readiness marker still flips `[ ]`→`[x]`.** `[x]` means the unit is **closed**, and the disposition is its closure — recorded in the detail file and on the unit's commit, in a body line, the two artifacts a reader has. **No third readiness marker is minted**, and the reason binds anyone tempted to add one: step 1 walks for the first `[ ]`, the commit step resolves the entry and flips `[ ]`→`[x]` and nothing else, and every completion check downstream reads those two markers — a third would have to be taught to all of them at once.
+An `outcome` of `prohibited`:
 
-**The commit's record.** The loop passes nothing extra to step 5's call for this exit. The commit step finds the detail file's `## Disposition` section — or, when none is present, its `## Already passing` section — and writes the lower-case body line `record disposition of <unit token> — <cause>` (or `mark <unit token> already passing — <cause>`), the cause taken from that section's `**Cause:** ` line; the subject stays the title subject. Only the first such section's cause goes on the commit, which lands **once per unit**, as `## Layer routing table` requires; every dispositioned or already-passing layer's diagnosis stays in the unit's detail file, each written there as its own section by its own implementer.
+- **Rows:** every row.
+- **Detail file:** the implementer appended a `## Disposition` section.
+- **Commit body line:** `record disposition of <unit token> — <cause>`, the cause taken from that section's `**Cause:** ` line.
+- **Progress clause:** `dispositioned: <cause>`.
 
 #### The already-passing close
 
-A row-`G.4` layer that returns an `outcome` of `already_passing` takes this outcome's route. `layer-implementer`'s contract owns the check that admits it (`## The test-run rule` point 1's row-`G.4` exception).
+An `outcome` of `already_passing`:
 
-- **Shared with the dispositioned route:** the review step is skipped, the loop continues to the next layer or to step 5, it never parks or escalates, and the readiness entry flips `[ ]`→`[x]`.
-- **What it means.** The finding's named test already passes after an earlier unit's fix — not *impossible for any agent*.
-- **Its record.** The implementer appended a `## Already passing` section to the detail file, not a `## Disposition` one.
-- **Its commit argument.** None: the commit step reads `## Already passing` when no `## Disposition` is present (`**The commit's record.**` above). When a layer was dispositioned, only the disposition goes on the commit, and the already-passing fact stays in the detail file.
-- **Its progress clause.** Step 6's `already passing: <cause>` clause, not `dispositioned: `.
+- **Rows:** `G.4` only.
+- **Detail file:** the implementer appended an `## Already passing` section.
+- **Commit body line:** `mark <unit token> already passing — <cause>`, the cause taken from that section's `**Cause:** ` line.
+- **Progress clause:** `already passing: <cause>`.
 
 #### The park-point close
 
-A layer on any row that returns an `outcome` of `park_point_landed` takes this outcome's route. `layer-implementer`'s contract owns the test that admits it.
+An `outcome` of `park_point_landed`:
 
-- **Shared with the dispositioned route:** the review step is skipped, the loop continues to the next layer or to step 5, it never parks or escalates, and the readiness entry flips `[ ]`→`[x]`.
-- **What it means.** The unit is a park point and the change a person makes by hand is already on `HEAD`, so this layer changed no file.
-- **Its record.** None in the detail file.
-- **Its commit argument.** None: the commit step writes its `mark <unit token> done — <set>` body line. A `## Disposition` or `## Already passing` section in the detail file wins over it (`**The commit's record.**` above).
-- **Its progress clause.** Step 6's `park point landed: <cause>` clause.
+- **Rows:** every row.
+- **Detail file:** no section.
+- **Commit body line:** `mark <unit token> done — <set>`, when the commit carries no work file.
+- **Progress clause:** `park point landed: <cause>`.
 
 ---
 
