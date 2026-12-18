@@ -110,10 +110,9 @@ Relocating either therefore needs **no** `autonomous-watcher.sh` edit — **ever
 
 **Class (iii) — readership statements that name a sibling fork but cite nothing from it.**
 
-- `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_semi_autonomous.md` → `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md`, named only to say that fork **binds the core directly and does not read this file**.
 - `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md`. Each names it in a **Resolution form is a per-site fact** paragraph, to record that it is a **citer of the naming file's anchors** and which form each of its citing sites uses — a fact about the citer set, not a rule taken from it.
 
-*Reason:* neither kind is a citation — each sources no rule and takes no anchor's content from the file it names; the first asserts a **negative** (who does *not* read this fork), the second a **positive** (who *does* cite it, and in what form). Both are the "who reads me" fact that makes a fork's ownership claim checkable from its own side, and no other file can state it. A filename grep cannot tell either apart from a real citation, which is why they are enumerated here rather than being silently exempt.
+*Reason:* neither is a citation — each sources no rule and takes no anchor's content from the file it names; it states who cites the naming file, and in what form. That is the "who reads me" fact that makes a fork's ownership claim checkable from its own side, and no other file can state it. A filename grep cannot tell either apart from a real citation, which is why they are enumerated here rather than being silently exempt.
 
 **Two moves a reader must not make** on any entry above:
 

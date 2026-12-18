@@ -40,3 +40,8 @@
 - `.claude/context/plugin.md` cites the planning fork's `## What this fork does NOT redefine` as its example; the heading is still there.
 - Every binding in each core's table has a row with a value in its fork.
 - The planning hand-off still stops for the user's approval, names the uncommitted review folders that exist, and gives the next command.
+
+**Deviations from plan:**
+
+- The `<app_root>` and `<per_unit_review>` rows of `plan_orchestration_instructions_autonomous.md` and `user_review_fixes_instructions_autonomous.md` carry some of the same sentences. They were left alone, because Task 16's **Binding rows.** step assigns those rows their own cuts.
+- `docs/flow-graph-walker.md` → **Cost.** cites the planning fork's `<existing_artifact_decision>` row for why a saved walk is not continued (the fork keeps no ledger). The row still states that it never selects **continue**, but the reason is now only in that document. The file is outside this layer and was not edited.
