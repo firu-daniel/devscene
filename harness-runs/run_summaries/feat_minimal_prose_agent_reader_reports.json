@@ -1,0 +1,11 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/plugin.md` → `## Writing agent prose`, the bullet \"A rule is a direct instruction.\" It states what an agent, command or instruction file may carry by \"its reader\" without saying who that reader is, so it is incomplete once this branch lands. The restatement would say that the reader is the agent that runs the file, never a person who edits the harness, and that a maintainer note or a feature description goes in the project's documentation. Route: a supervised `/devscene:analyze plugin` re-run or a hand edit.",
+        "stale-rule — `.claude/context/plugin.md` → `## Writing agent prose` (\"**A rule is a direct instruction.**\"): it states the minimal-prose bar without saying who the reader is. The restatement would say that the reader of an agent, command or instruction file is the agent that runs it, and that a maintainer note or a feature description goes in the project's documentation. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}
