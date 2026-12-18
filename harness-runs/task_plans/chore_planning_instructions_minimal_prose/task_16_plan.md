@@ -44,3 +44,9 @@
 - Every token declared in this file's and in FA's `## Resolved values` table appears in that file outside its own row. Search for each one. `git grep -n -F -e 'worktree_glob' -e 'qa_creds_path' -e '<project_name>' -- plugin/instructions/plan_orchestration_instructions_autonomous.md` prints nothing.
 - Every ledger entry from `A` to `D` still has its trigger and its form.
 - `git grep -n -e 'script-driven path' -- plugin/instructions/plan_orchestration_instructions_autonomous.md` prints only lines Task 17 owns, from Override I on.
+
+**Deviations from plan:**
+
+- FA's Override A had its credentials bullet and its `<state_dir>/` bullet run together on one line. The `<state_dir>/` bullet now starts its own line.
+- In this file's PAUSE paragraph, the two sentences after the `rm` parenthesis, on how the watcher classifies the exit and on the `STOP` analogue, are cut too: neither is a step this session takes.
+- Both `<app_root>` rows also keep that any other package script comes from its own `commands.*` key and that the underlying tool is never invoked directly, because the commands row does not say either.
