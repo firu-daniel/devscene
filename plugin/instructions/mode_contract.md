@@ -53,7 +53,7 @@ Where a core needs a command name or a machine path, it names a binding: take th
 
 ## (5) A core may cite another core
 
-When a core sends you to another core's section, run it there under your own fork's bindings. A binding that core declares for a section you never run is not a stop condition.
+When a core sends you to another core's section, run it there under your own fork's bindings; a binding the cited core declares for sections the citing flow never executes is not a stop condition.
 
 ### Bindings vs. path placeholders
 

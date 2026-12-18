@@ -13,7 +13,7 @@ The old and new text of the nine files was compared rule by rule. Beyond the two
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Name the fork as the place a dispatch-cap halt is stated when the core states none _(layer: plugin)_
-2. [ ] **Finding 2** — Restore the rule (5) sentence another core quotes _(layer: plugin)_
+2. [x] **Finding 2** — Restore the rule (5) sentence another core quotes _(layer: plugin)_
 
 ## Should Fix
 
