@@ -50,3 +50,9 @@
 - For each of the eight rows, every value step 1 to step 6 substitutes is still in the row or its exception.
 - `git grep -n -F -e 'Do not pause for input.' -- plugin/instructions/unit_loop_core.md` prints step 6's line and no other.
 - `git grep -n -F -e 'transitional clause' -e 'footnote' -- plugin/instructions/unit_loop_core.md` prints nothing.
+
+**Deviations from plan:**
+
+- **Assumption:** two further sentences fail the bar and were cut: `One subsection per row that needs more than a cell.` under `### Named exceptions`, and `derived the same way row A derives task_heading …` in row `C`'s `Heading source` cell. Reversible: neither carries a value a step substitutes.
+- **Assumption:** row `UR-A`'s **Commit staging.** bullet, which the plan neither keeps nor cuts, stays in a shorter form, matching row `A`'s. Reversible: wording only.
+- `### Placeholder resolution` also excepts names that a row's own cells or the steps define (`<finding_file>`, `<K>`, `<N>`), because no `## Setup` defines those.

@@ -28,7 +28,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_unit_loop_instructions
 6. [x] **Task 6** — Reduce `mode_contract.md` to what an orchestrator resolves by _(layer: plugin)_ _(points: 20)_
 7. [x] **Task 7** — Bring the unit loop's opening, bindings and routing to the bar, with their copies _(layer: plugin)_ _(points: 20)_
 8. [x] **Task 8** — Bring the unit loop's steps, review step and dispositioned outcome to the bar _(layer: plugin)_ _(points: 20)_
-9. [ ] **Task 9** — Bring the test-run rule and the substitution table to the bar _(layer: plugin)_ _(points: 20)_
+9. [x] **Task 9** — Bring the test-run rule and the substitution table to the bar _(layer: plugin)_ _(points: 20)_
 10. [ ] **Task 10** — State the dispatch boundary and the `context_notes:` form as rules _(layer: plugin)_ _(points: 15)_
 11. [ ] **Task 11** — State the dispatch record, its commit and its disclosure as rules _(layer: plugin)_ _(points: 15)_
 12. [ ] **Task 12** — Bring the ledger's opening, outcomes and templates to the bar _(layer: plugin)_ _(points: 20)_
