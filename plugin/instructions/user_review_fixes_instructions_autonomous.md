@@ -15,8 +15,7 @@ Mode-contract **bindings** are the values this fork supplies to the core. **Path
 | `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The **binding** `<app_root>` below is built from it (`<repo_root>/<app_dir>`). |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the wrapper scripts live in, both the ones this file invokes by path and the ones the configured `commands.*` strings normally point into. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<protected_branches>` | config value | `protectedBranches` — the branches the commit wrapper and the `git-commit-branch-guard.sh` hook refuse to commit or push to, and the branches the hard boundary below forbids merging into. The effective set is these together with the branch `defaultBranch` names. |
-| `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`. `<reference_impl>` may resolve to `<repo_root>` itself — a reference implementation living in the same repository as the project kept in parity with it — which is what makes `## Override A`'s "this run copy's own source" sentence true in that case. |
+| `<protected_branches>` | config value | `protectedBranches`, together with the branch `defaultBranch` names — the branches the hard boundary below protects. |
 | `<docs_root>` | config value | `docs.root` — the documentation corpus `## Override H`'s docs phase writes into. Read **only** when `phases.docs` is `true`. |
 
 ---
@@ -57,32 +56,21 @@ Every one of those paths — **except** that completion check — **first applie
 
 **Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call (rows `UR-A`, `E.3` and `G.4`), the core's `--unit ui_test_pass` and G.3 `--unit review_plan_file` phase commits, and this fork's own `--artifact` commits (Override D, Override G, Override L).
 
-- **The call names `<MAIN_REPO>`'s copy of the wrapper**, because that copy runs outside the sandbox; the run copy's own copy stays sandboxed and cannot move the branch (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-- **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (§1.6).
+- **Never call the run copy's own copy of the wrapper.** It runs inside the sandbox and cannot move the branch.
+- **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
 - **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal, whose record fails the run through the watcher (§1.6).
-- **A no-commit return does nothing beyond what the wrapper states.** `error: nothing to commit` (exit 3) commits nothing and pushes only commits already landed; a `ui_test_pass` call for an already-`[x]` test whose review file is unchanged ends this way too.
 
 ---
 
 ## Override A — worktree-relative reads
 
-`<repo_root>` and `<app_root>` above rebase every `<app_dir>`-rooted path the core names — and, when `phases.parity` is `true`, every `<reference_impl>`-rooted one. Four facts those two bindings do **not** carry:
-
-- **Never start the Phase QA dev server with a raw package-manager or dev-server-binary command.** Start it through the configured `commands.devServer` string with `<qa_port>` appended, as E.0 states.
-- **Reference-implementation source reads are this run copy's own.** *Applies only when `phases.parity` is `true` in `devscene.config.json`.* The `<parity_vocabulary>` source reads that the per-unit `layer-implementer` and `layer-reviewer` perform — dispatched by the unit loop inside Phase A (row `UR-A`) and inside Phase QA's E.3 fix loop (row `E.3`) — read this run copy's own source: `<reference_impl>`, resolved under `$REPO_ROOT` whenever that path is repo-relative.
-- **The QA credentials file is the qa-tester's to read.** The qa-tester reads that file itself — the orchestrator never reads or passes credentials. How it resolves the path and its absent/empty behaviour are the qa-tester's own contract (`qa-tester.md`), not an orchestrator override.
-- **`<state_dir>/` is already per-run-copy.** Leave every `<state_dir>/…` reference exactly as the core writes it. `<fix_plan_path>` and `<fix_finding_dir>` arrive from the calling command already resolved under `$REPO_ROOT`: use them verbatim.
+Leave every `<state_dir>/…` reference exactly as the core writes it: it already resolves inside this run copy.
 
 ---
 
 ## Override B — global kill switch
 
-In addition to the per-run `<state_dir>/STOP` check (which is per-run-copy and stays unchanged), honor a **global** kill switch that stops every run and prevents new launches:
-
-- **Path:** `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` — a single file in the **main** repo, distinct from each run copy's per-run `<state_dir>/STOP`. `<MAIN_REPO>` resolves per its `## Resolved values` row, and is never `$REPO_ROOT`, which inside a run points at the run copy, not the main repo.
-- **Check it at session start** (alongside the per-run STOP soft-fail): if `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists, halt before dispatching anything and report it. Do NOT delete it — the user controls it.
-
-A STOP-file halt (per-run or global) is a user-initiated stop, not a blocker — it halts as written and is **never** routed through `<escalate>`.
+Besides the per-run `<state_dir>/STOP`, honor a **global** kill switch. At session start, if `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists, halt before dispatching anything and report it. Do NOT delete it. Never look for it under `$REPO_ROOT`, which in a run is the run copy.
 
 ---
 
@@ -93,8 +81,6 @@ The autonomous flow ends at **Phase D "branch ready for review"** and must **nev
 - merge to a branch in `<protected_branches>`,
 - push to a branch in `<protected_branches>`, or
 - open or push a pull request.
-
-Phase D stops after the Done summary exactly as the core's Phase D does ("Do not push, do not open a PR") — there is no autonomous extension past that point.
 
 ---
 
@@ -126,7 +112,7 @@ Every commit this fork lands pushes the run branch through `--push`, inside the 
 
 ## Override G — pause/resume + flow-progress ledger (fixing half)
 
-The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`; this override names only the fixing-phase points where it applies. The fix-plan fork (`${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → `## Override 4 — pause/resume + flow-progress ledger (fix-planning half)`) **creates** the R-ledger and owns `R1–R2`; on entry to this fork it already exists. (Named `G` to match the task orchestrator's pause override letter — this flow has no Override F, per the reviewer-streamlining scope.)
+The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below. The ledger already exists on entry: never create it.
 
 **Flip the `## Fixing` entries** — each flip an edit of the ledger, then **one** call, issued once, alone, in the form `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 gives it:
 
@@ -144,7 +130,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 **Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7: read the ledger, jump to the first `[ ]` `## Fixing` entry, skip every `[x]` phase **and every `[-]` phase** (a `[-]` is not a `[ ]`, so a phase the fix-plan fork seeded `[-]` for this round — whether by the `phases.*` flag gating it being `false` or by the round's recorded `remote-skipped:` line naming its id — is never the resume point — §1.7 steps 2 and 3, not restated here). This composes with this fork's existing checkbox resumability (Phase A and Phase QA already resume from the fix-plan index and UI-test index `[ ]` entries — the ledger adds the coarse phase pointer so a resumed run skips a fully-done Phase A / QA entirely rather than re-scanning it) and with the clarification-answer resume.
 
-**Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session). The watcher classifies `paused` and resumes on `<state_dir>/RESUME`. Ledger flips are Bash commits, not dispatches (no effect on `MAX_TOTAL_DISPATCHES`).
+**Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session). Ledger flips are Bash commits, not dispatches (no effect on `MAX_TOTAL_DISPATCHES`).
 
 **Self-pause on API overload.** When an Agent dispatch dies on an API-infrastructure error rather than on anything the sub-agent did (`Agent terminated early due to an API error: API Error: 529 Overloaded`, likewise `500` / `503`), apply canonical-doc **§2.5**: it is not a reviewer `FAIL` and advances no iteration cap — re-dispatch immediately, then once more after a backoff of **at most 60 s**, and on the third consecutive failure **self-pause** (append `<state_dir>/PAUSE_PROGRESS.md` with the reason + the undelivered dispatch + any dirty tracked paths, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase> (API overload)`, end the session). Unlike a §2.2 pause this one does **not** wait for a clean tracked-tree boundary. A verdict lost with the dispatch — a `qa-tester` PASS whose mark-pass commit never landed — is re-earned on resume, not trusted from the note: its index box is still `[ ]`. ⚠️ Never schedule a `Monitor`, never sleep for minutes, and never end the turn intending to continue after a backoff.
 
@@ -157,8 +143,6 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` and follow it. It updates the affected docs under `<docs_root>`.
 
 - **Best-effort — never a gate.** Log any failure and proceed to D.1/D.2.
-- **Auto-skips** when the round's diff touches only non-product paths (`<state_dir>/`, `.claude/`, `<scripts_dir>/`, tests, configs).
-- **Commits** land per doc in two calls: `<MAIN_REPO>/<scripts_dir>/commit-on-branch.sh`, then `<MAIN_REPO>/<scripts_dir>/push-branch.sh`.
 - **Ledger / resume (Override G).** The docs phase has **no** ledger entry: a resume before the `R5` flip runs it again.
 
 ---

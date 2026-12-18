@@ -63,3 +63,7 @@
 - The Override B bodies of OA and FA are identical.
 - In OA, FA and the two commands, a search for `<reference_impl>` and `<parity_vocabulary>` finds no use without a row and no row without a use.
 - The `<gate_launcher>`, `<commit_call>`, `<park_answer_lookup>` and `<MAIN_REPO>` rows are unchanged in `git diff HEAD`.
+
+**Deviations from plan:**
+
+- The new first bullet of OA's and FA's `<commit_call>` subsection drops the citation that the later bullets' bare `§1.6` relied on. The citation of `autonomous_pause_and_ledger.md` moved to the next bullet, `**Every placeholder in the call is spelled literally**`, in both files.
