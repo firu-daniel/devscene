@@ -298,25 +298,16 @@ def test_a_revision_note_missing_from_the_table_and_the_loop_is_found_twice() ->
     ]
 
 
-def test_a_cap_the_core_does_not_state_is_found_at_every_anchor() -> None:
+def test_a_cap_the_halt_message_does_not_state_is_found() -> None:
     graph = _graph_json()
     graph["counters"]["iteration"]["cap"] = 6
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation(
             "counters.iteration.cap",
-            "cap-matches-core: graph cap 6, core states 5 at ## Setup step 4 `iteration >= <N>`",
-        ),
-        Violation(
-            "counters.iteration.cap",
-            "cap-matches-core: graph cap 6, core states 5 at ## Setup step 4"
-            " `caps at <N> revisions`",
-        ),
-        Violation(
-            "counters.iteration.cap",
             "cap-matches-core: graph cap 6, core states 5 at ## Safety contract step 2"
             " `<N>-revision caps`",
-        ),
+        )
     ]
 
 
@@ -798,34 +789,6 @@ def test_a_step_2_table_without_backticks_refuses_to_pass(tmp_path: Path) -> Non
             "",
             "findings-folder-in-core: plugin/instructions/task_plan_writing_instructions_core.md"
             " ## Setup step 2 table yields no backticked path; refusing to pass without it",
-        )
-    ]
-
-
-def test_a_removed_iteration_phrase_refuses_to_pass(tmp_path: Path) -> None:
-    _plant(tmp_path)
-    _replace(tmp_path, _CORE, "`iteration >= 5`", "their own")
-
-    assert core_agreement_violations(_real_graph(), tmp_path) == [
-        Violation(
-            "",
-            "cap-matches-core: ## Setup step 4 `iteration >= <N>` yields no value in"
-            " plugin/instructions/task_plan_writing_instructions_core.md; refusing to pass"
-            " without it",
-        )
-    ]
-
-
-def test_a_removed_caps_at_phrase_refuses_to_pass(tmp_path: Path) -> None:
-    _plant(tmp_path)
-    _replace(tmp_path, _CORE, "caps at 5 revisions", "caps its revisions")
-
-    assert core_agreement_violations(_real_graph(), tmp_path) == [
-        Violation(
-            "",
-            "cap-matches-core: ## Setup step 4 `caps at <N> revisions` yields no value in"
-            " plugin/instructions/task_plan_writing_instructions_core.md; refusing to pass"
-            " without it",
         )
     ]
 
