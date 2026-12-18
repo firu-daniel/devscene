@@ -12,7 +12,7 @@ The reader definition is byte-identical in all ten plugin files and in the suite
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Put the plan reviewer's fix sentence back beside its Must Fix _(layer: plugin)_
+1. [x] **Finding 2** — Put the plan reviewer's fix sentence back beside its Must Fix _(layer: plugin)_
 2. [ ] **Finding 1** — Exempt the project's root instruction file from the reader definition _(layer: plugin, cli)_
 
 ---
