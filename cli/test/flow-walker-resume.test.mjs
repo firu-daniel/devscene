@@ -291,7 +291,7 @@ test('(3) a ledger line printed again flips nothing twice', { skip: SKIP }, asyn
     assert.equal(action.filter(([k, v]) => k === 'ledger' && v === 'P1').length, 1);
   }
 
-  // §1.6: "**Idempotency:** re-flipping an already-`[x]`" — the second commit finds nothing staged.
+  // §1.6 → **Idempotency**: the second commit finds nothing staged.
   await runGit(dir, ['checkout', '-q', '-b', BRANCH]);
   const ledger = `${stateDirOf(dir)}/flow_progress/${BRANCH}_progress.md`;
   await writeRelative(dir, ledger, '- [x] P1.\n');

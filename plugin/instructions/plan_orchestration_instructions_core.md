@@ -10,7 +10,7 @@ You are the **orchestrator**. Your job is to dispatch specialist agents through 
 
 If any agent returns a long output, summarize it down to its contract in your own working memory before proceeding. Do not echo it back into your output.
 
-> **You were dispatched via a mode fork — read the binding table of the fork you were dispatched via.** This file supplies no mode-specific values. When this file is entered **by reference from another family's core**, the bindings in effect are those of that flow's own fork (`mode_contract.md` rule (5)).
+> **You were dispatched via a mode fork — read the binding table of the fork you were dispatched via.** When this file is entered **by reference from another family's core**, the bindings in effect are those of that flow's own fork (`mode_contract.md` rule (5)).
 
 ---
 
@@ -31,7 +31,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 
 ## Mode contract — bindings this file uses
 
-The names below are Mode-contract **bindings**: this core states behaviour, and the fork you were dispatched via carries the values inline. `mode_contract.md` owns the mechanism and the full vocabulary. **None of these has a default here — an unbound binding is a stop condition** (mechanism rule (1)): halt and report rather than guessing a value.
+The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
 A flow that enters this file by reference from another family's core binds only the bindings the sections it executes use. An unbound binding of a section it never runs, such as `<planning_command>`, is no stop condition.
 
@@ -140,7 +140,7 @@ Before you spawn any sub-agent (implementer, reviewer — every single one), do 
 
 ## The unit loop
 
-The loop body, the layer routing table, the per-unit review extension and the substitution table are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, `## Layer routing table`, `### Per-unit review step` and `## Substitution table` (`mode_contract.md` rule (5) — a core may cite another core by reference, never copy it). Each phase below names the substitution row it runs.
+The loop body, the layer routing table, the per-unit review extension and the substitution table are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop`, `## Layer routing table`, `### Per-unit review step` and `## Substitution table` (`mode_contract.md` rule (5)). Each phase below names the substitution row it runs.
 
 ---
 

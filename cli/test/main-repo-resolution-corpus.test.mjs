@@ -2,9 +2,10 @@
  * The `<MAIN_REPO>` resolution clause across the plugin corpus.
  *
  * **The rule this suite exists to enforce: the `<MAIN_REPO>` resolution clause is wire text carried
- * byte-identical at every plugin site that resolves `<MAIN_REPO>`, and its single home's roster
- * (`plugin/instructions/main_repo_resolution.md` → `## Who may cite this`) names exactly those
- * sites.** The expected carrier set is that roster's `${CLAUDE_PLUGIN_ROOT}/` entries (`ROSTER`),
+ * byte-identical at every plugin site that resolves `<MAIN_REPO>`, and the roster of its single
+ * home, `plugin/instructions/main_repo_resolution.md`, names exactly those sites.** The roster is
+ * that module's section of `docs/instruction-files.md`.
+ * The expected carrier set is the roster's `plugin/` entries (`ROSTER`),
  * each carrying the clause once unless `CLAUSE_COUNT_OVERRIDES` says otherwise, and every entry must
  * name an existing file; so a plugin change moves a carrier and its roster entry together, in one
  * unit, with no edit here. Every roster entry not in `EXEMPT` is an autonomous binder and carries the
@@ -29,7 +30,8 @@
  *
  * RED ONCE (roster check) — 2026-10-29, the `${CLAUDE_PLUGIN_ROOT}/commands/branch-status.md`
  * entry deleted from `## Who may cite this` in the working tree only, then restored: the roster
- * check failed its `deepEqual`, `plugin/commands/branch-status.md` missing from the roster.
+ * check failed its `deepEqual`, `plugin/commands/branch-status.md` missing from the roster. The
+ * roster has since moved to `docs/instruction-files.md`.
  *
  * RED ONCE (row, missing sentence) — 2026-11-10, the literal-spelling sentence deleted from
  * `plugin/commands/branch-start-docs-autonomous.md`'s `<MAIN_REPO>` row in the working tree only,
@@ -82,7 +84,7 @@
  * `deepEqual` with `plugin/commands/branch-status.md: 1` in `needle`'s actual and absent from its
  * expected; the roster check failed with that file in the tree's carriers and absent from `ROSTER`;
  * the binder-classification test failed with it in the binders-plus-`EXEMPT` set and absent from
- * the carriers.
+ * the carriers. The roster has since moved to `docs/instruction-files.md`.
  */
 
 import assert from 'node:assert/strict';
@@ -114,24 +116,30 @@ const MODULE = 'plugin/instructions/main_repo_resolution.md';
 
 const MODULE_LINES = readFileSync(join(WORKSPACE_ROOT, MODULE), 'utf8').split('\n');
 
+const ROSTER_DOC = 'docs/instruction-files.md';
+
+const ROSTER_HEADING = `### \`${MODULE}\``;
+
+const ROSTER_DOC_LINES = readFileSync(join(WORKSPACE_ROOT, ROSTER_DOC), 'utf8').split('\n');
+
 /**
- * The module's `## Who may cite this` plugin entries, as sorted repo-relative paths: the expected
- * clause-carrier set every case below derives from. Only `${CLAUDE_PLUGIN_ROOT}/` entries are read:
- * the repo-relative entries (`cli/…`, `docs/…`) lie outside the cases' `plugin` root.
+ * The `plugin/` entries of `ROSTER_DOC`'s section for `MODULE`, as sorted repo-relative paths: the
+ * expected clause-carrier set every case below derives from. The section's other entries (`cli/…`,
+ * `docs/…`) lie outside the cases' `plugin` root.
  */
 function readRoster(lines) {
-  const start = lines.indexOf('## Who may cite this');
+  const start = lines.indexOf(ROSTER_HEADING);
   if (start === -1) return [];
-  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  const end = lines.findIndex((line, i) => i > start && /^#{1,3} /.test(line));
   return lines
     .slice(start + 1, end === -1 ? undefined : end)
-    .map((line) => line.match(/^- `\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/))
+    .map((line) => line.match(/^- `(plugin\/[^`]+)`/))
     .filter(Boolean)
-    .map((match) => `plugin/${match[1]}`)
+    .map((match) => match[1])
     .sort();
 }
 
-const ROSTER = readRoster(MODULE_LINES);
+const ROSTER = readRoster(ROSTER_DOC_LINES);
 
 /** Roster members carrying the clause more than once, with the count each carries. */
 export const CLAUSE_COUNT_OVERRIDES = {
@@ -227,9 +235,9 @@ test('corpus cases', async (t) => {
   }
 });
 
-test('main_repo_resolution.md — one `## The fallback`, and a plugin roster equal to the clause carriers in the tree', () => {
+test('main_repo_resolution.md — one `## The fallback`, and a plugin roster in docs/instruction-files.md equal to the clause carriers in the tree', () => {
   assert.equal(MODULE_LINES.filter((line) => line === '## The fallback').length, 1);
-  assert.notEqual(MODULE_LINES.indexOf('## Who may cite this'), -1, `${MODULE} has no \`## Who may cite this\``);
+  assert.notEqual(ROSTER_DOC_LINES.indexOf(ROSTER_HEADING), -1, `${ROSTER_DOC} has no ${ROSTER_HEADING}`);
 
   const missing = ROSTER.filter((file) => !existsSync(join(WORKSPACE_ROOT, file)));
   assert.deepEqual(missing, [], `roster entries naming no file: ${missing.join(', ')}`);

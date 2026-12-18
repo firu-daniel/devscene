@@ -94,6 +94,10 @@
       "covers": "plugin/**/*.md"
     },
     {
+      "test": "test/main-repo-resolution-corpus.test.mjs",
+      "covers": "docs/instruction-files.md"
+    },
+    {
       "test": "test/jq-floor.test.mjs",
       "covers": "cli/templates/scripts/**/*.jq"
     },
@@ -124,6 +128,10 @@
     {
       "test": "test/agent-return-schemas.test.mjs",
       "covers": "docs/structured-agent-returns.md"
+    },
+    {
+      "test": "test/agent-return-schemas.test.mjs",
+      "covers": "docs/instruction-files.md"
     },
     {
       "test": "test/must-fix-triggers-corpus.test.mjs",

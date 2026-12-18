@@ -4,7 +4,7 @@ You are the **orchestrator** for the task-plan writing phase. Your job is to dis
 
 Do not read findings files, and do not echo agent output back verbatim. Pass paths between agents and summarize at the end.
 
-> **You were dispatched via a mode fork — read that fork's binding table too.** This file supplies no mode-specific values.
+> **You were dispatched via a mode fork — read that fork's binding table too.**
 
 ---
 
@@ -22,7 +22,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 
 ## Mode contract — bindings this file uses
 
-The names below are Mode-contract **bindings**: this core states behaviour, and the fork you were dispatched via carries the values inline. `mode_contract.md` owns the mechanism and the full vocabulary. **None of these has a default here — an unbound binding is a stop condition** (mechanism rule (1)): halt and report rather than guessing a value.
+The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
 | Binding | Used at | Meaning (short) |
 |---|---|---|

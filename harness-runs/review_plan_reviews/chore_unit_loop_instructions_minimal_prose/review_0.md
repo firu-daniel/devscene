@@ -1,0 +1,7 @@
+# Review plan meta-review — iteration 0
+
+## Should Fix
+1. **A quotation of `mode_contract.md` rule (5) that this branch reworded is not reported** — refers to a missed check. Offending file: the index, `harness-runs/code_reviews/chore_unit_loop_instructions_minimal_prose_code_review.md`.
+   `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` (`## Mode contract — bindings this file uses`, the **`<app_root>` is declared here, not consumed here.** paragraph) quotes rule (5)'s narrowing as "a binding the **cited** core declares for sections the citing flow never executes is not a stop condition". On `origin/dev`, `plugin/instructions/mode_contract.md` carried those words. The branch reworded them to "A binding that core declares for a section you never run is not a stop condition." The index's Context says the quoted-phrase probe's "one unexplained hit is Finding 3", so this hit was not accounted for. It is the same kind of defect as Finding 3. The meaning is unchanged and no step depends on the wording, so it is not a Must Fix.
+   Confirmed by `git grep` over the branch and over `origin/dev`; the review's own probe was not re-run.
+   **Fix:** add a `## Should Fix` finding file, its index pointer and its readiness entry (layer `plugin`) that replaces the quotation with a plain pointer to `mode_contract.md` rule (5), or drops the parenthetical, and correct the Context sentence and its count of findings.

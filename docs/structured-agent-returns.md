@@ -2,7 +2,7 @@
 
 **Who reads this:** a maintainer changing an agent's return or adding an agent.
 
-**What it owns.** The decisions of record for how an agent declares its return, how each caller reads and checks it, and what a return that fails its check costs; what of that is measured; and the authoring rules an agent author follows (`## 2. Authoring an agent's return`) — the block and its canonical sentence, the schema dialect, the prose description, the citation form and the adoption steps. No agent and no orchestrating session reads this document. What an orchestrating session acts on at run time is `plugin/instructions/agent_return_contract.md`'s alone: the routing check (`## Reading a return`) and the failed-return route (`## A return that fails the check`), with the roster of the plugin documents that cite it (`## Who may cite this`). The planning driver's side of it is `docs/flow-graph-walker.md` → `## 5. The two drivers`.
+**What it owns.** The decisions of record for how an agent declares its return, how each caller reads and checks it, and what a return that fails its check costs; what of that is measured; and the authoring rules an agent author follows (`## 2. Authoring an agent's return`) — the block and its canonical sentence, the schema dialect, the prose description, the citation form and the adoption steps. No agent and no orchestrating session reads this document. What an orchestrating session acts on at run time is `plugin/instructions/agent_return_contract.md`'s alone: the routing check (`## Reading a return`) and the failed-return route (`## A return that fails the check`). The plugin documents that cite it are listed in `docs/instruction-files.md` → `## 1. Who cites each shared module`. The planning driver's side of it is `docs/flow-graph-walker.md` → `## 5. The two drivers`.
 
 The mechanism was settled on `feat_structured_planning_agent_outputs` for the six agents the planning graph dispatches — `task-plan-writer`, `task-plan-reviewer`, `architecture-reviewer`, `business-parity-reviewer`, `ui-tests-plan-writer` and `ui-tests-plan-reviewer` — in every mode each runs in.
 
@@ -167,7 +167,7 @@ A document other than the agent's own definition names a return field it reads a
 
 ### Citing the module
 
-`plugin/instructions/agent_return_contract.md` → `## Who may cite this` lists the plugin documents that point at it, and `cli/test/agent-return-schemas.test.mjs` fails a plugin asset that points at it without being listed. An edit that rewords or moves one of the module's headings updates every listed document in the same change. The agents do not point at the module. A document outside the plugin, this one included, cites it by its repo-relative path and is not listed.
+`docs/instruction-files.md` → `## 1. Who cites each shared module` lists the plugin documents that point at `plugin/instructions/agent_return_contract.md`, and `cli/test/agent-return-schemas.test.mjs` fails a plugin asset that points at it without being listed. An edit that rewords or moves one of the module's headings updates every listed document in the same change. The agents do not point at the module. A document outside the plugin, this one included, cites it by its repo-relative path and is not listed.
 
 ### Adopting it for another agent
 
@@ -177,7 +177,7 @@ An agent author adds, in this order:
 2. The `### Return fields` subsection, per `### Return fields`.
 3. The sentence `### The return block` carries, verbatim, in the `## Output contract`.
 
-Then rewrite every caller's citation of that agent's fields into `### Citing a field`'s form, point each caller that routes on the return at `agent_return_contract.md` → `## Reading a return` and `## A return that fails the check`, and add each new citing document to that module's `## Who may cite this`. A script caller names, in its header, each field it reads in `### Citing a field`'s form.
+Then rewrite every caller's citation of that agent's fields into `### Citing a field`'s form, point each caller that routes on the return at `agent_return_contract.md` → `## Reading a return` and `## A return that fails the check`, and add each new citing document to that module's list in `docs/instruction-files.md` → `## 1. Who cites each shared module`. A script caller names, in its header, each field it reads in `### Citing a field`'s form.
 
 Every agent definition under `plugin/agents/` has a `plugin/schemas/<agent>.return.json`: `cli/test/agent-return-schemas.test.mjs` fails one that does not, so a new agent lands with its schema file and the steps above. The suite holds each agent, with no change to the suite, to: the closed dialect; its `### Return fields` naming exactly the schema's properties, with each non-string property's type annotation agreeing with the schema; no schema re-inlined in its definition; the return-block sentence carried verbatim in its `## Output contract`; the planning graph's outcome keys, where the graph dispatches it; and every `` `<agent>.<field>` `` and `` `<agent>.<field>.<property>` `` citation of it in the plugin and in `cli/templates/scripts/**`.
 

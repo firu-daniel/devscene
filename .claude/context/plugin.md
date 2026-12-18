@@ -53,7 +53,7 @@
 - **Every agent carries `## Output contract` with a `### Return fields` list that describes its `plugin/schemas/<name>.return.json` field for field**; `.claude/context/conventions.md` → `## What accompanies a new unit of each kind` owns the schema requirement. The contract opens with the sentence every `plugin/agents/*.md` `## Output contract` carries verbatim, *"End your reply with your return object"*.
 - **A dispatchable agent also carries `## Invocation contract`. A declared-but-unimplemented variant carries none**, and its `## Output contract` returns only `blocker` (`plugin/agents/qa-tester-mobile-maestro.md`, `plugin/agents/qa-tester-mobile-mcp.md`).
 - **An agent that grades Must Fix carries a `### Must Fix triggers` table naming each trigger's class** (`plugin/instructions/finding_grades.md` → `### Checklist triggers`; `plugin/agents/layer-reviewer.md` → `### Must Fix triggers`).
-- **An agent a dispatch-discipline-bound caller sends out to grade carries `## Unsolicited dispatch guidance`**; the roster is `plugin/instructions/dispatch_discipline_instructions.md` → `## The receiving side — the roster that carries the backstop`, which also states its exclusions. An agent that produces work rather than grading it carries none.
+- **An agent a dispatch-discipline-bound caller sends out to grade carries `## Unsolicited dispatch guidance`**; the roster is `plugin/instructions/dispatch_discipline_instructions.md` → `## The receiving side — the roster that carries the backstop`. An agent that produces work rather than grading it carries none, and neither does `conventions-reviewer`.
 - **`## Read first` names the inputs an agent loads before acting** (`plugin/agents/layer-implementer.md` → `## Read first`).
 - **An agent that cannot read a cited contract, sample or instruction file reports it** in its return object — a `blocker` outcome, or the outcome its schema names for that case — naming the path and the refusal, and produces no artifact (`plugin/agents/README.txt` → *"a `blocker` outcome, or the outcome its schema names for that case"*).
 - **A mode fork carries its own statement of what it does not redefine** (`plugin/instructions/task_plan_writing_instructions_semi_autonomous.md` → `## What this fork does NOT redefine`; `plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## What this file does NOT redefine`).
@@ -83,7 +83,7 @@
 
 ## Cores, forks and the single-owner rule
 
-`.claude/context/conventions.md` → `## Shared code, and where it lives` owns the core/fork split. This layer's mechanism is `plugin/instructions/mode_contract.md`, whose numbered rules bind every instruction file:
+`.claude/context/conventions.md` → `## Shared code, and where it lives` owns the core/fork split. This layer's mechanism is the bindings `plugin/instructions/mode_contract.md` defines, under five numbered rules (`docs/instruction-files.md` → `## 2. The mode contract` is the authoring side of rules 3 to 5):
 
 1. **No defaults** — a core supplies no binding value, a fork binds every binding its core declares, and an unbound binding halts the flow.
 2. **Read-order independence** — a fork carries its binding values inline, never by pointer and never in a third file.
@@ -91,17 +91,18 @@
 4. **Cores are literal-free** — no reader-naming escalation phrase, no slash-command name, no absolute machine path, no step any mode deletes.
 5. **A core may cite another core by reference and never copy it.**
 
-- **A fork never cites another fork for flow-body content** — a phase body, the unit loop or its per-unit review step, a Setup, a safety contract, a stop-condition list. The fork→fork citations kept are enumerated under `plugin/instructions/mode_contract.md` → `### Sanctioned cross-fork anchors`; that list is closed and its non-fork citers are not, so re-derive the citing set by grep before renaming, relocating or dissolving an anchor.
-- **A commit step is `<commit_call>` followed by its `--unit` or `--artifact` arguments**, the prefix a fork binds: the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` in an autonomous fork only (`plugin/instructions/mode_contract.md` → `## Binding vocabulary`, the `<commit_call>` row). A flow file whose family binds `<commit_call>` under `plugin/instructions/mode_contract.md` spells no commit subject. A flow outside those families, which `plugin/instructions/mode_contract.md` → `## Which files use this` does not list, such as the autonomous docs flow, commits through the wrapper's subject form `<path>... -- <subject>` (`plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`; `cli/templates/scripts/commit-on-branch.sh` → `Usage`).
-- **A shared module is pointed at and never restated, and names its citers itself.** Its `## Who may cite this` section (or `## Activation`, for `plugin/instructions/dispatch_discipline_instructions.md`) lists every document that may point at it; a new citer joins that list (`plugin/instructions/review_files.md` → `## Who may cite this`; `plugin/instructions/untrusted_input.md` → `## Who may cite this`). An edit that rewords or moves a heading updates every listed document in the same change.
+- **A fork never cites another fork for flow-body content** — a phase body, the unit loop or its per-unit review step, a Setup, a safety contract, a stop-condition list. The fork→fork citations kept are enumerated under `docs/instruction-files.md` → `### Sanctioned cross-fork anchors`, and one outside its classes is a Must Fix; that list is closed and its non-fork citers are not, so re-derive the citing set by grep before renaming, relocating or dissolving an anchor.
+- **A commit step is `<commit_call>` followed by its `--unit` or `--artifact` arguments**, the prefix a fork binds: the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` in an autonomous fork only (`plugin/instructions/mode_contract.md` → `## Binding vocabulary`, the `<commit_call>` row). A flow file whose family binds `<commit_call>` under `plugin/instructions/mode_contract.md` spells no commit subject. A flow outside those families, such as the autonomous docs flow, commits through the wrapper's subject form `<path>... -- <subject>` (`plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`; `cli/templates/scripts/commit-on-branch.sh` → `Usage`).
+- **A shared module is pointed at and never restated.** `docs/instruction-files.md` → `## 1. Who cites each shared module` lists the documents that point at it, or names the module as one that keeps the list in its own `## Who may cite this`; a new citer joins that list in the same change. An edit that rewords or moves a heading updates every listed document in the same change.
 
 ## Registries — a name routed to an implementation
 
 Each is a single list; a new member is added there and nowhere else:
 
 - `plugin/hooks/hooks.json` — every guard, the event names one level down inside a `{"hooks": { … }}` wrapper (`docs/development.md` → `## 3. Manifest facts a contributor must not rediscover`). Each `command` string quotes the token together with the path it prefixes, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/<guard>.sh"` (`plugin/hooks/README.md` → `## Registration, and why it lives here rather than in generated settings`).
-- `plugin/instructions/mode_contract.md` → `## Which files use this` and `### Sanctioned cross-fork anchors`.
-- Each shared module's `## Who may cite this`, and `plugin/instructions/dispatch_discipline_instructions.md` → `## Activation` and `## The receiving side — the roster that carries the backstop`.
+- `docs/instruction-files.md` → `### Files that declare bindings` and `### Sanctioned cross-fork anchors`.
+- `docs/instruction-files.md` → `## 1. Who cites each shared module`, and the `## Who may cite this` of each module it names as keeping its own list.
+- `plugin/instructions/dispatch_discipline_instructions.md` → `## The receiving side — the roster that carries the backstop`.
 - `plugin/agents/README.txt` → `The docs-retrieval grant — one roster, one wire`.
 - `plugin/scripts/README.md` — the helper scripts an asset may invoke by path.
 - `plugin/hooks/README.md` → `## The deny list` — the basenames the script-allowlist guard withholds a permit from.
@@ -142,9 +143,9 @@ Each is a single list; a new member is added there and nowhere else:
 | New unit | What must land with it |
 |---|---|
 | A slash command | Its `description:`, an `argument-hint:` where it reads `$ARGUMENTS`, a `## Resolved values` table, a `## Steps` section, and the instruction file it loads. |
-| An instruction core | Its `## Resolved values` table, the binding set it declares against `plugin/instructions/mode_contract.md`, its entry in `## Which files use this`, and freedom from every literal class rule (4) names. |
+| An instruction core | Its `## Resolved values` table, the binding set it declares against `plugin/instructions/mode_contract.md`, its entry in `docs/instruction-files.md` → `### Files that declare bindings`, and freedom from every literal rule 4 of `## Cores, forks and the single-owner rule` bars. |
 | A mode fork | Its core named explicitly, an inline value for every binding that core declares, and its `## What this fork does NOT redefine` section. |
-| A shared instruction module | Its `## Who may cite this` roster naming every citer, and the pointer at each citing site. |
+| A shared instruction module | Its citer list under `docs/instruction-files.md` → `## 1. Who cites each shared module`, and the pointer at each citing site. |
 | A helper script under `plugin/scripts/` | Its header, its `REPRO` block, its exit-code contract, and its entry in `plugin/scripts/README.md`. |
 | A sample fixture | Its place in the one worked branch, and at least one asset that dereferences it as `${CLAUDE_PLUGIN_ROOT}/samples/<file>`. |
 | A `qa.driver` value | Its own agent file with valid frontmatter, allowlist and return schema, the driver gate in `plugin/agents/qa-tester.md` that returns a blocker naming the configured driver, and the configuration key that selects it. |

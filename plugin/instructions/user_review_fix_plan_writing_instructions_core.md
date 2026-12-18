@@ -4,7 +4,7 @@ You are the **orchestrator** for a branch's user-review fix-plan writing phase. 
 
 Before the fix plan is handed off, it passes through **two** plan-review gates: a **business-parity gate** (`business-parity-reviewer` in plan-review mode), which catches `<parity_vocabulary>` business-logic deviations in the *planned* fixes (backend function names/payloads and document shapes/stored-data set paths/queries as the reference project's backend contract defines them, threshold constants, gating predicates, side-effect ordering, strict-vs-loose inequalities), and an **architecture-review gate** (`architecture-reviewer` in plan-review mode), which catches layer-placement / dependency-direction problems in the *drafted* fixes — both before any of the fixes is implemented. The two gates review each draft together in every **review round**, and the round is closed once, at the join, after both are in: no gate recorded `FAIL` → hand off; otherwise re-dispatch the writer in revision mode with every findings file of the round, capped at five rounds.
 
-> **You were dispatched via a mode fork — read that fork's binding table too.** This file supplies no mode-specific values.
+> **You were dispatched via a mode fork — read that fork's binding table too.**
 
 ---
 
@@ -23,7 +23,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 
 ## Mode contract — bindings this file uses
 
-The names below are Mode-contract **bindings**: this core states behaviour, and the fork you were dispatched via carries the values inline. `mode_contract.md` owns the mechanism and the full vocabulary. **None of these has a default here — an unbound binding is a stop condition** (mechanism rule (1)): halt and report rather than guessing a value.
+The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
 | Binding | Used at | Meaning (short) |
 |---|---|---|

@@ -7,7 +7,6 @@
 # `cli/templates`, `plugin`, `schemas` and `cli/src`, reports only the deliberate set below. The set
 # is keyed on the file and the flagged word, never a line number:
 #   plugin/agents/docs-reviewer.md — `ines`: the regular expression `[Ll]ines?`.
-#   plugin/instructions/mode_contract.md — `Ein`: the `git grep -Ein` flags.
 #   plugin/hooks/lib/harness-config-lib.sh — `fo`: the `--fo` option-prefix example.
 # typos is taken from PATH when it reports 1.51.1, else from `uvx --from typos@1.51.1 typos`;
 # another version's dictionary is not the one this set was measured against.
@@ -68,7 +67,6 @@ while IFS= read -r line; do
   word="${BASH_REMATCH[2]}"
   case "${path}|${word}" in
     "plugin/agents/docs-reviewer.md|ines" | \
-    "plugin/instructions/mode_contract.md|Ein" | \
     "plugin/hooks/lib/harness-config-lib.sh|fo")
       continue
       ;;

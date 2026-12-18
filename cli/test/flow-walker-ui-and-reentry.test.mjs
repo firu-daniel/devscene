@@ -387,8 +387,8 @@ test('(10) current re-prints the pending set byte-identically and changes no sta
   assert.deepEqual(actions.at(-1), set(0, 0));
   const before = readFileSync(walkerStatePath(dir));
 
-  // `autonomous_pause_and_ledger.md` §2.5: a dispatch that died on an API overload is re-dispatched,
-  // and "does **not** advance any `>= 5` iteration cap".
+  // `autonomous_pause_and_ledger.md` §2.5 → **Trigger.**: a dispatch that died on an API overload is
+  // re-dispatched and advances no iteration cap.
   const first = await walk(dir, ['current', ...flags()]);
   const second = await walk(dir, ['current', ...flags()]);
 
