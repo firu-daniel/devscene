@@ -45,3 +45,7 @@
 - `git grep -n -F -e 'This fork differs from the core only' -e 'both are valid for this one engine' -e 'commits unconverged rounds' -e 'is precisely the resume signal' -e "It is the command the core's STOP messages name" -- plugin` prints nothing.
 - Every literal listed above is still present.
 - Each of these still has one clear instruction: a resume with a usable walk, with a walk the ledger contradicts, with answers pending, with only excluded pairs pending, with `P1` done, with a draft and `P1` open, and with nothing on disk.
+
+**Deviations from plan:**
+
+- Kept in `## Override 2` and `## Override 5` because test comments quote them: "send the draft back through review — never rewrite it, never skip it" and "A `ledger:` line the walker prints again is re-applied" (`cli/test/flow-walker-resume.test.mjs`), and "on re-entry, if `P1` is `[x]` skip the task-plan loop" and "if all three `## Planning` entries are **resolved" (`cli/test/flow-walker-ui-and-reentry.test.mjs`).
