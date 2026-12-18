@@ -9,7 +9,7 @@ Branch `chore_planning_instructions_minimal_prose`, reviewed 2026-12-18 against 
 1. [x] **Finding 4** — Delete the leftover watcher sentence from the `<scripts_dir>` row _(layer: plugin)_
 2. [x] **Finding 2** — Update the guard header that quotes a deleted sentence _(layer: plugin, general)_
 3. [x] **Finding 3** — Correct two statements in the rewritten commit-point list _(layer: plugin)_
-4. [ ] **Finding 1** — Restore what a workflow park tells the person answering it _(layer: plugin)_
+4. [x] **Finding 1** — Restore what a workflow park tells the person answering it _(layer: plugin)_
 
 ## Should Fix
 
