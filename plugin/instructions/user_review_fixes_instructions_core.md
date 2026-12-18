@@ -7,11 +7,11 @@ You are the **orchestrator**. Run the phases below in order, without supervision
 - Implementers return a short report (files + deviations) above a return object the cited unit loop's step 3 reads. Read that, do not open the files.
 - Reviewers and the interactive-test agent end in a return object (the cited unit loop's `### Per-unit review step`, the cited G.2 gate and Phase E say how each is read). Read that, **do not open the findings file** — pass its path to the next implementer.
 - The commit call prints 6 lines (incl. `ledger_flipped:` and `pushed:`), plus one for each of `staged: index-only` and `index_sync: failed` it adds. Read that, do not re-verify.
-- The fix plan is self-contained — each per-finding file (`<fix_finding_dir>finding_<K>.md`) anchors its site and carries its own fix, and the writer agent copied the source user-review observations into the **index**'s `## Source observations` section. Never re-read the upstream user-review file, the task prompt, the story plan, or any code-review file.
+- Never read the upstream user-review file, the task prompt, the story plan, or any code-review file: the fix plan is self-contained.
 
 If any agent returns a long output, summarize it down to its contract in your own working memory before proceeding. Do not echo it back into your output.
 
-> **You were dispatched via a mode fork — read the binding table of the fork you were dispatched via.** This core **cites two other cores by reference** — `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` (the unit loop) and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase E — QA testing` and `## Phase G — Run gates` — and the bindings in effect inside those cited sections are still your fork's (`mode_contract.md` rule (5)).
+> **You were dispatched via a mode fork — read the binding table of the fork you were dispatched via.** The bindings in effect inside the sections this file cites from other files are your fork's too.
 
 ---
 
@@ -22,7 +22,7 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the directory the generated wrapper scripts live in: the ones the configured command strings below normally point into. The QA helper scripts the cited `## Phase E — QA testing` invokes by path are **not** under it — they are plugin assets, addressed as `${CLAUDE_PLUGIN_ROOT}/scripts/<name>.sh`. |
+| `<scripts_dir>` | config value | `scriptsDir` — the directory the generated wrapper scripts live in: the ones the configured command strings below normally point into. |
 | `<test_cmd>` / `<typecheck_cmd>` | config value | `commands.test` / `commands.typecheck`. Each **normally** holds the repo-relative wrapper invocation — `bash` followed by that wrapper's path under `<scripts_dir>` (e.g. `bash <scripts_dir>/test.sh`). **Run the configured string as-is**: never rebuild it from its parts, and never write an absolute path in its place. If that call is **refused**, run `bash <scripts_dir>/<name>.sh` instead and report in your return which string you ran. Where `commands.typecheck` holds exactly `<none>`, the repository states it has no type check: **run nothing for that gate** — substitute no tool of your own — and record it as not run, never as a pass. |
 | `<qa_port_seed>` | config value | `qa.portSeed` — the base the QA port probe counts up from. Default `3001`. |
 | `<default_branch>` | config value | `defaultBranch` — the branch work starts from and merges back into, and therefore the branch whose **remote-tracking** ref `origin/<default_branch>` is the base of the commit range `### D.2 Done summary`'s delivery bullet counts. Never a remembered branch name. |
@@ -33,51 +33,43 @@ Mode-contract **bindings** resolve from the binding table of the fork you were d
 
 The fork you were dispatched via binds each name below. **An unbound binding is a stop condition**: halt and report rather than guessing a value.
 
-The `Used at` column names the sections **this file cites by reference** as well as this file's own, because a flow that enters here executes all of them: the declared set below is therefore complete for the whole flow, and a fork over this core binds everything it needs from **one** table (`mode_contract.md` rule (5)).
-
 | Binding | Used at | Meaning (short) |
 |---|---|---|
-| `<escalate>` | `## Safety contract` step 2 (the `MAX_TOTAL_DISPATCHES` cap halt — in this flow the cap **is** an escalation); every agent/flow-blocker entry of `## Stop conditions`. **Also consumed by the cited `unit_loop_core.md`** (an implementer returning an `outcome` of `blocker`, an `outcome` of `already_passing` on a row other than `G.4`, or a return that fails the routing check a third time; an `outcome` of `prohibited`, of `park_point_landed`, or of `already_passing` on row `G.4`, takes `### The dispositioned outcome` and never reaches this binding; a per-unit review loop that does not converge or whose reviewer returns an `outcome` of `blocker` or fails the routing check a third time; a step-5 commit call exiting 1 or 2 (its `error:` line)) **and by the cited `## Phase E — QA testing`** (dev-server start failure, a per-test `qa-tester` returning an `outcome` of `blocker` or failing the routing check a third time, the `MAX_QA_ROUNDS` cap) **and by the cited `## Phase G — Run gates`** (every escalation point it names, the `MAX_GATE_ROUNDS` cap among them) | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt — see `## Setup` step 4 and `## Safety contract` step 1. |
-| `<ask>` | `## Phase QA` → QA.0 (the `ui-tests-plan-writer` returns an `outcome` of `questions`); `## Stop conditions` | This flow's clarification path — what to do when the flow **needs an answer before it can continue**. Distinct from `<escalate>`: an answer can bring the flow back. |
-| `<park_answer_lookup>` | **Consumed by the cited `## Phase G — Run gates`** → `### G.0 Resolve the round` (the pending-answer test) | The procedure that yields the complete question/answer pairs of a Phase G park naming a given `<test_fix_plan_path>` — or `none`, for a flow whose `<escalate>` writes no answer file. |
-| `<gate_launcher>` | **Consumed by the cited `## Phase G — Run gates`** → `### G.1 Run the gates` (step 2) | The launcher invocation G.1 issues before the run form — or `none`. |
-| `<repo_root>` | `## Setup` step 3 (working directory / absolute-path anchor). **Also consumed by the cited `## Phase E — QA testing`** (E.1, the mark-pass call's `<findings_file>`) | Absolute root of the checkout this flow runs in. |
-| `<app_root>` | **Consumed by the cited `## Phase E — QA testing`** E.0 (the app the dev server serves) | The flow's app root, as your fork's table resolves it. |
-| `<per_unit_review>` | **Consumed by the cited `unit_loop_core.md`**: the implement → \[review\] → commit body run by `## Phase A` (row `UR-A`), by `## Phase E — QA testing`'s E.3 fix loop (row `E.3`) and by `## Phase G — Run gates`'s G.4 fix loop (row `G.4`) | `on` \| `off` — whether the per-unit reviewer step (and its `iteration >= 5` convergence cap) runs between implementer and the commit step. |
-| `<commit_call>` | Every commit step this flow reaches, all of them inside cited sections: the unit loop's commit step (rows `UR-A`, `E.3` and `G.4`), `## Phase E — QA testing`'s per-test `--unit ui_test_pass` mark-pass and `--unit review_plan_file` QA-review commit, and `## Phase G — Run gates`'s G.3 `--unit review_plan_file` test-fix-plan commit | The wrapper prefix each commit step issues ahead of its `--unit` / `--artifact` arguments — the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` where the flow pushes. |
-| `<reentry_command>` | `## Setup` step 2 (the calling command that passes the fix-plan paths in); `## Setup` step 4 (STOP soft-fail at launch); `## Safety contract` step 1 (pre-dispatch STOP check) | The command named in a halt message ("… re-run X to continue"). It is also the command that **enters** this flow, which is what `## Setup` step 2's "calling command" refers to. |
-| `<next_step_note>` | `## Phase D — Done` → D.2 Done summary (the terminal "optional next round" paragraph) | The hand-off line that closes the Done summary. |
-
-**`<planning_command>` is deliberately NOT in this set.** Family 1's core declares it for its own `## Setup` missing-story-index rule; no flow over **this** core executes that rule, so under `mode_contract.md` rule (5) it is neither bound by this family's forks nor a stop condition when it is unbound. A reader who halts on it has misread rule (5).
-
-Every **other** `<…>` name in this file is either a **config value** declared in `## Resolved values` above or a **path placeholder**, not a binding, and resolves from `## Setup` below (`mode_contract.md` → `### Bindings vs. path placeholders`); an unresolved path placeholder is not a stop condition — it means you arrived here without reading that Setup.
+| `<escalate>` | `## Safety contract` step 2; `## Phase QA`; `## Stop conditions`; `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | This flow's path for halting and reporting an **agent/flow blocker**. Never used for a `<state_dir>/STOP` halt. |
+| `<ask>` | `## Phase QA`; `## Stop conditions` | This flow's clarification path — what to do when the flow **needs an answer before it can continue**. Distinct from `<escalate>`: an answer can bring the flow back. |
+| `<park_answer_lookup>` | `## Phase G — Run gates` | The procedure that yields the complete question/answer pairs of a Phase G park naming a given `<test_fix_plan_path>` — or `none`, for a flow whose `<escalate>` writes no answer file. |
+| `<gate_launcher>` | `## Phase G — Run gates` | The launcher invocation G.1 issues before the run form — or `none`. |
+| `<repo_root>` | `## Setup` step 3; `## Phase E — QA testing` | Absolute root of the checkout this flow runs in. |
+| `<app_root>` | `## Phase E — QA testing` | The flow's app root, as your fork's table resolves it. |
+| `<per_unit_review>` | `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | `on` \| `off` — whether the per-unit reviewer step (and its `iteration >= 5` convergence cap) runs between implementer and the commit step. |
+| `<commit_call>` | `## Phase QA`; `unit_loop_core.md`; `## Phase E — QA testing`; `## Phase G — Run gates` | The wrapper prefix each commit step issues ahead of its `--unit` / `--artifact` arguments — the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` where the flow pushes. |
+| `<reentry_command>` | `## Setup` step 4; `## Safety contract` step 1 | The command named in a halt message ("… re-run X to continue"). |
+| `<next_step_note>` | `## Phase D — Done` | The hand-off line that closes the Done summary. |
 
 ---
 
 ## Setup (once per session)
 
 1. **Determine branch:** `git branch --show-current` → save as `<branch>`.
-2. **Establish file paths.** Every `<bracketed-name>` path placeholder used in this file — **and in the sections this file cites by reference** (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` row `UR-A`; `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase E — QA testing` and, through its E.3, `unit_loop_core.md` row `E.3`; `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` and, through its G.4, `unit_loop_core.md` row `G.4`) — resolves from the table below, because this file is the **entry core** of every flow that reaches those sections through it (`mode_contract.md` → `### Bindings vs. path placeholders`). In particular, `<qa_review_findings_dir>` and `<qa_fix_findings_root>` take the **next-free `<round>`-suffixed** values defined here, never family 1's unsuffixed ones.
+2. **Establish file paths.** Every `<bracketed-name>` path placeholder in this file, and in the sections it cites, resolves from the table below. `<qa_review_findings_dir>` and `<qa_fix_findings_root>` take the next-free `<round>` values defined here, never the orchestration core's unsuffixed ones.
 
    | Placeholder | Path | Notes |
    |---|---|---|
-   | `<fix_plan_path>` | **passed in by the calling command — use that path verbatim** | The fix-plan **index** (`## Context` + `## Phase 2 Readiness — Ordered Fix List` + per-finding pointers + `## Source observations`). The calling command — this flow's entry point, the command `<reentry_command>` names — does the round-suffix resolution (`<branch>_fix_plan.md`, `<branch>_fix_plan_2.md`, …) and the halt-if-missing check; **this orchestrator does NOT re-resolve it.** |
-   | `<fix_finding_dir>` | **passed in by the calling command — use that path verbatim**; `<state_dir>/user_reviews/<branch>_fix_plan/` (or `<branch>_fix_plan_2/`, etc. — the folder name mirrors the index's round suffix) | The per-finding detail folder for the resolved round. Each item's self-contained detail lives at `<fix_finding_dir>finding_<K>.md`. |
-   | `<per_item_findings_root>` | `<state_dir>/user_review_fix_plan_point_reviews/<branch>_fix_plan/` | Reviewer findings (`item_<K>/`) — unchanged. |
-   | `<ui_test_index>` | `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` | The UI-test plan **index** (produced by the planning flow). Its absence does **not** skip `## Phase QA` — see that phase. |
+   | `<fix_plan_path>` | **passed in by the calling command — use that path verbatim** | The fix-plan **index**. The calling command resolved the round; do NOT re-resolve it. |
+   | `<fix_finding_dir>` | **passed in by the calling command — use that path verbatim**; `<state_dir>/user_reviews/<branch>_fix_plan/` (or `<branch>_fix_plan_2/`, etc. — the folder name mirrors the index's round suffix) | The per-finding detail folder, carrying the index's round suffix. Each item's detail is `<fix_finding_dir>finding_<K>.md`. |
+   | `<per_item_findings_root>` | `<state_dir>/user_review_fix_plan_point_reviews/<branch>_fix_plan/` | — |
+   | `<ui_test_index>` | `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` | The UI-test plan **index**. Its absence does **not** skip `## Phase QA`. |
    | `<ui_test_files_dir>` | `<state_dir>/ui_test_plans/<branch>/` | The per-test detail folder (`ui_test_<N>.md`). |
-   | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review_<round>/` | The QA-review folder. Each per-test qa-tester dispatch writes its **namespaced per-dispatch artefacts** here (`qa_review_<iteration>_t<T>.md` per-dispatch index + `finding_t<T>_<N>.md` per-finding files), and the orchestrator assembles the **merged round index** `qa_review_<iteration>.md` here from them (Phase E's E.2). The `<round>` suffix is resolved in QA.0 to the **next free** slot so it never collides with a QA review the task-plan flow's Phase E already produced. |
+   | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review_<round>/` | Each qa-tester dispatch writes its index `qa_review_<iteration>_t<T>.md` and its `finding_t<T>_<N>.md` files here; you assemble the merged round index `qa_review_<iteration>.md` here from them. QA.0 resolves `<round>` to the **next free** slot. |
    | `<qa_review_path>` | **do NOT pre-compute as a literal** | Bind it at runtime to `<qa_review_findings_dir>qa_review_<iteration>.md`, the merged round index of the cited Phase E's E.2. |
    | `<qa_fix_findings_root>` | `<state_dir>/qa_review_point_reviews/<branch>_qa_review_<round>/` | The QA-fix per-item reviewer findings root (`item_<N>/`), mirroring the same `<round>` suffix. |
-   | `<gate_key>` | `review_<n>` | The Run gates key of this flow: the wrapper label's and every test-fix path's leading segment. `<n>` is the round `<fix_plan_path>` carries — the unsuffixed `<branch>_fix_plan.md` is `1`, `<branch>_fix_plan_<N>.md` is `N` — so no round's gate artifacts collide with another round's or with the task flow's `task` key. |
+   | `<gate_key>` | `review_<n>` | `<n>` is the round `<fix_plan_path>` carries: the unsuffixed `<branch>_fix_plan.md` is `1`, `<branch>_fix_plan_<N>.md` is `N`. |
    | `<test_fix_plan_path>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>.md` | — |
    | `<test_fix_findings_dir>` | `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<gate_round>/` | — |
    | `<test_fix_review_folder>` | `<state_dir>/test_fix_plan_reviews/<branch>_<gate_key>_round_<gate_round>/` | — |
    | `<test_fix_findings_root>` | `<state_dir>/test_fix_point_reviews/<branch>_<gate_key>_round_<gate_round>/` | — |
 
    A review, QA or test-fix path that does not exist yet is created by the phase that writes it; its absence is no missing-file stop.
-
-   **On the QA-phase paths.** The five rows `<ui_test_index>` through `<qa_fix_findings_root>` are the same `qa_reviews` family the task-plan flow's Phase E uses, so the qa-tester and the commit step behave identically across both flows.
 
    **Phase-gated rows.** A path above under `<state_dir>/qa_*` or `<state_dir>/ui_test_*` exists only while `phases.qa` is `true`. With its phase off, an absent one is not a missing file.
 
@@ -99,7 +91,7 @@ Before you spawn any sub-agent (implementer, reviewer — every single one), do 
    - Stop the session. Never route this halt through `<escalate>`.
 2. **Increment counter.** Run `cat <state_dir>/.dispatch_counter 2>/dev/null || echo 0` to read the current count, add 1 to get `total_dispatches`, then run `echo <total_dispatches> > <state_dir>/.dispatch_counter` to persist. Always re-read the count from disk. If `total_dispatches > MAX_TOTAL_DISPATCHES`, halt:
    - Report the blocker via `<escalate>`: `Halted: exceeded MAX_TOTAL_DISPATCHES (<N>). Likely a stuck loop. Inspect <fix_plan_path> and the latest findings under <state_dir>/user_review_fix_plan_point_reviews/, <state_dir>/qa_review_point_reviews/ or <state_dir>/test_fix_point_reviews/.`
-   - Stop the session. (This flow's cap halt **is** routed through `<escalate>`; the `<state_dir>/STOP` halt in step 1 is not — that one is a user-initiated stop, not a blocker.)
+   - Stop the session.
 3. **Print heartbeat.** Emit ONE short line before the dispatch, format:
 
    ```
