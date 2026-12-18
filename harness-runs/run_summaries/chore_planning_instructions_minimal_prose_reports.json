@@ -4,6 +4,10 @@
       "corpus_staleness": [],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 2
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/plugin.md → the rule opening \"A shared module is pointed at and never restated, and names its citers itself.\" It cites plugin/instructions/review_files.md and plugin/instructions/untrusted_input.md → \"## Who may cite this\" as the source for \"an edit that rewords or moves a heading updates every member\". Task 3 cuts that sentence from both files. The rule still holds, but those two files will no longer state that half of it. The restatement would keep the rule and cite the two sections only for the citer list. Route: a supervised /devscene:analyze plugin re-run or a hand edit.",
