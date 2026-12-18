@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_user_review_instructio
 3. [x] **Task 3** — Cut the blocks the autonomous forks share _(layer: plugin)_ _(points: 20)_
 4. [x] **Task 4** — Bring the supervised fixes file to the bar, with its sibling files' copies _(layer: plugin)_ _(points: 20)_
 5. [x] **Task 5** — Bring the fix-plan core's opening, tables and steps 1 to 6 to the bar _(layer: plugin)_ _(points: 20)_
-6. [ ] **Task 6** — Bring the fix-plan core's gates, round close and convergence to the bar _(layer: plugin)_ _(points: 20)_
+6. [x] **Task 6** — Bring the fix-plan core's gates, round close and convergence to the bar _(layer: plugin)_ _(points: 20)_
 7. [ ] **Task 7** — Bring the supervised fix-plan fork and the semi-autonomous fixes fork to the bar _(layer: plugin)_ _(points: 20)_
 8. [ ] **Task 8** — Bring the autonomous fix-plan fork's bindings, reroute and resume cases to the bar _(layer: plugin)_ _(points: 20)_
 9. [ ] **Task 9** — Bring the autonomous fix-plan fork's commits, ledger and safety steps to the bar _(layer: plugin)_ _(points: 20)_

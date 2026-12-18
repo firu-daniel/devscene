@@ -297,7 +297,7 @@ At that point hand off via `<terminal_handoff>`. Carry these facts into the hand
 - Do NOT read the contents of `<state_dir>/task_plan_reviews/<branch>/review_*.md`, `<state_dir>/business_parity_reviews/<branch>/review_*.md`, `<state_dir>/architecture_reviews/<branch>/review_*.md`, or `<state_dir>/ui_test_plan_reviews/<branch>/review_*.md`, or the revision notes under `<state_dir>/plan_revisions/<branch>/`. Path-only.
 - Do NOT read the story index, per-task files, UI-test index, or per-test file content to verify quality. The reviewer's PASS is the contract.
 - Do NOT edit the story index, per-task files, UI-test index, or per-test files directly. Dispatch the relevant writer.
-- Do NOT decide for yourself what happens after `## Convergence`. That section states the facts the hand-off carries; `<terminal_handoff>` states what the flow does with them. Do not add a gate the binding does not state, and do not skip one it does.
+- Do NOT decide for yourself what happens after `## Convergence`: do what `<terminal_handoff>` states. Add no gate it does not state, and skip none it does.
 - Do NOT run a section that uses a binding your fork has not bound: halt and report. An unresolved path placeholder is different: go and read your entry core's `## Setup`.
 - Do NOT edit `<state_dir>/.flow_walker_state`. It is the walker's.
 - Do NOT call `next` for a dispatch that did not return — issue `current` instead (`## The walker`).

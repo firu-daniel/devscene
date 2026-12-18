@@ -48,3 +48,8 @@
 - Read the old step 7 (`git show HEAD:plugin/instructions/user_review_fix_plan_writing_instructions_core.md`) beside the new one: each of the seven rules listed above has one sentence.
 - Each of these still has one clear route: both gates pass; one fails; parity is off; one gate returns a blocker while the other passes; the walker script is missing; a round file is refused three times; the cap is reached; feedback arrives for an existing plan.
 - The four fenced blocks and the check command are unchanged in `git diff HEAD`.
+
+**Deviations from plan:**
+
+- **Assumption:** the closing `Then go back to step 6` lines of **Round close** and step 11, and the hand-off sentence of `## Convergence`, were shortened too, because they restated step 6 and the list below them. No route changes, and the old wording is in git.
+- **Assumption:** **Round close** keeps its pointer to `plan_review_rounds.md` → `## The writer's revision`. It is now this core's only citation of that file, whose `## Who may cite this` lists the core. Dropping it later means dropping that entry as well.
