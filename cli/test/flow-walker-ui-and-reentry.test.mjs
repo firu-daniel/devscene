@@ -240,8 +240,8 @@ test('(2) with phases.qa false the UI loop never runs and P2 is never flipped', 
   const actions = await run(dir, TO_UI_LOOP);
 
   // `## UI-test-plan write loop`: "Skip this loop unless `phases.qa` is `true` … fall straight
-  // through to `## Convergence`, which reports the loop as not run". Override 5: a `P2` seeded `[-]`
-  // at creation by `phases.qa` being `false` is "**already resolved and is never flipped**".
+  // through to `## Convergence`, which reports the loop as not run". Override 5: "Never flip a `P2`
+  // seeded `[-]` at creation", which is how `phases.qa` being `false` seeds it.
   assert.deepEqual(actions.at(-1), terminal('qa-phase-off', [...LEFT_TASK_PLAN_LOOP, ['skip', 'ui_writer skipped']]));
   assert.ok(!has(actions, 'ledger', 'P2'), 'a UI loop phases.qa switched off flipped P2');
   assert.ok(!has(actions, 'node', 'ui_writer'), 'a UI loop phases.qa switched off dispatched its writer');

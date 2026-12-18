@@ -1,10 +1,10 @@
 ## Resolved values
 
-The tokens below are neither Mode-contract **bindings** (this file declares none) nor ordinary **path placeholders** (`<branch>`, `<K>`, `<log>`, which this file's own text resolves): `<repo_root>` is derived at runtime and the rest resolve from the adopting repository's `devscene.config.json`.
+The tokens below resolve from the adopting repository's `devscene.config.json`, except `<repo_root>`, which is derived at runtime. Every other `<…>` name in this file is resolved where it appears.
 
 | Token | Class | How to resolve it |
 |---|---|---|
-| `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Obtain it with a **bare** `git rev-parse --show-toplevel` and build every literal path from the result. Never embed the `$(…)` substitution inside another shell command, and never stash it in a shell variable across separate Bash calls — separate calls do not share shell state. |
+| `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the generated wrapper scripts live in, including the gate wrapper Phase 3 runs. |
 
@@ -17,7 +17,7 @@ The tokens below are neither Mode-contract **bindings** (this file declares none
 
 ## Phase 2 — Fix orchestration
 
-**Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions.md`** and follow it. That file is the canonical loop (steps, sub-agent prompt rules, commit conventions, notes) — do not duplicate or reinterpret it here. The "index file" referenced in that loop is, in this flow, the code-review index (its `## Phase 2 Readiness — Ordered Fix List` is the iteration source; this flow runs no commit step, so the orchestrator itself flips each entry to `[x]` as it ships (that loop's step 6) — the `[ ]` → `[x]` transition always belongs to the committing role, which is `commit-on-branch.sh --unit` only in the flows that run the unit loop); the per-item detail file is the matching `finding_<K>.md`.
+**Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions.md`** and follow it. The "index file" referenced in that loop is, in this flow, the code-review index (its `## Phase 2 Readiness — Ordered Fix List` is the iteration source; this flow runs no commit step, so the orchestrator itself flips each entry to `[x]` as it ships (that loop's step 6) — the `[ ]` → `[x]` transition always belongs to the committing role, which is `commit-on-branch.sh --unit` only in the flows that run the unit loop); the per-item detail file is the matching `finding_<K>.md`.
 
 ## Phase 3 — Write branch statistics once all fixes have landed
 

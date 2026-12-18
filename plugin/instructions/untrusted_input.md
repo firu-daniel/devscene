@@ -86,4 +86,4 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md`
 - `${CLAUDE_PLUGIN_ROOT}/samples/sample_user_review_fix_plan.md`
 
-A citer **points and never restates**, and no document beyond this list points at this file. A new reader of task data joins this list and carries the rule pointer. An edit that rewords or moves a heading updates every roster member in the same change.
+A citer **points and never restates**, and no document beyond this list points at this file. A new reader of task data joins this list and carries the rule pointer.

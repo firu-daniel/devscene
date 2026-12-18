@@ -17,8 +17,7 @@ The tokens below are not ordinary **path placeholders** (`<branch>`, `<slug>`, w
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the outer-loop scripts live in. This file names two of them — `autonomous-watcher.sh`, as the owner of the responsibilities this command deliberately does not have, and `push-branch.sh`, in the hard boundary, under `<MAIN_REPO>` — and invokes neither. |
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this run is executing in — the run copy, or the main repo in the manual entry point — which step 1 derives from a **bare** `git rev-parse --show-toplevel` and writes `$REPO_ROOT`. A command spells it as the literal absolute path it resolves to, never through a substitution or a variable. |
-| `<default_branch>` | config value | `defaultBranch` — the branch work starts from and merges back into. Never a remembered branch name. Bound for completeness — no step in this file consumes it. |
-| `<protected_branches>` | config value | `protectedBranches` — the branches the hard boundary below forbids merging into, pushing to, or opening a PR against. The effective set is these together with `<default_branch>`. The `pre-push` git hook enforces that set; above it, the plugin's `PreToolUse` protected-branch guard together with the generated permission profile's `Bash(git push:*)` **`ask`** entry — evaluated before any `allow`, and refused in an unattended run — is the best-effort layer. |
+| `<protected_branches>` | config value | `protectedBranches` — the branches the hard boundary below forbids merging into, pushing to, or opening a PR against. The effective set is these together with the branch `defaultBranch` names. |
 
 ---
 
@@ -45,7 +44,7 @@ You are the **orchestrator** for the whole session. You do not write docs and yo
 ## Steps
 
 1. **Derive anchors once, at session start — never hardcode an absolute machine path:**
-   - `REPO_ROOT=$(git rev-parse --show-toplevel)` — the current checkout (the run copy, or the main repo in the manual entry point). Obtain it with a **bare** `git rev-parse --show-toplevel` and build every literal path from the result; never embed the `$(…)` substitution inside another shell command, and never stash it in a shell variable across separate Bash calls — separate calls do not share shell state.
+   - `REPO_ROOT=$(git rev-parse --show-toplevel)` — the current checkout (the run copy, or the main repo in the manual entry point). Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable.
 
 2. **Global kill switch — check at session start.** If `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists (the global switch in the **main** repo — `<MAIN_REPO>` resolves per its `## Resolved values` row), halt immediately and report it. Do NOT delete it.
 
@@ -59,6 +58,6 @@ You are the **orchestrator** for the whole session. You do not write docs and yo
 
 ## Hard boundary
 
-The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. Two layers enforce this at the harness level — the `pre-push` git hook, and above it the plugin's `PreToolUse` protected-branch guard together with the generated permission profile's `Bash(git push:*)` **`ask`** entry, which is evaluated before any `allow` and which an unattended run's permission mode refuses — and this command states the intent so the orchestrator never attempts it. The user does the final review and opens the PR out-of-band.
+The flow ends at **"branch ready for review."** It must **never** merge to a branch in `<protected_branches>`, push to one, or open/push a PR. The user does the final review and opens the PR out-of-band.
 
 The flow **does** push its own **non-protected** run branch to its upstream after each commit (via `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>`, both paths literal) — expected behaviour, not a boundary violation (`push-branch.sh` self-refuses a branch in `<protected_branches>`).

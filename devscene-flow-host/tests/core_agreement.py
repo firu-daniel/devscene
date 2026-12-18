@@ -18,8 +18,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   and the whole revision note appears in the core's `## Loop`. It runs, its refusal included,
   only on a graph with a dispatch node declaring `findingsFolder` or a round node declaring
   `revisionNote`, so a graph with nothing to compare is no finding.
-- 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's three cap
-  phrases state. It runs only on a graph with a round node declaring `writer` (a review loop) or
+- 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's halt
+  message states. It runs only on a graph with a round node declaring `writer` (a review loop) or
   a non-empty `counters`. For a flow in `LOOP_FLOWS` the one phrase is every
   `` `iteration >= <N>` `` in the core's `### Per-unit review step`, up to the next `### `. For a
   generator row with a `meta`, whose loop counts on `iteration`, the cap also equals every
@@ -28,9 +28,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   node with no parseable `promptSource` yields no value, a finding naming the node. For
   `task_run_gates` the cap equals every `` `>= <N>` `` under the `### ` heading
   `host/gates_dispatch.py` → `ARCH_NODE`'s `promptSource` names, read the same way, and the
-  core's `## Setup` step-4 and safety phrases, which state the planning loop's cap, are not
-  read; an `ARCH_NODE` with no parseable `promptSource`, or a heading yielding no value, is a
-  finding naming the node or the heading.
+  core's safety phrase, which states the planning loop's cap, is not read; an `ARCH_NODE` with no
+  parseable `promptSource`, or a heading yielding no value, is a finding naming the node or the
+  heading.
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
@@ -299,7 +299,6 @@ _SETUP_ROW: Final = re.compile(r"^\s*\| `<([a-z_]+)>` \| `([^`]*)` \|")
 _TOKEN: Final = re.compile(r"<([a-z_]+)>")
 _LOOP_HEADING: Final = "## Loop"
 _SAFETY_HEADING: Final = "## Safety contract — applies before EVERY Agent dispatch"
-_STEP4_PHRASE: Final = "MAX_TOTAL_DISPATCHES = "
 _HALT_PHRASE: Final = "Halted: exceeded MAX_TOTAL_DISPATCHES"
 _REVIEW_STEP_HEADING: Final = "### Per-unit review step"
 _META_CAP: Final = re.compile(r"`>= [0-9]+`")
@@ -331,11 +330,8 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
 )
 
 
-# Taken over verbatim from the retired `scripts/check-flow-graph.sh` here-doc `ANCHORS`:
-# label, source text, pattern.
+# Label, source text, pattern.
 _ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
-    ("## Setup step 4 `iteration >= <N>`", "step4", re.compile(r"`iteration >= [0-9]+`")),
-    ("## Setup step 4 `caps at <N> revisions`", "step4", re.compile(r"caps at [0-9]+ revisions")),
     ("## Safety contract step 2 `<N>-revision caps`", "halt", re.compile(r"[0-9]+-revision caps")),
 )
 _LOOP_ANCHORS: Final[tuple[tuple[str, str, re.Pattern[str]], ...]] = (
@@ -492,12 +488,8 @@ def _cap_violations(
         sources = {"review": "\n".join(_between(core_lines, _REVIEW_STEP_HEADING, "### "))}
     else:
         anchors = _ANCHORS
-        setup = _between(core_lines, _SETUP_HEADING, "## ")
         safety = _between(core_lines, _SAFETY_HEADING, "## ")
-        sources = {
-            "step4": "\n".join(line for line in setup if _STEP4_PHRASE in line),
-            "halt": "\n".join(line for line in safety if _HALT_PHRASE in line),
-        }
+        sources = {"halt": "\n".join(line for line in safety if _HALT_PHRASE in line)}
     found: list[Violation] = []
     for label, source, pattern in anchors:
         values = [re.sub(r"[^0-9]", "", m) for m in pattern.findall(sources[source])]

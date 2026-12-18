@@ -10,7 +10,7 @@ import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
  * consumed marker, the park's origin and the fork-stated lookup — is spelled identically by every
  * file that writes it and every file that reads it, and the mode-free core names no clarification
  * path; and before Phase D, no orchestrator and no reviewer but `test-fix-plan-writer` reads a
- * Phase G answer, and Phase D's clarification digest is the one later reader.
+ * Phase G answer.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits. The route is instruction prose an orchestrator session reads, so no behavioural test
@@ -142,7 +142,7 @@ test('(f) the core forbids reading a Phase G answer and quoting one into a quest
 
 test('(g) every fork an orchestrator resumes through forbids opening a Phase G answer', () => {
   const noRead =
-    "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Phase D's clarification digest is the one later step that reads it, and it quotes it verbatim into its committed record.";
+    "Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone.";
   const sites = [
     section(PLANNING_FORK, '## Override 2 — resumability'),
     section(FIX_PLANNING_FORK, '## Override 2 — resumability'),

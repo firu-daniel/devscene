@@ -15,7 +15,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<state_dir>` | config value | `devscene.config.json` → `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves** — the configured names travel through this file unchanged, because `## Layer routing table` passes the layer as a dispatch argument rather than selecting an agent filename by it. `general` is one of the `layers[]` rows a generated config emits (`{ "name": "general", "path": ".", "conventions": … }`), not an entry beside the array. |
+| `<layer_names>` | config value | `layers[].name`. **No substitution of the names themselves** — the configured names travel through this file unchanged, because `## Layer routing table` passes the layer as a dispatch argument rather than selecting an agent filename by it. |
 | `<layer_path_map>` | config value | `layers[].path` together with `layers[].conventions` — the two values `## Layer routing table` passes to the implementer and the reviewer alongside the layer name. |
 | `<test_cmd>` / `<typecheck_cmd>` | config value | `commands.test` / `commands.typecheck` — the full test suite and the type check. Where `commands.typecheck` holds exactly `<none>`, the repository states it has no type check. |
 | `<test_file_cmd>` | conventions document | The single-file test command a conventions document states, read from the dispatched layer's `layers[].conventions` document or from the catch-all layer's — the entry whose `path` is `"."`. Used for a unit's own test files, for the tree guards `## The test-run rule` point 7 selects and, on row `G.4`, for the test file(s) its finding names (`## The test-run rule`). |
@@ -46,8 +46,6 @@ Read the `_(layer: …)_` tag on the readiness entry selected in step 1 — it i
 | Layer tag value | Implementer | Reviewer | Dispatch arguments |
 |---|---|---|---|
 | any one of `<layer_names>` — **one row per `layers[]` entry** in `devscene.config.json`, and no other value routes | `layer-implementer` | `layer-reviewer` | the layer name (the tag value itself), plus that entry's `layers[].path` and `layers[].conventions` taken from `<layer_path_map>` |
-
-**The table is generic because the layer set is adopter-configured**: `layers[]` is an arbitrary list, so an agent-per-layer scheme cannot be generated for it — the layer travels as a dispatch argument to two agents instead of selecting one of a fixed set of agent filenames.
 
 **Catch-all.** Work that lands in none of the other layers' paths goes to **the layer whose `path` is `"."`** — the row every `init`-generated config supplies as `general`. If a hand-written `layers[]` carries no such row, that is a **configuration gap**: report it through `<escalate>`; never invent a layer name, widen another layer's `path`, or edit the config.
 
@@ -218,7 +216,7 @@ A layer on any row that returns an `outcome` of `park_point_landed` takes this o
 - `docs/config.md`
 - `docs/cli.md`
 
-A citer **points and never restates**, and **no document beyond this roster may point at this heading.** An edit that rewords or moves the heading updates every roster member in the same change. Pointers from this file's own sections are not roster entries.
+A citer **points and never restates**, and **no document beyond this roster may point at this heading.** Pointers from this file's own sections are not roster entries.
 
 ---
 

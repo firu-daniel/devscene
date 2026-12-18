@@ -7,8 +7,6 @@
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 | `<findings_folder>` | derived at runtime | The reviewer's own findings folder, as its dispatch names it. |
 | `<iteration>` | derived at runtime | The round number the dispatch names (`iteration:`). In the fix-plan loop it is the round index `<k>`. |
-| `<review_mode>` | derived at runtime | The dispatch's `review_mode:` value — `full` or `converging`. |
-| `<revision_note>` | derived at runtime | The dispatch's `revision_note:` value — the path of the writer's revision note for the round under review. |
 | `<branch>` | derived at runtime | The branch the dispatch names. |
 | `<N>` | derived at runtime | The fix-plan loop's user-review round, as the dispatch names it. |
 | `<k>` | derived at runtime | The fix-plan loop's round index within user-review round `<N>`, as the dispatch names it. |
@@ -36,7 +34,7 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
 - `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
 
-A citer **points and never restates**, and no plugin asset beyond this list points at this file. A new citer joins this list. An edit that rewords or moves a heading updates every roster member in the same change. A document outside the plugin cites this file by its repo-relative path and is not a roster member.
+A citer **points and never restates**, and no plugin asset beyond this list points at this file. A new citer joins this list.
 
 ## The round file
 
@@ -53,8 +51,6 @@ The reviewer's return: on `PASS`, an `outcome` of `PASS` carrying `findings_file
 ## The verdict
 
 A plan review returns `verdict: FAIL` only when it raises at least one Must Fix. A review with none returns `verdict: PASS`, whatever Should Fix, Nice to Have or incidental findings it carries.
-
-Those Should Fix and Nice to Have items stay in the review file as a record for a human. No loop reads them, and no writer acts on them (`## The writer's revision`).
 
 ## The Must Fix entry
 
