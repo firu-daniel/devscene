@@ -3529,7 +3529,7 @@ function gapDirs(line) {
 /**
  * `init` reports the uncovered source directories `doctor`'s `layer-drift` check reports.
  *
- * **The subject is the asymmetry, not the set.** The set is `core/layerCoverage.ts`'s and is graded
+ * **The subject is the asymmetry, not the set.** The set is `config/layerCoverage.ts`'s and is graded
  * by `doctor`'s own tests; what these cases establish is that an adopter who reads `init` and never
  * runs `doctor` learns the same thing, in the same terms and with the same remedies — case (a) runs
  * both commands against one fixture and compares what each named.

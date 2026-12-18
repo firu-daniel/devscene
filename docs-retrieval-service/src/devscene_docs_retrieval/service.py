@@ -12,7 +12,8 @@ Departures from `server.ts` and `session.ts`:
 - `queryLog.ts` is not ported: `answer()` writes no log record and reads no query-log variable.
 - The service owns its config: it reads `devscene.config.json` read-only, takes `docs.root` and
   `layers[]` alone, and applies no `phases.docs` / `docs.retrieval` gate.
-- The store's meta layout is known here and to `store.py` only; `probe()` is how an entry point
+- The store's meta layout is known here, to `store.py`, and to `refresh.py`, which reads and
+  writes the embedder and index-state keys as `refresh.ts` does; `probe()` is how an entry point
   reaches it.
 """
 

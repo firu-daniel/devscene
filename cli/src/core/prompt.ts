@@ -40,12 +40,21 @@
 import { readSync } from 'node:fs';
 import { isatty } from 'node:tty';
 
-import type { GlobalFlags } from '../commands/registry.js';
 import type { Reporter } from './report.js';
+
+/**
+ * The one global flag a prompt reads. Declared here rather than imported from
+ * `commands/registry.ts` so `core/` depends on nothing above it; the registry's `GlobalFlags`
+ * satisfies it structurally.
+ */
+export interface PromptFlags {
+  /** `--non-interactive`: never prompt, take each prompt's documented default. */
+  readonly nonInteractive: boolean;
+}
 
 /** What a prompt is handed: the parsed global flags, and the one output surface. */
 export interface PromptContext {
-  readonly flags: GlobalFlags;
+  readonly flags: PromptFlags;
   readonly report: Reporter;
 }
 

@@ -15,9 +15,9 @@
 import { readdirSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-import { DEFAULTS, LAYER_CATCH_ALL_PATH, type HarnessConfig } from '../config/model.js';
-import { pathIsIgnored } from './git.js';
-import { normalizeRepoPathStrict } from './repoPaths.js';
+import { pathIsIgnored } from '../core/git.js';
+import { normalizeRepoPathStrict } from '../core/repoPaths.js';
+import { DEFAULTS, LAYER_CATCH_ALL_PATH, type HarnessConfig } from './model.js';
 
 /** The dependency tree, excluded by name because no adopter's layer profile is ever about it. */
 const VENDOR_DIRECTORY = 'node_modules';

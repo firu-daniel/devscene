@@ -125,8 +125,8 @@ import {
 import { EXIT, HarnessError } from '../core/errors.js';
 import { commitAll, hasCommits, initRepository, probeRepoRoot } from '../core/git.js';
 import { readJsonFile } from '../core/json.js';
-import { layerCoverage } from '../core/layerCoverage.js';
-import { layerGapRemedy, recordedVerdictClause } from '../core/layerGapRemedy.js';
+import { layerCoverage } from '../config/layerCoverage.js';
+import { layerGapRemedy, recordedVerdictClause } from '../config/layerGapRemedy.js';
 import { nameList } from '../core/nameList.js';
 import { insideRepo, packageRoot } from '../core/paths.js';
 import { ANALYZE_COMMAND, USER_REVIEW_COMMAND } from '../core/pluginIdentity.js';
@@ -2239,8 +2239,8 @@ function invocationBelowRoot(ctx: CommandContext, repoRoot: string): string | un
  * The source directories the config **in effect** covers with no layer, as one note — or `undefined`
  * where there are none to name.
  *
- * **The set and the remedy are both somebody else's**: `core/layerCoverage.ts` derives the
- * directories, `core/nameList.ts` renders them and `core/layerGapRemedy.ts` composes what to do
+ * **The set and the remedy are both somebody else's**: `config/layerCoverage.ts` derives the
+ * directories, `core/nameList.ts` renders them and `config/layerGapRemedy.ts` composes what to do
  * about them, all three shared with `doctor`'s `layer-drift` check. This function decides only that
  * `init` says it, and the two commands are then one statement rather than two findings — which is
  * the whole point: before this line, a gap in a detected profile appeared in `doctor` alone, so an

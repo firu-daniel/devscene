@@ -147,6 +147,14 @@
     },
     {
       "test": "tests/test_boundary.py",
+      "covers": "graphscene/src/graphscene/**"
+    },
+    {
+      "test": "tests/test_boundary.py",
+      "covers": "graphscene/pyproject.toml"
+    },
+    {
+      "test": "tests/test_boundary.py",
       "covers": "devscene-flow-host/src/devscene_flow_host/**"
     },
     {

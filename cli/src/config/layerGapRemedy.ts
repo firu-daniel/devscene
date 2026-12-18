@@ -5,13 +5,13 @@
  * **The rule this module exists to enforce: the two commands that report the gap give the same
  * remedy.** `init` names the uncovered directories at the end of an adoption run and `doctor` warns
  * about the same set from its `layer-drift` check, both over one derivation
- * (`core/layerCoverage.ts`); a second spelling of the remedy in the second caller would let one
+ * (`config/layerCoverage.ts`); a second spelling of the remedy in the second caller would let one
  * repository be told two different things by two commands run minutes apart — which is the
  * asymmetry the shared derivation was extracted to close, re-created one level up in the wording.
  *
  * **A recorded verdict changes the remedy and never the grade.** A review is a statement about the
  * profile at the moment it was reviewed, so a directory that appeared afterwards still drifts
- * (`core/layerCoverage.ts` grades it, and reads no `detection` field at all). What it does change is
+ * (`config/layerCoverage.ts` grades it, and reads no `detection` field at all). What it does change is
  * where the adopter is sent: telling somebody who has already recorded a decision to run the command
  * that reaches that decision is an instruction to re-derive what the file already holds.
  *
@@ -27,7 +27,7 @@
  * It composes strings and reads nothing.
  */
 
-import type { HarnessLayerReview } from '../config/model.js';
+import type { HarnessLayerReview } from './model.js';
 
 /** What a caller hands the composer: the record in effect, and its own two command spellings. */
 export interface LayerGapRemedyOptions {
