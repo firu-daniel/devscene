@@ -59,6 +59,8 @@ Non-rule prose a change adds to a conventions document is never on this list, wh
 
 ## Calibration
 
+The reader of an agent, command or instruction file is the agent that runs it, never a person who edits the harness or wants to learn how it works: a sentence stays only if that agent would do something different without it. A sentence that reads like documentation but changes what that agent does stays, stated as a direct instruction. A maintainer note or a description of how a feature works goes in the project's documentation, never in one of these files, and is not written at all when nobody needs it. This definition does not apply to a README in the plugin's directories or to the project's root instruction file: people read those too. Naming a maintainer as the reader of text in an agent, command or instruction file never clears that text.
+
 | Finding | Grade |
 |---|---|
 | A documentation page calls one flag "the one route", and this change makes that false. | Should Fix: it describes the tool, and no step now fails. |
