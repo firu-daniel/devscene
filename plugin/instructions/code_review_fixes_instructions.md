@@ -17,7 +17,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 ## Phase 2 — Fix orchestration
 
-**Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions.md`** and follow it. That file is the canonical loop (steps, sub-agent prompt rules, commit conventions, notes) — do not duplicate or reinterpret it here. The "index file" referenced in that loop is, in this flow, the code-review index (its `## Phase 2 Readiness — Ordered Fix List` is the iteration source; this flow runs no commit step, so the orchestrator itself flips each entry to `[x]` as it ships (that loop's step 6) — the `[ ]` → `[x]` transition always belongs to the committing role, which is `commit-on-branch.sh --unit` only in the flows that run the unit loop); the per-item detail file is the matching `finding_<K>.md`.
+**Read `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions.md`** and follow it. The "index file" referenced in that loop is, in this flow, the code-review index (its `## Phase 2 Readiness — Ordered Fix List` is the iteration source; this flow runs no commit step, so the orchestrator itself flips each entry to `[x]` as it ships (that loop's step 6) — the `[ ]` → `[x]` transition always belongs to the committing role, which is `commit-on-branch.sh --unit` only in the flows that run the unit loop); the per-item detail file is the matching `finding_<K>.md`.
 
 ## Phase 3 — Write branch statistics once all fixes have landed
 

@@ -36,7 +36,7 @@ These documents point at a section of this file:
 - `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
 - `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
 
-A citer **points and never restates**, and no plugin asset beyond this list points at this file. A new citer joins this list. A document outside the plugin cites this file by its repo-relative path and is not a roster member.
+A citer **points and never restates**, and no plugin asset beyond this list points at this file. A new citer joins this list.
 
 ## The round file
 
@@ -53,8 +53,6 @@ The reviewer's return: on `PASS`, an `outcome` of `PASS` carrying `findings_file
 ## The verdict
 
 A plan review returns `verdict: FAIL` only when it raises at least one Must Fix. A review with none returns `verdict: PASS`, whatever Should Fix, Nice to Have or incidental findings it carries.
-
-Those Should Fix and Nice to Have items stay in the review file as a record for a human. No loop reads them, and no writer acts on them (`## The writer's revision`).
 
 ## The Must Fix entry
 

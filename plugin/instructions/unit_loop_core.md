@@ -47,8 +47,6 @@ Read the `_(layer: …)_` tag on the readiness entry selected in step 1 — it i
 |---|---|---|---|
 | any one of `<layer_names>` — **one row per `layers[]` entry** in `devscene.config.json`, and no other value routes | `layer-implementer` | `layer-reviewer` | the layer name (the tag value itself), plus that entry's `layers[].path` and `layers[].conventions` taken from `<layer_path_map>` |
 
-**The table is generic because the layer set is adopter-configured**: `layers[]` is an arbitrary list, so an agent-per-layer scheme cannot be generated for it — the layer travels as a dispatch argument to two agents instead of selecting one of a fixed set of agent filenames.
-
 **Catch-all.** Work that lands in none of the other layers' paths goes to **the layer whose `path` is `"."`** — the row every `init`-generated config supplies as `general`. If a hand-written `layers[]` carries no such row, that is a **configuration gap**: report it through `<escalate>`; never invent a layer name, widen another layer's `path`, or edit the config.
 
 **The `Reviewer` column is consumed only when `<per_unit_review>` is `on`.** When it is `off`, the routing table selects an implementer and nothing else.

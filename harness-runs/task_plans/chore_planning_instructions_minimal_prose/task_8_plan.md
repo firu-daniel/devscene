@@ -49,3 +49,8 @@
 - Every heading other files cite in these three files resolves: check with `git grep -n -F -e 'plan_review_rounds.md' -- plugin`.
 - The supervised loop still says how to pick an item, who implements it, who reviews it, when to stop for the user, and what the commit holds.
 - `git grep -n -F -e 'is not a roster member' -e 'The table is generic because' -- plugin` prints nothing.
+
+**Deviations from plan:**
+
+- The Phase 2 sentence cut from `task_plan_implementation_instructions.md` (`That file is the canonical loop … do not duplicate or reinterpret it here.`) had two further plugin copies, `plugin/instructions/code_review_fixes_instructions.md` and `plugin/instructions/user_review_fixes_instructions.md`, both in `## Phase 2 — Fix orchestration`. Each got the same cut; the text after it stays.
+- **Assumption:** `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 1 and `## Substitution table` row `A` also say where the readiness section sits and that there is no `## Tasks` section, in their own words. They are not copies of the clause cut here, so they are left alone; cutting them later is a wording edit.
