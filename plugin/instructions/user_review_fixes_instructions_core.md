@@ -126,7 +126,7 @@ Row `UR-A`'s readiness index is the **fix-plan index** (`<fix_plan_path>`), so P
 
 **Skip this phase unless `phases.qa` is `true` in `devscene.config.json`.** Where this flow keeps a flow-progress ledger, read that gate from the `phases:` line of its `## Run mode` block, never from the live configuration. Skip it too when the ledger seeded this phase's entry, `R4`, with the skipped-phase marker, on the gate or on the execution-environment ground `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.3` records, and when QA.0's writer returns an `outcome` of `no_ui` — never because `<ui_test_index>` is absent. On any of these, skip the rest of the phase — no dev server, no browser, no `qa-tester` dispatch — note which one fired, and go to **Phase G**; do not fail.
 
-After Phase A, augment the UI-test plan (QA.0), then run the orchestration core's Phase E over it (QA.1+). Never skip because `<ui_test_index>` is absent: QA.0's writer decides.
+After Phase A, augment the UI-test plan (QA.0), then run the orchestration core's Phase E over it (QA.1+).
 
 ### QA.0 Resolve the round suffix, then augment the UI-test plan
 
