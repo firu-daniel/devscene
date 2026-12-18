@@ -173,15 +173,14 @@ Every **other** `<…>` name in this file is either a **config value** declared 
 
 The flow has converged when **both** gates PASS — business-parity (step 7) and architecture (step 8) — on the same round. A gate `phases.parity` excluded counts as passed for this condition, so when `phases.parity` is `false` convergence is the architecture gate's PASS alone.
 
-**Write the dispatch-additions record.** This loop has no phases, so it has exactly one write point: if the loop above owes a block under `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The entry format`, run that file's record step **once here, before the hand-off** — it owns where the record is written, what a block contains and how it is committed. It is best-effort and never a gate: a failure there is logged and this loop hands off unchanged.
+**Write the dispatch-additions record.** If this loop owes a block under `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The entry format`, run that file's record step **once here, before the hand-off**. Best-effort, never a gate: log a failure and hand off unchanged.
 
 At that point hand off via `<terminal_handoff>`. Carry these facts into the hand-off — they are what it reports. Every value comes from the writer's own return: **do not paste the fix plan's content**, and do not open the fix-plan files to produce them.
 
 - `` `user-review-fix-plan-writer.fix_plan_file` `` — the fix-plan **index** path (`<fix_plan_path>`).
 - `` `user-review-fix-plan-writer.fix_plan_dir` `` — the **per-finding folder** path (`<fix_finding_dir>`).
 - The four counts: `` `user-review-fix-plan-writer.valid_must_fix` ``, `` `user-review-fix-plan-writer.valid_should_fix` ``, `` `user-review-fix-plan-writer.valid_nice_to_have` ``, `` `user-review-fix-plan-writer.invalid` ``.
-- The mandatory `📌 Dispatch additions: …` disclosure line, in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it (including its `none` form, which is a normal outcome). This one value is **yours**, not the writer's: `<N>` is your own count of the blocks you wrote at the record step above.
-Whether the flow stops at the hand-off or falls through past it is `<terminal_handoff>`'s to state — not yours to decide.
+- The mandatory `📌 Dispatch additions: …` disclosure line, in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included. `<N>` is your own count of the blocks you wrote at the record step above.
 
 ---
 
@@ -195,4 +194,3 @@ Whether the flow stops at the hand-off or falls through past it is `<terminal_ha
 - Do NOT edit the fix-plan index or any per-finding file directly. When revision feedback arrives, redispatch the writer in revision mode (step 11).
 - Do NOT decide for yourself what happens after `## Convergence`, and do NOT auto-proceed into it. That section states the facts the hand-off carries; `<terminal_handoff>` states what the flow does with them, including any command that is invoked out-of-band in a fresh session rather than by you.
 - Do NOT run a section that uses a binding your fork has not bound: halt and report. An unresolved path placeholder is different: go and read `## Flow` steps 1–3.
-- Do NOT add anything to a dispatch prompt beyond what its governing instruction defines and the one sanctioned `context_notes:` line. The rule — **Knowledge, not conclusions** — and the record you owe for every addition are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`.

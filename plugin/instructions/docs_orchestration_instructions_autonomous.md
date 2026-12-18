@@ -129,7 +129,7 @@ The flow ends at **"branch ready for review"** and must **never**:
 
 Push only the run's own non-protected run branch (per commit, above).
 
-**Done summary** (final message, no PR): docs written (count), any `needs_review.md` entries, the `parity_gaps.md` count, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it (including its `none` form, which is a normal outcome). If any dispatch above owes a block under that file's `## The entry format`, run that file's record step **once, before this summary** — never per entry — and commit it by this flow's own **Commit mechanics (single source of truth)** conventions above (the main checkout's copy of the wrapper, spelled literally, no exit-code gate), which that section owns in full. It is best-effort and never a gate: a failure there is logged and the summary is emitted unchanged. Stop there.
+**Done summary** (final message, no PR): docs written (count), any `needs_review.md` entries, the `parity_gaps.md` count, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included. If any dispatch above owes a block under that file's `## The entry format`, run that file's record step **once, before this summary** — never per entry — and commit it by this flow's own **Commit mechanics (single source of truth)** conventions above (the main checkout's copy of the wrapper, spelled literally, no exit-code gate), which that section owns in full. It is best-effort and never a gate: a failure there is logged and the summary is emitted unchanged. Stop there.
 
 ---
 
@@ -139,4 +139,3 @@ Push only the run's own non-protected run branch (per commit, above).
 - Do **not** run any configured `commands.*` string (type-check, tests, the dev server), the underlying package manager, or a browser — the docs flow touches no runtime.
 - Do **not** edit doc bodies or the INDEX yourself — the `docs-writer` owns doc content; you own only the checkbox flips and the accumulator files (`parity_gaps.md`, `needs_review.md`).
 - Do **not** park to ask a human — there is no clarification channel; unverifiable claims are the writer's `⚠️ unverified` markers, not a stop.
-- Do NOT add anything to a dispatch prompt beyond what its governing instruction defines and the one sanctioned `context_notes:` line. The rule — **Knowledge, not conclusions** — and the record you owe for every addition are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`.
