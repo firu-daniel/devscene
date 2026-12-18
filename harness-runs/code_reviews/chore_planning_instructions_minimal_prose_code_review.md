@@ -28,7 +28,7 @@
 3. [x] **Finding 5** — Correct where `Override 2(a)` is named in `mode_contract.md` _(layer: plugin)_
 4. [x] **Finding 3** — Delete the QA-skip reporting sentence both cores repeat from D.2 _(layer: plugin)_
 5. [x] **Finding 6** — Cut the push-guard description from three `<protected_branches>` rows _(layer: plugin)_
-6. [ ] **Finding 7** — Cut the guard-hook sentence from three `<scripts_dir>` rows _(layer: plugin)_
+6. [x] **Finding 7** — Cut the guard-hook sentence from three `<scripts_dir>` rows _(layer: plugin)_
 7. [ ] **Finding 4** — Point the run-driver rows of `AUTONOMOUS_FLOW.md` at the document that describes the driver _(layer: plugin)_
 8. [ ] **Finding 8** — Update the test comment that quotes a deleted sentence _(layer: cli)_
 
