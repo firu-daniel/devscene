@@ -19,3 +19,8 @@
 
 - `grep -n "task_docs_survey" devscene-flow-host/README.md` finds the phase table, check 11 and check 15.
 - Every module and symbol the new text names exists in the tree.
+
+**Deviations from plan:**
+
+- **Check 14.** also gained `tick_run_complete` and `commit_run_summary`, which `tests/core_agreement.py` holds and the two edited lists lacked.
+- Four statements the row made false or incomplete were corrected beyond the named paragraphs: the keys `read_config` reads (`docs.root`, and `commands.typecheck`, already missing), the `[docs-drive] ` prefix in the two narration lists, and the meaning of the run driver's exit `0`.
