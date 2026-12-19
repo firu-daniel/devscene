@@ -20,7 +20,7 @@ The review ran no suite: this is a reading of the diff, and the Run gates phase 
 
 1. [x] **Finding 3** — Restore the missing space in the `validate:graphscene-schema` script _(layer: general)_
 2. [x] **Finding 1** — Drop the survey sentence in `docs-writer.md` that repeats its dispatch _(layer: plugin)_
-3. [ ] **Finding 2** — Restore the ledger header's spacing in the run-report test fixture _(layer: devscene-run-report)_
+3. [x] **Finding 2** — Restore the ledger header's spacing in the run-report test fixture _(layer: devscene-run-report)_
 
 ---
 

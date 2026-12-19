@@ -60,7 +60,7 @@ _STATE: Final = "state"
 
 # `devscene-flow-host`'s `host/ledger_templates/task.md`, line for line, with its branch and two
 # run-mode placeholders left as format fields.
-_TEMPLATE: Final = """# Flow progress — {branch}  (engine: task)
+_TEMPLATE: Final = """# Flow progress — {branch}   (engine: task)
 
 ## Run mode
 - phases: {phases}   (from devscene.config.json, read at this write; an unset flag is false)
