@@ -61,3 +61,7 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_target_list.py` passes.
 - `records/docs_targets.py` imports only the standard library and `devscene_flow_host.records`, and builds no text of the list.
 - Every expected text in the tests is a literal, never the output of the code under test.
+
+**Deviations from plan:**
+
+- **Assumption:** `with_section` opens an empty existing text (`""`) with the title, as it does `None`. The plan names only `None`; a list with no title would not be in the format, and the choice is one expression in `host/docs_target_list.py`, so it is reversible.
