@@ -16,6 +16,12 @@ import dataclasses
 from pathlib import Path
 from types import MappingProxyType
 
+from devscene_flow_host.records.docs_targets import (
+    DocsTargets,
+    NoDocsTargetList,
+    NothingToDocument,
+    SkippedTarget,
+)
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
     NoneReported,
@@ -24,12 +30,6 @@ from devscene_flow_host.records.run_reports import (
     RunReports,
 )
 
-from devscene_run_report.records.docs_targets import (
-    DocsTargets,
-    NoDocsTargetList,
-    NothingToDocument,
-    SkippedTarget,
-)
 from devscene_run_report.records.task_run_phases import (
     Converged,
     FindingsFixed,

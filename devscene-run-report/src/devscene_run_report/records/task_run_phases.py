@@ -22,8 +22,8 @@ with the ledger's own message. A phase reads its ledger entries first, in this o
   - Run gates is `GatesPassed`: an index of gate key `task` is complete when it is tracked and has
     no open entry, the round is 1 + the complete count, the fixes their `[x]` entries, and
     `typecheck_run` is false exactly when `commands.typecheck` trimmed is `<none>`;
-  - docs is what `docs_targets.py` → `read_docs_targets` reads from the committed target list:
-    `DocsTargets`, `NothingToDocument`, or `NoDocsTargetList`;
+  - docs is what `devscene_flow_host.records.docs_targets` → `read_docs_targets` reads from the
+    committed target list: `DocsTargets`, `NothingToDocument`, or `NoDocsTargetList`;
   - statistics is `StatisticsWritten` when the file is tracked, its `success_rate` read from
     `HEAD`'s `## Summary` section, else `NotWritten(None)`;
   - observations and the digest are `Written` with `HEAD`'s count of their `## ` / `## question_`
@@ -67,6 +67,12 @@ from devscene_flow_host.records.branch_artifacts import (
     UI_TEST_INDEX,
 )
 from devscene_flow_host.records.config import TYPECHECK_NONE, HarnessConfig
+from devscene_flow_host.records.docs_targets import (
+    DocsTargets,
+    NoDocsTargetList,
+    NothingToDocument,
+    read_docs_targets,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text, is_tracked
 from devscene_flow_host.records.ledger import (
@@ -105,13 +111,6 @@ from devscene_flow_host.records.test_fix_plans import (
     has_open_entry,
     list_fix_plan_indices,
     read_index_text,
-)
-
-from devscene_run_report.records.docs_targets import (
-    DocsTargets,
-    NoDocsTargetList,
-    NothingToDocument,
-    read_docs_targets,
 )
 
 PARITY_PHASE: Final = "parity"
