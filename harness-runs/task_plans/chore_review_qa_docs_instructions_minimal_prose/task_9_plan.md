@@ -51,6 +51,12 @@
 - That the INDEX uses `parity_gaps.md`: `## Final entry — `INDEX`` of this file keeps it as one of the three things the blob asks for.
 - Nobody needs the rest.
 
+**Deviations from plan:**
+
+- Cut four further pieces of text under the bar, none of them a route or an edge case: step 2's reason for passing `existing_doc` to the reviewer; the reason beside the INDEX's `phases.parity` gate; the heartbeat's *"so the run is tailable"*; and, in the check before each dispatch, the list of steps whose fields apply, now "the step or section you are running".
+- The `STOP` check now reads "present → dispatch nothing more and stop", in place of "per-run soft stop → finish nothing new, stop".
+- `plugin/docs/AUTONOMOUS_FLOW.md` also calls this flow a *"deliberately lean sibling of the task flow"*. Left as it is: it is a different sentence, in a document that describes the flow to people, not a copy of the one cut here.
+
 **Verification:**
 
 - `git grep -n -F -e 'Override-A equivalent' -e 'Override-B equivalent' -e 'runaway backstop' -e 'deliberately lean' -e 'docs carry no runtime risk' -- plugin/instructions` prints nothing.
