@@ -22,7 +22,9 @@
  * loads no graph from it), the main checkout's `<scriptsDir>/python/` (its packages are built outside the sandbox when the flow walker's
  * environment is provisioned; a run copy's is not, since no unsandboxed step builds from it) and,
  * where a package or a workspace root file there is a symbolic link (the harness's own repository),
- * the directory or file it resolves to, the
+ * the directory or file it resolves to, every script `endOfRunChecks` names (the main checkout's copy
+ * alone: a run copy's is never run outside the sandbox) and, where one is a symbolic link, the file it
+ * resolves to, the
  * hooks directories, the MCP wiring, the profile, its local additions file (the main checkout's copy alone: a run loads no
  * other) and the settings files, the plugin roots, the main checkout's whole `.git`, its
  * configuration file and run registry, a `.git` at each scripts-directory level, and, under the
@@ -66,7 +68,7 @@
 import { realpathSync } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
-import { CONFIG_FILENAME, DEFAULTS, retrievalApplies, type HarnessConfig } from '../config/model.js';
+import { CONFIG_FILENAME, DEFAULTS, endOfRunCheckScripts, retrievalApplies, type HarnessConfig } from '../config/model.js';
 import { internal } from '../core/errors.js';
 import { appendUnique, listAt, type JsonObject, type JsonValue } from '../core/json.js';
 import { defaultProjectName, lstatOrUndefined, worktreeGlob } from '../core/paths.js';
@@ -260,10 +262,21 @@ function flowsDir(): string {
   return row.subdir;
 }
 
+/** What `path` resolves to when it is a symbolic link; `undefined` when it is not one, is absent or dangles. */
+function linkTarget(path: string): string | undefined {
+  if (lstatOrUndefined(path, ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() !== true) return undefined;
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The write-protected set, in a fixed order: the main checkout's copy of every top-level outer-loop
  * script (the unsandboxed wrappers first) and the wrappers' library, the flows directory whose graphs
- * the run driver walks and hashes, the shipped Python packages' directory, the hooks
+ * the run driver walks and hashes, the shipped Python packages' directory, the main checkout's copy of
+ * every script the configured end-of-run checks name, with the file a linked one resolves to, the hooks
  * directories, the MCP launch surface, the profile, its local additions file and the project settings files, the plugin roots,
  * the main checkout's whole `.git`, the {@link COPY_GIT_PATHS} rows under the sibling-run-copy glob,
  * the main checkout's configuration file, the run registry by its exact path, and a `.git` at each
@@ -335,14 +348,8 @@ export function protectedPaths({
   // already covered by the entry above, and an absent or dangling link has nothing to read.
   const workspaceFiles = new Set(FLOW_HOST_WORKSPACE_FILES);
   for (const name of [...FLOW_HOST_WORKSPACE_FILES, ...FLOW_HOST_PACKAGES]) {
-    const link = join(repoRoot, flowHostDir(config), name);
-    if (lstatOrUndefined(link, ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() !== true) continue;
-    let target: string;
-    try {
-      target = realpathSync(link);
-    } catch {
-      continue;
-    }
+    const target = linkTarget(join(repoRoot, flowHostDir(config), name));
+    if (target === undefined) continue;
     paths.push(
       workspaceFiles.has(name)
         ? {
@@ -356,6 +363,21 @@ export function protectedPaths({
             reason: `the main checkout's ${name} package, which ${flowHostDir(config)}/${name} links to, is built outside the sandbox when the flow walker's environment is provisioned`,
           },
     );
+  }
+
+  const files = new Set(paths.filter(({ kind }) => kind === 'file').map(({ path }) => path));
+  const addFile = (path: string, reason: string): void => {
+    if (files.has(path)) return;
+    files.add(path);
+    paths.push({ path, kind: 'file', reason });
+  };
+  for (const { path: script, name } of endOfRunCheckScripts(config)) {
+    const path = join(repoRoot, script);
+    addFile(path, `the end-of-run check ${name} runs the main checkout's copy of it outside the sandbox`);
+    const target = linkTarget(path);
+    if (target !== undefined) {
+      addFile(target, `the end-of-run check ${name} runs it outside the sandbox through the main checkout's ${script}, which links to it`);
+    }
   }
 
   paths.push(
