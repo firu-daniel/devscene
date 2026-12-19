@@ -154,19 +154,83 @@ Docs tree: <docs_root>/
    - Exit 4 → issue the call once more.
    - Any other exit, or a second 4 → undo this edit of `<list>`, log the `error:` line, and end the phase.
 2. **Per target.** Walk the first `[ ]` entry of this run's section until none is left; check `<state_dir>/STOP` + `<state_dir>/PAUSE` before each dispatch, same safety contract as the surrounding flow:
-   - **Write.** Dispatch `docs-writer` with `mode: update`, the target, its diff (`## What to survey`), and — for `action: update` — the current content of `output_path`. An `outcome` of `written` → review and commit `` `docs-writer.doc_path` ``. An `outcome` of `phase_disabled` or `blocker`, or a third failing return, is this bullet's `error` route:
+   - **Write.** Dispatch `docs-writer` with the block of `### The document dispatch`. An `outcome` of `written` → review and commit `` `docs-writer.doc_path` ``. An `outcome` of `phase_disabled` or `blocker`, or a third failing return, is this bullet's `error` route:
      - On the target's first dispatch, mark the entry `[-]` with the cause `` `docs-writer.blocker` ``, `` `docs-writer.reason` `` or the check that failed, commit with `<commit_call> --artifact docs-targets`, log a refused commit, and continue with the next entry.
      - On a re-dispatch in the fix loop, commit the doc as-is and append `<slug>` + the open findings to `<state_dir>/docs_catalog/needs_review.md`.
-   - **Review.** Dispatch `docs-reviewer` with `mode: update`, `doc_path`, `diff_ref`, the target, `findings_path = <state_dir>/docs_catalog/reviews/<slug>/review_<i>.md`, `iteration=i`. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states: an `outcome` of `PASS` → commit; an `outcome` of `FAIL` → the fix loop; an `outcome` of `phase_disabled` or `blocker`, or the third consecutive return that fails the check — this bullet's `error` route → append `<slug>` and `` `docs-reviewer.blocker` ``, `` `docs-reviewer.reason` `` or the check that failed to `<state_dir>/docs_catalog/needs_review.md` and commit the doc as-is.
+   - **Review.** Dispatch `docs-reviewer` with the block of `### The review dispatch`. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states: an `outcome` of `PASS` → commit; an `outcome` of `FAIL` → the fix loop; an `outcome` of `phase_disabled` or `blocker`, or the third consecutive return that fails the check — this bullet's `error` route → append `<slug>` and `` `docs-reviewer.blocker` ``, `` `docs-reviewer.reason` `` or the check that failed to `<state_dir>/docs_catalog/needs_review.md` and commit the doc as-is.
      - **Resolve `<i>` to the next free index.** List `<state_dir>/docs_catalog/reviews/<slug>/`: `<i>` is one past the highest `review_<n>.md`, or `0` when the directory is absent or empty. Never write to an index that exists.
    - **Missed documents.** For every slug in any review's `` `docs-reviewer.missed_docs` `` that this run's section does not already hold, add a `[ ]` entry after the section's last entry but before an INDEX entry: action `update`, the reason `reported as missed by the review of <slug>` naming the target whose review returned it, empty hints, and as its path the one file named `<missed slug>.md` under `<docs_root>`. With no such file or several, add it as `[-]` with the path `none` and the cause `no single document named <missed slug>`.
-   - **Fix loop (cap 3).** On an `outcome` of `FAIL`, re-dispatch the writer with `` `docs-reviewer.findings_file` `` and re-review at `i+1`, at most three times; then commit the doc as-is and append `<slug>` + the open findings to `<state_dir>/docs_catalog/needs_review.md`.
+   - **Fix loop (cap 3).** On an `outcome` of `FAIL`, re-dispatch the writer with the block of `### The revision dispatch` and re-review at `i+1`, at most three times; then commit the doc as-is and append `<slug>` + the open findings to `<state_dir>/docs_catalog/needs_review.md`.
    - **Commit + push.** With the document final, change its entry to `[x]`, a document committed as-is included. Then make one commit of the document, `<list>`, and `needs_review.md` and the `reviews/<slug>/` files where changed, subject `docs: <new|update> <doc_title>`, by `## Commit mechanics` below; `<doc_title>` is the document's first heading. Where the call committed nothing, for any reason but exit 3, issue the identical commit call once more. Where that call also commits nothing, for any reason but exit 3, change the entry to `[-]` with the cause `commit refused — <error line>`, commit with `<commit_call> --artifact docs-targets`, log a refused commit, and go on.
-3. **INDEX.** Run this step only when `<docs_root>/INDEX.md` exists, this run's section has an `[x]` entry, and it has no entry for `<docs_root>/INDEX.md`. After step 2's STOP and PAUSE checks, dispatch `docs-writer` (`mode: update`, target = the INDEX, the scoped branch diff, the INDEX's current content) to fold the section's `[x]` docs (and any new `parity_gaps.md` / `needs_review.md` entries) into the map. Append an entry with the slug `index`, the action `update`, the path `<docs_root>/INDEX.md`, the reason `documents written in this section` and empty hints, marked by the return:
+3. **INDEX.** Run this step only when `<docs_root>/INDEX.md` exists, this run's section has an `[x]` entry, and it has no entry for `<docs_root>/INDEX.md`. After step 2's STOP and PAUSE checks, dispatch `docs-writer` with the block of `### The INDEX dispatch`. Append an entry with the slug `index`, the action `update`, the path `<docs_root>/INDEX.md`, the reason `documents written in this section` and empty hints, marked by the return:
    - `written` → `[x]`, without a review; commit it with the INDEX as step 2's **Commit + push** bullet states.
    - Step 2's **Write** `error` route → `[-]` with the cause; log it and commit with `<commit_call> --artifact docs-targets`, logging a refused commit.
 
    End the phase after this step, run or not.
+
+### The document dispatch
+
+Fill `<action>`, `<slug>`, `<output_path>`, `<reason>` and `<hints>` from the target's entry in `<list>`, and `<names_command>` and `<diff_command>` with the two commands of the target's diff (`## What to survey`), every value in them resolved.
+
+```
+mode: update
+Target: action: <action>, doc_slug: <slug>, output_path: <output_path>
+Reason: <reason>
+Entry hints: <hints>
+doc_type and doc_title: for action new, choose them from the change; for action update, keep the document's own.
+Branch diff: run both commands, the names first.
+<names_command>
+<diff_command>
+Current content, for action update: the file at output_path.
+```
+
+### The revision dispatch
+
+Fill `<findings_file>` with `` `docs-reviewer.findings_file` `` of the review that failed, and every other token as `### The document dispatch` states.
+
+```
+mode: update
+Target: action: <action>, doc_slug: <slug>, output_path: <output_path>
+Reason: <reason>
+Entry hints: <hints>
+doc_type and doc_title: for action new, choose them from the change; for action update, keep the document's own.
+Branch diff: run both commands, the names first.
+<names_command>
+<diff_command>
+Current content, for action update: the file at output_path.
+findings_file: <findings_file>
+```
+
+### The review dispatch
+
+Fill `<findings_path>` with `<state_dir>/docs_catalog/reviews/<slug>/review_<i>.md` and `<iteration>` with `<i>`, the index step 2's **Review** bullet resolves, and every other token as `### The document dispatch` states.
+
+```
+mode: update
+doc_path: <output_path>
+Target: action: <action>, slug: <slug>
+diff_ref: run both commands, the names first.
+<names_command>
+<diff_command>
+findings_path: <findings_path>
+iteration: <iteration>
+```
+
+### The INDEX dispatch
+
+Fill `<output_path>` with `<docs_root>/INDEX.md`, `<written_documents>` with one line per `[x]` entry of this run's section giving its slug, action and path, `<state_dir>` with its configured value, and `<names_command>` and `<diff_command>` with the two commands of the scoped branch diff (`## What to survey`), every value in them resolved.
+
+```
+mode: update
+Target: action: update, doc_slug: index, output_path: <output_path>
+Fold these documents, written in this run, into the map:
+<written_documents>
+Fold in too any new entry of <state_dir>/docs_catalog/needs_review.md and <state_dir>/docs_catalog/parity_gaps.md, where they exist.
+Branch diff: run both commands, the names first.
+<names_command>
+<diff_command>
+Current content: the file at output_path.
+```
 
 ## Commit mechanics
 

@@ -57,12 +57,17 @@ Returns: an `outcome` of `targets` — one `targets` item per target:
 
 ```
 mode: update
-one target {action: new|update, doc_type, doc_title, doc_slug, output_path}
-the branch diff
-for `action: update`: the current content of output_path
+Target: action (new|update), doc_slug, output_path
+Reason: `reason` — why the change needs this document
+Entry hints: `entry_hints` — the research starting points; may be empty
+doc_type and doc_title: for action new, yours to choose from the change; for action update, the document's own
+Branch diff: two commands to run, the names first, then the content
+Current content, for action update: the file at output_path, which you read
 ```
 
-**Fix round.** On a `docs-reviewer` `FAIL` you are re-dispatched with the **same** fields plus that reviewer's `findings_file` — `<state_dir>/docs_catalog/reviews/<slug>/review_<i>.md`. Apply its Must Fix items to the one document; do **not** re-research the feature from scratch, and do not disturb what the findings do not target.
+The INDEX dispatch (`doc_slug: index`) carries no `reason`, `entry_hints`, `doc_type` or `doc_title`; it lists instead the documents written in this run and the register files whose new entries you fold into the map.
+
+**Fix round.** On a `docs-reviewer` `FAIL` you are re-dispatched with the **same** fields — in `mode: update`, `reason`, `entry_hints` and the two diff commands included — plus that reviewer's `findings_file` — `<state_dir>/docs_catalog/reviews/<slug>/review_<i>.md`. Apply its Must Fix items to the one document; do **not** re-research the feature from scratch, and do not disturb what the findings do not target.
 
 **A cited path you cannot read is a finding, not a fallback.** If a conventions document, a reviewer findings file or any other input your dispatch names cannot be read, return an `outcome` of `blocker` whose `blocker` names the path and the refusal, and write no document. Never substitute another document for a cited one, and never write from a remembered template.
 
@@ -110,7 +115,7 @@ Research from `entry` per the methodology, then write the document to `output_pa
 
 ### Write / update (`mode: update`)
 
-Research the changed area with the methodology above, then:
+Run both commands of the branch diff, the names first, before you research. Research the changed area with the methodology above, then:
 - **new** → write a fresh document via the template.
 - **update** → **read the existing document, preserve what is still accurate, and fold in exactly what the diff changed** (new flows, entry points, payloads, gating, cross-links) — revise the affected sections + `Anchor files` + `Related`. Revise `Anchor files` **only** when the file set changed (a file was added, removed or renamed) or a file's role changed, and never as the sole content of an update **except when a cited path was renamed, moved, split or deleted**. Do **not** rewrite unaffected sections from scratch, and do not drop still-true content.
 
