@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_check_config
 3. [x] **Task 3** — Write-protect every script a configured check or fix runs _(layer: cli)_ _(points: 15)_
 4. [x] **Task 4** — Narrow the machine-paths check to committable files and add its fix script _(layer: general)_ _(points: 20)_
 5. [x] **Task 5** — Prove the machine-paths check and fix against throwaway repositories _(layer: cli)_ _(points: 15)_
-6. [ ] **Task 6** — List the machine-paths check in this repository's configuration _(layer: general)_ _(points: 5)_
+6. [x] **Task 6** — List the machine-paths check in this repository's configuration _(layer: general)_ _(points: 5)_
 7. [ ] **Task 7** — Document the setting, the protected scripts and the narrowed gate 6a _(layer: general)_ _(points: 15)_
 
 ## Scope register
