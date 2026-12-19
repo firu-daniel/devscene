@@ -597,7 +597,8 @@ There are two exclusions:
 
 | File | Step |
 |---|---|
-| `host/screen_calls.py` | 0 |
+| `host/screen_calls.py` | 0 and 3 |
+| `host/setup_run.py` | 0 |
 | `host/screen_dispatch.py` | 3 |
 | `records/worktree_status.py` | 4 |
 | `host/screen_record.py` | 5 |
