@@ -7,11 +7,12 @@ refused, missing or unreadable, and each is safe to run again.
   try and the wait after a ref lock. A commit that landed although the wrapper reported an error is
   one `LANDED_ANYWAY_LINE`.
 - `save` is `RECHECK_OUTCOME`, with nothing written, unless the record describes a target of the
-  list at `written`, `failed` or `passed` and the document still bears it out. It adds the target's
-  entries to `needs_review.md`, then writes the list once, ticked and with the missed documents,
-  then commits both, the document and the review folder. Landed, or nothing to commit, clears the
-  record, `COMMITTED_OUTCOME`. A list or register not written and a commit refused twice are a
-  `refused` record with the cause and `REFUSED_OUTCOME`, the paths unstaged.
+  list at `written`, `failed` or `passed` and the document still bears it out: the same digest for
+  `written` and `passed`; for `failed`, a file that no reset took back to `HEAD`. It adds the
+  target's entries to `needs_review.md`, then writes the list once, ticked and with the missed
+  documents, then commits both, the document and the review folder. Landed, or nothing to commit,
+  clears the record, `COMMITTED_OUTCOME`. A list or register not written and a commit refused twice
+  are a `refused` record with the cause and `REFUSED_OUTCOME`, the paths unstaged.
 - `close` is `CLOSED_OUTCOME`, with nothing written, when the record describes no target of the
   list: an earlier drive finished this close, and no other open target is taken in its place.
   Otherwise it puts the document back when its path is under `docs.root`, records the reports and
@@ -59,6 +60,7 @@ from devscene_flow_host.host.docs_progress import (
     TargetProgress,
     describes,
     document_digest,
+    taken_back,
 )
 from devscene_flow_host.host.docs_target_edits import (
     MissedDocument,
@@ -245,9 +247,13 @@ class DocsDocumentCommits:
             return False
         try:
             digest = document_digest(self._repo_root / record.path)
-        except OSError:
+            if digest is None:
+                return False
+            if record.step == FAILED_STEP:
+                return not taken_back(self._repo_root, record)
+        except (RecordError, OSError):
             return False
-        return digest is not None and (record.step == FAILED_STEP or digest == record.digest)
+        return digest == record.digest
 
     def _list_text(self) -> str:
         text = docs_list_text(self._path)

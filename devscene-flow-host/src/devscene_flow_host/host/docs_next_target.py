@@ -8,7 +8,7 @@ answers the same.
 - The state takes the target, the section's written documents and the range up to the section's
   `surveyed` commit, or up to `HEAD` when that range cannot be read.
 - The record counts only when it describes the target and the document still bears it out: the same
-  digest for `written` and `passed`, a file for `failed`.
+  digest for `written` and `passed`; for `failed`, a file that no reset took back to `HEAD`.
 - The first of these that holds is the answer:
   1. An entry `[x]` on disk and not at `HEAD`, a commit cut short: `CLOSE_OUTCOME` for a `refused`
      record, else `SAVE_OUTCOME`. With no usable record the tick vouches for the document, so a
@@ -58,6 +58,7 @@ from devscene_flow_host.host.docs_progress import (
     TargetProgress,
     describes,
     document_digest,
+    taken_back,
 )
 from devscene_flow_host.host.docs_target_edits import is_index_step, with_index
 from devscene_flow_host.host.docs_target_list import INDEX_FILENAME
@@ -252,9 +253,11 @@ class NextDocsTarget:
         if record is None or record.step in (OPEN_STEP, REFUSED_STEP):
             return record
         digest = document_digest(self._repo_root / target.path)
-        if digest is None or (record.step != FAILED_STEP and digest != record.digest):
+        if digest is None:
             return None
-        return record
+        if record.step == FAILED_STEP:
+            return None if taken_back(self._repo_root, record) else record
+        return record if digest == record.digest else None
 
     def _held_record(self, surveyed: str, target: DocsTarget) -> TargetProgress | None:
         record = self._progress.read()

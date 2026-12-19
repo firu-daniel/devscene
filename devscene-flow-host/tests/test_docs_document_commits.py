@@ -375,6 +375,24 @@ def test_a_revised_document_is_saved_whatever_its_digest(tmp_path: Path) -> None
     assert run.answer("save") == "committed"
 
 
+@pytest.mark.parametrize("fixes", [0, 3])
+def test_a_failed_update_a_reset_took_back_is_rechecked(tmp_path: Path, fixes: int) -> None:
+    run = _Run(tmp_path, _OLD_OPEN)
+    record = run.write_record("failed", slug="old", path="docs/old.md", fixes=fixes)
+    assert run.answer("save") == "recheck"
+    assert run.calls == []
+    assert run.holds(_OLD_OPEN)
+    assert run.progress.read() == record
+
+
+def test_a_failed_document_git_cannot_compare_is_rechecked(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _OLD_OPEN)
+    run.write_record("failed", slug="old", path="docs/old.md")
+    (run.root / ".git/HEAD").unlink()
+    assert run.answer("save") == "recheck"
+    assert run.calls == []
+
+
 def test_a_push_that_failed_changes_no_answer(tmp_path: Path) -> None:
     run = _Run(tmp_path, actions="failed")
     run.written()

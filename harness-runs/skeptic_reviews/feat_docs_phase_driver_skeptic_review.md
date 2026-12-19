@@ -11,7 +11,7 @@ Two net-new defects, both in the flow host, each reproduced with a probe over th
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Put a skipped document back even when git cannot unstage it _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Write an update again when a reset took it back after a failed review _(layer: devscene-flow-host)_
+2. [x] **Finding 1** — Write an update again when a reset took it back after a failed review _(layer: devscene-flow-host)_
 
 ## Must Fix
 

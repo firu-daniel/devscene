@@ -11,13 +11,17 @@ The rule:
   `None`, which costs at most one document written again.
 - It carries the digest of the document it describes; a caller compares it with `document_digest`
   before it trusts a `written` or `passed` step.
+- At `failed` the digest alone proves nothing, because a revision cut short changes the document
+  too. `taken_back` is how a caller tells a document a reset returned to `HEAD` from one a revision
+  left half done.
 - `write` and `clear` take `RefusalStore`'s lock themselves, so a caller never holds that lock
   around them: it is not re-entrant. `read` takes none, because `write` replaces the file whole.
 - The store writes only its file and its temporary files, all inside `docs_progress/`, and the
   lock's own file.
 
 Deliberately not covered:
-- An `OSError` other than a missing file, which propagates.
+- An `OSError` other than a missing file, and `taken_back`'s `RecordError` when git cannot read
+  `HEAD`: both propagate.
 - Removing a finished branch's file, beyond the caller's `clear`.
 """
 
@@ -32,6 +36,7 @@ from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.docs_targets import DocsTarget
+from devscene_flow_host.records.git_tracked import committed_bytes
 
 DOCS_PROGRESS_DIRECTORY: Final = "docs_progress"
 OPEN_STEP: Final = "open"
@@ -97,6 +102,15 @@ def document_digest(path: Path) -> str | None:
     if not path.is_file():
         return None
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def taken_back(repo_root: Path, record: TargetProgress) -> bool:
+    """Whether the document holds `HEAD`'s bytes and no longer the text `record` describes."""
+    path = repo_root / record.path
+    digest = document_digest(path)
+    if digest is None or digest == record.digest:
+        return False
+    return path.read_bytes() == committed_bytes(repo_root, record.path)
 
 
 class DocsProgressStore:

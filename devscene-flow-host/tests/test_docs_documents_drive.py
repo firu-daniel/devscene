@@ -17,7 +17,7 @@ Deliberately not covered:
 """
 
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 import pytest
 
@@ -324,11 +324,19 @@ def test_a_document_written_before_the_stop_is_not_written_again(
     _assert_ended_well(run)
 
 
-@pytest.mark.parametrize("stopped_in", _STOPS)
+@pytest.mark.parametrize(
+    "first_review",
+    [
+        pytest.param(None, id="before-the-review"),
+        pytest.param("PASS", id="before-the-commit"),
+        pytest.param("FAIL", id="before-the-revision"),
+    ],
+)
 def test_a_document_the_reset_took_back_is_written_again_and_committed_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stopped_in: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first_review: Literal["PASS", "FAIL"] | None
 ) -> None:
-    reviewed = stopped_in == "review"
+    reviewed = first_review is not None
+    first = [] if first_review is None else [reviews("setup", outcome=first_review, stop=True)]
     # The reset leaves the first review's untracked file, so the second one takes the next index.
     last = 1 if reviewed else 0
     run = DocsDriveRun(
@@ -339,7 +347,7 @@ def test_a_document_the_reset_took_back_is_written_again_and_committed_once(
             writes("docs/setup.md", _SETUP_TEXT, stop=not reviewed),
             writes("docs/setup.md", _REWRITTEN),
         ],
-        reviewer=[*([reviews("setup", stop=True)] if reviewed else []), reviews("setup", last)],
+        reviewer=[*first, reviews("setup", last)],
     )
     assert run.drive() == ("stop", None)
     run.clear_stop()
@@ -356,6 +364,7 @@ def test_a_document_the_reset_took_back_is_written_again_and_committed_once(
         _REVIEWER,
         _STATISTICS,
     ]
+    assert "findings_file:" not in run.prompts()[3 if reviewed else 2]
     files = [review_file("setup", n) for n in range(last + 1)]
     assert run.landed() == [
         LIST_COMMIT,

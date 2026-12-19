@@ -273,6 +273,27 @@ def test_a_half_written_update_is_put_back_before_it_is_written(
     assert run.progress.read() == run.record("open", "old", "docs/old.md")
 
 
+@pytest.mark.parametrize("fixes", [0, 3])
+def test_a_failed_update_a_reset_took_back_is_written_again(tmp_path: Path, fixes: int) -> None:
+    run = _Run(tmp_path, _OLD_OPEN)
+    run.progress.write(
+        replace(
+            run.record("failed", "old", "docs/old.md"),
+            fixes=fixes,
+            missed=("api",),
+            reports=("Untrusted — x",),
+        )
+    )
+    assert run.answer() == "write"
+    assert (run.root / "docs/old.md").read_bytes() == _OLD
+    assert run.progress.read() == replace(
+        run.record("open", "old", "docs/old.md"),
+        rewrites=1,
+        missed=("api",),
+        reports=("Untrusted — x",),
+    )
+
+
 @pytest.mark.parametrize("step", ["written", "passed"])
 def test_a_document_changed_after_its_record_is_written_again(tmp_path: Path, step: str) -> None:
     run = _Run(tmp_path, _GUIDE)
