@@ -1,4 +1,5 @@
 """The rule this file exists to enforce: a skipped document leaves nothing a later commit can take.
+Only a path below the docs root, with no `..`, is `in_docs_root`.
 `put_back` restores an update to `HEAD`'s exact bytes and deletes a new file, staged or not, and the
 worktree is clean after it; it leaves an ignored file alone, and refuses a path behind a symbolic
 link with nothing changed. `unstage` runs no hook and takes its paths literally. A review's folder
@@ -22,6 +23,7 @@ import pytest
 
 from devscene_flow_host.host.docs_files import (
     append_needs_review,
+    in_docs_root,
     next_review_path,
     open_findings_entry,
     put_back,
@@ -64,6 +66,24 @@ def _plant(root: Path, rel: str, data: bytes) -> Path:
 
 def _status(root: Path) -> str:
     return git(root, "status", "--porcelain")
+
+
+# --- the docs root ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rel", "inside"),
+    [
+        ("docs/guide.md", True),
+        ("docs/a/guide.md", True),
+        ("docs", False),
+        ("docs-old/guide.md", False),
+        ("docs/../src/a.py", False),
+        ("/docs/guide.md", False),
+    ],
+)
+def test_only_a_path_below_the_docs_root_is_in_it(rel: str, inside: bool) -> None:
+    assert in_docs_root(rel, "docs") is inside
 
 
 # --- putting a document back --------------------------------------------------------------------

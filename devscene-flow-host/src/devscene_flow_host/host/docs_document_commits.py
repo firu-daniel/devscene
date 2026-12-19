@@ -14,10 +14,11 @@ refused, missing or unreadable, and each is safe to run again.
   `refused` record with the cause and `REFUSED_OUTCOME`, the paths unstaged.
 - `close` is `CLOSED_OUTCOME`, with nothing written, when the record describes no target of the
   list: an earlier drive finished this close, and no other open target is taken in its place.
-  Otherwise it puts the document back, records the reports and writes the entry `[-]` with the
-  record's cause, in that order, so a stopped drive loses no report. Its commit never names the
-  document; one refused twice waits for the next commit of the list. A list it cannot write is
-  `STOPPED_OUTCOME`, since `next` would give the same target for ever.
+  Otherwise it puts the document back when its path is under `docs.root`, records the reports and
+  writes the entry `[-]` with the record's cause, in that order, so a stopped drive loses no
+  report. Its commit never names the document; one refused twice waits for the next commit of the
+  list. A list it cannot write is `STOPPED_OUTCOME`, since `next` would give the same target for
+  ever.
 - `finish` commits what still differs from `HEAD` and logs the totals, always `FINISHED_OUTCOME`.
 - A missed slug's path is the one file under `docs.root` whose name equals `<slug>.md`, never a
   glob's match, because an agent chose the slug.
@@ -40,6 +41,7 @@ from graphscene import Completed
 from devscene_flow_host.host.commit_points import commit_artifact_twice, commit_wrapper_path
 from devscene_flow_host.host.docs_files import (
     append_needs_review,
+    in_docs_root,
     open_findings_entry,
     put_back,
     review_folder,
@@ -172,7 +174,7 @@ class DocsDocumentCommits:
         cause = NO_CAUSE if record.cause is None else record.cause.strip() or EMPTY_CAUSE
         await self._attempt(
             f"the document of {target.slug} was not put back",
-            lambda: put_back(self._repo_root, target.path),
+            lambda: self._put_back(target),
         )
         await self._attempt(
             f"the reports on {target.slug} were not recorded",
@@ -258,6 +260,13 @@ class DocsDocumentCommits:
         if section is None:
             raise RecordError(f"{self._path}: no targets for this run")
         return section
+
+    def _put_back(self, target: DocsTarget) -> None:
+        docs_root = read_config(self._repo_root).docs_root
+        if docs_root is None:
+            raise RecordError("docs.root is not set")
+        if in_docs_root(target.path, docs_root):
+            put_back(self._repo_root, target.path)
 
     def _write_saved(self, record: TargetProgress, target: DocsTarget) -> None:
         entries = [*self._report_entries(record), *self._step_entries(record)]

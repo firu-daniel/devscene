@@ -1,6 +1,7 @@
-"""The docs phase's file work outside the target list: `put_back` and `unstage` for a skipped
-document, `review_folder` and `next_review_path` for a review's findings file, and
-`append_needs_review` with the four entries a person must read.
+"""The docs phase's file work outside the target list: `in_docs_root` for which paths are the
+phase's own, `put_back` and `unstage` for a skipped document, `review_folder` and
+`next_review_path` for a review's findings file, and `append_needs_review` with the four entries a
+person must read.
 
 The rule:
 - Nothing is written or deleted through a symbolic link, since the file behind it may be outside the
@@ -27,7 +28,7 @@ import functools
 import re
 from collections.abc import Sequence
 from importlib.resources import files
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Final
 
 from devscene_flow_host.host.loop_prompts import render_loop_template
@@ -51,6 +52,11 @@ UNTRUSTED_REPORT_TEMPLATE: Final = "untrusted_report.md"
 _UNSAFE_IN_FOLDER: Final = re.compile(r"\A\.|[^A-Za-z0-9._-]")
 _EXECUTABLE_MODE: Final = "100755"
 _FILE_MODES: Final = ("100644", _EXECUTABLE_MODE)
+
+
+def in_docs_root(rel: str, docs_root: str) -> bool:
+    path = PurePosixPath(rel)
+    return ".." not in path.parts and PurePosixPath(docs_root) in path.parents
 
 
 def put_back(repo_root: Path, rel: str) -> None:

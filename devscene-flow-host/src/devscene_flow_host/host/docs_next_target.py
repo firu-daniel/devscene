@@ -34,7 +34,7 @@ Deliberately not covered:
 
 import asyncio
 from collections.abc import Callable
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Final
 
 from graphscene import Completed
@@ -45,7 +45,7 @@ from devscene_flow_host.host.docs_documents_dispatch import (
     WRITE_NODE,
     DocsDocumentsState,
 )
-from devscene_flow_host.host.docs_files import put_back
+from devscene_flow_host.host.docs_files import in_docs_root, put_back
 from devscene_flow_host.host.docs_progress import (
     FAILED_STEP,
     OPEN_STEP,
@@ -217,8 +217,7 @@ class NextDocsTarget:
 
     def _start(self, surveyed: str, target: DocsTarget, docs_root: str) -> str:
         self._state.target = target
-        path = PurePosixPath(target.path)
-        if ".." in path.parts or PurePosixPath(docs_root) not in path.parents:
+        if not in_docs_root(target.path, docs_root):
             return self._refuse(surveyed, target, OUTSIDE_ROOT_CAUSE.format(docs_root=docs_root))
         try:
             put_back(self._repo_root, target.path)

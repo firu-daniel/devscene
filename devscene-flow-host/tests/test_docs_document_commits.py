@@ -451,6 +451,20 @@ def test_a_skipped_update_is_back_at_head(tmp_path: Path) -> None:
     assert run.status() == ""
 
 
+@pytest.mark.parametrize("tracked", [False, True])
+def test_a_file_outside_the_docs_root_is_left_alone(tmp_path: Path, tracked: bool) -> None:
+    run = _Run(tmp_path, _entry(" ", "a", "src/a.py"))
+    if tracked:
+        commit(run.root, [run.plant("src/a.py", b"committed\n")], "feat: Plant")
+    path = run.plant("src/a.py", b"mine\n")
+    cause = "its path is not under 'docs'"
+    run.write_record("refused", slug="a", path="src/a.py", cause=cause)
+    assert run.answer("close") == "closed"
+    assert path.read_bytes() == b"mine\n"
+    assert run.holds(_entry("-", "a", "src/a.py", cause))
+    assert run.files() == [_LIST]
+
+
 @pytest.mark.parametrize(
     ("cause", "written"),
     [
