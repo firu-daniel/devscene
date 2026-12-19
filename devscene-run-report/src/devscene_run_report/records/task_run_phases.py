@@ -22,9 +22,8 @@ with the ledger's own message. A phase reads its ledger entries first, in this o
   - Run gates is `GatesPassed`: an index of gate key `task` is complete when it is tracked and has
     no open entry, the round is 1 + the complete count, the fixes their `[x]` entries, and
     `typecheck_run` is false exactly when `commands.typecheck` trimmed is `<none>`;
-  - docs is `Written(<count>, None)` over the branch commits
-    `devscene_flow_host.records.unit_commits` → `read_branch_commits` reads whose subject
-    opens `docs: `, else `NoDocsCommit`;
+  - docs is what `docs_targets.py` → `read_docs_targets` reads from the committed target list:
+    `DocsTargets`, `NothingToDocument`, or `NoDocsTargetList`;
   - statistics is `StatisticsWritten` when the file is tracked, its `success_rate` read from
     `HEAD`'s `## Summary` section, else `NotWritten(None)`;
   - observations and the digest are `Written` with `HEAD`'s count of their `## ` / `## question_`
@@ -39,8 +38,8 @@ of these forms exists; each phase's arm reads as `plan_orchestration_instruction
 
 Deliberately not covered:
 - A best-effort step's failure cause, which lives only in the run log: so `NotWritten.cause` is
-  `None`, `NotCommitted` carries no cause, and `NoDocsCommit` does not say whether the docs phase
-  wrote nothing or failed.
+  `None`, `NotCommitted` carries no cause, and `NoDocsTargetList` does not say why the docs phase
+  ended before its survey was committed.
 - A blocked QA test's cause, which no artifact records.
 - A Run gates index pending an answer: a `G` marked `[x]` means the gates passed, so none is.
 - An entry mixing `[x]` and `[-]` marks, which reads the artifact as an `[x]` would.
@@ -107,12 +106,17 @@ from devscene_flow_host.records.test_fix_plans import (
     list_fix_plan_indices,
     read_index_text,
 )
-from devscene_flow_host.records.unit_commits import read_branch_commits
+
+from devscene_run_report.records.docs_targets import (
+    DocsTargets,
+    NoDocsTargetList,
+    NothingToDocument,
+    read_docs_targets,
+)
 
 PARITY_PHASE: Final = "parity"
 QA_PHASE: Final = "qa"
 DOCS_PHASE: Final = "docs"
-DOCS_SUBJECT_PREFIX: Final = "docs: "
 OBSERVATION_HEADING: Final = "## "
 QUESTION_HEADING: Final = "## question_"
 SUMMARY_HEADING: Final = "## Summary"
@@ -200,10 +204,10 @@ class GatesPassed:
 
 @dataclass(frozen=True)
 class Written:
-    """`path` is the repo-relative file, `None` for docs."""
+    """`path` is the repo-relative file."""
 
     count: int
-    path: str | None
+    path: str
 
 
 @dataclass(frozen=True)
@@ -214,11 +218,6 @@ class NothingToWrite:
 @dataclass(frozen=True)
 class NotCommitted:
     path: str
-
-
-@dataclass(frozen=True)
-class NoDocsCommit:
-    pass
 
 
 @dataclass(frozen=True)
@@ -242,7 +241,9 @@ ReviewFact: TypeAlias = Unreadable | Unresolved | Skip | PassedClean | FindingsF
 BranchReviewFact: TypeAlias = Unreadable | Unresolved | Skip | Converged | NotConverged
 QaFact: TypeAlias = Unreadable | Unresolved | Skip | NoUiTestPlan | QaPassed
 GatesFact: TypeAlias = Unreadable | Unresolved | Skip | GatesPassed
-DocsFact: TypeAlias = Unreadable | Unresolved | Skip | Written | NoDocsCommit
+DocsFact: TypeAlias = (
+    Unreadable | Unresolved | Skip | DocsTargets | NothingToDocument | NoDocsTargetList
+)
 StatisticsFact: TypeAlias = Unreadable | Unresolved | Skip | StatisticsWritten | NotWritten
 FileStepFact: TypeAlias = Unreadable | Unresolved | Skip | Written | NothingToWrite | NotCommitted
 TasksFact: TypeAlias = Unreadable | Unresolved | Skip | TasksDone
@@ -444,9 +445,7 @@ class _Run:
         gate = self._gate((DOCS_ENTRY,), DOCS_PHASE)
         if gate is not None:
             return gate
-        commits = read_branch_commits(self._root, self._config.default_branch).commits
-        count = sum(1 for commit in commits if commit.subject.startswith(DOCS_SUBJECT_PREFIX))
-        return Written(count=count, path=None) if count else NoDocsCommit()
+        return read_docs_targets(self._root, self._state_dir, self._branch)
 
     def statistics(self) -> StatisticsFact:
         gate = self._gate((STATISTICS_ENTRY,), None)

@@ -24,13 +24,13 @@ from typing import Final
 import pytest
 from devscene_flow_host.records.config import HarnessConfig
 
+from devscene_run_report.records.docs_targets import DocsTargets, NoDocsTargetList, SkippedTarget
 from devscene_run_report.records.task_run_phases import (
     Converged,
     FindingsFixed,
     GatesPassed,
     HeadlessSkipped,
     LedgerOutcome,
-    NoDocsCommit,
     NotCommitted,
     NotConverged,
     NotEnabled,
@@ -93,6 +93,11 @@ _ALL_ON: Final = "parity=true, qa=true, docs=true"
 _HEADING: Final = "## Phase 2 Readiness — Ordered Fix List"
 _CLEAN_INDEX: Final = f"# Review\n\n{_HEADING}\n\nNo findings.\n"
 _ARCH_INDEX: Final = "state/architecture_branch_reviews/feat_x_arch_review.md"
+_DOCS_TARGETS: Final = "state/docs_catalog/feat_x_doc_targets.md"
+_DOCS_TASK_SECTION: Final = (
+    "# Documentation targets — feat_x\n\n## Survey — task\n"
+    "- surveyed: 0123456789abcdef0123456789abcdef01234567\n"
+)
 _PASS: Final = "verdict: PASS\n"
 _FAIL: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   **Failure:** x\n"
 _STATISTICS: Final = (
@@ -317,13 +322,9 @@ def test_each_committed_best_effort_file_is_written_with_its_count(tmp_path: Pat
             ),
         },
     )
-    _commit(tmp_path, "docs: describe x", {"docs/x.md": "x\n"})
-    _commit(tmp_path, "docs: describe y", {"docs/y.md": "y\n"})
-    _commit(tmp_path, "feat: not docs: x", {})
     phases = _read(tmp_path)
     assert phases.observations == Written(count=2, path="state/improvement_observations/feat_x.md")
     assert phases.digest == Written(count=2, path="state/clarification_digests/feat_x.md")
-    assert phases.docs == Written(count=2, path=None)
 
 
 def test_an_absent_best_effort_file_is_nothing_to_write(tmp_path: Path) -> None:
@@ -342,10 +343,54 @@ def test_an_untracked_best_effort_file_is_not_committed(tmp_path: Path) -> None:
     assert phases.digest == NotCommitted("state/clarification_digests/feat_x.md")
 
 
-def test_docs_done_with_no_docs_commit_is_no_docs_commit(tmp_path: Path) -> None:
+def test_docs_done_with_a_committed_list_reads_its_targets(tmp_path: Path) -> None:
     _repo(tmp_path)
-    _commit(tmp_path, "feat: Task 1 — Add x", {"x.md": "x\n"})
-    assert _read(tmp_path).docs == NoDocsCommit()
+    _commit(
+        tmp_path,
+        "docs: new X",
+        {
+            _DOCS_TARGETS: (
+                f"{_DOCS_TASK_SECTION}- result: targets\n"
+                "- [x] `x` · new · docs/x.md\n  - reason: r\n  - hints:\n"
+                "- [-] `y` · update · docs/y.md\n  - reason: r\n  - hints:\n  - cause: refused\n"
+            )
+        },
+    )
+    assert _read(tmp_path).docs == DocsTargets(
+        written=1, skipped=(SkippedTarget("y", "refused"),), open=0
+    )
+
+
+def test_docs_commits_with_no_list_are_no_docs_target_list(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _commit(tmp_path, "docs: describe x", {"docs/x.md": "x\n"})
+    assert _read(tmp_path).docs == NoDocsTargetList()
+
+
+def test_docs_skipped_by_the_ledger_never_reads_the_list(tmp_path: Path) -> None:
+    _repo(tmp_path, {"Dd": "-"}, phases="parity=true, qa=true, docs=false")
+    _commit(tmp_path, "targets", {_DOCS_TARGETS: f"{_DOCS_TASK_SECTION}- result: some\n"})
+    assert _read(tmp_path).docs == NotEnabled("docs")
+
+
+def test_a_malformed_target_list_blanks_only_the_docs(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _commit(
+        tmp_path,
+        "artifacts",
+        {
+            _DOCS_TARGETS: f"{_DOCS_TASK_SECTION}- result: some\n",
+            _ARCH_INDEX: _CLEAN_INDEX,
+        },
+    )
+    phases = _read(tmp_path)
+    assert phases.docs == Unreadable(
+        f"{tmp_path / _DOCS_TARGETS}: unknown result 'some' under '## Survey — task'"
+    )
+    assert phases.architecture == PassedClean()
+    assert phases.outcome == LedgerOutcome(ready=True, unresolved=())
+    assert phases.observations == NothingToWrite()
+    assert phases.statistics == NotWritten(None)
 
 
 def test_tracked_statistics_carry_their_success_rate(tmp_path: Path) -> None:

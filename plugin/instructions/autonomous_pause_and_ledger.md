@@ -24,7 +24,8 @@ The `<…>` names that resolve from outside this file are declared here.
 
 ### 1.2 Two levels — do not conflate
 The ledger says **which phase** the run is in. The phase's detail index — the story index's
-`## Phase 2 Readiness`, a review's findings index, the UI-test index — says **which item within the phase**.
+`## Phase 2 Readiness`, a review's findings index, the UI-test index, the docs phase's target list — says
+**which item within the phase**.
 
 Flip an entry `[x]` **only after** its phase reached an outcome the entry names, never merely because the
 phase ended:

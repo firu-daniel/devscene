@@ -110,7 +110,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 ### Override E — every commit pushes through `--push` (autonomous task fork only)
 
-Every commit this fork lands pushes the run branch through `--push`, inside the same wrapper call; no commit point issues a push of its own. The docs phase's free-form commits (Override H) are the one exception and keep their own push call.
+Every commit this fork lands pushes the run branch through `--push`, inside the same wrapper call; no commit point issues a push of its own. The docs phase's document commits (Override H) are the one exception and keep their own push call.
 
 ---
 
@@ -276,6 +276,7 @@ Retired: the run summary of `## Override L` reports the headless QA skip.
 - The task plan, at convergence — the same file → `## Override 4 — commit the task plan after it converges`.
 - The dispatch-additions record, at the end of each phase that owes one and before that phase's flip, or once at a planning loop's convergence (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`; a refusal is its `## Commit mechanics`.
 - The run reports record, `<state_dir>/run_summaries/<branch>_reports.json`, after a Phase B or C2 reviewer return and again before the run summary — `## Override L`.
+- The docs target list and the documents, in Phase D before the branch statistics (*both flows*) — `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop`.
 - The branch statistics, in Phase D — `### Override D`.
 - The improvement observations, in Phase D — `## Override I`.
 - The clarification digest, in Phase D — `## Override J`.

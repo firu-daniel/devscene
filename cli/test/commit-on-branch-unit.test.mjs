@@ -467,6 +467,7 @@ test('each artifact kind commits its table path under its table subject', async 
     ['observations', [], 'devscene/improvement_observations/feat_w.md', 'chore: Log improvement observations for feat_w'],
     ['dispatch-additions', [], 'devscene/dispatch_additions/feat_w.md', 'chore: Log dispatch additions for feat_w'],
     ['clarification-digest', [], 'devscene/clarification_digests/feat_w.md', 'chore: Record clarification digest for feat_w'],
+    ['docs-targets', [], 'devscene/docs_catalog/feat_w_doc_targets.md', 'chore: Record docs targets for feat_w'],
     ['run-reports', [], REPORTS, 'chore: Record run reports for feat_w'],
     ['run-summary', [], 'devscene/run_summaries/feat_w.md', 'chore: Add run summary for feat_w'],
     ['lessons', [], 'devscene/lessons.md', 'chore: Record lessons for feat_w'],

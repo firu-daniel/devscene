@@ -291,6 +291,7 @@ A flow whose family has no core resolves its path placeholders from the `## Setu
 - `plugin/instructions/user_review_fixes_instructions_core.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
 - `plugin/instructions/unit_loop_core.md` — the shared implement, review and commit loop that families 1 and 3 cite under rule (5). It declares `<escalate>`, `<per_unit_review>` and `<commit_call>` itself.
+- `plugin/instructions/docs_phase_instructions.md` — the docs phase that families 1 and 3 run from their autonomous forks. It has no binding table and uses `<commit_call>` as the calling fork binds it.
 
 `plugin/instructions/plan_orchestration_instructions.md` and `plugin/instructions/user_review_fixes_instructions.md` are not cores. Each is a supervised item loop: a person approves each item, one item per session, with a trivial-inline option and no phases, safety contract or reviewers.
 
@@ -451,6 +452,15 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 - **An `[x]` over a phase that never ran is worse than an open entry**, because it destroys the one record that tells a real completion from a false one.
 - **The completion check does not pass through the ask-vs-assume policy.** That policy asks whether a decision can be undone. Whether the run may call itself done is the decision this check takes away from the fork. The check only reads, so it costs no dispatch and adds no commit point, and its failure leaves a clean tree.
 - **Flips, creation and the planning forks' round and pause commits are commit points.** A new one joins `plugin/instructions/plan_orchestration_instructions_autonomous.md` → `## Autonomous-fork commit points — the clean-tree invariant (single source of truth)`.
+
+### The docs target list
+
+`plugin/instructions/docs_phase_instructions.md` → `## The target list` owns the format of `<state_dir>/docs_catalog/<branch>_doc_targets.md`.
+
+- **A change to the format** also reaches its reader, `devscene-run-report/src/devscene_run_report/records/docs_targets.py`, with `devscene-run-report/tests/test_docs_targets.py`, and the description in `cli/templates/state-dir/docs_catalog/README.md`.
+- **A change to the path** also reaches `DOCS_TARGETS` in `devscene-flow-host/src/devscene_flow_host/records/branch_artifacts.py`, and the `docs-targets` row of `ucl_artifact` in both copies of the library, `cli/templates/scripts/lib/unit-commit-lib.sh` and `scripts/lib/unit-commit-lib.sh`.
+- **In the user-review engine the list alone holds the phase's progress**, because that engine's ledger has no docs entry.
+- **The section heading names the run** because one file serves every run on the branch. Without the name, a resume could take an earlier run's section for its own.
 
 ### The pause files
 

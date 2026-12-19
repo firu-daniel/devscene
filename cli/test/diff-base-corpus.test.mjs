@@ -39,9 +39,13 @@ const ALLOWED_IN = new Set([
   'plugin/instructions/user_review_fixes_instructions_core.md',
 ]);
 
-const BARE_PATTERNS = [/(?<!origin\/)<default_branch>\.\.\.?HEAD/g, /diff_base: <default_branch>/g];
+const BARE_PATTERNS = [
+  /(?<!origin\/)<default_branch>\.\.\.?(?:HEAD|<end>)/g,
+  /--not <default_branch>/g,
+  /diff_base: <default_branch>/g,
+];
 
-const DIFF_SITE = /git (diff|log)\b[^\n`]*(origin\/<default_branch>|<diff_base>)\.\.\.?HEAD/;
+const DIFF_SITE = /git (diff|log)\b[^\n`]*(origin\/<default_branch>|<diff_base>)\.\.\.?(HEAD|<end>)/;
 
 function walkMarkdown(dir) {
   const out = [];

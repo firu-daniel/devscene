@@ -1,5 +1,6 @@
 """The rule this file exists to enforce: each state-directory name a `host` module uses is the
-`records/branch_artifacts.py` object, and each keeps its value.
+`records/branch_artifacts.py` object, and each keeps its value; `DOCS_TARGETS`, which no `host`
+module uses, is the path `plugin/instructions/docs_phase_instructions.md` names.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -61,3 +62,7 @@ def test_the_moved_names_keep_their_values() -> None:
         "{state_dir}/review_plan_reviews/{branch}/",
         "{state_dir}/ui_test_plans/{branch}/",
     )
+
+
+def test_docs_targets_is_the_docs_phase_target_list_path() -> None:
+    assert branch_artifacts.DOCS_TARGETS == "{state_dir}/docs_catalog/{branch}_doc_targets.md"

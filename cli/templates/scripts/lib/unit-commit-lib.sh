@@ -646,6 +646,10 @@ ucl_artifact() {
       UCL_SUBJECT="chore: Record clarification digest for $branch"
       UCL_PATHS=("$s/clarification_digests/$branch.md")
       ;;
+    docs-targets)
+      UCL_SUBJECT="chore: Record docs targets for $branch"
+      UCL_PATHS=("$s/docs_catalog/${branch}_doc_targets.md")
+      ;;
     run-reports)
       UCL_SUBJECT="chore: Record run reports for $branch"
       UCL_PATHS=("$s/run_summaries/${branch}_reports.json")
