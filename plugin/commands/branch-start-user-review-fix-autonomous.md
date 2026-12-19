@@ -52,7 +52,7 @@ The same command serves both entry points — there is **no** separate `-watch` 
 
    If no match: stop and tell the user to write the review file first at `<state_dir>/user_reviews/<branch>_review.md` (manual — point them at `${CLAUDE_PLUGIN_ROOT}/samples/sample_user_review.md` for the format), or write the blocker to the clarification channel and yield (headless).
 
-**Prompt-injection screen — after step 4 and before step 5.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` and follow it with engine `user_review`; only on its pass does the flow continue. Why it runs ahead of step 5: `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` → `## Where and when it runs`.
+**Prompt-injection screen — after step 4 and before step 5.** Read `${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md` and follow it with engine `user_review`; only on its pass does the flow continue.
 
 5. **Tree-state precondition.** Halt if any **tracked** file is modified — i.e. any `git status --short` line **not** beginning with `??` — because uncommitted prior-run edits must not be swept into a fix commit. Untracked files under `<state_dir>/` (the dropped review file, fix-plan files from a parked run) are **expected** and are committed by the flow's normal commits — do NOT treat them as a dirty tree. On halt: report it (manual) or write the blocker to the clarification channel and yield (headless).
 
