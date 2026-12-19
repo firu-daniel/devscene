@@ -31,7 +31,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_survey_driver/task_<K>
 4. [x] **Task 4** — State the driver's part of the docs entry in the ledger rules and the flow document _(layer: plugin)_ _(points: 10)_
 5. [x] **Task 5** — Read the docs target list in the flow host's records and build it from templates _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Read `docs.root` and let the flow host tick the docs entry _(layer: devscene-flow-host)_ _(points: 10)_
-7. [ ] **Task 7** — Decide from the changed paths whether a branch needs a docs survey _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — Decide from the changed paths whether a branch needs a docs survey _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Dispatch the docs survey and write its answer to the target list _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Check for a survey, commit the target list and tick the docs entry _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Run the docs-survey graph as one driver row _(layer: devscene-flow-host)_ _(points: 15)_
