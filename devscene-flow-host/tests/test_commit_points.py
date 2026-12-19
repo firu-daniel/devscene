@@ -6,6 +6,8 @@ reads exit `0` and exit `3` into a `CommitResult` from the return block's prefix
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
 `commit_artifact_retrying` retries a ref lock alone, up to three calls, and raises the last one;
+`commit_artifact_twice` makes the same call a second time after any refusal, never a third, unless
+the caller's check finds the commit landed, which is `None`, and raises the second refusal;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
 only when given, `--require-work` last and only when asked, and never `--push`, maps its exits as
@@ -46,6 +48,7 @@ from devscene_flow_host.host.commit_points import (
     CommitResult,
     commit_artifact,
     commit_artifact_retrying,
+    commit_artifact_twice,
     commit_review_file,
     commit_unit,
     commit_wrapper_path,
@@ -284,6 +287,89 @@ def test_another_refusal_is_not_retried(tmp_path: Path, monkeypatch: pytest.Monk
     assert type(caught.value) is CommitPointError
     assert str(caught.value) == "commit-on-branch.sh --artifact statistics exited 1: refused"
     assert len(_calls(wrapper)) == 1
+
+
+_LANDED = "commit_sha: abc\nfiles_committed: 2\n"
+_LOCKED = "  echo 'error: ref lock held'\n  exit 4\n"
+_REFUSED = "  echo 'error: no'\n  exit 1\n"
+_LANDED_WRONG = "  printf 'commit_sha: abc\\nfiles_committed: 0\\n'\n  exit 0\n"
+_REFUSALS = [
+    (_LOCKED, "commit-on-branch.sh --artifact docs-targets exited 4: ref lock held"),
+    (_REFUSED, "commit-on-branch.sh --artifact docs-targets exited 1: no"),
+    (_LANDED_WRONG, "commit_sha: abc — files_committed: 0"),
+]
+
+
+def _twice(wrapper: Path, worktree: Path, *answers: bool) -> tuple[CommitResult | None, int]:
+    """The result, and how often `landed` was asked. Asking past `answers` is an error."""
+    remaining = list(answers)
+
+    async def landed() -> bool:
+        return remaining.pop(0)
+
+    result = asyncio.run(
+        commit_artifact_twice(
+            wrapper, worktree, "docs-targets", landed=landed, paths=("a", "b"), push=True
+        )
+    )
+    return result, len(answers) - len(remaining)
+
+
+def _twice_call(worktree: Path) -> str:
+    return f"--repo\t{worktree}\t--artifact\tdocs-targets\t--path\ta\t--path\tb\t--push"
+
+
+def _first_call_only(refusal: str) -> str:
+    return f'if [ "$(wc -l <"$here/calls.log")" -eq 1 ]; then\n{refusal}fi\n'
+
+
+def test_a_first_call_that_lands_is_the_only_one(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path, stdout=_LANDED)
+    worktree = _worktree(tmp_path)
+    result, asked = _twice(wrapper, worktree)
+    assert result is not None
+    assert result.commit_sha == "abc"
+    assert asked == 0
+    assert _calls(wrapper) == [_twice_call(worktree)]
+
+
+@pytest.mark.parametrize("refusal", [refusal for refusal, _ in _REFUSALS])
+def test_any_first_refusal_is_followed_by_the_same_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: str
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, stdout=_LANDED, body=_first_call_only(refusal))
+    worktree = _worktree(tmp_path)
+    result, asked = _twice(wrapper, worktree, False)
+    assert result is not None
+    assert result.files_committed == 2
+    assert asked == 1
+    assert _calls(wrapper) == [_twice_call(worktree)] * 2
+
+
+@pytest.mark.parametrize(("refusal", "message"), _REFUSALS)
+def test_a_second_refusal_is_raised_with_no_third_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, refusal: str, message: str
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, body=refusal)
+    worktree = _worktree(tmp_path)
+    with pytest.raises(CommitPointError) as caught:
+        _twice(wrapper, worktree, False, False)
+    assert type(caught.value) is CommitPointError
+    assert str(caught.value) == message
+    assert _calls(wrapper) == [_twice_call(worktree)] * 2
+
+
+@pytest.mark.parametrize("answers", [(True,), (False, True)])
+def test_a_refused_call_whose_commit_is_at_head_is_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answers: tuple[bool, ...]
+) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+    wrapper = _plant_wrapper(tmp_path, body=_REFUSED)
+    worktree = _worktree(tmp_path)
+    assert _twice(wrapper, worktree, *answers) == (None, len(answers))
+    assert _calls(wrapper) == [_twice_call(worktree)] * len(answers)
 
 
 def _result(

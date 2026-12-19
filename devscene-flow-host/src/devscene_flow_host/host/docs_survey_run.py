@@ -1,31 +1,46 @@
-"""`run_docs_survey_row`: one drive of the `task_docs_survey` row's walk, through
-`host/single_row.py` → `run_single_row`, which tells the engine whether the docs entry is left open.
+"""`run_docs_survey_row`: one drive of the `task_docs_survey` row's walk, from the survey to the
+last document, through `host/single_row.py` → `run_single_row`, which tells the engine whether the
+docs entry is left open.
 
 The rule:
 - The entry, the run and the exits are `run_single_row`'s, with `DocsSurveyFunctions`, the phase
-  `DOCS_SURVEY_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at `commit`,
-  `land` or `tick` is continued there.
-- One `DocsSurveyState` per drive is shared by the functions, the prompt builder and the executor. A
-  drive stopped at `survey` starts again from `check`, which fills it.
-- The executor is a `ClaudeExecutor` with `DocsSurveyPromptBuilder` inside `DocsSurveyExecutor`,
-  built at the first dispatch, so a drive that dispatches nothing reads no plugin file.
+  `DOCS_SURVEY_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at a function
+  node is continued there.
+- One `DocsSurveyState`, one `DocsDocumentsState` and one `DocsProgressStore` per drive are shared
+  by the functions, the prompt builders and the executors. A drive stopped at a dispatch starts
+  again from `check`, which fills the first for a survey; `next` fills the second for a document.
+- The executor is one `ClaudeExecutor`, built at the first dispatch, so a drive that dispatches
+  nothing reads no plugin file. Its prompt builder and the executor around it are chosen by node:
+  `host/docs_survey_dispatch.py`'s for `SURVEY_NODE`, `host/docs_documents_dispatch.py`'s for every
+  other.
 - A `handed_off` outcome carries `next_entry=DOCS_ENTRY` when the ledger, read after the walk, has
   that entry open, whatever left it so. A `RecordError` of that read propagates.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
-- The survey's answer and log lines: `host/docs_survey_dispatch.py`. The check, the commit and the
-  tick: `host/docs_survey_step.py`.
+- Each agent's answer and its log lines: the two dispatch modules'. Each function node's work:
+  `host/docs_survey_step.py`'s.
 """
 
 from dataclasses import replace
 from typing import Final
 
-from graphscene import Executor
+from graphscene import Dispatch, Executor, NodeResult
 
 from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
-from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
+from devscene_flow_host.host.claude_executor import (
+    NODE_INACTIVITY_LIMIT_SECONDS,
+    AgentPromptBuilder,
+    ClaudeExecutor,
+)
+from devscene_flow_host.host.docs_documents_dispatch import (
+    DocsDocumentsExecutor,
+    DocsDocumentsPromptBuilder,
+    DocsDocumentsState,
+)
+from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.docs_survey_dispatch import (
+    SURVEY_NODE,
     DocsSurveyExecutor,
     DocsSurveyPromptBuilder,
     DocsSurveyState,
@@ -44,10 +59,37 @@ ALREADY_PARKED_NARRATION: Final = (
 )
 
 
-def _executor(request: RowRequest, state: DocsSurveyState, sessions: NodeSessions) -> Executor:
+class _PromptByNode:
+    def __init__(self, *, survey: AgentPromptBuilder, documents: AgentPromptBuilder) -> None:
+        self._survey = survey
+        self._documents = documents
+
+    def __call__(self, dispatch: Dispatch) -> str:
+        build = self._survey if dispatch.node == SURVEY_NODE else self._documents
+        return build(dispatch)
+
+
+class _ExecutorByNode:
+    def __init__(self, *, survey: Executor, documents: Executor) -> None:
+        self._survey = survey
+        self._documents = documents
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        executor = self._survey if dispatch.node == SURVEY_NODE else self._documents
+        return await executor.run(dispatch)
+
+
+def _executor(
+    request: RowRequest,
+    survey: DocsSurveyState,
+    documents: DocsDocumentsState,
+    progress: DocsProgressStore,
+    sessions: NodeSessions,
+) -> Executor:
     graph = request.graph
     worktree = request.worktree
     plugin_dir = request.plugin_dir
+    home = request.environ.get("HOME")
     contracts = graph_contracts(graph, plugin_dir)
     claude = ClaudeExecutor(
         command=request.command,
@@ -58,30 +100,56 @@ def _executor(request: RowRequest, state: DocsSurveyState, sessions: NodeSession
         inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
         usage_sink=sessions,
         stream_sink=sessions,
-        agent_prompt_builder=DocsSurveyPromptBuilder(graph, plugin_dir=plugin_dir, state=state),
+        agent_prompt_builder=_PromptByNode(
+            survey=DocsSurveyPromptBuilder(graph, plugin_dir=plugin_dir, state=survey),
+            documents=DocsDocumentsPromptBuilder(
+                graph,
+                plugin_dir=plugin_dir,
+                state=documents,
+                progress=progress,
+                state_dir=request.state_dir,
+            ),
+        ),
         session_args=session_args(
             request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
         ),
         agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
         env=session_env(request.environ, venv=request.venv),
     )
-    return DocsSurveyExecutor(
-        claude,
-        graph=graph,
-        documents=sessions.return_document,
-        state=state,
-        repo_root=worktree,
-        main_repo=request.main_repo,
-        state_dir=request.state_dir,
-        branch=request.branch,
-        home=request.environ.get("HOME"),
-        narrate=request.narrate,
-        observations=request.observations,
+    return _ExecutorByNode(
+        survey=DocsSurveyExecutor(
+            claude,
+            graph=graph,
+            documents=sessions.return_document,
+            state=survey,
+            repo_root=worktree,
+            main_repo=request.main_repo,
+            state_dir=request.state_dir,
+            branch=request.branch,
+            home=home,
+            narrate=request.narrate,
+            observations=request.observations,
+        ),
+        documents=DocsDocumentsExecutor(
+            claude,
+            graph=graph,
+            documents=sessions.return_document,
+            state=documents,
+            progress=progress,
+            repo_root=worktree,
+            main_repo=request.main_repo,
+            state_dir=request.state_dir,
+            home=home,
+            narrate=request.narrate,
+            observations=request.observations,
+        ),
     )
 
 
 async def run_docs_survey_row(request: RowRequest) -> RowOutcome:
-    state = DocsSurveyState()
+    survey = DocsSurveyState()
+    documents = DocsDocumentsState()
+    progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
     outcome = await run_single_row(
         request,
         functions=DocsSurveyFunctions(
@@ -89,11 +157,14 @@ async def run_docs_survey_row(request: RowRequest) -> RowOutcome:
             main_repo=request.main_repo,
             state_dir=request.state_dir,
             branch=request.branch,
-            state=state,
+            home=request.environ.get("HOME"),
+            state=survey,
+            documents=documents,
+            progress=progress,
             narrate=request.narrate,
             observations=request.observations,
         ),
-        executor=lambda sessions: _executor(request, state, sessions),
+        executor=lambda sessions: _executor(request, survey, documents, progress, sessions),
         pause_phase=DOCS_SURVEY_PAUSE_PHASE,
         already_parked=ALREADY_PARKED_NARRATION,
     )

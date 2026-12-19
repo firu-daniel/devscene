@@ -18,10 +18,17 @@ The rule:
   a `CommitNoWorkError`; any other exit a `CommitPointError`. Each names the kind, the exit and the
   last stdout `error: ` line's cause, or `no message`. On `asyncio.CancelledError` the child is
   killed and awaited, and the cancellation re-raised.
-- `commit_artifact_retrying` is the one home of the ref-lock retry for a caller with no GraphScene
-  attempt rules behind it: it calls `commit_artifact`, retries a `CommitRefLockError` alone up to
+- This module is the one home of the ref-lock retry for a caller with no GraphScene attempt rules
+  behind it, through `commit_artifact_retrying` for a ref lock alone and `commit_artifact_twice` for
+  any refusal.
+- `commit_artifact_retrying` calls `commit_artifact`, retries a `CommitRefLockError` alone up to
   `MAX_ATTEMPTS` attempts with `backoff_seconds()` between them, and raises the last one. Any other
   error propagates at once.
+- `commit_artifact_twice` makes at most two calls. A refusal is any `Exception` of `commit_artifact`
+  or a `landed_wrong_reason`. After each one it awaits `landed()`, the caller's check of whether the
+  commit is at `HEAD` after all: true is `None`, with no further call. After a first refusal that
+  did not land it makes the same call again, after `backoff_seconds()` for a `CommitRefLockError`;
+  after a second it raises a `CommitPointError` with that refusal's one-line cause.
 - `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
   its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
   [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
@@ -72,7 +79,7 @@ import asyncio
 import contextlib
 import os
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -99,6 +106,7 @@ from devscene_flow_host.records.ledger import (
     STATISTICS_ENTRY,
     ledger_path,
 )
+from devscene_flow_host.records.text import one_line
 
 COMMIT_WRAPPER: Final = "commit-on-branch.sh"
 COMMITTED_EXIT: Final = 0
@@ -215,6 +223,37 @@ async def commit_artifact_retrying(
             if attempt >= MAX_ATTEMPTS:
                 raise
             attempt += 1
+            await asyncio.sleep(backoff_seconds())
+
+
+async def commit_artifact_twice(
+    wrapper: Path,
+    worktree: Path,
+    kind: str,
+    *,
+    landed: Callable[[], Awaitable[bool]],
+    paths: Sequence[str] = (),
+    push: bool = True,
+) -> CommitResult | None:
+    """`None` is a commit that landed although the wrapper reported an error."""
+    retried = False
+    while True:
+        refusal: Exception
+        try:
+            result = await commit_artifact(wrapper, worktree, kind, paths=paths, push=push)
+        except Exception as error:
+            refusal = error
+        else:
+            wrong = landed_wrong_reason(result, flip=None)
+            if wrong is None:
+                return result
+            refusal = CommitPointError(wrong)
+        if await landed():
+            return None
+        if retried:
+            raise CommitPointError(one_line(str(refusal)) or type(refusal).__name__) from refusal
+        retried = True
+        if isinstance(refusal, CommitRefLockError):
             await asyncio.sleep(backoff_seconds())
 
 

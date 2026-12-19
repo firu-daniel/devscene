@@ -45,7 +45,8 @@ Returns an `outcome` of `PASS` or `FAIL` with `findings_file` and `summary`.
 **Update (`mode: update`)** — sent by `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` → `## Loop` step 2:
 
 ```
-mode: update, doc_path, diff_ref, the target {action, slug}
+mode: update, doc_path, the target {action, slug}
+diff_ref: the two commands that print the branch diff — run both, the names first
 findings_path: <state_dir>/docs_catalog/reviews/<slug>/review_<i>.md
 iteration: <i>
 ```

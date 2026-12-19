@@ -245,8 +245,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // The Run gates graph the watcher's `--flows` directory carries for the run driver
   // `devscene-run-driver`; no session walks it.
   Object.freeze({ file: 'task_run_gates.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
-  // The docs-survey graph the watcher's `--flows` directory carries for the run driver
-  // `devscene-run-driver`; no session walks it.
+  // The docs-phase graph the watcher's `--flows` directory carries for the run driver
+  // `devscene-run-driver`: the survey, each document's write, review and commit, and the index.
+  // No session walks it.
   Object.freeze({ file: 'task_docs_survey.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // The branch-statistics graph the watcher's `--flows` directory carries for the run driver
   // `devscene-run-driver`; no session walks it.

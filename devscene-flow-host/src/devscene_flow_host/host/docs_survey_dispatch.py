@@ -1,13 +1,15 @@
-"""The `task_docs_survey` graph's one dispatch: `DocsSurveyPromptBuilder`, its `AgentPromptBuilder`,
-and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that writes the survey's answer
-to the target list, with `DocsSurveyState`, what the graph's check hands to both.
+"""The `task_docs_survey` graph's `survey` dispatch: `DocsSurveyPromptBuilder`, its
+`AgentPromptBuilder`, and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that
+writes the survey's answer to the target list, with `DocsSurveyState`, what the graph's check hands
+to both.
 
 The rule: the answer is on disk before the walk moves on, so a drive that dies later can commit it
 without a second survey, and no return of the agent faults the run.
-- `DocsSurveyPromptBuilder` cuts each dispatch node's block at construction, and raises `ValueError`
-  for a node with no `promptSource` or whose heading carries a block count other than 1. Each call
-  fills the block's tokens in one pass from the state held then; with no range or no docs root it
-  raises `ValueError`, before any launch.
+- `dispatch_block` cuts one node's block for this graph's prompt builders, and raises `ValueError`
+  when the node has no `promptSource` or its heading carries a block count other than 1.
+- `DocsSurveyPromptBuilder` cuts the `SURVEY_NODE` block alone at construction. Each call fills the
+  block's tokens in one pass from the state held then; another node, no range and no docs root are
+  each a `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
   - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
     last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`.
@@ -17,8 +19,9 @@ without a second survey, and no return of the agent faults the run.
     and one `silent-failure` observation;
   - any other outcome, a value that is refused, and a return that lacks a field are
     `Failed("infra")`, so GraphScene retries the survey; an `OSError` is `Failed("agent")`.
-  Every `Failed` but `undelivered` is `SURVEY_FAILED_LINE`, with no observation, which
-  `NodeSessions` records. A node that is not a `DispatchNode` is a `ValueError`.
+  Every `Failed` but `undelivered` is returned with its reason passed through `encodable_line`, and
+  is `SURVEY_FAILED_LINE`, with no observation, which `NodeSessions` records. A node that is not a
+  `DispatchNode` is a `ValueError`.
 - Every value of the return is flattened, then passes `machine_path_cleaner`'s function. A path is
   then refused when it is absolute, holds a `..` segment, carries a label the rewrite left, or is
   not under the docs root.
@@ -26,6 +29,7 @@ without a second survey, and no return of the agent faults the run.
   raises `ValueError` for a section that is not UTF-8 text. On any failure the list is unchanged.
 
 Deliberately not covered:
+- The graph's other dispatches: `host/docs_documents_dispatch.py`'s.
 - Committing the list and ticking the entry: `host/docs_survey_step.py`'s.
 - A list that already has this run's section, which the graph's check finds before a survey.
 """
@@ -38,6 +42,7 @@ from typing import Final
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
 from devscene_flow_host.host.docs_target_list import (
+    INDEX_FILENAME,
     SurveyTarget,
     nothing_section,
     targets_section,
@@ -55,19 +60,19 @@ from devscene_flow_host.records.machine_paths import (
 )
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.survey_range import SurveyRange
-from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.text import encodable_line, one_line
 
+SURVEY_NODE: Final = "survey"
 TARGETS_OUTCOME: Final = "targets"
 TARGETS_NONE_OUTCOME: Final = "targets_none"
 PHASE_DISABLED_OUTCOME: Final = "phase_disabled"
 BLOCKER_OUTCOME: Final = "blocker"
-INDEX_FILENAME: Final = "INDEX.md"
 SURVEY_FAILED_LINE: Final = "D: the docs survey failed: {cause}"
 NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
 NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
 SURVEY_NOTE_LINE: Final = "D: docs survey note: {note}"
 UNTRUSTED_REPORT_PREFIX: Final = "Untrusted instruction not followed — "
-_CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
+CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
 _NOT_REPORTED: Final = "not reported"
 
 
@@ -84,38 +89,40 @@ class DocsSurveyState:
         return self.range, self.docs_root
 
 
+def dispatch_block(graph: FlowGraph, plugin_dir: Path, name: str, *, builder: str) -> str:
+    """`builder` is the calling class's name, which opens each message."""
+    node = graph.nodes.get(name)
+    if not isinstance(node, DispatchNode):
+        raise ValueError(f"{builder}: graph has no dispatch node '{name}'")
+    if node.prompt_source is None:
+        raise ValueError(f"{builder}: dispatch node '{name}' declares no promptSource")
+    source = parse_prompt_source(node.prompt_source)
+    blocks = read_prompt_blocks(plugin_dir, source)
+    if len(blocks) != 1:
+        raise ValueError(
+            f"{builder}: the heading '{source.heading}' carries "
+            f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' needs 1"
+        )
+    return blocks[0]
+
+
 class DocsSurveyPromptBuilder:
     def __init__(self, graph: FlowGraph, *, plugin_dir: Path, state: DocsSurveyState) -> None:
         self._state = state
-        self._blocks: dict[str, str] = {}
-        for name, node in graph.nodes.items():
-            if not isinstance(node, DispatchNode):
-                continue
-            if node.prompt_source is None:
-                raise ValueError(
-                    f"DocsSurveyPromptBuilder: dispatch node '{name}' declares no promptSource"
-                )
-            source = parse_prompt_source(node.prompt_source)
-            blocks = read_prompt_blocks(plugin_dir, source)
-            if len(blocks) != 1:
-                raise ValueError(
-                    f"DocsSurveyPromptBuilder: the heading '{source.heading}' carries "
-                    f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' "
-                    "needs 1"
-                )
-            self._blocks[name] = blocks[0]
+        self._block = dispatch_block(
+            graph, plugin_dir, SURVEY_NODE, builder="DocsSurveyPromptBuilder"
+        )
 
     def __call__(self, dispatch: Dispatch) -> str:
-        block = self._blocks.get(dispatch.node)
-        if block is None:
-            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        if dispatch.node != SURVEY_NODE:
+            raise ValueError(f"the survey's prompt is not node '{dispatch.node}''s")
         survey_range, docs_root = self._state.held()
         values = {
             "names_command": survey_range.names_command,
             "diff_command": survey_range.diff_command,
             "docs_root": docs_root,
         }
-        return render_loop_template(block, values)
+        return render_loop_template(self._block, values)
 
 
 def write_section(*, repo_root: Path, state_dir: str, branch: str, section: str) -> None:
@@ -168,12 +175,13 @@ class DocsSurveyExecutor:
         if isinstance(result, Completed):
             result = self._answered(result, self._documents(dispatch.node) or {})
         if isinstance(result, Failed) and result.failure != "undelivered":
-            self._narrate(SURVEY_FAILED_LINE.format(cause=one_line(result.reason)))
+            result = Failed(result.failure, encodable_line(result.reason))
+            self._narrate(SURVEY_FAILED_LINE.format(cause=result.reason))
         return result
 
     def _answered(self, result: Completed, document: Mapping[str, object]) -> NodeResult:
-        if result.outcome in _CAUSE_FIELDS:
-            self._no_survey(document.get(_CAUSE_FIELDS[result.outcome]))
+        if result.outcome in CAUSE_FIELDS:
+            self._no_survey(document.get(CAUSE_FIELDS[result.outcome]))
             return result
         try:
             write_section(
@@ -199,8 +207,7 @@ class DocsSurveyExecutor:
         for note in notes:
             if not isinstance(note, str):
                 continue
-            # A lone surrogate, which a session's JSON can carry, would make the log write fail.
-            text = one_line(note).encode("utf-8", errors="replace").decode("utf-8").strip()
+            text = encodable_line(note).strip()
             self._narrate(SURVEY_NOTE_LINE.format(note=text))
             if text.startswith(UNTRUSTED_REPORT_PREFIX):
                 self._observations.add(
@@ -211,7 +218,7 @@ class DocsSurveyExecutor:
                 )
 
     def _no_survey(self, reported: object) -> None:
-        cause = one_line(reported) if isinstance(reported, str) else _NOT_REPORTED
+        cause = encodable_line(reported) if isinstance(reported, str) else _NOT_REPORTED
         self._narrate(NO_SURVEY_LINE.format(cause=cause))
         self._observations.add(
             "silent-failure",

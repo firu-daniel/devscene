@@ -1,0 +1,27 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy` has no commit class for a document commit and says a flow commit point's subject is declared in `ucl_artifact`'s table. This branch adds the `docs-document` artifact, whose subject `docs: <new|update> <title>` is built by `ucl_document_subject` from the document's first heading. Follow-up: a supervised `/devscene:analyze conventions` re-run or a hand edit that adds the class and names that function as the second source of an artifact subject.",
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Shared code and constants` says a ref-lock retry for a caller with no GraphScene attempt rules behind it is resolved only by `commit_artifact_retrying`. This branch adds `commit_artifact_twice` beside it in `host/commit_points.py`. Follow-up: a supervised `/devscene:analyze` of that document or a hand edit that names the module as the one home of the retry, through both functions."
+      ],
+      "returns": 2
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy` says a flow commit point's subject is declared in `ucl_artifact`'s table, and lists no class for a document commit. This branch adds the artifact kind `docs-document`, whose subject `docs: <new|update> <title>` is built by `ucl_document_subject` in `cli/templates/scripts/lib/unit-commit-lib.sh` from the document's first heading, at most 72 bytes. Follow-up: a supervised `/devscene:analyze conventions` re-run or a hand edit that adds this commit class and names its subject source.",
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Shared code and constants` says a ref-lock retry for a caller with no GraphScene attempt rules behind it is resolved only by `commit_artifact_retrying`. This branch adds `commit_artifact_twice` beside it in `devscene-flow-host/src/devscene_flow_host/host/commit_points.py`. Follow-up: a supervised `/devscene:analyze` of that document or a hand edit that names the module as the one home of the retry, `commit_artifact_retrying` for a ref lock alone and `commit_artifact_twice` for one more call after any refusal."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy`. Its commit-class table and its list of subjects the flow builds have no entry for a document commit, and it says a flow commit point's subject is declared in `ucl_artifact`'s table. Task 1 adds the artifact kind `docs-document`, whose subject `docs: <new|update> <title>` the commit wrapper builds from the document's first heading, at most 72 bytes. The restatement would add that commit class with the prefix `docs`, and name `ucl_document_subject` in `cli/templates/scripts/lib/unit-commit-lib.sh` as the second source of an artifact subject. Follow-up: a supervised `/devscene:analyze conventions` re-run or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md, `## Shared code and constants`: it says a ref-lock retry for a caller with no GraphScene attempt rules behind it is resolved only by `commit_artifact_retrying`. Task 11 adds `commit_artifact_twice` beside it in `host/commit_points.py`. Restated, the rule names that module as the one home of the retry: `commit_artifact_retrying` for a ref lock alone, `commit_artifact_twice` for one more call after any refusal. Follow-up: a supervised `/devscene:analyze` of that document, or a hand edit.",
+        "stale-rule — .claude/context/conventions.md, `## Commit-message policy`: its account of the subjects the flow builds lacks the new document subject. Task 1 makes a `docs-document` commit's subject `docs: <new|update> <title>`, the title read from the document's first heading. Restated, the policy lists that form beside the fixed artifact subjects. Follow-up: a supervised `/devscene:analyze` of that document, or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy` does not describe the subject Task 1 adds. The wrapper will build a `docs-document` commit's subject as `docs: <new|update> <title>`, with the title read from the document's first `# ` heading, or from its file name when there is none, so the `docs` prefix and a subject that is not a fixed form are both missing from the policy. The restatement would add this commit class and its subject source. Follow-up: a supervised `/devscene:analyze conventions` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

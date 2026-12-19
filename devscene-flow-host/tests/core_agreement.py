@@ -91,8 +91,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, owes a
   `LANDED_WRONG_OUTCOME` edge — `COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
   `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
-  commit there is the outcome `not_committed`, which goes to the tick: no such step's commit blocks
-  the run;
+  commit there is the outcome `not_committed`, which goes to the tick — and neither do
+  `COMMIT_DOCS_DOCUMENT`, `CLOSE_DOCS_TARGET` and `FINISH_DOCS_LIST`, because a commit refused there
+  skips the document or is logged: no such step's commit blocks the run;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one

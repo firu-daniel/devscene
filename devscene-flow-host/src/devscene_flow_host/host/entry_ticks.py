@@ -46,7 +46,7 @@ TICKED_LINE: Final = "D: ledger entry {entry} ticked: {sha} {subject}"
 PUSH_LINE: Final = "D: the push did not land: {value}"
 PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
     {
-        DOCS_ENTRY: "A docs-target-list commit could not be pushed",
+        DOCS_ENTRY: "A docs-phase commit could not be pushed",
         STATISTICS_ENTRY: "A branch-statistics commit could not be pushed",
         OBSERVATIONS_ENTRY: "An improvement-observations commit could not be pushed",
         CLARIFICATION_DIGEST_ENTRY: "A clarification-digest commit could not be pushed",

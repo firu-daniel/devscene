@@ -35,7 +35,7 @@ the `arch` node's heading, `### G.2.1 Architecture gate over the test fix plan`,
 alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
 `round_cap`; for the docs-survey, branch-statistics, improvement-observations,
 clarification-digest and run-complete graphs check 14 requiring `tick`'s `landed_wrong` and none
-of `commit`, nor of the docs survey's `land` — and refuses
+of `commit`, nor of the docs survey's `land`, `save`, `close` and `finish` — and refuses
 to pass when an owner document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
@@ -1458,6 +1458,22 @@ def test_a_docs_survey_tick_that_landed_wrong_routed_to_a_node_is_found() -> Non
             "nodes.tick.outcomes.landed_wrong",
             "function-park-resumes: node 'tick' routes 'landed_wrong' to a node, not to an"
             " interrupt binding",
+        )
+    ]
+
+
+def test_a_docs_document_heading_missing_from_the_instructions_is_found(tmp_path: Path) -> None:
+    core = CORE_FOR_FLOW["task_docs_survey"]
+    _plant(tmp_path, core)
+    graph = load_graph_file(_DOCS_SURVEY_GRAPH)
+    assert core_agreement_violations(graph, tmp_path) == []
+
+    _replace(tmp_path, core, "### The revision dispatch\n", "### The second dispatch\n")
+    assert core_agreement_violations(graph, tmp_path) == [
+        Violation(
+            "nodes.revise.promptSource",
+            "prompt-source-in-core: the heading '### The revision dispatch' is not under"
+            f" '## Loop' in '{tmp_path / core}'",
         )
     ]
 

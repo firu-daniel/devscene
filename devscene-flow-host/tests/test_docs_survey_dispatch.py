@@ -1,10 +1,11 @@
 """The rule this file exists to enforce: `DocsSurveyPromptBuilder` fills the one block of
 `plugin/instructions/docs_phase_instructions.md` → `### The survey dispatch` from the state held at
-each call and refuses with no range or no docs root; `DocsSurveyExecutor` has the survey's section
+each call, reads no other node's block, and refuses another node, no range and no docs root;
+`DocsSurveyExecutor` has the survey's section
 on disk before it returns `targets` or `targets_none`, leaves the list byte-identical on every
-`Failed`, and logs every way the survey gave nothing, with one observation for `phase_disabled` and
-`blocker`. Once the section is written it logs each of the return's `notes`, and observes only an
-untrusted-instruction report among them.
+`Failed`, and logs every way the survey gave nothing, a lone surrogate replaced, with one
+observation for `phase_disabled` and `blocker`. Once the section is written it logs each of the
+return's `notes`, and observes only an untrusted-instruction report among them.
 
 The graph and the plugin document are this checkout's, both read-only; the run copy and the main
 checkout are planted under `tmp_path`. Every expected text is a literal written from the target
@@ -16,7 +17,7 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import Final
@@ -120,10 +121,30 @@ def test_a_state_not_filled_refuses_the_prompt(state: DocsSurveyState, message: 
     assert str(raised.value) == message
 
 
-def test_a_node_the_graph_does_not_dispatch_has_no_prompt() -> None:
+@pytest.mark.parametrize("node", ["write", "review", "revise", "index", "commit"])
+def test_another_node_of_the_graph_has_no_survey_prompt(node: str) -> None:
     with pytest.raises(ValueError) as raised:
-        _builder(DocsSurveyState(_RANGE, "docs"))(_dispatch("commit"))
-    assert str(raised.value) == "graph has no dispatch node 'commit'"
+        _builder(DocsSurveyState(_RANGE, "docs"))(_dispatch(node))
+    assert str(raised.value) == f"the survey's prompt is not node '{node}''s"
+
+
+def test_the_builder_reads_the_survey_heading_alone(tmp_path: Path) -> None:
+    document = tmp_path / "instructions" / "docs_phase_instructions.md"
+    document.parent.mkdir()
+    document.write_text(
+        "## What to survey\n\n### The survey dispatch\n\n```\nmode: survey\n<docs_root>\n```\n",
+        encoding="utf-8",
+    )
+    state = DocsSurveyState(_RANGE, "docs")
+    builder = DocsSurveyPromptBuilder(_GRAPH, plugin_dir=tmp_path, state=state)
+    assert builder(_dispatch()) == "mode: survey\ndocs"
+
+
+def test_a_graph_with_no_survey_dispatch_is_refused() -> None:
+    graph = replace(_GRAPH, nodes={"check": _GRAPH.nodes["check"]})
+    with pytest.raises(ValueError) as raised:
+        DocsSurveyPromptBuilder(graph, plugin_dir=_ROOT / "plugin", state=DocsSurveyState())
+    assert str(raised.value) == "DocsSurveyPromptBuilder: graph has no dispatch node 'survey'"
 
 
 @pytest.mark.parametrize("count", [0, 2])
@@ -195,6 +216,7 @@ class _Run:
         self.list = self.copy / _LIST
         self.state = DocsSurveyState(_RANGE, "docs")
         self.lines: list[str] = []
+        self.narrate: Callable[[str], None] = self.lines.append
         self.observations = _Observations()
 
     def plant(self, text: str) -> None:
@@ -218,7 +240,7 @@ class _Run:
             state_dir="state",
             branch="feat_x",
             home=str(self.home),
-            narrate=self.lines.append,
+            narrate=self.narrate,
             observations=self.observations,
         )
         return asyncio.run(executor.run(_dispatch(node)))
@@ -466,9 +488,59 @@ def test_a_failed_session_is_returned_and_logged_but_not_observed(
     tmp_path: Path, result: Failed
 ) -> None:
     run = _Run(tmp_path)
-    assert run.run(result) is result
+    assert run.run(result) == Failed(result.failure, "no return")
     assert run.lines == [_HEARTBEAT, "D: the docs survey failed: no return"]
     assert run.observations.added == []
+
+
+@pytest.mark.parametrize(
+    ("result", "document", "returned", "line"),
+    [
+        (
+            Completed("blocker"),
+            {"blocker": "src/a.py \ud83d refused"},
+            Completed("blocker"),
+            "D: no docs survey: src/a.py ? refused",
+        ),
+        (
+            Completed("phase_disabled"),
+            {"reason": "off \ud83d"},
+            Completed("phase_disabled"),
+            "D: no docs survey: off ?",
+        ),
+        (
+            Completed("targets"),
+            {"targets": [{**_GUIDE, "action": "bad \ud83d"}]},
+            Failed("infra", "the target 'guide' has the action 'bad ?', not new or update"),
+            "D: the docs survey failed: "
+            "the target 'guide' has the action 'bad ?', not new or update",
+        ),
+        (
+            Failed("infra", "bad \ud83d"),
+            None,
+            Failed("infra", "bad ?"),
+            "D: the docs survey failed: bad ?",
+        ),
+    ],
+    ids=["blocker", "phase_disabled", "refused target", "inner failure"],
+)
+def test_a_lone_surrogate_is_replaced_before_the_utf_8_log_is_written(
+    tmp_path: Path,
+    result: NodeResult,
+    document: Mapping[str, object] | None,
+    returned: NodeResult,
+    line: str,
+) -> None:
+    run = _Run(tmp_path)
+    log = tmp_path / "run.log"
+
+    def narrate(text: str) -> None:
+        with log.open("a", encoding="utf-8") as handle:
+            handle.write(text + "\n")
+
+    run.narrate = narrate
+    assert run.run(result, document) == returned
+    assert log.read_text(encoding="utf-8") == f"{_HEARTBEAT}\n{line}\n"
 
 
 def test_an_undelivered_session_is_returned_with_no_failure_line(tmp_path: Path) -> None:

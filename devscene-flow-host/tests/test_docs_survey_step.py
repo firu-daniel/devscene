@@ -1,11 +1,14 @@
 """The rule this file exists to enforce: no failure of the docs survey or of its list's commit parks
-the run, only a tick that did not land. `check_docs_survey` leaves the docs entry to the engine
-session when the docs phase is off or `HEAD` already has a list, takes up a valid list an ended
-drive left on disk, writes the empty survey when no changed path needs one, and otherwise hands the
-range to the survey. `commit_docs_targets` makes one pushed `docs-targets` commit, with `--flip Dd`
-for an empty survey only, and leaves no refused list on disk or staged. `tick_docs_survey` makes the
-pushed `ledger-flip --entry Dd` commit, a refusal a `Failed`. `DOCS_SURVEY_FUNCTIONS` binds exactly
-the shipped graph's functions.
+the run, only a tick that did not land. `check_docs_survey` sends targets `HEAD` already lists on to
+their documents, leaves the docs entry to the engine session when the docs phase is off or `HEAD`'s
+list is one only that session can continue, takes up a valid list an ended drive left on disk,
+writes the empty survey when no changed path needs one, and otherwise hands the range to the survey.
+`commit_docs_targets` makes one pushed `docs-targets` commit, with `--flip Dd` and the outcome
+`nothing` for an empty survey only, and leaves no refused list staged, nor on disk once unstaged.
+The four document functions reach the list, the progress record and the state they are handed.
+`tick_docs_survey` makes the pushed `ledger-flip --entry Dd` commit, a refusal a `Failed`.
+`DOCS_SURVEY_FUNCTIONS` binds exactly the shipped graph's functions, each with an outcome its nodes
+have.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -18,6 +21,8 @@ Deliberately not covered:
 - Which paths need a survey: `tests/test_docs_survey.py`.
 - The range's commands: `tests/test_survey_range.py`.
 - The dispatch and the list it writes: `tests/test_docs_survey_dispatch.py`.
+- Each answer of the four document functions: `tests/test_docs_next_target.py` and
+  `tests/test_docs_document_commits.py`.
 - The walk over the graph and its exits: the row runner's suite's.
 """
 
@@ -31,8 +36,10 @@ from types import MappingProxyType
 from typing import Final
 
 import pytest
-from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
+from graphscene import Call, Completed, Failed, FunctionNode, NodeResult, load_graph_file
 
+from devscene_flow_host.host.docs_documents_dispatch import DocsDocumentsState
+from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.docs_survey_dispatch import DocsSurveyState
 from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, DocsSurveyFunctions
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
@@ -66,12 +73,14 @@ _OTHER_RUN: Final = (
     "- result: none\n"
     "- reason: nothing new\n"
 )
+_FOLLOWING: Final = _OTHER_RUN + _TARGETS.removeprefix(_TITLE)
+_NO_ENTRY: Final = f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n- result: targets\n"
 _BROKEN: Final = f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n"
 _BROKEN_CAUSE: Final = "no '- result:' line under '## Survey — task'"
 _ON: Final[dict[str, object]] = {"phases": {"docs": True}, "docs": {"root": "docs"}}
 _COST: Final = "the driver records no documentation targets for the branch"
 _PUSH_ENTRY: Final = (
-    "## A docs-target-list commit could not be pushed\n"
+    "## A docs-phase commit could not be pushed\n"
     "- **category:** silent-failure\n"
     "- **evidence:** pushed: failed\n"
     "- **cost this run:** the landed commit stays unpushed until the next push\n\n"
@@ -161,6 +170,7 @@ class _Run:
         self.worktree = tmp_path / "copy"
         self.lines: list[str] = []
         self.state = DocsSurveyState()
+        self.documents = DocsDocumentsState()
         scripts = self.main / "tools"
         scripts.mkdir(parents=True)
         fixed = {"defaultBranch": "dev", "stateDir": "state", "scriptsDir": "tools"}
@@ -207,12 +217,16 @@ class _Run:
             )
         )
         self.observations.start()
+        self.progress = DocsProgressStore(self.worktree, "state", "feat_x")
         self.functions = DocsSurveyFunctions(
             repo_root=self.worktree,
             main_repo=self.main,
             state_dir="state",
             branch="feat_x",
+            home=str(tmp_path / "home"),
             state=self.state,
+            documents=self.documents,
+            progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
         )
@@ -286,9 +300,16 @@ def test_the_table_binds_exactly_the_graphs_functions(tmp_path: Path) -> None:
     assert dict(DOCS_SURVEY_FUNCTIONS) == {
         "check_docs_survey": "survey",
         "commit_docs_targets": "committed",
+        "next_docs_target": "write",
+        "commit_docs_document": "committed",
+        "close_docs_target": "closed",
+        "finish_docs_list": "finished",
         "tick_docs_survey": "committed",
     }
     assert set(_GRAPH.vocabulary.functions or {}) == set(DOCS_SURVEY_FUNCTIONS)
+    for node in _GRAPH.nodes.values():
+        if isinstance(node, FunctionNode):
+            assert DOCS_SURVEY_FUNCTIONS[node.function] in node.outcomes
     functions = _Run(tmp_path).functions
     assert all(functions.provides(name) for name in DOCS_SURVEY_FUNCTIONS)
     assert not functions.provides("tick_statistics")
@@ -346,7 +367,7 @@ def test_the_docs_phase_on_with_no_docs_root_is_not_surveyed(tmp_path: Path) -> 
     assert run.observed == _not_surveyed_entry("docs.root is not set")
 
 
-@pytest.mark.parametrize(("text", "outcome"), [(_TARGETS, "listed"), (_NOTHING, "nothing")])
+@pytest.mark.parametrize(("text", "outcome"), [(_TARGETS, "open"), (_NOTHING, "nothing")])
 def test_a_committed_list_is_not_surveyed_again(tmp_path: Path, text: str, outcome: str) -> None:
     run = _Run(tmp_path)
     run.change("src/a.py")
@@ -360,20 +381,36 @@ def test_a_sessions_uncommitted_tick_is_left_untouched(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     run.plant(_TARGETS, committed=True)
     run.plant(_TICKED_TARGETS)
-    assert run.check() == Completed("listed")
+    assert run.check() == Completed("open")
     assert run.text == _TICKED_TARGETS
 
 
-def test_a_committed_section_that_does_not_parse_is_listed(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("text", "cause"),
+    [(_BROKEN, _BROKEN_CAUSE), (_NO_ENTRY, "no entry under '- result: targets'")],
+)
+def test_a_committed_section_that_does_not_parse_is_listed(
+    tmp_path: Path, text: str, cause: str
+) -> None:
     run = _Run(tmp_path)
-    run.plant(_BROKEN, committed=True)
+    run.plant(text, committed=True)
     run.plant(_TARGETS)
     assert run.check() == Completed("listed")
-    assert run.lines == [
-        f"D: the committed docs target list does not parse: {run.list}: {_BROKEN_CAUSE}"
-    ]
+    assert run.lines == [f"D: the committed docs target list does not parse: {run.list}: {cause}"]
     assert run.observed == ""
     assert run.text == _TARGETS
+
+
+def test_targets_after_another_runs_section_are_listed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_FOLLOWING, committed=True)
+    assert run.check() == Completed("listed")
+    assert run.lines == [
+        "D: no documents written: the target list holds another run's section before this run's; "
+        "the engine session continues the list"
+    ]
+    assert run.observed == ""
+    assert run.text == _FOLLOWING
 
 
 def test_a_list_with_another_runs_section_only_is_listed(tmp_path: Path) -> None:
@@ -515,7 +552,7 @@ def test_a_list_with_targets_is_committed_with_the_entry_open(tmp_path: Path) ->
 def test_an_empty_survey_is_committed_with_the_entrys_tick(tmp_path: Path) -> None:
     run = _Run(tmp_path, [_commit_return(files=2, flipped="- [x] Dd.     Docs")])
     run.plant(_NOTHING)
-    assert run.commit() == Completed("committed")
+    assert run.commit() == Completed("nothing")
     assert run.wrapper_calls == [run.flip_call]
     assert run.lines == [_COMMITTED_LINE]
 
@@ -592,17 +629,18 @@ def test_putting_the_list_back_runs_no_hook_of_the_repository(tmp_path: Path) ->
     assert not ran.exists()
 
 
-def test_a_list_that_cannot_be_unstaged_is_one_more_line(tmp_path: Path) -> None:
+def test_a_list_that_cannot_be_unstaged_is_one_more_line_and_stays(tmp_path: Path) -> None:
     run = _Run(tmp_path, [(1, "error: refused\n", f"{_STAGE} && : >.git/index.lock")])
     run.plant(_TARGETS)
     assert run.commit() == Completed("not_committed")
     assert len(run.lines) == 2
     assert run.lines[0] == f"D: the docs target list was not committed: {_REFUSED_CAUSE}"
     assert run.lines[1].startswith(
-        f"D: the docs target list was not put back: git reset -- {_LIST_REL} exited 128 ("
+        "D: the docs target list was not put back: git -c core.hooksPath=/dev/null reset --quiet "
+        f"-- {_LIST_REL} in {run.worktree} exited 128 ("
     )
     assert run.observed == _not_committed_entry(_REFUSED_CAUSE)
-    assert not run.list.exists()
+    assert run.text == _TARGETS
 
 
 @pytest.mark.parametrize(
@@ -678,6 +716,40 @@ def test_a_push_that_did_not_land_is_logged_and_changes_no_outcome(
     assert run.commit() == Completed("committed")
     assert run.lines == [_COMMITTED_LINE, f"D: the push did not land: {value}"]
     assert run.observed == entry
+
+
+# --- the document functions ---------------------------------------------------------------------
+
+
+def test_the_document_functions_share_the_state_and_the_progress_they_are_handed(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path, [_commit_return()])
+    run.plant(_TARGETS, committed=True)
+    assert run.run("next_docs_target") == Completed("write")
+    assert run.documents.target is not None
+    assert run.documents.target.path == "docs/a.md"
+    record = run.progress.read()
+    assert record is not None
+    assert (record.slug, record.step) == ("a", "open")
+
+    assert run.run("commit_docs_document") == Completed("recheck")
+    assert run.wrapper_calls == []
+
+    assert run.run("close_docs_target") == Completed("closed")
+    assert "- [-] `a` · new · docs/a.md\n" in run.text
+    assert run.progress.read() is None
+    assert [call.split(" --path ")[0] for call in run.wrapper_calls] == [
+        f"--repo {run.worktree} --artifact docs-targets"
+    ]
+
+
+def test_the_finish_function_logs_the_lists_totals(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_TICKED_TARGETS, committed=True)
+    assert run.run("finish_docs_list") == Completed("finished")
+    assert run.lines == ["D: docs phase: 1 written, 0 skipped, 0 open"]
+    assert run.wrapper_calls == []
 
 
 # --- tick_docs_survey ---------------------------------------------------------------------------

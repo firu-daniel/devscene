@@ -281,9 +281,12 @@
 # regular file; a `--findings`, `--extra` or `--path` that is absolute or has
 # a `..` segment; a `--findings` or `--extra` outside `<stateDir>/`; on
 # `ui_test_pass`, an `--extra` that is not a regular file, since a path the
-# staging loop skips would let the tick land without it; an index the library
-# cannot classify; and an index whose kind the unit does not take
-# (`task` takes a story index, `ui_test_pass` a UI-test index, `review_item`
+# staging loop skips would let the tick land without it; on
+# `--artifact docs-document`, a first `--path`, the document, that is reached
+# through a symbolic link or is not a regular file, before its title is read;
+# every later `--path` of `docs-document` and every one of `docs-targets`
+# outside `<stateDir>/`; an index the library cannot classify; and an index
+# whose kind the unit does not take (`task` takes a story index, `ui_test_pass` a UI-test index, `review_item`
 # and `review_plan_file` every review index). A detail file reached through a
 # symbolic link is refused the same way before its cause is read. Residual: a
 # component swapped for a link between the check and the tick is followed.
@@ -348,16 +351,22 @@
 # changed is `error: nothing to commit`, exit 3.
 # `review_plan_file` stages the plan, its findings folder and `--extra`;
 # `ui_test_pass` the plan and `--extra`, the passing test's review file, so the
-# tick and the file land together or not at all; `--artifact` its table's paths,
-# or for `rescreened-input` the `--path` values, at least one. The resulting list
-# goes through the same staging loop and commit as the plain form's paths, so
-# every path refusal, the filter-driver refusal and the no-hook commit hold.
+# tick and the file land together or not at all; `--artifact` its table's paths
+# plus every `--path` value, which three kinds take: `rescreened-input`, whose
+# table row holds no path, at least one; `docs-document` the document, then any
+# records; `docs-targets` records alone, optional. An absent record is skipped
+# with a warning (STAGING POLICY). The resulting list goes through the same
+# staging loop and commit as the plain form's paths, so every path refusal, the filter-driver refusal and the no-hook commit hold.
 #
 # THE SUBJECT AND ITS RECORD. Built by the library from the index and its
 # artifact table, never from the command line: `<prefix>: <label> — <title>`
 # at most 72 bytes for a unit (`ucl_unit_prefix`, `ucl_unit_label`,
 # `ucl_short_title`, `ucl_subject`), the fixed forms for `review_plan_file`,
-# `ui_test_pass` and every artifact kind. `--prefix` is taken only by
+# `ui_test_pass` and every artifact kind but `docs-document`. That one is
+# `docs: <new|update> <title>`, at most 72 bytes: `update` when the branch's tip
+# holds the document's path, else `new`, and the title is the document's first
+# `# ` heading or, failing that, its file name (`ucl_document_subject`).
+# `--prefix` is taken only by
 # `review_item`, and the library refuses it on any entry but a user-review
 # Should Fix. At most one body line, in this precedence: `record disposition
 # of <token> — <cause>`, `mark <token> already passing — <cause>`, `mark
@@ -408,6 +417,10 @@
 #   --repo <repo-dir>  the main checkout, a run copy (a clone), or a linked
 #                      worktree made by hand, to operate in (default: $PWD)
 #   <path>...          explicit paths to commit (before `--`); missing paths warn+skip
+#   --path <p>         --artifact rescreened-input: a path to commit, at least
+#                      one; docs-document: the document, then any records under
+#                      stateDir; docs-targets: any records under stateDir. No
+#                      other form takes it
 #   --                 separates the path list from the message lines
 #   <subject>          first token after `--` — the commit subject; see
 #                      MESSAGE ARGUMENTS for the bytes it may not carry
@@ -495,6 +508,19 @@
 #                     committed; same call again -> exit 3
 #   artifact          … --artifact ledger-flip --entry P1
 #                     -> `subject: chore: Flow progress P1 for feat_w`
+#   docs-document     mkdir -p "$w/docs" "$w/devscene/docs_catalog"
+#                     printf '# Use x\n' > "$w/docs/x.md"
+#                     printf -- '- [x] x\n' > "$w/devscene/docs_catalog/feat_w_doc_targets.md"
+#                     … --artifact docs-document --path docs/x.md --path devscene/docs_catalog/needs_review.md
+#                     -> exit 0, a "skipping" line for the absent record,
+#                     `subject: docs: new Use x`, the document and the list committed
+#                     printf 'more\n' >> "$w/docs/x.md"; same call again
+#                     -> `subject: docs: update Use x`
+#                     … --artifact docs-document; … --path docs;
+#                     … --path docs/x.md --path docs/y.md      -> exit 1 each
+#   docs-targets      printf 'r\n' > "$w/devscene/docs_catalog/needs_review.md"
+#                     … --artifact docs-targets --path devscene/docs_catalog/needs_review.md
+#                     -> `subject: chore: Record docs targets for feat_w`
 #   --flip            mkdir -p "$w/devscene/flow_progress"
 #                     printf -- '- [ ] P2. Plan\n- [-] P3. Skip\n' > "$w/devscene/flow_progress/feat_w_progress.md"
 #                     printf 'r\n' > "$w/devscene/lessons.md"
@@ -654,7 +680,7 @@ done
 if [ "$fe" -eq 1 ]; then
   # THE UNIT AND ARTIFACT FORMS (header): usage, settled before any check.
   [ "$saw_sep" -eq 0 ] || fe_usage "a front-end flag cannot be combined with '--' and a message"
-  [ "${#paths[@]}" -eq 0 ] || fe_usage "a front-end call takes no positional path ('${paths[0]}'); --artifact rescreened-input takes --path"
+  [ "${#paths[@]}" -eq 0 ] || fe_usage "a front-end call takes no positional path ('${paths[0]}'); --artifact rescreened-input, docs-document and docs-targets take --path"
   if [ -n "$opt_unit" ] && [ -n "$opt_artifact" ]; then
     fe_usage "--unit and --artifact cannot be combined"
   fi
@@ -670,7 +696,9 @@ if [ "$fe" -eq 1 ]; then
     '')
       [ -n "$opt_artifact" ] || fe_usage "--artifact needs a kind"
       fe_takes=" --artifact --round --iteration --entry --push "
-      [ "$opt_artifact" != rescreened-input ] || fe_takes="$fe_takes--path "
+      case "$opt_artifact" in
+        rescreened-input | docs-document | docs-targets) fe_takes="$fe_takes--path " ;;
+      esac
       case "$opt_artifact" in
         ledger | ledger-flip | graph-hash) ;;
         *) fe_takes="$fe_takes--flip " ;;
@@ -709,9 +737,11 @@ if [ "$fe" -eq 1 ]; then
       esac
       ;;
   esac
-  if [ "$opt_artifact" = rescreened-input ] && [ "${#opt_paths[@]}" -eq 0 ]; then
-    fe_usage "--artifact rescreened-input needs at least one --path"
-  fi
+  case "$opt_artifact" in
+    rescreened-input | docs-document)
+      [ "${#opt_paths[@]}" -gt 0 ] || fe_usage "--artifact $opt_artifact needs at least one --path"
+      ;;
+  esac
   case "$fe_seen" in
     *" --flip "*) ucl_id_ok "$opt_flip" || fe_usage "--flip '$opt_flip' is not an entry id" ;;
   esac
@@ -1138,16 +1168,30 @@ if [ "$fe" -eq 1 ]; then
     '')
       ucl ucl_artifact "$opt_artifact" "$state_dir" "$branch" "$opt_round" "$opt_iteration" "$opt_entry" \
         || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
-      msgs=("$UCL_SUBJECT")
-      paths=()
-      if [ "$opt_artifact" = rescreened-input ]; then
-        for p in "${opt_paths[@]}"; do
-          fe_rel --path "$p"
-          paths+=("$FE_REL")
-        done
-      else
-        paths=("${UCL_PATHS[@]}")
+      paths=(${UCL_PATHS[@]+"${UCL_PATHS[@]}"})
+      doc_rel=""
+      for p in ${opt_paths[@]+"${opt_paths[@]}"}; do
+        fe_rel --path "$p"
+        case "$opt_artifact" in
+          docs-document)
+            if [ -z "$doc_rel" ]; then doc_rel="$FE_REL"; else fe_under_state --path "$FE_REL"; fi
+            ;;
+          docs-targets) fe_under_state --path "$FE_REL" ;;
+        esac
+        paths+=("$FE_REL")
+      done
+      if [ -n "$doc_rel" ]; then
+        # THE PLAN PATH IS NOT TRUSTED (header): checked before the title is read.
+        fe_no_link --path "$doc_rel"
+        [ -f "$top/$doc_rel" ] || fail 1 "commit-on-branch.sh: refusing to commit: --path '$doc_rel' is not a regular file"
+        if ! main_git ls-tree -z "$old_tip" -- "$doc_rel" >"$work/doc"; then
+          fail 1 "commit-on-branch.sh: refusing to commit: git could not list '$doc_rel' at '$branch' (see output above)"
+        fi
+        doc_word=new
+        [ ! -s "$work/doc" ] || doc_word=update
+        ucl ucl_document_subject "$doc_word" "$top/$doc_rel" "$doc_rel" || fail 1 "commit-on-branch.sh: refusing to commit: $UCL_ERR"
       fi
+      msgs=("$UCL_SUBJECT")
       ;;
   esac
   case "$opt_unit" in

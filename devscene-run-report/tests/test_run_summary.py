@@ -285,6 +285,12 @@ def test_the_docs_forms() -> None:
         "3 document(s) written; 2 target(s) skipped — search-history — commit refused, "
         "search-filters — no single document named search-filters; 2 target(s) left open"
     )
+    setup = SkippedTarget("setup", "commit refused — the branch moved")
+    limits = SkippedTarget("limits", "no single document named limits")
+    assert _phase("Docs", docs=DocsTargets(written=2, skipped=(setup, limits), open=1)) == (
+        "2 document(s) written; 2 target(s) skipped — setup — commit refused — the branch moved, "
+        "limits — no single document named limits; 1 target(s) left open"
+    )
     assert _phase("Docs", docs=DocsTargets(written=0, skipped=(history,), open=0)) == (
         "0 document(s) written; 1 target(s) skipped — search-history — commit refused"
     )

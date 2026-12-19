@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `read_survey_range` reads the branch's changed paths from
 the merge base with `origin/<default>`, or with `<default>` when git does not know the first, up to
-`HEAD`, the branch's own run artifacts left out and no name quoted. A refused git call and neither
-base existing raise `RecordError` with a one-line message.
+`HEAD` or the commit `end` names, the branch's own run artifacts left out and no name quoted. A
+refused git call, neither base existing and an `end` that names no commit raise `RecordError` with a
+one-line message.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -75,6 +76,34 @@ def test_the_range_is_read_from_the_remote_base_up_to_head(tmp_path: Path) -> No
         names_command=f"git diff --name-only --no-renames origin/dev...{head} -- {excluded}",
         diff_command=f"git diff origin/dev...{head} -- {excluded}",
     )
+
+
+def test_an_end_older_than_head_bounds_the_names_and_both_commands(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    _commit(tmp_path, "src/first.py")
+    end = git(tmp_path, "rev-parse", "HEAD").strip()
+    _commit(tmp_path, "docs/later.md")
+    excluded = "':(top,exclude)state/*feat_x*' ':(top,exclude)state/docs_catalog/reviews/*'"
+    assert read_survey_range(tmp_path, _CONFIG, "feat_x", end=end) == SurveyRange(
+        surveyed=end,
+        names=("src/first.py",),
+        names_command=f"git diff --name-only --no-renames origin/dev...{end} -- {excluded}",
+        diff_command=f"git diff origin/dev...{end} -- {excluded}",
+    )
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        pytest.param("0123456789abcdef0123456789abcdef01234567", id="unknown"),
+        pytest.param("", id="empty"),
+    ],
+)
+def test_an_end_that_names_no_commit_is_a_record_error(tmp_path: Path, end: str) -> None:
+    _repo(tmp_path)
+    with pytest.raises(RecordError) as raised:
+        read_survey_range(tmp_path, _CONFIG, "feat_x", end=end)
+    assert str(raised.value) == f"git knows no commit '{end}' in {tmp_path}"
 
 
 def test_a_commit_only_the_default_branch_holds_is_left_out(tmp_path: Path) -> None:

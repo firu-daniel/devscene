@@ -1,8 +1,11 @@
 """The rule this file exists to enforce: `read_docs_targets` reads the `## Survey — task` section of
 the target list `HEAD` holds into written, skipped and open targets or a survey that found nothing;
 a list that is absent, uncommitted or without that section is `NoDocsTargetList`, and a malformed
-section is a `RecordError` naming the path and the problem. `has_survey_section` is true for a
-section of any run.
+section is a `RecordError` naming the path and the problem. `parse_docs_section` gives the same
+section entry by entry, is `None` for no section or nothing to write, and refuses what
+`read_docs_targets` refuses. `has_survey_section` is true for a section of any run.
+`docs_list_text` is the list on disk with its line endings kept, `None` for a missing file and a
+`RecordError` for one that is not UTF-8.
 
 Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
 `## The target list` fixes, planted in a repository under `tmp_path` through `round_fixtures`, with
@@ -10,8 +13,8 @@ the machine's `git` configuration shut out; every expected value is a literal wr
 format, never taken from the output of the code under test.
 
 Deliberately not covered:
-- A `git` failure and a list that is not UTF-8, which `devscene_flow_host.records.git_tracked`
-  raises itself.
+- A `git` failure and a list at `HEAD` that is not UTF-8, which
+  `devscene_flow_host.records.git_tracked` raises itself.
 """
 
 import os
@@ -21,11 +24,16 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.records.docs_targets import (
+    DocsSection,
+    DocsTarget,
     DocsTargets,
     NoDocsTargetList,
     NothingToDocument,
     SkippedTarget,
+    docs_list_text,
     has_survey_section,
+    parse_docs_section,
+    parse_docs_targets,
     read_docs_targets,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -59,6 +67,11 @@ _MISSED: Final = (
 )
 _USER_REVIEW: Final = (
     f"\n## Survey — user_review round 1\n{_SURVEYED}- result: none\n- reason: only tests changed\n"
+)
+_OTHER_RUN: Final = (
+    "## Survey — user_review round 1\n"
+    "- surveyed: fedcba9876543210fedcba9876543210fedcba98\n"
+    f"- result: targets\n{_OPEN}"
 )
 
 
@@ -136,6 +149,14 @@ def test_an_uncommitted_list_is_no_list(tmp_path: Path) -> None:
             id="unknown-result",
         ),
         pytest.param(
+            "- result: targets\n", "no entry under '- result: targets'", id="targets-with-no-entry"
+        ),
+        pytest.param(
+            f"- result: targets\n{_USER_REVIEW}{_OPEN}",
+            "no entry under '- result: targets'",
+            id="entry-in-the-next-section-only",
+        ),
+        pytest.param(
             "- result: targets\n- [~] `a` · new · docs/a.md\n",
             "not a valid target entry: '- [~] `a` · new · docs/a.md'",
             id="unknown-mark",
@@ -169,6 +190,123 @@ def test_a_malformed_task_section_is_a_record_error(
     with pytest.raises(RecordError) as raised:
         _read_committed(tmp_path, _TASK + body)
     assert str(raised.value) == f"{tmp_path / _REL}: {problem}"
+    with pytest.raises(RecordError) as raised:
+        parse_docs_targets(_TASK + body, Path("list.md"))
+    assert str(raised.value) == f"list.md: {problem}"
+    with pytest.raises(RecordError) as raised:
+        parse_docs_section(_TASK + body, Path("list.md"))
+    assert str(raised.value) == f"list.md: {problem}"
+
+
+def test_the_list_on_disk_keeps_its_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "list.md"
+    path.write_bytes(b"## Survey \xe2\x80\x94 task\r\n- result: targets\n")
+    assert docs_list_text(path) == "## Survey — task\r\n- result: targets\n"
+
+
+def test_a_list_missing_on_disk_has_no_text(tmp_path: Path) -> None:
+    assert docs_list_text(tmp_path / "list.md") is None
+
+
+def test_a_list_on_disk_that_is_not_utf8_is_a_record_error(tmp_path: Path) -> None:
+    path = tmp_path / "list.md"
+    path.write_bytes(b"\xff")
+    with pytest.raises(RecordError) as raised:
+        docs_list_text(path)
+    assert str(raised.value) == f"{path}: not UTF-8 text"
+
+
+def test_any_other_error_reading_the_list_on_disk_is_unchanged(tmp_path: Path) -> None:
+    with pytest.raises(IsADirectoryError):
+        docs_list_text(tmp_path)
+
+
+def test_a_section_gives_every_field_of_each_entry_in_order() -> None:
+    text = f"{_TASK}- result: targets\n{_WRITTEN}{_SKIPPED}{_OPEN}{_MISSED}"
+    assert parse_docs_section(text, Path("list.md")) == DocsSection(
+        surveyed="0123456789abcdef0123456789abcdef01234567",
+        follows_another=False,
+        targets=(
+            DocsTarget(
+                mark="x",
+                slug="search-panel",
+                action="update",
+                path="docs/features/search-panel.md",
+                reason="the panel gained a filter",
+                hints="src/search/panel.ts",
+                cause="",
+            ),
+            DocsTarget(
+                mark="-",
+                slug="search-history",
+                action="new",
+                path="docs/features/search-history.md",
+                reason="a new history list",
+                hints="src/search/history.ts",
+                cause="commit refused — error: branch moved",
+            ),
+            DocsTarget(
+                mark=" ",
+                slug="search-index",
+                action="new",
+                path="docs/features/search-index.md",
+                reason="a new index",
+                hints="",
+                cause="",
+            ),
+            DocsTarget(
+                mark="-",
+                slug="search-filters",
+                action="update",
+                path="none",
+                reason="reported as missed by the review of search-panel",
+                hints="",
+                cause="no single document named search-filters",
+            ),
+        ),
+    )
+
+
+def test_a_line_the_section_or_an_entry_lacks_is_empty() -> None:
+    text = "## Survey — task\n- result: targets\n- [ ] `a` · new · docs/a.md\n"
+    assert parse_docs_section(text, Path("list.md")) == DocsSection(
+        surveyed="",
+        follows_another=False,
+        targets=(
+            DocsTarget(
+                mark=" ", slug="a", action="new", path="docs/a.md", reason="", hints="", cause=""
+            ),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "follows_another"),
+    [
+        pytest.param("", _OTHER_RUN, False, id="before-another-runs"),
+        pytest.param(_OTHER_RUN, "", True, id="after-another-runs"),
+    ],
+)
+def test_a_section_beside_another_runs_holds_its_own_lines_alone(
+    before: str, after: str, follows_another: bool
+) -> None:
+    text = f"{_TITLE}{before}## Survey — task\n{_SURVEYED}- result: targets\n{_WRITTEN}{after}"
+    section = parse_docs_section(text, Path("list.md"))
+    assert section is not None
+    assert section.surveyed == "0123456789abcdef0123456789abcdef01234567"
+    assert section.follows_another is follows_another
+    assert [target.slug for target in section.targets] == ["search-panel"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(_TITLE + _USER_REVIEW, id="no-task-section"),
+        pytest.param(f"{_TASK}- result: none\n- reason: only tests changed\n", id="result-none"),
+    ],
+)
+def test_a_list_with_nothing_to_write_for_the_task_has_no_section(text: str) -> None:
+    assert parse_docs_section(text, Path("list.md")) is None
 
 
 @pytest.mark.parametrize(

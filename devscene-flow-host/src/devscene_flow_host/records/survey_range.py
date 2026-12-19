@@ -5,10 +5,11 @@ The rule: no bash reader of this range exists; the commands are those of
 `tests/test_docs_survey_agreement.py`.
 - `read_survey_range` reads the whole-branch pair's names, from the merge base with
   `origin/<default_branch>`, or with `<default_branch>` where git does not know the first, up to
-  `HEAD`. A renamed file gives both its names. `names` is read with `-z`, so no path is quoted;
-  `names_command` is the same command without it.
-- A git call that is refused, and neither base existing, is a `RecordError` with a one-line message.
-  An `OSError` launching `git` propagates unchanged.
+  `HEAD`, or up to the commit `end` names. A renamed file gives both its names. `names` is read with
+  `-z`, so no path is quoted; `names_command` is the same command without it.
+- A git call that is refused, neither base existing, and an `end` that names no commit git knows,
+  are each a `RecordError` with a one-line message. An `OSError` launching `git` propagates
+  unchanged.
 
 Deliberately not covered:
 - The since-last-survey pair, which only a run after an earlier survey uses.
@@ -21,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CompletedProcess
 
+from devscene_flow_host.records.branch_artifacts import DOCS_REVIEWS
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.unit_commits import REMOTE, run_git
@@ -37,13 +39,15 @@ class SurveyRange:
     diff_command: str
 
 
-def read_survey_range(repo_root: Path, config: HarnessConfig, branch: str) -> SurveyRange:
-    surveyed = os.fsdecode(_read(repo_root, "rev-parse", "HEAD")).strip()
+def read_survey_range(
+    repo_root: Path, config: HarnessConfig, branch: str, *, end: str | None = None
+) -> SurveyRange:
+    surveyed = _head(repo_root) if end is None else _commit(repo_root, end)
     commits = f"{_base(repo_root, config.default_branch)}...{surveyed}"
     paths = (
         "--",
         f":(top,exclude){config.state_dir}/*{branch}*",
-        f":(top,exclude){config.state_dir}/docs_catalog/reviews/*",
+        f":(top,exclude){DOCS_REVIEWS.format(state_dir=config.state_dir)}/*",
     )
     names_options = ("diff", "--name-only", "--no-renames")
     listed = os.fsdecode(_read(repo_root, *names_options, "-z", commits, *paths))
@@ -53,6 +57,17 @@ def read_survey_range(repo_root: Path, config: HarnessConfig, branch: str) -> Su
         names_command=_command(*names_options, commits, *paths),
         diff_command=_command("diff", commits, *paths),
     )
+
+
+def _head(repo_root: Path) -> str:
+    return os.fsdecode(_read(repo_root, "rev-parse", "HEAD")).strip()
+
+
+def _commit(repo_root: Path, name: str) -> str:
+    result = run_git(repo_root, *_verify(name))
+    if result.returncode != 0:
+        raise RecordError(f"git knows no commit {name!r} in {repo_root}")
+    return os.fsdecode(result.stdout).strip()
 
 
 def _base(repo_root: Path, default_branch: str) -> str:

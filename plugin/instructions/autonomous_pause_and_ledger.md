@@ -200,8 +200,7 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RG` included |
 
-The run driver flips `Ds`, `Do` and `Dc` when it ran those steps, and `Dd` only when its docs survey left
-nothing to write or failed. **Sub-agents never touch the ledger.**
+The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps. **Sub-agents never touch the ledger.**
 
 `P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.
 
