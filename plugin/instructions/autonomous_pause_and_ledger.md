@@ -231,7 +231,7 @@ its own Bash call holding that one command and nothing else — no `cd`, `;`, `&
 inside the sandbox and cannot move the branch.
 Spell the command literally — `<MAIN_REPO>`,
 `<repo_root>` and `<entry-id>` each as the text it resolves to, with no `$` anywhere
-in the command: never `"$REPO_ROOT"`, `${branch}` or any other variable. A call carrying a shell expansion is
+in the command. A call carrying a shell expansion is
 refused. `<entry-id>` matches `[A-Za-z0-9.]+`.
 
 The wrapper fixes the ledger path and the subject, so the call names neither, and adds no trailer and no

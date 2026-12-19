@@ -47,6 +47,11 @@
 - That the wrapper adds no trailer and runs no hook: the same header: *"The message lands exactly as given, one paragraph per argument"* and *"so no hook of any kind runs during the commit"*.
 - Nobody needs the rest.
 
+**Deviations from plan:**
+
+- The rule that the subject goes alone after `--`, with no trailer, is the last item of the spelling list, not part of the exits: `docs_phase_instructions.md` sends its reader here for the spelling, and that reader writes a subject too.
+- `improvement_observations_instructions.md` → `## Commit mechanics` is left as it is. It says in its own words that an `if …; then … fi` block is refused, which is not a copy of a sentence cut here. It also says this section and §1.6 *"give the reasoning"* for the spelling; both now give the rule and one clause on what a breach costs.
+
 **Verification:**
 
 - `git grep -n -F -e 'allow-safe-compounds' -e 'usage-gated' -e 'headless trap' -e 'the watcher owns it' -- plugin/instructions` prints nothing.

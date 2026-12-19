@@ -85,15 +85,15 @@ When the only remaining `[ ]` entry is the `INDEX`, dispatch `docs-writer` with 
 
 ## Honoring a PAUSE
 
-Immediately after the `<state_dir>/STOP` check, apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.2: if `<state_dir>/PAUSE` is present, pause at the next **clean tracked-tree boundary** — which for this loop is **between entries** (an entry's write→commit is atomic, so you are always clean between entries). Append `<state_dir>/PAUSE_PROGRESS.md` (note the next `[ ]` slug), write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — docs, next <slug>`, and **end the session**. Do NOT delete `<state_dir>/PAUSE` (the watcher owns its lifecycle). A resume re-reads the checklist and continues at the first `[ ]` (the pause note is a human hint, the checkbox is the truth). This is what makes the run **usage-gated**: when the 5h window maxes out the watcher pauses the run and resumes it when the window resets.
+Immediately after the `<state_dir>/STOP` check, apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.2: if `<state_dir>/PAUSE` is present, pause at the next boundary **between entries**: append `<state_dir>/PAUSE_PROGRESS.md` (note the next `[ ]` slug), write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — docs, next <slug>`, and **end the session**. Do NOT delete `<state_dir>/PAUSE`. A resume re-reads the checklist and continues at the first `[ ]`.
 
-**Self-pause on API overload.** When a `docs-writer` / `docs-reviewer` dispatch dies on an API-infrastructure error rather than on anything the sub-agent did (`Agent terminated early due to an API error: API Error: 529 Overloaded`, likewise `500` / `503`), apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.5: it is not a reviewer `FAIL` and advances no iteration cap — re-dispatch immediately, then once more after a backoff of **at most 60 s**, and on the third consecutive failure **self-pause** (append `<state_dir>/PAUSE_PROGRESS.md` noting the reason and the next `[ ]` slug, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — docs, next <slug> (API overload)`, end the session). Unlike the usage pause, nothing auto-resumes this one — it waits at registry `paused` for `/devscene:branch-resume`. ⚠️ Never schedule a `Monitor`, never sleep for minutes, and never end the turn intending to continue after a backoff.
+**Self-pause on API overload.** When a `docs-writer` / `docs-reviewer` dispatch dies on an API-infrastructure error rather than on anything the sub-agent did (`Agent terminated early due to an API error: API Error: 529 Overloaded`, likewise `500` / `503`), apply `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §2.5: it is not a reviewer `FAIL` and advances no iteration cap — re-dispatch immediately, then once more after a backoff of **at most 60 s**, and on the third consecutive failure **self-pause** (append `<state_dir>/PAUSE_PROGRESS.md` noting the reason and the next `[ ]` slug, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — docs, next <slug> (API overload)`, end the session). ⚠️ Never schedule a `Monitor`, never sleep for minutes, and never end the turn intending to continue after a backoff.
 
 ---
 
 ## Commit mechanics (single source of truth)
 
-Commit **only** through the wrapper — never a raw `git add` / `git commit` (a raw `git commit` carrying a `<branch>` expansion is refused headless at the branch guard). Name the main checkout's copy, as the call's only command:
+Commit **only** through the wrapper — never a raw `git add` / `git commit`:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> "<output_path>" "<state_dir>/docs_catalog/<branch>_docs.md" [<other changed paths…>] -- "docs: <doc_title>"
@@ -105,13 +105,26 @@ Then issue the push as its **own** Bash call, never in the same call as the comm
 bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>
 ```
 
-Spell both calls literally — `<MAIN_REPO>`, `<repo_root>` and `<branch>` each as the text it resolves to, with no `$` anywhere in the command: never `"$REPO_ROOT"`, `${branch}` or any other variable. Each call names `<MAIN_REPO>`'s copy of its wrapper because that copy is the one the unattended permission profile runs outside the sandbox; the run copy's own scripts stay sandboxed, where a commit cannot move the main checkout's branch, whose whole `.git` the profile write-denies, and an SSH push can fail while the wrapper still exits 0. From a run copy, the script-allowlist guard does not vouch for the main checkout's copy, so the profile's literal `allow` entry is each call's only grant, and a command carrying a shell expansion does not match it. No argument, subject included, carries `$(…)`, a backtick, `|`, `>` or `<`, quoted or not (`<scripts_dir>/commit-on-branch.sh` → `MESSAGE ARGUMENTS`).
+Spell each call by these rules; one that breaks any of them is refused, or runs where it cannot commit:
 
-The profile runs either spelling outside the sandbox only when it is the call's only command; compounded with anything, the other wrapper included, it runs sandboxed.
+- Spell `<MAIN_REPO>`, `<repo_root>` and `<branch>` each as the text it resolves to, with no `$` anywhere in the command.
+- Name `<MAIN_REPO>`'s copy of each wrapper, never the run copy's own.
+- Make each call the only command in its Bash call.
+- Put no `$(…)`, backtick, `|`, `>` or `<` in any argument, the subject included, quoted or not.
+- Put the subject alone after `--`, with no trailer.
 
-> ⚠️ **No exit-code gate — deliberate.** Do **not** wrap the push in `if [ "$?" -eq 0 ]; then … fi`. Per `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 that control-flow block is a headless trap: `allow-safe-compounds.sh` splits on `;` and the ` then bash …` piece begins with a non-allow-listed prefix, so the command falls through the safe-compound allow, nothing else matches it, and the call **is refused at once rather than prompting** — **the commit does not land**, with that refusal as its only sign. `$?` is unreliable across Bash calls anyway (each runs in a fresh shell). No gate is needed: an unconditional push is a harmless no-op whenever no commit landed.
+**Issue the push whatever the commit returned.** Never wrap it in `if …; then … fi`: that call is refused. A failed push does not stop the flow.
 
-The wrapper stages **only** the explicit paths listed before `--` (never a blanket staging), builds the message from the args after `--` (subject only — no `Co-Authored-By:` / trailer, no `--no-verify`: the wrapper adds neither and validates no message, so a trailer passed after `--` lands on the commit), runs no commit hook, and returns: 0 committed, 1 error (surface it; a branch moved under the commit is an exit 1 that leaves the given paths staged; an exit 1 whose stderr line begins `commit-on-branch.sh: committed <short_sha> on <branch>, but ` is a landed commit — count it committed, never revert it, and re-sync the index by issuing the identical commit call once more, alone and spelled literally: it is expected to exit 3, and any other status is surfaced), 2 protected-branch refusal (surface it), 3 nothing-to-commit. `push-branch.sh` is best-effort, non-fatal, only fast-forwards already-committed work, and reaches only the run's **own non-protected** branch — the protected-branch hard boundary is unchanged. A commit that landed — exit 0, or that landed exit 1 — is never repaired, as `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states.
+The commit call's exits:
+
+- **0** — committed.
+- **1** — an error: report it. Two cases differ:
+  - The branch moved under the commit: nothing was committed, and the given paths are left staged.
+  - The stderr line begins `commit-on-branch.sh: committed <short_sha> on <branch>, but `: the commit landed. Count it committed, never revert it, and issue the identical commit call once more: expect exit 3, and report any other status.
+- **2** — the branch is protected: report it.
+- **3** — nothing to commit.
+
+Never repair a commit that landed, on exit 0 or on that exit 1, as `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The unit loop` step 5 states.
 
 ---
 
@@ -123,15 +136,15 @@ The flow ends at **"branch ready for review"** and must **never**:
 - push to a branch in `<protected_branches>`, or
 - open or push a pull request.
 
-Push only the run's own non-protected run branch (per commit, above).
+Push only the run's own branch.
 
-**Done summary** (final message, no PR): docs written (count), any `needs_review.md` entries, the `parity_gaps.md` count, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included. If any dispatch above owes a block under that file's `## The entry format`, run that file's record step **once, before this summary** — never per entry — and commit it by this flow's own **Commit mechanics (single source of truth)** conventions above (the main checkout's copy of the wrapper, spelled literally, no exit-code gate), which that section owns in full. It is best-effort and never a gate: a failure there is logged and the summary is emitted unchanged. Stop there.
+**Done summary** (final message, no PR): docs written (count), any `needs_review.md` entries, the `parity_gaps.md` count, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included. If any dispatch above owes a block under that file's `## The entry format`, run that file's record step **once, before this summary** — never per entry — and commit it by **Commit mechanics (single source of truth)** above. If that step fails, log the failure and emit the summary unchanged. Stop there.
 
 ---
 
 ## What you must NOT do
 
-- Do **not** dispatch any of the code-engine agents (`layer-implementer`, `layer-reviewer`, any other `*-reviewer` beyond `docs-reviewer`, `qa-tester`, `*-plan-writer`, `statistics-plan-writer`) — none apply to prose.
-- Do **not** run any configured `commands.*` string (type-check, tests, the dev server), the underlying package manager, or a browser — the docs flow touches no runtime.
+- Do **not** dispatch any of the code-engine agents (`layer-implementer`, `layer-reviewer`, any other `*-reviewer` beyond `docs-reviewer`, `qa-tester`, `*-plan-writer`, `statistics-plan-writer`).
+- Do **not** run any configured `commands.*` string (type-check, tests, the dev server), the underlying package manager, or a browser.
 - Do **not** edit doc bodies or the INDEX yourself — the `docs-writer` owns doc content; you own only the checkbox flips and the accumulator files (`parity_gaps.md`, `needs_review.md`).
-- Do **not** park to ask a human — there is no clarification channel; unverifiable claims are the writer's `⚠️ unverified` markers, not a stop.
+- Do **not** park to ask a human: an unverifiable claim stays as the writer's `⚠️ unverified` marker.
