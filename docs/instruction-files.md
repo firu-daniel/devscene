@@ -291,6 +291,7 @@ A flow whose family has no core resolves its path placeholders from the `## Setu
 - `plugin/instructions/user_review_fixes_instructions_core.md`
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
 - `plugin/instructions/unit_loop_core.md` — the shared implement, review and commit loop that families 1 and 3 cite under rule (5). It declares `<escalate>`, `<per_unit_review>` and `<commit_call>` itself.
+- `plugin/instructions/docs_phase_instructions.md` — the docs phase that families 1 and 3 run from their autonomous forks. It has no binding table and uses `<commit_call>` as the calling fork binds it.
 
 `plugin/instructions/plan_orchestration_instructions.md` and `plugin/instructions/user_review_fixes_instructions.md` are not cores. Each is a supervised item loop: a person approves each item, one item per session, with a trivial-inline option and no phases, safety contract or reviewers.
 
