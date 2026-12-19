@@ -6,7 +6,7 @@ Branch `chore_review_qa_docs_instructions_minimal_prose`, reviewed 2026-12-19 ag
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Correct the closed claim on the `untrusted_input.md` citer list _(layer: general)_
+1. [x] **Finding 1** — Correct the closed claim on the `untrusted_input.md` citer list _(layer: general)_
 
 ## Should Fix
 

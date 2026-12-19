@@ -24,3 +24,8 @@ Both citations are older than this branch, and so is the claim, which the base d
   ```
 
 Change neither citing file. The test needs no edit: `readRoster` in `cli/test/untrusted-input-corpus.test.mjs` collects only entries that begin `` - `plugin/ ``, so the two new entries do not enter its comparison.
+
+**Deviations from plan:**
+
+- The Fix says two files outside the plugin point at the module. `git grep -n "untrusted_input" -- ':!plugin' ':!harness-runs'` shows more that name one of its headings: `devscene-flow-host/src/devscene_flow_host/host/loop_answers.py`, `cli/test/untrusted-input-corpus.test.mjs`, `cli/test/must-fix-triggers-corpus.test.mjs`, and `scripts/prompt-injection-screen.sh`, this checkout's copy of the template. The sentence as given would have been false, so it states no count and these files are listed too.
+- **Assumption:** the dated research notes under `docs/run-phases-graph-research/` are left off the list, because they name the file or a line of it and no heading. Reversible: adding an entry is one line.

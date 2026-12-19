@@ -207,7 +207,7 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 ### `plugin/instructions/untrusted_input.md`
 
-This list is closed for every document, inside the plugin or outside it.
+This list is closed for plugin files: no plugin file outside it points at the module. The files outside the plugin that point at one of its headings are listed last.
 
 - `plugin/agents/architecture-reviewer.md`
 - `plugin/agents/branch-reviewer.md`
@@ -240,6 +240,11 @@ This list is closed for every document, inside the plugin or outside it.
 - `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
 - `plugin/instructions/user_review_fixes_instructions_autonomous.md`
 - `plugin/samples/sample_user_review_fix_plan.md`
+- `docs/flow-graph-walker.md` — two bullets on answered escalations, which name `## The markers`
+- `cli/templates/scripts/prompt-injection-screen.sh` and its copy `scripts/prompt-injection-screen.sh` — the header's `prescan-marker` entry and `PIS_FINDINGS_INTRO`, which name `## The markers`
+- `devscene-flow-host/src/devscene_flow_host/host/loop_answers.py` — the module docstring, which names `## The markers`
+- `cli/test/untrusted-input-corpus.test.mjs` — its pointer constants and heading checks, which name every heading the test pins
+- `cli/test/must-fix-triggers-corpus.test.mjs` — the header, which names `## Where a report goes`
 
 ---
 
