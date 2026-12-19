@@ -1,3 +1,24 @@
 # instructions/
 
-The orchestration instructions the `branch-*` commands and the orchestrating agents load: the mode-free **cores** that carry the flow itself (the orchestrator loop, plan writing, the per-unit implement/review loop, code review and its fix flow, user-review fix-plan writing and the user-review fix loop, the documentation phase, QA execution, pause/resume and the observations ledger), the **thin forks** that adapt a core to supervised, semi-autonomous or autonomous operation by overriding only what the mode changes, and the **mode contract** that states which behaviours a fork may override and which are the core's alone — so a rule is stated once and a mode difference is visible as a fork, never as a second copy that drifts. One file here, `mention_reading.md`, is loaded by the `read-mention` command that a shipped script runs — `remote-run.sh control`, on GitHub Actions — and is not part of any orchestration flow. Another, `task_prompt_writing.md`, is loaded by the `write-task-prompt` command before any run exists. Roadmap item 3 landed twenty-four of the instruction files beside this README (the `.md` files here, minus this README; the dispatch-discipline, clarification-digest, mention-reading, main-checkout resolution, untrusted-input, prompt-injection screen, plan-review-rounds, review-files, task-prompt-writing and run-reports files came later): four core/fork families — the orchestrator loop, task-plan writing, user-review fix-plan writing and user-review fixing — together with the mode contract they compose through and the shared unit loop their per-unit phases cite; the mode-free code-review and code-review-fix files, the task-plan implementation hand-off, the documentation phase with its autonomous orchestration companion, and QA execution; and the pause/resume, observations and clarification-digest modules. The agent definitions these instructions dispatch (`task-plan-writer`, `layer-implementer`, `layer-reviewer`, `branch-reviewer`, `qa-tester` and the rest) landed with roadmap item 4, and the `branch-*` slash commands that load an instruction file, the hook guards an unattended run needs and the plugin helper scripts a QA phase calls landed with item 5 — each of those three directories' own README states what it holds. The project-command wrappers and the outer-loop scripts these instructions invoke by `<scripts_dir>/` path — the commit and push wrappers most of all — landed with item 6, shipped as templates the CLI writes into the adopting repository's configured scripts directory, so those paths resolve in a wired repository rather than naming something the tree does not hold.
+These are the instructions the `branch-*` commands and the orchestrating agents load.
+
+How the files fit together:
+
+- A **core** (`*_core.md`) carries a flow, whatever the mode.
+- A **fork** adapts a core to supervised, semi-autonomous or autonomous operation and states only what the mode changes.
+- `plugin/instructions/mode_contract.md` says how a core and a fork compose.
+- The other files are single flows, and shared modules that several flows point at, such as the unit loop (`plugin/instructions/unit_loop_core.md`) and the pause protocol (`plugin/instructions/autonomous_pause_and_ledger.md`).
+
+Two files belong to no branch flow:
+
+- `plugin/instructions/mention_reading.md` is loaded by the `read-mention` command, which `remote-run.sh control` runs on GitHub Actions.
+- `plugin/instructions/task_prompt_writing.md` is loaded by the `write-task-prompt` command, before a run exists.
+
+A path under `<scripts_dir>/` names a script that `npx devscene init` writes into the repository that uses the harness, so you will not find it in the plugin.
+
+Where to read more:
+
+- `docs/instruction-files.md` — read it before editing one of these files; it lists who cites what.
+- `plugin/agents/README.txt` — the agents these instructions dispatch.
+- `plugin/commands/README.txt` — the slash commands that load them.
+- `plugin/hooks/README.md` — the guard hooks.
