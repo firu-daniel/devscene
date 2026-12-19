@@ -30,6 +30,12 @@
 - [ ] Any `Exception` is `done`, logged `D: the docs phase stopped: {cause}` with one `silent-failure` observation. The targets still open stay open in the list, for the run summary to show.
 - [ ] `test_docs_next_target.py`, over real git repositories: one case for each arm above, and: a list an engine session half finished; an uncommitted tick of an engine session, with its document and without it; a half-written update put back before `write`; a document changed after its review, written again; a stale record of another survey ignored; the index not asked for twice, nor when every target was skipped, nor when no index exists; a survey's own index entry going to `write`.
 
+**Deviations from plan:**
+
+- **Assumption:** a record written over an earlier one of the same target keeps that one's `missed` and `reports`, which are still to be recorded; reversible, one line in `_record`.
+- **Assumption:** a `P` at the step `open` under an uncommitted `[x]` counts as no `P`, since the tick is newer than the record and `save` has no case for `open`; reversible, one condition in `_cut_short`.
+- `records/docs_targets.py` → `_entries` raises `ValueError`, not `RecordError`, for `- result: targets` with no entry (its strict `zip`), since before this branch. `NextDocsTarget` reads that as a list with no targets and puts it back. The reader itself is unchanged: it is not a target of this task, and the survey step and the run summary read through it.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_next_target.py` passes.
