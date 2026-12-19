@@ -30,7 +30,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_phase_driver/task_<K>_
 2. [x] **Task 2** — Extend the docs-survey graph to write, review and commit each document _(layer: cli)_ _(points: 15)_
 3. [x] **Task 3** — Give the docs phase one dispatch block per agent call _(layer: plugin)_ _(points: 15)_
 4. [x] **Task 4** — State who ticks the docs entry when the driver writes the documents _(layer: plugin)_ _(points: 8)_
-5. [ ] **Task 5** — Read each target of the list and the range its documents cover _(layer: devscene-flow-host)_ _(points: 15)_
+5. [x] **Task 5** — Read each target of the list and the range its documents cover _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Tick, skip and add entries in the target list's text _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Keep the progress of the document being written _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Put a skipped document back and record what a person must read _(layer: devscene-flow-host)_ _(points: 20)_
