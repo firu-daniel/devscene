@@ -10,7 +10,7 @@ Checked and found sound: the `docs-targets` kind is identical in both copies of 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Carry an earlier run's open targets over when there is nothing to survey _(layer: plugin)_
+1. [x] **Finding 2** — Carry an earlier run's open targets over when there is nothing to survey _(layer: plugin)_
 2. [ ] **Finding 1** — Put a skipped document update back to its committed content _(layer: plugin)_
 
 ## Must Fix

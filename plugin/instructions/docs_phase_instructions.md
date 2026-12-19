@@ -92,7 +92,7 @@ Never run any of the four without the exclusions. The pair this picks is **the s
 - its slug is in an earlier section as `[-]` with the cause `moved to <run>`, for this `<run>`;
 - its reason is `reported as missed by the review of <slug>`, and that `<slug>` is itself a carried target.
 
-**Nothing to survey.** Apply this only before this run's survey. When the name list is empty or holds **only** non-product paths — `<state_dir>/`, `<docs_root>/`, `.claude/`, `<scripts_dir>/`, `*.test.*`, CI/config, lockfiles — write this run's section with `result: none` and the reason `no product-code changes`, commit it as `## Loop` step 1 states, log `docs phase: no product-code changes — skipped`, and end the phase.
+**Nothing to survey.** Apply this only before this run's survey. When the name list is empty or holds **only** non-product paths — `<state_dir>/`, `<docs_root>/`, `.claude/`, `<scripts_dir>/`, `*.test.*`, CI/config, lockfiles — write this run's section with `result: none` and the reason `no product-code changes`, commit it as `## Loop` step 1 states, log `docs phase: no product-code changes — skipped`, and end the phase. Where an earlier section holds a `[ ]` entry, do this instead: dispatch no survey, add this run's section by `## Loop` step 1's **Carry open entries over.**, commit it as that step states, and go to step 2.
 
 ## Loop
 
