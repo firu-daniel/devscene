@@ -100,8 +100,6 @@ Research from `entry` per the methodology, then write the document to `output_pa
 
 ### Survey (`mode: survey`)
 
-Run both commands of the dispatch, the names first, before you classify anything.
-
 **Analyze the diff and decide what it means for the documentation.** For each affected feature, classify:
 - **new** — a net-new capability with no existing document → propose a new one.
 - **update** — a change to an existing feature's behaviour/flow/payload → its document needs updating.
