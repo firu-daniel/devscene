@@ -80,7 +80,7 @@ _BROKEN_CAUSE: Final = "no '- result:' line under '## Survey — task'"
 _ON: Final[dict[str, object]] = {"phases": {"docs": True}, "docs": {"root": "docs"}}
 _COST: Final = "the driver records no documentation targets for the branch"
 _PUSH_ENTRY: Final = (
-    "## A docs-target-list commit could not be pushed\n"
+    "## A docs-phase commit could not be pushed\n"
     "- **category:** silent-failure\n"
     "- **evidence:** pushed: failed\n"
     "- **cost this run:** the landed commit stays unpushed until the next push\n\n"

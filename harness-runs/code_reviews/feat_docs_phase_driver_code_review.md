@@ -14,7 +14,7 @@ The happy path, the resumes, the two-call limit on a refused commit and the limi
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 6** — Name the docs phase, not the target list, in the failed-push observation _(layer: devscene-flow-host)_
+1. [x] **Finding 6** — Name the docs phase, not the target list, in the failed-push observation _(layer: devscene-flow-host)_
 2. [ ] **Finding 5** — Name the unreadable list among the cases that leave `Dd` open _(layer: plugin)_
 3. [ ] **Finding 4** — Make every survey text encodable before it is logged _(layer: devscene-flow-host)_
 4. [ ] **Finding 7** — Give the one-block prompt cutter one owner _(layer: devscene-flow-host)_
