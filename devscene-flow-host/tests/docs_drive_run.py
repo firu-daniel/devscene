@@ -226,11 +226,13 @@ def surveys(*targets: Mapping[str, object], stop: bool = False) -> dict[str, obj
     }
 
 
-def writes(path: str, text: str, *, stop: bool = False) -> dict[str, object]:
-    return {
-        "return": {"outcome": "written", "doc_path": path},
-        "writes": {path: text, **_stop_file(stop)},
-    }
+def writes(
+    path: str, text: str, *, notes: Sequence[str] = (), stop: bool = False
+) -> dict[str, object]:
+    document: dict[str, object] = {"outcome": "written", "doc_path": path}
+    if notes:
+        document["notes"] = list(notes)
+    return {"return": document, "writes": {path: text, **_stop_file(stop)}}
 
 
 def reviews(
@@ -322,8 +324,8 @@ def document_lines(slug: str, path: str, subject: str) -> list[str]:
     ]
 
 
-def totals_line(written: int) -> str:
-    return f"[docs-drive] D: docs phase: {written} written, 0 skipped, 0 open"
+def totals_line(written: int, skipped: int = 0) -> str:
+    return f"[docs-drive] D: docs phase: {written} written, {skipped} skipped, 0 open"
 
 
 # --- the run ------------------------------------------------------------------------------------
