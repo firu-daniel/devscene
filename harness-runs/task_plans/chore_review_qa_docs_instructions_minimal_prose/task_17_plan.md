@@ -57,3 +57,7 @@
 - `clarification_digest_instructions.md` sends its reader to the exit list for *"the revert and re-stage duties each one carries"*. With that file's own path in mind, each duty can be followed.
 - In the two forks, `git diff HEAD` changes the exit list and nothing else.
 - Each of these has one instruction: exit 4 on a first write; exit 4 on a tracked file; exit 3 on a resume; exit 0 with an `index_sync:` line; a check with no needle left; a hit in an earlier block and nothing new to add.
+
+**Deviations from plan:**
+
+- **Assumption:** the second call after exit 4 runs without the machine-path check, which the plan does not say. The file then holds its committed content again, so a path already committed would be a hit, and rewriting it would undo the revert. Reversible: five words in one bullet.

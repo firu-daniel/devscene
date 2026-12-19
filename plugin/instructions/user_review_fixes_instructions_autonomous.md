@@ -103,7 +103,7 @@ In the Done summary, also roll up every assumption made under the ask-vs-assume 
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact statistics-update --push
 ```
 
-**Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it: **exit 0** (committed, or a landed exit 1 the wrapper already re-synced), **exit 1** (a refusal or a git failure, including a branch that moved under the wrapper), **exit 2** (protected-branch refusal), **exit 3** (`error: nothing to commit`: the file is already committed, and the call's push still runs).
+**Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it: **exit 0** (committed, or a landed exit 1 the wrapper already re-synced), **exit 1** (a refusal or a git failure), **exit 2** (protected-branch refusal), **exit 3** (`error: nothing to commit`: the file is already committed, and the call's push still runs), **exit 4** (the branch moved, or its ref could not be locked: nothing committed).
 
 ---
 
