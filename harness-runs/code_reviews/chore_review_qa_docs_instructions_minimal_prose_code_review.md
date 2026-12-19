@@ -16,7 +16,7 @@ The one recorded assumption, in Task 17 (the second call after exit 4 runs witho
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Delete the two repeated rules from the observations file _(layer: plugin)_
+1. [x] **Finding 1** — Delete the two repeated rules from the observations file _(layer: plugin)_
 2. [ ] **Finding 2** — Add the missing citers to the `prompt_injection_screen.md` list _(layer: general)_
 
 ---

@@ -28,7 +28,6 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 - **Retained during the run, written at the end.** Note each problem in this session when it happens, with its evidence as it stands then: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. Write nothing yet. Never rebuild evidence from memory at Phase D. The trip-wire entries need no notes: they are worked out at Phase D from files on disk.
 - **Skip the whole step when this session observed nothing and the branch has no tracked intake file**: no file, no commit of one and no Done-summary bullet. Where the step owns a ledger entry, still flip it, as `## Commit mechanics` → **Where the step owns a ledger entry.** states.
 - **When the branch's intake file is already tracked, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
-- **Best-effort — never a gate.** Log any failure and go on to the D.2 Done summary, after the revert, re-stage and report duties `## Commit mechanics` names.
 
 ## The script-driven path — what the run driver writes
 
@@ -98,7 +97,7 @@ How to evaluate them:
 
 Reading a file's title, its finding headings or its `## Must Fix` heading falls under `## Reading review findings — the narrow Phase-D exception`.
 
-These entries do not count towards the cap of 5. Write at most one per trip-wire.
+Write at most one entry per trip-wire.
 
 ## Dispositioned units — an entry per unit closed without a fix
 
