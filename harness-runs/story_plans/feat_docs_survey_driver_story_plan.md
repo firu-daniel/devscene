@@ -34,7 +34,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_survey_driver/task_<K>
 7. [x] **Task 7** — Decide from the changed paths whether a branch needs a docs survey _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Dispatch the docs survey and write its answer to the target list _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Check for a survey, commit the target list and tick the docs entry _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Run the docs-survey graph as one driver row _(layer: devscene-flow-host)_ _(points: 15)_
+10. [x] **Task 10** — Run the docs-survey graph as one driver row _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Give the docs entry its row in the driver's phase table _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Test the docs survey through whole drives _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Describe the docs-survey row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
