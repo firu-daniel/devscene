@@ -10,7 +10,7 @@ without a second survey, and no return of the agent faults the run.
   raises `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
   - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
-    last, and return the result unchanged;
+    last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`;
   - `phase_disabled` and `blocker` write nothing and are returned unchanged, with `NO_SURVEY_LINE`
     and one `silent-failure` observation;
   - any other outcome, a value that is refused, and a return that lacks a field are
@@ -63,6 +63,7 @@ BLOCKER_OUTCOME: Final = "blocker"
 INDEX_FILENAME: Final = "INDEX.md"
 SURVEY_FAILED_LINE: Final = "D: the docs survey failed: {cause}"
 NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
+NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
 _CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
 _NOT_REPORTED: Final = "not reported"
 
@@ -182,6 +183,9 @@ class DocsSurveyExecutor:
             return Failed("infra", one_line(str(error)))
         except OSError as error:
             return Failed("agent", one_line(f"the target list was not written: {error}"))
+        if result.outcome == TARGETS_NONE_OUTCOME:
+            reason = one_line(_text(document, "reason")).strip()
+            self._narrate(NOTHING_TO_WRITE_LINE.format(reason=reason))
         return result
 
     def _no_survey(self, reported: object) -> None:

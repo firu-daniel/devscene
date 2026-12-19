@@ -247,7 +247,10 @@ def test_nothing_to_document_is_written_with_its_reason(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     assert run.nothing("only internal names changed") == Completed("targets_none")
     assert run.text() == _TITLE + _NONE_SECTION
-    assert run.lines == [_HEARTBEAT]
+    assert run.lines == [
+        _HEARTBEAT,
+        "D: the docs survey found nothing to write: only internal names changed",
+    ]
 
 
 def test_a_list_with_a_title_keeps_it_and_gains_the_section(tmp_path: Path) -> None:

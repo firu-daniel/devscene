@@ -422,14 +422,17 @@ def test_targets_are_committed_once_and_the_drive_hands_off_dd_open(
 
 
 @pytest.mark.parametrize(
-    ("changed", "surveys", "reason", "sessions", "survey_line"),
+    ("changed", "surveys", "reason", "sessions", "survey_lines"),
     [
         pytest.param(
             _PRODUCT,
             [_NONE_ENTRY],
             "only names changed",
             ["docs-writer"],
-            _HEARTBEAT,
+            [
+                _HEARTBEAT,
+                "[docs-drive] D: the docs survey found nothing to write: only names changed",
+            ],
             id="the-survey-finds-nothing",
         ),
         pytest.param(
@@ -437,7 +440,7 @@ def test_targets_are_committed_once_and_the_drive_hands_off_dd_open(
             [],
             "no product-code changes",
             [],
-            "[docs-drive] docs phase: no product-code changes — skipped",
+            ["[docs-drive] docs phase: no product-code changes — skipped"],
             id="only-listed-paths-changed",
         ),
     ],
@@ -448,7 +451,7 @@ def test_nothing_to_document_ticks_dd_with_the_list_and_goes_on_to_the_statistic
     surveys: list[Mapping[str, object]],
     reason: str,
     sessions: list[str],
-    survey_line: str,
+    survey_lines: list[str],
 ) -> None:
     run = _Run(tmp_path, surveys, changed=changed)
     assert run.drive() == ("handed_off", "Do")
@@ -463,7 +466,7 @@ def test_nothing_to_document_ticks_dd_with_the_list_and_goes_on_to_the_statistic
     assert run.lines == [
         *_GATES_LINES,
         _GATES_RESOLVED,
-        survey_line,
+        *survey_lines,
         _LIST_COMMITTED,
         *_STATISTICS_LINES,
     ]
