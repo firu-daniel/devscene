@@ -76,14 +76,14 @@ Two commits bound the range:
 - **The whole-branch pair** — use it when there is no `<base>` section, or `git merge-base --is-ancestor <base> <end>` exits non-zero. Names, then content:
 
   ```
-  git diff --name-only origin/<default_branch>...<end> -- ':(top,exclude)<state_dir>/*<branch>*' ':(top,exclude)<state_dir>/docs_catalog/reviews/*'
+  git diff --name-only --no-renames origin/<default_branch>...<end> -- ':(top,exclude)<state_dir>/*<branch>*' ':(top,exclude)<state_dir>/docs_catalog/reviews/*'
   git diff origin/<default_branch>...<end> -- ':(top,exclude)<state_dir>/*<branch>*' ':(top,exclude)<state_dir>/docs_catalog/reviews/*'
   ```
 
 - **The since-last-survey pair** — use it otherwise. Names, then content:
 
   ```
-  git log -c --name-only --format= <base>..<end> --not origin/<default_branch> -- ':(top,exclude)<state_dir>/*<branch>*' ':(top,exclude)<state_dir>/docs_catalog/reviews/*'
+  git log -c --name-only --no-renames --format= <base>..<end> --not origin/<default_branch> -- ':(top,exclude)<state_dir>/*<branch>*' ':(top,exclude)<state_dir>/docs_catalog/reviews/*'
   git log -c -p --format=%h <base>..<end> --not origin/<default_branch> -- ':(top,exclude)<state_dir>/*<branch>*' ':(top,exclude)<state_dir>/docs_catalog/reviews/*'
   ```
 
@@ -92,11 +92,54 @@ Never run any of the four without the exclusions. The pair this picks is **the s
 - its slug is in an earlier section as `[-]` with the cause `moved to <run>`, for this `<run>`;
 - its reason is `reported as missed by the review of <slug>`, and that `<slug>` is itself a carried target.
 
-**Nothing to survey.** Apply this only before this run's survey. When the name list is empty or holds **only** non-product paths — `<state_dir>/`, `<docs_root>/`, `.claude/`, `<scripts_dir>/`, `*.test.*`, CI/config, lockfiles — write this run's section with `result: none` and the reason `no product-code changes`, commit it as `## Loop` step 1 states, log `docs phase: no product-code changes — skipped`, and end the phase. Where an earlier section holds a `[ ]` entry, do this instead: dispatch no survey, add this run's section by `## Loop` step 1's **Carry open entries over.**, commit it as that step states, and go to step 2.
+**Nothing to survey.** Apply this only before this run's survey. When the name list is empty or holds **only** paths on the list of `### Paths that need no survey` — write this run's section with `result: none` and the reason `no product-code changes`, commit it as `## Loop` step 1 states, log `docs phase: no product-code changes — skipped`, and end the phase. Where an earlier section holds a `[ ]` entry, do this instead: dispatch no survey, add this run's section by `## Loop` step 1's **Carry open entries over.**, commit it as that step states, and go to step 2.
+
+### Paths that need no survey
+
+Survey a branch that changed one path not on this list. Add no path to the list by judgement. A directory entry whose configured value is unset, empty or `.` covers nothing.
+
+Every path under:
+
+- `<state_dir>/`
+- `<docs_root>/`
+- `<scripts_dir>/`
+- `.claude/`
+- `.github/workflows/`
+
+Every file, in any directory, named:
+
+- `*.test.*`
+- `devscene.config.json`
+- `package-lock.json`
+- `npm-shrinkwrap.json`
+- `yarn.lock`
+- `pnpm-lock.yaml`
+- `bun.lock`
+- `bun.lockb`
+- `uv.lock`
+- `poetry.lock`
+- `Pipfile.lock`
+- `Cargo.lock`
+- `Gemfile.lock`
+- `composer.lock`
+- `go.sum`
+
+### The survey dispatch
+
+Fill `<names_command>` and `<diff_command>` with the two commands of the scoped branch diff, every value in them resolved.
+
+```
+mode: survey
+Branch diff: run both commands, the names first. Together they are the whole range to survey.
+<names_command>
+<diff_command>
+Index: <docs_root>/INDEX.md, where it exists.
+Docs tree: <docs_root>/
+```
 
 ## Loop
 
-1. **Survey.** Dispatch `docs-writer` with `mode: survey`, the scoped branch diff (name list + diff), the current `<docs_root>/INDEX.md` (if present), and the docs tree. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
+1. **Survey.** Dispatch `docs-writer` with the block of `### The survey dispatch`. Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
    - `targets` → write this run's section with `result: targets` and one `[ ]` entry per item of `` `docs-writer.targets` `` (`action` `new` / `update`, `slug`, `output_path`, `reason`, `entry_hints`), any entry for `<docs_root>/INDEX.md` last.
    - `targets_none` → log `` `docs-writer.reason` `` and write this run's section with `result: none` and that reason.
    - `phase_disabled` or `blocker`, or the third consecutive return that fails the check (`agent_return_contract.md` → `## A return that fails the check`) — this step's `error` route → log it, write no section, and end the phase.

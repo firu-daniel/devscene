@@ -1,0 +1,730 @@
+"""The rule this file exists to enforce: no failure of the docs survey or of its list's commit parks
+the run, only a tick that did not land. `check_docs_survey` leaves the docs entry to the engine
+session when the docs phase is off or `HEAD` already has a list, takes up a valid list an ended
+drive left on disk, writes the empty survey when no changed path needs one, and otherwise hands the
+range to the survey. `commit_docs_targets` makes one pushed `docs-targets` commit, with `--flip Dd`
+for an empty survey only, and leaves no refused list on disk or staged. `tick_docs_survey` makes the
+pushed `ledger-flip --entry Dd` commit, a refusal a `Failed`. `DOCS_SURVEY_FUNCTIONS` binds exactly
+the shipped graph's functions.
+
+The run copy, a git repository with the machine's `git` configuration shut out, and the main
+checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
+that logs its argv, runs a planted action in the run copy, prints a planted return block and exits
+with a planted code per call. Every expected value is a literal written from the task plan's rules,
+never taken from the output of the code under test.
+
+Deliberately not covered:
+- The real wrapper's `docs-targets` and `ledger-flip` kinds: its own suite's.
+- Which paths need a survey: `tests/test_docs_survey.py`.
+- The range's commands: `tests/test_survey_range.py`.
+- The dispatch and the list it writes: `tests/test_docs_survey_dispatch.py`.
+- The walk over the graph and its exits: the row runner's suite's.
+"""
+
+import asyncio
+import json
+import os
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final
+
+import pytest
+from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
+
+from devscene_flow_host.host.docs_survey_dispatch import DocsSurveyState
+from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, DocsSurveyFunctions
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from round_fixtures import commit, git
+
+_GRAPH = load_graph_file(
+    Path(__file__).resolve().parents[2] / "cli/templates/scripts/flows/task_docs_survey.graph.json"
+)
+_OPEN_LEDGER: Final = "# Flow progress\n\n- [x] G.     Gates\n- [ ] Dd.     Docs\n"
+_DONE_LEDGER: Final = "# Flow progress\n\n- [x] G.     Gates\n- [x] Dd.     Docs\n"
+_LEDGER_REL: Final = "state/flow_progress/feat_x_progress.md"
+_LIST_REL: Final = "state/docs_catalog/feat_x_doc_targets.md"
+_TITLE: Final = "# Documentation targets — feat_x\n"
+_TARGETS: Final = (
+    f"{_TITLE}\n"
+    "## Survey — task\n"
+    "- surveyed: 1234567\n"
+    "- result: targets\n"
+    "- [ ] `a` · new · docs/a.md\n"
+    "  - reason: new module\n"
+    "  - hints:\n"
+)
+_TICKED_TARGETS: Final = _TARGETS.replace("- [ ] `a`", "- [x] `a`")
+_NOTHING: Final = (
+    f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n- result: none\n- reason: nothing new\n"
+)
+_OTHER_RUN: Final = (
+    f"{_TITLE}\n"
+    "## Survey — user_review round 1\n"
+    "- surveyed: 1234567\n"
+    "- result: none\n"
+    "- reason: nothing new\n"
+)
+_BROKEN: Final = f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n"
+_BROKEN_CAUSE: Final = "no '- result:' line under '## Survey — task'"
+_ON: Final[dict[str, object]] = {"phases": {"docs": True}, "docs": {"root": "docs"}}
+_COST: Final = "the driver records no documentation targets for the branch"
+_PUSH_ENTRY: Final = (
+    "## A docs-target-list commit could not be pushed\n"
+    "- **category:** silent-failure\n"
+    "- **evidence:** pushed: failed\n"
+    "- **cost this run:** the landed commit stays unpushed until the next push\n\n"
+)
+_COMMITTED_LINE: Final = (
+    "D: docs target list committed: 1234567 chore: Record docs targets for feat_x"
+)
+_TICKED_LINE: Final = "D: ledger entry Dd ticked: 1234567 chore: Flow progress Dd for feat_x"
+_REFUSED_CAUSE: Final = "commit-on-branch.sh --artifact docs-targets exited 1: refused"
+_LOCKED_CAUSE: Final = "commit-on-branch.sh --artifact docs-targets exited 4: a ref lock is held"
+_GIT: Final = "git -c user.name=r -c user.email=r@r -c core.hooksPath=/dev/null"
+_STAGE: Final = f"{_GIT} add -- {_LIST_REL}"
+_LAND: Final = f"{_STAGE} && {_GIT} commit -q -m Land -- {_LIST_REL}"
+_Returned = tuple[int, str, str]
+_REFUSED: Final[_Returned] = (1, "error: refused\n", _STAGE)
+_LOCKED: Final[_Returned] = (4, "error: a ref lock is held\n", _STAGE)
+
+_not_as_root = pytest.mark.skipif(
+    os.geteuid() == 0, reason="root ignores a directory's permission bits"
+)
+
+
+def _entry(problem: str, cause: str) -> str:
+    return (
+        f"## {problem}\n"
+        "- **category:** silent-failure\n"
+        f"- **evidence:** {cause}\n"
+        f"- **cost this run:** {_COST}\n\n"
+    )
+
+
+def _not_surveyed_entry(cause: str) -> str:
+    return _entry("The docs survey was not made", cause)
+
+
+def _not_committed_entry(cause: str) -> str:
+    return _entry("The docs target list was written but not committed", cause)
+
+
+def _commit_return(
+    *, files: int = 1, flipped: str = "none", pushed: str = "yes", action: str = ":"
+) -> _Returned:
+    return (
+        0,
+        "commit_sha: 1234567\n"
+        "subject: chore: Record docs targets for feat_x\n"
+        f"files_committed: {files}\n"
+        "plan_flipped: none\n"
+        f"ledger_flipped: {flipped}\n"
+        f"pushed: {pushed}\n",
+        action,
+    )
+
+
+def _tick_return(*, files: int = 1, pushed: str = "yes") -> _Returned:
+    return (
+        0,
+        "commit_sha: 1234567\n"
+        "subject: chore: Flow progress Dd for feat_x\n"
+        f"files_committed: {files}\n"
+        "plan_flipped: none\n"
+        "ledger_flipped: none\n"
+        f"pushed: {pushed}\n",
+        ":",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+
+
+class _Run:
+    def __init__(
+        self,
+        tmp_path: Path,
+        calls: Sequence[_Returned] = (),
+        *,
+        config: dict[str, object] | None = None,
+        ledger: str | None = _OPEN_LEDGER,
+    ) -> None:
+        """`calls` is one `(exit code, stdout, action)` per wrapper call, in order; `config` is
+        what the run copy's configuration holds beside its fixed keys."""
+        self.main = tmp_path / "main"
+        self.worktree = tmp_path / "copy"
+        self.lines: list[str] = []
+        self.state = DocsSurveyState()
+        scripts = self.main / "tools"
+        scripts.mkdir(parents=True)
+        fixed = {"defaultBranch": "dev", "stateDir": "state", "scriptsDir": "tools"}
+        (self.main / "devscene.config.json").write_text(json.dumps(fixed), encoding="utf-8")
+        for n, (code, stdout, action) in enumerate(calls, start=1):
+            (scripts / f"stdout_{n}.txt").write_text(stdout, encoding="utf-8")
+            (scripts / f"code_{n}.txt").write_text(f"{code}\n", encoding="utf-8")
+            (scripts / f"action_{n}.sh").write_text(f"{action}\n", encoding="utf-8")
+        wrapper = scripts / "commit-on-branch.sh"
+        wrapper.write_text(
+            "#!/usr/bin/env bash\n"
+            'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+            'printf \'%s\\n\' "$*" >>"$here/calls.log"\n'
+            'n="$(wc -l <"$here/calls.log" | tr -d " ")"\n'
+            'bash "$here/action_$n.sh" || exit 9\n'
+            'cat "$here/stdout_$n.txt"\n'
+            'exit "$(cat "$here/code_$n.txt")"\n',
+            encoding="utf-8",
+        )
+        self.worktree.mkdir()
+        git(self.worktree, "init", "-q", "-b", "dev")
+        self.config = self.worktree / "devscene.config.json"
+        held = {**fixed, **(_ON if config is None else config)}
+        self.config.write_text(json.dumps(held), encoding="utf-8")
+        commit(self.worktree, [self.config], "chore: Plant")
+        git(self.worktree, "checkout", "-q", "-b", "feat_x")
+        self.ledger = self.worktree / _LEDGER_REL
+        if ledger is not None:
+            self.ledger.parent.mkdir(parents=True)
+            self.ledger.write_text(ledger, encoding="utf-8")
+        self.list = self.worktree / _LIST_REL
+        self.observations = Observations()
+        self.observations.bind(
+            ObservationsTarget(
+                repo_root=self.worktree,
+                main_repo=self.main,
+                state_dir="state",
+                branch="feat_x",
+                wrapper=wrapper,
+                record=tmp_path / "logs" / "observations.json",
+                home=str(tmp_path / "home"),
+                now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
+                log=self.lines.append,
+            )
+        )
+        self.observations.start()
+        self.functions = DocsSurveyFunctions(
+            repo_root=self.worktree,
+            main_repo=self.main,
+            state_dir="state",
+            branch="feat_x",
+            state=self.state,
+            narrate=self.lines.append,
+            observations=self.observations,
+        )
+
+    def change(self, rel: str) -> None:
+        path = self.worktree / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("changed\n", encoding="utf-8")
+        commit(self.worktree, [path], "feat: Change")
+
+    def plant(self, text: str, *, committed: bool = False) -> None:
+        self.list.parent.mkdir(parents=True, exist_ok=True)
+        self.list.write_text(text, encoding="utf-8")
+        if committed:
+            commit(self.worktree, [self.list], "chore: Plant list")
+
+    def run(self, function: str) -> NodeResult:
+        call = Call("node", function, MappingProxyType({}), MappingProxyType({}), (), ())
+        return asyncio.run(self.functions.run(call))
+
+    def check(self) -> NodeResult:
+        return self.run("check_docs_survey")
+
+    def commit(self) -> NodeResult:
+        return self.run("commit_docs_targets")
+
+    def tick(self) -> NodeResult:
+        return self.run("tick_docs_survey")
+
+    @property
+    def head(self) -> str:
+        return git(self.worktree, "rev-parse", "HEAD").strip()
+
+    @property
+    def text(self) -> str:
+        return self.list.read_text(encoding="utf-8")
+
+    @property
+    def list_status(self) -> str:
+        return git(self.worktree, "status", "--porcelain", "--", _LIST_REL)
+
+    @property
+    def observed(self) -> str:
+        """The entries this drive observed, between the file's heading and its closing label."""
+        text = (self.worktree / "state/improvement_observations/feat_x.md").read_text(
+            encoding="utf-8"
+        )
+        return text.removeprefix("# Run driver — 2026-11-27T10:00:00Z\n\n").removesuffix(
+            "# Task run (Phase D)\n"
+        )
+
+    @property
+    def wrapper_calls(self) -> list[str]:
+        log = self.main / "tools" / "calls.log"
+        return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    @property
+    def commit_call(self) -> str:
+        return f"--repo {self.worktree} --artifact docs-targets --push"
+
+    @property
+    def flip_call(self) -> str:
+        return f"--repo {self.worktree} --artifact docs-targets --flip Dd --push"
+
+    @property
+    def tick_call(self) -> str:
+        return f"--repo {self.worktree} --artifact ledger-flip --entry Dd --push"
+
+
+def test_the_table_binds_exactly_the_graphs_functions(tmp_path: Path) -> None:
+    assert dict(DOCS_SURVEY_FUNCTIONS) == {
+        "check_docs_survey": "survey",
+        "commit_docs_targets": "committed",
+        "tick_docs_survey": "committed",
+    }
+    assert set(_GRAPH.vocabulary.functions or {}) == set(DOCS_SURVEY_FUNCTIONS)
+    functions = _Run(tmp_path).functions
+    assert all(functions.provides(name) for name in DOCS_SURVEY_FUNCTIONS)
+    assert not functions.provides("tick_statistics")
+
+
+def test_an_unknown_function_is_a_lookup_error(tmp_path: Path) -> None:
+    with pytest.raises(LookupError) as raised:
+        _Run(tmp_path).run("tick_statistics")
+    assert str(raised.value) == "DocsSurveyFunctions provides no function 'tick_statistics'"
+
+
+# --- check_docs_survey --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("config", "cause"),
+    [
+        ({"phases": {"docs": False}, "docs": {"root": "docs"}}, "phases.docs is off"),
+        ({}, "phases.docs is off"),
+        ({"phases": {"docs": "yes"}, "docs": {"root": "docs"}}, "phases.docs is not a boolean"),
+    ],
+)
+def test_a_docs_phase_not_on_is_listed_and_changes_nothing(
+    tmp_path: Path, config: dict[str, object], cause: str
+) -> None:
+    run = _Run(tmp_path, config=config)
+    run.change("src/a.py")
+    head = run.head
+    assert run.check() == Completed("listed")
+    assert run.lines == [f"D: no docs survey: {cause}; the docs entry stays open"]
+    assert run.observed == ""
+    assert run.ledger.read_text(encoding="utf-8") == _OPEN_LEDGER
+    assert run.wrapper_calls == []
+    assert run.head == head
+    assert not run.list.exists()
+
+
+def test_an_unreadable_configuration_is_listed_and_changes_nothing(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.config.write_text("{", encoding="utf-8")
+    assert run.check() == Completed("listed")
+    assert run.lines == [
+        f"D: no docs survey: {run.config}: not valid JSON; the docs entry stays open"
+    ]
+    assert run.observed == ""
+    assert run.ledger.read_text(encoding="utf-8") == _OPEN_LEDGER
+    assert run.wrapper_calls == []
+
+
+def test_the_docs_phase_on_with_no_docs_root_is_not_surveyed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, config={"phases": {"docs": True}})
+    run.plant(_TARGETS, committed=True)
+    assert run.check() == Completed("not_surveyed")
+    assert run.lines == ["D: the docs survey was not made: docs.root is not set"]
+    assert run.observed == _not_surveyed_entry("docs.root is not set")
+
+
+@pytest.mark.parametrize(("text", "outcome"), [(_TARGETS, "listed"), (_NOTHING, "nothing")])
+def test_a_committed_list_is_not_surveyed_again(tmp_path: Path, text: str, outcome: str) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(text, committed=True)
+    assert run.check() == Completed(outcome)
+    assert run.lines == []
+    assert run.state == DocsSurveyState()
+
+
+def test_a_sessions_uncommitted_tick_is_left_untouched(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_TARGETS, committed=True)
+    run.plant(_TICKED_TARGETS)
+    assert run.check() == Completed("listed")
+    assert run.text == _TICKED_TARGETS
+
+
+def test_a_committed_section_that_does_not_parse_is_listed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_BROKEN, committed=True)
+    run.plant(_TARGETS)
+    assert run.check() == Completed("listed")
+    assert run.lines == [
+        f"D: the committed docs target list does not parse: {run.list}: {_BROKEN_CAUSE}"
+    ]
+    assert run.observed == ""
+    assert run.text == _TARGETS
+
+
+def test_a_list_with_another_runs_section_only_is_listed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_OTHER_RUN, committed=True)
+    assert run.check() == Completed("listed")
+    assert run.lines == [
+        "D: no docs survey: the target list holds another run's section only; the engine session "
+        "surveys what changed since"
+    ]
+    assert run.text == _OTHER_RUN
+
+
+@pytest.mark.parametrize("text", [_TARGETS, _NOTHING])
+def test_a_valid_list_on_disk_is_written_without_a_survey(tmp_path: Path, text: str) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(text)
+    assert run.check() == Completed("written")
+    assert run.text == text
+    assert run.lines == []
+    assert run.state == DocsSurveyState()
+
+
+@pytest.mark.parametrize("raw", [_BROKEN.encode(), b"\xff\n"])
+def test_a_list_on_disk_that_does_not_parse_is_put_back_and_surveyed(
+    tmp_path: Path, raw: bytes
+) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant("")
+    run.list.write_bytes(raw)
+    git(run.worktree, "add", "--", _LIST_REL)
+    assert run.check() == Completed("survey")
+    cause = _BROKEN_CAUSE if raw != b"\xff\n" else "not UTF-8 text"
+    assert run.lines == [f"D: the uncommitted docs target list is put back: {run.list}: {cause}"]
+    assert run.observed == ""
+    assert not run.list.exists()
+    assert run.list_status == ""
+
+
+def test_a_broken_section_after_a_committed_title_goes_back_to_the_title(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_TITLE, committed=True)
+    run.plant(_BROKEN)
+    assert run.check() == Completed("survey")
+    assert run.text == _TITLE
+    assert run.list_status == ""
+
+
+@_not_as_root
+def test_a_broken_list_that_cannot_be_put_back_is_not_surveyed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_BROKEN)
+    run.list.parent.chmod(0o555)
+    try:
+        assert run.check() == Completed("not_surveyed")
+    finally:
+        run.list.parent.chmod(0o755)
+    assert run.lines == [
+        f"D: the uncommitted docs target list is put back: {run.list}: {_BROKEN_CAUSE}",
+        f"D: the docs target list was not put back: [Errno 13] Permission denied: '{run.list}'",
+        f"D: the docs survey was not made: {run.list}: {_BROKEN_CAUSE}",
+    ]
+    assert run.observed == _not_surveyed_entry(f"{_LIST_REL}: {_BROKEN_CAUSE}")
+    assert run.state == DocsSurveyState()
+
+
+def test_only_listed_paths_changed_writes_the_empty_survey(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("docs/a.md")
+    run.change("tools/run.sh")
+    assert run.check() == Completed("written")
+    assert run.text == (
+        "# Documentation targets — feat_x\n\n"
+        "## Survey — task\n"
+        f"- surveyed: {run.head}\n"
+        "- result: none\n"
+        "- reason: no product-code changes\n"
+    )
+    assert run.lines == ["docs phase: no product-code changes — skipped"]
+    assert run.observed == ""
+    assert run.state == DocsSurveyState()
+
+
+def test_a_product_change_hands_the_range_and_the_docs_root_to_the_survey(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("docs/a.md")
+    run.change("src/a.py")
+    assert run.check() == Completed("survey")
+    assert run.state.docs_root == "docs"
+    assert run.state.range is not None
+    assert run.state.range.surveyed == run.head
+    assert run.state.range.names == ("docs/a.md", "src/a.py")
+    assert run.lines == []
+    assert not run.list.exists()
+
+
+def test_a_range_git_refuses_is_not_surveyed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    git(run.worktree, "branch", "-q", "-D", "dev")
+    assert run.check() == Completed("not_surveyed")
+    assert len(run.lines) == 1
+    assert run.lines[0].startswith(
+        "D: the docs survey was not made: git rev-parse --verify --quiet 'dev^{commit}' in "
+    )
+    assert run.observed.count("## The docs survey was not made\n") == 1
+
+
+def test_an_unanticipated_error_is_not_surveyed_with_a_cause_on_one_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_args: object) -> None:
+        raise ValueError("first\nsecond")
+
+    monkeypatch.setattr("devscene_flow_host.host.docs_survey_step.read_survey_range", refuse)
+    run = _Run(tmp_path)
+    assert run.check() == Completed("not_surveyed")
+    assert run.lines == ["D: the docs survey was not made: first second"]
+    assert run.observed == _not_surveyed_entry("first second")
+
+
+# --- commit_docs_targets ------------------------------------------------------------------------
+
+
+def test_a_list_with_targets_is_committed_with_the_entry_open(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_commit_return()])
+    run.plant(_TARGETS)
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [run.commit_call]
+    assert run.lines == [_COMMITTED_LINE]
+    assert run.observed == ""
+    assert run.text == _TARGETS
+
+
+def test_an_empty_survey_is_committed_with_the_entrys_tick(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_commit_return(files=2, flipped="- [x] Dd.     Docs")])
+    run.plant(_NOTHING)
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [run.flip_call]
+    assert run.lines == [_COMMITTED_LINE]
+
+
+def test_nothing_to_commit_is_committed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [(3, "error: nothing to commit\n", ":")])
+    run.plant(_TARGETS, committed=True)
+    assert run.commit() == Completed("committed")
+    assert run.lines == ["D: docs target list committed: not reported"]
+    assert run.observed == ""
+
+
+@pytest.mark.parametrize("text", [None, _TITLE, _OTHER_RUN, _BROKEN])
+def test_no_valid_section_on_disk_is_rechecked_with_no_commit(
+    tmp_path: Path, text: str | None
+) -> None:
+    run = _Run(tmp_path)
+    if text is not None:
+        run.plant(text)
+    assert run.commit() == Completed("recheck")
+    assert run.wrapper_calls == []
+    assert run.lines == []
+
+
+def test_a_list_that_cannot_be_read_is_rechecked(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.list.mkdir(parents=True)
+    assert run.commit() == Completed("recheck")
+    assert run.wrapper_calls == []
+
+
+def test_a_ref_lock_at_the_commit_is_retried(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_LOCKED, _commit_return()])
+    run.plant(_TARGETS)
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [run.commit_call] * 2
+    assert run.lines == [_COMMITTED_LINE]
+
+
+@pytest.mark.parametrize(
+    ("calls", "cause"), [([_REFUSED], _REFUSED_CAUSE), ([_LOCKED] * 3, _LOCKED_CAUSE)]
+)
+def test_a_refused_new_list_is_gone_from_disk_and_from_the_index(
+    tmp_path: Path, calls: list[_Returned], cause: str
+) -> None:
+    run = _Run(tmp_path, calls)
+    run.plant(_TARGETS)
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call] * len(calls)
+    assert run.lines == [f"D: the docs target list was not committed: {cause}"]
+    assert run.observed == _not_committed_entry(cause)
+    assert not run.list.exists()
+    assert run.list_status == ""
+
+
+def test_a_refused_list_goes_back_to_its_committed_bytes(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED])
+    run.plant(_TITLE, committed=True)
+    run.plant(_TARGETS)
+    assert run.commit() == Completed("not_committed")
+    assert run.text == _TITLE
+    assert run.list_status == ""
+
+
+def test_putting_the_list_back_runs_no_hook_of_the_repository(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED])
+    run.plant(_TARGETS)
+    ran = tmp_path / "hook-ran"
+    hook = run.worktree / ".git/hooks/post-index-change"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text(f"#!/bin/sh\n: >'{ran}'\n", encoding="utf-8")
+    hook.chmod(0o755)
+    assert run.commit() == Completed("not_committed")
+    assert not ran.exists()
+
+
+def test_a_list_that_cannot_be_unstaged_is_one_more_line(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [(1, "error: refused\n", f"{_STAGE} && : >.git/index.lock")])
+    run.plant(_TARGETS)
+    assert run.commit() == Completed("not_committed")
+    assert len(run.lines) == 2
+    assert run.lines[0] == f"D: the docs target list was not committed: {_REFUSED_CAUSE}"
+    assert run.lines[1].startswith(
+        f"D: the docs target list was not put back: git reset -- {_LIST_REL} exited 128 ("
+    )
+    assert run.observed == _not_committed_entry(_REFUSED_CAUSE)
+    assert not run.list.exists()
+
+
+@pytest.mark.parametrize(
+    ("text", "returned", "cause"),
+    [
+        (_TARGETS, _commit_return(files=0), "files_committed: 0"),
+        (_NOTHING, _commit_return(), "ledger_flipped: none, not Dd"),
+    ],
+)
+def test_a_commit_that_landed_wrong_is_not_committed(
+    tmp_path: Path, text: str, returned: _Returned, cause: str
+) -> None:
+    run = _Run(tmp_path, [returned])
+    run.plant(text)
+    assert run.commit() == Completed("not_committed")
+    cause = f"commit_sha: 1234567 — {cause}"
+    assert run.lines == [f"D: the docs target list was not committed: {cause}"]
+    assert run.observed == _not_committed_entry(cause)
+    assert not run.list.exists()
+
+
+@pytest.mark.parametrize(
+    ("returned", "cause"),
+    [
+        ((1, "error: refused\n", _LAND), _REFUSED_CAUSE),
+        (_commit_return(action=_LAND), "commit_sha: 1234567 — ledger_flipped: none, not Dd"),
+    ],
+)
+def test_a_list_that_landed_after_all_is_rechecked_and_kept(
+    tmp_path: Path, returned: _Returned, cause: str
+) -> None:
+    run = _Run(tmp_path, [returned])
+    run.plant(_NOTHING)
+    assert run.commit() == Completed("recheck")
+    assert run.lines == [f"D: the docs target list was not committed: {cause}"]
+    assert run.observed == _not_committed_entry(cause)
+    assert run.text == _NOTHING
+    assert run.check() == Completed("nothing")
+
+
+def test_a_wrapper_that_cannot_be_launched_is_not_committed_nor_put_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # With no `PATH` neither `bash` nor the `git` that reads `HEAD` can be launched.
+    run = _Run(tmp_path)
+    run.plant(_TARGETS)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    assert run.commit() == Completed("not_committed")
+    assert run.lines == [
+        "D: the docs target list was not committed: [Errno 2] No such file or directory: 'bash'",
+        "D: the docs target list was not put back: [Errno 2] No such file or directory: 'git'",
+    ]
+    assert run.text == _TARGETS
+
+
+def test_a_main_checkout_with_no_configuration_is_not_committed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_TARGETS)
+    (run.main / "devscene.config.json").unlink()
+    assert run.commit() == Completed("not_committed")
+    assert run.lines == [
+        f"D: the docs target list was not committed: no devscene.config.json at {run.main}"
+    ]
+    assert not run.list.exists()
+
+
+@pytest.mark.parametrize(("value", "entry"), [("refused", ""), ("failed", _PUSH_ENTRY)])
+def test_a_push_that_did_not_land_is_logged_and_changes_no_outcome(
+    tmp_path: Path, value: str, entry: str
+) -> None:
+    run = _Run(tmp_path, [_commit_return(pushed=value)])
+    run.plant(_TARGETS)
+    assert run.commit() == Completed("committed")
+    assert run.lines == [_COMMITTED_LINE, f"D: the push did not land: {value}"]
+    assert run.observed == entry
+
+
+# --- tick_docs_survey ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ledger", [_OPEN_LEDGER, _DONE_LEDGER])
+def test_the_tick_is_committed_also_when_the_entry_was_already_ticked(
+    tmp_path: Path, ledger: str
+) -> None:
+    run = _Run(tmp_path, [_tick_return()], ledger=ledger)
+    assert run.tick() == Completed("committed")
+    assert run.ledger.read_text(encoding="utf-8") == _DONE_LEDGER
+    assert run.wrapper_calls == [run.tick_call]
+    assert run.lines == [_TICKED_LINE]
+
+
+@pytest.mark.parametrize(
+    ("returned", "failed"),
+    [
+        (
+            (1, "error: refused\n", ":"),
+            Failed("agent", "commit-on-branch.sh --artifact ledger-flip exited 1: refused"),
+        ),
+        (
+            (4, "error: a ref lock is held\n", ":"),
+            Failed(
+                "infra", "commit-on-branch.sh --artifact ledger-flip exited 4: a ref lock is held"
+            ),
+        ),
+    ],
+)
+def test_a_refused_tick_is_a_failure_not_retried_here(
+    tmp_path: Path, returned: _Returned, failed: Failed
+) -> None:
+    run = _Run(tmp_path, [returned])
+    assert run.tick() == failed
+    assert run.wrapper_calls == [run.tick_call]
+    assert run.lines == []
+
+
+def test_a_missing_ledger_fails_the_tick_before_the_wrapper(tmp_path: Path) -> None:
+    run = _Run(tmp_path, ledger=None)
+    assert run.tick() == Failed("agent", f"the ledger '{_LEDGER_REL}' does not exist")
+    assert run.wrapper_calls == []
+
+
+def test_a_tick_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_tick_return(files=0)])
+    assert run.tick() == Completed("landed_wrong", "commit_sha: 1234567 — files_committed: 0")
+    assert run.lines == []

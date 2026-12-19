@@ -1,0 +1,157 @@
+{
+  "formatVersion": 6,
+  "flow": "task_docs_survey",
+  "description": "Phase D's docs survey step. check decides whether the branch needs a survey and reads a list an earlier session left; survey dispatches docs-writer once and its targets are written to the list; commit and land commit the list, with the docs entry ticked when there is nothing to write; tick ticks that entry alone after a failure. A committed list with targets ends the walk with the entry open, for the engine session, and so does a docs phase found off, whose entry is never ticked. No failure of the survey or of the list's commit parks: only a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with survey, so no pause leaves the list uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "survey": {},
+      "written": {},
+      "listed": {},
+      "nothing": {},
+      "not_surveyed": {},
+      "targets": {},
+      "targets_none": {},
+      "phase_disabled": {},
+      "blocker": {},
+      "committed": {},
+      "not_committed": {},
+      "recheck": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<survey_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "check_docs_survey": {},
+      "commit_docs_targets": {},
+      "tick_docs_survey": {}
+    }
+  },
+  "start": "check",
+  "entries": [
+    "check"
+  ],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "check": {
+      "kind": "function",
+      "function": "check_docs_survey",
+      "outcomes": {
+        "survey": {
+          "to": "survey"
+        },
+        "written": {
+          "to": "land"
+        },
+        "listed": {
+          "to": "survey_end"
+        },
+        "nothing": {
+          "to": "tick"
+        },
+        "not_surveyed": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "check"
+        }
+      }
+    },
+    "survey": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs survey · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## What to survey → ### The survey dispatch",
+      "outcomes": {
+        "targets": {
+          "to": "commit"
+        },
+        "targets_none": {
+          "to": "commit"
+        },
+        "phase_disabled": {
+          "to": "survey_end"
+        },
+        "blocker": {
+          "to": "tick"
+        },
+        "error": {
+          "to": "tick"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_docs_targets",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "survey_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "recheck": {
+          "to": "check"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "land": {
+      "kind": "function",
+      "function": "commit_docs_targets",
+      "outcomes": {
+        "committed": {
+          "to": "survey_end"
+        },
+        "not_committed": {
+          "to": "tick"
+        },
+        "recheck": {
+          "to": "check"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "land"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_docs_survey",
+      "outcomes": {
+        "committed": {
+          "to": "survey_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "survey_end": {
+      "kind": "terminal",
+      "binding": "<survey_end>"
+    }
+  }
+}

@@ -37,10 +37,10 @@ refused row commit left untracked, never the reports of a row whose refused comm
 back to its bytes at `HEAD`. Narration is appended to `--log`: a row's lines under its phase's
 prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
 fresh drive, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
-`[gates-drive] ` for the Run gates row, `[stats-drive] ` for the statistics row, `[obs-drive] `
-for the observations row, `[digest-drive] ` for the clarification-digest row, `[complete-drive] `
-for the run-complete row — and the driver's own lines, a fault's cause included, under
-`DRIVE_NARRATION`, `[run-drive] `.
+`[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
+for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
+clarification-digest row, `[complete-drive] ` for the run-complete row — and the driver's own
+lines, a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.

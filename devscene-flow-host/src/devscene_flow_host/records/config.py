@@ -1,14 +1,18 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads six keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
-`layers` and `commands.typecheck`, and refuses a configuration with no `defaultBranch`, as
-`hr_config_load` does; a `defaultBranch` that is not a string is a `RecordError`. `stateDir`,
-`scriptsDir` and `phases` are read as the bash walker's reader reads them in
-`cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` / `hr_state_dir`,
-`scriptsDir` as `hr_scripts_dir`, `phases` as `hr_phase_enabled`. `layers` is read into
-`LayerConfig` values in order; no bash reader of `layers[]` exists, so its shape is
+The rule: `read_config` reads seven keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
+`layers`, `commands.typecheck` and `docs.root`, and refuses a configuration with no
+`defaultBranch`, as `hr_config_load` does; a `defaultBranch` that is not a string is a
+`RecordError`. `stateDir`, `scriptsDir` and `phases` are read as the bash walker's reader
+reads them in `cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` /
+`hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as `hr_phase_enabled`. `layers` is read
+into `LayerConfig` values in order; no bash reader of `layers[]` exists, so its shape is
 `schemas/devscene.config.schema.json`'s, and an absent or `null` `layers` is `()`.
 `commands.typecheck` is a string as `hr_command` reads it, `None` when unset, else a `RecordError`.
+`docs.root` has no bash reader, so its shape is the schema's, read with trailing `/` removed; an
+absent `docs`, a `docs` that is not an object, and a `root` that is not a string or is empty once
+stripped are each `None`, never a `RecordError`, since a run with the docs phase off reads this
+file too.
 It reads values and decides nothing about what they mean to the walk.
 
 Deliberately not checked:
@@ -51,7 +55,8 @@ class LayerConfig:
 class HarnessConfig:
     """`state_dir` and `scripts_dir` are repo-relative with no trailing `/`. `phases` holds
     exactly the `PHASES` keys, in that order: `True` on, `False` off, `None` unresolvable.
-    `typecheck_command` is `commands.typecheck` as written, `None` when unset."""
+    `typecheck_command` is `commands.typecheck` as written, `None` when unset.
+    `docs_root` is `docs.root` with no trailing `/`, `None` when unset or unusable."""
 
     state_dir: str
     scripts_dir: str
@@ -59,6 +64,7 @@ class HarnessConfig:
     phases: Mapping[str, bool | None]
     layers: tuple[LayerConfig, ...] = ()
     typecheck_command: str | None = None
+    docs_root: str | None = None
 
 
 def read_config(repo_root: Path) -> HarnessConfig:
@@ -86,6 +92,7 @@ def read_config(repo_root: Path) -> HarnessConfig:
         phases=_phases(document),
         layers=_layers(document),
         typecheck_command=_typecheck_command(document, path),
+        docs_root=_docs_root(document),
     )
 
 
@@ -113,6 +120,14 @@ def _typecheck_command(document: dict[str, object], path: Path) -> str | None:
     if value is None or isinstance(value, str):
         return value
     raise RecordError(f"{path}: commands.typecheck is not a string")
+
+
+def _docs_root(document: dict[str, object]) -> str | None:
+    docs = document.get("docs")
+    value = docs.get("root") if isinstance(docs, dict) else None
+    if not isinstance(value, str):
+        return None
+    return value.rstrip("/") or None
 
 
 def _phases(document: dict[str, object]) -> Mapping[str, bool | None]:

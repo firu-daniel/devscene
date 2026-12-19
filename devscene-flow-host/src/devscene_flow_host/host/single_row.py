@@ -123,8 +123,12 @@ class RowRequest:
 
 @dataclass(frozen=True)
 class RowOutcome:
+    """`next_entry` is the ledger entry a `handed_off` row leaves open for the engine session;
+    `run_single_row` never sets it."""
+
     kind: StopKind
     consumed: tuple[int, ...] = ()
+    next_entry: str | None = None
 
 
 class RefusingExecutor:

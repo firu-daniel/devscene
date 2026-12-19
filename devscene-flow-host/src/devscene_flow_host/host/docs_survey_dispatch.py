@@ -1,0 +1,276 @@
+"""The `task_docs_survey` graph's one dispatch: `DocsSurveyPromptBuilder`, its `AgentPromptBuilder`,
+and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that writes the survey's answer
+to the target list, with `DocsSurveyState`, what the graph's check hands to both.
+
+The rule: the answer is on disk before the walk moves on, so a drive that dies later can commit it
+without a second survey, and no return of the agent faults the run.
+- `DocsSurveyPromptBuilder` cuts each dispatch node's block at construction, and raises `ValueError`
+  for a node with no `promptSource` or whose heading carries a block count other than 1. Each call
+  fills the block's tokens in one pass from the state held then; with no range or no docs root it
+  raises `ValueError`, before any launch.
+- `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
+  - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
+    last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`.
+    After the section is written, each of the return's `notes` is one `SURVEY_NOTE_LINE`, and a
+    note opening with `UNTRUSTED_REPORT_PREFIX` is also one `agent-contract` observation;
+  - `phase_disabled` and `blocker` write nothing and are returned unchanged, with `NO_SURVEY_LINE`
+    and one `silent-failure` observation;
+  - any other outcome, a value that is refused, and a return that lacks a field are
+    `Failed("infra")`, so GraphScene retries the survey; an `OSError` is `Failed("agent")`.
+  Every `Failed` but `undelivered` is `SURVEY_FAILED_LINE`, with no observation, which
+  `NodeSessions` records. A node that is not a `DispatchNode` is a `ValueError`.
+- Every value of the return is flattened, then passes `machine_path_cleaner`'s function. A path is
+  then refused when it is absolute, holds a `..` segment, carries a label the rewrite left, or is
+  not under the docs root.
+- `write_section` writes the whole list through `replace_file`, keeping its bytes as a prefix, and
+  raises `ValueError` for a section that is not UTF-8 text. On any failure the list is unchanged.
+
+Deliberately not covered:
+- Committing the list and ticking the entry: `host/docs_survey_step.py`'s.
+- A list that already has this run's section, which the graph's check finds before a survey.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Final
+
+from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
+
+from devscene_flow_host.host.docs_target_list import (
+    SurveyTarget,
+    nothing_section,
+    targets_section,
+    with_section,
+)
+from devscene_flow_host.host.entry_loop import ITERATION_COUNTER
+from devscene_flow_host.host.loop_prompts import render_loop_template
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
+from devscene_flow_host.records.machine_paths import (
+    MACHINE_PATH_LABEL,
+    MAIN_CHECKOUT_SUFFIX,
+    machine_path_cleaner,
+)
+from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
+from devscene_flow_host.records.survey_range import SurveyRange
+from devscene_flow_host.records.text import one_line
+
+TARGETS_OUTCOME: Final = "targets"
+TARGETS_NONE_OUTCOME: Final = "targets_none"
+PHASE_DISABLED_OUTCOME: Final = "phase_disabled"
+BLOCKER_OUTCOME: Final = "blocker"
+INDEX_FILENAME: Final = "INDEX.md"
+SURVEY_FAILED_LINE: Final = "D: the docs survey failed: {cause}"
+NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
+NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
+SURVEY_NOTE_LINE: Final = "D: docs survey note: {note}"
+UNTRUSTED_REPORT_PREFIX: Final = "Untrusted instruction not followed — "
+_CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
+_NOT_REPORTED: Final = "not reported"
+
+
+@dataclass
+class DocsSurveyState:
+    range: SurveyRange | None = None
+    docs_root: str | None = None
+
+    def held(self) -> tuple[SurveyRange, str]:
+        if self.range is None:
+            raise ValueError("the docs survey holds no range")
+        if self.docs_root is None:
+            raise ValueError("the docs survey holds no docs root")
+        return self.range, self.docs_root
+
+
+class DocsSurveyPromptBuilder:
+    def __init__(self, graph: FlowGraph, *, plugin_dir: Path, state: DocsSurveyState) -> None:
+        self._state = state
+        self._blocks: dict[str, str] = {}
+        for name, node in graph.nodes.items():
+            if not isinstance(node, DispatchNode):
+                continue
+            if node.prompt_source is None:
+                raise ValueError(
+                    f"DocsSurveyPromptBuilder: dispatch node '{name}' declares no promptSource"
+                )
+            source = parse_prompt_source(node.prompt_source)
+            blocks = read_prompt_blocks(plugin_dir, source)
+            if len(blocks) != 1:
+                raise ValueError(
+                    f"DocsSurveyPromptBuilder: the heading '{source.heading}' carries "
+                    f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' "
+                    "needs 1"
+                )
+            self._blocks[name] = blocks[0]
+
+    def __call__(self, dispatch: Dispatch) -> str:
+        block = self._blocks.get(dispatch.node)
+        if block is None:
+            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        survey_range, docs_root = self._state.held()
+        values = {
+            "names_command": survey_range.names_command,
+            "diff_command": survey_range.diff_command,
+            "docs_root": docs_root,
+        }
+        return render_loop_template(block, values)
+
+
+def write_section(*, repo_root: Path, state_dir: str, branch: str, section: str) -> None:
+    # Checked alone: `surrogateescape` below would write a lone surrogate as an invalid byte.
+    section.encode("utf-8")
+    path = repo_root / DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
+    try:
+        existing = path.read_bytes().decode("utf-8", errors="surrogateescape")
+    except FileNotFoundError:
+        existing = None
+    text = with_section(existing, branch, section)
+    replace_file(path, text.encode("utf-8", errors="surrogateescape"))
+
+
+class DocsSurveyExecutor:
+    def __init__(
+        self,
+        inner: Executor,
+        *,
+        graph: FlowGraph,
+        documents: Callable[[str], Mapping[str, object] | None],
+        state: DocsSurveyState,
+        repo_root: Path,
+        main_repo: Path,
+        state_dir: str,
+        branch: str,
+        home: str | None,
+        narrate: Callable[[str], None],
+        observations: Observations,
+    ) -> None:
+        self._inner = inner
+        self._graph = graph
+        self._documents = documents
+        self._state = state
+        self._repo_root = repo_root
+        self._main_repo = main_repo
+        self._state_dir = state_dir
+        self._branch = branch
+        self._home = home
+        self._narrate = narrate
+        self._observations = observations
+
+    async def run(self, dispatch: Dispatch) -> NodeResult:
+        node = self._graph.nodes.get(dispatch.node)
+        if not isinstance(node, DispatchNode):
+            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        iteration = dispatch.counters.get(ITERATION_COUNTER, 0)
+        self._narrate(node.heartbeat.replace("{iteration}", str(iteration)))
+        result = await self._inner.run(dispatch)
+        if isinstance(result, Completed):
+            result = self._answered(result, self._documents(dispatch.node) or {})
+        if isinstance(result, Failed) and result.failure != "undelivered":
+            self._narrate(SURVEY_FAILED_LINE.format(cause=one_line(result.reason)))
+        return result
+
+    def _answered(self, result: Completed, document: Mapping[str, object]) -> NodeResult:
+        if result.outcome in _CAUSE_FIELDS:
+            self._no_survey(document.get(_CAUSE_FIELDS[result.outcome]))
+            return result
+        try:
+            write_section(
+                repo_root=self._repo_root,
+                state_dir=self._state_dir,
+                branch=self._branch,
+                section=self._section(result.outcome, document),
+            )
+        except ValueError as error:
+            return Failed("infra", one_line(str(error)))
+        except OSError as error:
+            return Failed("agent", one_line(f"the target list was not written: {error}"))
+        if result.outcome == TARGETS_NONE_OUTCOME:
+            reason = one_line(_text(document, "reason")).strip()
+            self._narrate(NOTHING_TO_WRITE_LINE.format(reason=reason))
+        self._report_notes(document)
+        return result
+
+    def _report_notes(self, document: Mapping[str, object]) -> None:
+        notes = document.get("notes")
+        if not isinstance(notes, list):
+            return
+        for note in notes:
+            if not isinstance(note, str):
+                continue
+            # A lone surrogate, which a session's JSON can carry, would make the log write fail.
+            text = one_line(note).encode("utf-8", errors="replace").decode("utf-8").strip()
+            self._narrate(SURVEY_NOTE_LINE.format(note=text))
+            if text.startswith(UNTRUSTED_REPORT_PREFIX):
+                self._observations.add(
+                    "agent-contract",
+                    "The docs survey reported an untrusted instruction it did not follow",
+                    text,
+                    "a person should read the quoted text in its source",
+                )
+
+    def _no_survey(self, reported: object) -> None:
+        cause = one_line(reported) if isinstance(reported, str) else _NOT_REPORTED
+        self._narrate(NO_SURVEY_LINE.format(cause=cause))
+        self._observations.add(
+            "silent-failure",
+            "The docs survey was not made",
+            cause,
+            "the driver records no documentation targets for the branch",
+        )
+
+    def _section(self, outcome: str, document: Mapping[str, object]) -> str:
+        survey_range, docs_root = self._state.held()
+        clean = self._cleaner()
+        if outcome == TARGETS_NONE_OUTCOME:
+            return nothing_section(survey_range.surveyed, clean(_text(document, "reason")))
+        if outcome != TARGETS_OUTCOME:
+            raise ValueError(f"the survey returned the outcome '{outcome}', which it may not")
+        items = document.get("targets")
+        if not isinstance(items, list):
+            raise ValueError("the survey's return has no list 'targets'")
+        targets = [_target(item, clean, PurePosixPath(docs_root)) for item in items]
+        index = PurePosixPath(docs_root) / INDEX_FILENAME
+        targets.sort(key=lambda target: PurePosixPath(target.output_path) == index)
+        return targets_section(survey_range.surveyed, targets)
+
+    def _cleaner(self) -> Callable[[str], str]:
+        clean = machine_path_cleaner(
+            worktree=str(self._repo_root), main_repo=str(self._main_repo), home=self._home
+        )
+        return lambda text: clean(one_line(text)).strip()
+
+
+def _target(item: object, clean: Callable[[str], str], docs_root: PurePosixPath) -> SurveyTarget:
+    if not isinstance(item, Mapping):
+        raise ValueError("an item of the survey's 'targets' is not an object")
+    path = clean(_text(item, "output_path"))
+    _check_path(path, docs_root)
+    return SurveyTarget(
+        action=clean(_text(item, "action")),
+        slug=clean(_text(item, "slug")),
+        output_path=path,
+        reason=clean(_text(item, "reason")),
+        hints=clean(_text(item, "entry_hints")),
+    )
+
+
+def _text(values: Mapping[str, object], field: str) -> str:
+    value = values.get(field)
+    if not isinstance(value, str):
+        raise ValueError(f"the survey's return has no text '{field}'")
+    return value
+
+
+def _check_path(path: str, docs_root: PurePosixPath) -> None:
+    parsed = PurePosixPath(path)
+    if parsed.is_absolute():
+        raise ValueError(f"the target path '{path}' is absolute")
+    if ".." in parsed.parts:
+        raise ValueError(f"the target path '{path}' holds a '..' segment")
+    # A path in the main checkout is rewritten to `docs/x.md (main checkout)`, under the docs root.
+    if MAIN_CHECKOUT_SUFFIX in path or MACHINE_PATH_LABEL in path:
+        raise ValueError(f"the target path '{path}' is outside the run copy")
+    if docs_root not in parsed.parents:
+        raise ValueError(f"the target path '{path}' is not under '{docs_root}/'")

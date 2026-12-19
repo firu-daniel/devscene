@@ -1,0 +1,124 @@
+"""`targets_section` and `nothing_section`, a task run's section of the documentation target list,
+and `with_section`, the list's text with that section added.
+
+The rule: the text is the format of `plugin/instructions/docs_phase_instructions.md` →
+`## The target list`, as `records/docs_targets.py` reads it.
+- All fixed text but the section heading, `TASK_SURVEY_HEADING`, is in `docs_survey_templates/`,
+  package data less its one trailing newline. Each template's tokens are replaced in one pass, so a
+  token inside a value stays literal.
+- Every value is flattened by `one_line` and stripped, then checked. Anything the reader would
+  refuse or misread is a `ValueError` with a one-line message: no targets, an action other than
+  `new` or `update`, a slug that is empty or holds a backtick, an empty path, the path `none`, an
+  empty reason, a slug given twice.
+- `with_section` keeps the existing text as an exact prefix, adding only the line breaks that put a
+  blank line before the section, and ends the result in one newline. With no text, `None` or empty,
+  it opens the list with its title.
+
+Deliberately not covered:
+- Reading, writing and committing the list: this module does no I/O beyond its own templates.
+- Whether the text already has a section for this run, which the caller decides.
+- The `[x]` and `[-]` marks and the `cause` line: every entry built here is open.
+- The `surveyed` value, which the reader does not check.
+"""
+
+import functools
+from collections.abc import Sequence
+from dataclasses import dataclass
+from importlib.resources import files
+from typing import Final
+
+from devscene_flow_host.host.loop_prompts import render_loop_template
+from devscene_flow_host.records.docs_targets import NO_PATH, TASK_SURVEY_HEADING
+from devscene_flow_host.records.text import one_line
+
+DOCS_SURVEY_TEMPLATE_DIRECTORY: Final = "docs_survey_templates"
+LIST_TITLE_TEMPLATE: Final = "list_title.md"
+SECTION_TARGETS_TEMPLATE: Final = "section_targets.md"
+TARGET_TEMPLATE: Final = "target.md"
+SECTION_NONE_TEMPLATE: Final = "section_none.md"
+TARGET_ACTIONS: Final = ("new", "update")
+
+
+@dataclass(frozen=True)
+class SurveyTarget:
+    action: str
+    slug: str
+    output_path: str
+    reason: str
+    hints: str
+
+
+@functools.cache
+def docs_survey_template(name: str) -> str:
+    resource = files("devscene_flow_host.host") / DOCS_SURVEY_TEMPLATE_DIRECTORY / name
+    return resource.read_bytes().decode("utf-8").removesuffix("\n")
+
+
+def targets_section(surveyed: str, targets: Sequence[SurveyTarget]) -> str:
+    if not targets:
+        raise ValueError("a targets section needs at least one target")
+    entries: list[str] = []
+    slugs: set[str] = set()
+    for target in targets:
+        slug = _clean(target.slug)
+        if slug in slugs:
+            raise ValueError(f"the slug '{slug}' is given twice")
+        slugs.add(slug)
+        entries.append(_entry(slug, target))
+    values = {
+        "heading": TASK_SURVEY_HEADING,
+        "surveyed": _clean(surveyed),
+        "entries": "\n".join(entries),
+    }
+    return render_loop_template(docs_survey_template(SECTION_TARGETS_TEMPLATE), values)
+
+
+def nothing_section(surveyed: str, reason: str) -> str:
+    cleaned = _clean(reason)
+    if not cleaned:
+        raise ValueError("a survey with nothing to document needs a reason")
+    values = {"heading": TASK_SURVEY_HEADING, "surveyed": _clean(surveyed), "reason": cleaned}
+    return render_loop_template(docs_survey_template(SECTION_NONE_TEMPLATE), values)
+
+
+def with_section(text: str | None, branch: str, section: str) -> str:
+    existing = text or render_loop_template(
+        docs_survey_template(LIST_TITLE_TEMPLATE), {"branch": _clean(branch)}
+    )
+    body = section.rstrip("\n")
+    return f"{existing}{_gap(existing)}{body}\n"
+
+
+def _entry(slug: str, target: SurveyTarget) -> str:
+    action, path = _clean(target.action), _clean(target.output_path)
+    reason, hints = _clean(target.reason), _clean(target.hints)
+    if not slug:
+        raise ValueError("a target has an empty slug")
+    if "`" in slug:
+        raise ValueError(f"the slug '{slug}' holds a backtick")
+    if action not in TARGET_ACTIONS:
+        raise ValueError(f"the target '{slug}' has the action '{action}', not new or update")
+    if not path:
+        raise ValueError(f"the target '{slug}' has an empty path")
+    if path == NO_PATH:
+        raise ValueError(f"the target '{slug}' has the path '{NO_PATH}'")
+    if not reason:
+        raise ValueError(f"the target '{slug}' has an empty reason")
+    values = {
+        "slug": slug,
+        "action": action,
+        "output_path": path,
+        "reason": reason,
+        "hints": f" {hints}" if hints else "",
+    }
+    return render_loop_template(docs_survey_template(TARGET_TEMPLATE), values)
+
+
+def _gap(existing: str) -> str:
+    if existing.endswith("\n\n"):
+        return ""
+    return "\n" if existing.endswith("\n") else "\n\n"
+
+
+def _clean(value: str) -> str:
+    return one_line(value).strip()

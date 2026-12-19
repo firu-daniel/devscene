@@ -1,0 +1,3 @@
+- [ ] `<slug>` · <action> · <output_path>
+  - reason: <reason>
+  - hints:<hints>

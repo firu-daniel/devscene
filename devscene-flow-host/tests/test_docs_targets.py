@@ -1,10 +1,11 @@
 """The rule this file exists to enforce: `read_docs_targets` reads the `## Survey — task` section of
 the target list `HEAD` holds into written, skipped and open targets or a survey that found nothing;
 a list that is absent, uncommitted or without that section is `NoDocsTargetList`, and a malformed
-section is a `RecordError` naming the path and the problem.
+section is a `RecordError` naming the path and the problem. `has_survey_section` is true for a
+section of any run.
 
 Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
-`## The target list` fixes, planted in a repository under `tmp_path` through `repo_fixtures`, with
+`## The target list` fixes, planted in a repository under `tmp_path` through `round_fixtures`, with
 the machine's `git` configuration shut out; every expected value is a literal written from that
 format, never taken from the output of the code under test.
 
@@ -18,16 +19,17 @@ from pathlib import Path
 from typing import Final
 
 import pytest
-from devscene_flow_host.records.errors import RecordError
 
-from devscene_run_report.records.docs_targets import (
+from devscene_flow_host.records.docs_targets import (
     DocsTargets,
     NoDocsTargetList,
     NothingToDocument,
     SkippedTarget,
+    has_survey_section,
     read_docs_targets,
 )
-from repo_fixtures import git
+from devscene_flow_host.records.errors import RecordError
+from round_fixtures import git
 
 _REL: Final = "state/docs_catalog/feat_x_doc_targets.md"
 _TITLE: Final = "# Documentation targets — feat_x\n\n"
@@ -167,3 +169,17 @@ def test_a_malformed_task_section_is_a_record_error(
     with pytest.raises(RecordError) as raised:
         _read_committed(tmp_path, _TASK + body)
     assert str(raised.value) == f"{tmp_path / _REL}: {problem}"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(_TASK, True, id="task-section"),
+        pytest.param(_TITLE + _USER_REVIEW, True, id="user-review-section"),
+        pytest.param(_TITLE, False, id="title-only"),
+        pytest.param("", False, id="empty"),
+        pytest.param("- reason: see ## Survey — task\n", False, id="inside-a-line"),
+    ],
+)
+def test_a_survey_section_is_a_line_opening_with_the_prefix(text: str, expected: bool) -> None:
+    assert has_survey_section(text) is expected

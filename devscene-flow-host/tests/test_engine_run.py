@@ -52,7 +52,13 @@ unfinished `Call` saved at `push` reads resolved. With the statistics, observati
 clarification-digest rows after it, over a ledger whose `Dd`, `Ds`, `Do`, `Dc` and `D` follow `G`,
 their runners replaced by fakes likewise: `Dd` `[-]` or `[x]` runs the three rows in one drive, the
 fakes ticking `Ds`, `Do` then `Dc` leading to a hand-off at `D`, their consumed pairs being the
-outcome's; `Dd` open hands off at `Dd` and calls none of the three; `Ds` `[x]` and `Do` open with
+outcome's; `Dd` open, owned by no row of that table, hands off at `Dd` and calls none of the three.
+With the docs-survey row between the Run gates and statistics rows, its runner replaced by a fake:
+`Dd` left open with `next_entry` `Dd` hands off at `Dd` at once, with no restart and no later row;
+a fake that ticks `Dd` leads to the statistics row in the same drive; `Dd` `[-]` narrates the row
+resolved and never calls its runner; `Dd` `[x]` with a walk saved at `tick`, as an unfinished `Call`
+or as its park, runs it; `E` open hands off at `E` and never calls it; its runner is handed the
+request's fields. Without that row: `Ds` `[x]` and `Do` open with
 `Dc` `[x]` runs the observations row alone; `Do` `[x]` and `Dc` open runs the digest row alone; a
 row's entry `[x]` with a walk saved at `commit`, as an unfinished `Call` or as its park, runs the
 row, and with no saved walk does not; each runner is handed the request's fields. With the
@@ -79,15 +85,16 @@ tree, an answered pair raised by `task_run_gates write` is not held.
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
-`task_run_gates.graph.json`, `task_branch_statistics.graph.json`,
+`task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json` and
 `task_run_complete.graph.json`, read-only.
-The Run gates, statistics, observations, clarification-digest and run-complete rows' runners are
-replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`,
-`run_statistics_row`, `run_observations_row`, `run_clarification_digest_row` and
-`run_run_complete_row`, the setup row's on `run_setup` in
+The Run gates, docs-survey, statistics, observations, clarification-digest and run-complete rows'
+runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`,
+`run_docs_survey_row`, `run_statistics_row`, `run_observations_row`,
+`run_clarification_digest_row` and `run_run_complete_row`, the setup row's on `run_setup` in
 two cases, and `commit_row_reports` in the row-bracket cases, its comparison rule being
 `tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
+`tests/test_docs_survey_run.py`'s,
 `tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
 `tests/test_clarification_digest_run.py`'s, `tests/test_run_complete_run.py`'s and
 `tests/test_setup_run.py`'s. The configuration,
@@ -2023,6 +2030,147 @@ def test_a_single_walk_runner_is_handed_the_requests_fields(
     assert (passed.log_path, passed.formatter) == (tmp_path / "planning.log", "true")
     assert passed.environ is request.environ
     assert passed.observations is request.observations
+
+
+# --- The docs-survey row ------------------------------------------------------------------------
+
+_DOCS_FLOW: Final = "task_docs_survey"
+_DOCS_PHASE: Final = Phase(_DOCS_FLOW, ("Dd",), "[docs-drive] ")
+_DOCS_TABLE: Final = (PLANNING_PHASE, _GATES_PHASE, _DOCS_PHASE, _STATS_PHASE)
+_DOCS_RESOLVED: Final = "[run-drive] phase task_docs_survey: resolved"
+_DOCS_NARRATED: Final = "[docs-drive] fake Dd row ran"
+
+
+def _docs_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
+    request = _request(tmp_path, root, log, table=_DOCS_TABLE)
+    graphs = {
+        flow: load_graph_file(_FLOWS / (flow + ".graph.json"))
+        for flow in (_GATES_FLOW, _DOCS_FLOW, _STATS_FLOW)
+    }
+    return replace(request, graphs={**request.graphs, **graphs})
+
+
+def _fake_docs_survey(
+    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome, *, tick: bool = False
+) -> list[RowRequest]:
+    return _fake_single_row(monkeypatch, "run_docs_survey_row", "Dd", outcome, tick)
+
+
+def test_a_docs_survey_leaving_dd_open_hands_off_at_dd_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd=" ", ds=" ")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("handed_off", (2,), next_entry="Dd"))
+    statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off"), tick=True)
+    log: list[str] = []
+    outcome = _run(_docs_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", consumed=(2,), next_entry="Dd")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _DOCS_NARRATED,
+        "[run-drive] hand-off: next Dd",
+    ]
+    assert (len(survey), len(statistics)) == (1, 0)
+
+
+def test_a_docs_survey_ticking_dd_runs_the_statistics_row_in_the_same_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd=" ", ds=" ", do="x", dc="x")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("handed_off"), tick=True)
+    statistics = _fake_statistics(monkeypatch, RowOutcome("handed_off"), tick=True)
+    log: list[str] = []
+    outcome = _run(_docs_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _DOCS_NARRATED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _DOCS_RESOLVED,
+        _STATS_NARRATED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _DOCS_RESOLVED,
+        _STATS_RESOLVED,
+        _HANDOFF_D,
+    ]
+    assert (len(survey), len(statistics)) == (1, 1)
+
+
+def test_dd_skipped_resolves_the_docs_survey_row_and_never_calls_its_runner(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd="-", ds="x", do="x", dc="x")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_docs_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="D")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        _DOCS_RESOLVED,
+        _STATS_RESOLVED,
+        _HANDOFF_D,
+    ]
+    assert survey == []
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_dd_ticked_with_a_walk_saved_at_tick_runs_the_docs_survey_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_done(tmp_path, dd="x", ds=" ")
+    walker = open_walker(root, _BRANCH, load_graph_file(_FLOWS / (_DOCS_FLOW + ".graph.json")))
+    walker.start("check")
+    walker.next("nothing", "check")
+    if parked:
+        walker.next("error", "tick")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_docs_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("park")
+    assert log == [_SETUP_PASSED, _PLANNING_RESOLVED, _GATES_RESOLVED, _DOCS_NARRATED]
+    assert len(survey) == 1
+
+
+def test_e_open_before_dd_hands_off_at_e_and_never_runs_the_docs_survey_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd=" ", ds=" ")
+    ledger = root / _LEDGER
+    text = ledger.read_text(encoding="utf-8")
+    ledger.write_text(text.replace("- [-] E. ", "- [ ] E. "), encoding="utf-8")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("handed_off"), tick=True)
+    log: list[str] = []
+    outcome = _run(_docs_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="E")
+    assert log == [
+        _SETUP_PASSED,
+        _PLANNING_RESOLVED,
+        _GATES_RESOLVED,
+        "[run-drive] hand-off: next E",
+    ]
+    assert survey == []
+
+
+def test_the_docs_survey_runner_is_handed_the_requests_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_done(tmp_path, dd=" ", ds=" ")
+    survey = _fake_docs_survey(monkeypatch, RowOutcome("park"))
+    request = _docs_request(tmp_path, root, [])
+    assert _run(request) == EngineOutcome("park")
+    (passed,) = survey
+    assert (passed.state_dir, passed.graph.flow) == ("state", "task_docs_survey")
+    assert (passed.branch, passed.worktree, passed.main_repo) == ("feat_x", root, root)
+    assert (passed.plugin_dir, passed.command) == (_PLUGIN_DIR, ("false",))
+    assert passed.environ is request.environ
 
 
 # --- The run-complete row ------------------------------------------------------------------------

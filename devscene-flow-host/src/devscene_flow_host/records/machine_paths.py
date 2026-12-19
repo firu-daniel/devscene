@@ -23,6 +23,9 @@ The rule:
   such as `-I`, and an `@` followed by one of `_ARGUMENT_FILE_ROOTS`; a glob and an import alias are
   left alone, and so are the files of `_DEVICE_FILES`, such as `/dev/null`. It is only for text the
   driver wrote itself or quotes into the digest, never text an earlier writer put in a file.
+- `machine_path_cleaner` returns the function that applies `rewrite_machine_paths` and then
+  `scrub_absolute_paths`, whose `roots` are the names directly under `/`, read once when the
+  function is built. It logs no dropped needle.
 
 Deliberately not covered:
 - A project route whose first segment is also a directory of this machine, such as `/home/feed`: it
@@ -37,6 +40,7 @@ Deliberately not covered:
   named above, such as a dash (`—/private/…`): it is left alone.
 """
 
+import os
 import re
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
@@ -178,3 +182,13 @@ def scrub_absolute_paths(text: str, *, roots: Collection[str] | None = None) -> 
 
     pattern = _URL_OR_PATH if roots is None else _QUOTED_URL_OR_PATH
     return pattern.sub(scrub, text)
+
+
+def machine_path_cleaner(
+    *, worktree: str, main_repo: str, home: str | None
+) -> Callable[[str], str]:
+    needles = machine_needles(
+        worktree=worktree, main_repo=main_repo, home=home, log=lambda _line: None
+    )
+    roots = frozenset(os.listdir("/"))
+    return lambda text: scrub_absolute_paths(rewrite_machine_paths(text, needles), roots=roots)

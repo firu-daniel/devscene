@@ -1,9 +1,9 @@
-"""Reads what the docs phase of a task run wrote, skipped and left open, from the committed
-documentation target list `<state_dir>/docs_catalog/<branch>_doc_targets.md`.
+"""Reads what the docs phase of a task run wrote, skipped and left open, from the documentation
+target list `<state_dir>/docs_catalog/<branch>_doc_targets.md`.
 
-The rule: `read_docs_targets` reads the list at `HEAD` and its `## Survey — task` section alone, up
-to the next `## ` line or the end of the file. It is `NoDocsTargetList` when `HEAD` holds no list or
-the list has no such section; otherwise the section's first `- result:` line decides:
+The rule: `parse_docs_targets` reads the list's `## Survey — task` section alone, up to the next
+`## ` line or the end of the text. It is `NoDocsTargetList` when the text has no such section;
+otherwise the section's first `- result:` line decides:
 - `none` is `NothingToDocument` with the text of the section's `- reason:` line;
 - `targets` is `DocsTargets` over its entries, the lines opening `- [`: `[x]` a written document,
   `[ ]` an open target, `[-]` a `SkippedTarget` with the text of the `cause:` line under it. An
@@ -11,11 +11,15 @@ the list has no such section; otherwise the section's first `- result:` line dec
   `none`.
 Anything else — no `- result:` line, another value, a malformed entry, a skipped entry with no
 cause, `none` with no reason — is a `RecordError` naming the path and the problem.
-`plugin/instructions/docs_phase_instructions.md` → `## The target list` writes every line form read
-here. No bash reader of them exists. It reads values and decides no wording.
+`read_docs_targets` is the same over the list at `HEAD`, and `NoDocsTargetList` when `HEAD` holds
+none. `has_survey_section` is true when any line opens with `SURVEY_HEADING_PREFIX`, whichever run's
+section it heads.
+Every line form read here is written by `plugin/instructions/docs_phase_instructions.md` →
+`## The target list` or by `host/docs_target_list.py`. No bash reader of them exists. It reads
+values and decides no wording.
 
 Deliberately not covered:
-- A user-review round's section, which is not the task run's.
+- A user-review round's section, which is not the task run's: only `has_survey_section` sees it.
 - The `surveyed` line, an entry's `reason` and `hints` lines, and a `cause` under an entry that is
   not skipped: none is checked.
 - An entry under `result: none`, which is ignored.
@@ -31,7 +35,8 @@ from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 
-TASK_SURVEY_HEADING: Final = "## Survey — task"
+SURVEY_HEADING_PREFIX: Final = "## Survey — "
+TASK_SURVEY_HEADING: Final = f"{SURVEY_HEADING_PREFIX}task"
 SECTION_PREFIX: Final = "## "
 RESULT_PREFIX: Final = "- result:"
 REASON_PREFIX: Final = "- reason:"
@@ -75,10 +80,15 @@ def read_docs_targets(
 ) -> DocsTargets | NothingToDocument | NoDocsTargetList:
     rel = DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
     text = committed_text(repo_root, rel)
-    section = None if text is None else _task_section(text)
+    if text is None:
+        return NoDocsTargetList()
+    return parse_docs_targets(text, repo_root / rel)
+
+
+def parse_docs_targets(text: str, path: Path) -> DocsTargets | NothingToDocument | NoDocsTargetList:
+    section = _task_section(text)
     if section is None:
         return NoDocsTargetList()
-    path = repo_root / rel
     result = _value(section, RESULT_PREFIX)
     if result is None:
         raise RecordError(f"{path}: no '{RESULT_PREFIX}' line under '{TASK_SURVEY_HEADING}'")
@@ -90,6 +100,10 @@ def read_docs_targets(
     if result != RESULT_TARGETS:
         raise RecordError(f"{path}: unknown result '{result}' under '{TASK_SURVEY_HEADING}'")
     return _targets(path, section)
+
+
+def has_survey_section(text: str) -> bool:
+    return any(line.startswith(SURVEY_HEADING_PREFIX) for line in text.split("\n"))
 
 
 def _task_section(text: str) -> list[str] | None:

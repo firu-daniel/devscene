@@ -23,8 +23,13 @@ from typing import Final
 
 import pytest
 from devscene_flow_host.records.config import HarnessConfig
+from devscene_flow_host.records.docs_targets import (
+    DocsTargets,
+    NoDocsTargetList,
+    NothingToDocument,
+    SkippedTarget,
+)
 
-from devscene_run_report.records.docs_targets import DocsTargets, NoDocsTargetList, SkippedTarget
 from devscene_run_report.records.task_run_phases import (
     Converged,
     FindingsFixed,
@@ -53,9 +58,9 @@ from repo_fixtures import git
 _BRANCH: Final = "feat_x"
 _STATE: Final = "state"
 
-# `devscene-flow-host`'s `host/ledger_templates/task.md`, line for line, with its two run-mode
-# placeholders left as format fields.
-_TEMPLATE: Final = """# Flow progress — feat_x   (engine: task)
+# `devscene-flow-host`'s `host/ledger_templates/task.md`, line for line, with its branch and two
+# run-mode placeholders left as format fields.
+_TEMPLATE: Final = """# Flow progress — {branch}   (engine: task)
 
 ## Run mode
 - phases: {phases}   (from devscene.config.json, read at this write; an unset flag is false)
@@ -98,6 +103,29 @@ _DOCS_TASK_SECTION: Final = (
     "# Documentation targets — feat_x\n\n## Survey — task\n"
     "- surveyed: 0123456789abcdef0123456789abcdef01234567\n"
 )
+# Two lists as the run driver commits them; `devscene-flow-host`'s `tests/test_docs_target_list.py`
+# holds the driver's builders to the same texts.
+_DRIVER_TARGETS_LIST: Final = """\
+# Documentation targets — feat_docs
+
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+- [ ] `index` · update · docs/INDEX.md
+  - reason: the index lists every document
+  - hints:
+"""
+_DRIVER_NONE_LIST: Final = """\
+# Documentation targets — feat_docs
+
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: none
+- reason: no product-code changes
+"""
 _PASS: Final = "verdict: PASS\n"
 _FAIL: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   **Failure:** x\n"
 _STATISTICS: Final = (
@@ -142,23 +170,24 @@ def _repo(
     *,
     phases: str = _ALL_ON,
     remote: str = "none",
+    branch: str = _BRANCH,
 ) -> None:
-    """A repository on `feat_x` with the ledger planted, every entry `[x]` unless `marks` says
+    """A repository on `branch` with the ledger planted, every entry `[x]` unless `marks` says
     otherwise."""
     git(root, "init", "-q", "-b", "dev")
     _commit(root, "feat: base", {"base.md": "base\n"})
-    git(root, "checkout", "-q", "-b", _BRANCH)
+    git(root, "checkout", "-q", "-b", branch)
     lines = []
-    for line in _TEMPLATE.format(phases=phases, remote=remote).split("\n"):
+    for line in _TEMPLATE.format(branch=branch, phases=phases, remote=remote).split("\n"):
         if line.startswith("- [ ] "):
             entry = line[len("- [ ] ") :].split()[0].removesuffix(".")
             line = f"- [{(marks or {}).get(entry, 'x')}] " + line[len("- [ ] ") :]
         lines.append(line)
-    _write(root, f"{_STATE}/flow_progress/{_BRANCH}_progress.md", "\n".join(lines))
+    _write(root, f"{_STATE}/flow_progress/{branch}_progress.md", "\n".join(lines))
 
 
-def _read(root: Path, typecheck: str | None = None) -> TaskRunPhases:
-    return read_task_run_phases(root, _config(typecheck), _BRANCH)
+def _read(root: Path, typecheck: str | None = None, *, branch: str = _BRANCH) -> TaskRunPhases:
+    return read_task_run_phases(root, _config(typecheck), branch)
 
 
 def test_parity_seeded_off_by_the_recorded_phases_is_not_enabled(tmp_path: Path) -> None:
@@ -359,6 +388,23 @@ def test_docs_done_with_a_committed_list_reads_its_targets(tmp_path: Path) -> No
     assert _read(tmp_path).docs == DocsTargets(
         written=1, skipped=(SkippedTarget("y", "refused"),), open=0
     )
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(
+            _DRIVER_TARGETS_LIST, DocsTargets(written=0, skipped=(), open=2), id="targets"
+        ),
+        pytest.param(_DRIVER_NONE_LIST, NothingToDocument("no product-code changes"), id="nothing"),
+    ],
+)
+def test_a_list_the_driver_committed_reads_as_an_engine_sessions_does(
+    tmp_path: Path, text: str, expected: DocsTargets | NothingToDocument
+) -> None:
+    _repo(tmp_path, branch="feat_docs")
+    _commit(tmp_path, "chore: targets", {"state/docs_catalog/feat_docs_doc_targets.md": text})
+    assert _read(tmp_path, branch="feat_docs").docs == expected
 
 
 def test_docs_commits_with_no_list_are_no_docs_target_list(tmp_path: Path) -> None:

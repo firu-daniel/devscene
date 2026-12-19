@@ -19,12 +19,13 @@
  * local launch never hands the driver `HARNESS_JOB_DEADLINE_EPOCH`; in a job the same stop is
  * `paused` / `deadline` / `continue`, silent and never auto-resumed, unless a user pause outranks it; and
  * a launch whose planning, Phase A, implemented-branch review, branch review, skeptic review, Run
- * gates, branch-statistics, improvement-observations, clarification-digest and run-complete entries
- * (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do`, `Dc`, `D`)
+ * gates, docs-survey, branch-statistics, improvement-observations, clarification-digest and
+ * run-complete entries (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`,
+ * `Dd`, `Ds`, `Do`, `Dc`, `D`)
  * are no longer pending is ready only while an answered pair the driver raised waits; that entry
  * list is the flow host's `PARITY_REVIEW_ENTRIES`, `ARCHITECTURE_REVIEW_ENTRIES`,
  * `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
- * `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY`, `CLARIFICATION_DIGEST_ENTRY` then `RUN_COMPLETE_ENTRY`,
+ * `DOCS_ENTRY`, `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY`, `CLARIFICATION_DIGEST_ENTRY` then `RUN_COMPLETE_ENTRY`,
  * and the watcher's raised-by suffix is its
  * `RAISED_BY_SUFFIX`, byte for byte.**
  *
@@ -64,7 +65,7 @@ const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
 const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
 const OFF_REASON =
-  "the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending";
+  "the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the docs survey, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending";
 const DRIVER = 'devscene-run-driver';
 const DRIVER_ENTRY = 'devscene_flow_host.commands.run_driver:main';
 const LIB = 'cli/templates/scripts/lib/harness-run-lib.sh';
@@ -825,7 +826,7 @@ test("the watcher's raised-by suffix is the flow host's RAISED_BY_SUFFIX, byte f
   );
 });
 
-test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY then RUN_COMPLETE_ENTRY", () => {
+test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, DOCS_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY then RUN_COMPLETE_ENTRY", () => {
   const watcher = readFileSync(join(WORKSPACE_ROOT, WATCHER), 'utf8');
   const mirrored = [...watcher.matchAll(/^PLANNING_DRIVER_REVIEW_ENTRIES="([^"]*)"$/gm)].map((m) => m[1]);
   assert.equal(mirrored.length, 1, `${WATCHER} must declare PLANNING_DRIVER_REVIEW_ENTRIES="<ids>" exactly once`);
@@ -849,13 +850,14 @@ test("the watcher's review entries are the flow host's PARITY_REVIEW_ENTRIES, AR
       single('CODE_REVIEW_ENTRY'),
       ...owned('SKEPTIC_REVIEW_ENTRIES'),
       single('RUN_GATES_ENTRY'),
+      single('DOCS_ENTRY'),
       single('STATISTICS_ENTRY'),
       single('OBSERVATIONS_ENTRY'),
       single('CLARIFICATION_DIGEST_ENTRY'),
       single('RUN_COMPLETE_ENTRY'),
     ].join(' '),
     `${WATCHER} → PLANNING_DRIVER_REVIEW_ENTRIES mirrors ${LEDGER_RECORDS} → PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, ` +
-      'BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY, RUN_COMPLETE_ENTRY; edit both together',
+      'BRANCH_REVIEW_ENTRIES, CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, DOCS_ENTRY, STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY, RUN_COMPLETE_ENTRY; edit both together',
   );
 });
 
@@ -1034,6 +1036,17 @@ for (const [name, docs] of [
     assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
   });
 }
+
+test('Dd the one open entry, no answered pair waits: the driver is launched, then the engine session', async (t) => {
+  const f = await pilotFixture(t);
+  if (f === null) return;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), phaseADoneLedger({ ...BEFORE_GATES, G: 'x', Ds: 'x', Do: 'x', Dc: 'x', D: 'x' }), 'utf8');
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+});
 
 test('Ds done and Do open, no answered pair waits: the driver is launched, then the engine session', async (t) => {
   const f = await pilotFixture(t);

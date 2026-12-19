@@ -457,7 +457,9 @@ A change to the marker set reaches code and prose. `records/ledger.py`, `hr_ledg
 
 `plugin/instructions/docs_phase_instructions.md` → `## The target list` owns the format of `<state_dir>/docs_catalog/<branch>_doc_targets.md`.
 
-- **A change to the format** also reaches its reader, `devscene-run-report/src/devscene_run_report/records/docs_targets.py`, with `devscene-run-report/tests/test_docs_targets.py`, and the description in `cli/templates/state-dir/docs_catalog/README.md`.
+- **A change to the format** also reaches its reader, `devscene-flow-host/src/devscene_flow_host/records/docs_targets.py`, with `devscene-flow-host/tests/test_docs_targets.py`; its builder, `devscene-flow-host/src/devscene_flow_host/host/docs_target_list.py` over the templates in `devscene-flow-host/src/devscene_flow_host/host/docs_survey_templates/`, with `devscene-flow-host/tests/test_docs_target_list.py`; and the description in `cli/templates/state-dir/docs_catalog/README.md`.
+- **A change to `### Paths that need no survey` or to the whole-branch commands** also reaches, for the paths, `devscene-flow-host/src/devscene_flow_host/host/docs_survey.py`, and for the commands, `devscene-flow-host/src/devscene_flow_host/records/survey_range.py`; `devscene-flow-host/tests/test_docs_survey_agreement.py` holds each equal to the document.
+- **A change to `### The survey dispatch`** also reaches `devscene-flow-host/src/devscene_flow_host/host/docs_survey_dispatch.py`, which cuts the block from that heading and fills its tokens.
 - **A change to the path** also reaches `DOCS_TARGETS` in `devscene-flow-host/src/devscene_flow_host/records/branch_artifacts.py`, and the `docs-targets` row of `ucl_artifact` in both copies of the library, `cli/templates/scripts/lib/unit-commit-lib.sh` and `scripts/lib/unit-commit-lib.sh`.
 - **In the user-review engine the list alone holds the phase's progress**, because that engine's ledger has no docs entry.
 - **The section heading names the run** because one file serves every run on the branch. Without the name, a resume could take an earlier run's section for its own.
