@@ -54,3 +54,8 @@
 - The port, start, readiness and teardown steps of the two files differ only where they did before: the halt route, the pre-start clause and what follows an unreadable log.
 - The dispatch block is unchanged in `git diff HEAD`.
 - Each of these has one instruction: an index with every test `[x]`; a round where every test is blocked; a tester that returns `blocker` on its second test; a branch with two earlier rounds; a user who asks to run one test again.
+
+**Deviations from plan:**
+
+- `### 3.` says the folder is bound once, before the round's first dispatch. Without that, `Never write into a folder that exists.` would also refuse the round's second test, whose folder the first test created.
+- `### 4.`, Round FAIL now names the server teardown of step 5, as the PASS and `blocker` arms do.
