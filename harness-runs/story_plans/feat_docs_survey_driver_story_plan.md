@@ -25,7 +25,7 @@ The tasks follow the configured layer order, with the catch-all layer last.
 
 Each entry resolves to `harness-runs/task_plans/feat_docs_survey_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the docs-survey flow graph and ship it with the outer-loop scripts _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Add the docs-survey flow graph and ship it with the outer-loop scripts _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Take the docs entry in the watcher's driver check and describe the driver's list _(layer: cli)_ _(points: 10)_
 3. [ ] **Task 3** — Fix the list of paths that need no survey and give the survey its dispatch block _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — State the driver's part of the docs entry in the ledger rules and the flow document _(layer: plugin)_ _(points: 10)_
