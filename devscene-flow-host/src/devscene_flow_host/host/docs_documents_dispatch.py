@@ -17,6 +17,9 @@ after it loses nothing, and no answer of an agent faults the run.
     `Failed("agent")`. Every `Failed` but `undelivered` keeps the step and puts its reason in
     `cause`. `undelivered` is returned as it came, with nothing recorded.
   A `cause` is also one `FAILED_LINE`.
+- A refused `doc_path` that is a document of the docs tree goes back to `HEAD`, or is deleted when
+  untracked, so no later commit takes it. A failure to do so is one `NOT_PUT_BACK_LINE`, and the
+  refusal stays as it is.
 - An instruction an agent reported instead of following is kept in `reports` whatever became of the
   answer that carried it, with one `agent-contract` observation the first time.
 - `_flat` and `_clean` are the only way a text of an agent or of a failure reaches a comparison, the
@@ -28,6 +31,7 @@ Deliberately not covered:
 - Choosing the target and writing its first record: the `next` node's.
 - The limit on revisions, `needs_review.md` and every commit: the `next`, `save` and `close` nodes'.
 - A `findings_file` that differs from the record's `review_path`: the file at `review_path` decides.
+- A file written elsewhere that the answer does not name: it stays on disk.
 """
 
 from collections.abc import Callable, Mapping
@@ -37,7 +41,7 @@ from typing import Final
 
 from graphscene import Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
-from devscene_flow_host.host.docs_files import next_review_path
+from devscene_flow_host.host.docs_files import in_docs_root, next_review_path, put_back
 from devscene_flow_host.host.docs_progress import (
     FAILED_STEP,
     PASSED_STEP,
@@ -54,6 +58,7 @@ from devscene_flow_host.host.docs_survey_dispatch import (
 from devscene_flow_host.host.entry_loop import REVISE_NODE
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, render_loop_template
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_targets import DocsTarget
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.survey_range import SurveyRange
@@ -67,6 +72,7 @@ WRITTEN_OUTCOME: Final = "written"
 TARGET_LINE: Final = "D: docs target {slug}: {path}"
 NOTE_LINE: Final = "D: docs {node} of {slug} note: {note}"
 FAILED_LINE: Final = "D: docs {node} of {slug} failed: {cause}"
+NOT_PUT_BACK_LINE: Final = "D: docs {node} of {slug}: '{path}' was not put back: {cause}"
 _WRITTEN_DOCUMENT_LINE: Final = "- {slug} · {action} · {path}"
 
 
@@ -215,7 +221,7 @@ class DocsDocumentsExecutor:
     def _written(
         self, node: str, target: DocsTarget, record: TargetProgress, document: Mapping[str, object]
     ) -> TargetProgress:
-        self._check_doc_path(target, document)
+        self._check_doc_path(node, target, document)
         path = self._repo_root / target.path
         digest = None if path.is_symlink() else document_digest(path)
         if digest is None:
@@ -231,7 +237,9 @@ class DocsDocumentsExecutor:
             fixes=record.fixes + (1 if node == REVISE_NODE else 0),
         )
 
-    def _check_doc_path(self, target: DocsTarget, document: Mapping[str, object]) -> None:
+    def _check_doc_path(
+        self, node: str, target: DocsTarget, document: Mapping[str, object]
+    ) -> None:
         value = document.get("doc_path")
         named = self._flat(value) if isinstance(value, str) else ""
         if not named:
@@ -243,7 +251,34 @@ class DocsDocumentsExecutor:
             PurePosixPath(self._repo_root.resolve() / target.path),
         )
         if PurePosixPath(named) not in accepted:
+            self._put_back_named(node, target, named)
             raise ValueError(f"the answer names '{self._clean(named)}', not '{target.path}'")
+
+    def _put_back_named(self, node: str, target: DocsTarget, named: str) -> None:
+        try:
+            rel = self._in_run_copy(PurePosixPath(named))
+            if rel is None:
+                return
+            docs_root = read_config(self._repo_root).docs_root
+            if docs_root is not None and in_docs_root(rel, docs_root):
+                put_back(self._repo_root, rel)
+        except Exception as error:
+            self._narrate(
+                NOT_PUT_BACK_LINE.format(
+                    node=node,
+                    slug=target.slug,
+                    path=self._clean(named),
+                    cause=self._clean(str(error)),
+                )
+            )
+
+    def _in_run_copy(self, path: PurePosixPath) -> str | None:
+        if not path.is_absolute():
+            return str(path)
+        for root in (self._repo_root, self._repo_root.resolve()):
+            if path.is_relative_to(root):
+                return str(path.relative_to(root))
+        return None
 
     def _reviewed(
         self, record: TargetProgress, outcome: str, document: Mapping[str, object]

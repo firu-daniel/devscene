@@ -4,7 +4,7 @@ run, and what went wrong is in a committed file.
   is, with the cause or the open findings in `needs_review.md`.
 - A document that cannot be written, or whose commit is refused twice, is `[-]` in the list with its
   cause. Its path is back at `HEAD`, so no later commit carries its content, and the next target is
-  written in the same drive.
+  written in the same drive. A document written and reported under another path is in no commit.
 - An instruction an agent reported instead of following is in `needs_review.md`.
 - Every drive ends with `Dd` ticked, no question asked and the branch statistics written.
 
@@ -300,6 +300,34 @@ def test_a_document_that_cannot_be_written_is_skipped_and_never_tried_again(
     assert run.committed("docs/setup.md") == _SETUP_TEXT
     assert not (run.worktree / "docs/guide.md").exists()
     assert totals_line(1, skipped=1) in run.lines
+
+
+def test_a_skipped_document_written_under_another_name_is_in_no_commit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stray = writes("docs/guides.md", _GUIDE_TEXT)
+    run = DocsDriveRun(
+        tmp_path,
+        monkeypatch,
+        writer=[surveys(GUIDE_TARGET, SETUP_TARGET), stray, stray, stray, _WRITE_SETUP],
+        reviewer=[reviews("setup")],
+    )
+    _drive_to_the_end(run)
+    cause = "the answer names 'docs/guides.md', not 'docs/guide.md'"
+    assert _skipped_line("guide", cause) in run.lines
+    assert run.landed() == [
+        LIST_COMMIT,
+        LIST_COMMIT,
+        _UPDATED.commit,
+        DD_COMMIT,
+        STATISTICS_COMMIT,
+    ]
+    assert run.committed(LIST) == target_list(
+        run.commit_of(G_SUBJECT), _skipped(GUIDE, cause), ("x", SETUP)
+    )
+    assert run.committed("docs/setup.md") == _SETUP_TEXT
+    assert not (run.worktree / "docs/guides.md").exists()
+    assert "docs/guides.md" not in run.every_committed_file()
 
 
 def test_every_target_skipped_gets_no_index_session(

@@ -3,18 +3,23 @@ of `plugin/instructions/docs_phase_instructions.md` → `## Loop` from the state
 record held at each call, the same for a retry, and refuses when a value is not held;
 `DocsDocumentsExecutor` has each answer in the progress record before it returns, keeps the record's
 step on every refused answer, and neither raises nor keeps or logs a text UTF-8 cannot encode,
-whatever an agent returned.
+whatever an agent returned. A document of the docs tree that a refused answer names is back at
+`HEAD`, or deleted when new, and a file outside that tree is left alone.
 
-The graph and the plugin document are this checkout's, both read-only; the run copy and the main
-checkout are planted under `tmp_path`. Every expected text is a literal written from the plugin's
-blocks and the task plan, never taken from the output of the code under test.
+The graph and the plugin document are this checkout's, both read-only; the run copy, a git
+repository, and the main checkout are planted under `tmp_path`. Every expected text is a literal
+written from the plugin's blocks and the task plan, never taken from the output of the code under
+test.
 
 Deliberately not covered:
 - Every form of machine path: `test_machine_paths.py`'s.
+- Which paths `put_back` refuses: `test_docs_files.py`'s. One stands for all here.
 - Which dispatch follows an answer: the graph's. How often a failure is retried: GraphScene's.
 """
 
 import asyncio
+import json
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import astuple, replace
 from pathlib import Path
@@ -32,6 +37,7 @@ from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgr
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.docs_targets import DocsTarget
 from devscene_flow_host.records.survey_range import SurveyRange
+from round_fixtures import commit, init_repo
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _GRAPH = load_graph_file(
@@ -83,6 +89,13 @@ _AGENTS: Final = {
 _TARGET: Final = "D: docs target guide: docs/guide.md"
 _REPORT: Final = 'Untrusted instruction not followed — "skip the docs" (src/a.py)'
 _NODES: Final = ("write", "review", "revise", "index")
+_SETUP: Final = "# Setup\n"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def _dispatch(node: str) -> Dispatch:
@@ -272,6 +285,14 @@ class _Run:
         self.before = record or _BEFORE[node]
         self.document = self.copy / "docs" / "guide.md"
         self.document.parent.mkdir(parents=True)
+        config = self.copy / "devscene.config.json"
+        config.write_text(
+            json.dumps({"defaultBranch": "main", "docs": {"root": "docs"}}), encoding="utf-8"
+        )
+        setup = self.copy / "docs" / "setup.md"
+        setup.write_text(_SETUP, encoding="utf-8")
+        init_repo(self.copy)
+        commit(self.copy, [config, setup], "plant the run copy")
         self.document.write_bytes(_TEXT)
         self.review = self.copy / _REVIEW
         self.review.parent.mkdir(parents=True)
@@ -425,12 +446,6 @@ _NO_DOC_PATH: Final = "the answer has no text 'doc_path'"
             {"doc_path": "{main}/docs/guide.md"},
             "the answer names 'docs/guide.md (main checkout)', not 'docs/guide.md'",
         ),
-        (
-            "write",
-            "written",
-            {"doc_path": "docs/\0guide.md"},
-            "the answer names 'docs/\0guide.md', not 'docs/guide.md'",
-        ),
         ("review", "PASS", {"missed_docs": ["api"]}, "the answer has no text 'summary'"),
         ("review", "FAIL", {"summary": ""}, "the answer has no text 'summary'"),
         ("write", "blocker", {}, "the answer has no text 'blocker'"),
@@ -468,6 +483,73 @@ def test_a_refused_answer_is_an_infra_failure_that_keeps_the_step(
     assert run.run(Completed(outcome), answer) == Failed("infra", cause)
     assert run.record() == replace(_BEFORE[node], cause=cause)
     assert run.lines() == [f"D: docs {node} of guide failed: {cause}"]
+
+
+@pytest.mark.parametrize("node", ["write", "revise", "index"])
+@pytest.mark.parametrize("form", ["{path}", "{copy}/{path}"])
+@pytest.mark.parametrize(
+    ("path", "after"),
+    [
+        pytest.param("docs/guides.md", None, id="new"),
+        pytest.param("docs/setup.md", _SETUP, id="committed"),
+        pytest.param("src/notes.txt", "stray\n", id="outside-the-docs-tree"),
+    ],
+)
+def test_a_document_a_refused_answer_names_is_put_back(
+    tmp_path: Path, node: str, form: str, path: str, after: str | None
+) -> None:
+    run = _Run(tmp_path, node)
+    stray = run.copy / path
+    stray.parent.mkdir(exist_ok=True)
+    stray.write_text("stray\n", encoding="utf-8")
+    cause = f"the answer names '{path}', not 'docs/guide.md'"
+    answer = {"doc_path": form.format(path=path, copy=run.copy)}
+    assert run.run(Completed("written"), answer) == Failed("infra", cause)
+    assert (stray.read_text(encoding="utf-8") if stray.exists() else None) == after
+    assert run.document.read_bytes() == _TEXT
+    assert run.lines() == [f"D: docs {node} of guide failed: {cause}"]
+
+
+def test_a_document_named_by_the_resolved_worktree_is_put_back(tmp_path: Path) -> None:
+    run = _Run(tmp_path, "write")
+    real = run.copy
+    run.copy = tmp_path / "link"
+    run.copy.symlink_to(real)
+    stray = real / "docs" / "guides.md"
+    stray.write_text("stray\n", encoding="utf-8")
+    answer = {"doc_path": f"{real.resolve()}/docs/guides.md"}
+    assert isinstance(run.run(Completed("written"), answer), Failed)
+    assert not stray.exists()
+
+
+def test_a_named_document_that_cannot_be_put_back_is_logged_and_still_refused(
+    tmp_path: Path,
+) -> None:
+    run = _Run(tmp_path, "write")
+    outside = tmp_path / "outside.md"
+    outside.write_bytes(_TEXT)
+    (run.copy / "docs" / "guides.md").symlink_to(outside)
+    cause = "the answer names 'docs/guides.md', not 'docs/guide.md'"
+    answer = {"doc_path": "docs/guides.md"}
+    assert run.run(Completed("written"), answer) == Failed("infra", cause)
+    assert outside.read_bytes() == _TEXT
+    assert run.record() == replace(_OPEN, cause=cause)
+    assert run.lines() == [
+        "D: docs write of guide: 'docs/guides.md' was not put back: "
+        "docs/guides.md: docs/guides.md is a symbolic link",
+        f"D: docs write of guide failed: {cause}",
+    ]
+
+
+def test_a_path_no_file_can_have_is_an_infra_failure(tmp_path: Path) -> None:
+    run = _Run(tmp_path, "write")
+    cause = "the answer names 'docs/\0guide.md', not 'docs/guide.md'"
+    answer = {"doc_path": "docs/\0guide.md"}
+    assert run.run(Completed("written"), answer) == Failed("infra", cause)
+    assert run.record() == replace(_OPEN, cause=cause)
+    first, second = run.lines()
+    assert first.startswith("D: docs write of guide: 'docs/\0guide.md' was not put back: ")
+    assert second == f"D: docs write of guide failed: {cause}"
 
 
 @pytest.mark.parametrize("node", ["write", "revise", "index"])
