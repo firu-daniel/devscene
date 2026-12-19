@@ -40,7 +40,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_survey_driver/task_<K>
 13. [x] **Task 13** — Describe the docs-survey row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 14. [x] **Task 14** — Read the run summary's docs line through the shared target-list reader _(layer: devscene-run-report)_ _(points: 15)_
 15. [x] **Task 15** — Carry the graph and the watcher change into this repository's own scripts _(layer: general)_ _(points: 10)_
-16. [ ] **Task 16** — Record the docs-survey row in the developer documents _(layer: general)_ _(points: 15)_
+16. [x] **Task 16** — Record the docs-survey row in the developer documents _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
