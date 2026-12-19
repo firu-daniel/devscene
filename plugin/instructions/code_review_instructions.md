@@ -8,9 +8,8 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the generated wrapper scripts live in, including the gate wrapper step 6 runs. |
+| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the generated wrapper scripts live in. |
 | `<layer_path_map>` | config value | `layers[].path` together with `layers[].conventions` — the paths a scope hint narrows a re-review to, and the rules document that layer is reviewed against. |
-| `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`. |
 
 ---
 
@@ -20,26 +19,24 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 2. **Spawn the `branch-reviewer` agent** to produce the review. The agent's prompt should be self-contained:
    - The current branch name.
-   - The expected paths for the task prompt and **story index** files (`<state_dir>/task_prompts/<branch>_task_prompt.md` and `<state_dir>/story_plans/<branch>_story_plan.md`) so it can read them for context. The story index carries the shared `## Context` + the readiness list; per-task bodies live under `<state_dir>/task_plans/<branch>/task_<N>_plan.md` if the agent needs a task's detail.
+   - The expected paths for the task prompt and **story index** files (`<state_dir>/task_prompts/<branch>_task_prompt.md` and `<state_dir>/story_plans/<branch>_story_plan.md`) so it can read them for context.
    - Any user-supplied scope hint (e.g., "focus on one layer's `conventions` compliance" or "skip the test files"), if given.
 
-   The `branch-reviewer` agent's system prompt already covers diff-fetching, full file reads (no further sub-agent delegation for file reads), parity checks against the reference implementation (`<parity_vocabulary>`, at `<reference_impl>`), the Must Fix / Should Fix / Nice to Have format, the high-yield checklist, and the **split output** it produces — a thin **code-review index** plus one self-contained per-finding file per finding, with the `## Phase 2 Readiness — Ordered Fix List` section placed in the index (after Context, before the finding pointers). Do not duplicate or override those instructions in your prompt to it. *The parity item in that list applies only when `phases.parity` is `true` in `devscene.config.json`; when it is `false` the agent has no reference implementation to compare against and the rest of its coverage is unchanged.*
+   Add nothing else to the prompt: the agent's own definition says how it reviews and what it writes.
 
 3. **Read every `branch-reviewer` return in this flow** — step 2's and any step-4 re-spawn's — as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
    - An `outcome` of `returned` → present `` `branch-reviewer.index_path` ``, `` `branch-reviewer.findings_dir` ``, `` `branch-reviewer.finding_count` `` and each `` `branch-reviewer.questions` `` item to the user. `questions` is optional: absent or empty means none.
    - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → report `` `branch-reviewer.blocker` `` or the check that failed, and stop.
 
-   This dispatch is single-pass, so it reads no reconciliation field.
+4. **If anything in the review is unclear or seems off**, ask the user. If the user wants a deeper pass on one area, dispatch `branch-reviewer` again with a focused prompt that names the layer's `path` from `<layer_path_map>`, or a subtree of it, and the checks of that layer's `conventions` document to look at.
 
-4. **If anything is unclear or seems off** in the review, do not patch over it — ask clarification questions. If the user wants a deeper pass on a specific area, re-spawn the `branch-reviewer` agent with a focused prompt (e.g., "re-review only the files under one layer's configured `path` from `<layer_path_map>`, narrowed to a single feature subtree of it, with extra attention to the checks that layer's `layers[].conventions` document defines — for a user-facing layer that is its component-size threshold and its rules on styling tokens and the localized-copy source").
+5. **After the user approves**, go to step 6. The review is already on disk: do not write or duplicate it. The index is `<state_dir>/code_reviews/<branch>_code_review.md`, and the per-finding files are `<state_dir>/code_reviews/<branch>_code_review/finding_<N>.md` (folder name mirrors any round suffix: `<branch>_code_review_2/` for round 2).
 
-5. **After the user approves**, the review is already on disk — the `branch-reviewer` agent writes the **index** at `<state_dir>/code_reviews/<branch>_code_review.md` plus per-finding files at `<state_dir>/code_reviews/<branch>_code_review/finding_<N>.md` (folder name mirrors any round suffix: `<branch>_code_review_2/` for round 2). Do not write or duplicate the review yourself.
-
-6. **Branch statistics on a clean pass only.** If the index's `## Phase 2 Readiness — Ordered Fix List` has **no** `[ ]` entries to fix — a clean pass; note a Nice to Have finding is a readiness entry too, so it is not a clean pass — a clean branch gets its `pre-user-review` statistics now, in two steps:
+6. **Branch statistics on a clean pass only.** Take these two steps only when the index's `## Phase 2 Readiness — Ordered Fix List` has **no** `[ ]` entry. A Nice to Have finding is an entry too.
 
    1. **Run the gates.** Run no gate or suite any other way (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule`). From `<repo_root>`, run `bash <scripts_dir>/run-test-suite.sh task_supervised` and read only its stdout line:
       - `pass` → step 2.
-      - `fail <log>` → write no statistics. Tell the user the gates failed, name `<log>`, and stop. Once the failure is fixed, `/devscene:branch-implement-review` re-runs the gates in its Phase 3 — a clean pass has no fix flow to return to. Where the cause was cleared outside the branch, so that nothing outside the state directory changed, tell the user to delete `<log>` with `.log` replaced by `.commit` first; otherwise the re-run collects this same `fail`.
+      - `fail <log>` → write no statistics. Tell the user the gates failed, name `<log>`, and stop. Once the failure is fixed, `/devscene:branch-implement-review` re-runs the gates in its Phase 3. Where the cause was cleared outside the branch, so that nothing outside the state directory changed, tell the user to delete `<log>` with `.log` replaced by `.commit` first; otherwise the re-run collects this same `fail`.
       - No stdout line → report the wrapper's one stderr line and stop.
       - The command prints `pending` at once, or the verdict of a finished run of the same label. After each `pending`, re-issue it with `--wait` before the label, as a plain foreground command, until it prints the verdict line. Never stop or re-launch a run in flight. No `Monitor` and no `sleep`. A `--wait` refusal is the no-line case.
 
@@ -51,8 +48,8 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
       Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
       - An `outcome` of `written` → relay `` `statistics-plan-writer.success_rate` `` and `` `statistics-plan-writer.statistics_file` `` to the user. Never open the file to verify.
-      - An `outcome` of `not_written`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → tell the user the statistics were not written and why — `` `statistics-plan-writer.cause` ``, or the check that failed — invent no numbers, and stop: the write is this step's last act. This is this dispatch's `error` route, and it is not a blocker.
+      - An `outcome` of `not_written`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → tell the user the statistics were not written and why — `` `statistics-plan-writer.cause` ``, or the check that failed — invent no numbers, and stop. This is this dispatch's `error` route.
 
-   **If there ARE findings to fix, do NOT write statistics here.** The statistics write for a non-clean review happens after the fixes land — in the `/devscene:branch-implement-review` fix flow (`${CLAUDE_PLUGIN_ROOT}/instructions/code_review_fixes_instructions.md`), once every review item is `[x]`. Writing here as well would double-write.
+   **If there are findings to fix, write no statistics here**: `/devscene:branch-implement-review` writes them once every item is `[x]`.
 
    Stop after this — fix implementation (when there are findings) happens in a separate session via `/devscene:branch-implement-review`.

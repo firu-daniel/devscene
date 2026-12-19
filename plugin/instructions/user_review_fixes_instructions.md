@@ -10,13 +10,13 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the generated wrapper scripts live in, including the gate wrapper Phase 3 runs. |
+| `<scripts_dir>` | config value | `scriptsDir` — the repo-relative directory the generated wrapper scripts live in. |
 
 ---
 
 ## Phase 1 — Get fix-plan context
 
-1. **Read the active user-review fix-plan index** at the path the calling command passed in. The body of each finding lives in a self-contained per-finding file at `<repo_root>/<state_dir>/user_reviews/<branch>_fix_plan/finding_<K>.md` (folder name mirrors any round suffix: `<branch>_fix_plan_2/` for round 2). Read only the per-finding file for the item you are about to fix — the orchestration loop in Phase 2 resolves which one. Do **not** read all per-finding files upfront.
+1. **Read the active user-review fix-plan index** at the path the calling command passed in. The body of each finding lives in a self-contained per-finding file at `<repo_root>/<state_dir>/user_reviews/<branch>_fix_plan/finding_<K>.md` (folder name mirrors any round suffix: `<branch>_fix_plan_2/` for round 2). Read only the per-finding file for the item you are about to fix — the orchestration loop in Phase 2 resolves which one.
 2. **Do not read** the task prompt, the story plan, the user-review file or any code-review file. The fix plan is self-contained.
 
 ## Phase 2 — Fix orchestration
@@ -25,7 +25,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 ## Phase 3 — Update branch statistics once all user-review fixes have landed
 
-Run this **once**, when **every** entry in the active fix-plan index's `## Phase 2 Readiness — Ordered Fix List` is `[x]`. Never run it after each item.
+Run this **once**, when **every** entry in the active fix-plan index's `## Phase 2 Readiness — Ordered Fix List` is `[x]`.
 
 1. **Run the gates.** Run no gate or suite any other way (`${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` → `## The test-run rule`). The label is `review_<n>_supervised`, where `<n>` is the active fix-plan index's round — its numeric suffix, and `1` for the unsuffixed `<branch>_fix_plan.md`; resolve it before issuing the command. From `<repo_root>`, run `bash <scripts_dir>/run-test-suite.sh review_<n>_supervised` and read only its stdout line:
    - `pass` → step 2.
@@ -41,4 +41,4 @@ Run this **once**, when **every** entry in the active fix-plan index's `## Phase
 
    Read its return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
    - An `outcome` of `written` → relay `` `statistics-plan-writer.success_rate` `` and `` `statistics-plan-writer.statistics_file` `` to the user. Never open the file to verify.
-   - An `outcome` of `not_written`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → tell the user the statistics were not written and why — `` `statistics-plan-writer.cause` ``, or the check that failed — invent no numbers, and stop: the write is this step's last act. This is this dispatch's `error` route, and it is not a blocker.
+   - An `outcome` of `not_written`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → tell the user the statistics were not written and why — `` `statistics-plan-writer.cause` ``, or the check that failed — invent no numbers, and stop. This is this dispatch's `error` route.
