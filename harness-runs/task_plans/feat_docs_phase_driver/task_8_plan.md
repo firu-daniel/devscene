@@ -33,3 +33,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_files.py` passes.
 - The templates are read through `importlib.resources`, and no entry text is held in code.
+
+**Deviations from plan:**
+
+- `put_back` also restores the executable bit, since `replace_file` writes mode `0644` and the document would stay changed. A path that is a folder, a link or a submodule at `HEAD` is a `RecordError`, because its content cannot be written back as a file.
+- **Assumption:** `append_needs_review` raises the same `RecordError` when the register or a folder above it is a symbolic link, from the constraint against writing through one. Reversible: one call in one function.
+- **Assumption:** an entry's values are flattened with `one_line`, so a report with line breaks is verbatim but for those. Reversible: one line in `_entry`.
