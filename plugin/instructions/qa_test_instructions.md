@@ -8,21 +8,21 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<scripts_dir>` | config value | `scriptsDir` — the directory the generated wrapper scripts live in: the one the configured `commands.devServer` string in the next row normally points into. |
+| `<scripts_dir>` | config value | `scriptsDir` — the directory the generated wrapper scripts live in. |
 | `<dev_server_cmd>` | config value | `commands.devServer`. It **normally** holds the repo-relative wrapper invocation — `bash` followed by that wrapper's path under `<scripts_dir>` (i.e. `bash <scriptsDir>/start-dev-server.sh`). **Run the configured string as-is**, appending only the port: never rebuild it from its parts, and never write an absolute path in its place. If that call is **refused**, run `bash <scripts_dir>/start-dev-server.sh` instead and report in your return which string you ran. |
 | `<qa_port_seed>` | config value | `qa.portSeed` — the base the QA port probe counts up from. Default `3001`. |
-| `<qa_creds_path>` | config value | `qa.credentialsPath` — the repo-relative path of the gitignored test-account file. Read only when `phases.qa` is `true`, and read by the qa-tester, never by this flow. |
+| `<qa_creds_path>` | config value | `qa.credentialsPath` — the repo-relative path of the gitignored test-account file. This flow never reads it. |
 
 ---
 
-This is the **supervised** QA flow, triggered by `/devscene:branch-qa-test`. It is the opt-in, hands-on counterpart to **Phase E** of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` (the automatic QA phase the semi-autonomous task-plan orchestrator runs, entering the core through its `…_semi_autonomous.md` fork). The difference is the same as `/devscene:branch-review` vs the semi-autonomous review phase: **this flow presents findings to the user and stops. It never auto-fixes and never commits.** The user drives next steps (fix manually, run `/devscene:branch-implement-review`-style follow-up, or run the semi-autonomous QA loop if they want the fixes applied and committed automatically).
+**Present the findings to the user and stop.** You drive the agents. Never edit app code, never edit the UI-test plan, never fix a finding, and never commit.
 
-You drive the agents; you do **not** edit app code, you do **not** edit the UI-test plan, and you do **not** commit. Reuse the existing conventions — do not invent parallel ones:
+Reuse these conventions of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`:
 
-- Dev-server lifecycle: the **Phase E convention** in `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` (`### E.0 Start the dev server`). You own the server lifecycle; the qa-tester only consumes an already-running one.
-- The `qa-tester` invocation contract: the **Phase E.1** block — **one qa-tester dispatch per UI-test case** (`test_ids` of one), not one dispatch for the whole plan. **Do NOT inherit Phase E.1's per-test mark-pass step.** The semi-autonomous Phase E flips the UI-test index `**Test N**` checkbox to `[x]` (via a `commit-on-branch.sh --unit ui_test_pass` call) after each per-test PASS; this supervised flow is contractually **non-committing / read-only** on the UI-test index, so it does **not** flip those checkboxes and does **not** make that call. It only **reports** PASS to the user. Do not "keep it in lockstep" with the auto flow's marking step — the marking step belongs to the committing flow only.
-- Per-test return aggregation: the **Phase E.2** convention — the orchestrator assembles the per-dispatch returns into a single round-level QA-review index.
-- The `qa_reviews` family paths: Phase E's shape, **round suffix included** — `<qa_review_findings_dir>` = `<state_dir>/qa_reviews/<branch>_qa_review[_<round>]/`. Phase E re-binds it per re-test round from a `<round>` counter it carries in-session; a supervised session carries no counter across invocations, so **step 3 resolves it from disk** to the next free slot. Inside that folder the qa-tester writes namespaced per-dispatch artefacts (`qa_review_<iteration>_t<T>.md` index + `finding_t<T>_<N>.md` findings) and you assemble the merged round index `qa_review_<iteration>.md`. Resolve the folder through the placeholder every time; never write it as a literal.
+- Start, check and stop the dev server yourself, as `### E.0 Start the dev server` states; the qa-tester only uses it.
+- Dispatch `qa-tester` once per test case, as `### E.1 Run QA (one qa-tester dispatch per test case)` states, but **never** make E.1's `--unit ui_test_pass` call or change a `**Test N**` checkbox: report the pass to the user.
+- Fold the returns into one round result, as `### E.2 Aggregate the per-test returns into the round verdict and index` states, without its commit.
+- Resolve `<qa_review_findings_dir>`, the folder `#### Notes on the QA-review paths` describes, in step 3. Go through the placeholder every time, never a literal path.
 
 ## Flow
 
@@ -31,7 +31,7 @@ You drive the agents; you do **not** edit app code, you do **not** edit the UI-t
 **Skip this flow unless `phases.qa` is `true` in `devscene.config.json`.**
 
 1. Determine the current git branch with `git branch --show-current`.
-2. Confirm the story index exists at `<state_dir>/story_plans/<branch>_story_plan.md` (the writer and qa-tester need it). If missing, stop and ask the user.
+2. Confirm the story index exists at `<state_dir>/story_plans/<branch>_story_plan.md`. If missing, stop and ask the user.
 3. Check whether the UI-test plan **index** exists at `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`.
    - **If it is missing**, dispatch `ui-tests-plan-writer` in initial-write mode:
 
@@ -42,16 +42,16 @@ You drive the agents; you do **not** edit app code, you do **not** edit the UI-t
      Outputs: index <state_dir>/ui_test_plans/<branch>_ui_test_plan.md and per-test files <state_dir>/ui_test_plans/<branch>/ui_test_<N>.md
      ```
 
-   - **If it already exists**, do NOT re-write it by default. Only if the user explicitly asks to refresh it (e.g., because behaviour changed since it was written), dispatch `ui-tests-plan-writer` in augment mode. First resolve the four path placeholders the prompt carries: `<fix_plan_path>` is the **latest** round's fix-plan index — list `ls <repo_root>/<state_dir>/user_reviews/ | grep -E '<branch>_fix_plan(_[0-9]+)?\.md$'` and take the name with the highest numeric suffix, the unsuffixed file being round 1, joined to `<state_dir>/user_reviews/`; `<fix_finding_dir>` is that index's stem with the `.md` dropped and a `/` added; `<ui_test_index>` is `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`; `<ui_test_files_dir>` is `<state_dir>/ui_test_plans/<branch>/`. Then send the prompt quoted from `${CLAUDE_PLUGIN_ROOT}/agents/ui-tests-plan-writer.md` → `## Invocation contract`, byte for byte:
+   - **If it already exists**, do NOT re-write it. Only if the user explicitly asks to refresh it, dispatch `ui-tests-plan-writer` in augment mode. First resolve the four path placeholders the prompt carries: `<fix_plan_path>` is the **latest** round's fix-plan index — list `ls <repo_root>/<state_dir>/user_reviews/ | grep -E '<branch>_fix_plan(_[0-9]+)?\.md$'` and take the name with the highest numeric suffix, the unsuffixed file being round 1, joined to `<state_dir>/user_reviews/`; `<fix_finding_dir>` is that index's stem with the `.md` dropped and a `/` added; `<ui_test_index>` is `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`; `<ui_test_files_dir>` is `<state_dir>/ui_test_plans/<branch>/`. Then send the prompt quoted from `${CLAUDE_PLUGIN_ROOT}/agents/ui-tests-plan-writer.md` → `## Invocation contract`, byte for byte:
 
      ```
      Augment the UI-test plan. Branch: <branch>. Additional input: user-review fix plan <fix_plan_path> (+ its finding_<K>.md files under <fix_finding_dir>). Index: <ui_test_index>. Per-test files: <ui_test_files_dir>.
      ```
 
-     (Augment mode reads the existing plan and only adds/revises cases for behaviour the fixes changed — see `ui-tests-plan-writer.md`. Pass the augment input only if such a fix plan exists; otherwise just tell the user the plan is current and skip the refresh.)
+     Where no fix plan exists, tell the user the plan is current and dispatch nothing.
 4. **Present the UI-test plan summary to the user and pause for approval before testing.** Read the writer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
-   - An `outcome` of `returned` → report `` `ui-tests-plan-writer.ui_test_index` ``, `` `ui-tests-plan-writer.ui_test_files_dir` `` and `` `ui-tests-plan-writer.tests_count` `` (do not paste the plan body — the user can open the index). Once the user approves the plan, continue.
-   - An `outcome` of `no_ui` (the writer wrote no plan because the branch renders no interactively-testable UI) → tell the user there is nothing to QA on this branch, giving `` `ui-tests-plan-writer.reason` ``, then **stop** — do **not** start the dev server (step 2) or dispatch the qa-tester; there is no plan to run.
+   - An `outcome` of `returned` → report `` `ui-tests-plan-writer.ui_test_index` ``, `` `ui-tests-plan-writer.ui_test_files_dir` `` and `` `ui-tests-plan-writer.tests_count` ``; do not paste the plan body. Once the user approves the plan, continue.
+   - An `outcome` of `no_ui` → tell the user there is nothing to QA on this branch, giving `` `ui-tests-plan-writer.reason` ``, then **stop** — do **not** start the dev server (step 2) or dispatch the qa-tester.
    - An `outcome` of `questions` → surface each `` `ui-tests-plan-writer.questions` `` item verbatim and stop; do not proceed to testing until the user answers and you re-dispatch the writer with each answer appended to the prompt between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`.
    - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → stop and report `` `ui-tests-plan-writer.blocker` `` or the check that failed.
 

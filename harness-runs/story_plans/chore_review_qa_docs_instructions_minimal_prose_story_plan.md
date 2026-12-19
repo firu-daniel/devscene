@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 3. [x] **Task 3** — Point two test suites at the moved citer lists _(layer: cli)_ _(points: 15)_
 4. [x] **Task 4** — Bring the review-file, grading and untrusted-input modules to the bar _(layer: plugin)_ _(points: 15)_
 5. [x] **Task 5** — Bring the two code-review files to the bar _(layer: plugin)_ _(points: 20)_
-6. [ ] **Task 6** — Bring the supervised QA file's opening and plan step to the bar _(layer: plugin)_ _(points: 20)_
+6. [x] **Task 6** — Bring the supervised QA file's opening and plan step to the bar _(layer: plugin)_ _(points: 20)_
 7. [ ] **Task 7** — Bring the supervised QA file's server, dispatch and result steps to the bar _(layer: plugin)_ _(points: 20)_
 8. [ ] **Task 8** — Bring the docs phase file to the bar _(layer: plugin)_ _(points: 20)_
 9. [ ] **Task 9** — Bring the docs-catalog loop's setup, checklist and entry steps to the bar _(layer: plugin)_ _(points: 20)_
