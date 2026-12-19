@@ -88,3 +88,10 @@ A survey with nothing to write has `- result: none` and a `- reason: <one line>`
 - In a throwaway repository built under the system temp directory by a probe (`plugin/instructions/probe_route.md` → `## The route`), the two `git log` commands list a file changed by a hand-made commit between `<base>` and `<end>`, and omit both a file that arrived only by merging the default branch and one committed after `<end>`. The planner could not run this, so correct the commands if the probe disagrees. If the probe cannot run, say so in the return.
 - Every commit the file describes that adds a document also carries the list.
 - The file states each rule once and carries no reason for a rule.
+
+**Deviations from plan:**
+
+- The whole-branch commands are written with `<end>` in place, so the file no longer holds a literal `origin/<default_branch>...HEAD`. `cli/test/diff-base-corpus.test.mjs` → `DIFF_SITE` matches only ranges ending in `HEAD`, so its `fallback-sentence` case no longer selects this file. The sentence is still there byte for byte; only its guard is lost, and the guard file is outside this layer.
+- **Assumption:** `<doc_title>` in a document's commit subject is the document's first heading; no survey field carries a title and a resumed session needs one. Reversible: one clause.
+- **Assumption:** when the resume step's `docs-targets` commit is refused, it follows step 1's exits if `HEAD` lacks this run's section, and is otherwise logged and passed over; the plan states no route. Reversible: one sentence.
+- As planned, the `no product-code changes` ending carries no open entry over: an earlier section's `[ ]` entries stay there until a later run surveys.
