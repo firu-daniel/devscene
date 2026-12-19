@@ -67,8 +67,6 @@ Only being the entry core gives a file ownership of a path placeholder.
 
 Two cores define `<qa_review_findings_dir>` and `<qa_fix_findings_root>` differently, so always resolve them from your own entry core.
 
-### Sanctioned cross-fork anchors
-
 ---
 
 ## Which files use this

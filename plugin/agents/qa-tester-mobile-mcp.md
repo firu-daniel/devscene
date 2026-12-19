@@ -35,15 +35,9 @@ The token below resolves from the adopting repository's `devscene.config.json`.
 - It reaches the application through that server alone: no browser and **no `base_url`**. Its dispatch handle is a device/emulator target and an installed build, and pinning that key is part of implementing this file.
 - It would assert on the project's own test-attribute family, read off the conventions documents the configuration names, as the implemented variant does.
 
-## Tool closure — why the allowlist is `Read` only today
-
-This file ships with a single built-in tool, `Read`, enough to resolve `<qa_driver>` from `devscene.config.json`. **The allowlist widens at implementation time, with the tools the implementation actually uses** — never restored on sight.
-
-A device-automation tool namespace joins the allowlist only when this variant is implemented and the server that provides it is pinned. That later addition may **never** include a browser-automation namespace: `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md` holds the plugin's only grant of those tools, and this file's omission stays load-bearing after implementation.
-
 ## What it must never do
 
-- **Never open a browser**, and never acquire a browser-automation tool — see the closure above.
+- **Never open a browser.**
 - **Never install, launch, restart or tear down the application, the device or the emulator.** The caller owns that lifecycle; an unreachable target is a `blocker`, not a cue to provision one.
 - **Never edit application code, never edit the UI-test plan, and never flip a readiness checkbox** in it.
 - **Never return a pass while this variant is unimplemented**, and never downgrade the not-implemented stop to a skipped or empty test result.

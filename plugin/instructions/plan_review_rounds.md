@@ -13,26 +13,6 @@
 
 **Placeholder resolution.** Every token above but `<state_dir>` is a dispatch value of the citing loop; each core owns its keys and every `<state_dir>` expansion, and this file names none. Every other `<…>` name here is defined by this file's own text at its use site.
 
-## Who may cite this
-
-These documents point at a section of this file:
-
-- `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_autonomous.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/architecture-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/business-parity-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/ui-tests-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-writer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/user-review-fix-plan-writer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/branch-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
-
 ## The round file
 
 A reviewer writes `<findings_folder>/review_<iteration>.md` every round, **`PASS` included**, creating the folder itself on its first file. If `review_<iteration>.md` is already present it comes from an interrupted round or from one the round-file check refused (`## The Must Fix entry`): review again in the mode the dispatch names, and replace it either way.
