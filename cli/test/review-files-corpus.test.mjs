@@ -4,7 +4,8 @@
  * **The rule this suite exists to enforce: a review that ran returns the file it saved, on `PASS`
  * and on `FAIL` alike; a review that could not run returns none; a `FAIL` carries a Must Fix count
  * of `0` only where the review fails on any finding; and the plugin files that cite
- * `review_files.md` are exactly its `## Who may cite this` roster.**
+ * `review_files.md` are exactly its roster.** The roster is that module's section of
+ * `docs/instruction-files.md`.
  *
  * This is a source guard, the last resort `.claude/context/conventions.md` → `## The testing bar`
  * permits: the rule is prose and JSON Schema that a reviewer session reads, and no behavioural test
@@ -31,7 +32,8 @@ import test from 'node:test';
 import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 const RULE_FILE = 'plugin/instructions/review_files.md';
-const ROSTER_HEADING = '## Who may cite this';
+const ROSTER_DOC = 'docs/instruction-files.md';
+const ROSTER_HEADING = `### \`${RULE_FILE}\``;
 
 /** Every field a schema names a saved review file by. */
 const SAVED_FILE_FIELDS = ['findings_file', 'index_path'];
@@ -55,12 +57,8 @@ const SCHEMAS = {
   'ui-tests-plan-reviewer': { saves: VERDICT, field: 'findings_file', minimum: 1 },
 };
 
-/** Files that name `review_files.md` without being citers: itself, the directory's index, and one roster listing it. */
-const NAMERS_OFF_ROSTER = new Set([
-  RULE_FILE,
-  'plugin/instructions/README.md',
-  'plugin/instructions/plan_review_rounds.md',
-]);
+/** Files that may name `review_files.md` without being citers: the module itself. */
+const NAMERS_OFF_ROSTER = new Set([RULE_FILE]);
 
 const AGENT_HEADINGS = ['## The saving rule', '## The verdict', '## A file with no finding'];
 
@@ -122,23 +120,22 @@ function schemaProblems(text, { saves, field, minimum, savesNone = ['blocker'] }
   return problems;
 }
 
-/** The repo-relative paths `## Who may cite this` lists. */
-function roster(ruleText) {
-  const lines = ruleText.split('\n');
+/** The `plugin/` paths `ROSTER_DOC`'s section for `RULE_FILE` lists. */
+function roster(docText) {
+  const lines = docText.split('\n');
   const start = lines.indexOf(ROSTER_HEADING);
-  assert.notEqual(start, -1, `${RULE_FILE}: heading not found: ${ROSTER_HEADING}`);
-  const end = lines.findIndex((line, i) => i > start && /^#{1,2} /.test(line));
+  assert.notEqual(start, -1, `${ROSTER_DOC}: heading not found: ${ROSTER_HEADING}`);
+  const end = lines.findIndex((line, i) => i > start && /^#{1,3} /.test(line));
   return lines
-    .slice(start, end === -1 ? undefined : end)
-    .map((line) => line.match(/^- `\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/)?.[1])
-    .filter(Boolean)
-    .map((path) => `plugin/${path}`);
+    .slice(start + 1, end === -1 ? undefined : end)
+    .map((line) => line.match(/^- `(plugin\/[^`]+)`/)?.[1])
+    .filter(Boolean);
 }
 
 /** Problems between the files naming `review_files.md` and the roster, then in each rostered agent's citation. */
-function citationProblems(files, ruleText) {
+function citationProblems(files, docText) {
   const problems = [];
-  const listed = roster(ruleText);
+  const listed = roster(docText);
   const citing = files
     .filter(({ rel, text }) => !NAMERS_OFF_ROSTER.has(rel) && /(?<![\w-])review_files\.md/.test(text))
     .map(({ rel }) => rel);
@@ -253,19 +250,18 @@ for (const [name, row, branches, problem] of BAD_SCHEMAS) {
 // The citations
 // ---------------------------------------------------------------------------
 
-test('the files citing review_files.md are its roster, and each rostered agent names a rule heading', () => {
-  const rule = PLUGIN_FILES.find(({ rel }) => rel === RULE_FILE);
-  assert.ok(rule, `${RULE_FILE}: not found`);
-  assert.deepEqual(citationProblems(PLUGIN_FILES, rule.text), []);
+test('the files citing review_files.md are its roster in docs/instruction-files.md, and each rostered agent names a rule heading', () => {
+  const doc = readFileSync(join(WORKSPACE_ROOT, ROSTER_DOC), 'utf8');
+  assert.deepEqual(citationProblems(PLUGIN_FILES, doc), []);
 });
 
 const SAMPLE_AGENT = 'plugin/agents/sample-reviewer.md';
-const SAMPLE_RULE = `${ROSTER_HEADING}\n\n- \`\${CLAUDE_PLUGIN_ROOT}/agents/sample-reviewer.md\`\n`;
+const SAMPLE_ROSTER = `${ROSTER_HEADING}\n\n- \`${SAMPLE_AGENT}\`\n`;
 const citing = (heading) => `\`\${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md\` → \`${heading}\``;
 
 test('the citation check accepts a good sample', () => {
   const files = [{ rel: SAMPLE_AGENT, text: citing('## The saving rule') }];
-  assert.deepEqual(citationProblems(files, SAMPLE_RULE), []);
+  assert.deepEqual(citationProblems(files, SAMPLE_ROSTER), []);
 });
 
 test('the citation check rejects a citer off the roster', () => {
@@ -273,21 +269,28 @@ test('the citation check rejects a citer off the roster', () => {
     { rel: SAMPLE_AGENT, text: citing('## The saving rule') },
     { rel: 'plugin/commands/sample.md', text: citing('## The verdict') },
   ];
-  assert.deepEqual(citationProblems(files, SAMPLE_RULE), ['plugin/commands/sample.md: cites it, not on the roster']);
+  assert.deepEqual(citationProblems(files, SAMPLE_ROSTER), ['plugin/commands/sample.md: cites it, not on the roster']);
 });
 
 test('the citation check rejects a roster member that cites nothing', () => {
-  const rule = `${SAMPLE_RULE}- \`\${CLAUDE_PLUGIN_ROOT}/instructions/sample.md\`\n`;
+  const doc = `${SAMPLE_ROSTER}- \`plugin/instructions/sample.md\`\n`;
   const files = [
     { rel: SAMPLE_AGENT, text: citing('## The saving rule') },
     { rel: 'plugin/instructions/sample.md', text: 'user_review_files.md' },
   ];
-  assert.deepEqual(citationProblems(files, rule), ['plugin/instructions/sample.md: on the roster, does not cite it']);
+  assert.deepEqual(citationProblems(files, doc), ['plugin/instructions/sample.md: on the roster, does not cite it']);
+});
+
+test('the citation check rejects a document with no section for the module', () => {
+  const doc = SAMPLE_ROSTER.replace(RULE_FILE, 'plugin/instructions/other.md');
+  assert.throws(() => citationProblems([], doc), {
+    message: `${ROSTER_DOC}: heading not found: ${ROSTER_HEADING}`,
+  });
 });
 
 test("the citation check rejects an agent naming only another file's verdict heading", () => {
   const text = `${citing('## Reading a saved review')}, and \`plan_review_rounds.md\` → \`## The verdict\``;
-  assert.deepEqual(citationProblems([{ rel: SAMPLE_AGENT, text }], SAMPLE_RULE), [
+  assert.deepEqual(citationProblems([{ rel: SAMPLE_AGENT, text }], SAMPLE_ROSTER), [
     `${SAMPLE_AGENT}: names none of ${AGENT_HEADINGS.join(', ')}`,
   ]);
 });
