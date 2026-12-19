@@ -46,3 +46,8 @@ This task edits no plugin file. Tasks 2, 4 and 12 cut the five lists from the mo
 - Every path and symbol the new sections name exists. Grep each symbol in the file named beside it.
 - A search of `docs/instruction-files.md` for `keep their list in their own` prints nothing.
 - The existing section numbers and headings are unchanged: other documents link to them.
+
+**Deviations from plan:**
+
+- The plan says `control_mention` in `cli/templates/scripts/remote-run.sh` sets the mention session's `--tools`. The flags are set in `control_mention_session`, which `control_mention` calls. The document names both functions.
+- Evidence downgrade, for the bullet that each new list holds the same paths in the same order: the scripted `diff` of a module's list against the document's was refused by the permission layer (*"Permission to use Bash has been denied"*). The claim rests on reading each module's `## Who may cite this` beside `git diff -U0 docs/instruction-files.md`.
