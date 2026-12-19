@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 10. [x] **Task 10** — Bring the docs-catalog loop's pause, commit and closing sections to the bar _(layer: plugin)_ _(points: 15)_
 11. [x] **Task 11** — Bring the screen's opening and steps 0 to 2 to the bar _(layer: plugin)_ _(points: 20)_
 12. [x] **Task 12** — Bring the screen's steps 3 to 6 and its closing sections to the bar _(layer: plugin)_ _(points: 20)_
-13. [ ] **Task 13** — Bring the mention reader's file to the bar _(layer: plugin)_ _(points: 10)_
+13. [x] **Task 13** — Bring the mention reader's file to the bar _(layer: plugin)_ _(points: 10)_
 14. [ ] **Task 14** — Bring the observations file's opening and logging rules to the bar _(layer: plugin)_ _(points: 20)_
 15. [ ] **Task 15** — Bring the observations file's trip-wires to the bar _(layer: plugin)_ _(points: 20)_
 16. [ ] **Task 16** — Bring the observations file's dispositions, findings exception and entry format to the bar _(layer: plugin)_ _(points: 20)_
