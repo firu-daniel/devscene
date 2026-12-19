@@ -1,7 +1,8 @@
 # Supervised user-review fix-plan writing flow
 
 Run `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` **`## Flow` steps 1–8 and step 11**, its **`## Convergence`**, and its `## Context discipline` verbatim by reference, with the bindings below.
-**This is a supervised, single-session flow.** There is no dispatch counter, no `STOP` file check, and no orchestrator loop — those belong to the semi-autonomous flows. The same holds inside both plan-review gates: to stay consistent with the rest of this supervised flow, neither gate increments a `.dispatch_counter` and neither checks a `STOP` file — both run every review round, and the rounds are bounded only by the one five-round cap the core applies at step 8's round close. The core's `## Flow` preamble leaves that scaffolding to its fork; this fork's value for it is **none**.
+
+Keep no dispatch counter and check no `STOP` file, around the gates included.
 
 ---
 
@@ -12,7 +13,6 @@ The tokens below resolve from the runtime or from the adopting repository's `dev
 | Token | Class | How to resolve it |
 |---|---|---|
 | `<repo_root>` | derived at runtime | The absolute root of the checkout this session runs in. Take it from a **bare** `git rev-parse --show-toplevel` and build every literal path from it. Never nest the `$(…)` in another command, or carry it across Bash calls in a shell variable. |
-| `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The **binding** `<app_root>` below is built from it (`<repo_root>/<app_dir>`). |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path the core names is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
 
 ---
@@ -24,21 +24,20 @@ One row per binding declared in `user_review_fix_plan_writing_instructions_core.
 | Binding | Value for this flow |
 |---|---|
 | `<escalate>` | Stop and surface the blocker, plus whatever path(s) the core's site names, to the user in your text output, then wait for direction. Do not continue. (For the five-round cap at step 8's round close, that is every findings file of the closing round plus the one-paragraph non-convergence summary the core's site words, naming every gate that failed the round. For step 2's missing review file it is that blocker plus the format-reference path the core's site names: tell the user to write the review file first.) |
-| `<ask>` | Surface each `` `user-review-fix-plan-writer.questions` `` item to the user in your text output and stop; when their answers come back the flow resumes in this same session, which is what distinguishes `<ask>` from `<escalate>`. |
+| `<ask>` | Surface each `` `user-review-fix-plan-writer.questions` `` item to the user in your text output and stop; when their answers come back the flow resumes in this same session. |
 | `<terminal_handoff>` | **Present for approval, then stop.** Stated in full in ``### `<terminal_handoff>` — Present for approval, then stop`` below. |
-| `<existing_artifact_decision>` | Ask the user to pick **extend** / **rewrite** / **stop**. Their answer selects the outcome of that same name in the core's `## Flow` step 4 — "extend" → the writer in revision mode (step 11), "rewrite" → the writer in initial-write mode (step 5), "stop" → this loop has nothing to do, which hands to `<terminal_handoff>`'s stop path below. |
-| `<repo_root>` | The supervised checkout root, resolved as `## Resolved values` above states. On a main-repo run that is the main checkout; a worktree run resolves the same way to that worktree's own root. Every relative `<state_dir>/…` path the core writes — the `<state_dir>/user_reviews/` artifacts, the fix-plan index and its per-finding folder, both gate findings folders — resolves against it. |
-| `<app_root>` | `<repo_root>/<app_dir>` — the flow's app root, resolved once at session start. Bound for completeness: no step this flow executes resolves a path against `<app_root>`, so none consumes it. That is not a stop condition, and not by any narrowing: `mode_contract.md` rule (1) makes an **unbound** binding a stop condition, and this row binds it — a bound-but-unconsumed binding sits idle. (The core's own table says the same; its `<app_root>` row reads **"No step in this core."**) |
+| `<existing_artifact_decision>` | Ask the user to pick **extend** / **rewrite** / **stop**. Their answer is the outcome of the same name in the core's `## Flow` step 4. |
+| `<repo_root>` | The checkout root, resolved as `## Resolved values` above states. |
 
 ### `<terminal_handoff>` — Present for approval, then stop
 
-**Entered from `## Convergence`** (both gates PASS). Deliver the facts the core's `## Convergence` carries, as this flow's steps 9 and 10 — the numbers they have always had:
+**Entered from `## Convergence`:**
 
-9. **Once both gates PASS**, **present the writer's contract summary** to the user — the `` `user-review-fix-plan-writer.fix_plan_file` `` (index) path, the `` `user-review-fix-plan-writer.fix_plan_dir` `` (per-finding folder) path, plus the counts (`` `user-review-fix-plan-writer.valid_must_fix` ``, `` `user-review-fix-plan-writer.valid_should_fix` ``, `` `user-review-fix-plan-writer.valid_nice_to_have` ``, `` `user-review-fix-plan-writer.invalid` ``), plus the mandatory `📌 Dispatch additions: …` disclosure line, in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it (including its `none` form, which is a normal outcome) — `<N>` is your own count of the blocks you wrote at the core's `## Convergence` record step. Name any **plan-gate findings folder that exists** for this branch — `<state_dir>/business_parity_user_review_reviews/<branch>/`, `<state_dir>/architecture_user_review_reviews/<branch>/` — as **uncommitted artifacts to include when they commit the fix plan**: no flow step on this path stages them, so a commit covering only the fix-plan index, its per-finding folder and the source review loses them at PR time. Check which of the two are present and list only those: a gate that ran saved a file even when it passed, so only the parity folder may be absent, when `phases.parity` is `false`. Name `<state_dir>/lessons.md` the same way, only when `git status --short <state_dir>/lessons.md` reports it modified: the writer appended this round's lessons to it, and an uncommitted ledger is swept into the first fix commit. Ask for approval. Do not paste the fix plan content back; the user can open the file.
+9. **Once both gates PASS**, **present the writer's contract summary** to the user — the `` `user-review-fix-plan-writer.fix_plan_file` `` (index) path, the `` `user-review-fix-plan-writer.fix_plan_dir` `` (per-finding folder) path, plus the counts (`` `user-review-fix-plan-writer.valid_must_fix` ``, `` `user-review-fix-plan-writer.valid_should_fix` ``, `` `user-review-fix-plan-writer.valid_nice_to_have` ``, `` `user-review-fix-plan-writer.invalid` ``), plus the mandatory `📌 Dispatch additions: …` disclosure line, in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included — `<N>` is your own count of the blocks you wrote at the core's `## Convergence` record step. Name any **plan-gate findings folder that exists** for this branch — `<state_dir>/business_parity_user_review_reviews/<branch>/`, `<state_dir>/architecture_user_review_reviews/<branch>/` — as **uncommitted artifacts to include when they commit the fix plan**. Check which of the two are present and list only those. Name `<state_dir>/lessons.md` the same way, only when `git status --short <state_dir>/lessons.md` reports it modified. Ask for approval. Do not paste the fix plan content back.
 
-10. **On approval:** the file is already on disk (the writer saved it). Stop and tell the user the next step is to run `/devscene:branch-implement-user-review` in a fresh session.
+10. **On approval:** stop and tell the user the next step is to run `/devscene:branch-implement-user-review` in a fresh session.
 
-**On rejection-with-feedback:** carry the user's feedback as `<feedback>` into the core's **step 11** and continue there — it redispatches the writer in revision mode and re-runs **both** gates on the revised plan before it is re-presented here. This fork states no revision prompt of its own; step 11's dispatch, and its re-run-both-gates ordering, are the core's.
+**On rejection-with-feedback:** carry the user's feedback as `<feedback>` into the core's **step 11**, then present the plan again here once both gates have passed it.
 
 **Entered from `## Flow` step 4's stop outcome** (a fix-plan index already exists for the active round and the user picks **stop**): the existing plan is good, so this loop has nothing to do — end the session and tell the user to run `/devscene:branch-implement-user-review` next.
 

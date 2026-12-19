@@ -30,7 +30,7 @@
 
 - **An agent definition's `name:` is its file basename** (`plugin/agents/branch-reviewer.md` → `name: branch-reviewer`). The file-name patterns are owned by `.claude/CLAUDE.md` → `## File naming conventions`.
 - **An instruction family spells its mode-free core `<family>_instructions_core.md` and each fork `<family>_instructions_<mode>.md` beside it** (`plugin/instructions/task_plan_writing_instructions_core.md`, `…_semi_autonomous.md`, `…_autonomous.md`). A file with no fork and no family drops the `_instructions` infix (`plugin/instructions/unit_loop_core.md`, `plugin/instructions/mode_contract.md`).
-- **A supervised item-loop flow carries the family name with no suffix and is not a core** — `plugin/instructions/plan_orchestration_instructions.md` and `plugin/instructions/user_review_fixes_instructions.md`, each opening on a blockquote saying so. Never bind either as a core (`plugin/instructions/mode_contract.md` → `## Which files use this`).
+- **A supervised item-loop flow carries the family name with no suffix and is not a core** — `plugin/instructions/plan_orchestration_instructions.md` and `plugin/instructions/user_review_fixes_instructions.md`. Never bind either as a core (`plugin/instructions/mode_contract.md` → `## Which files use this`).
 - **A sample fixture's per-item files sit in a sibling directory carrying the fixture's stem** (`plugin/samples/sample_story_plan.md` with `plugin/samples/sample_story/task_1_plan.md`).
 - **Every slash spelling of a command this plugin ships is `/devscene:<name>`**, in model-read text too; an agent invokes a command through the `Skill` tool as `devscene:<name>` with no slash. Never rename a file under `plugin/commands/` for the prefix (`docs/development.md` → gate 6d).
 

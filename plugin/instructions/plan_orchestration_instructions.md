@@ -1,4 +1,4 @@
-> **This is the supervised, one-item-per-session loop — NOT the shared core.** The mode-free core for the orchestration family is `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`; its forks are `…_semi_autonomous.md` and `…_autonomous.md`.
+# Supervised item loop
 
 ---
 

@@ -16,8 +16,7 @@ Mode-contract **bindings** are the values this fork supplies to the core. **Path
 | `<app_dir>` | config value | `appDir` — the app's directory inside the checkout, repo-relative. The **binding** `<app_root>` below is built from it (`<repo_root>/<app_dir>`). |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the wrapper scripts this file invokes by path live in. |
 | `<test_cmd>` / `<typecheck_cmd>` | config value | `commands.test` / `commands.typecheck`. Each **normally** holds the repo-relative wrapper invocation — `bash` followed by that wrapper's path under `<scripts_dir>`. **Run the configured string as-is**: never rebuild it from its parts, and never write an absolute path in its place. If that call is **refused**, run `bash <scripts_dir>/<name>.sh` instead and report in your return which string you ran. Where `commands.typecheck` holds exactly `<none>`, the repository states it has no type check: **run nothing for that gate** — substitute no tool of your own — and record it as not run, never as a pass. |
-| `<protected_branches>` | config value | `protectedBranches` — the branches the commit wrapper and the `git-commit-branch-guard.sh` hook refuse to commit or push to, and the branches the hard boundary below forbids merging into. The effective set is these together with the branch `defaultBranch` names. |
-| `<parity_vocabulary>` / `<reference_impl>` | config value | `parity.referenceName` / `parity.referenceImplPath` — the name of the reference implementation this project is kept in parity with, and the path to it. Read **only** when `phases.parity` is `true`. `<reference_impl>` may resolve to `<repo_root>` itself — a reference implementation living in the same repository as the project kept in parity with it — which is what makes `## Override A`'s "this run copy's own source" sentence true in that case. |
+| `<protected_branches>` | config value | `protectedBranches`, together with the branch `defaultBranch` names — the branches the hard boundary below protects. |
 | `<docs_root>` | config value | `docs.root` — the documentation corpus `## Override H`'s docs phase writes into. Read **only** when `phases.docs` is `true`. |
 
 ---
@@ -33,7 +32,7 @@ One row per binding declared in `plan_orchestration_instructions_core.md` → `#
 | `<park_answer_lookup>` | `grep -rlF --include='question_*.md' '<test_fix_plan_path>' <state_dir>/clarifications/<branch>/` — it searches the branch's directory and its `answered/` archive in one pass, and a directory that does not exist yields no pair; each `question_<n>.md` it prints is a complete pair only when `answer_<n>.md` sits in the same directory. Which park's file names the index: **The Phase G answer lookup.** in the **`<escalate>` — the clarification reroute** subsection below. For a review park, the same command takes the string `Review park: <index path>` in place of `'<test_fix_plan_path>'`, `<index path>` being the review index's repo-relative path. |
 | `<gate_launcher>` | **By entry point** — the two the engine command's `## Two entry points, one engine` names. **Headless / watcher entry point:** `bash <MAIN_REPO>/<scripts_dir>/launch-sandboxed-gates.sh <repo_root> <gate_key>_round_<gate_round>` — `<MAIN_REPO>` and `<repo_root>` each spelled as the literal absolute path it resolves to, with no `$` anywhere in the command. **Manual / interactive entry point:** `none` — the core's G.1 issues the run form directly. Never issue the launcher here, in the main checkout or in a run copy. |
 | `<repo_root>` | The **current run copy** root, never the main checkout — resolved exactly as `## Resolved values` above states, and written `$REPO_ROOT` in the paths below; the commit and push wrapper invocations spell it as the literal path it resolves to. Derive it **once at session start**. |
-| `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string, `<typecheck_cmd>` and `<test_cmd>` included, from `$REPO_ROOT`, exactly as written. Take any other package script the flow needs from its own `commands.*` key, and never invoke the underlying tool directly. |
+| `<app_root>` | `APP_ROOT=$REPO_ROOT/<app_dir>`. It is **not** a working directory: run every configured `commands.*` string from `$REPO_ROOT`, exactly as written. |
 | `<per_unit_review>` | **`off`** — the per-unit `layer-reviewer` step does **not** run between implementer and the commit step, and its `iteration >= 5` convergence cap does not apply. |
 | `<commit_call>` | `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --push` — the prefix of **every** commit this flow lands, ahead of the call's `--unit` / `--artifact` arguments. Stated in full in the **`<commit_call>` — the main checkout's wrapper, with `--push`** subsection below. |
 | `<reentry_command>` | `/devscene:branch-start-plan-autonomous` |
@@ -62,29 +61,22 @@ In both modes the section says to answer only after the push, and that an answer
 
 **Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit task` / `--unit review_item` call, the core's `--unit review_plan_file` and `--unit ui_test_pass` phase commits, and this fork's own `--artifact` commits (Override D, Override G, Override L).
 
-- **The call names `<MAIN_REPO>`'s copy of the wrapper**, because that copy runs outside the sandbox; the run copy's own copy stays sandboxed and cannot move the branch (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
-- **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (§1.6).
+- **Never call the run copy's own copy of the wrapper.**
+- **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
 - **The push is best-effort inside the wrapper.** `--push` pushes the run branch after exit 0 or exit 3, never after a refusal; no `pushed:` value undoes the commit, and none is escalated: `refused` is the push guard's refusal, whose record fails the run through the watcher (§1.6).
-- **A no-commit return does nothing beyond what the wrapper states.** `error: nothing to commit` (exit 3) commits nothing and pushes only commits already landed; a `ui_test_pass` call for an already-`[x]` test whose review file is unchanged ends this way too.
 
 ---
 
 ## Override A — worktree-relative reads
 
-`<repo_root>` and `<app_root>` above rebase every `<app_dir>`-rooted path the core names — and, when `phases.parity` is `true`, every `<reference_impl>`-rooted one. Three facts those two bindings do **not** carry:
-
 - **The QA-user reservation is the qa-tester's.** The qa-tester reserves and releases its own user: never reserve one or read credentials yourself, and leave the reserve script's invocation exactly as the qa-tester writes it.
-- **Reference-implementation source reads are this run copy's own.** *Applies only when `phases.parity` is `true` in `devscene.config.json`.* The `<parity_vocabulary>` source reads that the parity reviewer (Phase A1.5) and the architecture reviewer (Phase A2) perform read this run copy's own source: `<reference_impl>`, resolved under `$REPO_ROOT` whenever that path is repo-relative.
-- **`<state_dir>/` is already per-run-copy.** Leave every `<state_dir>/…` reference exactly as the core writes it.
+- Leave every `<state_dir>/…` reference exactly as the core writes it: it already resolves inside this run copy.
 
 ---
 
 ## Override B — global kill switch
 
-In addition to the per-run `<state_dir>/STOP` check (which is per-run-copy and stays unchanged), honor a **global** kill switch that stops every run and prevents new launches:
-
-- **Path:** `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` — a single file in the **main** repo (the checkout the watcher launches from), distinct from each run copy's per-run `<state_dir>/STOP`. `<MAIN_REPO>` resolves per its `## Resolved values` row, and is never `$REPO_ROOT`, which inside a run points at the run copy, not the main repo.
-- **Engine command checks it at session start** (alongside the per-run STOP soft-fail): if `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists, halt before dispatching anything and report it. Do NOT delete it — the user controls it.
+Besides the per-run `<state_dir>/STOP`, honor a **global** kill switch. At session start, if `<MAIN_REPO>/<state_dir>/AUTONOMOUS_STOP` exists, halt before dispatching anything and report it. Do NOT delete it. Never look for it under `$REPO_ROOT`, which in a run is the run copy.
 
 ---
 
@@ -96,13 +88,9 @@ The autonomous flow ends at **Phase D "branch ready for review"** and must **nev
 - push to a branch in `<protected_branches>`, or
 - open or push a pull request.
 
-Phase D stops after the Done summary exactly as the core's Phase D does ("Do not push, do not open a PR") — there is no autonomous extension past that point.
-
 ---
 
 ## Per-run statistics / Done summary across parallel runs
-
-Each run writes its own `<state_dir>/branch_statistics/<branch>/statistics.md` inside its run copy. There is **no** roll-up across runs.
 
 ### Override D — commit the branch-statistics file after the writer returns (autonomous fork only)
 
@@ -136,7 +124,7 @@ The `per_task_findings_root` passed to the `branch-reviewer` in Phase B is there
 
 ## Override G — pause/resume + flow-progress ledger (autonomous fork only)
 
-The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" in this file; this override names only the points where it applies here.
+The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
 **Flow-progress ledger — Implementation flip points.** The ledger `<state_dir>/flow_progress/<branch>_progress.md` exists on entry; never create it. **Leave a `[-]` exactly as you find it: never flip one to `[x]`, and never flip one back to `[ ]`.** Flip each `## Implementation` entry at its point below: edit the ledger, then issue **one** call, once, alone, in the form canonical-doc §1.6 gives it. Every entry is flipped alone except `Ds`, `Do` and `Dc`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
 
@@ -187,8 +175,6 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` and follow it. It updates the affected docs under `<docs_root>`.
 
 - **Best-effort — never a gate.** Log any failure and proceed to D.1/D.2.
-- **Auto-skips** when the branch diff touches only non-product paths (`<state_dir>/`, `.claude/`, `<scripts_dir>/`, tests, configs).
-- **Commits** land per doc in two calls: `<MAIN_REPO>/<scripts_dir>/commit-on-branch.sh`, then `<MAIN_REPO>/<scripts_dir>/push-branch.sh`.
 - **Ledger / resume (Override G).** The docs phase owns `Dd`. A pause before the flip re-enters it; after the flip it is never run again, a failed run of it included.
 
 ---

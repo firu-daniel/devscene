@@ -14,7 +14,7 @@ Mode-contract **bindings** are the values this fork supplies to the core. **Path
 | `<MAIN_REPO>` | derived at runtime | The main checkout — the path a bare `printenv DEVSCENE_MAIN_REPO` prints, else the path `${CLAUDE_PLUGIN_ROOT}/instructions/main_repo_resolution.md` → `## The fallback` resolves, and a stop with its sentence when it resolves none. Spell it as a literal absolute path in the command, never through a substitution or a variable. |
 | `<scripts_dir>` | config value | `scriptsDir` — the directory the wrapper scripts this file invokes by path live in. |
 | `<state_dir>` | config value | `stateDir` — the run-artifact tree every artifact path in this file is relative to. Default `devscene/`. It is never dot-named: no path segment of it may begin with a dot. |
-| `<parity_vocabulary>` | config value | `parity.referenceName` — the name of the reference implementation this project is kept in parity with. Read **only** when `phases.parity` is `true`; when it is `false` the writer reports no parity exclusions, the convergence summary carries none, and the parity clause of `## Ask-vs-assume policy` does not apply. |
+| `<parity_vocabulary>` | config value | `parity.referenceName` — the name of the reference implementation this project is kept in parity with. Read **only** when `phases.parity` is `true`. |
 
 ---
 
@@ -24,8 +24,8 @@ One row per binding declared in `task_plan_writing_instructions_core.md` → `##
 
 | Binding | Value for this flow |
 |---|---|
-| `<escalate>` | **Park and yield (headless) / surface live (manual).** Stated in full in ``### `<escalate>` / `<ask>` — the headless clarification reroute`` below. It does **not** reach the `<state_dir>/STOP` halts or the `MAX_TOTAL_DISPATCHES` cap halt. |
-| `<ask>` | **The same park-and-yield reroute, triggered by a writer's `outcome` of `questions`.** Stated in full in the same subsection below. |
+| `<escalate>` | **Park and yield (headless) / surface live (manual).** Stated in full in ``### `<escalate>` / `<ask>` — the headless clarification reroute`` below. |
+| `<ask>` | **The same park-and-yield reroute.** Stated in full in the same subsection below. |
 | `<existing_artifact_decision>` | A usable saved walk is continued first; otherwise take the cases of `## Override 2 — resumability` below. Never ask. |
 | `<reentry_command>` | `/devscene:branch-start-plan-autonomous` |
 | `<terminal_handoff>` | **No approval gate — emit the convergence summary and fall straight through.** Stated in full in ``### `<terminal_handoff>` — no approval gate`` below. |
@@ -34,15 +34,15 @@ One row per binding declared in `task_plan_writing_instructions_core.md` → `##
 
 Both bindings resolve to the **same** file-based channel and differ only in what triggers them. `<ask>` fires when the `task-plan-writer` (or `ui-tests-plan-writer`) returns an `outcome` of `questions`. `<escalate>` fires when the flow is genuinely blocked — a missing task prompt, a review loop that did not converge, an agent's `outcome` of `blocker`, or a return the core passed as `error` after its third failed check — and for a blocker you first apply the **`## Ask-vs-assume policy`** below, which this file owns: a question file is written only when that policy says *ask*. Either way the behavior depends on the **entry point** the planner was invoked from (see `/devscene:branch-start-plan-autonomous` for the two entry points):
 
-- **Headless / watcher entry point:** write **every** blocking question or blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` in the format defined in `## Clarification channel — file format` below — naming the raising agent/phase, the latest findings path wherever the core's site names one, and one `## Q<k>` section per concrete decision needed — one per item of `` `task-plan-writer.questions` `` or `` `ui-tests-plan-writer.questions` `` on an `<ask>` — emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, then **truly stop and yield — end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer. The watcher detects this exit plus the unanswered `question_<n>.md`, marks the run `parked`, and resumes it once every top-level question file has its `answer_<n>.md` (Override 2(a) consumes the answers on re-entry).
-- **Manual / interactive entry point:** surface the writer's `questions` items — or the blocker — **live** for inline answering, exactly as a supervised flow does (unchanged): stop, surface them to the user verbatim, and dispatch the writer again with the answers appended once they reply. **No files are written** — the file-based channel is the headless behavior only.
+- **Headless / watcher entry point:** write **every** blocking question or blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` in the format defined in `## Clarification channel — file format` below — naming the raising agent/phase, the latest findings path wherever the core's site names one, and one `## Q<k>` section per concrete decision needed — one per item of `` `task-plan-writer.questions` `` or `` `ui-tests-plan-writer.questions` `` on an `<ask>` — emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, then **end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer.
+- **Manual / interactive entry point:** surface the writer's `questions` items — or the blocker — **live** for inline answering: stop, surface them to the user verbatim, and dispatch the writer again with the answers appended once they reply. Write no file.
 
 **Neither binding reaches a `<state_dir>/STOP` halt or the cap halt.**
 
 ### `<terminal_handoff>` — no approval gate
 
 - When the core's `## Convergence` condition is met, the planning phase is **done**: proceed directly to implementation; do not pause or ask.
-- First **emit a short convergence summary** to the run log: `` `task-plan-writer.tasks_count` ``, the story-index path (`<state_dir>/story_plans/<branch>_story_plan.md`), the per-task directory (`<state_dir>/task_plans/<branch>/`), **when `phases.parity` is `true`, any excluded or deferred `<parity_vocabulary>` behaviours the writer reported in `` `task-plan-writer.parity_exclusions` `` (each with its authorising task-prompt line or `TODO: @claude` marker; `none` if that field is absent)**, the UI-test index path (`<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`) and `` `ui-tests-plan-writer.tests_count` ``, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it (including its `none` form; `<N>` is your own count of the blocks you wrote at the core's `## Convergence` record step). Where one of these holds, emit its line in place of the UI-test index path and count:
+- First **emit a short convergence summary** to the run log: `` `task-plan-writer.tasks_count` ``, the story-index path (`<state_dir>/story_plans/<branch>_story_plan.md`), the per-task directory (`<state_dir>/task_plans/<branch>/`), **when `phases.parity` is `true`, any excluded or deferred `<parity_vocabulary>` behaviours the writer reported in `` `task-plan-writer.parity_exclusions` `` (each with its authorising task-prompt line or `TODO: @claude` marker; `none` if that field is absent)**, the UI-test index path (`<state_dir>/ui_test_plans/<branch>_ui_test_plan.md`) and `` `ui-tests-plan-writer.tests_count` ``, and the mandatory `📌 Dispatch additions: …` disclosure line in the exact form `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The disclosure line` gives it, its `none` form included — `<N>` is your own count of the blocks you wrote at the core's `## Convergence` record step. Where one of these holds, emit its line in place of the UI-test index path and count:
   - the UI-test writer returned an `outcome` of `no_ui` — `ui_test: no-UI (QA skipped)`;
   - `phases.qa` is `false` — `ui_test: QA phase not enabled`;
   - the ledger already held `P2` `[-]` (the walker's `ui_test seeded-skipped`) — `ui_test: skipped — P2 was seeded [-] when the ledger was created`, never with a writer's `reason`.
@@ -109,7 +109,7 @@ Exit 3 (nothing to commit) is normal on a resumed run. Surface every other refus
 - `<state_dir>/plan_revisions/<branch>/` — the writer's revision notes
 - `<state_dir>/ui_test_plan_reviews/<branch>/` — UI-test-plan-review findings, when any
 
-`<state_dir>/*_point_reviews/` files are never committed. Issue the call once, alone:
+Issue the call once, alone:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact task-plan --flip P3 --push
@@ -121,7 +121,7 @@ Exit 3 (nothing to commit) is normal on a resumed run whose plan and `P3` flip a
 
 ## Override 5 — pause/resume + flow-progress ledger (planning half)
 
-The mechanism — ledger schema, flip/commit contract, resume-from-ledger, pause protocol — is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` and is **not** restated here. This override names only the *planning-phase* points where it applies; the orchestrator fork's Override G owns the Implementation half.
+The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below.
 
 **Create the ledger at Setup.** As the planner fork's **first Setup act** (during the core's `## Setup`, before the first `task-plan-writer` dispatch), create `<state_dir>/flow_progress/<branch>_progress.md` from the **task-engine template** (canonical-doc §1.3) and commit it with canonical-doc §1.6's creation call, `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`, **idempotently**: if it already exists (a resume) read it, never reset it, and skip creation. The creation is **one write, one commit**, and that write:
 
