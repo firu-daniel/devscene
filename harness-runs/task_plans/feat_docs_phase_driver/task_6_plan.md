@@ -24,6 +24,12 @@
 - [ ] Build new entries with `docs_target_list.py`'s entry template and checks, widened to a skipped entry with the path `none`. Move `INDEX_FILENAME` there from `docs_survey_dispatch.py`, which imports it.
 - [ ] `test_docs_target_edits.py`: each function over a literal list, compared whole; a second section after the task's, untouched; `\r\n` and bytes outside the section kept; a slug given twice with two paths; a missed slug in backticks and white space, added without them; one that is only backticks, one with a backtick inside and one that is not encodable, each left out with the other missed slugs still added; a missed slug already held, a missed path already held, and the order before INDEX. Every result parses through `parse_docs_section`.
 
+**Deviations from plan:**
+
+- **Assumption:** a slug and path the section lists twice are changed in both places, so a later step does not find the second one open again; reversible, in `_matching`'s callers alone.
+- **Assumption:** `with_index` adds nothing when any entry already has the index's path, which makes applying it twice safe; reversible, one condition.
+- Not changed, outside this task's targets: `records/docs_targets.py` → `_entries` raises a raw `ValueError` (`zip() argument 2 is longer than argument 1`), not a `RecordError`, for `- result: targets` with no entry. The format has no such section and the strict `zip` predates this branch. The edits raise the same `ValueError` there.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_target_edits.py` passes.

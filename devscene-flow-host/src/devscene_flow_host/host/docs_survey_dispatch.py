@@ -38,6 +38,7 @@ from typing import Final
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
 from devscene_flow_host.host.docs_target_list import (
+    INDEX_FILENAME,
     SurveyTarget,
     nothing_section,
     targets_section,
@@ -61,7 +62,6 @@ TARGETS_OUTCOME: Final = "targets"
 TARGETS_NONE_OUTCOME: Final = "targets_none"
 PHASE_DISABLED_OUTCOME: Final = "phase_disabled"
 BLOCKER_OUTCOME: Final = "blocker"
-INDEX_FILENAME: Final = "INDEX.md"
 SURVEY_FAILED_LINE: Final = "D: the docs survey failed: {cause}"
 NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
 NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
