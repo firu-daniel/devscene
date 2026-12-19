@@ -36,7 +36,6 @@ from typing import Final
 
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
-from devscene_flow_host.host.docs_survey import SurveyRange
 from devscene_flow_host.host.docs_target_list import (
     SurveyTarget,
     nothing_section,
@@ -54,6 +53,7 @@ from devscene_flow_host.records.machine_paths import (
     machine_path_cleaner,
 )
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
+from devscene_flow_host.records.survey_range import SurveyRange
 from devscene_flow_host.records.text import one_line
 
 TARGETS_OUTCOME: Final = "targets"

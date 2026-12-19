@@ -15,7 +15,8 @@ never taken from the output of the code under test.
 
 Deliberately not covered:
 - The real wrapper's `docs-targets` and `ledger-flip` kinds: its own suite's.
-- Which paths need a survey and the range's commands: `tests/test_docs_survey.py`.
+- Which paths need a survey: `tests/test_docs_survey.py`.
+- The range's commands: `tests/test_survey_range.py`.
 - The dispatch and the list it writes: `tests/test_docs_survey_dispatch.py`.
 - The walk over the graph and its exits: the row runner's suite's.
 """

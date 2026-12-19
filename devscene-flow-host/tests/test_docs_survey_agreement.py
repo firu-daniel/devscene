@@ -1,5 +1,5 @@
-"""The rule this file exists to enforce: `host/docs_survey.py` stays equal to
-`plugin/instructions/docs_phase_instructions.md` → `## What to survey`:
+"""The rule this file exists to enforce: `host/docs_survey.py` (1) and `records/survey_range.py` (2)
+stay equal to `plugin/instructions/docs_phase_instructions.md` → `## What to survey`:
 1. The bullets of `### Paths that need no survey` under *"Every path under:"* are
    `NO_SURVEY_DIRECTORIES`, and those under *"Every file, in any directory, named:"* are
    `NO_SURVEY_FILE_NAMES`, each in order.
@@ -13,8 +13,9 @@ literal changed, so no check can pass vacuously. A mismatch is fixed in the copy
 here.
 
 Deliberately not covered:
-- What the list and the commands do: `tests/test_docs_survey.py`.
-- The since-last-survey pair, which `host/docs_survey.py` does not build.
+- What the list does: `tests/test_docs_survey.py`.
+- What the commands do: `tests/test_survey_range.py`.
+- The since-last-survey pair, which `records/survey_range.py` does not build.
 """
 
 import os
@@ -24,13 +25,9 @@ from types import MappingProxyType
 
 import pytest
 
-from devscene_flow_host.host.docs_survey import (
-    NO_SURVEY_DIRECTORIES,
-    NO_SURVEY_FILE_NAMES,
-    SurveyRange,
-    read_survey_range,
-)
+from devscene_flow_host.host.docs_survey import NO_SURVEY_DIRECTORIES, NO_SURVEY_FILE_NAMES
 from devscene_flow_host.records.config import HarnessConfig
+from devscene_flow_host.records.survey_range import SurveyRange, read_survey_range
 from round_fixtures import commit, git
 
 _DOCUMENT = Path(__file__).resolve().parents[2] / "plugin/instructions/docs_phase_instructions.md"

@@ -23,7 +23,6 @@ from typing import Final
 import pytest
 from graphscene import Completed, Dispatch, DispatchNode, Failed, NodeResult, load_graph_file
 
-from devscene_flow_host.host.docs_survey import SurveyRange
 from devscene_flow_host.host.docs_survey_dispatch import (
     DocsSurveyExecutor,
     DocsSurveyPromptBuilder,
@@ -31,6 +30,7 @@ from devscene_flow_host.host.docs_survey_dispatch import (
     write_section,
 )
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.survey_range import SurveyRange
 
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _GRAPH = load_graph_file(

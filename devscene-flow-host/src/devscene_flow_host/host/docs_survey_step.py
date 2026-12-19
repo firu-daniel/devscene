@@ -54,7 +54,7 @@ from devscene_flow_host.host.commit_points import (
     commit_wrapper_path,
     landed_wrong_reason,
 )
-from devscene_flow_host.host.docs_survey import needs_survey, read_survey_range
+from devscene_flow_host.host.docs_survey import needs_survey
 from devscene_flow_host.host.docs_survey_dispatch import DocsSurveyState, write_section
 from devscene_flow_host.host.docs_target_list import nothing_section
 from devscene_flow_host.host.entry_ticks import (
@@ -78,6 +78,7 @@ from devscene_flow_host.records.docs_targets import (
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes, committed_text
 from devscene_flow_host.records.ledger import DOCS_ENTRY
+from devscene_flow_host.records.survey_range import read_survey_range
 from devscene_flow_host.records.text import one_line
 from devscene_flow_host.records.unit_commits import run_git
 

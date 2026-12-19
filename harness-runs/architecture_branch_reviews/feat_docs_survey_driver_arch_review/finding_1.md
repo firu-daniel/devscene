@@ -20,3 +20,8 @@ Every other reader of git state in this package is in `records`: `git_tracked.py
 5. Update the text that names the old place: the `host` and `records` rows and the docs-survey text of `devscene-flow-host/README.md`; the header of `tests/test_docs_survey_agreement.py`; the *"Which paths need a survey and the range's commands"* line of `tests/test_docs_survey_step.py`; `docs/instruction-files.md` → **A change to `### Paths that need no survey` or to the whole-branch commands**, which must name both modules; and the suite list in `docs/flow-graph-walker.md` → `### Phase D — the docs survey row` → **Not yet run.**
 
 Do not replace `_base` with `records/unit_commits.py` → `read_branch_commits(...).base`: that call decodes every commit message and fails on one that is not UTF-8, which would lose a survey the current code makes.
+
+**Deviations from plan:**
+
+- The non-ASCII case also asserted `needs_survey`. The moved case asserts the name read, and its `needs_survey` half is a `docs/żółw.md` row of `tests/test_docs_survey.py` → `test_a_path_is_placed_by_its_directory_or_its_last_segment`.
+- The two `docs/` edits of step 5 are outside the `devscene-flow-host` layer's path and are left to this finding's `general` layer.
