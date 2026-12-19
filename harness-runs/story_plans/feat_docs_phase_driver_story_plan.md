@@ -34,7 +34,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_phase_driver/task_<K>_
 6. [x] **Task 6** — Tick, skip and add entries in the target list's text _(layer: devscene-flow-host)_ _(points: 15)_
 7. [x] **Task 7** — Keep the progress of the document being written _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Put a skipped document back and record what a person must read _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Dispatch the writer and the reviewer and keep what they answer _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Dispatch the writer and the reviewer and keep what they answer _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Choose the next step of the docs phase from what is on disk _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Commit each document, close a skipped one and finish the list _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Run the whole docs phase as the driver's docs row _(layer: devscene-flow-host)_ _(points: 20)_

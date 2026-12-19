@@ -40,3 +40,11 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_documents_dispatch.py` passes.
 - No path through the executor raises for anything an agent returned, a lone surrogate included, and every text it logs or keeps in the progress record can be encoded as UTF-8.
+
+**Deviations from plan:**
+
+- **Assumption:** the plan gives the executor `observations` without saying what it adds. It adds one `agent-contract` observation the first time a report is kept, as the survey's executor does; `phase_disabled` and `blocker` add none, since Task 11's `close` adds the `silent-failure` one. Reversible: one call.
+- **Assumption:** reports and notes are kept from a refused answer too, once each, so a retry that does not repeat a report does not lose it. Reversible: the order of two statements.
+- **Assumption:** a symbolic link at the target's path is not a regular file, as Task 8's `put_back` refuses one. Reversible: one condition.
+- **Assumption:** an `index` answer also gets the new digest and clears `cause`, since Task 10 trusts a `passed` record only with its document's digest. Reversible: two fields.
+- **Assumption:** each line of `<written_documents>` is `- <slug> · <action> · <path>`, the plan and the plugin giving the fields but no format. Reversible: one constant.
