@@ -1,0 +1,62 @@
+{
+  "branch": "feat_docs_target_list",
+  "gate_logs": [],
+  "rounds": [],
+  "run": {
+    "active_ms": null,
+    "api_retries": null,
+    "cache_hit_ratio": null,
+    "cache_read_tokens": null,
+    "cache_write_1h_tokens": null,
+    "cache_write_5m_tokens": null,
+    "cache_write_tokens": null,
+    "complete_sessions": 0,
+    "duration_api_ms": null,
+    "duration_ms": null,
+    "engine_sessions": 0,
+    "first_at": null,
+    "host_suspended_ms": null,
+    "idle_ms": null,
+    "input_tokens": null,
+    "last_at": null,
+    "network": {
+      "gate_log_matches": [],
+      "gate_logs_scanned": 0,
+      "refusals": [],
+      "sessions_not_scanned": 0,
+      "sessions_scanned": 0
+    },
+    "no_session_ms": 6000,
+    "node_sessions": 0,
+    "output_tokens": null,
+    "permission_denials": null,
+    "planning_nodes": [],
+    "rate_limit_peak": {},
+    "requests": {
+      "count": 0,
+      "max_ms": null,
+      "over_threshold": 0,
+      "p50_ms": null,
+      "p90_ms": null,
+      "p99_ms": null
+    },
+    "session_wall_sum_ms": null,
+    "sessions": 0,
+    "slowest_subagent": null,
+    "span_ms": null,
+    "subagents_failed": null,
+    "subagents_killed": null,
+    "thinking_tokens": null,
+    "token_sessions": 0,
+    "total_cost_usd": null,
+    "wall_ms": 6000
+  },
+  "schema": 4,
+  "sessions": [],
+  "work_intervals": [
+    {
+      "end_at": "2026-12-19T13:21:41Z",
+      "start_at": "2026-12-19T13:21:35Z"
+    }
+  ]
+}
