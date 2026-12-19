@@ -12,8 +12,8 @@ kept.
 - Applying an edit twice gives the text of applying it once: `with_missed` leaves out a slug or a
   path the section holds, and `with_index` adds nothing where an entry has the index's path.
 - A slug an agent reported never raises: `with_missed` leaves out one that `missed_slug` refuses.
-- A text with no task section of targets, or one with no entry, is a `ValueError`; a malformed
-  section is the reader's `RecordError`.
+- A text with no task section of targets is a `ValueError`; a malformed section, one with no entry
+  included, is the reader's `RecordError`.
 
 Deliberately not covered:
 - Reading and writing the list, and finding the file a missed slug names: the caller's.

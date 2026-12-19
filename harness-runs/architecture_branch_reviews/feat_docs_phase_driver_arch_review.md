@@ -8,7 +8,7 @@ Branch `feat_docs_phase_driver`, reviewed 2026-12-19 against `origin/dev`: 61 ch
 
 1. [x] **Finding 3** — Import the cause-field table instead of copying it _(layer: devscene-flow-host)_
 2. [x] **Finding 2** — Give the docs register and review folder one owner in records _(layer: devscene-flow-host)_
-3. [ ] **Finding 1** — Read the on-disk target list in records, with RecordError for no entry _(layer: devscene-flow-host)_
+3. [x] **Finding 1** — Read the on-disk target list in records, with RecordError for no entry _(layer: devscene-flow-host)_
 
 ## Must Fix
 

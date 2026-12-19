@@ -93,6 +93,7 @@ from devscene_flow_host.records.docs_targets import (
     DocsTargets,
     NoDocsTargetList,
     NothingToDocument,
+    docs_list_text,
     has_survey_section,
     parse_docs_section,
     parse_docs_targets,
@@ -139,7 +140,6 @@ FOLLOWS_LINE: Final = (
     "engine session continues the list"
 )
 UNREADABLE_LINE: Final = "D: the committed docs target list does not parse: {cause}"
-NO_ENTRY_CAUSE: Final = "no entry under '- result: targets'"
 DISCARDED_LINE: Final = "D: the uncommitted docs target list is put back: {cause}"
 NOT_SURVEYED_LINE: Final = "D: the docs survey was not made: {cause}"
 NOT_COMMITTED_LINE: Final = "D: the docs target list was not committed: {cause}"
@@ -247,9 +247,6 @@ class DocsSurveyFunctions:
                 section = parse_docs_section(committed, self._path)
             except RecordError as error:
                 return self._unreadable(str(error))
-            except ValueError:
-                # The reader's strict `zip` raises this for `result: targets` with no entry.
-                return self._unreadable(f"{self._path}: {NO_ENTRY_CAUSE}")
             if isinstance(survey, NothingToDocument):
                 return Completed(NOTHING_OUTCOME)
             if section is not None and section.follows_another:
@@ -303,13 +300,8 @@ class DocsSurveyFunctions:
         return Completed(NOT_SURVEYED_OUTCOME)
 
     def _held_on_disk(self) -> DocsTargets | NothingToDocument | NoDocsTargetList:
-        try:
-            text = self._path.read_bytes().decode("utf-8")
-        except FileNotFoundError:
-            return NoDocsTargetList()
-        except UnicodeDecodeError:
-            raise RecordError(f"{self._path}: not UTF-8 text") from None
-        return parse_docs_targets(text, self._path)
+        text = docs_list_text(self._path)
+        return NoDocsTargetList() if text is None else parse_docs_targets(text, self._path)
 
     async def _commit(self) -> Completed:
         try:

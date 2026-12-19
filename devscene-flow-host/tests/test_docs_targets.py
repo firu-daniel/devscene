@@ -4,6 +4,8 @@ a list that is absent, uncommitted or without that section is `NoDocsTargetList`
 section is a `RecordError` naming the path and the problem. `parse_docs_section` gives the same
 section entry by entry, is `None` for no section or nothing to write, and refuses what
 `read_docs_targets` refuses. `has_survey_section` is true for a section of any run.
+`docs_list_text` is the list on disk with its line endings kept, `None` for a missing file and a
+`RecordError` for one that is not UTF-8.
 
 Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
 `## The target list` fixes, planted in a repository under `tmp_path` through `round_fixtures`, with
@@ -11,8 +13,8 @@ the machine's `git` configuration shut out; every expected value is a literal wr
 format, never taken from the output of the code under test.
 
 Deliberately not covered:
-- A `git` failure and a list that is not UTF-8, which `devscene_flow_host.records.git_tracked`
-  raises itself.
+- A `git` failure and a list at `HEAD` that is not UTF-8, which
+  `devscene_flow_host.records.git_tracked` raises itself.
 """
 
 import os
@@ -28,8 +30,10 @@ from devscene_flow_host.records.docs_targets import (
     NoDocsTargetList,
     NothingToDocument,
     SkippedTarget,
+    docs_list_text,
     has_survey_section,
     parse_docs_section,
+    parse_docs_targets,
     read_docs_targets,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -145,6 +149,14 @@ def test_an_uncommitted_list_is_no_list(tmp_path: Path) -> None:
             id="unknown-result",
         ),
         pytest.param(
+            "- result: targets\n", "no entry under '- result: targets'", id="targets-with-no-entry"
+        ),
+        pytest.param(
+            f"- result: targets\n{_USER_REVIEW}{_OPEN}",
+            "no entry under '- result: targets'",
+            id="entry-in-the-next-section-only",
+        ),
+        pytest.param(
             "- result: targets\n- [~] `a` · new · docs/a.md\n",
             "not a valid target entry: '- [~] `a` · new · docs/a.md'",
             id="unknown-mark",
@@ -179,8 +191,34 @@ def test_a_malformed_task_section_is_a_record_error(
         _read_committed(tmp_path, _TASK + body)
     assert str(raised.value) == f"{tmp_path / _REL}: {problem}"
     with pytest.raises(RecordError) as raised:
+        parse_docs_targets(_TASK + body, Path("list.md"))
+    assert str(raised.value) == f"list.md: {problem}"
+    with pytest.raises(RecordError) as raised:
         parse_docs_section(_TASK + body, Path("list.md"))
     assert str(raised.value) == f"list.md: {problem}"
+
+
+def test_the_list_on_disk_keeps_its_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "list.md"
+    path.write_bytes(b"## Survey \xe2\x80\x94 task\r\n- result: targets\n")
+    assert docs_list_text(path) == "## Survey — task\r\n- result: targets\n"
+
+
+def test_a_list_missing_on_disk_has_no_text(tmp_path: Path) -> None:
+    assert docs_list_text(tmp_path / "list.md") is None
+
+
+def test_a_list_on_disk_that_is_not_utf8_is_a_record_error(tmp_path: Path) -> None:
+    path = tmp_path / "list.md"
+    path.write_bytes(b"\xff")
+    with pytest.raises(RecordError) as raised:
+        docs_list_text(path)
+    assert str(raised.value) == f"{path}: not UTF-8 text"
+
+
+def test_any_other_error_reading_the_list_on_disk_is_unchanged(tmp_path: Path) -> None:
+    with pytest.raises(IsADirectoryError):
+        docs_list_text(tmp_path)
 
 
 def test_a_section_gives_every_field_of_each_entry_in_order() -> None:

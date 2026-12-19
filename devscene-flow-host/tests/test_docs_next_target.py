@@ -416,7 +416,10 @@ def test_a_finished_list_is_done_and_clears_the_record(
         (None, "no such file"),
         (b"\xff", "not UTF-8 text"),
         (b"# Documentation targets\n", "no targets for this run"),
-        (b"## Survey \xe2\x80\x94 task\n- result: targets\n", "no targets for this run"),
+        (
+            b"## Survey \xe2\x80\x94 task\n- result: targets\n",
+            "no entry under '- result: targets'",
+        ),
         (b"## Survey \xe2\x80\x94 task\n", "no '- result:' line under '## Survey — task'"),
     ],
 )

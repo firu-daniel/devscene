@@ -9,13 +9,15 @@ otherwise the section's first `- result:` line decides:
   `[ ]` an open target, `[-]` a `SkippedTarget` with the text of the `cause:` line under it. An
   entry is ``- [<mark>] `<slug>` · <new|update> · <path>``, and only a `[-]` entry may have the path
   `none`.
-Anything else — no `- result:` line, another value, a malformed entry, a skipped entry with no
-cause, `none` with no reason — is a `RecordError` naming the path and the problem.
+Anything else — no `- result:` line, another value, `targets` with no entry, a malformed entry, a
+skipped entry with no cause, `none` with no reason — is a `RecordError` naming the path and the
+problem.
 `parse_docs_section` reads the same section entry by entry: `None` where `parse_docs_targets` is
 `NoDocsTargetList` or `NothingToDocument`, and the same `RecordError` where it raises one.
 `read_docs_targets` is `parse_docs_targets` over the list at `HEAD`, and `NoDocsTargetList` when
-`HEAD` holds none. `has_survey_section` is true when any line opens with `SURVEY_HEADING_PREFIX`,
-whichever run's section it heads.
+`HEAD` holds none. `docs_list_text` is the text of the list on disk with its line endings kept,
+`None` when the file is missing and a `RecordError` when it is not UTF-8. `has_survey_section` is
+true when any line opens with `SURVEY_HEADING_PREFIX`, whichever run's section it heads.
 Every line form read here is written by `plugin/instructions/docs_phase_instructions.md` →
 `## The target list` or by `host/docs_target_list.py`. No bash reader of them exists. It reads
 values and decides no wording.
@@ -114,6 +116,16 @@ def read_docs_targets(
     return parse_docs_targets(text, repo_root / rel)
 
 
+def docs_list_text(path: Path) -> str | None:
+    try:
+        # Bytes, because a text read would lose the list's `\r\n`.
+        return path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError:
+        raise RecordError(f"{path}: not UTF-8 text") from None
+
+
 def parse_docs_targets(text: str, path: Path) -> DocsTargets | NothingToDocument | NoDocsTargetList:
     section = _parse(text, path)
     if not isinstance(section, DocsSection):
@@ -183,6 +195,8 @@ def _value(lines: list[str], prefix: str) -> str | None:
 
 def _entries(path: Path, section: list[str]) -> tuple[DocsTarget, ...]:
     starts = [index for index, line in enumerate(section) if line.startswith(ENTRY_PREFIX)]
+    if not starts:
+        raise RecordError(f"{path}: no entry under '{RESULT_PREFIX} {RESULT_TARGETS}'")
     return tuple(
         _entry(path, section[start:end])
         for start, end in zip(starts, [*starts[1:], len(section)], strict=True)

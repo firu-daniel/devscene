@@ -77,6 +77,7 @@ from devscene_flow_host.records.docs_targets import (
     WRITTEN_MARK,
     DocsSection,
     DocsTarget,
+    docs_list_text,
     parse_docs_section,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -247,20 +248,13 @@ class DocsDocumentCommits:
         return digest is not None and (record.step == FAILED_STEP or digest == record.digest)
 
     def _list_text(self) -> str:
-        try:
-            # Bytes, because a text read would lose the list's `\r\n`.
-            return self._path.read_bytes().decode("utf-8")
-        except FileNotFoundError:
-            raise RecordError(f"{self._path}: no such file") from None
-        except UnicodeDecodeError:
-            raise RecordError(f"{self._path}: not UTF-8 text") from None
+        text = docs_list_text(self._path)
+        if text is None:
+            raise RecordError(f"{self._path}: no such file")
+        return text
 
     def _section(self, text: str) -> DocsSection:
-        try:
-            section = parse_docs_section(text, self._path)
-        except ValueError:
-            # The reader's strict `zip` raises this for `result: targets` with no entry.
-            section = None
+        section = parse_docs_section(text, self._path)
         if section is None:
             raise RecordError(f"{self._path}: no targets for this run")
         return section
