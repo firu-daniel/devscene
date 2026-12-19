@@ -26,7 +26,16 @@
 - reason: <one line>
 ```
 
-A section ends at the next `## ` heading or the end of the file. `[ ]` is an open target, `[x]` a written document, `[-]` a skipped target with a `cause:` line. The summary reports the task run, so it reads the `## Survey — task` section alone.
+A section ends at the next `## ` heading or the end of the file. `[ ]` is an open target, `[x]` a written document, `[-]` a skipped target with a `cause:` line. An entry's path is repo-relative, except that a `[-]` entry for a missed document that names no single file has the literal path `none`, with empty hints:
+
+```
+- [-] `search-filters` · update · none
+  - reason: reported as missed by the review of search-panel
+  - hints:
+  - cause: no single document named search-filters
+```
+
+That entry is valid and counts as a skipped target like any other. The summary reports the task run, so it reads the `## Survey — task` section alone.
 
 ### Targets
 
@@ -42,14 +51,14 @@ A section ends at the next `## ` heading or the end of the file. `[ ]` is an ope
 - [ ] `docs_targets.py`: frozen dataclasses and one reader.
   - `SkippedTarget(slug: str, cause: str)`; `DocsTargets(written: int, skipped: tuple[SkippedTarget, ...], open: int)`; `NothingToDocument(reason: str)`; `NoDocsTargetList()`.
   - `read_docs_targets(repo_root: Path, state_dir: str, branch: str) -> DocsTargets | NothingToDocument | NoDocsTargetList` reads the file at `HEAD` with `devscene_flow_host.records.git_tracked` → `committed_text`. `NoDocsTargetList` when `HEAD` holds no such file or the file has no task section.
-  - Raise a `RecordError` naming the path and the problem when the task section has no `- result:` line or an unknown value, a line opening `- [` is not a valid entry, a `[-]` entry has no cause, or `result: none` has no reason.
+  - Raise a `RecordError` naming the path and the problem when the task section has no `- result:` line or an unknown value, a line opening `- [` is not a valid entry (a `[-]` entry with the path `none`, and any entry with empty hints, are valid), a `[-]` entry has no cause, or `result: none` has no reason.
   - The docstring states its rule and what it leaves out, names `docs_phase_instructions.md` as the writer of every line form, and says no bash reader exists. This module does not import `task_run_phases.py`.
 - [ ] `task_run_phases.py`: `docs()` keeps its ledger gate, then returns `read_docs_targets(...)`. `DocsFact` becomes `Unreadable | Unresolved | Skip | DocsTargets | NothingToDocument | NoDocsTargetList`. Remove `NoDocsCommit`, `DOCS_SUBJECT_PREFIX` and the `read_branch_commits` import. `Written.path` was `None` only for docs, so it becomes `str`; drop what handled `None`. Correct the module docstring's docs arm and its *"Deliberately not covered"* entry.
 - [ ] `run_summary.py` → `_docs`, each result passed through `one_line`:
   - `DocsTargets`: `<n> document(s) written`, then when there are any `; <n> target(s) skipped — <slug> — <cause>, <slug> — <cause>`, then when there are any `; <n> target(s) left open`.
   - `NothingToDocument`: `nothing to write — <reason>`.
   - `NoDocsTargetList`: `no target list for this run on the branch — the docs phase ended before its survey was committed; the cause is in the run log`.
-- [ ] `test_docs_targets.py`: the header rule; one case per form against a planted, committed list written as literal text; a list with both a task and a user-review section, reading the task one; a list with only a user-review section; an uncommitted list, which is `NoDocsTargetList`; and one case per `RecordError`.
+- [ ] `test_docs_targets.py`: the header rule; one case per form against a planted, committed list written as literal text; a list with both a task and a user-review section, reading the task one; a list with only a user-review section; a `[-]` entry with the path `none` and empty hints, returned as a `SkippedTarget` with its cause; an uncommitted list, which is `NoDocsTargetList`; and one case per `RecordError`.
 - [ ] `test_task_run_phases.py` and `test_run_summary.py`: replace the `docs: ` commit and `NoDocsCommit` cases. Cover `Dd` `[x]` with a list, `docs: ` commits with no list, a malformed list leaving only the docs field `Unreadable`, and the literal expected line for each form, `0 document(s) written` with a skipped target included.
 
 **Verification:**
