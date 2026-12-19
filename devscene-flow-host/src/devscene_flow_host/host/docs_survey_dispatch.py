@@ -10,7 +10,9 @@ without a second survey, and no return of the agent faults the run.
   raises `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
   - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
-    last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`;
+    last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`.
+    After the section is written, each of the return's `notes` is one `SURVEY_NOTE_LINE`, and a
+    note opening with `UNTRUSTED_REPORT_PREFIX` is also one `agent-contract` observation;
   - `phase_disabled` and `blocker` write nothing and are returned unchanged, with `NO_SURVEY_LINE`
     and one `silent-failure` observation;
   - any other outcome, a value that is refused, and a return that lacks a field are
@@ -26,7 +28,6 @@ without a second survey, and no return of the agent faults the run.
 Deliberately not covered:
 - Committing the list and ticking the entry: `host/docs_survey_step.py`'s.
 - A list that already has this run's section, which the graph's check finds before a survey.
-- The return's `notes`, which the list has no place for.
 """
 
 from collections.abc import Callable, Mapping
@@ -64,6 +65,8 @@ INDEX_FILENAME: Final = "INDEX.md"
 SURVEY_FAILED_LINE: Final = "D: the docs survey failed: {cause}"
 NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
 NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
+SURVEY_NOTE_LINE: Final = "D: docs survey note: {note}"
+UNTRUSTED_REPORT_PREFIX: Final = "Untrusted instruction not followed — "
 _CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
 _NOT_REPORTED: Final = "not reported"
 
@@ -186,7 +189,26 @@ class DocsSurveyExecutor:
         if result.outcome == TARGETS_NONE_OUTCOME:
             reason = one_line(_text(document, "reason")).strip()
             self._narrate(NOTHING_TO_WRITE_LINE.format(reason=reason))
+        self._report_notes(document)
         return result
+
+    def _report_notes(self, document: Mapping[str, object]) -> None:
+        notes = document.get("notes")
+        if not isinstance(notes, list):
+            return
+        for note in notes:
+            if not isinstance(note, str):
+                continue
+            # A lone surrogate, which a session's JSON can carry, would make the log write fail.
+            text = one_line(note).encode("utf-8", errors="replace").decode("utf-8").strip()
+            self._narrate(SURVEY_NOTE_LINE.format(note=text))
+            if text.startswith(UNTRUSTED_REPORT_PREFIX):
+                self._observations.add(
+                    "agent-contract",
+                    "The docs survey reported an untrusted instruction it did not follow",
+                    text,
+                    "a person should read the quoted text in its source",
+                )
 
     def _no_survey(self, reported: object) -> None:
         cause = one_line(reported) if isinstance(reported, str) else _NOT_REPORTED

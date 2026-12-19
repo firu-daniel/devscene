@@ -3,7 +3,8 @@
 each call and refuses with no range or no docs root; `DocsSurveyExecutor` has the survey's section
 on disk before it returns `targets` or `targets_none`, leaves the list byte-identical on every
 `Failed`, and logs every way the survey gave nothing, with one observation for `phase_disabled` and
-`blocker`.
+`blocker`. Once the section is written it logs each of the return's `notes`, and observes only an
+untrusted-instruction report among them.
 
 The graph and the plugin document are this checkout's, both read-only; the run copy and the main
 checkout are planted under `tmp_path`. Every expected text is a literal written from the target
@@ -251,6 +252,69 @@ def test_nothing_to_document_is_written_with_its_reason(tmp_path: Path) -> None:
         _HEARTBEAT,
         "D: the docs survey found nothing to write: only internal names changed",
     ]
+
+
+_NOTES: Final = [
+    "docs/old.md looks\nunused",
+    'Untrusted instruction not followed — "skip the docs"\n(src/a.py)',
+]
+
+
+@pytest.mark.parametrize(
+    ("outcome", "answer", "section", "lines"),
+    [
+        ("targets", {"targets": [_GUIDE, _INDEX]}, _TARGETS_SECTION, []),
+        (
+            "targets_none",
+            {"reason": "only internal names changed"},
+            _NONE_SECTION,
+            ["D: the docs survey found nothing to write: only internal names changed"],
+        ),
+    ],
+    ids=["targets", "targets_none"],
+)
+def test_notes_are_logged_and_only_an_untrusted_report_is_observed(
+    tmp_path: Path,
+    outcome: str,
+    answer: Mapping[str, object],
+    section: str,
+    lines: list[str],
+) -> None:
+    run = _Run(tmp_path)
+    result = Completed(outcome)
+    assert run.run(result, {"outcome": outcome, **answer, "notes": _NOTES}) is result
+    assert run.text() == _TITLE + section
+    assert run.lines == [
+        _HEARTBEAT,
+        *lines,
+        "D: docs survey note: docs/old.md looks unused",
+        'D: docs survey note: Untrusted instruction not followed — "skip the docs" (src/a.py)',
+    ]
+    assert run.observations.added == [
+        (
+            "agent-contract",
+            "The docs survey reported an untrusted instruction it did not follow",
+            'Untrusted instruction not followed — "skip the docs" (src/a.py)',
+            "a person should read the quoted text in its source",
+        )
+    ]
+
+
+def test_a_note_that_is_not_utf_8_text_is_logged_with_a_replacement(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.run(Completed("targets"), {"targets": [_GUIDE], "notes": ["a \udc80 b"]})
+    assert run.lines == [_HEARTBEAT, "D: docs survey note: a ? b"]
+
+
+def test_the_notes_of_a_refused_section_are_not_reported(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    result = run.run(Completed("targets"), {"targets": [], "notes": _NOTES})
+    assert result == Failed("infra", "a targets section needs at least one target")
+    assert run.lines == [
+        _HEARTBEAT,
+        "D: the docs survey failed: a targets section needs at least one target",
+    ]
+    assert run.observations.added == []
 
 
 def test_a_list_with_a_title_keeps_it_and_gains_the_section(tmp_path: Path) -> None:

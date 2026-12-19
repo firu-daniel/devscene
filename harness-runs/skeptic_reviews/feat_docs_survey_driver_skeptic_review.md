@@ -15,7 +15,7 @@ De-duplicated against the committed code review (3 findings) and architecture re
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Log the reason when the docs survey finds nothing to write _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Report the docs survey's notes instead of dropping them _(layer: devscene-flow-host, general)_
+2. [x] **Finding 1** — Report the docs survey's notes instead of dropping them _(layer: devscene-flow-host, general)_
 
 ---
 

@@ -48,3 +48,8 @@ Before this branch the engine session received the survey's return and owed both
 5. In `docs/flow-graph-walker.md` → `### Phase D — the docs survey row`, add one bullet to the decisions: the survey's notes go to the run log, and an untrusted-instruction report among them also goes to the improvement observations, because the driver commits that file and `needs_review.md` belongs to the engine session.
 
 The unit runs its edited test file: `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_survey_dispatch.py`.
+
+**Deviations from plan:**
+
+- `_report_notes` also replaces characters UTF-8 cannot encode before it logs a note. The drive's log is opened as strict UTF-8, so a lone surrogate in a note would raise and fault the run, which the module's rule forbids. `test_a_note_that_is_not_utf_8_text_is_logged_with_a_replacement` covers it.
+- Step 5 edits `docs/`, which is outside the `devscene-flow-host` layer. It is left to this finding's `general` layer dispatch.
