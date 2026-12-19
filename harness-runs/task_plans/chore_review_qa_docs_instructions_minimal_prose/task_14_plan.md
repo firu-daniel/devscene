@@ -70,3 +70,8 @@
 - Read the two passages alone: every rule in them can be followed without another section, apart from the pointers to Phase D duties.
 - Each rule keeps its number.
 - Each of these has one instruction: a run with nothing to note and no file; the same with a tracked file; a run with six problems; a problem that only a sub-agent's return shows.
+
+**Deviations from plan:**
+
+- The skip bullet also says to flip the ledger entry where the step owns one. The plan's wording names no file, no commit and no bullet only; without the flip, the task flow would leave `Do` open on a skipped step.
+- Rule 8 keeps its four examples of a structural change, which the plan's wording omits: they tell a reader who has read only this section what the term covers.
