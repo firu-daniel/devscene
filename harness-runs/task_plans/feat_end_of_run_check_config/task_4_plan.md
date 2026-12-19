@@ -20,6 +20,7 @@
 - The list is `git -c core.fsmonitor=false ls-files -z --cached --others --exclude-standard`, run from the checkout root, each path once. A tracked file that matches an ignore rule is still covered.
 - `.claude/settings.autonomous.json` at the checkout root is left out, tracked or not.
 - A path that is missing, or is not a regular file by `lstat`, is skipped. That leaves out symbolic links, submodules and device nodes.
+- A path is also skipped when any of its parent directories below the checkout root is a symbolic link, tested with `lstat` on each one before the file is read or a temporary file is made. `git ls-files` still lists a tracked `d/f` after `d` has been replaced by a link, and `lstat` of `d/f` follows that link, so without this test the fix could rewrite a file outside the checkout.
 
 **What counts as a hit.** `$HOME`, with trailing slashes removed, as literal bytes, followed by something that ends the directory name. A hit does not count when the next character is an ASCII letter, a digit, `_` or `-`, or is a `.` followed by one of those. So `/Users/ann` does not match in `/Users/anna/x` or `/Users/ann.bak/x`, and does in `/Users/ann/x`, `"/Users/ann"` and `/Users/ann.` at the end of a sentence. What comes before the match is never tested.
 
@@ -51,6 +52,6 @@ The sibling `<root>-feat_x/a` therefore becomes `~/…/<root name>-feat_x/a`, ne
 
 **Verification:**
 
-- In this checkout, `bash scripts/check-machine-paths.sh` prints no line for `.claude/settings.autonomous.json` or for a path `git check-ignore` reports.
+- By reading `scripts/lib/machine-paths.mjs`: one function, used by both modes, builds the file list. It takes paths only from the `git ls-files` command above, drops `.claude/settings.autonomous.json` at the checkout root, and skips a path that is a symbolic link or lies below one. Task 5's suites prove this behaviour in throwaway repositories, and gate 6a itself runs in the Run gates phase, not in this task.
 - In the diff of `scripts/run-gates.sh`, only comment lines change.
 - `scripts/fix-machine-paths.sh` is not run in this checkout: cleaning its existing hits is not this branch's work.
