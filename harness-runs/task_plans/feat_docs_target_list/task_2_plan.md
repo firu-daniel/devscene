@@ -50,13 +50,19 @@ A survey with nothing to write has `- result: none` and a `- reason: <one line>`
 
 - [ ] **The list and resuming.** Add a section with the contract above, and the steps every entry into the phase takes before anything else:
   1. With the list on disk, run `git status --porcelain -- <list>`. If it prints a line, a session ended between an edit and its commit. For each entry that is `[x]` on disk but not in `git show HEAD:<list>`, issue that target's document commit again. For any other difference, issue `<commit_call> --artifact docs-targets`. `<commit_call>` is the calling fork's binding.
-  2. If the list has a section for this `<run>`, do not survey. Go to its first `[ ]` entry, or to the INDEX step when it has none.
+  2. If the list has a section for this `<run>`, do not survey. Compute the scoped branch diff for that section (next bullet), then go to its first `[ ]` entry, or to the INDEX step when it has none.
   3. Otherwise go to the survey. Sections of other runs never count as this run's list.
-- [ ] **What to survey** (replaces `## Auto-skip`). The base is the `surveyed` commit of the list's last section.
-  - No section, or `git merge-base --is-ancestor <surveyed> HEAD` exits non-zero: the whole branch, with the two existing `git diff … origin/<default_branch>...HEAD` commands unchanged.
-  - Otherwise, every change the branch made since, hand-made commits included and commits merged in from the default branch left out: names from `git log -c --name-only --format= <surveyed>..HEAD --not origin/<default_branch> -- <the same two exclusions>`, content from `git log -c -p --format=%h <surveyed>..HEAD --not origin/<default_branch> -- <the same two exclusions>`.
+- [ ] **What to survey** (replaces `## Auto-skip`). Two commits bound the range, so that a resumed session gets the range the section's survey covered:
 
-  Either pair is **the scoped branch diff** that the survey, the writer and the reviewer's `diff_ref` get. Delete *"or the run's known diff"*. Keep the non-product path test; when it holds, or no name is printed, write and commit a section with `result: none` and the reason `no product-code changes`, log it, and end the phase. Keep the `origin/<default_branch>` fallback sentence byte for byte.
+  | | `<end>` | `<base>` |
+  |---|---|---|
+  | Before this run's survey | the `HEAD` commit id that the new section records as `surveyed` | the `surveyed` commit of the list's last section |
+  | This run's section exists | that section's own `surveyed` commit, never `HEAD` | the `surveyed` commit of the section just before it |
+
+  - No `<base>` section, or `git merge-base --is-ancestor <base> <end>` exits non-zero: the whole branch, with the two existing `git diff … origin/<default_branch>...HEAD` commands, `<end>` in place of `HEAD`.
+  - Otherwise, every change the branch made in between, hand-made commits included and commits merged in from the default branch left out: names from `git log -c --name-only --format= <base>..<end> --not origin/<default_branch> -- <the same two exclusions>`, content from `git log -c -p --format=%h <base>..<end> --not origin/<default_branch> -- <the same two exclusions>`.
+
+  Either pair is **the scoped branch diff** that the survey, and every writer and reviewer (`diff_ref`) dispatch of the section, gets. Delete *"or the run's known diff"*. Keep the non-product path test, applied only before this run's survey; when it holds, or no name is printed, write and commit a section with `result: none` and the reason `no product-code changes`, log it, and end the phase. Keep the `origin/<default_branch>` fallback sentence byte for byte.
 - [ ] **Survey and first commit** (step 1 of `## Loop`).
   - `targets`: write the section, one `[ ]` entry per target, any entry for `<docs_root>/INDEX.md` last. `targets_none`: write it with `result: none` and the writer's reason.
   - An earlier section's `[ ]` entries not in the new targets move into the new section as `[ ]`, and it then has `result: targets`. Mark each moved entry `[-]` in the old section with the cause `moved to <run>`.
@@ -71,6 +77,7 @@ A survey with nothing to write has `- result: none` and a `- reason: <one line>`
 **Verification:**
 
 - Read the finished file as a session resuming in each of these states, and confirm it names one next action: no list; this run's section with an open entry; this run's section with none; only another run's section; a tick on disk with no commit; all targets closed but the INDEX not written.
-- In a throwaway repository built under the system temp directory by a probe (`plugin/instructions/probe_route.md` → `## The route`), the two `git log` commands list a file changed by a hand-made commit after `<surveyed>` and omit one that arrived only by merging the default branch. The planner could not run this, so correct the commands if the probe disagrees. If the probe cannot run, say so in the return.
+- For the state with an open entry, confirm the file also gives the range to dispatch with, ending at this section's `surveyed` commit: from the previous section's `surveyed` commit when there is one, and the whole branch when this section is the first.
+- In a throwaway repository built under the system temp directory by a probe (`plugin/instructions/probe_route.md` → `## The route`), the two `git log` commands list a file changed by a hand-made commit between `<base>` and `<end>`, and omit both a file that arrived only by merging the default branch and one committed after `<end>`. The planner could not run this, so correct the commands if the probe disagrees. If the probe cannot run, say so in the return.
 - Every commit the file describes that adds a document also carries the list.
 - The file states each rule once and carries no reason for a rule.
