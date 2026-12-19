@@ -28,6 +28,11 @@
   - a commit that landed just before the drive was killed, not repeated;
   - a list on which an engine session already wrote the first target, and one whose tick it left uncommitted.
 
+**Deviations from plan:**
+
+- The plan has a document written again after the stall watchdog's reset. That reset (`harness-run-lib.sh` → `hr_run_reset_var`) puts back tracked files only, so it holds for an updated document, which the reset cases use. A new, still untracked document stays on disk and is not written again; `test_a_new_document_the_reset_left_on_disk_is_not_written_again` covers it.
+- `test_a_drive_after_the_list_was_committed_repeats_nothing_and_hands_off_dd` became `test_a_drive_after_the_list_was_committed_surveys_nothing_again`: the first drive is now stopped right after the list's commit, since a whole drive no longer hands off at `Dd`.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_documents_drive.py` passes.
