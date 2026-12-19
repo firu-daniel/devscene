@@ -32,6 +32,7 @@ from typing import Final
 
 from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.branch_artifacts import DOCS_NEEDS_REVIEW, DOCS_REVIEWS
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.round_files import (
     REVIEW_FILE_PREFIX,
@@ -41,8 +42,6 @@ from devscene_flow_host.records.round_files import (
 from devscene_flow_host.records.text import one_line
 from devscene_flow_host.records.unit_commits import run_git
 
-NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"
-REVIEW_FOLDER: Final = "{state_dir}/docs_catalog/reviews/{slug}"
 DOCS_DOCUMENTS_TEMPLATE_DIRECTORY: Final = "docs_documents_templates"
 OPEN_FINDINGS_TEMPLATE: Final = "open_findings.md"
 REVISION_NOT_MADE_TEMPLATE: Final = "revision_not_made.md"
@@ -78,7 +77,7 @@ def unstage(repo_root: Path, rels: Sequence[str]) -> None:
 
 
 def review_folder(state_dir: str, slug: str) -> str:
-    return REVIEW_FOLDER.format(state_dir=state_dir, slug=_UNSAFE_IN_FOLDER.sub("-", slug))
+    return f"{DOCS_REVIEWS.format(state_dir=state_dir)}/{_UNSAFE_IN_FOLDER.sub('-', slug)}"
 
 
 def next_review_path(repo_root: Path, state_dir: str, slug: str) -> str:
@@ -88,7 +87,7 @@ def next_review_path(repo_root: Path, state_dir: str, slug: str) -> str:
 
 
 def append_needs_review(repo_root: Path, state_dir: str, entries: Sequence[str]) -> None:
-    rel = NEEDS_REVIEW.format(state_dir=state_dir)
+    rel = DOCS_NEEDS_REVIEW.format(state_dir=state_dir)
     _refuse_link(repo_root, rel)
     path = repo_root / rel
     try:

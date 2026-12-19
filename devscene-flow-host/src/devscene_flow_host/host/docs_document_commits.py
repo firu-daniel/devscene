@@ -39,7 +39,6 @@ from graphscene import Completed
 
 from devscene_flow_host.host.commit_points import commit_artifact_twice, commit_wrapper_path
 from devscene_flow_host.host.docs_files import (
-    NEEDS_REVIEW,
     append_needs_review,
     open_findings_entry,
     put_back,
@@ -70,7 +69,7 @@ from devscene_flow_host.host.entry_ticks import log_landed, report_push
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
 from devscene_flow_host.records.atomic_file import replace_file
-from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
+from devscene_flow_host.records.branch_artifacts import DOCS_NEEDS_REVIEW, DOCS_TARGETS
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_targets import (
     OPEN_MARK,
@@ -135,7 +134,7 @@ class DocsDocumentCommits:
         )
         self._rel = DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
         self._path = repo_root / self._rel
-        self._register = NEEDS_REVIEW.format(state_dir=state_dir)
+        self._register = DOCS_NEEDS_REVIEW.format(state_dir=state_dir)
 
     async def save(self) -> Completed:
         held = await asyncio.to_thread(self._held)

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from subprocess import CompletedProcess
 
+from devscene_flow_host.records.branch_artifacts import DOCS_REVIEWS
 from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.unit_commits import REMOTE, run_git
@@ -46,7 +47,7 @@ def read_survey_range(
     paths = (
         "--",
         f":(top,exclude){config.state_dir}/*{branch}*",
-        f":(top,exclude){config.state_dir}/docs_catalog/reviews/*",
+        f":(top,exclude){DOCS_REVIEWS.format(state_dir=config.state_dir)}/*",
     )
     names_options = ("diff", "--name-only", "--no-renames")
     listed = os.fsdecode(_read(repo_root, *names_options, "-z", commits, *paths))

@@ -7,8 +7,9 @@ composed with `.format(state_dir=…, branch=…)` over a `{state_dir}`/`{branch
 directory name with the branch's file name built inline. `QA_REVIEW_FOLDER` is round 1's folder;
 round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as: each value is
 the path `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
-first `host` owner held it, except `DOCS_TARGETS`, which is the path
-`plugin/instructions/docs_phase_instructions.md` names.
+first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, which are
+the paths `plugin/instructions/docs_phase_instructions.md` names. The last two are shared by every
+branch, so they carry no `{branch}`.
 
 Deliberately not covered:
 - A name read or written by one module alone, which stays in that module (`host/loop_rows.py` →
@@ -34,3 +35,5 @@ UI_TEST_FILES_TEMPLATE: Final = "{state_dir}/ui_test_plans/{branch}/"
 UI_TEST_INDEX: Final = "{state_dir}/ui_test_plans/{branch}_ui_test_plan.md"
 QA_REVIEW_FOLDER: Final = "{state_dir}/qa_reviews/{branch}_qa_review"
 DOCS_TARGETS: Final = "{state_dir}/docs_catalog/{branch}_doc_targets.md"
+DOCS_NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"
+DOCS_REVIEWS: Final = "{state_dir}/docs_catalog/reviews"
