@@ -109,7 +109,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 ### Override E — every commit pushes through `--push` (autonomous user-review-fix fork only)
 
-Every commit this fork lands pushes the run branch through `--push`, inside the same wrapper call; no commit point issues a push of its own. The docs phase's free-form commits (Override H) are the one exception and keep their own push call.
+Every commit this fork lands pushes the run branch through `--push`, inside the same wrapper call; no commit point issues a push of its own. The docs phase's document commits (Override H) are the one exception and keep their own push call.
 
 ---
 
@@ -153,7 +153,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` and follow it. It updates the affected docs under `<docs_root>`.
 
 - **Best-effort — never a gate.** Log any failure and proceed to D.1/D.2.
-- **Ledger / resume (Override G).** The docs phase has **no** ledger entry: a resume before the `R5` flip runs it again.
+- **Ledger / resume (Override G).** The docs phase has **no** ledger entry: a resume before the `R5` flip enters it again, and it continues from this round's section of the target list.
 
 ---
 
