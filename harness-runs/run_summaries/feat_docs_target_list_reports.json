@@ -1,5 +1,11 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy`: its list of fixed-form subjects lacks `chore: Record docs targets for <branch>`, the subject of the new `docs-targets` artifact kind. Follow-up: a supervised `/devscene:analyze general` re-run, or a hand edit that adds that line to the list."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/conventions.md → `## Commit-message policy`: its list of fixed-form subjects will lack `chore: Record docs targets for <branch>`, the subject of the new `docs-targets` artifact kind. The restatement adds that line to the list. Route: a supervised `/devscene:analyze general` re-run or a hand edit.",
