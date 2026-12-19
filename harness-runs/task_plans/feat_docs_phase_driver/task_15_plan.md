@@ -12,7 +12,7 @@
 
 - [ ] **The run driver.**, **The phase table.** and the module lists under `## The layers`: add the six modules and `docs_documents_templates/`, and restate the row's ends. It goes on with `Dd` ticked once every target is written or closed, and after any failure. It hands off at `Dd` for a list whose section does not parse, that holds only another run's section or has one before this run's, and for a docs phase found off.
 - [ ] The list of files a drive writes: the documents, each committed as a `docs-document` artifact with the target list, its review files and `needs_review.md`; the progress record, `<stateDir>/.flow_walker_state/docs_progress/<quoted branch>.json`, never committed; and what becomes of a skipped document.
-- [ ] **Check 11.** and **Check 14.**: add the four functions, and that `commit_docs_document`, `close_docs_target` and `finish_docs_list` owe no park, because a refused commit there never blocks the run.
+- [ ] **Check 11.** and **Check 14.**: add the four functions, and that `commit_docs_document`, `close_docs_target` and `finish_docs_list` owe no park, because a refused commit there never blocks the run. In the paragraph that describes `commit_artifact_retrying`, add `commit_artifact_twice` (`host/commit_points.py`, Task 11): one more call after any refusal, unless the first one landed.
 
 **Verification:**
 
