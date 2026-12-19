@@ -271,7 +271,7 @@ The flow has converged when the walker printed `binding: <terminal_handoff>`. It
 
 **Write the dispatch-additions record.** If either loop above owes a block under `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## The entry format`, run that file's record step **once here, before the hand-off**. Best-effort, never a gate: log a failure and hand off unchanged.
 
-At that point hand off via `<terminal_handoff>`. Carry these facts into the hand-off — they are what it reports. Every value comes from a writer's own return: **do not paste either plan's content**, and do not open the plan files to produce them.
+Then hand off via `<terminal_handoff>`, carrying these facts. Every value comes from a writer's own return: **do not paste either plan's content**, and do not open the plan files to produce them.
 
 - `` `task-plan-writer.tasks_count` ``.
 - The story-index path, `` `task-plan-writer.story_file` `` (`<state_dir>/story_plans/<branch>_story_plan.md`), and the per-task directory, `` `task-plan-writer.task_files_dir` `` (`<state_dir>/task_plans/<branch>/`).

@@ -34,7 +34,7 @@ One row per binding declared in `task_plan_writing_instructions_core.md` → `##
 
 Both bindings resolve to the **same** file-based channel and differ only in what triggers them. `<ask>` fires when the `task-plan-writer` (or `ui-tests-plan-writer`) returns an `outcome` of `questions`. `<escalate>` fires when the flow is genuinely blocked — a missing task prompt, a review loop that did not converge, an agent's `outcome` of `blocker`, or a return the core passed as `error` after its third failed check — and for a blocker you first apply the **`## Ask-vs-assume policy`** below, which this file owns: a question file is written only when that policy says *ask*. Either way the behavior depends on the **entry point** the planner was invoked from (see `/devscene:branch-start-plan-autonomous` for the two entry points):
 
-- **Headless / watcher entry point:** write **every** blocking question or blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` in the format defined in `## Clarification channel — file format` below — naming the raising agent/phase, the latest findings path wherever the core's site names one, and one `## Q<k>` section per concrete decision needed — one per item of `` `task-plan-writer.questions` `` or `` `ui-tests-plan-writer.questions` `` on an `<ask>` — emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, then **truly stop and yield — end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer.
+- **Headless / watcher entry point:** write **every** blocking question or blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` in the format defined in `## Clarification channel — file format` below — naming the raising agent/phase, the latest findings path wherever the core's site names one, and one `## Q<k>` section per concrete decision needed — one per item of `` `task-plan-writer.questions` `` or `` `ui-tests-plan-writer.questions` `` on an `<ask>` — emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, then **end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer.
 - **Manual / interactive entry point:** surface the writer's `questions` items — or the blocker — **live** for inline answering: stop, surface them to the user verbatim, and dispatch the writer again with the answers appended once they reply. Write no file.
 
 **Neither binding reaches a `<state_dir>/STOP` halt or the cap halt.**
@@ -109,7 +109,7 @@ Exit 3 (nothing to commit) is normal on a resumed run. Surface every other refus
 - `<state_dir>/plan_revisions/<branch>/` — the writer's revision notes
 - `<state_dir>/ui_test_plan_reviews/<branch>/` — UI-test-plan-review findings, when any
 
-`<state_dir>/*_point_reviews/` files are never committed. Issue the call once, alone:
+Issue the call once, alone:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact task-plan --flip P3 --push
