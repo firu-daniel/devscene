@@ -58,3 +58,8 @@
 - `git grep -c -F 'say which base you used' -- plugin/instructions/docs_phase_instructions.md plugin/instructions/improvement_observations_instructions.md` finds it in both files.
 - `git diff HEAD` changes one row in each of the five files named for shared rows, and two rows in each of the five agents.
 - Each of these has one instruction: no product change; a writer that returns `targets_none`; a review that still fails after three fixes; a slug that already has reviews; a branch with no INDEX.
+
+**Deviations from plan:**
+
+- `plugin/docs/AUTONOMOUS_FLOW.md` carries the cut `<default_branch>` clause too and keeps it: the story index lists that file as `no-change`, a document for people.
+- The reason beside the next-free-index rule in `plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Per-entry loop`, step 2 is left for that file's own tasks: this task's verification allows one changed row there.
