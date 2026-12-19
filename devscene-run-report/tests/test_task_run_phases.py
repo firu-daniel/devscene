@@ -126,6 +126,32 @@ _DRIVER_NONE_LIST: Final = """\
 - result: none
 - reason: no product-code changes
 """
+# The entry texts are `devscene-flow-host`'s `host/docs_target_edits.py`'s and its
+# `host/docs_document_commits.py` → `COMMIT_REFUSED_CAUSE`'s.
+_DRIVER_WORKED_LIST: Final = """\
+# Documentation targets — feat_docs
+
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [x] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+- [-] `setup` · update · docs/setup.md
+  - reason: a flag was renamed
+  - hints:
+  - cause: commit refused — the branch moved
+- [ ] `flags` · update · docs/flags.md
+  - reason: reported as missed by the review of guide
+  - hints:
+- [-] `limits` · update · none
+  - reason: reported as missed by the review of guide
+  - hints:
+  - cause: no single document named limits
+- [x] `index` · update · docs/INDEX.md
+  - reason: documents written in this section
+  - hints:
+"""
 _PASS: Final = "verdict: PASS\n"
 _FAIL: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   **Failure:** x\n"
 _STATISTICS: Final = (
@@ -397,6 +423,18 @@ def test_docs_done_with_a_committed_list_reads_its_targets(tmp_path: Path) -> No
             _DRIVER_TARGETS_LIST, DocsTargets(written=0, skipped=(), open=2), id="targets"
         ),
         pytest.param(_DRIVER_NONE_LIST, NothingToDocument("no product-code changes"), id="nothing"),
+        pytest.param(
+            _DRIVER_WORKED_LIST,
+            DocsTargets(
+                written=2,
+                skipped=(
+                    SkippedTarget("setup", "commit refused — the branch moved"),
+                    SkippedTarget("limits", "no single document named limits"),
+                ),
+                open=1,
+            ),
+            id="worked-through",
+        ),
     ],
 )
 def test_a_list_the_driver_committed_reads_as_an_engine_sessions_does(

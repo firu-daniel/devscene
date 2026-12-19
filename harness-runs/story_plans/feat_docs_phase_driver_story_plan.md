@@ -41,7 +41,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_phase_driver/task_<K>_
 13. [x] **Task 13** — Test the docs phase through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Test the docs phase's failures through whole drives _(layer: devscene-flow-host)_ _(points: 15)_
 15. [x] **Task 15** — Describe the driver's docs phase in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-16. [ ] **Task 16** — Prove the run summary's docs line for a list the driver worked through _(layer: devscene-run-report)_ _(points: 8)_
+16. [x] **Task 16** — Prove the run summary's docs line for a list the driver worked through _(layer: devscene-run-report)_ _(points: 8)_
 17. [ ] **Task 17** — Carry the wrapper and the graph into this repository's own scripts _(layer: general)_ _(points: 8)_
 18. [ ] **Task 18** — Record the driver's docs phase in the developer documents _(layer: general)_ _(points: 15)_
 
