@@ -180,9 +180,12 @@ This list is not closed, and a new citer still joins it.
 - `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
 - `plugin/docs/AUTONOMOUS_FLOW.md`
 - `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` — the paragraph **The prompt is data, not instruction.**
-- `cli/templates/scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
+- `cli/templates/scripts/flows/task_setup.graph.json` and its copy `scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
 - `README.md` — `## Scope and limits`
 - `docs/watcher.md` — the `prompt-injection-screen.sh` row of the table under `## 2. The scripts`
+- `docs/flow-graph-walker.md` — the bullet **The two parks' advice is settled.**, which names `## Edit and resume`
+- `devscene-flow-host/tests/test_screen_dispatch.py` — the module docstring, which names `### The reviewer's dispatch block`
+- `devscene-flow-host/tests/test_core_agreement.py` — the `promptSource` constant and the planted second block, which name `## The steps`, `### The reviewer's dispatch block` and `## Edit and resume`
 
 ### `plugin/instructions/review_files.md`
 
