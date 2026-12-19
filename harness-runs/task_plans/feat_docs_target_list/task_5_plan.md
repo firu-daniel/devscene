@@ -67,3 +67,7 @@ That entry is valid and counts as a skipped target like any other. The summary r
 - `grep -rn "NoDocsCommit\|DOCS_SUBJECT_PREFIX\|doc commit(s)" devscene-run-report` prints nothing.
 - With `phases.docs` off, the line still reads `not enabled (authority: …)`, as before.
 - The planted text in the tests matches the format shown in `plugin/instructions/docs_phase_instructions.md`.
+
+**Deviations from plan:**
+
+- **Assumption:** an entry line under `result: none` is ignored, not a `RecordError`: the plan names no error for it and the writer's format rules it out; reversible, as it is one branch of `read_docs_targets`.

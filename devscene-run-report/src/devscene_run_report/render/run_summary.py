@@ -47,6 +47,11 @@ from devscene_flow_host.records.run_reports import (
 )
 from devscene_flow_host.records.text import one_line
 
+from devscene_run_report.records.docs_targets import (
+    DocsTargets,
+    NoDocsTargetList,
+    NothingToDocument,
+)
 from devscene_run_report.records.task_run_phases import (
     BranchReviewFact,
     Converged,
@@ -56,7 +61,6 @@ from devscene_run_report.records.task_run_phases import (
     GatesFact,
     GatesPassed,
     HeadlessSkipped,
-    NoDocsCommit,
     NotCommitted,
     NotConverged,
     NotEnabled,
@@ -271,13 +275,21 @@ def _docs(fact: DocsFact, state_dir: str, branch: str) -> str:
     common = _common(fact, state_dir, branch)
     if common is not None:
         return common
-    if isinstance(fact, NoDocsCommit):
-        return (
-            "no `docs: ` commit on the branch — whether the phase had nothing to write or "
-            "failed is in the run log only"
+    if isinstance(fact, NoDocsTargetList):
+        return one_line(
+            "no target list for this run on the branch — the docs phase ended before its survey "
+            "was committed; the cause is in the run log"
         )
-    assert isinstance(fact, Written)
-    return f"{fact.count} doc commit(s) on the branch"
+    if isinstance(fact, NothingToDocument):
+        return one_line(f"nothing to write — {fact.reason}")
+    assert isinstance(fact, DocsTargets)
+    line = f"{fact.written} document(s) written"
+    if fact.skipped:
+        targets = ", ".join(f"{target.slug} — {target.cause}" for target in fact.skipped)
+        line += f"; {len(fact.skipped)} target(s) skipped — {targets}"
+    if fact.open:
+        line += f"; {fact.open} target(s) left open"
+    return one_line(line)
 
 
 def _statistics(fact: StatisticsFact, state_dir: str, branch: str) -> str:

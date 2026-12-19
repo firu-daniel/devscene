@@ -24,13 +24,18 @@ from devscene_flow_host.records.run_reports import (
     RunReports,
 )
 
+from devscene_run_report.records.docs_targets import (
+    DocsTargets,
+    NoDocsTargetList,
+    NothingToDocument,
+    SkippedTarget,
+)
 from devscene_run_report.records.task_run_phases import (
     Converged,
     FindingsFixed,
     GatesPassed,
     HeadlessSkipped,
     LedgerOutcome,
-    NoDocsCommit,
     NotCommitted,
     NotConverged,
     NotEnabled,
@@ -75,7 +80,7 @@ _PHASES = TaskRunPhases(
     skeptic=FindingsFixed(fixed=1, total=2),
     qa=NoUiTestPlan(),
     run_gates=GatesPassed(round=2, fixes=3, typecheck_run=True),
-    docs=Written(count=2, path=None),
+    docs=DocsTargets(written=2, skipped=(), open=0),
     statistics=StatisticsWritten(success_rate="80%", path="harness-runs/statistics/feat_x/s.md"),
     observations=Written(count=4, path="harness-runs/observations/feat_x.md"),
     digest=NothingToWrite(),
@@ -107,7 +112,7 @@ _FULL = """\
 - **Skeptic review:** 1 of 2 net-new findings fixed
 - **QA:** skipped (no UI-test plan for this branch)
 - **Run gates:** passed on round 2, covering type check and tests, with 3 test fix(es) landed across the rounds
-- **Docs:** 2 doc commit(s) on the branch
+- **Docs:** 2 document(s) written
 - **Branch statistics:** `80%` (pre-user-review), written to harness-runs/statistics/feat_x/s.md
 - **Improvement observations:** 4 observation(s) logged → harness-runs/observations/feat_x.md
 - **Clarification digest:** nothing to write
@@ -264,10 +269,6 @@ def test_the_best_effort_forms() -> None:
         "written to harness-runs/d.md but not committed — no artifact records the cause; it is "
         "in the run log"
     )
-    assert _phase("Docs", docs=NoDocsCommit()) == (
-        "no `docs: ` commit on the branch — whether the phase had nothing to write or failed is "
-        "in the run log only"
-    )
     assert _phase("Branch statistics", statistics=NotWritten(None)) == (
         "no branch statistics were written — no artifact records the cause; it is in the run log"
     )
@@ -275,6 +276,31 @@ def test_the_best_effort_forms() -> None:
         "no branch statistics were written — disk full"
     )
     assert _phase("Business-parity review", parity=FindingsFixed(0, 1)) == "0 of 1 findings fixed"
+
+
+def test_the_docs_forms() -> None:
+    history = SkippedTarget("search-history", "commit refused")
+    filters = SkippedTarget("search-filters", "no single document named\nsearch-filters")
+    assert _phase("Docs", docs=DocsTargets(written=3, skipped=(history, filters), open=2)) == (
+        "3 document(s) written; 2 target(s) skipped — search-history — commit refused, "
+        "search-filters — no single document named search-filters; 2 target(s) left open"
+    )
+    assert _phase("Docs", docs=DocsTargets(written=0, skipped=(history,), open=0)) == (
+        "0 document(s) written; 1 target(s) skipped — search-history — commit refused"
+    )
+    assert _phase("Docs", docs=DocsTargets(written=1, skipped=(), open=1)) == (
+        "1 document(s) written; 1 target(s) left open"
+    )
+    assert _phase("Docs", docs=NothingToDocument("no product-code\nchanges")) == (
+        "nothing to write — no product-code changes"
+    )
+    assert _phase("Docs", docs=NoDocsTargetList()) == (
+        "no target list for this run on the branch — the docs phase ended before its survey was "
+        "committed; the cause is in the run log"
+    )
+    assert _phase("Docs", docs=Unreadable("targets.md: unknown result 'some'")) == (
+        "could not be read — targets.md: unknown result 'some'"
+    )
 
 
 def test_an_unreadable_field_renders_its_cause_and_the_section_stays_whole() -> None:
