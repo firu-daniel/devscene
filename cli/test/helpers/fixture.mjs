@@ -83,6 +83,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { MAIN_REPO_ANCHOR_VARIABLE } from '../../dist/core/mainRepoAnchor.js';
 import { KEEP_AWAKE_LOCK_PROBE_ENV, NESTED_USERNS_PROBE_ENV } from '../../dist/doctor/checks.js';
+import { FLOW_HOST_DIRNAME, FLOW_HOST_PACKAGES, FLOW_HOST_WORKSPACE_FILES } from '../../dist/flowHost/layout.js';
 import { FLOW_HOST_PROVISION_PROBE_ENV } from '../../dist/flowHost/provision.js';
 
 /**
@@ -773,6 +774,26 @@ export async function plantRetrievalRuntime(cacheHome, { version } = {}) {
     await plant(join(modules, name, 'package.json'), '{}\n');
   }
   return planted.sort();
+}
+
+/**
+ * Plant the flow-host workspace under `<scriptsDirAbs>/python/`: each workspace root file, and each
+ * member's `pyproject.toml`, every one holding `content`. The one way a suite plants the tree
+ * `hr_flow_host_provision` checks, so a layout change in `cli/src/flowHost/layout.ts` reaches every
+ * suite standing in for `init`'s shipped tree.
+ *
+ * @param {string} scriptsDirAbs
+ * @param {{ content?: string }} [options]
+ * @returns {Promise<string>} the workspace directory.
+ */
+export async function plantFlowHostWorkspace(scriptsDirAbs, { content = '' } = {}) {
+  const workspace = join(scriptsDirAbs, FLOW_HOST_DIRNAME);
+  for (const pkg of FLOW_HOST_PACKAGES) {
+    await mkdir(join(workspace, pkg), { recursive: true });
+    await writeFile(join(workspace, pkg, 'pyproject.toml'), content);
+  }
+  for (const file of FLOW_HOST_WORKSPACE_FILES) await writeFile(join(workspace, file), content);
+  return workspace;
 }
 
 /**

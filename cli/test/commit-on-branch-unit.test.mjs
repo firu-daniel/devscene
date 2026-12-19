@@ -36,12 +36,16 @@ const STORY = 'devscene/story_plans/feat_w_story_plan.md';
 const CODE_REVIEW = 'devscene/code_reviews/feat_w_review.md';
 const USER_REVIEW = 'devscene/user_reviews/feat_w_review.md';
 const UI_TEST = 'devscene/ui_test_plans/feat_w_ui_test_plan.md';
+const UI_REVIEW = 'devscene/qa_reviews/feat_w_qa_review/qa_review_0_t1.md';
+const OBSERVATIONS = 'devscene/improvement_observations/feat_w.md';
+const REPORTS = 'devscene/run_summaries/feat_w_reports.json';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
 
 /**
  * `push-branch.sh`'s failure lines, the categories its header's EVERY FAILURE PATH IS NON-FATAL
  * (exit 0) names: each pair is a fragment the push script prints and the `fe_push` pattern in the
- * wrapper that reports it as `pushed: failed`.
+ * wrapper that reports it as `pushed: failed`. `no longer has` is reported as `pushed: gone`, and is
+ * asserted in `cli/test/commit-on-branch-exits.test.mjs`.
  */
 const PUSH_FAILURE_LINES = [
   ['push-branch.sh: refusing to push: ', "'push-branch.sh: '*'refusing to push'*"],
@@ -49,7 +53,6 @@ const PUSH_FAILURE_LINES = [
   ["is not a git repository — nothing to push\"", "'push-branch.sh: '*' — nothing to push'"],
   ['push-branch.sh: push failed for $branch: ', "'push-branch.sh: push failed for '*': '*"],
   ['push-branch.sh: push failed for $branch after $PUSH_ATTEMPTS attempts (see output above)"', "'push-branch.sh: push failed for '*' attempts (see output above)'"],
-  ['push-branch.sh: $remote no longer has $branch', "'push-branch.sh: '*' no longer has '*"],
 ];
 
 const output = (result) => `${result.stdout}\n${result.stderr}`;
@@ -177,6 +180,7 @@ test('task with a work file: ticked, staged, worded and returned', async (t) => 
       'subject: feat: Task 1 — Add x widget',
       'files_committed: 2',
       'plan_flipped: 1. [x] **Task 1** — Add `x` widget _(layer: cli)_ _(points: 5)_',
+      'ledger_flipped: none',
       'pushed: no',
       '',
     ].join('\n'),
@@ -270,6 +274,87 @@ test('an already-[x] entry: committed on a dirty tree, exit 3 on a clean one', a
   assert.equal(await f.tip(), tip);
 });
 
+test('a task beside a modified observations file: committed without it, and it stays modified', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [OBSERVATIONS]: 'seeded\n' });
+  await f.write('src.txt', 'work\n');
+  await f.write(OBSERVATIONS, 'seeded\nmore\n');
+
+  const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${STORY}\nA\tsrc.txt`);
+  assert.equal(await f.status(), ` M ${OBSERVATIONS}\n`);
+  assert.equal(await f.read(OBSERVATIONS), 'seeded\nmore\n');
+});
+
+test('--require-work with only the index and the observations file changed: exit 5, nothing ticked', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [OBSERVATIONS]: 'seeded\n' });
+  await f.write(STORY, `${await f.read(STORY)}\nedited\n`);
+  await f.write(OBSERVATIONS, 'seeded\nmore\n');
+
+  const result = await assertUntouched(
+    f,
+    () => f.call(['--unit', 'task', '--plan', STORY, '--id', '1', '--require-work']),
+    { code: 5 },
+  );
+  assert.equal(result.stdout, `error: --require-work: no work file in the stage set — ${STORY} was the whole diff\n`);
+});
+
+test('a task beside a modified run reports record: committed without it, and it stays modified', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [REPORTS]: '{}\n' });
+  await f.write('src.txt', 'work\n');
+  await f.write(REPORTS, '{"reports":[]}\n');
+
+  const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.changed(), `M\t${STORY}\nA\tsrc.txt`);
+  assert.equal(await f.status(), ` M ${REPORTS}\n`);
+  assert.equal(await f.read(REPORTS), '{"reports":[]}\n');
+});
+
+test('--require-work with only the index and the run reports record changed: exit 5, nothing ticked', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']), [REPORTS]: '{}\n' });
+  await f.write(STORY, `${await f.read(STORY)}\nedited\n`);
+  await f.write(REPORTS, '{"reports":[]}\n');
+
+  const result = await assertUntouched(
+    f,
+    () => f.call(['--unit', 'task', '--plan', STORY, '--id', '1', '--require-work']),
+    { code: 5 },
+  );
+  assert.equal(result.stdout, `error: --require-work: no work file in the stage set — ${STORY} was the whole diff\n`);
+});
+
+test('only the index and the observations file changed: the mark-done body line names no observations path', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[ ] **Task 1** — Add x']) });
+  await f.write(STORY, `${await f.read(STORY)}\nedited\n`);
+  await f.write(OBSERVATIONS, 'untracked\n');
+
+  const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.message(), `feat: Task 1 — Add x\n\nmark Task 1 done — ${STORY}`);
+  assert.equal(await f.changed(), `M\t${STORY}`);
+  assert.equal(await f.status(), `?? ${OBSERVATIONS}\n`);
+});
+
+test('an already-[x] entry whose only change is the observations file: exit 3, with --require-work too', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [STORY]: readiness(['[x] **Task 1** — Add x']), [OBSERVATIONS]: 'seeded\n' });
+  await f.write(OBSERVATIONS, 'seeded\nmore\n');
+  const tip = await f.tip();
+
+  for (const extra of [[], ['--require-work']]) {
+    const result = await f.call(['--unit', 'task', '--plan', STORY, '--id', '1', ...extra]);
+    assert.equal(result.status, 3, output(result));
+    assert.equal(result.stdout, 'error: nothing to commit\n');
+    assert.equal(await f.tip(), tip);
+  }
+});
+
 test('review_plan_file with --extra: the plan, its findings folder and the extra folder', async (t) => {
   const f = await fixture(t);
   await f.write(CODE_REVIEW, readiness(['[ ] **Finding 1** — Fix the y']));
@@ -308,6 +393,66 @@ test('ui_test_pass: the plan alone, then the noop line', async (t) => {
   assert.equal(await f.tip(), tip);
 });
 
+test('ui_test_pass with --extra: the index and that one file, then exit 3', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [UI_TEST]: readiness(['[ ] **Test 1** — Log in']) });
+  const sibling = 'devscene/qa_reviews/feat_w_qa_review/qa_review_0_t2.md';
+  await f.write(UI_REVIEW, 'passed\n');
+  await f.write(sibling, 'another test\n');
+  const args = ['--unit', 'ui_test_pass', '--plan', UI_TEST, '--id', '1', '--extra', UI_REVIEW];
+
+  const result = await f.call(args);
+  assert.equal(result.status, 0, output(result));
+  const ret = parseReturn(result.stdout);
+  assert.equal(ret.plan_flipped, '1. [x] **Test 1** — Log in');
+  assert.equal(ret.files_committed, '2');
+  assert.equal(await f.message(), 'chore: Mark UI test 1 passing for feat_w');
+  assert.equal(await f.changed(), `A\t${UI_REVIEW}\nM\t${UI_TEST}`);
+  assert.equal(await f.status(), `?? ${sibling}\n`);
+
+  const tip = await f.tip();
+  const again = await f.call(args);
+  assert.equal(again.status, 3, output(again));
+  assert.equal(again.stdout, 'error: nothing to commit\n');
+  assert.equal(await f.tip(), tip);
+});
+
+test('ui_test_pass with --extra on an already-[x] entry: the file alone, and the already-[x] report', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [UI_TEST]: readiness(['[x] **Test 1** — Log in']) });
+  await f.write(UI_REVIEW, 'passed\n');
+  const planBefore = await f.read(UI_TEST);
+
+  const result = await f.call(['--unit', 'ui_test_pass', '--plan', UI_TEST, '--id', '1', '--extra', UI_REVIEW]);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(
+    parseReturn(result.stdout).plan_flipped,
+    'already-[x]: 1. [x] **Test 1** — Log in — not flipped by this call',
+  );
+  assert.equal(await f.message(), 'chore: Mark UI test 1 passing for feat_w');
+  assert.equal(await f.changed(), `A\t${UI_REVIEW}`);
+  assert.equal(await f.read(UI_TEST), planBefore);
+});
+
+test('ui_test_pass with an --extra that cannot be committed: refused before the tick', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [UI_TEST]: readiness(['[ ] **Test 1** — Log in']) });
+  await f.write('notes/review.md', 'outside\n');
+  await f.write(UI_REVIEW, 'passed\n');
+  const cases = [
+    ['notes/review.md', /^error: refusing to commit: --extra 'notes\/review\.md' is not under 'devscene\/'$/],
+    ['devscene/qa_reviews/missing.md', /^error: refusing to commit: --extra '.*' is not a regular file$/],
+    [dirname(UI_REVIEW), /^error: refusing to commit: --extra '.*' is not a regular file$/],
+    ['', /^error: refusing to commit: --extra '' is not a regular file$/],
+  ];
+  for (const [extra, error] of cases) {
+    await assertUntouched(f, () => f.call(['--unit', 'ui_test_pass', '--plan', UI_TEST, '--id', '1', '--extra', extra]), {
+      plan: UI_TEST,
+      error,
+    });
+  }
+});
+
 test('each artifact kind commits its table path under its table subject', async (t) => {
   const f = await fixture(t);
   const cases = [
@@ -322,6 +467,8 @@ test('each artifact kind commits its table path under its table subject', async 
     ['observations', [], 'devscene/improvement_observations/feat_w.md', 'chore: Log improvement observations for feat_w'],
     ['dispatch-additions', [], 'devscene/dispatch_additions/feat_w.md', 'chore: Log dispatch additions for feat_w'],
     ['clarification-digest', [], 'devscene/clarification_digests/feat_w.md', 'chore: Record clarification digest for feat_w'],
+    ['run-reports', [], REPORTS, 'chore: Record run reports for feat_w'],
+    ['run-summary', [], 'devscene/run_summaries/feat_w.md', 'chore: Add run summary for feat_w'],
     ['lessons', [], 'devscene/lessons.md', 'chore: Record lessons for feat_w'],
     ['fix-plan', ['--round', '1'], 'devscene/user_reviews/feat_w_fix_plan.md', 'chore: Add user-review fix plan for feat_w'],
     ['fix-plan-round', ['--round', '2', '--iteration', '3'], 'devscene/user_reviews/feat_w_fix_plan_2.md', 'chore: Fix plan 2 round 3 for feat_w'],

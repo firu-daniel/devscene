@@ -67,6 +67,7 @@
 # `refs/heads/<branch>` by its first push, as any first push would.
 #
 # NO COMMIT IT SENDS CARRIES A CREDENTIAL. The commits to send are
+# `lib/harness-run-lib.sh` → `hr_send_surface_var`'s `HR_SEND_COMMITS`:
 # `rev-list refs/heads/<branch> --not refs/remotes/<remote>/<branch>`, or
 # `--not --remotes=<remote>` when that ref does not resolve; none skips the
 # scan. Their messages, paths and patch text, from one `git log -p --text
@@ -101,7 +102,8 @@
 # a local run the refusal keeps the operator's credential, which may carry the
 # `workflow` scope, from changing CI. In a job, `github.token` could not push
 # the change anyway, and refusing early stops every later push of the run from
-# failing. After the credential scan, which wins when both hold, one `git log --name-only
+# failing. After the credential scan, which wins when both hold, the paths are
+# `hr_send_surface_var`'s `HR_SEND_WORKFLOW_PATHS`: one `git log --name-only
 # --no-renames -m --first-parent -z` over the same commits lists the paths they
 # change: both sides of a rename, and a merge's changes against its first
 # parent (`-m --first-parent` rather than `--diff-merges=first-parent`, which
@@ -116,6 +118,25 @@
 # on is to push that merge by hand in a supervised session, after which it is no
 # longer among the commits to send. Whether GitHub refuses a merge that brings a
 # default-branch workflow edit in is unmeasured; that measurement is owed.
+#
+# `--hold-workflows` turns that hit into a hold. Its one caller is the flow
+# host's push node. A send set that carries no credential but changes a
+# workflow path prints `holding the push: the commits to send change a file
+# under .github/workflows/; nothing was pushed — push them by hand in a
+# supervised session`, then one `held workflow path: <path>` line per path
+# (`printf '%q'`), writes no push-refusal record, pushes nothing and exits 0.
+# The hold keeps the guard's purpose — nothing reaches the remote — while the
+# run parks rather than fails on the watcher's read of a record. A hand push
+# clears it: a pushed commit is no longer among the commits to send. A
+# credential hit, a failed scan and a failed path listing still refuse and
+# record, with or without the flag.
+#
+# CALLERS THAT CLASSIFY ITS LINES. `commit-on-branch.sh` → `fe_push` and
+# `devscene-flow-host/src/devscene_flow_host/host/push_points.py` match the
+# line shapes this script prints — `refusing to push:` with its reason,
+# `holding the push:`, `held workflow path:`, `pushed <branch> to <remote>`,
+# `push failed for <branch>` and `no longer has` — so this header owns them;
+# a change to one is an edit to both.
 #
 # DEFENCE IN DEPTH, NOT THE SOLE GUARD. The caller-agnostic backstop is the
 # committed pre-push hook `init` writes into the configured `githooksDir`, which
@@ -293,8 +314,11 @@
 # submodule under its `.git/modules/<name>/config`, which a sandboxed command
 # can write.
 #
-# Usage: push-branch.sh [<repo-dir>]
-#        bash <main checkout>/<scripts_dir>/push-branch.sh <run copy>
+# Usage: push-branch.sh [--hold-workflows] [<repo-dir>]
+#        bash <main checkout>/<scripts_dir>/push-branch.sh [--hold-workflows] <run copy>
+#   --hold-workflows  accepted only as the first argument: hold, rather than
+#               refuse, a send set that changes a workflow path (NO UNATTENDED
+#               PUSH CHANGES A WORKFLOW FILE)
 #   <repo-dir>  the main checkout, a run copy (a clone), or a linked worktree
 #               made by hand, to operate in (default: $PWD)
 #   The second form, the main checkout's copy aimed at a run copy or a
@@ -348,6 +372,9 @@
 #                     git -C "$d" add -A; git -C "$d" commit -qm w; push-branch.sh "$d"
 #                     -> exit 0, "refusing to push: ... .github/workflows/ ...",
 #                     "$b" unchanged, one .refusal file
+#   held workflow     as above, then bash "$d/scripts/push-branch.sh" --hold-workflows "$d"
+#                     -> exit 0, "holding the push: ...", "held workflow path:
+#                     .github/workflows/x.yml", "$b" unchanged, no new .refusal file
 #
 #   The per-working-copy check and the pin, from a linked worktree (`githooksDir`
 #   takes its default, `githooks`):
@@ -444,6 +471,14 @@ fi
 # THE INHERITED GIT ENVIRONMENT IS DROPPED (header). GIT_SSH_COMMAND is kept.
 hr_git_env_drop
 
+# `--hold-workflows` is read only as the first argument (Usage, header).
+hold_workflows=0
+if [ "${1-}" = --hold-workflows ]; then
+  hold_workflows=1
+  shift
+fi
+nl='
+'
 repo_dir="${1:-$PWD}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -582,28 +617,17 @@ if [ "$track_merge" = "$track_ref" ] ||
   esac
 fi
 
-# Read NUL-separated paths on stdin, drain it, and print the first one under
-# `HR_REMOTE_WORKFLOWS_DIR` at the root, `%q`-quoted; nothing when none. A
-# function because bash 3.2 cannot parse a `case` inside `$(…)`.
-first_workflow_path() {
-  local p wf=""
-  while IFS= read -r -d '' p || [ -n "$p" ]; do
-    case "$p" in "$HR_REMOTE_WORKFLOWS_DIR"/*) [ -n "$wf" ] || wf="$p" ;; esac
-  done
-  [ -z "$wf" ] || printf '%q' "$wf"
-}
-
 # NO COMMIT IT SENDS CARRIES A CREDENTIAL (header), then NO UNATTENDED PUSH
-# CHANGES A WORKFLOW FILE (header). Both read
-# the same commit list; both refuse through one record and exit 0.
-if git -C "$main_top" -c core.hooksPath="$pinned" rev-parse --verify --quiet "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
-  send_exclusion="refs/remotes/$remote/$branch"
-else
-  send_exclusion="--remotes=$remote"
-fi
+# CHANGES A WORKFLOW FILE (header). Both read the one send set
+# `hr_send_surface_var` lists; both refuse through one record and exit 0, or the
+# workflow match holds under `--hold-workflows`.
+hr_send_surface_var "$main_top" "$branch" "$remote"
+send_status=$?
+send_commits="$HR_SEND_COMMITS"
 send_refusal=""
 send_first_path=""
-if ! send_commits="$(git -C "$main_top" -c core.hooksPath="$pinned" rev-list "refs/heads/$branch" --not "$send_exclusion" 2>/dev/null)"; then
+send_hold=no
+if [ "$send_status" -eq 1 ]; then
   send_refusal="could not scan the commits to send for a credential"
 elif [ -n "$send_commits" ]; then
   hr_credential_values_var "$main_top"
@@ -635,18 +659,25 @@ elif [ -n "$send_commits" ]; then
   fi
 
   if [ -z "$send_refusal" ]; then
-    # `--no-renames` lists both sides of a move; `-m --first-parent` diffs a
-    # merge against its first parent on git 2.23, which `--diff-merges` is not.
-    send_first_path="$(git -C "$main_top" -c core.hooksPath="$pinned" log --no-walk=unsorted --format= --name-only --no-renames -m --first-parent -z --stdin <<<"$send_commits" 2>/dev/null |
-      first_workflow_path)"
-    wf_pipe=$?
-    if [ "$wf_pipe" -ne 0 ]; then
-      send_first_path=""
+    if [ "$send_status" -eq 2 ]; then
       send_refusal="could not list the paths the commits to send change"
-    elif [ -n "$send_first_path" ]; then
-      send_refusal="the commits to send change a file under $HR_REMOTE_WORKFLOWS_DIR/, and a workflow edit is supervised-only; nothing was pushed — review these commits and push them by hand, or rewrite them without that change"
+    elif [ -n "$HR_SEND_WORKFLOW_PATHS" ]; then
+      if [ "$hold_workflows" -eq 1 ]; then
+        send_hold=yes
+      else
+        send_first_path="${HR_SEND_WORKFLOW_PATHS%%"$nl"*}"
+        send_refusal="the commits to send change a file under $HR_REMOTE_WORKFLOWS_DIR/, and a workflow edit is supervised-only; nothing was pushed — review these commits and push them by hand, or rewrite them without that change"
+      fi
     fi
   fi
+fi
+# The hold (NO UNATTENDED PUSH CHANGES A WORKFLOW FILE, header): no record.
+if [ "$send_hold" = yes ]; then
+  echo "push-branch.sh: holding the push: the commits to send change a file under $HR_REMOTE_WORKFLOWS_DIR/; nothing was pushed — push them by hand in a supervised session"
+  while IFS= read -r held; do
+    echo "push-branch.sh: held workflow path: $held"
+  done <<<"$HR_SEND_WORKFLOW_PATHS"
+  exit 0
 fi
 if [ -n "$send_refusal" ]; then
   echo "push-branch.sh: refusing to push: $send_refusal"

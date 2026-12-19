@@ -302,6 +302,7 @@ const OUTER_LOOP_SCRIPT_FILES = [
   'scratch-run.sh',
   'create-worktree.sh',
   'setup-worktree.sh',
+  'restore-run-copy.sh',
   'flow-host-provision.sh',
   'cleanup-merged-worktrees.sh',
   'autonomous-format-stream.sh',
@@ -317,6 +318,7 @@ const OUTER_LOOP_SCRIPT_FILES = [
   'task-offer-check.sh',
   'prompt-injection-screen.sh',
   'review-sweep.sh',
+  'run-summary.sh',
 ];
 
 /** A left-over template token — none may survive into a generated file. */
@@ -863,6 +865,16 @@ test('a first init writes the context files and the settings wiring with no toke
   assert.ok(
     offer.includes(`${plugin.name}:branch-prompt`),
     `${TASK_OFFER_FILE} does not name the skill \`${plugin.name}:branch-prompt\`, so the offer sends its reader at a plugin slug that is not the one shipped`,
+  );
+
+  // The always-loaded file's other skill pointer, checked on both halves: the slug and the command file.
+  assert.ok(
+    text(dir, CLAUDE_MD).includes(`${plugin.name}:write-task-prompt`),
+    `${CLAUDE_MD} does not name the skill \`${plugin.name}:write-task-prompt\``,
+  );
+  assert.ok(
+    existsSync(join(WORKSPACE_ROOT, 'plugin', 'commands', 'write-task-prompt.md')),
+    `${CLAUDE_MD} points at a \`write-task-prompt\` command the plugin does not ship`,
   );
 });
 
@@ -2639,10 +2651,11 @@ test('init --reset-config rebuilds the config from detection and the flags, afte
 
   // (c) The run said which of the two things it did — and the only place the word "restore" may
   // appear is the note's own disclaimer, so it is removed before the rest of the output is checked
-  // for a claim this command cannot keep.
+  // for a claim this command cannot keep. The run-copy restore script's file row names a file, not
+  // a claim, so its name is removed too.
   assert.match(stdout, /rebuilt from stack detection and this command line/);
   assert.match(stdout, /re-derived rather than restored/);
-  const claims = stdout.replaceAll('re-derived rather than restored', '');
+  const claims = stdout.replaceAll('re-derived rather than restored', '').replaceAll('restore-run-copy.sh', '');
   assert.ok(!/restor/i.test(claims), `the run claimed something was restored:\n${stdout}`);
 
   // (d) The reset was the explicit act: the next ordinary run reads the rebuilt file and keeps it.
@@ -3516,7 +3529,7 @@ function gapDirs(line) {
 /**
  * `init` reports the uncovered source directories `doctor`'s `layer-drift` check reports.
  *
- * **The subject is the asymmetry, not the set.** The set is `core/layerCoverage.ts`'s and is graded
+ * **The subject is the asymmetry, not the set.** The set is `config/layerCoverage.ts`'s and is graded
  * by `doctor`'s own tests; what these cases establish is that an adopter who reads `init` and never
  * runs `doctor` learns the same thing, in the same terms and with the same remedies — case (a) runs
  * both commands against one fixture and compares what each named.

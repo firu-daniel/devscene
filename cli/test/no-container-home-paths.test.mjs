@@ -3,7 +3,7 @@
  *
  * **The rule this test exists to enforce: no file in this repository spells the home directory of
  * the user Gate 15's container recipe creates, because inside that container `$HOME` is that
- * directory and gate 6a fails on any spelling of it** (`docs/sandbox-verification.md` §5 F14).
+ * directory and gate 6a reports any spelling of it** (`docs/sandbox-verification.md` §5 F14).
  * Allowed spellings: `~/` or `$HOME` in a shell line, `<home>` in prose and quoted output.
  *
  * The user is read from the recipe's `useradd -m -s /bin/bash <user>` line in a fenced block of

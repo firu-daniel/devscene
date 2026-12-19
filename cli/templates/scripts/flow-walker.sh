@@ -22,8 +22,8 @@
 #
 # USAGE — each call one literal command from the repository root:
 #
-#   bash <scripts_dir>/flow-walker.sh start   --flow <flow> --branch <branch> [--entry <node>] [--skipped <ids|none>]
-#   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>] [--skipped <ids|none>]
+#   bash <scripts_dir>/flow-walker.sh start   --flow <flow> --branch <branch> [--entry <node>]
+#   bash <scripts_dir>/flow-walker.sh next    --flow <flow> --branch <branch> --outcome <outcome> [--node <node>] [--findings <path>]
 #   bash <scripts_dir>/flow-walker.sh current --flow <flow> --branch <branch>
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings <path>
 #
@@ -52,10 +52,8 @@
 #   --findings the reviewer's findings_file; it may not carry a tab. A round
 #              gate's `PASS` or `FAIL` reads it, absolute as given and relative
 #              under the repository root (ROUNDS, on a refused file).
-#   --skipped  the run mode's skipped ids; read only when no flow-progress
-#              ledger exists, and re-read on every arrival at a gated node.
 #   The graph is `<this script's dir>/flows/<flow>.graph.json`, formatVersion
-#   5; the root is a bare `git rev-parse --show-toplevel` in the working
+#   6; the root is a bare `git rev-parse --show-toplevel` in the working
 #   directory. Each branch keeps its own walk, so a call naming another branch
 #   is not refused; one naming another flow than the branch's saved walk is.
 #
@@ -134,14 +132,16 @@
 #      valid and nothing is printed
 #   1  refusal: a usage error; a step the walk refuses (an undeclared outcome,
 #      a gate not pending, a missing `--node`, a finished walk, an `--entry`
-#      outside the flow's entries, an unresolvable phase flag, no run-mode
-#      record); `next` or `current` with no saved walk (a re-entry's "no saved
-#      walk"); no `<this script's dir>/flows/<flow>.graph.json`
+#      outside the flow's entries, an unresolvable phase flag); `next` or
+#      `current` with no saved walk (a re-entry's "no saved walk"); no
+#      `<this script's dir>/flows/<flow>.graph.json`
 #   2  a fault: not inside a git repository; a graph that does not load or
 #      declares another flow; a lock not acquired within 120 s; any other
 #      failure, `internal error: <type>: <message>` among them. This script's
 #      own: lib/harness-run-lib.sh predates this walker; the flow host's
-#      environment is not provisioned (HAND-OFF)
+#      workspace is incomplete, answered `npx devscene init --upgrade`; the
+#      flow host's environment is not provisioned, answered
+#      `flow-host-provision.sh` (HAND-OFF)
 #   3  check-round-file only: the named round file is invalid or absent. That
 #      command's usage refusals stay 1 and its faults 2
 #   Every non-zero exit prints one `flow-walker: <cause>` line on stderr and
@@ -164,9 +164,12 @@
 #      it. When the root or `stateDir` does not resolve, deletes nothing and
 #      leaves the cause to the command.
 #   3. Refuses with exit 2, running nothing, when the library's
-#      `hr_flow_host_missing` names a cause — `uv` is not on PATH, the
-#      environment's marker file is absent, or its `bin/devscene-flow-walker`
-#      is not executable; the one stderr line names
+#      `hr_flow_host_missing` names a cause, choosing the remedy by its status.
+#      Status 2, a workspace root file under `<scripts_dir>/python/` is absent:
+#      the one stderr line names `npx devscene init --upgrade`, which is what
+#      provisioning and `doctor`'s `flow-host` check name in that state. Status
+#      1 — `uv` is not on PATH, the environment's marker file is absent, or its
+#      `bin/devscene-flow-walker` is not executable: the one stderr line names
 #      `bash <scripts_dir>/flow-host-provision.sh`, run outside the sandbox —
 #      the same remedy the provisioning line and `doctor`'s `flow-host` check
 #      print.
@@ -192,7 +195,7 @@
 #   d=$(mktemp -d); git -C "$d" init -q -b feat_x; cd "$d"
 #   npx devscene init     # writes <scripts_dir>/ and, with uv, builds <scripts_dir>/python/.venv
 #   printf 'verdict: PASS\n' > p0.md
-#   bash <scripts_dir>/flow-walker.sh start --flow task_plan_writing --branch feat_x --skipped none
+#   bash <scripts_dir>/flow-walker.sh start --flow task_plan_writing --branch feat_x
 #     -> exit 0, action: dispatch, node: plan_writer, prompt: initial, arg.iteration: 0
 #   mv <scripts_dir>/python/.venv <scripts_dir>/python/.venv.off
 #   bash <scripts_dir>/flow-walker.sh current --flow task_plan_writing --branch feat_x
@@ -204,7 +207,7 @@
 #   bash <scripts_dir>/flow-walker.sh check-round-file --findings p0.md   -> exit 0, no output
 #   rm -rf <state_dir>/.flow_walker_state; printf 'flow=x\n' > <state_dir>/.flow_walker_state
 #   bash <scripts_dir>/flow-walker.sh current --flow task_plan_writing --branch feat_x
-#     -> exit 1, flow-walker: no walk in progress at <root>/<state_dir>/.flow_walker_state/feat_x.json: ...;
+#     -> exit 1, flow-walker: no walk in progress at <root>/<state_dir>/.flow_walker_state/task_plan_writing/feat_x.json: ...;
 #        the flat <state_dir>/.flow_walker_state is gone
 
 set -uo pipefail
@@ -223,7 +226,7 @@ fw_predates() {
 for fw_fn in hr_repo_root hr_state_dir hr_flow_host_missing hr_flow_host_exec; do
   declare -F "$fw_fn" >/dev/null || fw_predates "it defines no $fw_fn"
 done
-for fw_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PROJECT HR_FLOW_HOST_GRAPHSCENE \
+for fw_name in HR_FLOW_HOST_DIRNAME HR_FLOW_HOST_PACKAGES HR_FLOW_HOST_WORKSPACE_FILES \
   HR_FLOW_HOST_ENV_DIRNAME HR_FLOW_HOST_SOURCE_DIRNAME HR_FLOW_HOST_ENV_MARKER; do
   [ -n "${!fw_name-}" ] || fw_predates "it sets no $fw_name"
 done
@@ -241,7 +244,12 @@ case "${1-}" in
     ;;
 esac
 
-if ! fw_missing="$(hr_flow_host_missing "$fw_dir" devscene-flow-walker)"; then
+fw_status=0
+fw_missing="$(hr_flow_host_missing "$fw_dir" devscene-flow-walker)" || fw_status=$?
+if [ "$fw_status" -eq 2 ]; then
+  printf 'flow-walker: the flow host workspace is incomplete (%s): run npx devscene init --upgrade\n' "$fw_missing" >&2
+  exit 2
+elif [ "$fw_status" -ne 0 ]; then
   printf 'flow-walker: the flow host is not provisioned (%s): run bash %s/flow-host-provision.sh outside the sandbox\n' "$fw_missing" "$fw_given" >&2
   exit 2
 fi

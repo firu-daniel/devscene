@@ -6,11 +6,12 @@
   "oneOf": [
     {
       "type": "object",
-      "description": "The review under meta-review is clean; no file was written.",
+      "description": "No Must Fix; the findings file was written.",
       "properties": {
-        "outcome": { "const": "PASS", "description": "The review is clean." }
+        "outcome": { "const": "PASS", "description": "No Must Fix." },
+        "findings_file": { "type": "string", "minLength": 1, "description": "The findings file's full path." }
       },
-      "required": ["outcome"],
+      "required": ["outcome", "findings_file"],
       "additionalProperties": false
     },
     {

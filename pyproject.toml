@@ -1,0 +1,5 @@
+# The shipped Python packages, declared as one uv workspace whose single lock is uv.lock beside
+# this file. `exclude` names a package that is not shipped and keeps a lock of its own.
+[tool.uv.workspace]
+members = ["graphscene", "devscene-flow-host", "devscene-run-report"]
+exclude = ["docs-retrieval-service"]

@@ -2,7 +2,7 @@
 
 **Who reads this:** a maintainer changing an agent's return or adding an agent.
 
-**What it owns.** The decisions of record for how an agent declares its return, how each caller reads and checks it, and what a return that fails its check costs; what of that is measured; and the authoring rules an agent author follows (`## 2. Authoring an agent's return`) — the block and its canonical sentence, the schema dialect, the prose description, the citation form and the adoption steps. No agent and no orchestrating session reads this document. What an orchestrating session acts on at run time is `plugin/instructions/agent_return_contract.md`'s alone: the routing check (`## Reading a return`) and the failed-return route (`## A return that fails the check`), with the roster of the plugin documents that cite it (`## Who may cite this`). The planning driver's side of it is `docs/flow-graph-walker.md` → `## 5. The two drivers`.
+**What it owns.** The decisions of record for how an agent declares its return, how each caller reads and checks it, and what a return that fails its check costs; what of that is measured; and the authoring rules an agent author follows (`## 2. Authoring an agent's return`) — the block and its canonical sentence, the schema dialect, the prose description, the citation form and the adoption steps. No agent and no orchestrating session reads this document. What an orchestrating session acts on at run time is `plugin/instructions/agent_return_contract.md`'s alone: the routing check (`## Reading a return`) and the failed-return route (`## A return that fails the check`). The plugin documents that cite it are listed in `docs/instruction-files.md` → `## 1. Who cites each shared module`. The planning driver's side of it is `docs/flow-graph-walker.md` → `## 5. The two drivers`.
 
 The mechanism was settled on `feat_structured_planning_agent_outputs` for the six agents the planning graph dispatches — `task-plan-writer`, `task-plan-reviewer`, `architecture-reviewer`, `business-parity-reviewer`, `ui-tests-plan-writer` and `ui-tests-plan-reviewer` — in every mode each runs in.
 
@@ -66,6 +66,8 @@ The mechanism was settled on `feat_structured_planning_agent_outputs` for the si
 
 **The docs and QA agents, `feat_structured_outputs_docs_qa`.** The planning graph dispatches none of `qa-tester`, `qa-tester-mobile-maestro`, `qa-tester-mobile-mcp`, `docs-writer` and `docs-reviewer`, so the cost above applies to all five. `docs-writer`'s outcomes name what it produced: `written`, `targets` and `targets_none`, the last being the former `targets: none` with its words kept and its spacing dropped (`plugin/schemas/docs-writer.return.json`). Both docs agents return `phase_disabled` for a dispatch made with `phases.docs` off. For `docs-reviewer` that replaces *"`verdict: PASS` plus one line … and omit `findings_file:`"*. The `const` values must be distinct across variants and `PASS` requires `findings_file`, so a disabled `PASS` could not be a second variant (`plugin/schemas/docs-reviewer.return.json`). The alternative weighed was making `findings_file` optional on `PASS`. It was declined because a real `PASS` with no findings file would then pass the check.
 
+**Two planning reviewers with nothing to review, 2026-12-13 (`fix_reviewers_always_save_review_file`).** `business-parity-reviewer` with `phases.parity` off, and `ui-tests-plan-reviewer` with no plan on disk, return `blocker` with the cause in the `blocker` field, where each returned `PASS` before (`plugin/schemas/business-parity-reviewer.return.json`, `plugin/schemas/ui-tests-plan-reviewer.return.json`). **Reason:** `PASS` now requires `findings_file`, the saved review file, and the `const` values must be distinct, so a `PASS` with no file could not be a second variant. `phase_disabled` was not open to them either: the planning graph dispatches both, so their outcomes must equal the graph's.
+
 ### An agent's own `error:` return becomes an outcome, never `error`
 
 **Decision.** `error` stays reserved for a caller recording a return that keeps failing its check. An agent that returns `error:` today — `qa-tester` among them — has that return renamed, when it adopts this mechanism, by what its caller does with it:
@@ -97,6 +99,12 @@ The literal a caller matched before becomes the outcome value it routes on. This
 
 **Cost.** That one agent's return is stated twice, in its schema file and in the script's check. The `PI_CHECK_IDS` mirror test in `cli/test/prompt-injection-verdict.test.mjs` and the static citation check, which reads the `` `prompt-injection-reviewer.<field>` `` citations in the script's header (`### Citing a field`, below), hold the two together; no shared validator does.
 
+**Added 2026-12-15 (`feat_run_summary_file`).** The second script caller is `cli/templates/scripts/run-summary.sh` → its `report` verb, which hands an agent's report to `devscene-run-reports` (`devscene-flow-host/src/devscene_flow_host/commands/run_reports.py`) to record its `corpus_staleness` in `<state_dir>/run_summaries/<branch>_reports.json`. Unlike the `verdict` verb, it takes the return object, not the `Agent` result: the engine session writes the object `## Reading a return` step 2 parses to the file (`plugin/instructions/run_reports.md` → `## Recording a report`). The same change gave `branch-reviewer` and `skeptic-reviewer` a `corpus_staleness` field in the plan writer's two types, and `cli/test/agent-return-schemas.test.mjs` holds their type wording identical to `task-plan-writer`'s.
+
+**Reason.** The record gates nothing, so a mis-copied entry changes one hand-off line and parks no run. A Python port of the frame unwrap would be a second copy of `pis_unwrap_vlines`.
+
+**Cost.** `## Reading a return` step 1 is applied by the model here, not in code.
+
 **The always-emitted list, `feat_structured_outputs_setup`.** `conventions-writer.shared_document_divergences` is `required` with no `minItems` on both the `written` and `merged` variants, and `[]` means none (`plugin/schemas/conventions-writer.return.json`). That keeps the writer's "always emitted" property in its schema and in its prose alike; the alternative, `minItems: 1` and omitted when empty as the writer's other lists are, would have dropped that property. The routing caller names the field optional, absent or empty meaning none, because step 4 of `agent_return_contract.md` → `## Reading a return` reads `[]` as empty and would otherwise fail every return that found no divergence (`plugin/commands/analyze.md` → (4a)). So on the orchestrator path an omitted field passes the routing check — this section's stated cost of a lighter check — and, the driver dispatching neither conventions agent, nothing at run time catches it; the static schema check holds the writer's declared shape, not a live return. The writer sentence this replaced said an omitted field was what the caller's stop condition fires on; `plugin/commands/analyze.md` never stated such a stop.
 
 ### A return that fails its check
@@ -106,6 +114,10 @@ The literal a caller matched before becomes the outcome value it routes on. This
 **Reason.** A malformed reply is the failure a re-dispatch of the same prompt can remedy, so one bound of three on both paths treats it alike, and neither path guesses at a malformed return.
 
 **Cost.** An agent that fails its check every time costs three dispatches before `error`, and every retry counts against `MAX_TOTAL_DISPATCHES` on both paths. On the orchestrator path the consecutive count is followed as prose, not held by code.
+
+**Superseded 2026-12-03 (`feat_phase_driver`), in its count against `MAX_TOTAL_DISPATCHES`.** On the driver's path a retry now counts against no session-wide cap: the run driver, `devscene-run-driver`, sets none (`devscene-flow-host/src/devscene_flow_host/host/run_control.py` → `planning_limits`, `dispatch_cap=None`; `devscene-flow-host/README.md` → **No session-wide dispatch cap.**), so the three attempts per node are the bound there. On the orchestrator path a retry still counts against `MAX_TOTAL_DISPATCHES`. The rest of the decision stands.
+
+**Changed 2026-12-13 (`fix_reviewers_always_save_review_file`), in which `PASS` the missing-file rule covers.** A `PASS` that names no saved review file now fails its check for every reviewer that returns one, not for a round gate alone, because each reviewer's schema requires the path on `PASS`: `index_path` for `skeptic-reviewer`, `findings_file` for the others (`plugin/schemas/<agent>.return.json`). `judge_session` therefore refuses it on the driver. The driver's review rows and its test fix plan gate hold the same rule, and also refuse a path with no file behind it (`devscene-flow-host/src/devscene_flow_host/host/loop_prompts.py` → `EntryLoopExecutor`; `devscene-flow-host/src/devscene_flow_host/host/gates_dispatch.py` → `GatesExecutor`).
 
 ### `--json-schema`, `structured_output` and `harness_friction` are dropped
 
@@ -155,7 +167,7 @@ A document other than the agent's own definition names a return field it reads a
 
 ### Citing the module
 
-`plugin/instructions/agent_return_contract.md` → `## Who may cite this` lists the plugin documents that point at it, and `cli/test/agent-return-schemas.test.mjs` fails a plugin asset that points at it without being listed. An edit that rewords or moves one of the module's headings updates every listed document in the same change. The agents do not point at the module. A document outside the plugin, this one included, cites it by its repo-relative path and is not listed.
+`docs/instruction-files.md` → `## 1. Who cites each shared module` lists the plugin documents that point at `plugin/instructions/agent_return_contract.md`, and `cli/test/agent-return-schemas.test.mjs` fails a plugin asset that points at it without being listed. An edit that rewords or moves one of the module's headings updates every listed document in the same change. The agents do not point at the module. A document outside the plugin, this one included, cites it by its repo-relative path and is not listed.
 
 ### Adopting it for another agent
 
@@ -165,7 +177,7 @@ An agent author adds, in this order:
 2. The `### Return fields` subsection, per `### Return fields`.
 3. The sentence `### The return block` carries, verbatim, in the `## Output contract`.
 
-Then rewrite every caller's citation of that agent's fields into `### Citing a field`'s form, point each caller that routes on the return at `agent_return_contract.md` → `## Reading a return` and `## A return that fails the check`, and add each new citing document to that module's `## Who may cite this`. A script caller names, in its header, each field it reads in `### Citing a field`'s form.
+Then rewrite every caller's citation of that agent's fields into `### Citing a field`'s form, point each caller that routes on the return at `agent_return_contract.md` → `## Reading a return` and `## A return that fails the check`, and add each new citing document to that module's list in `docs/instruction-files.md` → `## 1. Who cites each shared module`. A script caller names, in its header, each field it reads in `### Citing a field`'s form.
 
 Every agent definition under `plugin/agents/` has a `plugin/schemas/<agent>.return.json`: `cli/test/agent-return-schemas.test.mjs` fails one that does not, so a new agent lands with its schema file and the steps above. The suite holds each agent, with no change to the suite, to: the closed dialect; its `### Return fields` naming exactly the schema's properties, with each non-string property's type annotation agreeing with the schema; no schema re-inlined in its definition; the return-block sentence carried verbatim in its `## Output contract`; the planning graph's outcome keys, where the graph dispatches it; and every `` `<agent>.<field>` `` and `` `<agent>.<field>.<property>` `` citation of it in the plugin and in `cli/templates/scripts/**`.
 

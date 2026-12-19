@@ -157,8 +157,8 @@ import {
   WORKFLOW_SCOPE_REASON,
 } from '../core/defaultBranchPush.js';
 import { HarnessError, internal } from '../core/errors.js';
-import { layerCoverage } from '../core/layerCoverage.js';
-import { layerGapRemedy, recordedVerdictClause } from '../core/layerGapRemedy.js';
+import { layerCoverage } from '../config/layerCoverage.js';
+import { layerGapRemedy, recordedVerdictClause } from '../config/layerGapRemedy.js';
 import { MAIN_REPO_ANCHOR_READ, MAIN_REPO_ANCHOR_RULE, MAIN_REPO_ANCHOR_VARIABLE } from '../core/mainRepoAnchor.js';
 import { nameList } from '../core/nameList.js';
 import { lstatOrUndefined, ownManifestString, readTemplate, workRoot } from '../core/paths.js';
@@ -170,7 +170,7 @@ import { detectBackend, resolveWatcherPath, watcherMissingMessage } from '../dae
 import { renderUnit, repoSlug, unitEnvValue } from '../daemon/units.js';
 import { LAYERLESS_BY_DESIGN_PRESETS, SHARED_CONVENTIONS_PATH, TESTS_LAYER_NAME } from '../detect/presets.js';
 import { FORCED_SIGNAL_ID } from '../detect/signals.js';
-import { FLOW_HOST_PACKAGES, flowHostDir, flowHostEnvDir } from '../flowHost/layout.js';
+import { FLOW_HOST_PACKAGES, FLOW_HOST_WORKSPACE_FILES, flowHostDir, flowHostEnvDir } from '../flowHost/layout.js';
 import { flowHostProvisioned, flowHostProvisionInvocation } from '../flowHost/provision.js';
 import {
   CLAUDE_MD_PATH,
@@ -2864,7 +2864,7 @@ const REMOTE_EXECUTION_CHECK: Check = {
 
     if (ctx.config.phases?.qa === true) {
       warnings.push(
-        "phases.qa is true, but a remote run skips the interactive-test phase — GitHub Actions jobs have no browser wiring, application dependencies or QA credentials for it (docs/remote-execution.md → §3, The interactive-test phase): run /devscene:branch-qa-test <branch> locally before merging a remote run's branch",
+        "phases.qa is true, but a remote run skips the interactive-test phase — GitHub Actions jobs have no browser wiring, application dependencies or QA credentials for it (docs/remote-execution.md → §3, The interactive-test phase): run /devscene:branch-qa-test <branch> from a terminal session before merging a remote run's branch",
       );
     }
 
@@ -4670,7 +4670,7 @@ const LAYER_PROFILE_CHECK: Check = {
  *
  * **A `warn`, never a `fail`**, for {@link SETUP_ANALYSIS_CHECK}'s reason — a repository routing a
  * directory to the catch-all runs, with worse routing. **The remedy is
- * `core/layerGapRemedy.ts`'s**, shared with `init`'s note so the two commands cannot word one
+ * `config/layerGapRemedy.ts`'s**, shared with `init`'s note so the two commands cannot word one
  * repository's next step two ways; that module is where either arm's spelling changes.
  *
  * **It reads `detection.review` for reporting only, never as a gate.** A recorded review does not
@@ -4711,7 +4711,7 @@ const LAYER_DRIFT_CHECK: Check = {
       // time, so this check keeps naming every directory the profile does not cover, including any
       // added since. Dropped where there is nothing recorded to quote, and each field rendered only
       // where it is present, for {@link detectionProvenance}'s reason — no `undefined` token reaches
-      // an adopter. Both the clause and the remedy are `core/layerGapRemedy.ts`'s single spelling,
+      // an adopter. Both the clause and the remedy are `config/layerGapRemedy.ts`'s single spelling,
       // shared with `init`'s gap note; this arm passes only its own command constants.
       const review = config.detection?.review;
       const clause = recordedVerdictClause(review);
@@ -5310,11 +5310,12 @@ const PROFILE_MAIN_ANCHOR_CHECK: Check = {
  * branch from a clone, because the profile write-denies the main checkout's whole `.git`
  * (`docs/cli.md` §6; `docs/sandbox-verification.md` CL4, and CS2, pass), and a linked worktree's git
  * record and an SSH remote are out of reach on macOS (`docs/sandbox-verification.md` F1, F3). The
- * gate launcher cannot start its own `bwrap` sandbox on a bubblewrap host, so Run gates refuse and an
- * unattended run parks (`docs/sandbox-verification.md` F10).
+ * gate launcher cannot start its own sandbox, `bwrap` on a bubblewrap host (`docs/sandbox-verification.md`
+ * F10) or `sandbox-exec` on macOS (derived from the code, owed as `docs/sandbox-verification.md` §11 SG6),
+ * so Run gates refuse and an unattended run parks.
  */
 const SANDBOXED_WRAPPER_CONSEQUENCE =
-  "that script runs sandboxed: a git wrapper there cannot move the main checkout's branch from a clone, because the profile write-denies the main checkout's whole `.git`, and a linked worktree's git record and an SSH remote are both out of reach on macOS; the gate launcher there cannot start its own `bwrap` sandbox on a bubblewrap host, so Run gates refuse and an unattended run parks";
+  "that script runs sandboxed: a git wrapper there cannot move the main checkout's branch from a clone, because the profile write-denies the main checkout's whole `.git`, and a linked worktree's git record and an SSH remote are both out of reach on macOS; the gate launcher there cannot start its own sandbox, `bwrap` on a bubblewrap host or `sandbox-exec` on macOS, so Run gates refuse and an unattended run parks";
 
 const PROFILE_SANDBOX_CHECK: Check = {
   id: 'profile-sandbox',
@@ -5601,8 +5602,8 @@ const OUTER_LOOP_SCRIPTS_CHECK: Check = {
  * checkout, whose packages a run copy's environment is built from. Package drift is
  * {@link flowHostPackageDrift}'s answer and is reported first, because an environment built from
  * drifted packages is rebuilt after `init --upgrade` anyway. In the harness's own repository, where
- * the packages are links, the remedy is `npm run build` instead: `init --upgrade` writes nothing to
- * them there. Package drift warns. An unprovisioned environment fails where
+ * the packages or the workspace root files are links, the remedy is `npm run build` instead:
+ * `init --upgrade` writes nothing to them there. Package drift warns. An unprovisioned environment fails where
  * {@link scriptDrivenPlanningEnabled} is true, because the planning driver runs the main checkout's
  * walker and environment; otherwise it warns, because a run copy builds its own at
  * `setup-worktree.sh` step 6 and a session here is refused by the walker with the same command.
@@ -5623,7 +5624,9 @@ const FLOW_HOST_CHECK: Check = {
         ...(changed.length > 0 ? [`changed from what this CLI ships: ${changed.join(', ')}`] : []),
       ];
       const packagesDir = join(ctx.profileRoot, ...flowHostDir(ctx.config).split('/'));
-      const linked = FLOW_HOST_PACKAGES.some((pkg) => lstatOrUndefined(join(packagesDir, pkg), ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() === true);
+      const linked = [...FLOW_HOST_WORKSPACE_FILES, ...FLOW_HOST_PACKAGES].some(
+        (name) => lstatOrUndefined(join(packagesDir, name), ['ENOENT', 'ENOTDIR'])?.isSymbolicLink() === true,
+      );
       const remedy = linked
         ? 'Run `npm run build` from the repository root, which re-stages dist/python/ from the packages these links point at'
         : `Run \`${INIT_UPGRADE_COMMAND}\`, which writes this CLI's copies after a backup, then rebuild the environment as it says`;

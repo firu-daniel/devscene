@@ -9,9 +9,14 @@
  * planning graph, by every `` `<agent>.<field>` `` and `` `<agent>.<field>.<property>` `` across the
  * plugin's Markdown and the outer-loop scripts under `cli/templates/scripts/` — only for outcomes,
  * fields and item properties it declares.**
+ * The two `corpus_staleness` type sub-bullets in `### Return fields` of `branch-reviewer` and
+ * `skeptic-reviewer` equal `task-plan-writer`'s byte for byte, the writer's being the source, and
+ * their one rule line opening `When this branch's work falsifies a rule a conventions document
+ * states` is equal between the two.
  * The sentence is read from `docs/structured-agent-returns.md`
- * → `### The return block` and the roster from `plugin/instructions/agent_return_contract.md` →
- * `## Who may cite this`, never restated here.
+ * → `### The return block` and the roster of plugin files citing
+ * `plugin/instructions/agent_return_contract.md` from that module's section of
+ * `docs/instruction-files.md`, never restated here.
  *
  * An agent definition with no schema file fails, as does a schema file with no agent definition
  * beside it, so a new agent lands with its schema. The suite reads this checkout's files and
@@ -24,8 +29,9 @@
  * findings-file template whose `## Must Fix` lines are not headings.
  *
  * Registered as a tree guard in `devscene.config.json` → `treeGuards`, once per covered glob — the
- * plugin's Markdown, `plugin/schemas/`, `cli/templates/scripts/` and the sentence's home
- * `docs/structured-agent-returns.md` — so a schema-only or docs-only edit still runs it.
+ * plugin's Markdown, `plugin/schemas/`, `cli/templates/scripts/`, the sentence's home
+ * `docs/structured-agent-returns.md` and the roster's home `docs/instruction-files.md` — so
+ * a schema-only or docs-only edit still runs it.
  */
 
 import assert from 'node:assert/strict';
@@ -36,6 +42,8 @@ import test from 'node:test';
 import { WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 const MODULE = 'plugin/instructions/agent_return_contract.md';
+const ROSTER_DOC = 'docs/instruction-files.md';
+const ROSTER_HEADING = `### \`${MODULE}\``;
 const AUTHORING_DOC = 'docs/structured-agent-returns.md';
 const AGENTS_DIR = 'plugin/agents';
 const SCHEMAS_DIR = 'plugin/schemas';
@@ -144,7 +152,7 @@ function fencedBlocks(text) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Reading the module.
+// Reading the authoring document and the roster.
 // ---------------------------------------------------------------------------------------------
 
 /** The canonical sentence: the first fenced block of the authoring document's `### The return block`. */
@@ -156,11 +164,11 @@ function canonicalSentence(docText) {
   return first.body.trim();
 }
 
-/** The `## Who may cite this` roster as repo-relative paths. */
-function roster(moduleText) {
-  const body = section(moduleText, '## Who may cite this');
-  assert.ok(body !== null, `${MODULE} has no ## Who may cite this`);
-  return [...body.matchAll(/^- `\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/gm)].map((m) => `plugin/${m[1]}`);
+/** The plugin entries of `ROSTER_DOC`'s section for `MODULE`, as repo-relative paths. */
+function roster(rosterDocText) {
+  const body = section(rosterDocText, ROSTER_HEADING);
+  assert.ok(body !== null, `${ROSTER_DOC} has no ${ROSTER_HEADING}`);
+  return [...body.matchAll(/^- `(plugin\/[^`]+)`/gm)].map((m) => m[1]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -509,15 +517,79 @@ export function checkCitations(files, schemas) {
   return { seen, problems };
 }
 
-/** The plugin files naming the module, the module excluded, equal its roster. */
-export function checkRoster(moduleText, files) {
+/** The plugin files naming the module, the module excluded, equal its roster in `ROSTER_DOC`. */
+export function checkRoster(rosterDocText, files) {
   const citers = sorted(
     files.filter((f) => f.path !== MODULE && f.text.includes('agent_return_contract.md')).map((f) => f.path),
   );
-  const listed = sorted(roster(moduleText));
+  const listed = sorted(roster(rosterDocText));
   const problems = [];
   for (const c of citers) if (!listed.includes(c)) problems.push(`${c} names the module but is not on its roster`);
   for (const l of listed) if (!citers.includes(l)) problems.push(`${l} is on the roster but does not name the module`);
+  return problems;
+}
+
+const STALENESS_TYPE_LINES = ['  - **`stale-rule`** — ', '  - **`undescribed-layer`** — '];
+
+/**
+ * The `corpus_staleness` bullet's `stale-rule` and `undescribed-layer` sub-bullet lines from
+ * `### Return fields`, in that order, or `null` when the field or either line is missing.
+ */
+export function corpusStalenessTypeLines(agentText) {
+  const contract = section(agentText, '## Output contract');
+  const fields = contract === null ? null : section(contract, '### Return fields');
+  if (fields === null) return null;
+  const lines = fields.split('\n');
+  const start = lines.findIndex((l) => l.startsWith('- `corpus_staleness`'));
+  if (start === -1) return null;
+  const under = [];
+  for (const l of lines.slice(start + 1)) {
+    if (!/^ {2}- /.test(l)) break;
+    under.push(l);
+  }
+  const found = STALENESS_TYPE_LINES.map((prefix) => under.find((l) => l.startsWith(prefix)));
+  return found.every((l) => l !== undefined) ? found : null;
+}
+
+const STALENESS_SOURCE = `${AGENTS_DIR}/task-plan-writer.md`;
+const STALENESS_COPIES = [`${AGENTS_DIR}/branch-reviewer.md`, `${AGENTS_DIR}/skeptic-reviewer.md`];
+
+/** Each copy's type lines equal the source's; a list of problems, empty when they hold. */
+export function checkStalenessTypeLines(sourceText, copies) {
+  const source = corpusStalenessTypeLines(sourceText);
+  if (source === null) return [`${STALENESS_SOURCE} yields no corpus_staleness type lines`];
+  const problems = [];
+  for (const { path, text } of copies) {
+    const lines = corpusStalenessTypeLines(text);
+    if (lines === null) problems.push(`${path} yields no corpus_staleness type lines`);
+    else if (lines.some((l, i) => l !== source[i])) {
+      problems.push(`${path}: corpus_staleness type lines differ from ${STALENESS_SOURCE}, which is the source`);
+    }
+  }
+  return problems;
+}
+
+const STALENESS_RULE_PREFIX = "When this branch's work falsifies a rule a conventions document states";
+
+/** The one line opening STALENESS_RULE_PREFIX, or null when there is none or more than one. */
+export function stalenessRuleLine(agentText) {
+  const found = agentText.split('\n').filter((l) => l.startsWith(STALENESS_RULE_PREFIX));
+  return found.length === 1 ? found[0] : null;
+}
+
+/** Every copy carries the rule line once and all copies are equal; a list of problems. */
+export function checkStalenessRuleLines(copies) {
+  const problems = [];
+  const lines = copies.map(({ path, text }) => ({ path, line: stalenessRuleLine(text) }));
+  for (const { path, line } of lines) {
+    if (line === null) problems.push(`${path} carries no single corpus_staleness rule line`);
+  }
+  const [first, ...rest] = lines;
+  for (const { path, line } of rest) {
+    if (first.line !== null && line !== null && line !== first.line) {
+      problems.push(`${path}: corpus_staleness rule line differs from ${first.path}`);
+    }
+  }
   return problems;
 }
 
@@ -525,7 +597,7 @@ export function checkRoster(moduleText, files) {
 // The real tree.
 // ---------------------------------------------------------------------------------------------
 
-const moduleText = read(MODULE);
+const rosterDocText = read(ROSTER_DOC);
 const SENTENCE = canonicalSentence(read(AUTHORING_DOC));
 const pluginFiles = walk('plugin').map((path) => ({ path, text: read(path) }));
 const pluginMarkdown = pluginFiles.filter((f) => f.path.endsWith('.md'));
@@ -544,9 +616,9 @@ for (const [name, text] of schemaTexts) {
   if (schema) SCHEMAS.set(name, schema);
 }
 
-test('the authoring document yields a canonical sentence and the module a roster', () => {
+test('the authoring document yields a canonical sentence and docs/instruction-files.md a roster', () => {
   assert.match(SENTENCE, /^End your reply with your return object: /);
-  assert.ok(roster(moduleText).length > 0, 'the roster is empty');
+  assert.ok(roster(rosterDocText).length > 0, 'the roster is empty');
 });
 
 test(`every agent definition has a ${SCHEMAS_DIR}/<agent>${SCHEMA_SUFFIX}`, () => {
@@ -590,8 +662,18 @@ test(`every \`<agent>.<field>\` citation across ${SCRIPTS_DIR}/** names a declar
   assert.deepEqual(problems, []);
 });
 
-test('the plugin files naming the module equal its ## Who may cite this roster', () => {
-  assert.deepEqual(checkRoster(moduleText, pluginMarkdown), []);
+test('the plugin files naming the module equal its roster in docs/instruction-files.md', () => {
+  assert.deepEqual(checkRoster(rosterDocText, pluginMarkdown), []);
+});
+
+test('the reviewers\' corpus_staleness type lines equal task-plan-writer\'s', () => {
+  const copies = STALENESS_COPIES.map((path) => ({ path, text: readFileSync(join(WORKSPACE_ROOT, path), 'utf8') }));
+  assert.deepEqual(checkStalenessTypeLines(readFileSync(join(WORKSPACE_ROOT, STALENESS_SOURCE), 'utf8'), copies), []);
+});
+
+test('the reviewers\' corpus_staleness rule lines are equal', () => {
+  const copies = STALENESS_COPIES.map((path) => ({ path, text: readFileSync(join(WORKSPACE_ROOT, path), 'utf8') }));
+  assert.deepEqual(checkStalenessRuleLines(copies), []);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -921,9 +1003,51 @@ test('bad samples: a citation inside an outer-loop script is checked like a Mark
 
 test('bad samples: a roster that differs from the citing files is rejected', () => {
   const extra = [...pluginMarkdown, { path: 'plugin/instructions/new_citer.md', text: 'see agent_return_contract.md' }];
-  assert.match(checkRoster(moduleText, extra).join('\n'), /new_citer\.md names the module but is not on its roster/);
-  const fewer = pluginMarkdown.filter((f) => f.path !== roster(moduleText)[0]);
-  assert.match(checkRoster(moduleText, fewer).join('\n'), /is on the roster but does not name the module/);
+  assert.match(checkRoster(rosterDocText, extra).join('\n'), /new_citer\.md names the module but is not on its roster/);
+  const fewer = pluginMarkdown.filter((f) => f.path !== roster(rosterDocText)[0]);
+  assert.match(checkRoster(rosterDocText, fewer).join('\n'), /is on the roster but does not name the module/);
+});
+
+const stalenessSample = (undescribed = 'one per directory, created or found.') =>
+  [
+    '## Output contract',
+    '',
+    '### Return fields',
+    '',
+    '- `corpus_staleness` (array of strings) — `returned`. Each entry opens with its type, one of exactly two:',
+    '  - **`stale-rule`** — one per document.',
+    `  - **\`undescribed-layer\`** — ${undescribed}`,
+    '- `blocker` — `blocker`.',
+    '',
+  ].join('\n');
+
+test('bad samples: corpus_staleness type lines differing by one word, or missing, are rejected', () => {
+  assert.deepEqual(corpusStalenessTypeLines(stalenessSample()), [
+    '  - **`stale-rule`** — one per document.',
+    '  - **`undescribed-layer`** — one per directory, created or found.',
+  ]);
+  assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: stalenessSample() }]), []);
+  const differs = stalenessSample('one per folder, created or found.');
+  assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: differs }]), [
+    `x.md: corpus_staleness type lines differ from ${STALENESS_SOURCE}, which is the source`,
+  ]);
+  const missing = stalenessSample().replace(/^ {2}- \*\*`stale-rule`\*\*.*\n/m, '');
+  assert.equal(corpusStalenessTypeLines(missing), null);
+  assert.deepEqual(checkStalenessTypeLines(stalenessSample(), [{ path: 'x.md', text: missing }]), [
+    'x.md yields no corpus_staleness type lines',
+  ]);
+});
+
+test('bad samples: corpus_staleness rule lines differing by one word, or missing, are rejected', () => {
+  const a = `## Pass 1\n\n${STALENESS_RULE_PREFIX}, return it as a corpus_staleness entry.\n`;
+  const b = a.replace('entry', 'item');
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'a2.md', text: a }]), []);
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'b.md', text: b }]), [
+    'b.md: corpus_staleness rule line differs from a.md',
+  ]);
+  assert.deepEqual(checkStalenessRuleLines([{ path: 'a.md', text: a }, { path: 'c.md', text: '## Pass 1\n' }]), [
+    'c.md carries no single corpus_staleness rule line',
+  ]);
 });
 
 test('a real agent with findings_file renamed in its schema only fails the property and citation checks', () => {

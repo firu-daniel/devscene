@@ -2,6 +2,8 @@
 `flow-walker.sh`'s `start_round` builds the resumed state — one case per mapping row — on the
 harness's own format-5 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, and
 with every round file PASS no resume carries records, so convergence is never inferred.
+`round_resume` carries no counters; `rebuild_resume` seeds the round's counter from the last
+round with no revision note, and rebuilds a spent budget at the writer with none.
 
 Review files and git history are planted under `tmp_path` through `round_fixtures`; the host is a
 fixed answer table. Every expected value is a literal `RoundResume` written from `start_round`,
@@ -19,7 +21,7 @@ from pathlib import Path
 import pytest
 from graphscene import FlowGraph, GateRecord, RoundResume, load_graph_file
 
-from devscene_flow_host.host.resume import round_resume
+from devscene_flow_host.host.resume import rebuild_resume, round_resume
 from devscene_flow_host.records.errors import RecordError
 from round_fixtures import FAIL_BODY, PASS_BODY, commit, init_repo, plant_review
 
@@ -164,6 +166,85 @@ def test_a_gate_skipped_on_this_arrival_is_left_out_of_the_evidence(tmp_path: Pa
             GateRecord("plan_review", "PASS", "state/task_plan_reviews/feat_x/review_3.md"),
         ),
     )
+
+
+def _plant_failed_rounds(root: Path, last: int, notes: tuple[int, ...]) -> None:
+    """Rounds 0 to `last` with every gate FAIL, committed with the story index and task file,
+    and the revision notes numbered `notes`."""
+    init_repo(root)
+    planted = []
+    for relative in (_STORY_INDEX, _TASK_FILE):
+        path = root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("plan\n", encoding="utf-8")
+        planted.append(path)
+    for n in range(last + 1):
+        for folder in (_PARITY, _ARCH, _PLAN):
+            planted.append(plant_review(root / folder, n, FAIL_BODY))
+    commit(root, planted, "rounds")
+    for n in notes:
+        note = root / f"state/plan_revisions/feat_x/task_plan_revision_{n}.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("note\n", encoding="utf-8")
+
+
+def _rebuild(root: Path, entry: str) -> tuple[str, RoundResume | None]:
+    return rebuild_resume(_graph(), _Host({}), root, _STATE, _BRANCH, entry)
+
+
+def _fails_at_2() -> tuple[GateRecord, ...]:
+    return (
+        GateRecord(
+            "business_parity_review", "FAIL", "state/business_parity_reviews/feat_x/review_2.md"
+        ),
+        GateRecord("architecture_review", "FAIL", "state/architecture_reviews/feat_x/review_2.md"),
+        GateRecord("plan_review", "FAIL", "state/task_plan_reviews/feat_x/review_2.md"),
+    )
+
+
+def test_a_rebuild_with_the_next_note_seeds_the_counter_from_round_0(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2, 3))
+    assert _rebuild(tmp_path, "plan_round") == (
+        "plan_round",
+        RoundResume("plan_round", 3, counters={"iteration": 3}),
+    )
+
+
+def test_round_resume_carries_no_counters(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2, 3))
+    resume = _resume(tmp_path, "plan_round")
+    assert resume == RoundResume("plan_round", 3)
+    assert resume is not None
+    assert dict(resume.counters) == {}
+
+
+def test_a_rebuilt_writer_entry_seeds_its_next_round(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 1, (1,))
+    assert _rebuild(tmp_path, "plan_writer") == (
+        "plan_writer",
+        RoundResume("plan_round", 2, counters={"iteration": 2}),
+    )
+
+
+def test_a_rebuilt_round_closing_at_once_keeps_its_records_and_seed(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2))
+    assert _rebuild(tmp_path, "plan_round") == (
+        "plan_round",
+        RoundResume("plan_round", 2, _fails_at_2(), counters={"iteration": 2}),
+    )
+
+
+def test_a_spent_budget_is_rebuilt_at_the_writer_with_no_counters(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 4, (1, 2, 3, 4))
+    entry, resume = _rebuild(tmp_path, "plan_round")
+    assert (entry, resume) == ("plan_writer", RoundResume("plan_round", 5))
+    assert resume is not None
+    assert dict(resume.counters) == {}
+
+
+def test_a_non_loop_entry_carries_no_resume(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2))
+    assert _rebuild(tmp_path, "commit_task_plan") == ("commit_task_plan", None)
 
 
 def test_a_root_git_cannot_answer_in_names_the_round(

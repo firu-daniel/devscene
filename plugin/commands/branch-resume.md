@@ -9,8 +9,7 @@ argument-hint: "[<branch>]"
 
 The tokens below are not ordinary **path placeholders** (`<branch>`, `<MAIN_REPO>`, `<worktree>`, `<branch_fold>`, `<scratch>`, `<engine>`, which this
 file's own text resolves — `<MAIN_REPO>` in step 1, `<worktree>` from the registry record in step 4, `<branch_fold>` and `<scratch>` in step 2 and `<engine>` in step 6): they
-resolve from the adopting repository's `devscene.config.json`. They are declared here once, and after this
-table the body uses each one as an ordinary placeholder.
+resolve from the adopting repository's `devscene.config.json`.
 
 | Token | Class | How to resolve it |
 |---|---|---|
@@ -23,14 +22,9 @@ table the body uses each one as an ordinary placeholder.
 
 A run that honored a `<state_dir>/PAUSE` request yielded its session at a clean boundary and is registry
 `status: "paused"` (idle, zero dispatch cost). This command drops a **`<state_dir>/RESUME`** trigger into that
-run's **run copy**. On its next poll tick the watcher detects RESUME, clears the pause protocol files
-(`PAUSE` / `RESUME` / `PAUSE_ACK`) while keeping `PAUSE_PROGRESS.md`, flips the run back to `running`, and
-**re-launches the same engine in the same run copy** — resuming strictly from the committed flow-progress
-ledger (`<state_dir>/flow_progress/<branch>_progress.md`), skipping every phase already marked `[x]` or `[-]`. You do
-not re-launch. Wraps "Pause / resume a run" in `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`.
+run's **run copy**. Wraps "Pause / resume a run" in `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`.
 
-Only a **paused** run can be resumed this way (a `parked` run resumes via `/devscene:branch-answer`; a `failed` /
-`completed` run is re-triggered by a fresh inbox drop). For a local run this command writes ONE marker file
+Only a **paused** run can be resumed this way. For a local run this command writes ONE marker file
 and reports; for a run that executes on GitHub it writes no marker and sends the resume dispatch itself. Its
 only other local write is the step 2 scratch directory under `<state_dir>/scratch/`, which it removes before
 it ends. The only scripts it invokes are `<scripts_dir>/remote-run.sh sync`, for a remote record,

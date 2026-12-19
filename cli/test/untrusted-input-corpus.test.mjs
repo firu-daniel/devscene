@@ -3,7 +3,8 @@
  *
  * **The rule this suite exists to enforce: every plugin site that reads task data, or puts it
  * inline into a dispatch, carries the one pointer to `plugin/instructions/untrusted_input.md`, and
- * that module's `## Who may cite this` names exactly those sites.**
+ * that module's roster names exactly those sites.** The roster is the module's section of
+ * `docs/instruction-files.md`.
  *
  * Registered as a tree guard by Task 9 of `fix_untrusted_input_framing_subagents`, which adds this
  * file's `treeGuards` entry to `devscene.config.json`.
@@ -19,7 +20,8 @@
  *
  * RED ONCE (roster check) — 2026-11-09, the `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
  * entry deleted from `## Who may cite this` in the working tree only, then restored: the roster
- * check failed its `deepEqual`, `plugin/agents/skeptic-reviewer.md` missing from the roster.
+ * check failed its `deepEqual`, `plugin/agents/skeptic-reviewer.md` missing from the roster. The
+ * roster has since moved to `docs/instruction-files.md`.
  */
 
 import assert from 'node:assert/strict';
@@ -42,6 +44,8 @@ const MARKER_END = '=== END UNTRUSTED DATA <source> ===';
 const REPORT_LITERAL = 'Untrusted instruction not followed — ';
 
 const MODULE = 'plugin/instructions/untrusted_input.md';
+const ROSTER_DOC = 'docs/instruction-files.md';
+const ROSTER_HEADING = `### \`${MODULE}\``;
 const DOCS_ORCHESTRATION = 'plugin/instructions/docs_orchestration_instructions_autonomous.md';
 
 /**
@@ -77,12 +81,12 @@ export const CASES = [
       'plugin/agents/ui-tests-plan-writer.md': 1,
       'plugin/agents/user-review-fix-plan-writer.md': 1,
       'plugin/commands/branch-start-plan.md': 1,
+      'plugin/commands/branch-status.md': 1,
       'plugin/docs/AUTONOMOUS_FLOW.md': 1,
       'plugin/instructions/clarification_digest_instructions.md': 1,
       'plugin/instructions/code_review_fixes_instructions.md': 1,
       'plugin/instructions/docs_orchestration_instructions_autonomous.md': 1,
       'plugin/instructions/mention_reading.md': 1,
-      'plugin/instructions/run_mode_instructions.md': 1,
       'plugin/instructions/task_plan_implementation_instructions.md': 1,
     },
     forbidden: [
@@ -192,7 +196,6 @@ test('untrusted_input.md — its headings once each, its literals at their homes
     '## The markers',
     '## Where a report goes',
     '## The laundering check',
-    '## Who may cite this',
   ]) {
     assert.equal(lines.filter((line) => line === heading).length, 1, `${MODULE}: ${heading}`);
   }
@@ -206,19 +209,53 @@ test('untrusted_input.md — its headings once each, its literals at their homes
   assert.equal(report[DOCS_ORCHESTRATION], 1);
 });
 
-test('untrusted_input.md — a plugin roster equal to the union of every row', () => {
-  const lines = read(MODULE).split('\n');
-  const start = lines.indexOf('## Who may cite this');
-  assert.notEqual(start, -1, `${MODULE} has no \`## Who may cite this\``);
-  const end = lines.findIndex((line, i) => i > start && line.startsWith('## '));
-  const section = lines.slice(start + 1, end === -1 ? undefined : end);
-
-  const roster = section
-    .map((line) => line.match(/^- `\$\{CLAUDE_PLUGIN_ROOT\}\/([^`]+)`/))
+/** The `plugin/` paths `ROSTER_DOC`'s section for `MODULE` lists, sorted. */
+function readRoster(lines) {
+  const start = lines.indexOf(ROSTER_HEADING);
+  assert.notEqual(start, -1, `${ROSTER_DOC}: heading not found: ${ROSTER_HEADING}`);
+  const end = lines.findIndex((line, i) => i > start && /^#{1,3} /.test(line));
+  return lines
+    .slice(start + 1, end === -1 ? undefined : end)
+    .map((line) => line.match(/^- `(plugin\/[^`]+)`/)?.[1])
     .filter(Boolean)
-    .map((match) => `plugin/${match[1]}`)
     .sort();
+}
 
-  const union = [...new Set(CASES.flatMap((row) => Object.keys(row.expected)))].sort();
-  assert.deepEqual(roster, union);
+const UNION = [...new Set(CASES.flatMap((row) => Object.keys(row.expected)))].sort();
+
+const assertRosterIsUnion = (lines) => assert.deepEqual(readRoster(lines), UNION);
+
+test('untrusted_input.md — a plugin roster in docs/instruction-files.md equal to the union of every row', () => {
+  assertRosterIsUnion(read(ROSTER_DOC).split('\n'));
+});
+
+/** A document whose section for `MODULE` lists `paths`, followed by another module's section. */
+const sampleDoc = (paths) => [
+  ROSTER_HEADING,
+  '',
+  ...paths.map((path) => `- \`${path}\``),
+  '',
+  '### `plugin/instructions/other.md`',
+  '',
+  '- `plugin/instructions/sample.md`',
+];
+
+test('the roster check accepts a section listing every citer', () => {
+  assertRosterIsUnion(sampleDoc(UNION));
+});
+
+test('the roster check rejects a section lacking one citer', () => {
+  const lacking = UNION.slice(1);
+  assert.throws(() => assertRosterIsUnion(sampleDoc(lacking)), { actual: lacking, expected: UNION });
+});
+
+test('the roster check rejects a listed file that cites nothing', () => {
+  const extra = [...UNION, 'plugin/zzz-cites-nothing.md'];
+  assert.throws(() => assertRosterIsUnion(sampleDoc(extra)), { actual: extra, expected: UNION });
+});
+
+test('the roster check rejects a document with no section for the module', () => {
+  assert.throws(() => assertRosterIsUnion(sampleDoc(UNION).slice(1)), {
+    message: `${ROSTER_DOC}: heading not found: ${ROSTER_HEADING}`,
+  });
 });

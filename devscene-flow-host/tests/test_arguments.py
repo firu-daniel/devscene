@@ -25,6 +25,8 @@ _WALK: Final = ["--flow", "task_plan_writing", "--branch", "feat_x", "--flows", 
         (["check-round-file", "--flow", "x"], "'--flow' is not a flag of 'check-round-file'"),
         (["check-round-file", "--flows", "flows"], "'--flows' is not a flag of 'check-round-file'"),
         (["current", *_WALK, "--skipped", "none"], "'--skipped' is not a flag of 'current'"),
+        (["start", *_WALK, "--skipped", "none"], "'--skipped' is not a flag of 'start'"),
+        (["next", *_WALK, "--skipped", "none"], "'--skipped' is not a flag of 'next'"),
         (["start", "--flow"], "--flow requires a value"),
         (["start", "--branch", "a\nb"], "the value of --branch carries a newline"),
         (["next", "--findings", "a\tb"], "the value of --findings carries a tab"),
@@ -60,19 +62,18 @@ def test_the_flag_check_comes_before_the_value_check() -> None:
 
 
 def test_start_parses() -> None:
-    assert parse(["start", *_WALK, "--entry", "writer", "--skipped", "none"]) == Invocation(
+    assert parse(["start", *_WALK, "--entry", "writer"]) == Invocation(
         command="start",
         flow="task_plan_writing",
         branch="feat_x",
         flows="flows",
         entry="writer",
-        skipped="none",
     )
 
 
 def test_next_parses() -> None:
     argv = ["next", *_WALK, "--outcome", "FAIL", "--node", "gate_1", "--findings", "r/f.md"]
-    assert parse([*argv, "--skipped", "D,E"]) == Invocation(
+    assert parse(argv) == Invocation(
         command="next",
         flow="task_plan_writing",
         branch="feat_x",
@@ -80,7 +81,6 @@ def test_next_parses() -> None:
         outcome="FAIL",
         node="gate_1",
         findings="r/f.md",
-        skipped="D,E",
     )
 
 

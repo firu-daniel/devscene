@@ -21,8 +21,18 @@ Every reason is one line. The usage fields are read whenever their event exists,
 classification, and a field of the wrong JSON type is `None`. A `ValueError` from
 `return_violations` for an invalid schema propagates.
 
+`withheld_tools` is the declared tools `init` lacks, in declared order, less the two omissions that
+carry no news: an MCP tool, and a tool of `SEARCH_TOOLS` when `init` grants `Bash`. Claude Code
+gives a session that has `Bash` neither search tool (`docs/flow-graph-walker.md` →
+`### Not yet measured, and the hand step that measures it`).
+
+`reply_text` reads the events as `judge_session` does and returns the last `result` event's
+`result` string verbatim, or `None` when there is no `result` event or its `result` is not a
+string.
+
 Departures from `PNL_REAP_JQ`:
 - An outcome the node does not declare is `Completed`: refusing it is the walk's.
+- `Glob` and `Grep` lacking beside a granted `Bash` are left out of `withheld_tools`.
 - A `FAIL`, or a round gate's `PASS`, with no findings file is not refused here: that is
   `devscene_flow_host.host.round_gates.record_outcome`'s.
 
@@ -44,6 +54,8 @@ from devscene_flow_host.records.plugin_contracts import AgentContract
 
 DETAIL_FIELD: Final = "findings_file"
 OVERLOAD_MARKERS: Final = ("API Error: 500", "API Error: 503", "API Error: 529", "Overloaded")
+SEARCH_TOOLS: Final = ("Glob", "Grep")
+_SHELL_TOOL: Final = "Bash"
 _MCP_PREFIX: Final = "mcp__"
 _OPEN_FENCE: Final = "\n```json\n"
 _CLOSE_FENCE: Final = "\n```"
@@ -73,10 +85,13 @@ def judge_session(stream: str, contract: AgentContract, cwd: Path) -> SessionRea
     init_tools = _list(init.get("tools")) if init is not None else []
     withheld: tuple[str, ...] = ()
     if init is not None:
+        expected_missing = SEARCH_TOOLS if _SHELL_TOOL in init_tools else ()
         withheld = tuple(
             tool
             for tool in contract.tools
-            if not tool.startswith(_MCP_PREFIX) and tool not in init_tools
+            if not tool.startswith(_MCP_PREFIX)
+            and tool not in init_tools
+            and tool not in expected_missing
         )
     usage = _object(result_event.get("usage")) if result_event is not None else {}
     model_usage = _object(result_event.get("modelUsage")) if result_event is not None else {}
@@ -95,6 +110,13 @@ def judge_session(stream: str, contract: AgentContract, cwd: Path) -> SessionRea
         withheld_tools=withheld,
         return_document=document,
     )
+
+
+def reply_text(stream: str) -> str | None:
+    result_event = next((e for e in reversed(_events(stream)) if e.get("type") == "result"), None)
+    if result_event is None:
+        return None
+    return _string(result_event.get("result"))
 
 
 def _classify(

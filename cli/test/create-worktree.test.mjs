@@ -18,9 +18,9 @@
  * `origin`, a committed `devscene.config.json` whose `commands.depInstall` writes `deps.marker`, and
  * `create-worktree.sh`, `setup-worktree.sh` and `lib/` copied in from `cli/templates/scripts/` — the
  * shipped scripts carry no template token, so the copy is what `init` would write. The fixture also
- * commits a flow-host `pyproject.toml` under `scripts/python/devscene-flow-host`, and every
+ * commits the flow-host workspace `plantFlowHostWorkspace` plants under `scripts/python`, and every
  * `create-worktree.sh` call runs with a stub `uv` exiting 0 first on `PATH`, because
- * `setup-worktree.sh` step 6 fails a bootstrap with no `uv` or no project. The main
+ * `setup-worktree.sh` step 6 fails a bootstrap with no `uv` or no workspace. The main
  * `.git/config` sets the repo-relative `core.hooksPath` `githooks` that `init` writes, so an unpinned
  * checkout would resolve hooks inside the new copy. Each payload case pushes its own branch carrying
  * one payload, committed through `hash-object` / `update-index` / `commit-tree` without writing the
@@ -49,8 +49,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import test from 'node:test';
 
-import { FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT } from '../dist/flowHost/layout.js';
-import { PACKAGE_ROOT, runBash, runGit } from './helpers/fixture.mjs';
+import { PACKAGE_ROOT, plantFlowHostWorkspace, runBash, runGit } from './helpers/fixture.mjs';
 
 const TEMPLATE_SCRIPTS = join(PACKAGE_ROOT, 'templates', 'scripts');
 
@@ -92,9 +91,7 @@ async function reproFixture(t) {
   for (const name of ['create-worktree.sh', 'setup-worktree.sh', 'lib/harness-run-lib.sh']) {
     await cp(join(TEMPLATE_SCRIPTS, name), join(d, 'scripts', name));
   }
-  const project = join(d, 'scripts', FLOW_HOST_DIRNAME, FLOW_HOST_PROJECT);
-  await mkdir(project, { recursive: true });
-  await writeFile(join(project, 'pyproject.toml'), '');
+  await plantFlowHostWorkspace(join(d, 'scripts'));
   await runGit(d, ['add', '-A']);
   await runGit(d, ['commit', '--quiet', '-m', 'seed']);
   await runGit(d, ['push', '--quiet', '-u', 'origin', 'trunk']);

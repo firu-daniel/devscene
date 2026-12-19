@@ -291,7 +291,7 @@ test('(3) a ledger line printed again flips nothing twice', { skip: SKIP }, asyn
     assert.equal(action.filter(([k, v]) => k === 'ledger' && v === 'P1').length, 1);
   }
 
-  // §1.6: "**Idempotency:** re-flipping an already-`[x]`" — the second commit finds nothing staged.
+  // §1.6 → **Idempotency**: the second commit finds nothing staged.
   await runGit(dir, ['checkout', '-q', '-b', BRANCH]);
   const ledger = `${stateDirOf(dir)}/flow_progress/${BRANCH}_progress.md`;
   await writeRelative(dir, ledger, '- [x] P1.\n');
@@ -372,7 +372,7 @@ test('(6) a finished walk is recognised as finished and replaced by the ledger f
   assert.deepEqual(current.action[1], ['binding', '<escalate>']);
 
   const before = readFileSync(walkerStatePath(dir, BRANCH));
-  const refused = await walk(dir, ['next', ...flags('--node', 'plan_review', '--outcome', 'PASS', '--skipped', 'none')]);
+  const refused = await walk(dir, ['next', ...flags('--node', 'plan_review', '--outcome', 'PASS')]);
   assert.equal(refused.status, 1);
   assert.deepEqual(readFileSync(walkerStatePath(dir, BRANCH)), before);
 

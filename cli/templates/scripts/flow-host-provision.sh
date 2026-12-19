@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # flow-host-provision.sh — build the flow walker's Python environment,
 # `<scriptsDir>/python/.venv`, for the checkout this script sits in, from the
-# packages `init` wrote under `<scriptsDir>/python/`. The sync itself is
-# `lib/harness-run-lib.sh` → `hr_flow_host_provision`; this script only places
-# its own checkout and calls it with that checkout's scripts directory twice.
+# workspace `init` wrote at `<scriptsDir>/python/`: its root `pyproject.toml`
+# and `uv.lock` and one member directory per package. The lock check and the
+# sync of every member are `lib/harness-run-lib.sh` → `hr_flow_host_provision`;
+# this script only places its own checkout and calls it with that checkout's
+# scripts directory twice.
 #
 # WHO RUNS IT. `init`, a person, and the remedy `doctor` prints. It is not
 # agent-invocable, and that is a calling convention: it owes no
@@ -22,31 +24,43 @@
 # Exit map:
 #
 #   0  provisioned
-#   1  the library or the configuration could not be read, no `uv` on PATH, no
-#      flow host under `<scriptsDir>/python/`, or the sync failed. The first
-#      two print this script's `… refusing to provision` line on stderr, the
-#      other three a `flow-host: provision: failed …` line
+#   1  the library or the configuration could not be read, no `uv` on PATH, a
+#      workspace root file (`pyproject.toml`, `uv.lock`) or a member's
+#      `pyproject.toml` absent under `<scriptsDir>/python/`, `uv lock --check`
+#      found the lock stale, or the sync failed. The first two print this
+#      script's `… refusing to provision` line on stderr, the others a
+#      `flow-host: provision: failed …` line: a missing file names
+#      `npx devscene init --upgrade`, a stale lock names re-locking with
+#      `uv lock --project <scriptsDir>/python` outside the sandbox or that same
+#      `init --upgrade`
 #   2  an argument was given (usage)
 #
 # REPRO — reproduce each exit by hand, against a throwaway fixture:
 #
-#   w=$(mktemp -d); d="$w/demo"; git init -q -b trunk "$d"
+#   w=$(mktemp -d); d="$w/demo"; git init -q -b trunk "$d"; py="$d/scripts/python"
 #   printf '%s' '{"version":1,"defaultBranch":"trunk","scriptsDir":"scripts","layers":[]}' > "$d/devscene.config.json"
-#   mkdir -p "$d/scripts/lib" "$d/scripts/python/devscene-flow-host" "$w/bin"
+#   mkdir -p "$d/scripts/lib" "$py/graphscene" "$py/devscene-flow-host" "$py/devscene-run-report" "$w/bin"
 #   # copy this script + lib/ to "$d/scripts"
-#   : > "$d/scripts/python/devscene-flow-host/pyproject.toml"
-#   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$UV_PROJECT_ENVIRONMENT $*" > "%s/uv.args"\n' "$w" > "$w/bin/uv"
+#   : > "$py/pyproject.toml"; : > "$py/uv.lock"
+#   : > "$py/graphscene/pyproject.toml"; : > "$py/devscene-flow-host/pyproject.toml"
+#   : > "$py/devscene-run-report/pyproject.toml"
+#   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${UV_PROJECT_ENVIRONMENT-} $*" >> "%s/uv.args"\n' "$w" > "$w/bin/uv"
 #   chmod +x "$w/bin/uv"
 #
 #   provisioned     PATH="$w/bin:$PATH" bash "$d/scripts/flow-host-provision.sh"
-#                   -> exit 0, `flow-host: provisioned $d/scripts/python/.venv`;
-#                      "$w/uv.args" holds that environment, then
-#                      `sync --frozen --no-dev --no-editable --project $d/scripts/python/devscene-flow-host`
+#                   -> exit 0, `flow-host: provisioned $py/.venv`; "$w/uv.args"
+#                      holds ` lock --check --offline --project $py`, then
+#                      `$py/.venv sync --frozen --all-packages --no-dev --no-editable --project $py`
 #   usage           bash "$d/scripts/flow-host-provision.sh" x; echo $?     -> 2
-#   sync failed     printf '#!/usr/bin/env bash\nexit 3\n' > "$w/bin/uv"; re-run
+#   stale lock      printf '#!/usr/bin/env bash\nexit 1\n' > "$w/bin/uv"; re-run
+#                   -> exit 1, `flow-host: provision: failed — the lock $py/uv.lock
+#                      does not match its members' pyproject.toml (uv lock --check exit 1); …`
+#   sync failed     printf '#!/usr/bin/env bash\n[ "$1" = sync ] && exit 3; exit 0\n' > "$w/bin/uv"; re-run
 #                   -> exit 1, `flow-host: provision: failed (exit 3)`
-#   no flow host    rm -r "$d/scripts/python"; re-run with the stub -> exit 1,
-#                   `flow-host: provision: failed — no flow host at …`
+#   no member       rm "$py/graphscene/pyproject.toml"; re-run with the stub -> exit 1,
+#                   `flow-host: provision: failed — no flow host package graphscene at $py/graphscene; …`
+#   no workspace    rm "$py/pyproject.toml"; re-run with the stub -> exit 1,
+#                   `flow-host: provision: failed — no flow host workspace at $py (no pyproject.toml); …`
 #   no uv           a PATH with no `uv` on it (links to bash, git, jq, dirname
 #                   only); re-run -> exit 1, `flow-host: provision: failed — uv
 #                   is not on PATH; …` naming this script

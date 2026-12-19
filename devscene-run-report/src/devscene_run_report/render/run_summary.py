@@ -1,0 +1,425 @@
+"""The run summary's task-run section: `render_task_run_section` turns the task run's facts into
+it, and `append_task_run_section` adds it once to `<state_dir>/run_summaries/<branch>.md`.
+
+The rule:
+- `render_task_run_section` is pure. It fills `summary_templates/task_run.md` with one rendered
+  value per placeholder, each form worded as the task plan's section contract fixes it, and every
+  `Unreadable` as `could not be read — <cause>`, so one unreadable fact leaves the section whole.
+  Every value, and every list item inside one, is flattened to one line, and the substitution is one
+  pass that never re-reads a value, so a `{` or `$` a value carries is text.
+- `append_task_run_section` writes nothing when the file holds a line exactly `TASK_RUN_HEADING`,
+  and returns `unchanged` with that section as the file holds it, up to the next `## ` line or the
+  end. Otherwise the section passes through `rewrite_machine_paths` with the caller's needles and
+  then `scrub_absolute_paths`, whose `roots` are the names directly under `/`, as
+  `devscene-flow-host`'s `host/clarification_digest_step.py` applies them. A new file opens with
+  `SUMMARY_HEADER`; an existing file's bytes stay an exact prefix, followed by a `\n` where it lacks
+  a final one, one blank line and the section. The file is written whole through
+  `devscene_flow_host.records.atomic_file` → `replace_file`.
+
+Deliberately not covered:
+- Committing the file: the engine session commits it through `--artifact run-summary`.
+- Reading any record: the caller reads the three records and passes their values in.
+- The session's own witnessed additions to the file, which are not this module's.
+"""
+
+import functools
+import os
+import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from importlib.resources import files
+from pathlib import Path
+from typing import Final, Literal
+
+from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.ledger import LEDGER_DIRECTORY
+from devscene_flow_host.records.machine_paths import (
+    Needle,
+    rewrite_machine_paths,
+    scrub_absolute_paths,
+)
+from devscene_flow_host.records.run_reports import (
+    REVIEWERS,
+    NoneReported,
+    NotReported,
+    RunReports,
+    run_summary_path,
+)
+from devscene_flow_host.records.text import one_line
+
+from devscene_run_report.records.task_run_phases import (
+    BranchReviewFact,
+    Converged,
+    DocsFact,
+    FileStepFact,
+    FindingsFixed,
+    GatesFact,
+    GatesPassed,
+    HeadlessSkipped,
+    NoDocsCommit,
+    NotCommitted,
+    NotConverged,
+    NotEnabled,
+    NothingToWrite,
+    NotWritten,
+    NoUiTestPlan,
+    OutcomeFact,
+    PassedClean,
+    QaFact,
+    QaPassed,
+    ReviewFact,
+    SeededSkipped,
+    StatisticsFact,
+    StatisticsWritten,
+    TaskRunPhases,
+    TasksDone,
+    TasksFact,
+    Unreadable,
+    Unresolved,
+    Written,
+)
+from devscene_run_report.records.task_run_review import (
+    Delivery,
+    DispatchAdditions,
+    Disposition,
+    TaskAssumptions,
+    TaskRunReview,
+)
+
+SUMMARY_TEMPLATE_DIRECTORY: Final = "summary_templates"
+TASK_RUN_TEMPLATE: Final = "task_run.md"
+TASK_RUN_HEADING: Final = "## Task run"
+SUMMARY_HEADER: Final = "# Run summary — {branch}\n\n"
+SECTION_HEADING_PREFIX: Final = "## "
+UNREADABLE: Final = "could not be read — {cause}"
+_PLACEHOLDER: Final = re.compile(r"\{([a-z_]+)\}")
+_BLOCKED_CAUSE: Final = "cause not recorded in any artifact; it is in the run log"
+_NOT_COMMITTED: Final = (
+    "written to {path} but not committed — no artifact records the cause; it is in the run log"
+)
+
+AppendStatus = Literal["written", "unchanged"]
+_Step = Literal["observations", "digest"]
+
+
+@dataclass(frozen=True)
+class AppendResult:
+    status: AppendStatus
+    section: str
+
+
+@functools.cache
+def summary_template(name: str) -> str:
+    resource = files("devscene_run_report.render") / SUMMARY_TEMPLATE_DIRECTORY / name
+    return resource.read_bytes().decode("utf-8")
+
+
+def render_task_run_section(
+    phases: TaskRunPhases,
+    review: TaskRunReview,
+    reports: RunReports | Unreadable,
+    *,
+    branch: str,
+    state_dir: str,
+) -> str:
+    values = {
+        "outcome": _outcome(phases.outcome, review.delivery, branch),
+        "tasks": _tasks(phases.tasks, state_dir, branch),
+        "parity": _review(phases.parity, state_dir, branch, net_new=False),
+        "architecture": _review(phases.architecture, state_dir, branch, net_new=False),
+        "branch_review": _branch_review(phases.branch_review, state_dir, branch),
+        "review_fixes": _review(phases.review_fixes, state_dir, branch, net_new=False),
+        "skeptic": _review(phases.skeptic, state_dir, branch, net_new=True),
+        "qa": _qa(phases.qa, state_dir, branch),
+        "run_gates": _run_gates(phases.run_gates, state_dir, branch),
+        "docs": _docs(phases.docs, state_dir, branch),
+        "statistics": _statistics(phases.statistics, state_dir, branch),
+        "observations": _file_step(phases.observations, "observations", state_dir, branch),
+        "digest": _file_step(phases.digest, "digest", state_dir, branch),
+        "assumptions": _assumptions(review.assumptions),
+        "dispositions": _dispositions(review.dispositions),
+        "dispatch_additions": _dispatch_additions(review.dispatch_additions),
+        "owed_before": _owed_before(phases.qa, review, branch),
+        "owed_after": _owed_after(reports),
+    }
+    return _fill(summary_template(TASK_RUN_TEMPLATE), values)
+
+
+def _fill(template: str, values: Mapping[str, str]) -> str:
+    return _PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
+
+
+def _lines(items: Sequence[str]) -> str:
+    return "\n".join(one_line(item) for item in items)
+
+
+def _unreadable(fact: Unreadable) -> str:
+    return one_line(UNREADABLE.format(cause=fact.cause))
+
+
+def _common(fact: object, state_dir: str, branch: str) -> str | None:
+    """The forms every phase may take, `None` for a phase's own form."""
+    if isinstance(fact, Unreadable):
+        return _unreadable(fact)
+    if isinstance(fact, Unresolved):
+        return one_line(f"not resolved — ledger entries {', '.join(fact.ids)} still [ ]")
+    if isinstance(fact, NotEnabled):
+        return one_line(
+            f"not enabled (authority: phases.{fact.phase} is false on the phases: line the "
+            "run's ledger recorded)"
+        )
+    if isinstance(fact, SeededSkipped):
+        ledger = f"{state_dir}/{LEDGER_DIRECTORY}/{branch}_progress.md"
+        return one_line(f"skipped — seeded [-] at ledger creation (authority: {ledger})")
+    if isinstance(fact, HeadlessSkipped):
+        return (
+            "skipped — this run was launched headless by the watcher, locally or on GitHub "
+            "Actions, and its sandboxed session cannot drive a browser (authority: the "
+            "`remote-skipped:` line the run's ledger recorded)"
+        )
+    return None
+
+
+def _outcome(outcome: OutcomeFact, delivery: Delivery | Unreadable, branch: str) -> str:
+    counts = _counts(delivery, branch)
+    if isinstance(outcome, Unreadable):
+        return one_line(f"{_unreadable(outcome)}; {counts}")
+    if outcome.ready:
+        return one_line(f"ready for review — {counts}")
+    entries = ", ".join(f"{entry} ({text})" for entry, text in outcome.unresolved)
+    return one_line(f"not complete — unresolved ledger entries: {entries}; {counts}")
+
+
+def _counts(delivery: Delivery | Unreadable, branch: str) -> str:
+    if isinstance(delivery, Unreadable):
+        return _unreadable(delivery)
+    remote = (
+        f"none known to be on the remote (no origin/{branch})"
+        if delivery.unpushed is None
+        else f"{delivery.unpushed} not on the remote"
+    )
+    return (
+        f"{delivery.ahead} commit(s) on {branch} ahead of {delivery.base}, {remote} "
+        "(measured before this file's own commit)"
+    )
+
+
+def _tasks(fact: TasksFact, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    assert isinstance(fact, TasksDone)
+    points = f"({fact.done_points} of {fact.total_points} story points)"
+    return f"{fact.done} of {fact.total} done {points}"
+
+
+def _review(fact: ReviewFact, state_dir: str, branch: str, *, net_new: bool) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    if isinstance(fact, PassedClean):
+        return "passed clean (no findings)"
+    assert isinstance(fact, FindingsFixed)
+    findings = "net-new findings" if net_new else "findings"
+    return f"{fact.fixed} of {fact.total} {findings} fixed"
+
+
+def _branch_review(fact: BranchReviewFact, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    if isinstance(fact, Converged):
+        return f"converged on attempt {fact.attempt}"
+    assert isinstance(fact, NotConverged)
+    return f"did not converge — no passing meta-review among {fact.attempts}"
+
+
+def _qa(fact: QaFact, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    if isinstance(fact, NoUiTestPlan):
+        return "skipped (no UI-test plan for this branch)"
+    assert isinstance(fact, QaPassed)
+    if fact.round == 0:
+        line = "already complete (every UI test was already [x])"
+    else:
+        line = f"passed on round {fact.round}, with {fact.fixed} finding(s) fixed across the rounds"
+    if fact.blocked:
+        tests = ", ".join(f"Test {test} — {_BLOCKED_CAUSE}" for test in fact.blocked)
+        line += f"; {len(fact.blocked)} test(s) blocked — {tests}"
+    return line
+
+
+def _run_gates(fact: GatesFact, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    assert isinstance(fact, GatesPassed)
+    gates = (
+        "type check and tests"
+        if fact.typecheck_run
+        else "tests; type check not run (`commands.typecheck` is `<none>`)"
+    )
+    return (
+        f"passed on round {fact.round}, covering {gates}, with {fact.fixes} test fix(es) "
+        "landed across the rounds"
+    )
+
+
+def _docs(fact: DocsFact, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    if isinstance(fact, NoDocsCommit):
+        return (
+            "no `docs: ` commit on the branch — whether the phase had nothing to write or "
+            "failed is in the run log only"
+        )
+    assert isinstance(fact, Written)
+    return f"{fact.count} doc commit(s) on the branch"
+
+
+def _statistics(fact: StatisticsFact, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    if isinstance(fact, StatisticsWritten):
+        return one_line(f"`{fact.success_rate}` (pre-user-review), written to {fact.path}")
+    assert isinstance(fact, NotWritten)
+    cause = (
+        "no artifact records the cause; it is in the run log" if fact.cause is None else fact.cause
+    )
+    return one_line(f"no branch statistics were written — {cause}")
+
+
+def _file_step(fact: FileStepFact, step: _Step, state_dir: str, branch: str) -> str:
+    common = _common(fact, state_dir, branch)
+    if common is not None:
+        return common
+    if isinstance(fact, NothingToWrite):
+        return "nothing to write"
+    if isinstance(fact, NotCommitted):
+        return one_line(_NOT_COMMITTED.format(path=fact.path))
+    assert isinstance(fact, Written)
+    logged = "observation(s) logged" if step == "observations" else "clarification(s) digested"
+    return one_line(f"{fact.count} {logged} → {fact.path}")
+
+
+def _assumptions(fact: tuple[TaskAssumptions, ...] | Unreadable) -> str:
+    if isinstance(fact, Unreadable):
+        return f"- {_unreadable(fact)}"
+    items = [f"Task {task.task}: {line}" for task in fact for line in task.lines]
+    return _lines([f"- {item}" for item in items] or ["- none"])
+
+
+def _dispositions(fact: tuple[Disposition, ...] | Unreadable) -> str:
+    if isinstance(fact, Unreadable):
+        return f"- {_unreadable(fact)}"
+    items = [f"- {item.unit_label} — {item.cause}" for item in fact]
+    return _lines(items or ["- none"])
+
+
+def _dispatch_additions(fact: DispatchAdditions | Unreadable) -> str:
+    if isinstance(fact, Unreadable):
+        detail = _unreadable(fact)
+    elif fact.count > 0:
+        detail = f"{fact.count} recorded → {fact.path}"
+    else:
+        detail = "none"
+    return one_line(f"📌 Dispatch additions: {detail}")
+
+
+def _owed_before(qa: QaFact, review: TaskRunReview, branch: str) -> str:
+    lines: list[str] = []
+    setup = review.manual_setup
+    if isinstance(setup, Unreadable):
+        lines.append(f"- **Manual setup:** {_unreadable(setup)}")
+    elif setup:
+        lines.append("- **Manual setup:**")
+        lines.extend(f"  - {one_line(item)}" for item in setup)
+    else:
+        lines.append("- **Manual setup:** none")
+    if isinstance(qa, HeadlessSkipped):
+        lines.append(
+            f"- **QA:** run /devscene:branch-qa-test {one_line(branch)} from a terminal session "
+            "before merging."
+        )
+    dispositions = review.dispositions
+    if isinstance(dispositions, Unreadable):
+        settle = _unreadable(dispositions)
+    else:
+        settle = ", ".join(item.unit_label for item in dispositions) or "none"
+    lines.append(one_line(f"- **Dispositioned units to settle:** {settle}"))
+    lines.append(one_line(f"- **Unpushed commits:** {_unpushed(review.delivery, branch)}"))
+    return "\n".join(lines)
+
+
+def _unpushed(delivery: Delivery | Unreadable, branch: str) -> str:
+    if isinstance(delivery, Unreadable):
+        return _unreadable(delivery)
+    if delivery.unpushed is None:
+        return f"no push recorded for `{branch}` — all {delivery.ahead} are local"
+    if delivery.unpushed == 0:
+        return "none"
+    return f"{delivery.unpushed} not on the remote"
+
+
+def _owed_after(reports: RunReports | Unreadable) -> str:
+    lines = ["- **Corpus staleness:**"]
+    if isinstance(reports, Unreadable):
+        lines.append(f"  - {_unreadable(reports)}")
+        return "\n".join(lines)
+    writer = reports.plan_writer
+    if isinstance(writer, NotReported):
+        lines.append("  - plan writer: not reported (no plan writer return reached the record)")
+    elif isinstance(writer, NoneReported):
+        lines.append("  - plan writer: none reported (the plan writer returned none)")
+    else:
+        lines.extend(f"  - plan writer: {one_line(entry)}" for entry in writer.entries)
+    for agent in REVIEWERS:
+        lines.extend(
+            f"  - {agent}: {one_line(entry)}" for entry in reports.reviewers.get(agent, ())
+        )
+    return "\n".join(lines)
+
+
+def append_task_run_section(
+    repo_root: Path, state_dir: str, branch: str, section: str, needles: Sequence[Needle]
+) -> AppendResult:
+    path = run_summary_path(repo_root, state_dir, branch)
+    try:
+        held: bytes | None = path.read_bytes()
+    except FileNotFoundError:
+        held = None
+    if held is not None:
+        existing = held.decode("utf-8", errors="surrogateescape")
+        found = _held_section(existing)
+        if found is not None:
+            return AppendResult("unchanged", found)
+    roots = frozenset(os.listdir("/"))
+    cleaned = scrub_absolute_paths(rewrite_machine_paths(section, needles), roots=roots)
+    body = cleaned.encode("utf-8", errors="surrogateescape")
+    if held is None:
+        data = SUMMARY_HEADER.format(branch=branch).encode("utf-8") + body
+    else:
+        separator = b"\n" if held.endswith(b"\n") else b"\n\n"
+        data = held + separator + body
+    replace_file(path, data)
+    return AppendResult("written", cleaned)
+
+
+def _held_section(text: str) -> str | None:
+    lines = text.split("\n")
+    if TASK_RUN_HEADING not in lines:
+        return None
+    start = lines.index(TASK_RUN_HEADING)
+    end = next(
+        (
+            index
+            for index in range(start + 1, len(lines))
+            if lines[index].startswith(SECTION_HEADING_PREFIX)
+        ),
+        len(lines),
+    )
+    return "\n".join(lines[start:end]) + ("\n" if end < len(lines) else "")

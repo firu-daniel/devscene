@@ -6,11 +6,12 @@
   "oneOf": [
     {
       "type": "object",
-      "description": "No Must Fix, whether or not a Should Fix / Nice to Have file was written.",
+      "description": "No Must Fix; the review file was written, whatever Should Fix or Nice to Have it carries.",
       "properties": {
-        "outcome": { "const": "PASS", "description": "No Must Fix." }
+        "outcome": { "const": "PASS", "description": "No Must Fix." },
+        "findings_file": { "type": "string", "minLength": 1, "description": "The review file's full path." }
       },
-      "required": ["outcome"],
+      "required": ["outcome", "findings_file"],
       "additionalProperties": false
     },
     {

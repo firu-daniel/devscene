@@ -15,7 +15,8 @@
 # (`hr_session_pass_env`) and which a profile's credentials deny
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
 # this host holds (`hr_credential_values_var`, `hr_text_has_credential`,
-# `hr_stream_has_credential`), records a push refused inside a session
+# `hr_stream_has_credential`), which commits a push would send and which
+# workflow paths they change (`hr_send_surface_var`), records a push refused inside a session
 # (`hr_push_refusal_dir`, `hr_push_refusal_record`, `hr_push_refusals_for_var`,
 # `hr_push_refusal_handled`), and whether this host has a definite missing sandbox
 # prerequisite (`hr_sandbox_prereq_probe_var`, judged by
@@ -257,6 +258,7 @@
 #   HR_REMOTE_STATE_ARTIFACT    mirrors  STATE_ARTIFACT_NAME
 #   hr_credential_values_var    mirrors  GIT_TOKEN_SECRET  (its `DEVSCENE_GIT_TOKEN` source)
 #   HR_REMOTE_WORKFLOWS_DIR     mirrors  WORKFLOWS_DIR
+#   hr_send_surface_var         mirrors  WORKFLOWS_DIR  (through `HR_REMOTE_WORKFLOWS_DIR`)
 #
 # MIRROR OF `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, which owns the flow-progress ledger's two header forms
@@ -302,12 +304,14 @@
 # `cli/test/sandbox-prerequisites-shell-mirror.test.mjs`.
 #
 # MIRROR OF `cli/src/flowHost/layout.ts` → `FLOW_HOST_DIRNAME`,
-# `FLOW_HOST_PROJECT`, `FLOW_HOST_PACKAGES` (its `graphscene` entry),
-# `FLOW_HOST_ENV_DIRNAME` and `FLOW_HOST_SOURCE_DIRNAME`, and of
-# `cli/src/flowHost/provision.ts` → `ENV_MARKER_FILE`; the six `HR_FLOW_HOST_*`
-# names listed in the section THE FLOW HOST'S ENVIRONMENT spell them, for
-# `hr_flow_host_provision` and `flow-walker.sh`, and
-# `cli/test/flow-host-provision.test.mjs` holds them equal.
+# `FLOW_HOST_PACKAGES`, `FLOW_HOST_WORKSPACE_FILES`, `FLOW_HOST_ENV_DIRNAME`
+# and `FLOW_HOST_SOURCE_DIRNAME`, and of `cli/src/flowHost/provision.ts` →
+# `ENV_MARKER_FILE`; the six `HR_FLOW_HOST_*` names listed in the section THE
+# FLOW HOST'S ENVIRONMENT spell them, for `hr_flow_host_provision`,
+# `flow-walker.sh` and `run-summary.sh`, and
+# `cli/test/flow-host-provision.test.mjs` holds them equal. A package added to
+# `FLOW_HOST_PACKAGES` is an edit to `HR_FLOW_HOST_PACKAGES`, and a root file
+# added to `FLOW_HOST_WORKSPACE_FILES` an edit to `HR_FLOW_HOST_WORKSPACE_FILES`.
 #
 # MIRROR OF `devscene-flow-host/src/devscene_flow_host/host/store.py` →
 # `walk_state_path`'s branch encoding; `hr_walk_state_name` is its shell
@@ -498,13 +502,16 @@
 # and `HR_CREDENTIAL_HIT_FORM` (`hr_text_has_credential`,
 # `hr_stream_has_credential`), the push-refusal record's
 # `HR_PUSH_REFUSAL_FILES` and `HR_PUSH_REFUSAL_REASON`
-# (`hr_push_refusals_for_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
+# (`hr_push_refusals_for_var`), the send set's `HR_SEND_COMMITS` and
+# `HR_SEND_WORKFLOW_PATHS` (`hr_send_surface_var`), and `HR_REMOTE_WORKFLOWS_DIR` and the flow
 # host's `HR_FLOW_HOST_*` names (assigned at source time).
 # Every one of them is assigned
 # before it is read by the function that owns it, so an inherited value from a
 # parent process is overwritten rather than believed — except
 # `HR_RUN_TRUSTED_BASE`, which `hr_run_trusted_base_var` reuses when set and
-# `hr_run_main_set_var` clears, so a caller sets its main checkout first, and
+# `hr_run_main_set_var` clears, so a caller sets its main checkout first,
+# `HR_PINNED_HOOKS_PATH`, which `hr_send_surface_var` reads as
+# `hr_pinned_hooks_path` left it, so a caller calls that first, and
 # `HR_CREDENTIAL_VALUES`, `HR_CREDENTIAL_LABELS` and `HR_CREDENTIAL_FORMS`,
 # which `hr_text_has_credential` and `hr_stream_has_credential` read as
 # `hr_credential_values_var` left them, so a caller calls it first.
@@ -2681,6 +2688,27 @@ hr_placeholder_host_probe_var() {
   return 0
 }
 
+# Answer which sandbox the gate launcher builds on this host: `HR_GATE_SANDBOX`
+# is `bwrap` on `linux` and `wsl2`, `seatbelt` on `macos`, and `none` on `wsl1`,
+# `unsupported` and when `uname -s` or `uname -r` fails. `none` is the answer on
+# which the gate launcher refuses, so a host this cannot place never gets a
+# sandbox name. Not `hr_placeholder_host_probe_var`: that one answers whether a
+# killed session can leave `denyWrite` placeholders, and Seatbelt plants none,
+# so on `macos` it stays `0` while this answers `seatbelt`. Always 0. THE SEAM
+# TESTS OVERRIDE, as they override `hr_placeholder_host_probe_var`.
+hr_gate_sandbox_probe_var() {
+  local uname_s uname_r
+  HR_GATE_SANDBOX="none"
+  uname_s=$(uname -s 2>/dev/null) || return 0
+  uname_r=$(uname -r 2>/dev/null) || return 0
+  hr_host_kind_var "$uname_s" "$uname_r"
+  case "$HR_HOST_KIND" in
+    linux | wsl2) HR_GATE_SANDBOX="bwrap" ;;
+    macos) HR_GATE_SANDBOX="seatbelt" ;;
+  esac
+  return 0
+}
+
 # Decide which hold a launch takes: <repo_root> (the MAIN checkout) and
 # <job_mode> (`1` inside a GitHub Actions job). Sets `HR_KEEP_AWAKE_MODE`
 # (`caffeinate`, `logind` or `off`), `HR_KEEP_AWAKE_REASON` (empty when
@@ -2866,7 +2894,8 @@ hr_ledger_all_settled() {
 # A phase is `done` when every id of its set is `[x]` or `[-]` (skipped before
 # the run began). An id absent from the file is NOT settled, so a malformed
 # ledger reads as `pending`, never as `done`. Phase 3 groups every end-of-branch
-# review with its fixes, QA and the run gates.
+# review with its fixes, QA and the run gates. The task engine's phase 4 groups
+# the closing phase's five entries.
 #
 # The one exception is the screening entry, `P0` (task) or `R0` (user review):
 # it is tested only when the file carries an entry line for it, in any box. A
@@ -2916,7 +2945,7 @@ hr_ledger_phases() {
     p1="P1 P2 P3"
     p2="A"
     p3="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f E G"
-    p4="D"
+    p4="Dd Ds Do Dc D"
   else
     optional="R0"
     p1="R1 R2"
@@ -6209,8 +6238,77 @@ hr_push_refusal_handled() {
 }
 
 # Mirror of `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`; read by
-# `push-branch.sh`'s workflow-file check.
+# `hr_send_surface_var`.
 HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
+
+# hr_send_workflow_paths_filter — read NUL-separated paths on stdin, drain it,
+# and print each distinct one under `HR_REMOTE_WORKFLOWS_DIR` at the root,
+# `%q`-quoted, one per line, in first-seen order. A function because bash 3.2
+# cannot parse a `case` inside `$(…)`.
+hr_send_workflow_paths_filter() {
+  local p q seen="
+" nl='
+'
+  while IFS= read -r -d '' p || [ -n "$p" ]; do
+    case "$p" in
+      "$HR_REMOTE_WORKFLOWS_DIR"/*)
+        printf -v q '%q' "$p"
+        case "$seen" in *"$nl$q$nl"*) continue ;; esac
+        seen="$seen$q$nl"
+        printf '%s\n' "$q"
+        ;;
+    esac
+  done
+  return 0
+}
+
+# hr_send_surface_var <main_top> <branch> <remote> — the commits a push of
+# <branch> to <remote> would send, and the workflow paths they change: the one
+# definition `push-branch.sh`'s credential scan, its workflow refusal and its
+# `--hold-workflows` hold all read, so they cannot drift apart. Every git call
+# runs in <main_top> with `-c core.hooksPath=$HR_PINNED_HOOKS_PATH`, so a caller
+# calls `hr_pinned_hooks_path` first; an empty pin is the commits not listed.
+# The pipeline's `pipefail` is set inside its own command substitution, so the
+# sourcing shell's options are untouched.
+#   `HR_SEND_COMMITS`         `rev-list refs/heads/<branch> --not
+#                             refs/remotes/<remote>/<branch>`, or `--not
+#                             --remotes=<remote>` when that ref does not resolve
+#   `HR_SEND_WORKFLOW_PATHS`  every distinct path those commits change under
+#                             `HR_REMOTE_WORKFLOWS_DIR` at the root, `%q`-quoted,
+#                             one per line, first-seen order, from one `git log
+#                             --name-only --no-renames -m --first-parent -z`:
+#                             both sides of a rename, and a merge against its
+#                             first parent (`--diff-merges` needs git 2.31)
+# 0 when both are known, either possibly empty; 1, both empty, when the commits
+# could not be listed; 2, `HR_SEND_WORKFLOW_PATHS` empty, when the paths could
+# not be listed.
+hr_send_surface_var() {
+  local main_top="${1-}" branch="${2-}" remote="${3-}" pin exclusion
+  HR_SEND_COMMITS=""
+  HR_SEND_WORKFLOW_PATHS=""
+  pin="${HR_PINNED_HOOKS_PATH-}"
+  [ -n "$main_top" ] && [ -n "$branch" ] && [ -n "$remote" ] && [ -n "$pin" ] || return 1
+  if git -C "$main_top" -c core.hooksPath="$pin" rev-parse --verify --quiet "refs/remotes/$remote/$branch" >/dev/null 2>&1; then
+    exclusion="refs/remotes/$remote/$branch"
+  else
+    exclusion="--remotes=$remote"
+  fi
+  if ! HR_SEND_COMMITS="$(git -C "$main_top" -c core.hooksPath="$pin" rev-list "refs/heads/$branch" --not "$exclusion" 2>/dev/null)"; then
+    HR_SEND_COMMITS=""
+    return 1
+  fi
+  # `log --stdin` with no revision would log HEAD.
+  [ -n "$HR_SEND_COMMITS" ] || return 0
+  if ! HR_SEND_WORKFLOW_PATHS="$(
+    set -o pipefail
+    git -C "$main_top" -c core.hooksPath="$pin" log --no-walk=unsorted --format= --name-only --no-renames -m --first-parent -z --stdin <<<"$HR_SEND_COMMITS" 2>/dev/null |
+      hr_send_workflow_paths_filter
+  )"; then
+    HR_SEND_WORKFLOW_PATHS=""
+    return 2
+  fi
+  return 0
+}
 
 # ---------------------------------------------------------------------------
 # THE REMOTE STATE BUNDLE.
@@ -6286,7 +6384,10 @@ HR_REMOTE_WORKFLOWS_DIR='.github/workflows'
 #   schema                  a reader that does not recognise it treats the bundle as absent
 #   branch, engine          the run's branch; `task` | `user_review` | `docs`
 #   status                  `running` | `parked` | `park_loop` | `paused` | `completed` | `failed`
-#   pause_reason            `usage` | `budget` | `user` | `overload` | `unfinished` | empty.
+#   pause_reason            `usage` | `budget` | `deadline` | `user` | `overload` |
+#                           `unfinished` | empty.
+#                           `deadline` — the run driver's stop before a set or unit
+#                           that did not fit the job's remaining time.
 #                           `unfinished` — a session that exited 0 before its ledger
 #                           finished. The registry's
 #                           registry-only `killed` and `expired` are never written
@@ -6444,7 +6545,7 @@ hr_remote_status_write() {
   engine=$(hr_registry_get "$registry" "$branch" engine)
   reason=$(hr_registry_get "$registry" "$branch" pause_reason)
   case "$reason" in
-    usage|budget|user|overload|unfinished) ;;
+    usage|budget|deadline|user|overload|unfinished) ;;
     *) reason="" ;;
   esac
   chain="${HARNESS_INPUT_CHAIN-}"
@@ -7000,64 +7101,96 @@ EOF
 # library is sourced and read by the functions in this section and by
 # `flow-walker.sh`, which spell none of them. A rename at an owner is an edit
 # here, byte for byte. `cli/test/flow-host-provision.test.mjs` holds each
-# layout name equal to its owner; `devscene-flow-host`'s own suite holds
-# `HR_FLOW_HOST_DRIVER`:
+# layout name equal to its owner; `cli/test/watcher-planning-driver.test.mjs`
+# holds `HR_FLOW_HOST_DRIVER`:
 #   HR_FLOW_HOST_DIRNAME         'python'                    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_DIRNAME
-#   HR_FLOW_HOST_PROJECT         'devscene-flow-host'        mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PROJECT
-#   HR_FLOW_HOST_GRAPHSCENE      'graphscene'                mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, its entry other than FLOW_HOST_PROJECT
+#   HR_FLOW_HOST_PACKAGES        'graphscene devscene-flow-host devscene-run-report'  mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_PACKAGES, space-separated in order
+#   HR_FLOW_HOST_WORKSPACE_FILES 'pyproject.toml uv.lock'    mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_WORKSPACE_FILES, space-separated in order
 #   HR_FLOW_HOST_ENV_DIRNAME     '.venv'                     mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_ENV_DIRNAME
 #   HR_FLOW_HOST_SOURCE_DIRNAME  'src'                       mirrors  cli/src/flowHost/layout.ts → FLOW_HOST_SOURCE_DIRNAME
 #   HR_FLOW_HOST_ENV_MARKER      'pyvenv.cfg'                mirrors  cli/src/flowHost/provision.ts → ENV_MARKER_FILE
-#   HR_FLOW_HOST_DRIVER          'devscene-planning-driver'  mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the planning driver's entry
+#   HR_FLOW_HOST_DRIVER          'devscene-run-driver'       mirrors  devscene-flow-host/pyproject.toml → [project.scripts], the run driver's entry
 # ---------------------------------------------------------------------------
 
 HR_FLOW_HOST_DIRNAME='python'
-HR_FLOW_HOST_PROJECT='devscene-flow-host'
-HR_FLOW_HOST_GRAPHSCENE='graphscene'
+HR_FLOW_HOST_PACKAGES='graphscene devscene-flow-host devscene-run-report'
+HR_FLOW_HOST_WORKSPACE_FILES='pyproject.toml uv.lock'
 HR_FLOW_HOST_ENV_DIRNAME='.venv'
 HR_FLOW_HOST_SOURCE_DIRNAME='src'
 HR_FLOW_HOST_ENV_MARKER='pyvenv.cfg'
-HR_FLOW_HOST_DRIVER='devscene-planning-driver'
+HR_FLOW_HOST_DRIVER='devscene-run-driver'
 
-# hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — sync the
-# project `<source_scripts_dir>/python/devscene-flow-host` into the environment
+# hr_flow_host_provision <source_scripts_dir> <env_scripts_dir> — check the
+# workspace `<ws>` = `<source_scripts_dir>/python`'s lock against its members,
+# then sync every member into the environment `<env>` =
 # `<env_scripts_dir>/python/.venv`. Both arguments are absolute `scriptsDir`
 # paths; they differ only when a run copy's environment is built from the main
 # checkout's packages.
 #
 # `UV_PROJECT_ENVIRONMENT` is set on the `uv` command alone, never assigned
-# here. `uv`'s own stdout goes to stderr, so stdout carries only the success line.
+# here. `uv`'s own output goes to stderr, so stdout carries only the success
+# line. `--offline` keeps the lock check from reaching the network for a lock
+# that is current; `--all-packages` lands every member, a future one included,
+# in the one environment. Checked in this order, the first failure answering
+# with return 1:
 #
-#   no `uv` on PATH   stderr `flow-host: provision: failed — uv is not on PATH;
-#                     install uv, then run bash <env_scripts_dir>/flow-host-provision.sh
-#                     outside the sandbox`, return 1
-#   no pyproject      stderr `flow-host: provision: failed — no flow host at
-#                     <project>; run npx devscene init --upgrade`, return 1
-#   synced            stdout `flow-host: provisioned <environment>`, return 0
-#   `uv` failed       stderr `flow-host: provision: failed (exit <n>)`, return 1
-#   an empty argument stderr `flow-host: provision: failed — needs two scripts
-#                     directories`, return 1
+#   an empty argument   stderr `flow-host: provision: failed — needs two scripts
+#                       directories`
+#   no `uv` on PATH     stderr `flow-host: provision: failed — uv is not on PATH;
+#                       install uv, then run bash <env_scripts_dir>/flow-host-provision.sh
+#                       outside the sandbox`
+#   <ws>/<file> absent, for each <file> of HR_FLOW_HOST_WORKSPACE_FILES in order
+#                       stderr `flow-host: provision: failed — no flow host
+#                       workspace at <ws> (no <file>); run npx devscene init
+#                       --upgrade`
+#   <ws>/<pkg>/pyproject.toml absent, for each <pkg> of HR_FLOW_HOST_PACKAGES
+#                       stderr `flow-host: provision: failed — no flow host
+#                       package <pkg> at <ws>/<pkg>; run npx devscene init --upgrade`
+#   `uv lock --check --offline --project <ws>` exits <n> ≠ 0
+#                       stderr `flow-host: provision: failed — the lock
+#                       <ws>/uv.lock does not match its members' pyproject.toml
+#                       (uv lock --check exit <n>); re-lock it with uv lock
+#                       --project <ws> outside the sandbox, or restore the
+#                       shipped files with npx devscene init --upgrade`
+#   `UV_PROJECT_ENVIRONMENT=<env> uv sync --frozen --all-packages --no-dev
+#   --no-editable --project <ws>` exits <n> ≠ 0
+#                       stderr `flow-host: provision: failed (exit <n>)`
+#   synced              stdout `flow-host: provisioned <env>`, return 0
 hr_flow_host_provision() {
   local src="${1-}" env_root="${2-}"
-  local project environment status
+  local ws environment status file pkg
   if [ -z "$src" ] || [ -z "$env_root" ]; then
     printf '%s\n' 'flow-host: provision: failed — needs two scripts directories' >&2
     return 1
   fi
   while [ "$src" != / ] && [ "${src%/}" != "$src" ]; do src=${src%/}; done
   while [ "$env_root" != / ] && [ "${env_root%/}" != "$env_root" ]; do env_root=${env_root%/}; done
-  project="$src/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_PROJECT"
+  ws="$src/$HR_FLOW_HOST_DIRNAME"
   environment="$env_root/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_ENV_DIRNAME"
   if ! command -v uv >/dev/null 2>&1; then
     printf 'flow-host: provision: failed — uv is not on PATH; install uv, then run bash %s/flow-host-provision.sh outside the sandbox\n' "$env_root" >&2
     return 1
   fi
-  if [ ! -f "$project/pyproject.toml" ]; then
-    printf 'flow-host: provision: failed — no flow host at %s; run npx devscene init --upgrade\n' "$project" >&2
+  for file in $HR_FLOW_HOST_WORKSPACE_FILES; do
+    if [ ! -f "$ws/$file" ]; then
+      printf 'flow-host: provision: failed — no flow host workspace at %s (no %s); run npx devscene init --upgrade\n' "$ws" "$file" >&2
+      return 1
+    fi
+  done
+  for pkg in $HR_FLOW_HOST_PACKAGES; do
+    if [ ! -f "$ws/$pkg/pyproject.toml" ]; then
+      printf 'flow-host: provision: failed — no flow host package %s at %s; run npx devscene init --upgrade\n' "$pkg" "$ws/$pkg" >&2
+      return 1
+    fi
+  done
+  status=0
+  uv lock --check --offline --project "$ws" >&2 || status=$?
+  if [ "$status" -ne 0 ]; then
+    printf "flow-host: provision: failed — the lock %s/uv.lock does not match its members' pyproject.toml (uv lock --check exit %s); re-lock it with uv lock --project %s outside the sandbox, or restore the shipped files with npx devscene init --upgrade\n" "$ws" "$status" "$ws" >&2
     return 1
   fi
   status=0
-  UV_PROJECT_ENVIRONMENT="$environment" uv sync --frozen --no-dev --no-editable --project "$project" >&2 || status=$?
+  UV_PROJECT_ENVIRONMENT="$environment" uv sync --frozen --all-packages --no-dev --no-editable --project "$ws" >&2 || status=$?
   if [ "$status" -ne 0 ]; then
     printf 'flow-host: provision: failed (exit %s)\n' "$status" >&2
     return 1
@@ -7071,19 +7204,33 @@ hr_flow_host_provision() {
 # Checked in this order, the first failure answering:
 #
 #   no `uv` on PATH          stdout `uv is not on PATH`, return 1
+#   the first <file> of      stdout `no flow host workspace at
+#   HR_FLOW_HOST_WORKSPACE_FILES  <scripts_dir_abs>/python (no <file>)`, return 2
+#   absent from <scripts_dir_abs>/python
 #   no environment marker    stdout `no environment at <env>`, return 1
 #   `bin/<console_script>`   stdout `<env> has no <console_script>`, return 1
 #   not executable
 #   runnable                 prints nothing, return 0
 #
-# The cause is the caller's to wrap in its own refusal line.
+# The cause is the caller's to wrap in its own refusal line, and carries no
+# remedy. Return 2 means a shipped file is missing and the caller's remedy is
+# `npx devscene init --upgrade`; return 1 means the environment, and the remedy
+# is `flow-host-provision.sh`. A caller chooses its remedy by the status, never
+# by the text.
 hr_flow_host_missing() {
   local scripts_dir="${1-}" script="${2-}"
   local environment="$scripts_dir/$HR_FLOW_HOST_DIRNAME/$HR_FLOW_HOST_ENV_DIRNAME"
+  local file
   if ! command -v uv >/dev/null 2>&1; then
     printf '%s\n' 'uv is not on PATH'
     return 1
   fi
+  for file in $HR_FLOW_HOST_WORKSPACE_FILES; do
+    if [ ! -f "$scripts_dir/$HR_FLOW_HOST_DIRNAME/$file" ]; then
+      printf 'no flow host workspace at %s (no %s)\n' "$scripts_dir/$HR_FLOW_HOST_DIRNAME" "$file"
+      return 2
+    fi
+  done
   if [ ! -f "$environment/$HR_FLOW_HOST_ENV_MARKER" ]; then
     printf 'no environment at %s\n' "$environment"
     return 1
@@ -7099,9 +7246,9 @@ hr_flow_host_missing() {
 # `VIRTUAL_ENV`, then, with <py> = <scripts_dir_abs>/python:
 #
 #   UV_PROJECT_ENVIRONMENT=<py>/.venv \
-#   PYTHONPATH=<py>/devscene-flow-host/src:<py>/graphscene/src \
+#   PYTHONPATH=<py>/<pkg>/src:… for each pkg of HR_FLOW_HOST_PACKAGES \
 #   PYTHONDONTWRITEBYTECODE=1 \
-#   exec uv run --frozen --no-sync --no-cache --project <py>/devscene-flow-host \
+#   exec uv run --frozen --no-sync --no-cache --project <py> \
 #     <console_script> <arg>…
 #
 # It never returns: the console script's stdout, stderr and exit status are the
@@ -7131,12 +7278,15 @@ hr_flow_host_exec() {
   local scripts_dir="${1-}" script="${2-}"
   shift 2
   local py="$scripts_dir/$HR_FLOW_HOST_DIRNAME"
-  local project="$py/$HR_FLOW_HOST_PROJECT"
+  local pythonpath='' pkg
+  for pkg in $HR_FLOW_HOST_PACKAGES; do
+    pythonpath="${pythonpath:+$pythonpath:}$py/$pkg/$HR_FLOW_HOST_SOURCE_DIRNAME"
+  done
   unset VIRTUAL_ENV
   UV_PROJECT_ENVIRONMENT="$py/$HR_FLOW_HOST_ENV_DIRNAME" \
-    PYTHONPATH="$project/$HR_FLOW_HOST_SOURCE_DIRNAME:$py/$HR_FLOW_HOST_GRAPHSCENE/$HR_FLOW_HOST_SOURCE_DIRNAME" \
+    PYTHONPATH="$pythonpath" \
     PYTHONDONTWRITEBYTECODE=1 \
-    exec uv run --frozen --no-sync --no-cache --project "$project" "$script" "$@"
+    exec uv run --frozen --no-sync --no-cache --project "$py" "$script" "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -7468,7 +7618,8 @@ EOF
 # shapes. 0, printing nothing, when `envVars` is absent; 1, printing nothing,
 # when <profile> is empty, not a regular readable file, not parsable, or
 # `envVars` is not a list. Its callers: `launch-sandboxed-gates.sh` →
-# `lsg_bwrap_args_var` and `autonomous-watcher.sh` → `spawn_engine`.
+# `lsg_bwrap_args_var` and `lsg_seatbelt_env_args_var`, and
+# `autonomous-watcher.sh` → `spawn_engine`.
 hr_profile_env_var_names() {
   local profile="${1-}" list
   [ -n "$profile" ] && [ -f "$profile" ] && [ -r "$profile" ] || return 1
@@ -7485,7 +7636,7 @@ hr_profile_env_var_names() {
 # fails. Read by `jq`, never sourced. THE ONE HOME of the test, so a profile one
 # caller accepts the other cannot refuse. Its callers:
 # `autonomous-watcher.sh` → `run_profile_render` and `run_profile_check`, and
-# `launch-sandboxed-gates.sh` checks 5 and 8.
+# `launch-sandboxed-gates.sh` checks 4 and 8.
 hr_json_single_object() {
   [ "$(jq -s 'length == 1 and (.[0] | type) == "object"' "${1-}" 2>/dev/null)" = "true" ]
 }
@@ -7633,6 +7784,9 @@ hr_lane_mtime() {
 # THE RUN GATES LANE:
 # `<state_dir>/test_run_logs/<sanitized branch>/<label>.{running,verdict,commit,log}`,
 # the labels it accepts, and the age past which a `.running` heartbeat is stale.
+# Beside them, `replaced/<label>.<n>.{log,verdict,commit}` keeps each finished
+# run a later run of its label replaced: only `run-test-suite.sh` writes there,
+# and no reader lists it.
 # Its three callers take what they use from here: `run-test-suite.sh` and
 # `launch-sandboxed-gates.sh` take all four and must agree on them: a drift
 # makes the launcher's `pending` answer and its "did not start" refusal read the

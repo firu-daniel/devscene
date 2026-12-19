@@ -30,6 +30,7 @@ from pathlib import Path
 
 from graphscene import (
     AttemptBook,
+    Call,
     Completed,
     Dispatch,
     DispatchSet,
@@ -72,7 +73,7 @@ class Signals:
         self._stop_calls += 1
         return self._stop_after is not None and self._stop_calls > self._stop_after
 
-    def pause_requested(self) -> bool:
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
         self._pause_calls += 1
         return self._pause_after is not None and self._pause_calls > self._pause_after
 

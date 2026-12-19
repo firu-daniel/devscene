@@ -15,7 +15,8 @@ The rule: it reads as `pnl_init` and `pnl_prompt` build a prompt
   derived as `commands/render.py` → `_block` derives its `arg.*` lines; the variant and the
   findings files are `host/prompt_variants.py`'s, over `RevisionFindingsStore`'s record.
 - The pairs are spent by the first build that succeeds: appended when that dispatch's node declares
-  `prompts`, dropped otherwise, never appended later. Each pair file is read through
+  `prompts`, dropped otherwise, never appended later. `consumed_dispatch` is that build's
+  dispatch when it appended them, else `None`. Each pair file is read through
   `records/clarifications.py` → `read_pair_text`, and its `RecordError` propagates.
 
 Deliberately not covered:
@@ -71,6 +72,7 @@ class CorePromptBuilder:
         self._pairs = tuple(pairs)
         self._pairs_spent = False
         self._consumed: tuple[int, ...] = ()
+        self._consumed_dispatch: Dispatch | None = None
         self._built: list[tuple[Dispatch, str]] = []
         self._blocks: dict[str, tuple[str, ...]] = {}
         for name, node in graph.nodes.items():
@@ -93,6 +95,10 @@ class CorePromptBuilder:
     @property
     def consumed(self) -> tuple[int, ...]:
         return self._consumed
+
+    @property
+    def consumed_dispatch(self) -> Dispatch | None:
+        return self._consumed_dispatch
 
     def __call__(self, dispatch: Dispatch) -> str:
         for built, text in self._built:
@@ -146,6 +152,7 @@ class CorePromptBuilder:
         if not self._pairs_spent and self._pairs and node.prompts is not None:
             text = f"{text}\n{self._pairs_text()}"
             self._consumed = tuple(pair.index for pair in self._pairs)
+            self._consumed_dispatch = dispatch
         self._pairs_spent = True
         self._built.append((dispatch, text))
         return text

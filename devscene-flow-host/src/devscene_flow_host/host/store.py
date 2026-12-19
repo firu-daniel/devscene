@@ -1,10 +1,10 @@
-"""Where a branch's walk is saved: GraphScene's own `FileStateStore`, one file per branch.
+"""Where a branch's walk is saved: GraphScene's own `FileStateStore`, one file per flow and branch.
 
-The rule: branch `b`'s walk is the file `<repo_root>/<stateDir>/.flow_walker_state/<quote(b,
-safe="")>.json`. The branch is percent-encoded with no safe character, so the encoding is
-injective and a `/` never makes a subdirectory. Everything the store writes — the state file, its
-`.lock` sibling and `FileStateStore`'s temporary files — stays inside
-`<stateDir>/.flow_walker_state/`.
+The rule: branch `b`'s walk of flow `f` is the file
+`<repo_root>/<stateDir>/.flow_walker_state/<quote(f, safe="")>/<quote(b, safe="")>.json`. Flow and
+branch are percent-encoded with no safe character, so the encoding is injective and a `/` never
+makes a subdirectory. Everything the store writes — the state file, its `.lock` sibling and
+`FileStateStore`'s temporary files — stays inside `<stateDir>/.flow_walker_state/`.
 
 Deliberately not covered:
 - Two branch names that differ only in case, on a case-insensitive filesystem: they share a file.
@@ -12,6 +12,8 @@ Deliberately not covered:
 - A flat file already at `<stateDir>/.flow_walker_state`, the retired bash walker's: the first
   write or lock raises an `OSError`, which propagates unchanged. `flow-walker.sh` removes such a
   file before this command runs.
+- A walk in the old per-branch layout, `legacy_walk_state_path`: never read, so that walk is
+  rebuilt; it is removed only by the graph-change gate's discard (`host/graph_change.py`).
 """
 
 from pathlib import Path
@@ -23,13 +25,29 @@ from graphscene import FileStateStore
 STATE_DIRECTORY: Final = ".flow_walker_state"
 
 
-def walk_state_path(repo_root: Path, state_dir: str, branch: str) -> Path:
+def walk_state_path(repo_root: Path, state_dir: str, branch: str, flow: str) -> Path:
+    if not branch:
+        raise ValueError("a walk's branch is empty")
+    if not flow:
+        raise ValueError("a walk's flow is empty")
+    return (
+        repo_root
+        / state_dir
+        / STATE_DIRECTORY
+        / quote(flow, safe="")
+        / (quote(branch, safe="") + ".json")
+    )
+
+
+def legacy_walk_state_path(repo_root: Path, state_dir: str, branch: str) -> Path:
     if not branch:
         raise ValueError("a walk's branch is empty")
     return repo_root / state_dir / STATE_DIRECTORY / (quote(branch, safe="") + ".json")
 
 
 def walk_store(
-    repo_root: Path, state_dir: str, branch: str, *, lock_timeout: float = 120.0
+    repo_root: Path, state_dir: str, branch: str, flow: str, *, lock_timeout: float = 120.0
 ) -> FileStateStore:
-    return FileStateStore(walk_state_path(repo_root, state_dir, branch), lock_timeout=lock_timeout)
+    return FileStateStore(
+        walk_state_path(repo_root, state_dir, branch, flow), lock_timeout=lock_timeout
+    )

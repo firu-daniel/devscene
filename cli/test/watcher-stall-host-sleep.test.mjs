@@ -17,7 +17,8 @@
  *
  * Cases (a) and (c) are each other's perturbation: the same back-date, thresholds and hung stub,
  * differing only in the last-pass epoch — 4000 s ago in (a), 5 s ago in (c) — and (a) is not killed
- * while (c) is.
+ * while (c) is. (c) also asserts that the kill writes the `stop` of the launch it tears down to the
+ * work-intervals file, which the killed subshell cannot write itself.
  *
  * Every ceiling here is scaled by `HARNESS_TEST_TIME_SCALE` (`helpers/timing.mjs`), and `session()`
  * waits for each pass under `TICK_TIMEOUT_MS`.
@@ -153,6 +154,12 @@ async function sleepFixture(t) {
         .split('\n')
         .filter((line) => line.includes(FROM_WAKE) && line.includes(FROM_WAKE_TAIL)).length,
     stubPid: () => readFileSync(hungPath, 'utf8').trim(),
+    /** The events of the run's work-intervals file, in order. */
+    workEvents: () =>
+      readFileSync(join(logs, `${w.branch}.work-intervals.jsonl`), 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => JSON.parse(line).event),
     readState: (name) => (existsSync(join(logs, name)) ? readFileSync(join(logs, name), 'utf8') : null),
     writeState: (name, value) => writeFile(join(logs, name), `${value}\n`, 'utf8'),
     removeState: (name) => rm(join(logs, name), { force: true }),
@@ -300,11 +307,13 @@ test('(c) a genuinely hung run with no host sleep is killed on the pass, as befo
 
   await f.backDate();
   await f.writeState('.host_last_tick', epoch() - 5);
+  assert.deepEqual(f.workEvents(), ['start']);
   await session.next();
 
   assert.equal(f.count(HOST_WAKE), 0, f.watcherLog());
   assert.equal(f.wakeNotes(), 0, f.watcherLog());
   await assertKilled(f, pid);
+  assert.deepEqual(f.workEvents(), ['start', 'stop'], f.watcherLog());
 
   await session.end();
   await assertStubGone(f, stub);

@@ -1,0 +1,430 @@
+"""The rule this file exists to enforce: no failure of the improvement-observations step parks the
+run but a tick that did not land. `write_closing_observations` adds the derived observations to the
+branch's file once, in their order, and answers `written` even when they cannot be derived.
+`commit_observations` makes one pushed `observations --flip Do` commit and answers `not_committed`,
+never a `Failed`, for a refused or wrongly landed one, adding no observation about it, and puts a
+file `HEAD` holds back to `HEAD`'s text, a ref lock's refused bytes re-staged by one more wrapper
+call with neither `--flip` nor `--push`; an untracked file keeps its text.
+`tick_observations` ticks `Do` and always makes the pushed `ledger-flip --entry Do` commit, a
+refusal a `Failed`. A push that did not land is logged and changes no outcome.
+`OBSERVATIONS_FUNCTIONS` binds exactly the shipped graph's functions.
+
+The run copy, a git repository with the machine's `git` configuration shut out, and the main
+checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
+that logs its argv, prints a planted return block and exits with a planted code per call, staging
+the observations directory first on exit 3 or 4 as the real wrapper leaves it. Every
+expected value is a literal written from the task plan's rules, never taken from the output of the
+code under test.
+
+Deliberately not covered:
+- The real wrapper's `observations` and `ledger-flip` kinds: its own suite's.
+- Which conditions are derived: `tests/test_closing_observations.py`.
+- The walk over the graph and its exits: the row runner's suite's.
+"""
+
+import asyncio
+import json
+import os
+import subprocess
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final
+
+import pytest
+from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
+
+from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.observations_step import (
+    OBSERVATIONS_FUNCTIONS,
+    ObservationsFunctions,
+)
+from devscene_flow_host.host.run_control import BACKOFF_ENV
+from round_fixtures import FAIL_BODY, commit, git, plant_review
+
+_GRAPH = load_graph_file(
+    Path(__file__).resolve().parents[2]
+    / "cli/templates/scripts/flows/task_improvement_observations.graph.json"
+)
+_OPEN_LEDGER: Final = "# Flow progress\n\n- [x] Ds.     Statistics\n- [ ] Do.     Observations\n"
+_DONE_LEDGER: Final = "# Flow progress\n\n- [x] Ds.     Statistics\n- [x] Do.     Observations\n"
+_LEDGER_REL: Final = "state/flow_progress/feat_x_progress.md"
+_REL: Final = "state/improvement_observations/feat_x.md"
+_HEADING: Final = "# Run driver — 2026-11-27T10:00:00Z\n\n"
+_LABEL: Final = "# Task run (Phase D)\n"
+_CLOSING: Final = (
+    "## A unit needed three or more review rounds\n"
+    "- **category:** optimization\n"
+    "- **evidence:** the UI-test plan: 3 rounds\n"
+    "- **cost this run:** 1 unit(s) with three or more rounds\n\n"
+    "## A phase or reviewer changed nothing\n"
+    "- **category:** optimization\n"
+    "- **evidence:** the architecture review\n"
+    "- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing\n\n"
+)
+_PUSH_ENTRY: Final = (
+    "## An improvement-observations commit could not be pushed\n"
+    "- **category:** silent-failure\n"
+    "- **evidence:** pushed: failed\n"
+    "- **cost this run:** the landed commit stays unpushed until the next push\n\n"
+)
+_COMMITTED_LINE: Final = (
+    "D: improvement observations committed: 1234567 chore: Log improvement observations for feat_x"
+)
+_TICKED_LINE: Final = "D: ledger entry Do ticked: 1234567 chore: Flow progress Do for feat_x"
+_NOTHING: Final = (3, "error: nothing to commit\n")
+_REFUSED: Final = (1, "error: refused\n")
+_LOCKED: Final = (4, "error: a ref lock is held\n")
+_COMMITTED_TEXT: Final = "# Improvement observations\n"
+
+
+def _commit_return(
+    *, files: int = 2, flipped: str = "- [x] Do.     Observations", pushed: str = "yes"
+) -> tuple[int, str]:
+    return 0, (
+        "commit_sha: 1234567\n"
+        "subject: chore: Log improvement observations for feat_x\n"
+        f"files_committed: {files}\n"
+        "plan_flipped: none\n"
+        f"ledger_flipped: {flipped}\n"
+        f"pushed: {pushed}\n"
+    )
+
+
+def _tick_return(*, files: int = 1, pushed: str = "yes") -> tuple[int, str]:
+    return 0, (
+        "commit_sha: 1234567\n"
+        "subject: chore: Flow progress Do for feat_x\n"
+        f"files_committed: {files}\n"
+        "plan_flipped: none\n"
+        "ledger_flipped: none\n"
+        f"pushed: {pushed}\n"
+    )
+
+
+@pytest.fixture(autouse=True)
+def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+
+
+class _Run:
+    def __init__(
+        self,
+        tmp_path: Path,
+        calls: Sequence[tuple[int, str]] = (),
+        *,
+        ledger: str | None = _OPEN_LEDGER,
+        branch: str = "feat_x",
+        tracked: str | None = None,
+    ) -> None:
+        """`calls` is one `(exit code, stdout)` per wrapper call, in order; `tracked` is the
+        observations file's text committed before the drive starts."""
+        self.main = tmp_path / "main"
+        self.worktree = tmp_path / "copy"
+        self.lines: list[str] = []
+        scripts = self.main / "tools"
+        scripts.mkdir(parents=True)
+        config = json.dumps({"defaultBranch": "dev", "stateDir": "state", "scriptsDir": "tools"})
+        (self.main / "devscene.config.json").write_text(config, encoding="utf-8")
+        for n, (code, stdout) in enumerate(calls, start=1):
+            (scripts / f"stdout_{n}.txt").write_text(stdout, encoding="utf-8")
+            (scripts / f"code_{n}.txt").write_text(f"{code}\n", encoding="utf-8")
+        wrapper = scripts / "commit-on-branch.sh"
+        wrapper.write_text(
+            "#!/usr/bin/env bash\n"
+            'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+            'printf \'%s\\n\' "$*" >>"$here/calls.log"\n'
+            'n="$(wc -l <"$here/calls.log" | tr -d " ")"\n'
+            'code="$(cat "$here/code_$n.txt")"\n'
+            'if [ "$code" = 3 ] || [ "$code" = 4 ]; then\n'
+            '  git -C "$2" add -- state/improvement_observations\n'
+            "fi\n"
+            'cat "$here/stdout_$n.txt"\n'
+            'exit "$code"\n',
+            encoding="utf-8",
+        )
+        self.worktree.mkdir()
+        git(self.worktree, "init", "-q", "-b", "dev")
+        planted = self.worktree / "devscene.config.json"
+        planted.write_text(config, encoding="utf-8")
+        commit(self.worktree, [planted], "chore: Plant")
+        git(self.worktree, "checkout", "-q", "-b", "feat_x")
+        self.ledger = self.worktree / _LEDGER_REL
+        if ledger is not None:
+            self.ledger.parent.mkdir(parents=True)
+            self.ledger.write_text(ledger, encoding="utf-8")
+        self.file = self.worktree / _REL
+        if tracked is not None:
+            self.file.parent.mkdir(parents=True)
+            self.file.write_text(tracked, encoding="utf-8")
+            commit(self.worktree, [self.file], "chore: Plant")
+        self.observations = Observations()
+        self.observations.bind(
+            ObservationsTarget(
+                repo_root=self.worktree,
+                main_repo=self.main,
+                state_dir="state",
+                branch="feat_x",
+                wrapper=wrapper,
+                record=tmp_path / "logs" / "observations.json",
+                home=str(tmp_path / "home"),
+                now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
+                log=self.lines.append,
+            )
+        )
+        self.observations.start()
+        self.functions = ObservationsFunctions(
+            repo_root=self.worktree,
+            main_repo=self.main,
+            state_dir="state",
+            branch=branch,
+            narrate=self.lines.append,
+            observations=self.observations,
+        )
+
+    def plant_closing_conditions(self) -> None:
+        reviews = [
+            plant_review(self.worktree / "state/ui_test_plan_reviews/feat_x", n, FAIL_BODY)
+            for n in range(3)
+        ]
+        index = self.worktree / "state/architecture_branch_reviews/feat_x_arch_review.md"
+        index.parent.mkdir(parents=True)
+        index.write_text("# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n", encoding="utf-8")
+        commit(self.worktree, [*reviews, index], "chore: Plant")
+
+    def run(self, function: str) -> NodeResult:
+        call = Call("node", function, MappingProxyType({}), MappingProxyType({}), (), ())
+        return asyncio.run(self.functions.run(call))
+
+    def write(self) -> NodeResult:
+        return self.run("write_closing_observations")
+
+    def commit(self) -> NodeResult:
+        return self.run("commit_observations")
+
+    def tick(self) -> NodeResult:
+        return self.run("tick_observations")
+
+    @property
+    def text(self) -> str:
+        return self.file.read_text(encoding="utf-8")
+
+    @property
+    def wrapper_calls(self) -> list[str]:
+        log = self.main / "tools" / "calls.log"
+        return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    @property
+    def commit_call(self) -> str:
+        return f"--repo {self.worktree} --artifact observations --flip Do --push"
+
+    @property
+    def restage_call(self) -> str:
+        return f"--repo {self.worktree} --artifact observations"
+
+    @property
+    def index_matches_head(self) -> bool:
+        staged = subprocess.run(
+            ["git", "-C", str(self.worktree), "diff", "--cached", "--quiet", "--", _REL],
+            check=False,
+        )
+        return staged.returncode == 0
+
+    @property
+    def tick_call(self) -> str:
+        return f"--repo {self.worktree} --artifact ledger-flip --entry Do --push"
+
+
+def test_the_table_binds_exactly_the_graphs_functions(tmp_path: Path) -> None:
+    assert dict(OBSERVATIONS_FUNCTIONS) == {
+        "write_closing_observations": "written",
+        "commit_observations": "committed",
+        "tick_observations": "committed",
+    }
+    assert set(_GRAPH.vocabulary.functions or {}) == set(OBSERVATIONS_FUNCTIONS)
+    functions = _Run(tmp_path).functions
+    assert all(functions.provides(name) for name in OBSERVATIONS_FUNCTIONS)
+    assert not functions.provides("tick_statistics")
+
+
+def test_an_unknown_function_is_a_lookup_error(tmp_path: Path) -> None:
+    with pytest.raises(LookupError) as raised:
+        _Run(tmp_path).run("tick_statistics")
+    assert str(raised.value) == "ObservationsFunctions provides no function 'tick_statistics'"
+
+
+# --- write_closing_observations -----------------------------------------------------------------
+
+
+def test_the_closing_entries_are_written_in_order_and_only_once(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant_closing_conditions()
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _CLOSING + _LABEL
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _CLOSING + _LABEL
+    assert run.lines == []
+    assert run.wrapper_calls == []
+
+
+def test_a_derivation_that_raises_is_logged_and_still_written(tmp_path: Path) -> None:
+    # No path given to git can hold a NUL, so `subprocess` raises a `ValueError`.
+    run = _Run(tmp_path, branch="feat\0x")
+    assert run.write() == Completed("written")
+    assert run.lines == ["D: closing observations not written: embedded null byte"]
+    assert run.text == _HEADING + _LABEL
+
+
+# --- commit_observations ------------------------------------------------------------------------
+
+
+def test_the_file_the_tick_and_the_push_go_in_one_call(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_commit_return()])
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [run.commit_call]
+    assert run.lines == [_COMMITTED_LINE]
+    assert run.text == _HEADING + _LABEL
+
+
+def test_nothing_to_commit_is_committed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_NOTHING])
+    assert run.commit() == Completed("committed")
+    assert run.lines == ["D: improvement observations committed: not reported"]
+
+
+def test_a_refused_commit_is_not_committed_and_not_observed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED])
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call]
+    assert run.lines == [
+        "D: the improvement observations were not committed: "
+        "commit-on-branch.sh --artifact observations exited 1: refused"
+    ]
+    assert run.text == _HEADING + _LABEL
+
+
+def test_a_wrapper_that_cannot_be_launched_is_not_committed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _Run(tmp_path)
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    assert run.commit() == Completed("not_committed")
+    assert run.lines == [
+        "D: the improvement observations were not committed: "
+        "[Errno 2] No such file or directory: 'bash'",
+        f"observations: '{_REL}' not put back: [Errno 2] No such file or directory: 'git'",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("returned", "cause"),
+    [
+        (_commit_return(files=0), "files_committed: 0"),
+        (_commit_return(flipped="none"), "ledger_flipped: none, not Do"),
+    ],
+)
+def test_a_commit_that_landed_wrong_is_not_committed_and_not_observed(
+    tmp_path: Path, returned: tuple[int, str], cause: str
+) -> None:
+    run = _Run(tmp_path, [returned])
+    assert run.commit() == Completed("not_committed")
+    assert run.lines == [
+        f"D: the improvement observations were not committed: commit_sha: 1234567 — {cause}"
+    ]
+    assert run.text == _HEADING + _LABEL
+
+
+def test_a_lasting_ref_lock_puts_a_tracked_file_back_and_stages_it_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(BACKOFF_ENV, "0")
+    run = _Run(tmp_path, [_LOCKED, _LOCKED, _LOCKED, _NOTHING], tracked=_COMMITTED_TEXT)
+    run.observations.add("convention", "p", "e", "c")
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call] * 3 + [run.restage_call]
+    assert run.lines == [
+        "D: the improvement observations were not committed: "
+        "commit-on-branch.sh --artifact observations exited 4: a ref lock is held"
+    ]
+    assert run.text == _COMMITTED_TEXT
+    assert run.index_matches_head
+
+
+def test_a_refusal_puts_a_tracked_file_back_with_no_further_call(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED], tracked=_COMMITTED_TEXT)
+    run.observations.add("convention", "p", "e", "c")
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call]
+    assert run.text == _COMMITTED_TEXT
+
+
+def test_a_lasting_ref_lock_leaves_an_untracked_file_with_no_further_call(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(BACKOFF_ENV, "0")
+    run = _Run(tmp_path, [_LOCKED, _LOCKED, _LOCKED])
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call] * 3
+    assert run.text == _HEADING + _LABEL
+
+
+@pytest.mark.parametrize(("value", "entry"), [("refused", ""), ("failed", _PUSH_ENTRY)])
+def test_a_push_that_did_not_land_is_logged_and_changes_no_outcome(
+    tmp_path: Path, value: str, entry: str
+) -> None:
+    run = _Run(tmp_path, [_commit_return(pushed=value)])
+    assert run.commit() == Completed("committed")
+    assert run.lines == [_COMMITTED_LINE, f"D: the push did not land: {value}"]
+    assert run.text == _HEADING + entry + _LABEL
+
+
+# --- tick_observations --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("ledger", [_OPEN_LEDGER, _DONE_LEDGER])
+def test_the_tick_is_committed_also_when_the_entry_was_already_ticked(
+    tmp_path: Path, ledger: str
+) -> None:
+    run = _Run(tmp_path, [_tick_return()], ledger=ledger)
+    assert run.tick() == Completed("committed")
+    assert run.ledger.read_text(encoding="utf-8") == _DONE_LEDGER
+    assert run.wrapper_calls == [run.tick_call]
+    assert run.lines == [_TICKED_LINE]
+
+
+def test_a_refused_tick_is_an_agent_failure(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED])
+    assert run.tick() == Failed(
+        "agent", "commit-on-branch.sh --artifact ledger-flip exited 1: refused"
+    )
+    assert run.lines == []
+
+
+def test_a_ref_lock_at_the_tick_is_an_infra_failure_not_retried_here(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [(4, "error: a ref lock is held\n")])
+    assert run.tick() == Failed(
+        "infra", "commit-on-branch.sh --artifact ledger-flip exited 4: a ref lock is held"
+    )
+    assert run.wrapper_calls == [run.tick_call]
+
+
+def test_a_missing_ledger_fails_the_tick_before_the_wrapper(tmp_path: Path) -> None:
+    run = _Run(tmp_path, ledger=None)
+    assert run.tick() == Failed("agent", f"the ledger '{_LEDGER_REL}' does not exist")
+    assert run.wrapper_calls == []
+
+
+def test_a_tick_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_tick_return(files=0)])
+    assert run.tick() == Completed("landed_wrong", "commit_sha: 1234567 — files_committed: 0")
+    assert run.lines == []
+
+
+def test_a_failed_push_after_the_tick_is_logged_and_observed(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_tick_return(pushed="failed")])
+    assert run.tick() == Completed("committed")
+    assert run.lines == [_TICKED_LINE, "D: the push did not land: failed"]
+    assert run.text == _HEADING + _PUSH_ENTRY + _LABEL

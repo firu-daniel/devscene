@@ -5,7 +5,12 @@ The rule:
 - `FileRunSignals` answers STOP as `<stateDir>/STOP` existing and PAUSE as `<stateDir>/PAUSE`
   existing, re-read on every call and never cached, as `pd_stop_present` and `pd_run_set` read them
   (`cli/templates/scripts/lib/planning-driver-lib.sh`, retired and readable in that file's
-  history).
+  history). `pause_requested(pending)` answers, in order: `False` when its `BoundaryRule` returns
+  `None` for the set (default `EverySet(MAX_CONCURRENT_DISPATCHES)`); `True` when PAUSE exists;
+  `True` when a `TimeBudget` is given, this is not the first stopping point it has answered, and
+  the set's seconds do not fit; otherwise `False`. The first stopping point is consumed whatever
+  the answer, so a row's first set always goes out. `halted_by` (`"pause"` or `"budget"`) and
+  `time_stop` (`TimeBudget.detail`, a budget stop only) are `None` until a `True` answer.
 - `kill_switch_present` is `<stateDir>/AUTONOMOUS_STOP` existing in the **main** checkout, its
   `stateDir` read from that checkout's `devscene.config.json`, as `pd_main` read
   `hr_state_path "$PD_MAIN_REPO" AUTONOMOUS_STOP`.
@@ -13,17 +18,19 @@ The rule:
   `reset` writes `0\\n`, as `pd_main` did at each drive; `increment` writes `total + 1` whole,
   through a temporary file in the same directory and `os.replace`, and returns it. A missing or
   non-decimal counter file is a `RecordError` naming it.
-- `planning_limits` fixes every limit but the dispatch cap, which the caller reads from the
-  planning core, and the backoff, which it reads from `PD_BACKOFF_SECS` at call time.
+- `planning_limits` fixes every limit but the backoff, which it reads from `PD_BACKOFF_SECS` at
+  call time. It sets no dispatch cap: the driver has no session-wide cap, and each loop keeps its
+  own, the graph's `iteration` counter cap.
 - `backoff_seconds` reads `PD_BACKOFF_SECS` as `pd_backoff` read it: unset, empty or not a
   run of decimal digits is 60, a value above 60 is capped to 60, and `0` is no backoff. It is a
   test-only override, an environment value rather than a `devscene.config.json` key because it
   exists only so test suites need not sleep; a real run never sets it.
 
 Deliberately not covered:
-- Halting on a signal or on the cap: GraphScene's `clear_set`.
+- Halting on a signal: GraphScene's `clear_set`.
 - What a halt does afterwards — the narration, the pause files, the partial commit:
-  `host/run_exits.py`.
+  `host/run_exits.py`; what a time stop does afterwards is the row's exit code.
+- Which sets a row treats as stopping points: the caller's `BoundaryRule`.
 
 `MAX_CONCURRENT_DISPATCHES` is a flow-host constant, not a `devscene.config.json` key, because the
 flow host is the harness's own implementation of its flows; GraphScene's default of 10 is for hosts
@@ -34,12 +41,13 @@ import contextlib
 import os
 import re
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path, PurePosixPath
-from typing import Final
+from typing import Final, Literal, TypeAlias
 
-from graphscene import ExecutionLimits
+from graphscene import Call, Dispatch, ExecutionLimits
 
+from devscene_flow_host.host.time_budget import BoundaryRule, EverySet, TimeBudget
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 
@@ -58,15 +66,52 @@ _COUNTER_LINE: Final = re.compile("([0-9]+)\n")
 _DECIMAL: Final = re.compile("[0-9]+")
 
 
+HaltedBy: TypeAlias = Literal["pause", "budget"]
+
+
 class FileRunSignals:
-    def __init__(self, repo_root: Path, state_dir: str) -> None:
+    def __init__(
+        self,
+        repo_root: Path,
+        state_dir: str,
+        *,
+        budget: TimeBudget | None = None,
+        boundary: BoundaryRule | None = None,
+    ) -> None:
         self._state = repo_root / state_dir
+        self._budget = budget
+        self._boundary: BoundaryRule = (
+            EverySet(MAX_CONCURRENT_DISPATCHES) if boundary is None else boundary
+        )
+        self._answered_a_stopping_point = False
+        self._halted_by: HaltedBy | None = None
+        self._time_stop: str | None = None
+
+    @property
+    def halted_by(self) -> HaltedBy | None:
+        return self._halted_by
+
+    @property
+    def time_stop(self) -> str | None:
+        return self._time_stop
 
     def stop_requested(self) -> bool:
         return (self._state / STOP_FILE).exists()
 
-    def pause_requested(self) -> bool:
-        return (self._state / PAUSE_FILE).exists()
+    def pause_requested(self, pending: Sequence[Dispatch | Call]) -> bool:
+        seconds = self._boundary.seconds(pending)
+        if seconds is None:
+            return False
+        first = not self._answered_a_stopping_point
+        self._answered_a_stopping_point = True
+        if (self._state / PAUSE_FILE).exists():
+            self._halted_by = "pause"
+            return True
+        if self._budget is not None and not first and not self._budget.fits(seconds):
+            self._halted_by = "budget"
+            self._time_stop = self._budget.detail(seconds)
+            return True
+        return False
 
 
 def kill_switch_present(main_repo: Path) -> bool:
@@ -121,11 +166,11 @@ def backoff_seconds(environ: Mapping[str, str] = os.environ) -> float:
     return min(float(int(raw, 10)), BACKOFF_SECONDS)
 
 
-def planning_limits(dispatch_cap: int) -> ExecutionLimits:
+def planning_limits() -> ExecutionLimits:
     return ExecutionLimits(
         max_attempts=MAX_ATTEMPTS,
         backoff_seconds=backoff_seconds(),
-        dispatch_cap=dispatch_cap,
+        dispatch_cap=None,
         run_timeout_seconds=None,
         max_concurrent_dispatches=MAX_CONCURRENT_DISPATCHES,
     )

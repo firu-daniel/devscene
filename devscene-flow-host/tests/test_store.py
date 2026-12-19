@@ -1,7 +1,8 @@
-"""The rule this file exists to enforce: branch `b`'s walk is saved in its own file,
-`<stateDir>/.flow_walker_state/<quote(b, safe="")>.json`, so one branch's walk is never read for
-another, and nothing the store writes lands outside that directory. A flat file in the
-directory's place makes the write raise an `OSError` and is left unchanged.
+"""The rule this file exists to enforce: branch `b`'s walk of flow `f` is saved in its own file,
+`<stateDir>/.flow_walker_state/<quote(f, safe="")>/<quote(b, safe="")>.json`, so one branch's or
+one flow's walk is never read for another, a walk in the old per-branch layout is never read, and
+nothing the store writes lands outside that directory. A flat file in the directory's place makes
+the write raise an `OSError` and is left unchanged.
 
 Every file is planted under `tmp_path`; every expected path is a literal.
 """
@@ -9,9 +10,9 @@ Every file is planted under `tmp_path`; every expected path is a literal.
 from pathlib import Path
 
 import pytest
-from graphscene import End, WalkState
+from graphscene import End, FileStateStore, WalkState
 
-from devscene_flow_host.host.store import walk_state_path, walk_store
+from devscene_flow_host.host.store import legacy_walk_state_path, walk_state_path, walk_store
 
 _STATE = WalkState(
     flow="harness",
@@ -27,38 +28,71 @@ _STATE = WalkState(
 )
 
 
+_FLOW = "task_plan_writing"
+
+
 def test_a_plain_branch_is_its_own_file_name(tmp_path: Path) -> None:
-    assert walk_state_path(tmp_path, "state", "feat_x") == (
-        tmp_path / "state" / ".flow_walker_state" / "feat_x.json"
+    assert walk_state_path(tmp_path, "state", "feat_x", _FLOW) == (
+        tmp_path / "state" / ".flow_walker_state" / "task_plan_writing" / "feat_x.json"
     )
 
 
 def test_a_slash_is_encoded_rather_than_a_subdirectory(tmp_path: Path) -> None:
-    assert walk_state_path(tmp_path, "state", "feat/x") == (
-        tmp_path / "state" / ".flow_walker_state" / "feat%2Fx.json"
+    assert walk_state_path(tmp_path, "state", "feat/x", _FLOW) == (
+        tmp_path / "state" / ".flow_walker_state" / "task_plan_writing" / "feat%2Fx.json"
     )
 
 
 def test_a_percent_is_encoded_so_the_encoding_is_injective(tmp_path: Path) -> None:
-    assert walk_state_path(tmp_path, "state", "a%b") == (
-        tmp_path / "state" / ".flow_walker_state" / "a%25b.json"
+    assert walk_state_path(tmp_path, "state", "a%b", _FLOW) == (
+        tmp_path / "state" / ".flow_walker_state" / "task_plan_writing" / "a%25b.json"
+    )
+
+
+def test_the_flow_is_encoded_like_the_branch(tmp_path: Path) -> None:
+    assert walk_state_path(tmp_path, "state", "feat_x", "a/b%c") == (
+        tmp_path / "state" / ".flow_walker_state" / "a%2Fb%25c" / "feat_x.json"
+    )
+
+
+def test_the_old_layout_path_is_the_flat_branch_file(tmp_path: Path) -> None:
+    assert legacy_walk_state_path(tmp_path, "state", "feat/x") == (
+        tmp_path / "state" / ".flow_walker_state" / "feat%2Fx.json"
     )
 
 
 def test_an_empty_branch_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as raised:
-        walk_state_path(tmp_path, "state", "")
+        walk_state_path(tmp_path, "state", "", _FLOW)
     assert str(raised.value) == "a walk's branch is empty"
 
 
+def test_an_empty_flow_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError) as raised:
+        walk_state_path(tmp_path, "state", "feat_x", "")
+    assert str(raised.value) == "a walk's flow is empty"
+
+
 def test_two_branches_have_two_walks(tmp_path: Path) -> None:
-    walk_store(tmp_path, "state", "feat/a").write(_STATE)
-    assert walk_store(tmp_path, "state", "feat/b").read() is None
-    assert walk_store(tmp_path, "state", "feat/a").read() == _STATE
+    walk_store(tmp_path, "state", "feat/a", _FLOW).write(_STATE)
+    assert walk_store(tmp_path, "state", "feat/b", _FLOW).read() is None
+    assert walk_store(tmp_path, "state", "feat/a", _FLOW).read() == _STATE
+
+
+def test_two_flows_of_one_branch_have_two_walks(tmp_path: Path) -> None:
+    walk_store(tmp_path, "state", "feat/a", _FLOW).write(_STATE)
+    assert walk_store(tmp_path, "state", "feat/a", "task_setup").read() is None
+    assert walk_store(tmp_path, "state", "feat/a", _FLOW).read() == _STATE
+
+
+def test_an_old_layout_walk_is_not_read(tmp_path: Path) -> None:
+    FileStateStore(legacy_walk_state_path(tmp_path, "state", "feat/a")).write(_STATE)
+    assert (tmp_path / "state" / ".flow_walker_state" / "feat%2Fa.json").is_file()
+    assert walk_store(tmp_path, "state", "feat/a", _FLOW).read() is None
 
 
 def test_everything_written_stays_inside_the_state_directory(tmp_path: Path) -> None:
-    store = walk_store(tmp_path, "state", "feat/a")
+    store = walk_store(tmp_path, "state", "feat/a", _FLOW)
     store.write(_STATE)
     with store.lock():
         pass
@@ -67,7 +101,11 @@ def test_everything_written_stays_inside_the_state_directory(tmp_path: Path) -> 
         if path in directory.parents or path == directory:
             continue
         assert directory in path.parents, path
-    assert {path.name for path in directory.iterdir()} == {"feat%2Fa.json", "feat%2Fa.json.lock"}
+    assert {path.name for path in directory.iterdir()} == {"task_plan_writing"}
+    assert {path.name for path in (directory / "task_plan_writing").iterdir()} == {
+        "feat%2Fa.json",
+        "feat%2Fa.json.lock",
+    }
 
 
 def test_a_flat_file_in_the_way_raises_and_is_left_unchanged(tmp_path: Path) -> None:
@@ -75,5 +113,5 @@ def test_a_flat_file_in_the_way_raises_and_is_left_unchanged(tmp_path: Path) -> 
     flat.parent.mkdir()
     flat.write_bytes(b"node: build\n")
     with pytest.raises(OSError):
-        walk_store(tmp_path, "state", "feat/a").write(_STATE)
+        walk_store(tmp_path, "state", "feat/a", _FLOW).write(_STATE)
     assert flat.read_bytes() == b"node: build\n"
