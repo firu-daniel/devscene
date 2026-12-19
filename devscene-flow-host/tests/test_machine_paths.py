@@ -4,7 +4,8 @@ form where a delimiter follows them, and the label anywhere else — and `scrub_
 labels every other absolute path of two or more segments, leaving a single segment and any URL but
 a `file://` one alone, and, given `roots`, a path whose first segment is not one of them. Given
 `roots`, it also labels a path that follows Markdown emphasis, `@`, a curly quote or a one-letter
-flag, and leaves a glob, an import alias and a standard device file alone.
+flag, and leaves a glob, an import alias and a standard device file alone. `machine_path_cleaner`
+applies both, its `roots` the names directly under `/`.
 
 Every expected value is a literal written from the task plan's contract, never taken from the code
 under test.
@@ -20,6 +21,7 @@ import pytest
 from devscene_flow_host.records.machine_paths import (
     Needle,
     machine_needles,
+    machine_path_cleaner,
     rewrite_machine_paths,
     scrub_absolute_paths,
 )
@@ -220,3 +222,20 @@ def test_with_roots_any_other_path_under_dev_is_scrubbed() -> None:
 
 def test_without_roots_a_device_file_is_scrubbed() -> None:
     assert scrub_absolute_paths("2>/dev/null") == "2>null (machine path)"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("see /w/copies/wt/src/a.py", "see src/a.py"),
+        ("see /w/main/docs/x.md", "see docs/x.md (main checkout)"),
+        ("see /u/dan/.config/y", "see ~/.config/y"),
+        ("see /etc/x/app.conf", "see app.conf (machine path)"),
+        ("GET /no-such-root/v1/users", "GET /no-such-root/v1/users"),
+    ],
+)
+def test_the_cleaner_rewrites_the_roots_and_scrubs_any_other_machine_path(
+    text: str, expected: str
+) -> None:
+    clean = machine_path_cleaner(worktree="/w/copies/wt", main_repo="/w/main", home="/u/dan")
+    assert clean(text) == expected

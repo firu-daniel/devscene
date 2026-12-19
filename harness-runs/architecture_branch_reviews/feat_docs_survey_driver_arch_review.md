@@ -6,7 +6,7 @@ Branch `feat_docs_survey_driver`, reviewed 2026-12-19 against `origin/dev` (60 f
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Share one machine-path cleaner between the digest and docs-survey steps _(layer: devscene-flow-host)_
+1. [x] **Finding 2** — Share one machine-path cleaner between the digest and docs-survey steps _(layer: devscene-flow-host)_
 2. [ ] **Finding 1** — Move the survey range's git reader into the records layer _(layer: devscene-flow-host, general)_
 
 ## Should Fix

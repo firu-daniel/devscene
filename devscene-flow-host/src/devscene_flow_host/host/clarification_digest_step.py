@@ -7,8 +7,8 @@ observed and walked past, never parked; only a ledger entry nobody could tick pa
 entry would repeat the step.
 - `write_clarification_digest` answers only `Completed`. It writes `append_blocks` of the digest on
   disk and the branch's question files when that differs from the digest. The text it adds passes
-  through `rewrite_machine_paths` and then `scrub_absolute_paths`, whose `roots` are the names
-  directly under `/`; a block already in the file is left as it is. `WRITTEN_OUTCOME` is a file that
+  through `machine_path_cleaner`'s function; a block already in the file is left as it is.
+  `WRITTEN_OUTCOME` is a file that
   differs from its bytes at `HEAD`, so a digest an interrupted drive left uncommitted is committed
   too; otherwise `NOTHING_OUTCOME`. With no digest and no question file, nothing is created. Any
   `Exception` is `NOT_WRITTEN_LINE`, one `silent-failure` observation and `NOT_WRITTEN_OUTCOME`.
@@ -37,7 +37,6 @@ Deliberately not covered:
 """
 
 import asyncio
-import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -71,11 +70,7 @@ from devscene_flow_host.records.clarifications import read_question_files
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.ledger import CLARIFICATION_DIGEST_ENTRY
-from devscene_flow_host.records.machine_paths import (
-    machine_needles,
-    rewrite_machine_paths,
-    scrub_absolute_paths,
-)
+from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.text import one_line
 
 WRITE_CLARIFICATION_DIGEST: Final = "write_clarification_digest"
@@ -173,21 +168,14 @@ class ClarificationDigestFunctions:
         except FileNotFoundError:
             held = None
         existing = (held or b"").decode("utf-8", errors="surrogateescape")
-        text = append_blocks(existing, questions, self._cleaner())
+        clean = machine_path_cleaner(
+            worktree=str(self._repo_root), main_repo=str(self._main_repo), home=self._home
+        )
+        text = append_blocks(existing, questions, clean)
         if text != existing:
             held = text.encode("utf-8", errors="surrogateescape")
             replace_file(path, held)
         return held is not None and held != committed
-
-    def _cleaner(self) -> Callable[[str], str]:
-        needles = machine_needles(
-            worktree=str(self._repo_root),
-            main_repo=str(self._main_repo),
-            home=self._home,
-            log=lambda _line: None,
-        )
-        roots = frozenset(os.listdir("/"))
-        return lambda text: scrub_absolute_paths(rewrite_machine_paths(text, needles), roots=roots)
 
     async def _commit(self) -> Completed:
         try:

@@ -17,10 +17,9 @@ without a second survey, and no return of the agent faults the run.
     `Failed("infra")`, so GraphScene retries the survey; an `OSError` is `Failed("agent")`.
   Every `Failed` but `undelivered` is `SURVEY_FAILED_LINE`, with no observation, which
   `NodeSessions` records. A node that is not a `DispatchNode` is a `ValueError`.
-- Every value of the return is flattened and passes `rewrite_machine_paths`, then
-  `scrub_absolute_paths` with `roots` the names directly under `/`. A path is then refused when it
-  is absolute, holds a `..` segment, carries a label the rewrite left, or is not under the docs
-  root.
+- Every value of the return is flattened, then passes `machine_path_cleaner`'s function. A path is
+  then refused when it is absolute, holds a `..` segment, carries a label the rewrite left, or is
+  not under the docs root.
 - `write_section` writes the whole list through `replace_file`, keeping its bytes as a prefix, and
   raises `ValueError` for a section that is not UTF-8 text. On any failure the list is unchanged.
 
@@ -30,7 +29,6 @@ Deliberately not covered:
 - The return's `notes`, which the list has no place for.
 """
 
-import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -53,9 +51,7 @@ from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.machine_paths import (
     MACHINE_PATH_LABEL,
     MAIN_CHECKOUT_SUFFIX,
-    machine_needles,
-    rewrite_machine_paths,
-    scrub_absolute_paths,
+    machine_path_cleaner,
 )
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.text import one_line
@@ -214,16 +210,10 @@ class DocsSurveyExecutor:
         return targets_section(survey_range.surveyed, targets)
 
     def _cleaner(self) -> Callable[[str], str]:
-        needles = machine_needles(
-            worktree=str(self._repo_root),
-            main_repo=str(self._main_repo),
-            home=self._home,
-            log=lambda _line: None,
+        clean = machine_path_cleaner(
+            worktree=str(self._repo_root), main_repo=str(self._main_repo), home=self._home
         )
-        roots = frozenset(os.listdir("/"))
-        return lambda text: scrub_absolute_paths(
-            rewrite_machine_paths(one_line(text), needles), roots=roots
-        ).strip()
+        return lambda text: clean(one_line(text)).strip()
 
 
 def _target(item: object, clean: Callable[[str], str], docs_root: PurePosixPath) -> SurveyTarget:
