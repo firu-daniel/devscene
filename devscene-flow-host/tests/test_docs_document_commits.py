@@ -452,6 +452,21 @@ def test_a_skipped_update_is_back_at_head(tmp_path: Path) -> None:
     assert run.status() == ""
 
 
+def test_a_skipped_update_that_cannot_be_unstaged_is_back_at_head(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _OLD_OPEN)
+    document = run.plant("docs/old.md", b"# Half")
+    run.write_record("open", slug="old", path="docs/old.md", cause="blocked")
+    (run.root / ".git/index.lock").touch()
+    assert run.answer("close") == "closed"
+    assert document.read_bytes() == _OLD
+    assert run.on_disk(_entry("-", "old", "docs/old.md", "blocked"))
+    assert run.lines[0].startswith(
+        "D: docs phase: the document of old was not put back: "
+        "git -c core.hooksPath=/dev/null reset --quiet -- docs/old.md in "
+    )
+    assert "exited 128" in run.lines[0]
+
+
 @pytest.mark.parametrize("tracked", [False, True])
 def test_a_file_outside_the_docs_root_is_left_alone(tmp_path: Path, tracked: bool) -> None:
     run = _Run(tmp_path, _entry(" ", "a", "src/a.py"))

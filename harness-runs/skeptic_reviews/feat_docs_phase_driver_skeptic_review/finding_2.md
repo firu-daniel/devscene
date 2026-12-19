@@ -32,3 +32,5 @@ Two parts are confirmed by reading only:
    - `test_docs_survey_step.py` → `test_a_list_that_cannot_be_unstaged_is_one_more_line_and_stays` keeps its expectations, since its list is staged and new.
 
 **Verification:** the edited test files and `test_docs_survey_step.py`, which covers the other caller of `put_back`, pass, each through the single-file command, and the type check is clean.
+
+**Deviations from plan:** `tests/test_docs_survey_step.py` was not run by this unit, which did not edit it: deferred to the Run gates phase. That `test_a_list_that_cannot_be_unstaged_is_one_more_line_and_stays` still holds rests on reading: its list is staged and new, the case `test_docs_files.py` → `test_a_staged_new_file_that_cannot_be_unstaged_stays` runs.

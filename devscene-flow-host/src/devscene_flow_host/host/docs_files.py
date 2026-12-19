@@ -10,10 +10,13 @@ The rule:
 - `put_back` unstages the path, then writes back the bytes and the executable bit `HEAD` holds, so
   the skipped content is in no later commit. A path `HEAD` does not hold is deleted only when git
   then lists it as untracked and not ignored; git lists no staged file that way, hence the order.
+  A failed unstaging is raised only after the file was put back, since only the unstaging needs
+  git's index lock; a new file still staged then stays on disk.
 - `unstage` runs with the repository's hooks off. No path given is no call, since a bare `git reset`
   unstages everything. Paths are literal, never patterns, because an agent chose them.
 - A refusal, a git call that fails, and a path that is no regular file at `HEAD` are each a
-  `RecordError` with a one-line message, and no file is written or deleted. An `OSError` propagates.
+  `RecordError` with a one-line message. Except after a failed unstaging, no file is then written
+  or deleted. An `OSError` propagates.
 - An entry is one line of the register, its text from `docs_documents_templates/`, package data less
   its one trailing newline, its tokens replaced in one pass. `append_needs_review` keeps the
   register's bytes as a prefix and leaves out an entry equal to a whole line it already holds.
@@ -61,7 +64,13 @@ def in_docs_root(rel: str, docs_root: str) -> bool:
 
 def put_back(repo_root: Path, rel: str) -> None:
     _refuse_link(repo_root, rel)
-    unstage(repo_root, [rel])
+    try:
+        unstage(repo_root, [rel])
+    finally:
+        _restore(repo_root, rel)
+
+
+def _restore(repo_root: Path, rel: str) -> None:
     path = repo_root / rel
     entry = _git(repo_root, "ls-tree", "-z", "HEAD", "--", rel)
     if not entry:

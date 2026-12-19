@@ -1,10 +1,12 @@
 """The rule this file exists to enforce: a skipped document leaves nothing a later commit can take.
 Only a path below the docs root, with no `..`, is `in_docs_root`.
 `put_back` restores an update to `HEAD`'s exact bytes and deletes a new file, staged or not, and the
-worktree is clean after it; it leaves an ignored file alone, and refuses a path behind a symbolic
-link with nothing changed. `unstage` runs no hook and takes its paths literally. A review's folder
-cannot leave `reviews/`, and its next file is past the highest index. Each `needs_review.md` entry
-is one literal line, added once, and never through a symbolic link.
+worktree is clean after it; when git cannot unstage the path, the file is put back before the error
+is raised, and only a new file still staged stays on disk; it leaves an ignored file alone, and
+refuses a path behind a symbolic link with nothing changed. `unstage` runs no hook and takes its
+paths literally. A review's folder cannot leave `reviews/`, and its next file is past the highest
+index. Each `needs_review.md` entry is one literal line, added once, and never through a symbolic
+link.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. Every expected value is a literal written from the task plan's rules, never
@@ -195,7 +197,7 @@ def test_a_document_that_became_a_link_is_refused_and_stays_staged(tmp_path: Pat
     assert _status(root) == "T  docs/old.md\n"
 
 
-def test_a_failed_git_call_is_one_line_and_deletes_nothing(tmp_path: Path) -> None:
+def test_a_new_file_is_deleted_before_a_failed_unstaging_is_one_line(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     path = _plant(root, _NEW, b"# Skipped\n")
     (root / ".git/index.lock").touch()
@@ -205,6 +207,25 @@ def test_a_failed_git_call_is_one_line_and_deletes_nothing(tmp_path: Path) -> No
     assert message.startswith("git -c core.hooksPath=/dev/null reset --quiet -- docs/new.md in ")
     assert "exited 128" in message
     assert "\n" not in message
+    assert not path.exists()
+
+
+def test_an_update_that_cannot_be_unstaged_is_restored(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = _plant(root, _OLD, b"# Skipped\n")
+    (root / ".git/index.lock").touch()
+    with pytest.raises(RecordError, match="reset --quiet -- docs/old.md in .* exited 128"):
+        put_back(root, _OLD)
+    assert path.read_bytes() == b"# Old\r\n\xff\xfe no newline at the end"
+
+
+def test_a_staged_new_file_that_cannot_be_unstaged_stays(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = _plant(root, _NEW, b"# Skipped\n")
+    git(root, "add", "--", _NEW)
+    (root / ".git/index.lock").touch()
+    with pytest.raises(RecordError, match="reset --quiet -- docs/new.md in .* exited 128"):
+        put_back(root, _NEW)
     assert path.read_bytes() == b"# Skipped\n"
 
 
