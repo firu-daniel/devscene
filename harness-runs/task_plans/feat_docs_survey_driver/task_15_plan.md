@@ -21,3 +21,7 @@
 
 - `cmp cli/templates/scripts/flows/task_docs_survey.graph.json scripts/flows/task_docs_survey.graph.json` and `cmp cli/templates/scripts/autonomous-watcher.sh scripts/autonomous-watcher.sh` each print nothing.
 - `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/task_docs_survey.graph.json` accepts the graph.
+
+**Deviations from plan:**
+
+- Plan said the engine session starts at the docs entry only when the survey found documents to write. `devscene-flow-host/src/devscene_flow_host/host/docs_survey_step.py` → `check_docs_survey` also leaves the entry open for a list holding only another run's section and for a docs phase found off. The schema description therefore says "only when the docs survey left it open, as it does when it found documents to write".
