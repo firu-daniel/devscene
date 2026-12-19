@@ -77,11 +77,9 @@ Branch: <branch>
 - The park file tells the person where to edit and how to resume. Add nothing to it.
 - The script has already handled a flagged `answer_<n>.md`: it removes the answer unread and asks its question again, word for word and with the original origin, at the next index. Route the new answer as the original's.
 - **The one exception is an answer to a screen park:** the script removes it and does not ask again.
-- A new answer is screened at the next launch like any other.
 
 ## No override
 
 An unattended run never goes past `UNSAFE`. There is no override answer, marker or dispatch.
 
-- An answer to a screen park never lets the run past it.
 - A parked file stays `UNSAFE` until its bytes change. A launch that finds it unchanged parks again with no agent dispatched.

@@ -19,7 +19,7 @@ Checked by reading, with no test suite run:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Delete two repeated rules from the prompt-injection screen _(layer: plugin)_
+1. [x] **Finding 1** — Delete two repeated rules from the prompt-injection screen _(layer: plugin)_
 2. [ ] **Finding 2** — Complete the table of code that cites the screen's steps by number _(layer: general)_
 
 ---
