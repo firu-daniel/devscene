@@ -243,14 +243,14 @@
 #     <root>/instructions/plan_orchestration_instructions_core.md are readable,
 #     and either the run's ledger is absent or its planning phase, Phase A or
 #     an implemented-branch review, the branch review, the skeptic review, the
-#     Run gates phase, the branch statistics, the improvement observations,
-#     the clarification digest or the run-complete entry (`A1.5g`, `A1.5f`,
-#     `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do`,
-#     `Dc`, `D` — PLANNING_DRIVER_REVIEW_ENTRIES, a mirror of the flow host's
-#     `PHASE_TABLES` review rows, branch review row, skeptic review row, Run
-#     gates row, branch-statistics row, observations row, clarification-digest
-#     row and run-complete row, the last owning RUN_COMPLETE_ENTRY) is
-#     pending, or
+#     Run gates phase, the docs survey, the branch statistics, the improvement
+#     observations, the clarification digest or the run-complete entry
+#     (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`,
+#     `G`, `Dd`, `Ds`, `Do`, `Dc`, `D` — PLANNING_DRIVER_REVIEW_ENTRIES, a
+#     mirror of the flow host's `PHASE_TABLES` review rows, branch review row,
+#     skeptic review row, Run gates row, docs-survey row, branch-statistics
+#     row, observations row, clarification-digest row and run-complete row,
+#     the last owning RUN_COMPLETE_ENTRY) is pending, or
 #     the branch's clarifications directory holds an answered top-level pair
 #     the driver raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
@@ -1518,14 +1518,15 @@ PLANNING_DRIVER_RAISED_BY_SUFFIX=' (script-driven planning)'
 
 # Mirrors devscene-flow-host/src/devscene_flow_host/records/ledger.py →
 # PARITY_REVIEW_ENTRIES, ARCHITECTURE_REVIEW_ENTRIES, BRANCH_REVIEW_ENTRIES,
-# CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, STATISTICS_ENTRY,
-# OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY then RUN_COMPLETE_ENTRY, in
-# that order: the ledger entries the review rows, the branch review row, the
-# skeptic review row, the Run gates row, the branch-statistics row, the
-# observations row, the clarification-digest row and the run-complete row of
-# host/phases.py → PHASE_TABLES own (READY, under SCRIPT-DRIVEN PLANNING IS AN
-# OPT-IN PILOT in the header).
-PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f G Ds Do Dc D"
+# CODE_REVIEW_ENTRY, SKEPTIC_REVIEW_ENTRIES, RUN_GATES_ENTRY, DOCS_ENTRY,
+# STATISTICS_ENTRY, OBSERVATIONS_ENTRY, CLARIFICATION_DIGEST_ENTRY then
+# RUN_COMPLETE_ENTRY, in that order: the ledger entries the review rows, the
+# branch review row, the skeptic review row, the Run gates row, the docs-survey
+# row, the branch-statistics row, the observations row, the
+# clarification-digest row and the run-complete row of host/phases.py →
+# PHASE_TABLES own (READY, under SCRIPT-DRIVEN PLANNING IS AN OPT-IN PILOT in
+# the header).
+PLANNING_DRIVER_REVIEW_ENTRIES="A1.5g A1.5f A2g A2f Bg Bm C C2g C2m C2f G Dd Ds Do Dc D"
 
 # One derivation, exported once rather than re-derived per event: it keys every
 # notification title, the daemon identity and the machine-level lane on this
@@ -3972,7 +3973,7 @@ planning_driver_ready() {
   if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
     ! planning_driver_review_pending "$ledger" &&
     ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch"; then
-    PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending"
+    PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the docs survey, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending"
     return 1
   fi
   PLANNING_DRIVER_PLUGIN_ROOT="$HR_PLUGIN_RUNTIME_ROOT"
