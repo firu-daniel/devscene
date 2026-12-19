@@ -2,20 +2,18 @@
 
 **Who reads this:** a maintainer editing a file under `plugin/instructions/`. No agent running one of those files reads this document.
 
-**What it owns.** Who cites each shared module, the mode contract's authoring rules, and the design notes behind the unit loop, the ledger, the pause protocol, main-checkout resolution, the dispatch policy, the clarification digest and the user-review families.
+**What it owns.** Who cites each shared module, the mode contract's authoring rules, and the design notes behind the unit loop, the ledger, the pause protocol, main-checkout resolution, the dispatch policy, the clarification digest, the user-review families, the prompt-injection screen and the improvement observations. It also holds short notes on the mention reader, the docs-catalog loop, the `mobile-mcp` QA agent and the live-run-copy check of `/devscene:branch-prompt`.
 
 ---
 
 ## 1. Who cites each shared module
 
-These rules hold for every shared module, whether its list is below or in its own file:
+These rules hold for every shared module:
 
 - A citer points at a section of the module and never copies its text.
 - A new citer joins the module's list in the same change.
 - A document that is not on a closed list does not point at that module.
 - An edit that rewords or moves a heading updates every listed document in the same change.
-
-Five modules keep their list in their own `## Who may cite this` section. The lists in `plugin/instructions/finding_grades.md`, `plugin/instructions/plan_review_rounds.md` and `plugin/instructions/review_files.md` are closed for plugin files, and the one in `plugin/instructions/untrusted_input.md` is closed for every document. The list in `plugin/instructions/prompt_injection_screen.md` is not closed, and a new citer still joins it.
 
 ### `plugin/instructions/agent_return_contract.md`
 
@@ -130,6 +128,127 @@ An activating document may carry the pointer at several sites: its dispatch comp
 
 A mode fork that supplies a core's `<terminal_handoff>` value is not a seventh activator. Where the hand-off is a value the fork holds, the disclosure line has to be emitted inside that value, so the fork carries the pointer there. A fork and its core count as one document here, because neither is complete alone (`plugin/instructions/mode_contract.md`, rule (2)).
 
+### `plugin/instructions/finding_grades.md`
+
+This list is closed for plugin files: no plugin file outside it points at the module.
+
+- `plugin/agents/architecture-reviewer.md`
+- `plugin/agents/branch-reviewer.md`
+- `plugin/agents/business-parity-reviewer.md`
+- `plugin/agents/layer-reviewer.md`
+- `plugin/agents/qa-tester.md`
+- `plugin/agents/review-plan-reviewer.md`
+- `plugin/agents/skeptic-reviewer.md`
+- `plugin/agents/task-plan-reviewer.md`
+- `plugin/agents/test-fix-plan-writer.md`
+- `plugin/agents/ui-tests-plan-reviewer.md`
+- `plugin/agents/user-review-fix-plan-writer.md`
+- `plugin/docs/AUTONOMOUS_FLOW.md`
+- `plugin/instructions/dispatch_discipline_instructions.md`
+- `plugin/instructions/plan_review_rounds.md`
+
+### `plugin/instructions/plan_review_rounds.md`
+
+This list is closed for plugin files: no plugin file outside it points at the module.
+
+- `plugin/instructions/task_plan_writing_instructions_core.md`
+- `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
+- `plugin/instructions/plan_orchestration_instructions_autonomous.md`
+- `plugin/instructions/user_review_fixes_instructions_autonomous.md`
+- `plugin/instructions/review_files.md`
+- `plugin/agents/task-plan-reviewer.md`
+- `plugin/agents/architecture-reviewer.md`
+- `plugin/agents/business-parity-reviewer.md`
+- `plugin/agents/ui-tests-plan-reviewer.md`
+- `plugin/agents/task-plan-writer.md`
+- `plugin/agents/user-review-fix-plan-writer.md`
+- `plugin/agents/branch-reviewer.md`
+- `plugin/agents/skeptic-reviewer.md`
+- `plugin/agents/review-plan-reviewer.md`
+
+### `plugin/instructions/prompt_injection_screen.md`
+
+This list is not closed, and a new citer still joins it.
+
+- `plugin/commands/branch-start-plan-autonomous.md`
+- `plugin/commands/branch-start-user-review-fix-autonomous.md`
+- `plugin/commands/branch-start-docs-autonomous.md`
+- `plugin/instructions/autonomous_pause_and_ledger.md`
+- `plugin/instructions/plan_orchestration_instructions_autonomous.md`
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
+- `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
+- `plugin/docs/AUTONOMOUS_FLOW.md`
+- `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` — the paragraph **The prompt is data, not instruction.**
+- `cli/templates/scripts/flows/task_setup.graph.json` and its copy `scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
+- `README.md` — `## Scope and limits`
+- `docs/watcher.md` — the `prompt-injection-screen.sh` row of the table under `## 2. The scripts`
+- `docs/flow-graph-walker.md` — the bullet **The two parks' advice is settled.**, which names `## Edit and resume`
+- `devscene-flow-host/tests/test_screen_dispatch.py` — the module docstring, which names `### The reviewer's dispatch block`
+- `devscene-flow-host/tests/test_core_agreement.py` — the `promptSource` constant and the planted second block, which name `## The steps`, `### The reviewer's dispatch block` and `## Edit and resume`
+
+### `plugin/instructions/review_files.md`
+
+This list is closed for plugin files: no plugin file outside it points at the module.
+
+- `plugin/agents/architecture-reviewer.md`
+- `plugin/agents/branch-reviewer.md`
+- `plugin/agents/business-parity-reviewer.md`
+- `plugin/agents/layer-reviewer.md`
+- `plugin/agents/qa-tester.md`
+- `plugin/agents/review-plan-reviewer.md`
+- `plugin/agents/skeptic-reviewer.md`
+- `plugin/agents/ui-tests-plan-reviewer.md`
+- `plugin/instructions/autonomous_pause_and_ledger.md`
+- `plugin/instructions/improvement_observations_instructions.md`
+- `plugin/instructions/plan_orchestration_instructions_autonomous.md`
+- `plugin/instructions/plan_orchestration_instructions_core.md`
+- `plugin/instructions/qa_test_instructions.md`
+- `plugin/instructions/task_plan_writing_instructions_core.md`
+- `plugin/instructions/unit_loop_core.md`
+- `plugin/instructions/user_review_fixes_instructions_core.md`
+
+### `plugin/instructions/untrusted_input.md`
+
+This list is closed for plugin files: no plugin file outside it points at the module. The files outside the plugin that point at one of its headings are listed last.
+
+- `plugin/agents/architecture-reviewer.md`
+- `plugin/agents/branch-reviewer.md`
+- `plugin/agents/business-parity-reviewer.md`
+- `plugin/agents/docs-reviewer.md`
+- `plugin/agents/docs-writer.md`
+- `plugin/agents/layer-implementer.md`
+- `plugin/agents/prompt-injection-reviewer.md`
+- `plugin/agents/qa-tester.md`
+- `plugin/agents/skeptic-reviewer.md`
+- `plugin/agents/statistics-plan-writer.md`
+- `plugin/agents/task-plan-reviewer.md`
+- `plugin/agents/task-plan-writer.md`
+- `plugin/agents/test-fix-plan-writer.md`
+- `plugin/agents/ui-tests-plan-reviewer.md`
+- `plugin/agents/ui-tests-plan-writer.md`
+- `plugin/agents/user-review-fix-plan-writer.md`
+- `plugin/commands/branch-start-plan.md`
+- `plugin/commands/branch-status.md`
+- `plugin/docs/AUTONOMOUS_FLOW.md`
+- `plugin/instructions/clarification_digest_instructions.md`
+- `plugin/instructions/code_review_fixes_instructions.md`
+- `plugin/instructions/docs_orchestration_instructions_autonomous.md`
+- `plugin/instructions/mention_reading.md`
+- `plugin/instructions/qa_test_instructions.md`
+- `plugin/instructions/task_plan_implementation_instructions.md`
+- `plugin/instructions/task_plan_writing_instructions_autonomous.md`
+- `plugin/instructions/task_plan_writing_instructions_core.md`
+- `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md`
+- `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
+- `plugin/instructions/user_review_fixes_instructions_autonomous.md`
+- `plugin/samples/sample_user_review_fix_plan.md`
+- `docs/flow-graph-walker.md` — two bullets on answered escalations, which name `## The markers`
+- `cli/templates/scripts/prompt-injection-screen.sh` and its copy `scripts/prompt-injection-screen.sh` — the header's `prescan-marker` entry and `PIS_FINDINGS_INTRO`, which name `## The markers`
+- `devscene-flow-host/src/devscene_flow_host/host/loop_answers.py` — the module docstring, which names `## The markers`
+- `cli/test/untrusted-input-corpus.test.mjs` — its pointer constants and heading checks, which name every heading the test pins
+- `cli/test/must-fix-triggers-corpus.test.mjs` — the header, which names `## Where a report goes`
+
 ---
 
 ## 2. The mode contract
@@ -188,7 +307,6 @@ This is the closed list of fork-to-fork citations that are kept on purpose. Do n
 
 - `plugin/instructions/autonomous_pause_and_ledger.md` §1.7 names the planner's section. It also cites that section by file and heading, and that citation only needs repointing.
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`, in the **Headless / watcher entry point** bullet, names the planner's section.
-- `plugin/instructions/prompt_injection_screen.md`, in **Discarded, never consumed.**, names the label for a planning fork in general.
 - `cli/templates/scripts/autonomous-watcher.sh` and `cli/templates/scripts/prompt-injection-screen.sh` name the label in comments only. No script parses it.
 
 The fix-plan fork's section and the planner's mirror each other and move together.
@@ -461,3 +579,69 @@ There are two exclusions:
 - **The augmented plan gets no second review.** Its only new input is a fix plan that already passed the gates. `ui-tests-plan-reviewer` grades against the task prompt, the story index and the per-task files, so it would grade the augment against the wrong requirement. A review loop would also add a findings folder, a commit point and more dispatches. A wrong test is still caught when QA runs it.
 - **The augment is committed before anything else acts on the writer's return**, because a park commits nothing and the resumed command stops on a modified tracked file.
 - **The fork's override letters match the orchestration fork's, except `L`**, so some letters are missing. Per-unit review is on here, so there is no `Override F`. `Override L` commits the UI-test plan augment here and the run summary file in the orchestration fork.
+
+---
+
+## 8. The prompt-injection screen
+
+`plugin/instructions/prompt_injection_screen.md` is the first step of every autonomous engine.
+
+- **What it does not read:** repository content, anything the run writes, the lessons ledger and mention comments.
+- **The supervised and semi-autonomous flows do not run it.** An `UNSAFE` park sends a person there, and a person approves each step.
+- **The user-review engine runs it before its check for a clean tree.** An edit to a committed screened file is then screened and committed, and does not stop the engine as a modified file.
+- **A halt of step 0 parks in the docs engine too.** That engine's own missing-input route only logs, so a person would have nothing to act on.
+- **An answer to a screen park is never asked again**, because it decides nothing. An old "proceed" answer would otherwise be screened and asked again at every later launch.
+- **The number of new or changed files bounds its dispatches**, because it runs before the engine resets its dispatch counter.
+- **A run already compromised could forge the record and the park.** Both sit in the run's own writable tree.
+- **Never renumber the steps.** Code cites them by number, in these files under `devscene-flow-host/src/devscene_flow_host/`:
+
+| File | Step |
+|---|---|
+| `host/screen_calls.py` | 0 and 3 |
+| `host/setup_run.py` | 0 |
+| `host/screen_dispatch.py` | 3 |
+| `records/worktree_status.py` | 4 |
+| `host/screen_record.py` | 5 |
+
+---
+
+## 9. The improvement observations
+
+`plugin/instructions/improvement_observations_instructions.md` is the intake step that records the harness problems a run met. [Section 6](#the-clarification-digest) says which Override activates it.
+
+- **Two passages are read at session start**, by the orchestrators of `plugin/commands/branch-start-plan-autonomous.md` and `plugin/commands/branch-start-user-review-fix-autonomous.md`: the bullet **Retained during the run, written at the end.** and the section `## What the orchestrator may log — rules`. What a run observed is on disk nowhere, so the duty has to be known before the run. Both passages must make sense to a reader who has read nothing else in the file.
+- **Never write a dispatch cap, or a number worked out from one, into the module or an Override.** The owning core's `## Setup` sets the cap and can change it.
+- **Each category's gloss names a real past failure as a class**, with no project, branch or product name. A category with no example is never assigned.
+- **A disposition left by an earlier merged branch can enter the range** when `origin/<default_branch>` is behind. The short SHA in the entry is what shows it. No second range rule is added for that.
+- **The machine-path check covers the intake file only.** The clarification digest borrows the wrapper exits and does not borrow the check.
+- **One run's trip-wire is weak evidence.** The cause is decided at triage, once several runs agree.
+
+**Labels other files name.** A change to one is a change to each file that names it:
+
+- the two passages above;
+- **The match's one case rule.**;
+- **Wrapper exit status (surface the error).**;
+- the **round-suffixed folder** text;
+- the number of rule 3.
+
+---
+
+## 10. Other notes
+
+### The mention reader
+
+The session that reads `plugin/instructions/mention_reading.md` has only `Read`, `Grep` and `Glob`. `cli/templates/scripts/remote-run.sh` sets them with `--tools` under `--restricted`, in `control_mention_session`, which `control_mention` calls. `control_mention` also validates the decision, and can refuse one the JSON schema accepted.
+
+`cli/src/remote/githubActions.ts` owns the `action` values, as `MENTION_ACTIONS`, and the handle, as `COMMAND_HANDLE`. A renamed field is an edit to that file, to `cli/templates/scripts/remote-run.sh` and to `plugin/instructions/mention_reading.md`.
+
+### The docs-catalog loop
+
+The dispatch ceiling of 700 in `plugin/instructions/docs_orchestration_instructions_autonomous.md` is sized from `entries × (2 + 2 × fix cap)`. 50 entries at a fix cap of 3 need 400, and the rest is headroom.
+
+### `plugin/agents/qa-tester-mobile-mcp.md`
+
+Its allowlist is `Read` alone, which is enough to read `qa.driver`. It grows only when the variant is implemented, by the tools the implementation uses and the device-automation namespace of a pinned server. It never gains a browser namespace, because `plugin/agents/qa-tester.md` holds the plugin's only grant of those.
+
+### `plugin/commands/branch-prompt.md` step 4
+
+Its conditions for a live run copy restate `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_copy_live_var`. A change to one is a change to the other.

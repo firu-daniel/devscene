@@ -237,7 +237,7 @@ Per-test files: <state_dir>/ui_test_plans/<branch>/
 
 On an `outcome` of `returned`, note `` `ui-tests-plan-writer.ui_test_index` ``, `` `ui-tests-plan-writer.ui_test_files_dir` `` and `` `ui-tests-plan-writer.tests_count` `` for the hand-off; do not read the files themselves.
 
-**No-UI short-circuit.** On an `outcome` of `no_ui` (the writer wrote no plan because the branch renders no interactively-testable UI), pass `no_ui`: there is no plan to review, and the walker dispatches no reviewer. Note the no-UI outcome and `` `ui-tests-plan-writer.reason` `` for the hand-off. Do **not** treat the absent index as an error.
+**No-UI short-circuit.** On an `outcome` of `no_ui`, pass `no_ui`: there is no plan to review, and the walker dispatches no reviewer. Note the no-UI outcome and `` `ui-tests-plan-writer.reason` `` for the hand-off. Do **not** treat the absent index as an error.
 
 On an `outcome` of `questions`, pass `questions`; on the walker's `binding: <ask>`, **stop and route each `` `ui-tests-plan-writer.questions` `` item through `<ask>` verbatim** (same handling as the task-plan-writer). If an answer comes back, pass `answered` and dispatch the writer the walker then prints with each answer appended to the prompt between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`. Do not invent answers.
 

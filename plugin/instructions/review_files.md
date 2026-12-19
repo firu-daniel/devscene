@@ -43,24 +43,3 @@ For a split review that fails on any finding, the readiness list settles a disag
 - A `FAIL` over an index listing none is a return that fails `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return`.
 
 An uncommitted review file an interrupted session left is never a result: the review runs again and replaces it.
-
-## Who may cite this
-
-These documents point at a section of this file:
-
-- `${CLAUDE_PLUGIN_ROOT}/agents/architecture-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/branch-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/business-parity-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/layer-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/ui-tests-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_autonomous.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/qa_test_instructions.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fixes_instructions_core.md`

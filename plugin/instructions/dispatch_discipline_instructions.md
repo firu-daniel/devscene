@@ -145,5 +145,3 @@ or, when this session added nothing to any dispatch prompt **and no return carri
 `📌 Dispatch additions: none`
 
 `<N>` is the number of blocks this session wrote: never an estimate, and never counting a block an earlier session or round wrote or one you reverted. Where the commit did not land, say so on the same line with the wrapper's exit code.
-
-## Activation
