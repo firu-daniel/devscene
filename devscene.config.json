@@ -110,6 +110,10 @@
       "covers": "plugin/**/*.md"
     },
     {
+      "test": "test/untrusted-input-corpus.test.mjs",
+      "covers": "docs/instruction-files.md"
+    },
+    {
       "test": "test/commit-step-calls.test.mjs",
       "covers": "plugin/**/*.md"
     },
@@ -256,6 +260,10 @@
     {
       "test": "test/review-files-corpus.test.mjs",
       "covers": "plugin/schemas/**"
+    },
+    {
+      "test": "test/review-files-corpus.test.mjs",
+      "covers": "docs/instruction-files.md"
     },
     {
       "test": "test/direct-instruction-corpus.test.mjs",

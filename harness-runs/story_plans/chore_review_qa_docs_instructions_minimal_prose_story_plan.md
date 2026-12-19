@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 16. [x] **Task 16** — Bring the observations file's dispositions, findings exception and entry format to the bar _(layer: plugin)_ _(points: 20)_
 17. [x] **Task 17** — Bring the observations file's commit, resume and summary sections to the bar _(layer: plugin)_ _(points: 20)_
 18. [x] **Task 18** — Rewrite the directory README for a person browsing it _(layer: plugin)_ _(points: 10)_
-19. [ ] **Task 19** — Register the moved lists' tree guards and correct one developer note _(layer: general)_ _(points: 5)_
+19. [x] **Task 19** — Register the moved lists' tree guards and correct one developer note _(layer: general)_ _(points: 5)_
 
 ## Scope register
 

@@ -299,7 +299,6 @@ This is the closed list of fork-to-fork citations that are kept on purpose. Do n
 
 - `plugin/instructions/autonomous_pause_and_ledger.md` §1.7 names the planner's section. It also cites that section by file and heading, and that citation only needs repointing.
 - `plugin/instructions/plan_orchestration_instructions_autonomous.md`, in the **Headless / watcher entry point** bullet, names the planner's section.
-- `plugin/instructions/prompt_injection_screen.md`, in **Discarded, never consumed.**, names the label for a planning fork in general.
 - `cli/templates/scripts/autonomous-watcher.sh` and `cli/templates/scripts/prompt-injection-screen.sh` name the label in comments only. No script parses it.
 
 The fix-plan fork's section and the planner's mirror each other and move together.
