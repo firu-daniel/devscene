@@ -175,7 +175,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, read `${CLAUDE_PLUGIN_ROOT}/instructions/docs_phase_instructions.md` and follow it. It updates the affected docs under `<docs_root>`.
 
 - **Best-effort — never a gate.** Log any failure and proceed to D.1/D.2.
-- **Ledger / resume (Override G).** The docs phase owns `Dd`. A pause before the flip re-enters it, and it continues from its target list; after the flip it is never run again, a failed run of it included.
+- **Ledger / resume (Override G).** The docs phase owns `Dd`. A pause before the flip re-enters it; after the flip it is never run again, a failed run of it included.
 
 ---
 
