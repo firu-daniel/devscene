@@ -27,7 +27,7 @@ The tasks follow the configured layer order, with the catch-all layer last.
 Each entry resolves to `harness-runs/task_plans/feat_docs_phase_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Let the commit wrapper commit a document with its tick and records _(layer: cli)_ _(points: 20)_
-2. [ ] **Task 2** — Extend the docs-survey graph to write, review and commit each document _(layer: cli)_ _(points: 15)_
+2. [x] **Task 2** — Extend the docs-survey graph to write, review and commit each document _(layer: cli)_ _(points: 15)_
 3. [ ] **Task 3** — Give the docs phase one dispatch block per agent call _(layer: plugin)_ _(points: 15)_
 4. [ ] **Task 4** — State who ticks the docs entry when the driver writes the documents _(layer: plugin)_ _(points: 8)_
 5. [ ] **Task 5** — Read each target of the list and the range its documents cover _(layer: devscene-flow-host)_ _(points: 15)_

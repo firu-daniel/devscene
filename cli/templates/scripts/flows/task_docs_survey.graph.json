@@ -1,11 +1,25 @@
 {
   "formatVersion": 6,
   "flow": "task_docs_survey",
-  "description": "Phase D's docs survey step. check decides whether the branch needs a survey and reads a list an earlier session left; survey dispatches docs-writer once and its targets are written to the list; commit and land commit the list, with the docs entry ticked when there is nothing to write; tick ticks that entry alone after a failure. A committed list with targets ends the walk with the entry open, for the engine session, and so does a docs phase found off, whose entry is never ticked. No failure of the survey or of the list's commit parks: only a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with survey, so no pause leaves the list uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "description": "Phase D's docs phase: the survey, then every document it lists, then the docs entry's tick. check decides whether the branch needs a survey and reads a list an earlier session left; survey dispatches docs-writer once and its targets are written to the list; commit and land commit the list, with the docs entry Dd ticked in that commit when there is nothing to write. next chooses each step from the list, HEAD and the progress record on disk, and an open list enters the walk there. write has docs-writer write the target's document, review has docs-reviewer review it, and revise has docs-writer revise it from the review's findings; index has docs-writer fold the written documents into the documentation index, without a review. save commits the document with its tick in the list and its records; close puts a target's document back and commits the target as skipped with its cause; finish commits whatever the list and its records still hold; tick then ticks Dd, and is also where a failed survey goes. PASS and FAIL carry no verdict: GraphScene requires a counter on a cycle a fail verdict opens, and a counter at its cap can only stop the run, while this phase must commit the document and go on. next_docs_target holds the limit of three revisions instead. The walk ends with Dd open in two cases only: a list the engine session must continue, and a docs phase the survey found off. No failure to survey, or to write, review or commit a document, parks: only a function that failed outright or a tick that did not land reaches <ask>. commit is atomic with survey, so no pause leaves the list uncommitted between the two. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {
     "outcomes": {
       "survey": {},
       "written": {},
+      "open": {},
+      "write": {},
+      "review": {},
+      "revise": {},
+      "index": {},
+      "save": {},
+      "close": {},
+      "done": {},
+      "PASS": {},
+      "FAIL": {},
+      "refused": {},
+      "closed": {},
+      "stopped": {},
+      "finished": {},
       "listed": {},
       "nothing": {},
       "not_surveyed": {},
@@ -34,6 +48,10 @@
     "functions": {
       "check_docs_survey": {},
       "commit_docs_targets": {},
+      "next_docs_target": {},
+      "commit_docs_document": {},
+      "close_docs_target": {},
+      "finish_docs_list": {},
       "tick_docs_survey": {}
     }
   },
@@ -54,6 +72,9 @@
         },
         "written": {
           "to": "land"
+        },
+        "open": {
+          "to": "next"
         },
         "listed": {
           "to": "survey_end"
@@ -99,6 +120,9 @@
       "atomicWithPredecessor": true,
       "outcomes": {
         "committed": {
+          "to": "next"
+        },
+        "nothing": {
           "to": "survey_end"
         },
         "not_committed": {
@@ -118,6 +142,9 @@
       "function": "commit_docs_targets",
       "outcomes": {
         "committed": {
+          "to": "next"
+        },
+        "nothing": {
           "to": "survey_end"
         },
         "not_committed": {
@@ -129,6 +156,168 @@
         "error": {
           "binding": "<ask>",
           "resume": "land"
+        }
+      }
+    },
+    "next": {
+      "kind": "function",
+      "function": "next_docs_target",
+      "outcomes": {
+        "write": {
+          "to": "write"
+        },
+        "review": {
+          "to": "review"
+        },
+        "revise": {
+          "to": "revise"
+        },
+        "index": {
+          "to": "index"
+        },
+        "save": {
+          "to": "save"
+        },
+        "close": {
+          "to": "close"
+        },
+        "done": {
+          "to": "finish"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "next"
+        }
+      }
+    },
+    "write": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs write · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The document dispatch",
+      "outcomes": {
+        "written": {
+          "to": "review"
+        },
+        "phase_disabled": {
+          "to": "close"
+        },
+        "blocker": {
+          "to": "close"
+        },
+        "error": {
+          "to": "close"
+        }
+      }
+    },
+    "review": {
+      "kind": "dispatch",
+      "agent": "docs-reviewer",
+      "heartbeat": "[D · docs review · iter {iteration}] → docs-reviewer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The review dispatch",
+      "outcomes": {
+        "PASS": {
+          "to": "save"
+        },
+        "FAIL": {
+          "to": "next"
+        },
+        "phase_disabled": {
+          "to": "save"
+        },
+        "blocker": {
+          "to": "save"
+        },
+        "error": {
+          "to": "save"
+        }
+      }
+    },
+    "revise": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs revise · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The revision dispatch",
+      "outcomes": {
+        "written": {
+          "to": "review"
+        },
+        "phase_disabled": {
+          "to": "save"
+        },
+        "blocker": {
+          "to": "save"
+        },
+        "error": {
+          "to": "save"
+        }
+      }
+    },
+    "index": {
+      "kind": "dispatch",
+      "agent": "docs-writer",
+      "heartbeat": "[D · docs index · iter {iteration}] → docs-writer",
+      "promptSource": "instructions/docs_phase_instructions.md → ## Loop → ### The INDEX dispatch",
+      "outcomes": {
+        "written": {
+          "to": "save"
+        },
+        "phase_disabled": {
+          "to": "close"
+        },
+        "blocker": {
+          "to": "close"
+        },
+        "error": {
+          "to": "close"
+        }
+      }
+    },
+    "save": {
+      "kind": "function",
+      "function": "commit_docs_document",
+      "outcomes": {
+        "committed": {
+          "to": "next"
+        },
+        "refused": {
+          "to": "close"
+        },
+        "recheck": {
+          "to": "next"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "save"
+        }
+      }
+    },
+    "close": {
+      "kind": "function",
+      "function": "close_docs_target",
+      "outcomes": {
+        "closed": {
+          "to": "next"
+        },
+        "stopped": {
+          "to": "finish"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "close"
+        }
+      }
+    },
+    "finish": {
+      "kind": "function",
+      "function": "finish_docs_list",
+      "outcomes": {
+        "finished": {
+          "to": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "finish"
         }
       }
     },

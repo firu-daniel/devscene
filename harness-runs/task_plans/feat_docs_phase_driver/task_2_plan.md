@@ -38,3 +38,7 @@
 
 - `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/task_docs_survey.graph.json` accepts the graph.
 - Every declared outcome and function is used by a node, and every outcome a node uses is declared.
+
+**Deviations from plan:**
+
+- Evidence downgrade: GraphScene's own vocabulary and static checks were not run on the graph. `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/task_docs_survey.graph.json` was refused by the permission mode ("denied because Claude Code is running in don't ask mode"). The claim rests on the schema validation, which passed, and on a probe run through `scripts/scratch-run.sh`, which found no undeclared or unused outcome or function, no edge to a missing node or binding, no `resume` naming another node, and no unreachable node.
