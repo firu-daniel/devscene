@@ -17,7 +17,7 @@ The three `**Assumption:**` lines in the task plans were judged against the diff
 
 1. [x] **Finding 1** — Drop the resume clauses the two forks restate from the docs phase _(layer: plugin)_
 2. [x] **Finding 5** — List the docs phase among the files that use a mode binding _(layer: general)_
-3. [ ] **Finding 2** — Count the documentation tree as non-product in the nothing-to-survey test _(layer: plugin)_
+3. [x] **Finding 2** — Count the documentation tree as non-product in the nothing-to-survey test _(layer: plugin)_
 4. [ ] **Finding 3** — Retry a refused document commit once before closing its target _(layer: plugin)_
 5. [ ] **Finding 4** — Make the diff-base guard cover ranges ending in `<end>` _(layer: cli)_
 
