@@ -397,6 +397,7 @@ const ARTIFACT_ROWS = [
   ['observations', '', '', '', `chore: Log improvement observations for ${B}`, [`${S}/improvement_observations/${B}.md`]],
   ['dispatch-additions', '', '', '', `chore: Log dispatch additions for ${B}`, [`${S}/dispatch_additions/${B}.md`]],
   ['clarification-digest', '', '', '', `chore: Record clarification digest for ${B}`, [`${S}/clarification_digests/${B}.md`]],
+  ['docs-targets', '', '', '', `chore: Record docs targets for ${B}`, [`${S}/docs_catalog/${B}_doc_targets.md`]],
   ['run-reports', '', '', '', `chore: Record run reports for ${B}`, [`${S}/run_summaries/${B}_reports.json`]],
   ['run-summary', '', '', '', `chore: Add run summary for ${B}`, [`${S}/run_summaries/${B}.md`]],
   ['lessons', '', '', '', `chore: Record lessons for ${B}`, [`${S}/lessons.md`]],
