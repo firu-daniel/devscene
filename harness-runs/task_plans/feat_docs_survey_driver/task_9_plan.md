@@ -36,3 +36,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_survey_step.py` passes.
 - No path through `check_docs_survey` or `commit_docs_targets` returns a `Failed`.
+
+**Deviations from plan:**
+
+- A list on disk that does not parse and cannot be put back is `not_surveyed`, where the plan says the check goes on. A survey section written after the broken one would never be read, so `commit_docs_targets` would answer `recheck` and the walk would survey again without end.
+- **Assumption:** the step-mode outcome of `check_docs_survey` in `DOCS_SURVEY_FUNCTIONS` is `survey`, which the plan leaves open. Reversible: no session walks this graph, so nothing records it.
+- **Assumption:** a commit that landed wrong also reports its push through `report_push`, as `host/clarification_digest_step.py` does. Reversible: it changes no outcome.
