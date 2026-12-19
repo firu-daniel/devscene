@@ -16,10 +16,10 @@ a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticke
 `--extra` only when given, then `--flip` only when given, never `--push` or `--id`, and maps exits
 `0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
 line, a loop row's `A`, a review entry, each skeptic review entry, the code-review entry `C`, the
-branch-statistics entry `Ds`, the improvement-observations entry `Do`, the clarification-digest
-entry `Dc` and the run-complete entry `D` as well as a planning entry, leaves a resolved one
-byte-identical, and refuses an unknown entry, the QA entry `E` included, a missing ledger and a
-missing line with their exact messages.
+docs entry `Dd`, the branch-statistics entry `Ds`, the improvement-observations entry `Do`, the
+clarification-digest entry `Dc` and the run-complete entry `D` as well as a planning entry, leaves
+a resolved one byte-identical, and refuses an unknown entry, the QA entry `E` included, a missing
+ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -652,7 +652,7 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Ds, Do, Dc or D, not 'P4'"
+        " C, G, Dd, Ds, Do, Dc or D, not 'P4'"
     )
 
 
@@ -662,7 +662,7 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Ds, Do, Dc or D, not 'B'"
+        " C, G, Dd, Ds, Do, Dc or D, not 'B'"
     )
 
 
@@ -734,6 +734,14 @@ def test_a_loop_rows_entry_is_flipped(tmp_path: Path) -> None:
     assert ledger.read_text(encoding="utf-8") == "- [x] A. x\n"
 
 
+def test_the_docs_entry_is_flipped_and_its_neighbours_left_open(tmp_path: Path) -> None:
+    ledger = _plant_ledger(tmp_path, "- [ ] G. g\n- [ ] Dd.     Docs resolved\n- [ ] Ds. s\n")
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "Dd") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        "- [ ] G. g\n- [x] Dd.     Docs resolved\n- [ ] Ds. s\n"
+    )
+
+
 def test_the_statistics_entry_is_flipped_and_the_closing_entry_left_open(tmp_path: Path) -> None:
     ledger = _plant_ledger(
         tmp_path, "- [x] G. g\n- [ ] Ds. Branch statistics resolved\n- [ ] D. Run complete\n"
@@ -799,7 +807,7 @@ def test_the_qa_entry_is_still_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "E")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Ds, Do, Dc or D, not 'E'"
+        " C, G, Dd, Ds, Do, Dc or D, not 'E'"
     )
     assert ledger.read_bytes() == text.encode("utf-8")
 

@@ -46,15 +46,15 @@ The rule:
   riding on an artifact commit is the wrapper's, through `--flip`. It flips a planning entry, a
   loop row's ledger entry (`IMPLEMENTATION_ENTRY`), a review entry (`PARITY_REVIEW_ENTRIES`,
   `ARCHITECTURE_REVIEW_ENTRIES`, `BRANCH_REVIEW_ENTRIES`, `SKEPTIC_REVIEW_ENTRIES`), the
-  code-review fix entry (`CODE_REVIEW_ENTRY`), the Run gates entry (`RUN_GATES_ENTRY`), the
-  branch-statistics entry `Ds` (`STATISTICS_ENTRY`), the improvement-observations entry `Do`
-  (`OBSERVATIONS_ENTRY`), the clarification-digest entry `Dc` (`CLARIFICATION_DIGEST_ENTRY`) or the
-  run-complete entry `D` (`RUN_COMPLETE_ENTRY`), any other a `ValueError`. The first line opening
-  an entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line kept and
-  returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file is
-  replaced atomically, through a temporary file in its own directory and `os.replace`, with mode
-  `0o644`. It writes the file only; the `ledger-flip`
-  commit is the caller's next `commit_artifact` call.
+  code-review fix entry (`CODE_REVIEW_ENTRY`), the Run gates entry (`RUN_GATES_ENTRY`), the docs
+  entry `Dd` (`DOCS_ENTRY`), the branch-statistics entry `Ds` (`STATISTICS_ENTRY`), the
+  improvement-observations entry `Do` (`OBSERVATIONS_ENTRY`), the clarification-digest
+  entry `Dc` (`CLARIFICATION_DIGEST_ENTRY`) or the run-complete entry `D` (`RUN_COMPLETE_ENTRY`),
+  any other a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
+  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves
+  the file untouched and returns `False`. The file is replaced atomically, through a temporary file
+  in its own directory and `os.replace`, with mode `0o644`. It writes the file only; the
+  `ledger-flip` commit is the caller's next `commit_artifact` call.
 
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
@@ -85,6 +85,7 @@ from devscene_flow_host.records.ledger import (
     BRANCH_REVIEW_ENTRIES,
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
+    DOCS_ENTRY,
     DONE_MARK,
     IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
@@ -137,6 +138,7 @@ _FLIPPABLE_ENTRIES: Final = (
     *SKEPTIC_REVIEW_ENTRIES,
     CODE_REVIEW_ENTRY,
     RUN_GATES_ENTRY,
+    DOCS_ENTRY,
     STATISTICS_ENTRY,
     OBSERVATIONS_ENTRY,
     CLARIFICATION_DIGEST_ENTRY,
@@ -356,7 +358,7 @@ def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) 
     if entry not in _FLIPPABLE_ENTRIES:
         raise ValueError(
             "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-            f" C, G, Ds, Do, Dc or D, not '{entry}'"
+            f" C, G, Dd, Ds, Do, Dc or D, not '{entry}'"
         )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()
