@@ -32,3 +32,7 @@
 - `diff cli/templates/scripts/lib/unit-commit-lib.sh scripts/lib/unit-commit-lib.sh` and `diff cli/templates/state-dir/flow_progress/README.md harness-runs/flow_progress/README.md` each print nothing.
 - Every path and symbol the new subsection names exists.
 - Each command in the story index's `## Scope register` is run again, and every file it prints has a row there.
+
+**Deviations from plan:**
+
+- The new subsection also names `cli/templates/state-dir/docs_catalog/README.md` among the files a format change reaches. The plan's list omits it, but that README describes the list's sections and marks (Task 1), so a format change would leave it wrong.
