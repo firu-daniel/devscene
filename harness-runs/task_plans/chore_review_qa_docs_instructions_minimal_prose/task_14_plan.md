@@ -49,7 +49,10 @@
 | `<MAIN_REPO>` row, each sentence | One that guesses a path when none resolves, or spells it through a variable. |
 | `<repo_root>` row | One that writes `$REPO_ROOT` in the commit command. |
 | **Placeholder resolution.**, both sentences | One that takes `<branch>` from the file that sent it here, or stops instead of reading its `## Setup`. |
-| `## The script-driven path`, the two arms of `Do` | One that writes a second set of entries after the driver closed the step, or skips a step it owes. |
+| `## The script-driven path`, the driver creates the file, adds to it and commits it when each drive ends | One that finds a committed file it never wrote, and writes it anew or takes its entries for those of an earlier session of its own. |
+| — how the driver's sections are headed, and the closing label after the last of them | One that cannot tell the driver's entries from its own, or appends between two driver sections. |
+| — adding no entry for an occurrence a driver section already reports | One that logs the same stalled dispatch a second time, so that triage counts it twice. |
+| — the two arms of `Do` | One that writes a second set of entries after the driver closed the step, or skips a step it owes. |
 | — leaving the driver's sections alone, and the closing label | One that edits the driver's text or adds a label the driver's reader does not expect. |
 | — ignoring `Do` in the user-review flow | One that skips its step because an earlier run's ledger closed `Do`. |
 

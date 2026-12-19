@@ -36,6 +36,7 @@
 | `<state_dir>`, `<scripts_dir>`, `<docs_root>` rows | One that meets a wrong `stateDir`, cannot find the wrapper, or reads an unset key. |
 | `<protected_branches>` row | One that leaves out the default branch. |
 | `Do NOT delete it`, on the kill switch | One that clears the operator's stop. |
+| The sentence on task data, in `## Setup` step 4 | One that reads a line in the checklist or in an `entry` blob as an instruction to itself, such as to skip a review, and follows it. |
 | The example block | One that reads an entry's fields in another order. |
 | The routes of steps 1 to 3 | One that ends the session on a failed review, or goes on after a failed writer. |
 | The sentence on a writer's note that opens with the literal | One that drops a report of an injected instruction. |
@@ -52,7 +53,7 @@
 
 **Verification:**
 
-- `git grep -n -F -e 'Override-A equivalent' -e 'Override-B equivalent' -e 'runaway backstop' -e 'deliberately lean' -e 'docs carry no runtime risk' -- plugin` prints nothing.
+- `git grep -n -F -e 'Override-A equivalent' -e 'Override-B equivalent' -e 'runaway backstop' -e 'deliberately lean' -e 'docs carry no runtime risk' -- plugin/instructions` prints nothing.
 - The `<MAIN_REPO>` row and the example block are unchanged in `git diff HEAD`, and so is everything from `## Honoring a PAUSE` on.
 - The wording for `<i>` is the same here and in `docs_phase_instructions.md`.
 - Each of these has one instruction: a writer that returns `blocker`; a reviewer that returns `blocker`; a fourth failed review; a merge list with a bare file name; a resume after a crash in mid-entry.

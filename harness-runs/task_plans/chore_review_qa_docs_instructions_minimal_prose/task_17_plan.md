@@ -19,7 +19,7 @@
 
 - [ ] **The call.** Open with ``Commit only through the main checkout's wrapper, never with a bare `git add` or `git commit`.`` Keep the fenced call, that it stages the intake file alone and names neither path nor subject, and that it is spelled literally with no `$`, issued once and alone, with the two pointers. Cut the two numbered reasons and the sentences on trailers and drift.
 - [ ] **The machine-path check, as steps.** Before every wrapper call: take the needles, each from one bare command, from the three sources; drop one that is empty, is `/`, is a single path segment or holds a single quote, and log its source; run the fenced `grep` with every needle and the path in single quotes. `1` is clean. `0` is a hit: rewrite it by the entry format's path rule, earlier blocks included, and check again. `2`, a needle command that failed, no needle left, or a file path with a single quote: the check could not run, so log it and go on. With some needles, run with those and log the rest. A hit that cannot be cleared means **no commit**: treat the edit as after exit 2. Keep that the bracketed names are no tokens. Cut the reasons.
-- [ ] **The exits.** As a list: **0** committed, where an `index_sync:` line is reported and never reverted; **1** a refusal or a git failure; **2** a protected branch; **3** nothing to commit, normal when nothing was added, never retried; **4** the branch moved or its ref could not be locked, with the path left staged. Then the duties after 1, 2 or 4, which are logged and never stop the run:
+- [ ] **The exits.** Open with ``Surface every refusal rather than retrying or bypassing it.``, the words the two forks already use, and leave them there. Then, as a list: **0** committed, where an `index_sync:` line is reported and never reverted; **1** a refusal or a git failure; **2** a protected branch; **3** nothing to commit, normal when nothing was added, never retried; **4** the branch moved or its ref could not be locked, with the path left staged. Then the duties after 1, 2 or 4, which are logged and never stop the run:
   - the file was **not tracked before**: leave it in place, and after exit 4 report its path as left staged;
   - the file **was tracked**: put it back to its committed content with the file tool, never `git restore` or `git checkout`, which are refused. After exit 4 also issue the same call once more, without `--flip`, which returns exit 3 and clears the index; report any other status;
   - put the exit, its `error:` line, anything left staged and the observations you could not land in the Done summary.
@@ -33,6 +33,7 @@
 |---|---|
 | The needles' three sources, and dropping a short one | An orchestrator that misses a sibling checkout, or whose `/src` needle flags a correct path for ever. |
 | Single quotes | One whose home directory holds a space, so that `grep` fails. |
+| `Surface every refusal rather than retrying or bypassing it`, here and in the two forks | One that meets a refused call and repeats it, or commits with a bare `git commit` instead. |
 | Tracked or not tracked | One that deletes a first write, or leaves the tree dirty, so that the next launch stops. |
 | The second call after exit 4 | One that reverts the file and leaves the old text staged for the next commit. |
 | No `--flip` on that call | One that commits the tick alone. |

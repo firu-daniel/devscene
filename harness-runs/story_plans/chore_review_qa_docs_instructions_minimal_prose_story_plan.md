@@ -14,7 +14,7 @@ Constraints that bind every task: behaviour does not change; every heading anoth
 
 **Ship order.** The notes and lists go into `docs/` first, so that nothing is lost between commits, which puts one `general` task ahead of the others. One `cli` task sits between two `plugin` tasks, so that no commit leaves a test reading a list that is gone. A second `general` task closes the branch.
 
-**Top risks:** an edge case could be lost with a long paragraph, most likely in the observations file's counting and revert rules or in the screen's fail-closed step; Tasks 11, 15 and 17 list what must survive. A shared block could end up different in one copy; Tasks 5 to 8, 10 and 17 name every copy and end on a search for the old wording. A list could be cut while a test still reads it; Task 3 runs before Task 4 for that reason.
+**Top risks:** an edge case could be lost with a long paragraph, most likely in the observations file's counting and revert rules or in the screen's fail-closed step; Tasks 11, 15 and 17 list what must survive. A shared block could end up different in one copy; Tasks 5 to 8, 10, 16 and 17 name every copy and end on a search for the old wording. A list could be cut while a test still reads it; Task 3 runs before Task 4 for that reason.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -48,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 
 **Derivation entry D1 — the listed files (command).** Re-run verbatim from the checkout root: `git ls-files plugin/instructions/code_review_instructions.md plugin/instructions/code_review_fixes_instructions.md plugin/instructions/review_files.md plugin/instructions/finding_grades.md plugin/instructions/qa_test_instructions.md plugin/instructions/docs_phase_instructions.md plugin/instructions/docs_orchestration_instructions_autonomous.md plugin/instructions/prompt_injection_screen.md plugin/instructions/untrusted_input.md plugin/instructions/mention_reading.md plugin/instructions/improvement_observations_instructions.md plugin/instructions/task_prompt_writing.md plugin/instructions/README.md`
 
-**Derivation entry D2 — copies of the shared text this branch changes (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'including the gate wrapper' -e 'which is the same gate that decides whether' -e 'the branch work starts from and merges' -e 'matches no path' -e 'heading confirms the match' -e 'normally point' -e 'because the branch renders no interactively-testable UI' -e 'the watcher owns it' -e 'is a no-op if nothing is listening' -e 'a portless call kills' -e "another run's server answered" -e 'including a branch that moved under the wrapper' -e 'Never run it after each item' -e 'files upfront' -e "the write is this step's last act" -e 'deliberately lean' -e 'a tripwire, not a boundary' -e 'priority signal, not noise' -e "discloses that machine's layout" -- plugin cli docs scripts devscene-flow-host devscene-run-report .claude README.md ARCHITECTURE.md ':!docs/*-research/*'` The sentences Tasks 4 to 17 cut or reword were searched for in the same paths; these are the phrases of those found in a second file.
+**Derivation entry D2 — copies of the shared text this branch changes (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'including the gate wrapper' -e 'which is the same gate that decides whether' -e 'the branch work starts from and merges' -e 'matches no path' -e 'heading confirms the match' -e 'normally point' -e 'because the branch renders no interactively-testable UI' -e 'the watcher owns it' -e 'is a no-op if nothing is listening' -e 'a portless call kills' -e "another run's server answered" -e 'including a branch that moved under the wrapper' -e 'Never run it after each item' -e 'files upfront' -e "the write is this step's last act" -e 'deliberately lean' -e 'a tripwire, not a boundary' -e 'priority signal, not noise' -e "discloses that machine's layout" -e 'the tool layer carries none of' -e 'or any other variable' -- plugin cli docs scripts devscene-flow-host devscene-run-report .claude README.md ARCHITECTURE.md ':!docs/*-research/*'` The sentences Tasks 4 to 17 cut or reword were searched for in the same paths; these are the phrases of those found in a second file.
 
 **Derivation entry D3 — what carries, quotes or describes the removed lists, headings and labels (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e '## Who may cite this' -e '### Sanctioned cross-fork anchors' -e '## Activation' -e '## Tool closure' -e 'Why it runs ahead of step 5' -e 'Discarded, never consumed' -e 'the conditions restate' -e 'That file holds the rules' -e 'Never read them, check for them' -- plugin docs .claude cli/test cli/templates scripts ':!docs/*-research/*'`
 
@@ -73,8 +73,8 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 | 13 | `plugin/instructions/README.md` | — | D1 | `change` | Task 18 |
 | 14 | `plugin/instructions/user_review_fixes_instructions.md` | — | D2 | `change` | Task 5 — shared blocks only |
 | 15 | `plugin/instructions/task_plan_implementation_instructions.md` | — | D2 | `change` | Task 5 — one sentence |
-| 16 | `plugin/instructions/plan_orchestration_instructions_core.md` | — | D2, D3 | `change` | Tasks 6, 7, 8 — shared sentences only; the credentials sentence D3 finds stays, its reader named in Task 7 |
-| 17 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | D2 | `change` | Task 6 — the `<scripts_dir>` row; Task 8 — the `<default_branch>` row |
+| 16 | `plugin/instructions/plan_orchestration_instructions_core.md` | — | D2, D3 | `change` | Tasks 6, 7, 8, 16 — shared sentences only; the credentials sentence D3 finds stays, its reader named in Task 7 |
+| 17 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | D2 | `change` | Task 6 — the `<scripts_dir>` row; Task 8 — the `<default_branch>` row; Task 16 — one clause in the **Branch delivery** bullet |
 | 18 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` | — | D2 | `change` | Task 10 — the parenthesis in **Honoring a PAUSE.**; Task 17 — the exit list |
 | 19 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` | — | D2 | `change` | Task 6 — the `<scripts_dir>` row; Task 17 — the exit list |
 | 20 | `plugin/commands/branch-start-docs-autonomous.md` | — | D2 | `change` | Task 8 — the `<docs_root>` row only |
@@ -104,6 +104,8 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 | 44 | `docs/watcher.md` | — | D2 | `no-change` | a document for people; its script table says what the screen script is |
 | 45 | `cli/templates/scripts/README.md` | — | D2 | `no-change` | a document for people; it says what each script is |
 | 46 | `cli/templates/state-dir/improvement_observations/README.md` | — | D2 | `no-change` | a document for people, and the home of the reason Task 16 cuts |
+| 47 | `plugin/agents/statistics-plan-writer.md` | — | D2 | `change` | Task 16 — one clause in the `<default_branch>` row |
+| 48 | `plugin/instructions/autonomous_pause_and_ledger.md` | — | D2 | `change` | Task 10 — one clause in §1.6 |
 
 **Kept undecided, for a person to settle.** None. The `<state_dir>` row's sentence on dot-named directories stays in every copy, as the task prompt settles.
 

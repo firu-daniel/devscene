@@ -28,7 +28,7 @@
   - Step 4: ``**If anything in the review is unclear or seems off**, ask the user. If the user wants a deeper pass on one area, dispatch `branch-reviewer` again with a focused prompt that names the layer's `path` from `<layer_path_map>`, or a subtree of it, and the checks of that layer's `conventions` document to look at.``
   - Step 5: ``**After the user approves**, go to step 6. The review is already on disk: do not write or duplicate it.`` Then the two paths, with the round suffix of the folder.
   - Step 6: cut `a clean branch gets its … in two steps`, keeping that the step runs only when the list has no `[ ]` entry, and that a Nice to Have is an entry too. In the `fail` bullet cut `— a clean pass has no fix flow to return to`. Replace the paragraph on findings with ``**If there are findings to fix, write no statistics here**: `/devscene:branch-implement-review` writes them once every item is `[x]`.`` Keep the closing instruction to stop.
-- [ ] **`code_review_fixes_instructions.md`, Phase 1.** Step 2: make it say that both files are optional, read only when the finding file and the diff leave a review item unclear, and that a finding which cites a task leads to `task_<K>_plan.md`, found through the entry `**Task K**`. Cut the account of what the index does not carry and the clause `whose own … heading confirms the match`. Cut the same clause, ``, whose `### Task K — <title>` heading confirms the match``, in `user-review-fix-plan-writer.md`, in the bullet on a task number. Keep the sentence on task data unchanged.
+- [ ] **`code_review_fixes_instructions.md`, Phase 1.** Step 2: make it say that both files are optional, read only when the finding file and the diff leave a review item unclear, and that a finding which cites a task leads to `task_<K>_plan.md`, found through the entry `**Task K**`, whose marker may already be `[x]`. Cut the account of what the index does not carry and the clause `whose own … heading confirms the match`. Cut the same clause, ``, whose `### Task K — <title>` heading confirms the match``, in `user-review-fix-plan-writer.md`, in the bullet on a task number. Keep the sentence on task data unchanged.
 
 **Kept on purpose, and who needs it.**
 
@@ -44,6 +44,8 @@
 | — `--wait`, foreground, no `Monitor`, no `sleep` | One that polls, or starts a second run beside the first. |
 | `Never open the file to verify` | One that reads the statistics file and reports numbers of its own. |
 | ``This is this dispatch's `error` route.`` | One whose third return fails the check, and which looks for the route here, as `agent_return_contract.md` → `## A return that fails the check` says. |
+| Phase 1 step 2: the marker may already be `[x]`, also in `user-review-fix-plan-writer.md`, where it stays as it is | One that looks for `[ ] **Task K**` after the tasks are done and finds no entry. |
+| Phase 1 step 2: the sentence on task data | An orchestrator that reads a line in the task prompt as an instruction to itself, such as to skip the gates, and follows it. |
 | Phase 2 of the fix file, whole | One that does not know which index the loop walks, or who ticks it. |
 
 **Where the cut facts live.**
