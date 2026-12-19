@@ -39,6 +39,10 @@ const UI_TEST = 'devscene/ui_test_plans/feat_w_ui_test_plan.md';
 const UI_REVIEW = 'devscene/qa_reviews/feat_w_qa_review/qa_review_0_t1.md';
 const OBSERVATIONS = 'devscene/improvement_observations/feat_w.md';
 const REPORTS = 'devscene/run_summaries/feat_w_reports.json';
+const DOC = 'docs/guide.md';
+const DOC_TARGETS = 'devscene/docs_catalog/feat_w_doc_targets.md';
+const NEEDS_REVIEW = 'devscene/docs_catalog/needs_review.md';
+const DOC_REVIEW = 'devscene/docs_catalog/reviews/guide/review_0.md';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
 
 /**
@@ -486,6 +490,86 @@ test('each artifact kind commits its table path under its table subject', async 
     assert.equal(ret.plan_flipped, 'none', kind);
     assert.equal(await f.message(), subject, kind);
     assert.match(await f.changed(), new RegExp(`^[AM]\t${file.replaceAll('.', '\\.')}$`), kind);
+  }
+});
+
+test('docs-document: a new document, the list and its records in one commit, then an update', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [DOC_TARGETS]: '- [ ] guide\n', 'unrelated.txt': 'seeded\n' });
+  await f.write('unrelated.txt', 'changed\n');
+  await f.write(DOC, '# The `x` guide\n\nbody\n');
+  await f.write(DOC_TARGETS, '- [x] guide\n');
+  await f.write(NEEDS_REVIEW, 'note\n');
+  await f.write(DOC_REVIEW, 'review\n');
+  const args = ['--artifact', 'docs-document', '--path', DOC, '--path', NEEDS_REVIEW, '--path', dirname(DOC_REVIEW)];
+
+  const created = await f.call(args);
+  assert.equal(created.status, 0, output(created));
+  assert.equal(parseReturn(created.stdout).subject, 'docs: new The x guide');
+  assert.equal(await f.message(), 'docs: new The x guide');
+  assert.equal(await f.changed(), `M\t${DOC_TARGETS}\nA\t${NEEDS_REVIEW}\nA\t${DOC_REVIEW}\nA\t${DOC}`);
+  assert.equal(await f.status(), ' M unrelated.txt\n');
+
+  await f.write(DOC, '# The `x` guide\n\nbetter body\n');
+  const updated = await f.call(args);
+  assert.equal(updated.status, 0, output(updated));
+  assert.equal(await f.message(), 'docs: update The x guide');
+  assert.equal(await f.changed(), `M\t${DOC}`);
+  assert.equal(await f.status(), ' M unrelated.txt\n');
+});
+
+test('docs-document skips an absent record with a warning', async (t) => {
+  const f = await fixture(t);
+  await f.write(DOC, '# Guide\n');
+  await f.write(DOC_TARGETS, '- [x] guide\n');
+  const result = await f.call(['--artifact', 'docs-document', '--path', DOC, '--path', NEEDS_REVIEW]);
+  assert.equal(result.status, 0, output(result));
+  assert.ok(result.stderr.includes(`path '${NEEDS_REVIEW}' does not exist under '${f.wt}' — skipping`), output(result));
+  assert.equal(await f.changed(), `A\t${DOC_TARGETS}\nA\t${DOC}`);
+});
+
+test('docs-targets commits the list alone, or with the records it is given', async (t) => {
+  const f = await fixture(t);
+  await f.write(DOC_TARGETS, '- [ ] guide\n');
+  await f.write(NEEDS_REVIEW, 'note\n');
+  await f.write('src.txt', 'not staged\n');
+
+  const alone = await f.call(['--artifact', 'docs-targets']);
+  assert.equal(alone.status, 0, output(alone));
+  assert.equal(await f.changed(), `A\t${DOC_TARGETS}`);
+
+  await f.write(DOC_TARGETS, '- [-] guide\n');
+  const withRecord = await f.call(['--artifact', 'docs-targets', '--path', NEEDS_REVIEW]);
+  assert.equal(withRecord.status, 0, output(withRecord));
+  assert.equal(await f.message(), 'chore: Record docs targets for feat_w');
+  assert.equal(await f.changed(), `M\t${DOC_TARGETS}\nA\t${NEEDS_REVIEW}`);
+  assert.equal(await f.status(), '?? src.txt\n');
+});
+
+test('docs-document and docs-targets refuse a bad --path, leaving the tree and the branch as they were', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [DOC_TARGETS]: '- [ ] guide\n' });
+  await f.write(DOC_TARGETS, '- [x] guide\n');
+  await f.write(DOC, '# Guide\n');
+  await f.write('notes/record.md', 'outside\n');
+  await symlink(join(f.wt, 'docs'), join(f.wt, 'linked'));
+  await symlink(join(f.wt, DOC), join(f.wt, 'docs', 'link.md'));
+  // Refreshes the git index's cached stat data, so the later status calls leave its bytes alone.
+  const status = await f.status();
+
+  const doc = ['--artifact', 'docs-document'];
+  const cases = [
+    [doc, /^error: --artifact docs-document needs at least one --path$/],
+    [[...doc, '--path', DOC, '--path', 'notes/record.md'], /^error: refusing to commit: --path 'notes\/record\.md' is not under 'devscene\/'$/],
+    [[...doc, '--path', 'linked/guide.md'], /^error: refusing to commit: --path '.*' is reached through the symbolic link 'linked'$/],
+    [[...doc, '--path', 'docs/link.md'], /^error: refusing to commit: --path '.*' is reached through the symbolic link 'docs\/link\.md'$/],
+    [[...doc, '--path', 'docs'], /^error: refusing to commit: --path 'docs' is not a regular file$/],
+    [[...doc, '--path', 'docs/missing.md'], /^error: refusing to commit: --path 'docs\/missing\.md' is not a regular file$/],
+    [['--artifact', 'docs-targets', '--path', 'notes/record.md'], /^error: refusing to commit: --path 'notes\/record\.md' is not under 'devscene\/'$/],
+  ];
+  for (const [args, error] of cases) {
+    await assertUntouched(f, () => f.call(args), { plan: DOC_TARGETS, error });
+    assert.equal(await f.status(), status, args.join(' '));
   }
 });
 

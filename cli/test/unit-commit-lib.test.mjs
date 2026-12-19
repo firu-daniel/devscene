@@ -2,8 +2,8 @@
  * The unit and artifact commit library, `cli/templates/scripts/lib/unit-commit-lib.sh`.
  *
  * **The rule this suite enforces: every unit and artifact commit subject is built from the
- * readiness index or the library's artifact table, never from a caller's text.** Each case
- * sources the template library in one `bash` process and drives one function against index,
+ * readiness index, the library's artifact table or the committed document's own file, never from
+ * a caller's text.** Each case sources the template library in one `bash` process and drives one function against index,
  * detail and listing files written under the system temp directory and removed in process; the
  * artifact rows are asserted byte-for-byte against the table the story plan fixes.
  */
@@ -121,6 +121,41 @@ test('ucl_subject cuts at a word boundary within 72 bytes and drops a title whos
   assert.equal(Buffer.byteLength(cut), 70);
   assert.equal(await subject('Short title'), 'fix: Code review finding 12 — Short title');
   assert.equal(await subject('x'.repeat(50)), 'fix: Code review finding 12');
+});
+
+test('ucl_document_subject takes the first heading, cut at a word, else the file name', async (t) => {
+  const dir = await scratch(t);
+  const file = join(dir, 'document');
+  const subject = async (content, { word = 'new', rel = 'docs/user-guide.md' } = {}) => {
+    await writeFile(file, content);
+    const r = await ucl(dir, 'ucl_document_subject "$W" "$F" "$R"; printf "%s\\n%s\\n" "$?" "$UCL_SUBJECT"', { W: word, F: file, R: rel });
+    const [status, text] = lines(r.stdout);
+    return { status, text, stderr: r.stderr };
+  };
+  const built = async (content, options) => {
+    const r = await subject(content, options);
+    assert.equal(r.status, '0', r.stderr);
+    assert.ok(Buffer.byteLength(r.text) <= 72, r.text);
+    return r.text;
+  };
+
+  assert.equal(await built('intro\n## Not this\n# The user guide\n\n# Second\n'), 'docs: new The user guide');
+  assert.equal(await built('# The user guide', { word: 'update' }), 'docs: update The user guide');
+  assert.equal(await built('# Run `x` with $HOME | pipes\r\n'), 'docs: new Run x with HOME pipes');
+  assert.equal(
+    await built('# alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima\n'),
+    'docs: new alpha bravo charlie delta echo foxtrot golf hotel india',
+  );
+  assert.equal(await built(`# ${'x'.repeat(62)}\n`), `docs: new ${'x'.repeat(62)}`);
+  assert.equal(await built(`# ${'x'.repeat(63)}\n`), 'docs: new user-guide');
+  assert.equal(await built('no heading\n## Only a second level\n'), 'docs: new user-guide');
+  assert.equal(await built('', { rel: `docs/${'n'.repeat(80)}.md` }), `docs: new ${'n'.repeat(62)}`);
+  // 62 bytes are left for the name, and the 31st two-byte character would end at byte 63.
+  assert.equal(await built('', { rel: `docs/n${'é'.repeat(40)}.md` }), `docs: new n${'é'.repeat(30)}`);
+
+  const bad = await subject('# Title\n', { word: 'add' });
+  assert.deepEqual([bad.status, bad.text], ['2', '']);
+  assert.match(bad.stderr, /^unit-commit-lib: /);
 });
 
 test('ucl_unit_label labels every kind and keeps the body token', async (t) => {
@@ -398,7 +433,8 @@ const ARTIFACT_ROWS = [
   ['dispatch-additions', '', '', '', `chore: Log dispatch additions for ${B}`, [`${S}/dispatch_additions/${B}.md`]],
   ['clarification-digest', '', '', '', `chore: Record clarification digest for ${B}`, [`${S}/clarification_digests/${B}.md`]],
   ['docs-targets', '', '', '', `chore: Record docs targets for ${B}`, [`${S}/docs_catalog/${B}_doc_targets.md`]],
-  ['run-reports', '', '', '', `chore: Record run reports for ${B}`, [`${S}/run_summaries/${B}_reports.json`]],
+  ['docs-document', '', '', '', '', [`${S}/docs_catalog/${B}_doc_targets.md`]],
+  ['run-reports', '', '', '',`chore: Record run reports for ${B}`, [`${S}/run_summaries/${B}_reports.json`]],
   ['run-summary', '', '', '', `chore: Add run summary for ${B}`, [`${S}/run_summaries/${B}.md`]],
   ['lessons', '', '', '', `chore: Record lessons for ${B}`, [`${S}/lessons.md`]],
   [

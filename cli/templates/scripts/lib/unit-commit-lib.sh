@@ -3,8 +3,8 @@
 # subject, the unit's body record and stage set, and the artifact table.
 #
 # The rule this library exists to enforce: every unit and artifact commit
-# subject is built from the readiness index or this file's artifact table,
-# never from a caller's text.
+# subject is built from the readiness index, this file's artifact table or the
+# file of the document being committed, never from a caller's text.
 #
 # SOURCED, NEVER EXECUTED, by `commit-on-branch.sh` (its `--unit` and
 # `--artifact` front end). It sets no shell option, makes
@@ -19,8 +19,10 @@
 # one `unit-commit-lib: <cause>` line on stderr.
 #
 # THE ARTIFACT TABLE is `ucl_artifact`'s `case`, the single declaration of
-# every artifact kind's subject and path set. Each subject spells the branch as
-# `$branch`, so the fixed-form-subject probe of `## Commit-message policy`
+# every artifact kind's subject and path set, with one exception:
+# `docs-document`'s row holds its path set alone, and `ucl_document_subject`
+# builds its subject from the document. Each subject in the table spells the
+# branch as `$branch`, so the fixed-form-subject probe of `## Commit-message policy`
 # reaches it. `devscene-flow-host`'s commit points read it through the wrapper,
 # as `commit-on-branch.sh --artifact <kind>`
 # (`devscene_flow_host/host/commit_points.py` → `commit_artifact`).
@@ -57,6 +59,12 @@
 #   ucl_severity "$i" 2; echo "$?"                                             -> 1, no `### 2. ` pointer
 #   ucl_artifact ledger-flip s feat_x '' '' P1; echo "$UCL_SUBJECT ${UCL_PATHS[*]}"
 #     -> chore: Flow progress P1 for feat_x s/flow_progress/feat_x_progress.md
+#   ucl_artifact docs-document s feat_x; echo "[$UCL_SUBJECT] ${UCL_PATHS[*]}"
+#     -> [] s/docs_catalog/feat_x_doc_targets.md
+#   printf 'intro\n# Use `x`\n' > "$r/guide.md"
+#   ucl_document_subject new "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: new Use x
+#   printf 'no heading\n' > "$r/guide.md"
+#   ucl_document_subject update "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: update guide
 
 UCL_READINESS_HEADING='## Phase 2 Readiness — Ordered Fix List'
 UCL_SUBJECT_MAX=72
@@ -387,23 +395,82 @@ ucl_unit_prefix() {
   return 0
 }
 
-# ucl_subject <prefix> <label> <title> — UCL_SUBJECT, at most 72 bytes; the
-# title is cut at the last space that fits, or dropped with its ` — `.
-ucl_subject() {
-  local base="${1-}: ${2-}" title="${3-}" best="" cand rest w
-  [ -n "${1-}" ] && [ -n "${2-}" ] || { UCL_SUBJECT=""; ucl_fail "ucl_subject needs <prefix> <label>"; return 2; }
-  ucl_normalise "$title"
-  rest="$UCL_OUT"
+# ucl_fit_words <lead> <normalised_text> — UCL_OUT, the leading words of the
+# text that keep `<lead><words>` within UCL_SUBJECT_MAX bytes; empty when none
+# fits.
+ucl_fit_words() {
+  local lead="${1-}" rest="${2-}" best="" cand w
   while [ -n "$rest" ]; do
     w="${rest%% *}"
     rest="${rest#"$w"}"
     rest="${rest# }"
     if [ -n "$best" ]; then cand="$best $w"; else cand="$w"; fi
-    ucl_bytes "$base — $cand"
+    ucl_bytes "$lead$cand"
     [ "$UCL_N" -le "$UCL_SUBJECT_MAX" ] || break
     best="$cand"
   done
-  if [ -n "$best" ]; then UCL_SUBJECT="$base — $best"; else UCL_SUBJECT="$base"; fi
+  UCL_OUT="$best"
+}
+
+# ucl_subject <prefix> <label> <title> — UCL_SUBJECT, at most 72 bytes; the
+# title is cut at the last space that fits, or dropped with its ` — `.
+ucl_subject() {
+  local base="${1-}: ${2-}" title="${3-}"
+  [ -n "${1-}" ] && [ -n "${2-}" ] || { UCL_SUBJECT=""; ucl_fail "ucl_subject needs <prefix> <label>"; return 2; }
+  ucl_normalise "$title"
+  ucl_fit_words "$base — " "$UCL_OUT"
+  if [ -n "$UCL_OUT" ]; then UCL_SUBJECT="$base — $UCL_OUT"; else UCL_SUBJECT="$base"; fi
+  return 0
+}
+
+# ucl_cut_bytes <text> <max> — UCL_OUT, at most <max> bytes of the text, never
+# ending inside a UTF-8 character.
+ucl_cut_bytes() {
+  local t="${1-}" max="${2-}" next
+  ucl_bytes "$t"
+  if [ "$UCL_N" -gt "$max" ]; then
+    while [ "$max" -gt 0 ]; do
+      # The first byte cut off: a continuation byte means the cut falls inside
+      # a character.
+      next=$(printf '%s' "$t" | tail -c +$((max + 1)) | head -c 1 | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c)
+      [ "$((next + 0))" -eq 0 ] || break
+      max=$((max - 1))
+    done
+    t=$(printf '%s' "$t" | head -c "$max")
+  fi
+  ucl_trim "$t"
+}
+
+# ucl_document_subject <new|update> <document_file> <document_rel> —
+# UCL_SUBJECT, `docs: <new|update> <title>`, at most 72 bytes. The title is the
+# file's first line opening `# `, cut at the last word that fits; with no such
+# line, or when no word fits, it is <document_rel>'s file name without `.md`.
+ucl_document_subject() {
+  local word="${1-}" file="${2-}" rel="${3-}" line title="" lead
+  UCL_SUBJECT=""
+  case "$word" in
+    new | update) ;;
+    *) ucl_fail "ucl_document_subject takes new or update, not '$word'"; return 2 ;;
+  esac
+  [ -n "$rel" ] || { ucl_fail "ucl_document_subject needs <document_rel>"; return 2; }
+  [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the document '$rel'"; return 2; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      '# '*) title="${line#??}"; break ;;
+    esac
+  done <"$file"
+  lead="docs: $word "
+  ucl_normalise "$title"
+  ucl_fit_words "$lead" "$UCL_OUT"
+  if [ -z "$UCL_OUT" ]; then
+    title="${rel##*/}"
+    ucl_normalise "${title%.md}"
+    title="$UCL_OUT"
+    ucl_bytes "$lead"
+    ucl_cut_bytes "$title" $((UCL_SUBJECT_MAX - UCL_N))
+  fi
+  [ -n "$UCL_OUT" ] || { ucl_fail "the document '$rel' yields no title"; return 2; }
+  UCL_SUBJECT="$lead$UCL_OUT"
   return 0
 }
 
@@ -569,7 +636,8 @@ ucl_stage_set() {
 
 # ucl_artifact <kind> <state_dir> <branch> <round> <iteration> <entry> —
 # UCL_SUBJECT and the array UCL_PATHS. The single declaration of every
-# artifact kind's subject and path set.
+# artifact kind's subject and path set; `docs-document` leaves UCL_SUBJECT empty
+# for `ucl_document_subject`.
 ucl_artifact() {
   local kind="${1-}" s="${2-}" branch="${3-}" round="${4-}" iteration="${5-}" entry="${6-}" sfx=""
   UCL_SUBJECT=""
@@ -648,6 +716,9 @@ ucl_artifact() {
       ;;
     docs-targets)
       UCL_SUBJECT="chore: Record docs targets for $branch"
+      UCL_PATHS=("$s/docs_catalog/${branch}_doc_targets.md")
+      ;;
+    docs-document)
       UCL_PATHS=("$s/docs_catalog/${branch}_doc_targets.md")
       ;;
     run-reports)
