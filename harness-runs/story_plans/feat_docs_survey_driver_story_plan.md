@@ -28,7 +28,7 @@ Each entry resolves to `harness-runs/task_plans/feat_docs_survey_driver/task_<K>
 1. [x] **Task 1** — Add the docs-survey flow graph and ship it with the outer-loop scripts _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Take the docs entry in the watcher's driver check and describe the driver's list _(layer: cli)_ _(points: 10)_
 3. [x] **Task 3** — Fix the list of paths that need no survey and give the survey its dispatch block _(layer: plugin)_ _(points: 15)_
-4. [ ] **Task 4** — State the driver's part of the docs entry in the ledger rules and the flow document _(layer: plugin)_ _(points: 10)_
+4. [x] **Task 4** — State the driver's part of the docs entry in the ledger rules and the flow document _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — Read the docs target list in the flow host's records and build it from templates _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Read `docs.root` and let the flow host tick the docs entry _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Decide from the changed paths whether a branch needs a docs survey _(layer: devscene-flow-host)_ _(points: 20)_

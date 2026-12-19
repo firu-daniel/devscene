@@ -148,7 +148,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 - `E` — once Phase E is resolved, which is any of: QA passed (UI-test index all `[x]`), QA passed with only per-test-blocked tests left `[ ]` (E.2's round PASS), the **E.1 all-`[x]` short-circuit**, or the phase **skipped for want of a UI-test plan** (`no_ui` / `<ui_test_index>` absent).
 - `G` — once Phase G's wrapper prints `pass`. A cap-exhaustion or other Phase G escalation leaves it `[ ]`, and resume re-enters Phase G at `### G.0`.
 - **Phase D's five entries, in this order.** A session entering Phase D starts at the first `[ ]` one and runs no resolved step again.
-  - `Dd` — when **Override H**'s docs phase ends, whichever way it ended, its auto-skip included.
+  - `Dd` — when **Override H**'s docs phase ends, whichever way it ended, the end where nothing needed a survey included.
   - `Ds` — as **Override D** states.
   - `Do` — as **Override I** states.
   - `Dc` — as **Override J** states.
