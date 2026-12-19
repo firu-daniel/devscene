@@ -21,7 +21,7 @@
   - a second drive after the list was committed starts no session, makes no commit and hands off at `Dd`;
   - a drive stopped between the write and the commit (the fake agent writes `STOP`), and a list left on disk with no saved walk, each end after the next drive with one `docs-writer` session at most and exactly one `## Survey — task` line in the committed list;
   - the same stop with the list then deleted, as when a job ends, surveys again and commits one section.
-- [ ] With `Dd` `[-]` and `phases.docs` false: no `docs-writer` session and no list, and the drive goes on to the statistics.
+- [ ] With `Dd` `[-]` and `phases.docs` false: no `docs-writer` session and no list, and the drive goes on to the statistics. With `Dd` `[ ]` and `phases.docs` false: no `docs-writer` session, no list and no commit of `Dd`, and the drive hands off at `Dd` with `Dd` still open. With `phases.docs` then set to true, the next drive surveys.
 
 **Verification:**
 

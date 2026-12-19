@@ -1,8 +1,8 @@
 ### Task 14 — Read the run summary's docs line through the shared target-list reader
 
-**Goal:** Make the run summary read the target list with `devscene_flow_host.records.docs_targets`, the module the run driver writes it with, and prove that a list the driver committed gives the same docs line as one an engine session committed.
+**Goal:** Make the run summary read the target list with `devscene_flow_host.records.docs_targets`, the reader the run driver uses, and prove that a list the driver committed gives the same docs line as one an engine session committed.
 
-**Depends on:** Task 5, whose module holds `DocsTargets(written, skipped, open)`, `SkippedTarget(slug, cause)`, `NothingToDocument(reason)`, `NoDocsTargetList()` and `read_docs_targets(repo_root, state_dir, branch)`, the same names, behaviour and messages as this package's own reader; and the builders `SurveyTarget(action, slug, output_path, reason, hints)`, `targets_section(surveyed, targets)`, `nothing_section(surveyed, reason)` and `with_section(text, branch, section)`.
+**Depends on:** Task 5, whose module holds `DocsTargets(written, skipped, open)`, `SkippedTarget(slug, cause)`, `NothingToDocument(reason)`, `NoDocsTargetList()` and `read_docs_targets(repo_root, state_dir, branch)`, the same names, behaviour and messages as this package's own reader. The driver's builders are in `devscene_flow_host.host`, which this package and its tests may not import (`.claude/context/devscene-run-report.md` → `## What it may depend on`). Task 5's `devscene-flow-host/tests/test_docs_target_list.py` holds those builders to the two literal lists given below.
 
 **Why the reader moves.** A reader a second consumer needs belongs in `devscene_flow_host.records` (`.claude/context/devscene-run-report.md` → `## What this layer is, and what it is not`).
 
@@ -19,7 +19,30 @@
 
 - [ ] Delete this package's reader and its suite, whose cases Task 5 ported to `devscene-flow-host/tests/test_docs_targets.py`. Check that each case has its counterpart there before deleting; a missing one is a blocker to report, not a case to drop.
 - [ ] Import the four classes and `read_docs_targets` from `devscene_flow_host.records.docs_targets` in the two source modules and the two suites, and correct `task_run_phases.py`'s docstring, which names `docs_targets.py` as a module of this package.
-- [ ] `test_task_run_phases.py`: add two cases over a committed list built with the flow host's builders, as the driver builds it. Two open targets read as `DocsTargets(written=0, skipped=(), open=2)`, and an empty survey as `NothingToDocument("no product-code changes")`. Beside each, commit the same list as literal text, as an engine session writes it, and assert the same value.
+- [ ] `test_task_run_phases.py`: add two cases, each over a list committed as the literal text the driver writes, for the branch `feat_docs`. The first reads as `DocsTargets(written=0, skipped=(), open=2)`, the second as `NothingToDocument("no product-code changes")`, the values the same list gives when an engine session commits it:
+
+  ```
+  # Documentation targets — feat_docs
+
+  ## Survey — task
+  - surveyed: 0123456789abcdef0123456789abcdef01234567
+  - result: targets
+  - [ ] `guide` · new · docs/guide.md
+    - reason: a new command
+    - hints: the command's flags
+  - [ ] `index` · update · docs/INDEX.md
+    - reason: the index lists every document
+    - hints:
+  ```
+
+  ```
+  # Documentation targets — feat_docs
+
+  ## Survey — task
+  - surveyed: 0123456789abcdef0123456789abcdef01234567
+  - result: none
+  - reason: no product-code changes
+  ```
 - [ ] Leave every rendered wording as it is.
 
 **Verification:**

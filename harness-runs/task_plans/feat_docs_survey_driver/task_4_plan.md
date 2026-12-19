@@ -2,7 +2,7 @@
 
 **Goal:** Bring the plugin's statements about the docs entry `Dd` in line with a run driver that surveys the branch, commits the target list and ticks `Dd` itself when there is nothing to write.
 
-**The behaviour to state.** With script-driven planning on, the driver runs the docs survey after the Run gates. It ends in one of three ways:
+**The behaviour to state.** With script-driven planning and the docs phase on, the driver runs the docs survey after the Run gates. It ends in one of three ways:
 
 - The survey found targets: the list is committed, `Dd` stays `[ ]`, and the engine session starts at `Dd` and at the list's first open target.
 - There is nothing to write: the list is committed with its reason and `Dd` ticked in the same commit, and the driver goes on.

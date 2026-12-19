@@ -2,7 +2,7 @@
 
 **Goal:** Make the run driver walk the docs survey after the Run gates and before the branch statistics, and hand off at `Dd` when the row leaves it open.
 
-**Depends on:** Task 10: `host/docs_survey_run.py` → `run_docs_survey_row(request: RowRequest) -> RowOutcome`, whose `next_entry` is `"Dd"` when the list has documents to write, else `None`. Task 9: `DOCS_SURVEY_FUNCTIONS` and `TICK_DOCS_SURVEY` in `host/docs_survey_step.py`. Task 1: the graph. Task 3: the prompt heading the agreement check reads.
+**Depends on:** Task 10: `host/docs_survey_run.py` → `run_docs_survey_row(request: RowRequest) -> RowOutcome`, whose `next_entry` is `"Dd"` when the row left `Dd` open, else `None`. Task 9: `DOCS_SURVEY_FUNCTIONS` and `TICK_DOCS_SURVEY` in `host/docs_survey_step.py`. Task 1: the graph. Task 3: the prompt heading the agreement check reads.
 
 ### Targets
 

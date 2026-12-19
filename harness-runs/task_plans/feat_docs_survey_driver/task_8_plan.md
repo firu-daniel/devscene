@@ -8,7 +8,7 @@
 
 - Task 1: the graph `cli/templates/scripts/flows/task_docs_survey.graph.json`, whose dispatch node `survey` declares the outcomes `targets`, `targets_none`, `phase_disabled`, `blocker` and `error`.
 - Task 3: the one fenced block under `### The survey dispatch`, with the tokens `<names_command>`, `<diff_command>` and `<docs_root>`.
-- Task 5: `records/docs_targets.py` → `SurveyTarget(action, slug, output_path, reason, hints)`, `targets_section(surveyed, targets)`, `nothing_section(surveyed, reason)`, `with_section(text, branch, section)`. Each raises `ValueError` for a value the reader would refuse.
+- Task 5: `host/docs_target_list.py` → `SurveyTarget(action, slug, output_path, reason, hints)`, `targets_section(surveyed, targets)`, `nothing_section(surveyed, reason)`, `with_section(text, branch, section)`. Each raises `ValueError` for a value the reader would refuse.
 - Task 7: `host/docs_survey.py` → `SurveyRange(surveyed, names, names_command, diff_command)`.
 
 **Where this task stops.** It never commits or ticks. Task 9 fills `DocsSurveyState` and commits the file.
