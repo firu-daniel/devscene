@@ -93,7 +93,7 @@
 
 - **A fork never cites another fork for flow-body content** — a phase body, the unit loop or its per-unit review step, a Setup, a safety contract, a stop-condition list. The fork→fork citations kept are enumerated under `docs/instruction-files.md` → `### Sanctioned cross-fork anchors`, and one outside its classes is a Must Fix; that list is closed and its non-fork citers are not, so re-derive the citing set by grep before renaming, relocating or dissolving an anchor.
 - **A commit step is `<commit_call>` followed by its `--unit` or `--artifact` arguments**, the prefix a fork binds: the main checkout's `commit-on-branch.sh`, `--repo <repo_root>`, and `--push` in an autonomous fork only (`plugin/instructions/mode_contract.md` → `## Binding vocabulary`, the `<commit_call>` row). A flow file whose family binds `<commit_call>` under `plugin/instructions/mode_contract.md` spells no commit subject. A flow outside those families, such as the autonomous docs flow, commits through the wrapper's subject form `<path>... -- <subject>` (`plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)`; `cli/templates/scripts/commit-on-branch.sh` → `Usage`).
-- **A shared module is pointed at and never restated.** `docs/instruction-files.md` → `## 1. Who cites each shared module` lists the documents that point at it, or names the module as one that keeps the list in its own `## Who may cite this`; a new citer joins that list in the same change. An edit that rewords or moves a heading updates every listed document in the same change.
+- **A shared module is pointed at and never restated.** `docs/instruction-files.md` → `## 1. Who cites each shared module` lists the documents that point at it; a new citer joins that list in the same change. An edit that rewords or moves a heading updates every listed document in the same change.
 
 ## Registries — a name routed to an implementation
 
@@ -101,7 +101,7 @@ Each is a single list; a new member is added there and nowhere else:
 
 - `plugin/hooks/hooks.json` — every guard, the event names one level down inside a `{"hooks": { … }}` wrapper (`docs/development.md` → `## 3. Manifest facts a contributor must not rediscover`). Each `command` string quotes the token together with the path it prefixes, `bash "${CLAUDE_PLUGIN_ROOT}/hooks/<guard>.sh"` (`plugin/hooks/README.md` → `## Registration, and why it lives here rather than in generated settings`).
 - `docs/instruction-files.md` → `### Files that declare bindings` and `### Sanctioned cross-fork anchors`.
-- `docs/instruction-files.md` → `## 1. Who cites each shared module`, and the `## Who may cite this` of each module it names as keeping its own list.
+- `docs/instruction-files.md` → `## 1. Who cites each shared module`.
 - `plugin/instructions/dispatch_discipline_instructions.md` → `## The receiving side — the roster that carries the backstop`.
 - `plugin/agents/README.txt` → `The docs-retrieval grant — one roster, one wire`.
 - `plugin/scripts/README.md` — the helper scripts an asset may invoke by path.
