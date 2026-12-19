@@ -24,3 +24,9 @@
 
 - Each edited test file passes on its own, one plain call each, for example `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py`.
 - With `Dd` `[-]`, a drive's commits, sessions and hand-off are what they were before this task, and its log gains only the `resolved` line.
+
+**Deviations from plan:**
+
+- `observed_run.py` and the drive suites over it are unchanged: it takes its flows from `host/phases.py` → `PHASE_TABLES`, its ledger already plants `Dd` `[-]`, and no suite over it asserts the full table's log lines.
+- The second verification bullet was executed through `test_run_driver_command.py`, `test_run_driver_control.py` and `test_run_driver_walk.py`, whose only changed expectations are the flow list and the `resolved` line. The drive suites over `observed_run.py`, which this task did not edit, are deferred to the Run gates phase.
+- `test_engine_run.py` has two cases beyond the plan's list: `Dd` `[x]` with a walk saved at `tick` runs the row, which holds `call_is_open=True`, and the runner is handed the request's fields.

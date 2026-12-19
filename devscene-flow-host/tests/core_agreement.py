@@ -1,8 +1,8 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
-graph, the skeptic review graph, the Run gates graph, the branch-statistics graph, the
-improvement-observations graph, the clarification-digest graph and the run-complete graph —
-agrees with the plugin
+graph, the skeptic review graph, the Run gates graph, the docs-survey graph, the
+branch-statistics graph, the improvement-observations graph, the clarification-digest graph and
+the run-complete graph — agrees with the plugin
 documents it duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
@@ -64,13 +64,15 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
-  `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/statistics_step.py` → `STATISTICS_FUNCTIONS`
-  for `task_branch_statistics`, `host/observations_step.py` → `OBSERVATIONS_FUNCTIONS` for
-  `task_improvement_observations`, `host/clarification_digest_step.py` →
-  `CLARIFICATION_DIGEST_FUNCTIONS` for `task_clarification_digest`, `host/run_complete_step.py` →
-  `RUN_COMPLETE_FUNCTIONS` for `task_run_complete` — so a flow with no table makes
-  every function node a finding; and every `vocabulary.functions` name is bound by a function node,
-  so no declared name escapes the first clause. Nodes come first, then the declared names in
+  `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/docs_survey_step.py` →
+  `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
+  `STATISTICS_FUNCTIONS` for `task_branch_statistics`, `host/observations_step.py` →
+  `OBSERVATIONS_FUNCTIONS` for `task_improvement_observations`,
+  `host/clarification_digest_step.py` → `CLARIFICATION_DIGEST_FUNCTIONS` for
+  `task_clarification_digest`, `host/run_complete_step.py` → `RUN_COMPLETE_FUNCTIONS` for
+  `task_run_complete` — so a flow with no table makes every function node a finding; and every
+  `vocabulary.functions` name is bound by a function node, so no
+  declared name escapes the first clause. Nodes come first, then the declared names in
   declaration order. GraphScene's own command line loads a graph with no host, so it cannot make
   this check.
 - 12 `function-failure-resumes`: every function node's `host/call_failures.py` →
@@ -83,10 +85,11 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
-  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/statistics_step.py` → `TICK_STATISTICS`,
+  `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
+  `TICK_DOCS_SURVEY`, or `host/statistics_step.py` → `TICK_STATISTICS`,
   or `host/observations_step.py` → `TICK_OBSERVATIONS`, or `host/clarification_digest_step.py` →
   `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, owes a
-  `LANDED_WRONG_OUTCOME` edge — `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
+  `LANDED_WRONG_OUTCOME` edge — `COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
   `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
   commit there is the outcome `not_committed`, which goes to the tick: no such step's commit blocks
   the run;
@@ -157,6 +160,7 @@ from devscene_flow_host.host.clarification_digest_step import (
     CLARIFICATION_DIGEST_FUNCTIONS,
     TICK_CLARIFICATION_DIGEST,
 )
+from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, TICK_DOCS_SURVEY
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
     COMMIT_ENTRY,
@@ -221,6 +225,7 @@ from entry_loop_graph import QUESTIONS_PUSH_NODE
 
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
 RUN_GATES_FLOW: Final = "task_run_gates"
+DOCS_SURVEY_FLOW: Final = "task_docs_survey"
 STATISTICS_FLOW: Final = "task_branch_statistics"
 OBSERVATIONS_FLOW: Final = "task_improvement_observations"
 CLARIFICATION_DIGEST_FLOW: Final = "task_clarification_digest"
@@ -236,6 +241,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        DOCS_SURVEY_FLOW: "plugin/instructions/docs_phase_instructions.md",
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
         CLARIFICATION_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
@@ -275,6 +281,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
+        DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,
         STATISTICS_FLOW: STATISTICS_FUNCTIONS,
         OBSERVATIONS_FLOW: OBSERVATIONS_FUNCTIONS,
         CLARIFICATION_DIGEST_FLOW: CLARIFICATION_DIGEST_FUNCTIONS,
@@ -322,6 +329,7 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_QUESTIONS: LANDED_WRONG_OUTCOME,
         FLIP_META_ENTRY: LANDED_WRONG_OUTCOME,
         COMMIT_TEST_FIX_PLAN: LANDED_WRONG_OUTCOME,
+        TICK_DOCS_SURVEY: LANDED_WRONG_OUTCOME,
         TICK_STATISTICS: LANDED_WRONG_OUTCOME,
         TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
         TICK_CLARIFICATION_DIGEST: LANDED_WRONG_OUTCOME,
