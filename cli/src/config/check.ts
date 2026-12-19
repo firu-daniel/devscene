@@ -49,9 +49,9 @@
  * - **`$schema`'s URI form.** It is editor metadata resolved against the file's own location; the
  *   CLI never dereferences it.
  * - **Anything about the filesystem** — whether a configured directory exists, is writable, or
- *   whether a `conventions` document, a `treeGuards[].test` file or an `endOfRunChecks` script is
- *   really there. That is `doctor`'s job, not a shape check's, and a shape check that touched the
- *   disk could not be run against a config held in memory.
+ *   whether a `conventions` document or a `treeGuards[].test` file is really there. That is
+ *   `doctor`'s job, not a shape check's, and a shape check that touched the disk could not be run
+ *   against a config held in memory. Nothing checks yet that an `endOfRunChecks` script exists.
  */
 
 import {
