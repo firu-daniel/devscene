@@ -1,160 +1,178 @@
 /**
- * Gate 6a's check: `scripts/check-machine-paths.sh`, which `scripts/run-gates.sh` runs from the
- * repository root (`docs/development.md` §5, gate 6).
+ * Gate 6a's check: `scripts/check-machine-paths.sh`, over `scripts/lib/machine-paths.mjs`.
  *
- * **The rule this suite enforces: gate 6a prints every `$HOME` hit and every `grep` error but one —
- * `Permission denied` on a character device, the `/dev/null` placeholder the launcher's `bwrap`
- * vector mounts `nodev` at an absent protected path, which holds no bytes**
- * (`docs/sandbox-verification.md` §5 F11). Its excluded places stay silent, and a gate that cannot
- * make its temporary file prints a line and exits 1 rather than reading as silent.
+ * **The rule this suite enforces: the check prints every `$HOME` hit in a file a commit can carry and
+ * exits 1, prints nothing and exits 0 when there is none, and never exits 2 without a line on
+ * stderr.** A commit can carry a tracked file and an untracked one git does not ignore; the
+ * permission profile and anything reached through a symbolic link are left out.
  *
- * Every case runs the script from a throwaway tree under `os.tmpdir()` with `HOME` set to a fake
- * path the tree names; `WORKSPACE_ROOT` is only where the script is read from.
+ * Every case runs the script with its working directory in a throwaway repository under
+ * `os.tmpdir()`, whose parent directory is `HOME`; `WORKSPACE_ROOT` is only where the script is read
+ * from. A case about silence also plants one hit that must print, so a check that reads nothing fails.
  *
- * Deliberately not covered: a real `nodev` mount, which no suite can make without privilege. The
- * `F11: …` case's `grep` stub stands in for it, emitting the error lines a `nodev` placeholder
- * produces in front of the real `grep`'s output.
+ * Deliberately not covered: a covered file that cannot be read, which a suite run as root cannot
+ * make, and a missing `node` or module.
  */
 
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 
-import { runBash, WORKSPACE_ROOT } from './helpers/fixture.mjs';
+import { runBash, runGit, WORKSPACE_ROOT } from './helpers/fixture.mjs';
 
 const SCRIPT = join(WORKSPACE_ROOT, 'scripts', 'check-machine-paths.sh');
-const FAKE_HOME = '/fake-home/check-machine-paths-user';
-const HIT_TEXT = `config lives at ${FAKE_HOME}/.config`;
+const PROFILE = '.claude/settings.autonomous.json';
 
-/** A throwaway directory under `os.tmpdir()`, removed when the case ends. */
-async function scratchDir(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'check-machine-paths-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  return dir;
+/** A throwaway home directory and an empty repository inside it, removed when the case ends. */
+async function scratchRepo(t) {
+  const home = await realpath(await mkdtemp(join(tmpdir(), 'check-machine-paths-')));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const root = join(home, 'repo');
+  await mkdir(root);
+  await runGit(root, ['init', '--quiet']);
+  return { home, root };
 }
 
-/** Writes each `path → text` entry under `root`, creating parent directories. */
-async function writeTree(root, files) {
-  for (const [path, text] of Object.entries(files)) {
-    await mkdir(dirname(join(root, path)), { recursive: true });
-    await writeFile(join(root, path), text, 'utf8');
+/** Writes each `path → content` entry under `base`, creating parent directories. */
+async function writeTree(base, files) {
+  for (const [path, content] of Object.entries(files)) {
+    await mkdir(dirname(join(base, path)), { recursive: true });
+    await writeFile(join(base, path), content);
   }
 }
 
-function runCheck(tree, env = {}) {
-  return runBash(tree, [SCRIPT], { HOME: FAKE_HOME, ...env });
+function runCheck(cwd, home, args = []) {
+  return runBash(cwd, [SCRIPT, ...args], { HOME: home });
 }
 
-/** POSIX single-quoting, so a path is one word in the stub's `exec` line. */
-function shellQuote(value) {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-test('(a) a file naming the home prints in grep -rn form, and the status is 0', async (t) => {
-  const tree = await scratchDir(t);
-  await writeTree(tree, { 'notes.txt': `first line\n${HIT_TEXT}\n` });
-  const run = await runCheck(tree);
-  assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stdout, `./notes.txt:2:${HIT_TEXT}\n`);
+/** Asserts the run printed exactly `lines`, in any order, and exited with the status they imply. */
+function assertHits(run, lines) {
   assert.equal(run.stderr, '');
-});
+  assert.deepEqual(run.stdout.split('\n').filter(Boolean).sort(), [...lines].sort());
+  assert.equal(run.status, lines.length > 0 ? 1 : 0);
+}
 
-test('(b) the excluded places print nothing, while the clarifications README and a nested walker state still print', async (t) => {
-  const tree = await scratchDir(t);
-  const silent = [
-    'node_modules/pkg/index.js',
-    'dist/out.js',
-    '.git/config',
-    'harness-runs/test_run_logs/gates.log',
-    'harness-runs/scratch/probe.py',
-    '__pycache__/mod.pyc',
-    'harness-runs/clarifications/some_branch/answer.md',
-    'harness-runs/.flow_walker_state',
-    'docs-retrieval-service/.venv/pyvenv.cfg',
-    'docs-retrieval-service/.mypy_cache/3.12/mod.meta.json',
-    'docs-retrieval-service/.ruff_cache/0.1/cache',
-    'docs-retrieval-service/.pytest_cache/v/cache/nodeids',
-    'other-package/.venv/bin/activate',
-  ];
-  await writeTree(tree, {
-    ...Object.fromEntries(silent.map((path) => [path, `${HIT_TEXT}\n`])),
-    'harness-runs/clarifications/README.md': `${HIT_TEXT}\n`,
-    'nested/.flow_walker_state': `${HIT_TEXT}\n`,
-    'docs-retrieval-service/venv-notes.txt': `${HIT_TEXT}\n`,
+/** Asserts the run could not start: exit 2, nothing on stdout, the script's own line on stderr. */
+function assertCouldNotRun(run) {
+  assert.equal(run.status, 2, `${run.stdout}\n${run.stderr}`);
+  assert.equal(run.stdout, '');
+  assert.match(run.stderr, /^check-machine-paths: \S.*\n/);
+}
+
+test('a hit prints from a tracked file, a new file git does not ignore, and a tracked file an ignore rule matches', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  const hit = `config lives at ${home}/.config`;
+  await writeTree(root, {
+    '.gitignore': '*.log\n',
+    'tracked.txt': `first line\n${hit}\n`,
+    'kept.log': `${hit}\n`,
   });
-  const run = await runCheck(tree);
-  assert.equal(run.status, 0, run.stderr);
-  const printed = run.stdout.split('\n').filter(Boolean).sort();
-  assert.deepEqual(printed, [
-    `./docs-retrieval-service/venv-notes.txt:1:${HIT_TEXT}`,
-    `./harness-runs/clarifications/README.md:1:${HIT_TEXT}`,
-    `./nested/.flow_walker_state:1:${HIT_TEXT}`,
+  await runGit(root, ['add', '--force', '.gitignore', 'tracked.txt', 'kept.log']);
+  await writeTree(root, { 'sub/new.txt': `${hit}` });
+
+  assertHits(await runCheck(root, home), [
+    `./tracked.txt:2:${hit}`,
+    `./kept.log:1:${hit}`,
+    `./sub/new.txt:1:${hit}`,
   ]);
-  assert.equal(run.stderr, '');
 });
 
-test('(c) a tree with no hit prints nothing', async (t) => {
-  const tree = await scratchDir(t);
-  await writeTree(tree, { 'notes.txt': 'nothing machine-local here\n', 'sub/other.md': '# none\n' });
-  const run = await runCheck(tree);
-  assert.equal(run.status, 0, run.stderr);
-  assert.equal(run.stdout, '');
-  assert.equal(run.stderr, '');
+test('a line holding two hits prints once, and a hit at the end of a sentence is one', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, { 'notes.txt': `${home}/a ${home}/b\nnone\nIt is ${home}.\n` });
+
+  assertHits(await runCheck(root, home), [
+    `./notes.txt:1:${home}/a ${home}/b`,
+    `./notes.txt:3:It is ${home}.`,
+  ]);
 });
 
-test('F11: a Permission denied line on a character device is dropped, any other grep error is printed', async (t) => {
-  const root = await scratchDir(t);
-  const tree = join(root, 'tree');
-  const bin = join(root, 'bin');
-  await mkdir(tree);
-  await mkdir(bin);
+test('a binary file is named without its content', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, { 'image.bin': `\0\n${home}/a\0` });
 
-  // Resolved before the stub is placed, so the stub can exec it.
-  const which = await runBash(root, ['-c', 'command -v grep']);
-  assert.equal(which.status, 0, which.stderr);
-  const realGrep = which.stdout.trim();
-  assert.ok(realGrep.startsWith('/'), `grep did not resolve to a path: ${JSON.stringify(which.stdout)}`);
-
-  const deviceLine = 'grep: ./.vscode: Permission denied';
-  const fileLine = 'grep: ./secret.txt: Permission denied';
-  const otherLine = 'grep: ./odd: Input/output error';
-  const stub = [
-    '#!/bin/sh',
-    'for arg in "$@"; do',
-    '  if [ "$arg" = "-rn" ]; then',
-    `    printf '%s\\n' '${deviceLine}' '${fileLine}' '${otherLine}' >&2`,
-    '    break',
-    '  fi',
-    'done',
-    `exec ${shellQuote(realGrep)} "$@"`,
-    '',
-  ].join('\n');
-  await writeFile(join(bin, 'grep'), stub, 'utf8');
-  await chmod(join(bin, 'grep'), 0o755);
-
-  // `.vscode` is a character device through the link, so `[ -c ]` holds without privilege; `odd` is absent.
-  await symlink('/dev/null', join(tree, '.vscode'));
-  await writeTree(tree, { 'secret.txt': 'nothing machine-local here\n' });
-
-  const run = await runCheck(tree, { PATH: `${bin}:${process.env.PATH}` });
-  assert.equal(run.status, 0, run.stderr);
-  const output = `${run.stdout}${run.stderr}`.split('\n');
-  assert.ok(output.includes(fileLine), `the regular-file error was dropped: ${JSON.stringify(output)}`);
-  assert.ok(output.includes(otherLine), `the non-permission error was dropped: ${JSON.stringify(output)}`);
-  assert.ok(!output.includes(deviceLine), `the character-device error was printed: ${JSON.stringify(output)}`);
+  assertHits(await runCheck(root, home), ['./image.bin: binary file names the home directory']);
 });
 
-// `mktemp`'s own diagnostic precedes the script's line on stderr, so the case asserts the script's
-// one line rather than a one-line total.
-test('(e) a temporary file that cannot be made prints one line and exits 1', async (t) => {
-  const tree = await scratchDir(t);
-  await writeTree(tree, { 'regular-file': 'not a directory\n' });
-  const run = await runCheck(tree, { TMPDIR: join(tree, 'regular-file', 'below') });
-  assert.equal(run.status, 1, `${run.stdout}\n${run.stderr}`);
-  assert.equal(run.stdout, '');
-  const own = run.stderr.split('\n').filter((line) => line.startsWith('check-machine-paths: '));
-  assert.equal(own.length, 1, run.stderr);
-  assert.ok(own[0].length > 'check-machine-paths: '.length, run.stderr);
+test('a clean tree prints nothing and exits 0', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, { 'notes.txt': 'nothing machine-local here\n', 'sub/new.md': '~/notes\n' });
+  await runGit(root, ['add', 'notes.txt']);
+
+  assertHits(await runCheck(root, home), []);
+});
+
+test('a run from a subdirectory reports a hit elsewhere in the tree', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, { 'other/notes.txt': `${home}/a\n`, 'sub/clean.txt': 'none\n' });
+
+  assertHits(await runCheck(join(root, 'sub'), home), [`./other/notes.txt:1:${home}/a`]);
+});
+
+test('an ignored file is silent', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, {
+    '.gitignore': '*.log\ncache/\n',
+    'run.log': `${home}/a\n`,
+    'cache/entry.txt': `${home}/a\n`,
+    'loud.txt': `${home}/a\n`,
+  });
+
+  assertHits(await runCheck(root, home), [`./loud.txt:1:${home}/a`]);
+});
+
+test('the permission profile at the root is silent, untracked and tracked, and one below the root is not', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  const nested = `nested/${PROFILE}`;
+  await writeTree(root, { [PROFILE]: `${home}/a\n`, [nested]: `${home}/a\n` });
+  const expected = [`./${nested}:1:${home}/a`];
+
+  assertHits(await runCheck(root, home), expected);
+  await runGit(root, ['add', '--force', PROFILE]);
+  assertHits(await runCheck(root, home), expected);
+});
+
+test('a symbolic link, a tracked path below a linked directory and a tracked file missing from disk are silent', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  const outside = join(home, 'outside');
+  await writeTree(outside, { f: `${home}/a\n` });
+  await writeTree(root, {
+    'd/f': 'none\n',
+    'deleted.txt': `${home}/a\n`,
+    'loud.txt': `${home}/a\n`,
+  });
+  await symlink(join(outside, 'f'), join(root, 'link.txt'));
+  await runGit(root, ['add', 'd/f', 'deleted.txt', 'link.txt']);
+  await rm(join(root, 'd'), { recursive: true });
+  await symlink(outside, join(root, 'd'));
+  await rm(join(root, 'deleted.txt'));
+
+  assertHits(await runCheck(root, home), [`./loud.txt:1:${home}/a`]);
+});
+
+test('a longer directory name that starts with the home directory is silent', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, {
+    'names.txt': `${home}2/x\n${home}-b/x\n${home}.bak/x\n`,
+    'loud.txt': `${home}/x\n`,
+  });
+
+  assertHits(await runCheck(root, home), [`./loud.txt:1:${home}/x`]);
+});
+
+test('an argument, an empty HOME and a HOME of / each exit 2 with a line on stderr', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  await writeTree(root, { 'notes.txt': `${home}/a\n` });
+
+  assertCouldNotRun(await runCheck(root, home, ['notes.txt']));
+  assertCouldNotRun(await runCheck(root, ''));
+  assertCouldNotRun(await runCheck(root, '/'));
+});
+
+test('a directory outside any git checkout exits 2 with a line on stderr', async (t) => {
+  const { home } = await scratchRepo(t);
+
+  assertCouldNotRun(await runCheck(home, home));
 });
