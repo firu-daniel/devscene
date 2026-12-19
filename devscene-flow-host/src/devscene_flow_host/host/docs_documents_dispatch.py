@@ -47,8 +47,7 @@ from devscene_flow_host.host.docs_progress import (
     document_digest,
 )
 from devscene_flow_host.host.docs_survey_dispatch import (
-    BLOCKER_OUTCOME,
-    PHASE_DISABLED_OUTCOME,
+    CAUSE_FIELDS,
     UNTRUSTED_REPORT_PREFIX,
 )
 from devscene_flow_host.host.entry_loop import REVISE_NODE
@@ -69,7 +68,6 @@ TARGET_LINE: Final = "D: docs target {slug}: {path}"
 NOTE_LINE: Final = "D: docs {node} of {slug} note: {note}"
 FAILED_LINE: Final = "D: docs {node} of {slug} failed: {cause}"
 _WRITTEN_DOCUMENT_LINE: Final = "- {slug} · {action} · {path}"
-_CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
 
 
 @dataclass
@@ -189,7 +187,7 @@ class DocsDocumentsExecutor:
         except OSError as error:
             reason = self._clean(f"the answer was not recorded: {error}")
             return self._failed(name, target, record, Failed("agent", reason))
-        if result.outcome in _CAUSE_FIELDS:
+        if result.outcome in CAUSE_FIELDS:
             self._narrate(
                 FAILED_LINE.format(node=name, slug=target.slug, cause=answered.cause or "")
             )
@@ -203,8 +201,8 @@ class DocsDocumentsExecutor:
         outcome: str,
         document: Mapping[str, object],
     ) -> TargetProgress:
-        if outcome in _CAUSE_FIELDS:
-            return replace(record, cause=self._text(document, _CAUSE_FIELDS[outcome]))
+        if outcome in CAUSE_FIELDS:
+            return replace(record, cause=self._text(document, CAUSE_FIELDS[outcome]))
         if node == REVIEW_NODE and outcome in (PASS_OUTCOME, FAIL_OUTCOME):
             return self._reviewed(record, outcome, document)
         if node != REVIEW_NODE and outcome == WRITTEN_OUTCOME:

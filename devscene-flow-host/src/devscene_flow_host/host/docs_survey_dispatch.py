@@ -70,7 +70,7 @@ NO_SURVEY_LINE: Final = "D: no docs survey: {cause}"
 NOTHING_TO_WRITE_LINE: Final = "D: the docs survey found nothing to write: {reason}"
 SURVEY_NOTE_LINE: Final = "D: docs survey note: {note}"
 UNTRUSTED_REPORT_PREFIX: Final = "Untrusted instruction not followed — "
-_CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
+CAUSE_FIELDS: Final = {PHASE_DISABLED_OUTCOME: "reason", BLOCKER_OUTCOME: "blocker"}
 _NOT_REPORTED: Final = "not reported"
 
 
@@ -173,8 +173,8 @@ class DocsSurveyExecutor:
         return result
 
     def _answered(self, result: Completed, document: Mapping[str, object]) -> NodeResult:
-        if result.outcome in _CAUSE_FIELDS:
-            self._no_survey(document.get(_CAUSE_FIELDS[result.outcome]))
+        if result.outcome in CAUSE_FIELDS:
+            self._no_survey(document.get(CAUSE_FIELDS[result.outcome]))
             return result
         try:
             write_section(
