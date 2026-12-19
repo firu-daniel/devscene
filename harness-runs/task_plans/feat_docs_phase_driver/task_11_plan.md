@@ -39,6 +39,14 @@
   - `test_docs_document_commits.py`, over a real git repository and a wrapper stub that really commits and can refuse: the files of each commit; each record text by step; a missed document with one match, with none and with two; a missed slug in backticks, its file found, and one the list cannot hold, the document still committed by `save` and the target still closed by `close`; a refusal then a landing; two refusals, with two calls in all; a first call that landed while reporting an error; a repeated `save` after its commit, one commit in all; a `close` repeated after it finished, with a second target still open: `closed`, no new commit, and the second target still `[ ]`; a record for a target the list does not hold, the same; a skipped new document and a skipped update absent from `git status --porcelain` and from every later commit; a list that cannot be written.
   - `test_commit_points.py`, for `commit_artifact_twice`: a first call that lands, with one call and `landed` never asked; a ref lock, another refusal and a commit landed wrong, each followed by a landing; two refusals of each kind, with exactly two calls and the exact message; `landed` true after the first refusal, with one call and `None`, and after the second; the `--path` flags the same in both calls. Set `PD_BACKOFF_SECS` to `0`, and state the new rule in the file's header.
 
+**Deviations from plan:**
+
+- **Assumption:** `save` answers `recheck` for a record at the step `open` or `refused` too, which the plan gives no entry for; reversible, one condition in `_still_there`.
+- **Assumption:** a recorded cause that is blank, not `None`, closes the entry as `the recorded cause is empty`, since the list cannot hold a skipped entry without a cause and the close would otherwise stop the phase; reversible, one expression in `close`.
+- **Assumption:** a list or register that `save` cannot write has the cause `its records could not be written: <error>`, so it does not read as a refused commit; reversible, one constant.
+- **Assumption:** a register that `close` cannot write, and a list that `finish` cannot read, are one log line each, and the phase goes on; reversible, in `close` and `finish`.
+- `DocsDocumentCommits` takes `home` besides the paths, as `DocsDocumentsExecutor` does, because a refusal's cause is committed and must hold none of this machine's paths.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_document_commits.py` passes.
