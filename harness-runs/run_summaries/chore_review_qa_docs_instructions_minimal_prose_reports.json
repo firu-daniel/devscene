@@ -1,5 +1,11 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — `.claude/context/plugin.md`: two bullets say that some shared modules keep their own list of citers in a `## Who may cite this` section, which this branch makes false by moving the five remaining lists to `docs/instruction-files.md` → `## 1. Who cites each shared module`. They are the bullet opening **A shared module is pointed at and never restated.** in `## Cores, forks and the single-owner rule`, and the bullet on section 1 of that document in `## Registries — a name routed to an implementation`. Follow-up: a hand edit after the merge with the replacement text quoted at the end of the story index's `## Scope register`, or a supervised `/devscene:analyze plugin` run."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — `.claude/context/plugin.md`: two bullets say that some shared modules keep their own list of citers, which this branch makes false by moving the five remaining lists to `docs/instruction-files.md` section 1. They are the bullet opening **A shared module is pointed at and never restated.** under `## Cores, forks and the single-owner rule`, and the bullet on section 1 of that document under `## Registries — a name routed to an implementation`. Follow-up: a hand edit after the merge, or a supervised `/devscene:analyze plugin` run. The replacement text for both bullets is quoted at the end of the story index's `## Scope register`.",
