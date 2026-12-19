@@ -53,7 +53,13 @@
 | — leaving the driver's sections alone, and the closing label | One that edits the driver's text or adds a label the driver's reader does not expect. |
 | — ignoring `Do` in the user-review flow | One that skips its step because an earlier run's ledger closed `Do`. |
 
-**Where the cut facts live.** Why the orchestrator notes problems at once, and that nobody else sees the whole run: `plugin/docs/AUTONOMOUS_FLOW.md`, the paragraph opening **The behaviour rules reach the orchestrator at session start**. That a person folds the files into the ledger, and why repeats are useful there: the same file, **The shared half is a human's.** Why the examples name real failures: `docs/instruction-files.md` section 9. Nobody needs the rest.
+**Where the cut facts live.**
+
+- Why the orchestrator notes problems at once, and that nobody else sees the whole run: `plugin/docs/AUTONOMOUS_FLOW.md`, the paragraph opening **The behaviour rules reach the orchestrator at session start**: *"The orchestrator is the only participant that sees a whole run end to end, and what it saw is on disk nowhere — an observation not noted **when it happened** cannot be reconstructed at the write."*
+- That the two passages are read before the run: the same paragraph: *"Each unattended entry point therefore has its orchestrator read the retention duty and the may-log rules before its first phase runs"*.
+- That a person folds the files into the ledger, and why repeats are useful there: the same file, **The shared half is a human's.**: *"a human on `<default_branch>` folds the intake files into it and closes entries there"* and *"Several runs independently reporting the same gap is priority signal, not noise."*
+- Why the examples name real failures: `docs/instruction-files.md` section 9, which Task 1 wrote: *"because a category with no example is never assigned"*.
+- Nobody needs the rest.
 
 **Verification:**
 

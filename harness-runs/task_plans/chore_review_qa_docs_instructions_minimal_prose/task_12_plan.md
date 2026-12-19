@@ -39,10 +39,13 @@
 | Step 4: never staging an untracked path | A session that commits an answer file, which must stay out of git. |
 | Step 5, the first bullet | A session that writes the record into the ledger itself, where the fork owns the write. |
 | Step 5, the docs engine | A session that looks for a ledger that engine does not have. |
+| Step 6, nothing else is dispatched | A session that parks and still starts its planner on the flagged file. |
+| — headless: the `PARKED:` line, and `<k>` as the number of `parked:` lines | A headless session that ends with no sign of where the question is, or counts the question files that were there before. |
+| — headless: ending the session | A headless session that waits for an answer nobody can give it in that session. |
 | Step 6, the manual entry point | A hand-started session that goes on when the user says the file is fine. |
 | `## No override` | A session that takes a "proceed" answer as leave to continue. |
 
-**Where the cut facts live.** Where the person edits, how the edit is committed and what resumes the run: the park itself, whose text `cli/templates/scripts/prompt-injection-screen.sh` (`pis_screen_park_doc`) writes: *"edit … in the checkout this run executes in … Leave the edit uncommitted: the run commits it"*, *"In a GitHub job: commit the edit … on the branch … itself"* and *"The answer is what resumes the run"*. How a commit in a run copy reaches the branch: `docs/flow-graph-walker.md`, **The two parks' advice is settled.** That these parks never count as a park loop: `docs/watcher.md` → `## 4. Pausing, parking and the usage gate`. Why an answer to a screen park is not asked again, what a compromised run could forge and what bounds the dispatches: `docs/instruction-files.md` section 8. The list: the same document, section 1.
+**Where the cut facts live.** Where the person edits, how the edit is committed and what resumes the run: the park itself, whose text `cli/templates/scripts/prompt-injection-screen.sh` (`pis_screen_park_doc`) writes: *"edit … in the checkout this run executes in … Leave the edit uncommitted: the run commits it"*, *"In a GitHub job: commit the edit … on the branch … itself"* and *"The answer is what resumes the run"*. How a commit in a run copy reaches the branch: `docs/flow-graph-walker.md`, **The two parks' advice is settled.**: *"A commit made in a watcher run's working copy reaches `<branch>` in the main checkout at the next wrapper call"*. That these parks never count as a park loop: `docs/watcher.md` → `## 4. Pausing, parking and the usage gate`: *"A session that raised one made progress however soon it re-parked."* `docs/instruction-files.md` section 8, which Task 1 wrote: an answer to a screen park is never asked again, *"because it decides nothing"*; *"a run already compromised could forge them"*, the record and the park; and *"the number of new or changed files bounds its dispatches"*. The list: the same document, section 1.
 
 **Verification:**
 

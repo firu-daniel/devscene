@@ -40,7 +40,13 @@
 | `That file holds the rules; …` | One that looks for an account in the scenarios file. |
 | The `blocked` arm | One that counts a blocked test as a failure, or ends the round on it. |
 
-**Where the cut facts live.** Why an existing folder is never reused: `plugin/instructions/plan_orchestration_instructions_core.md` → `#### Notes on the QA-review paths` gives each round its own folder. That the automatic phase skips `[x]`: the same file → `### E.1`. The file names the tester uses: `plugin/agents/qa-tester.md`. What a call without a port does: the header of `plugin/scripts/kill-dev-server.sh`, which says that the portless form falls back to a development server's default port and is for use by hand only. Nobody needs the rest.
+**Where the cut facts live.**
+
+- That each round has its own folder: `plugin/instructions/plan_orchestration_instructions_core.md` → `#### Notes on the QA-review paths`: *"the round suffix is in the folder name only, never in a file name"*. That a reused folder loses the earlier round's files: nobody needs the reason, because ``Never write into a folder that exists.`` is the whole instruction.
+- That the automatic phase skips `[x]`: the same file → `### E.1`: *"**Skip** any test whose readiness entry is already `[x]`"*.
+- The file names the tester uses: `plugin/agents/qa-tester.md`: *"per-finding files → `finding_t<T>_<N>.md`"* and *"your per-dispatch index → `qa_review_<iteration>_t<T>.md`"*.
+- What a call without a port does: the header of `plugin/scripts/kill-dev-server.sh`: *"a portless call from a QA flow would kill the HUMAN's dev server, never its own"*. That the script is safe with nothing listening: the same header: *"No-op with exit 0 when nothing is listening"*.
+- Nobody needs the rest.
 
 **Verification:**
 

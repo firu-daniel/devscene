@@ -10,13 +10,11 @@ Some of the cut text is a block that other files carry as their own copy. Every 
 
 The branch also clears leftovers of earlier branches: the five lists of who may cite a shared module, three maintainer notes and two empty headings. Two test suites read two of those lists. They move to the new home of the lists before the lists are cut.
 
-One stated fact is wrong and is corrected where its sentence is reworded: a front-end call of the commit wrapper returns exit 4, not exit 1, when the branch moved under it.
-
 Constraints that bind every task: behaviour does not change; every heading another file cites stays byte-identical, and so does every literal another file quotes. A copy elsewhere, a test or a comment is never a reason to keep a sentence. Each task names the agent that needs each shared or frozen passage it keeps, and says where each note it cuts now lives.
 
 **Ship order.** The notes and lists go into `docs/` first, so that nothing is lost between commits, which puts one `general` task ahead of the others. One `cli` task sits between two `plugin` tasks, so that no commit leaves a test reading a list that is gone. A second `general` task closes the branch.
 
-**Top risks:** an edge case could be lost with a long paragraph, most likely in the observations file's counting and revert rules or in the screen's fail-closed step; Tasks 11, 15 and 17 list what must survive. A shared block could end up different in one copy; Tasks 5, 7, 8 and 17 name every copy and end on a search for the old wording. A list could be cut while a test still reads it; Task 3 runs before Task 4 for that reason.
+**Top risks:** an edge case could be lost with a long paragraph, most likely in the observations file's counting and revert rules or in the screen's fail-closed step; Tasks 11, 15 and 17 list what must survive. A shared block could end up different in one copy; Tasks 5 to 8, 10 and 17 name every copy and end on a search for the old wording. A list could be cut while a test still reads it; Task 3 runs before Task 4 for that reason.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -50,7 +48,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 
 **Derivation entry D1 — the listed files (command).** Re-run verbatim from the checkout root: `git ls-files plugin/instructions/code_review_instructions.md plugin/instructions/code_review_fixes_instructions.md plugin/instructions/review_files.md plugin/instructions/finding_grades.md plugin/instructions/qa_test_instructions.md plugin/instructions/docs_phase_instructions.md plugin/instructions/docs_orchestration_instructions_autonomous.md plugin/instructions/prompt_injection_screen.md plugin/instructions/untrusted_input.md plugin/instructions/mention_reading.md plugin/instructions/improvement_observations_instructions.md plugin/instructions/task_prompt_writing.md plugin/instructions/README.md`
 
-**Derivation entry D2 — copies of the shared text this branch changes (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'including the gate wrapper' -e 'which is the same gate that decides whether' -e 'the branch work starts from and merges back into' -e 'is a no-op if nothing is listening' -e 'a portless call kills' -e "another run's server answered" -e 'including a branch that moved under the wrapper' -e 'Never run it after each item' -e 'files upfront' -e "the write is this step's last act" -- plugin cli docs scripts devscene-flow-host devscene-run-report .claude README.md ARCHITECTURE.md`
+**Derivation entry D2 — copies of the shared text this branch changes (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e 'including the gate wrapper' -e 'which is the same gate that decides whether' -e 'the branch work starts from and merges' -e 'matches no path' -e 'heading confirms the match' -e 'normally point' -e 'because the branch renders no interactively-testable UI' -e 'the watcher owns it' -e 'is a no-op if nothing is listening' -e 'a portless call kills' -e "another run's server answered" -e 'including a branch that moved under the wrapper' -e 'Never run it after each item' -e 'files upfront' -e "the write is this step's last act" -e 'deliberately lean' -e 'a tripwire, not a boundary' -e 'priority signal, not noise' -e "discloses that machine's layout" -- plugin cli docs scripts devscene-flow-host devscene-run-report .claude README.md ARCHITECTURE.md ':!docs/*-research/*'` The sentences Tasks 4 to 17 cut or reword were searched for in the same paths; these are the phrases of those found in a second file.
 
 **Derivation entry D3 — what carries, quotes or describes the removed lists, headings and labels (command).** Re-run verbatim from the checkout root, against the branch's base commit: `git grep -l -F -e '## Who may cite this' -e '### Sanctioned cross-fork anchors' -e '## Activation' -e '## Tool closure' -e 'Why it runs ahead of step 5' -e 'Discarded, never consumed' -e 'the conditions restate' -e 'That file holds the rules' -e 'Never read them, check for them' -- plugin docs .claude cli/test cli/templates scripts ':!docs/*-research/*'`
 
@@ -67,7 +65,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 | 5 | `plugin/instructions/qa_test_instructions.md` | — | D1, D2, D3 | `change` | Tasks 6, 7 |
 | 6 | `plugin/instructions/docs_phase_instructions.md` | — | D1, D2 | `change` | Task 8 |
 | 7 | `plugin/instructions/docs_orchestration_instructions_autonomous.md` | — | D1, D2 | `change` | Tasks 8, 9, 10 |
-| 8 | `plugin/instructions/prompt_injection_screen.md` | — | D1, D3 | `change` | Tasks 11, 12 |
+| 8 | `plugin/instructions/prompt_injection_screen.md` | — | D1, D2, D3 | `change` | Tasks 11, 12 |
 | 9 | `plugin/instructions/untrusted_input.md` | — | D1, D3 | `change` | Task 4 |
 | 10 | `plugin/instructions/mention_reading.md` | — | D1 | `change` | Task 13 |
 | 11 | `plugin/instructions/improvement_observations_instructions.md` | — | D1, D2 | `change` | Tasks 8, 14, 15, 16, 17 |
@@ -75,12 +73,12 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 | 13 | `plugin/instructions/README.md` | — | D1 | `change` | Task 18 |
 | 14 | `plugin/instructions/user_review_fixes_instructions.md` | — | D2 | `change` | Task 5 — shared blocks only |
 | 15 | `plugin/instructions/task_plan_implementation_instructions.md` | — | D2 | `change` | Task 5 — one sentence |
-| 16 | `plugin/instructions/plan_orchestration_instructions_core.md` | — | D2, D3 | `change` | Tasks 7, 8 — shared sentences only; the credentials sentence D3 finds stays, its reader named in Task 7 |
-| 17 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | D2 | `change` | Task 8 — the `<default_branch>` row only |
-| 18 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` | — | D2 | `change` | Task 17 — the exit list only |
-| 19 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` | — | D2 | `change` | Task 17 — the exit list only |
+| 16 | `plugin/instructions/plan_orchestration_instructions_core.md` | — | D2, D3 | `change` | Tasks 6, 7, 8 — shared sentences only; the credentials sentence D3 finds stays, its reader named in Task 7 |
+| 17 | `plugin/instructions/user_review_fixes_instructions_core.md` | — | D2 | `change` | Task 6 — the `<scripts_dir>` row; Task 8 — the `<default_branch>` row |
+| 18 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` | — | D2 | `change` | Task 10 — the parenthesis in **Honoring a PAUSE.**; Task 17 — the exit list |
+| 19 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` | — | D2 | `change` | Task 6 — the `<scripts_dir>` row; Task 17 — the exit list |
 | 20 | `plugin/commands/branch-start-docs-autonomous.md` | — | D2 | `change` | Task 8 — the `<docs_root>` row only |
-| 21 | `plugin/docs/AUTONOMOUS_FLOW.md` | — | D2 | `no-change` | a document for people; its `<default_branch>` row tells a person what the branch is for |
+| 21 | `plugin/docs/AUTONOMOUS_FLOW.md` | — | D2 | `no-change` | a document for people: what the default branch is for, that the docs flow is lean, what the screen is and why repeated reports help are facts a person reads it for |
 | 22 | `plugin/instructions/plan_review_rounds.md` | — | D3 | `change` | Task 2 |
 | 23 | `plugin/instructions/dispatch_discipline_instructions.md` | — | D3 | `change` | Task 2 |
 | 24 | `plugin/instructions/mode_contract.md` | — | D3 | `change` | Task 2 |
@@ -94,6 +92,18 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_review_qa_docs_instruc
 | 32 | `cli/test/untrusted-input-corpus.test.mjs` | — | D3 | `change` | Task 3 |
 | 33 | `cli/test/main-repo-resolution-corpus.test.mjs` | — | D3 | `no-change` | its dated notes already say that its own list moved |
 | 34 | `.claude/context/plugin.md` | — | D3 | `no-change` | a conventions document, never a plan target; what this branch makes stale is quoted below and raised in `corpus_staleness` |
+| 35 | `plugin/instructions/task_plan_writing_instructions_core.md` | — | D2 | `change` | Task 6 — the parenthesis in **No-UI short-circuit.** |
+| 36 | `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` | — | D2 | `change` | Task 10 — the parenthesis in **PAUSE check.** |
+| 37 | `plugin/agents/architecture-reviewer.md` | — | D2 | `change` | Task 8 — one clause in each of two token rows |
+| 38 | `plugin/agents/branch-reviewer.md` | — | D2 | `change` | Task 8 — as row 37 |
+| 39 | `plugin/agents/business-parity-reviewer.md` | — | D2 | `change` | Task 8 — as row 37 |
+| 40 | `plugin/agents/review-plan-reviewer.md` | — | D2 | `change` | Task 8 — as row 37 |
+| 41 | `plugin/agents/skeptic-reviewer.md` | — | D2 | `change` | Task 8 — as row 37 |
+| 42 | `plugin/agents/user-review-fix-plan-writer.md` | — | D2 | `change` | Task 5 — one clause |
+| 43 | `README.md` | — | D2 | `no-change` | a document for people; it tells an adopter what the screen does not protect against |
+| 44 | `docs/watcher.md` | — | D2 | `no-change` | a document for people; its script table says what the screen script is |
+| 45 | `cli/templates/scripts/README.md` | — | D2 | `no-change` | a document for people; it says what each script is |
+| 46 | `cli/templates/state-dir/improvement_observations/README.md` | — | D2 | `no-change` | a document for people, and the home of the reason Task 16 cuts |
 
 **Kept undecided, for a person to settle.** None. The `<state_dir>` row's sentence on dot-named directories stays in every copy, as the task prompt settles.
 

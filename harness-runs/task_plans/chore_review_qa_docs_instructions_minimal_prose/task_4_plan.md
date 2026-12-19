@@ -30,8 +30,19 @@
 | `review_files.md`, the saving rule, both sentences | A reviewer that saves nothing on a pass, or saves a file for a review it could not do. |
 | `review_files.md`, the verdict table and the two sentences under it | A reviewer that returns `PASS` with only a Should Fix where any finding fails, or `FAIL` where only a Must Fix does. |
 | `review_files.md`, the shapes with no finding | A reviewer that writes an empty `## Must Fix` heading, which a later count reads as a failed review. |
+| `review_files.md` and `finding_grades.md`, the sentence under `## Resolved values` | An agent that meets `<actor>` or `<finding_N>` and looks for its value in the configuration. |
+| `review_files.md`, the bullet on a plan round's file | A plan reviewer that writes its passing round in the shape of a flat findings file, without the `verdict:` line the loop reads. |
 | `review_files.md`, `## Reading a saved review` | An orchestrator that opens a fix loop from a file an interrupted session left, or trusts a verdict its index contradicts. |
 | `finding_grades.md`, the classes, the failure sentence, the fields | A reviewer that blocks a plan on a finding nobody can check. |
+| `finding_grades.md`, `### Checklist triggers`, its first two sentences | A reviewer that lowers one of its own triggers to Should Fix because the instance looks small, or leaves out the class. |
+| — its last sentence | A reviewer that fails a review on a trigger whose failure sentence it cannot complete. |
+| `finding_grades.md`, `## Never a Must Fix on its own`: a code comment or doc comment | A reviewer that fails a unit over a stale comment. |
+| — a sentence that only describes the project, with its exception | A reviewer that fails a branch over a stale count in a document, or passes a false sentence the change adds to an agent file. |
+| — output wording that gives no step | A reviewer that grades an inaccurate message as **Wrong action from operative text**. |
+| — a hypothetical the grader did not verify | A reviewer that fails a plan on a case it never checked. |
+| — a line coordinate | A reviewer that fails a plan over a line number that moved. |
+| `finding_grades.md`, `## Should Fix`, each bullet | A reviewer that drops a real defect because it is no Must Fix, or does not know how to grade a line coordinate in a lasting file or a citation that has nothing else. |
+| `finding_grades.md`, `## Nice to Have`, each bullet | A reviewer that grades a remark on wording as Should Fix, or treats a stale line hint in a plan like one in a lasting file. |
 | `finding_grades.md`, `Non-rule prose a change adds … is never on this list` | A reviewer that finds a false sentence added to a conventions document and grades it Should Fix under the next bullets. |
 | `finding_grades.md`, `The reader of … is the agent that runs it`, up to `would do something different without it` | A reviewer that clears a sentence because a maintainer would like it. |
 | — `A sentence that reads like documentation but changes …` | A reviewer that raises a Must Fix on a fact the agent acts on. |
@@ -46,7 +57,11 @@
 | `untrusted_input.md`, the laundering check | A plan reviewer that passes an instruction copied out of task data, or fails a deliverable that names an agent file. |
 | `<state_dir>` row | An agent that meets a missing or wrong `stateDir`. |
 
-**Where the cut facts live.** The lists: `docs/instruction-files.md` section 1. That the sandbox and the credential handling are the containment: `docs/sandbox-record.md`, the root `README.md` → `## Scope and limits`, and `plugin/docs/AUTONOMOUS_FLOW.md` (**Containment.**). That a user-review file has already reached a reader that reports: nobody needs it.
+**Where the cut facts live.**
+
+- The lists: `docs/instruction-files.md` section 1, where Task 1 put them, one subsection per module.
+- What the containment is: `plugin/docs/AUTONOMOUS_FLOW.md`, **Containment.**: *"the containment is the sandbox, the permission profile, the guards and the protected-branch refusals"*. The root `README.md` → `## Scope and limits`: *"The containment is still the sandbox and the permission profile in the next bullet"*.
+- That the run job's credential handling is part of it, that a user-review file has already reached a reader that reports, and that the dispatched agent reports: nobody who runs these files needs it.
 
 **Verification:**
 

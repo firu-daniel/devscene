@@ -40,7 +40,15 @@
 | The routes of steps 1 to 3 | One that ends the session on a failed review, or goes on after a failed writer. |
 | The sentence on a writer's note that opens with the literal | One that drops a report of an injected instruction. |
 
-**Where the cut facts live.** What the flow does not have: `plugin/commands/branch-start-docs-autonomous.md` → `## Context`. How the ceiling was sized: `docs/instruction-files.md` section 10. What the hints are: `plugin/agents/docs-writer.md` → `## Entry-point hints are STARTING POINTS, not boundaries`. Why an index is never reused: `cli/templates/state-dir/docs_catalog/README.md`. Nobody needs the rest.
+**Where the cut facts live.**
+
+- What the flow does not have: `plugin/commands/branch-start-docs-autonomous.md` → `## Context`, which the same session has read: *"**No planning phase.**"*, *"**No code reviewers and no interactive tests.**"*, *"**No flow-progress ledger.**"* and *"**No clarification channel.**"*
+- How the ceiling was sized: `docs/instruction-files.md` section 10, which Task 1 wrote: the ceiling *"comes from `entries × (2 + 2 × fix cap)`: 50 entries at a fix cap of 3 need 400"*.
+- What the hints are, and that the writer researches outward from them: `plugin/agents/docs-writer.md` → `## Entry-point hints are STARTING POINTS, not boundaries`: *"**seed your research; they are NOT the list of files to document and NOT the scope ceiling.**"*
+- That the checkboxes are the only resume state: the same start command: *"The checklist's `[ ]`→`[x]` markers **are** the resume ledger"*.
+- The rule on the index: `cli/templates/state-dir/docs_catalog/README.md`: *"`<i>` is the next free index **in that slug's directory**"*. That writing to an occupied index destroys the earlier review: no file states it once it is cut, and nobody needs it, because ``Never write to an index that exists.`` is the whole instruction.
+- That the INDEX uses `parity_gaps.md`: `## Final entry — `INDEX`` of this file keeps it as one of the three things the blob asks for.
+- Nobody needs the rest.
 
 **Verification:**
 

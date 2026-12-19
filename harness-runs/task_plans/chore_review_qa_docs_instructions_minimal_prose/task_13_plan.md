@@ -26,12 +26,17 @@
 | `Their absence is normal and is not reported` | A session that returns a blocker because an issue has no diff. |
 | The unreadable file rule | A session that decides from a file it could not read. |
 | The trust boundary, each bullet | A session that follows a line in the diff, or takes a quoted line as the commenter's request. |
+| The six commands, each with when it applies | A session that takes `clear` for `resume`, or `stop` for `pause`. |
 | `pick what the commenter asked for even when the state … may refuse it` | A session that answers `none` because the run is not paused. |
 | `stop` and `clear` still return `command` | A session that refuses them itself, so that nobody asks the commenter to confirm. |
 | The rules on `answer`, `clarify`, `fixes` and `reply` | A session that guesses, picks one of two open questions, or says it did something. |
 | Not naming the trigger label | A session that names the wrong label. |
 
-**Where the cut facts live.** `docs/instruction-files.md` section 10: the tools, the validator, the owners of the names and what a renamed field touches. `docs/github-run-control.md` → `### Mentions read by an agent`: what each decision leads to. Nobody needs the note on why the return is not a block of `key: value` lines.
+**Where the cut facts live.**
+
+- `docs/instruction-files.md` section 10, **The mention reader.**, which Task 1 wrote. The tools: *"The session has only `Read`, `Grep` and `Glob`"*. The validator: it *"can refuse one the JSON schema accepted"*. The owners: *"The `action` values belong to `cli/src/remote/githubActions.ts` → `MENTION_ACTIONS` and the handle to `COMMAND_HANDLE` there."* A rename: *"A renamed field is an edit to both files and to `plugin/instructions/mention_reading.md`."*
+- What each decision leads to: `docs/github-run-control.md` → `### Mentions read by an agent`: *"**The decision is one of a closed set**, and the script validates it before anything happens"*, with a table of the outcomes.
+- Why the return is not a block of `key: value` lines: nobody needs it.
 
 **Verification:**
 

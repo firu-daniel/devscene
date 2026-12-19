@@ -43,7 +43,12 @@
 | The split by layer | One that compares the `cli` review with the `plugin` review of the same item. |
 | Never another reviewer's folder | One that reports two reviewers as one reviewer changing its mind. |
 
-**Where the cut facts live.** That a cap is never written here, and that one run's trip-wire is weak evidence: `docs/instruction-files.md` section 9. Why the older folders have gaps: nobody needs it, because the rule not to assume a series covers them. Why the heading decides a pass: `plugin/instructions/review_files.md` → `## A file with no finding`.
+**Where the cut facts live.**
+
+- That a cap is never written here: `docs/instruction-files.md` section 9, which Task 1 wrote: *"never write a dispatch cap, or a number worked out from one, into the module or an Override"*. That one run's trip-wire is weak evidence: the same section: *"one run's trip-wire is weak evidence, and the cause is decided at triage once several runs agree"*.
+- Why the heading decides a pass: `plugin/instructions/review_files.md` → `## A file with no finding`: *"A severity heading appears in any review file only when an item sits under it."*
+- Why the older folders have gaps: nobody needs it, because the rule not to assume a series covers them.
+- Why the two commit records never meet, what the net-new split tells a reader, and that the counts can be checked later: nobody needs it to make the counts.
 
 **Verification:**
 

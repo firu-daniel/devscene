@@ -40,7 +40,14 @@
 | Writing before the last flip | One whose resumed session skips Phase D and loses the write. |
 | The forks' exit lists | One that gets exit 4 from Override D's call and finds no meaning for it. |
 
-**Where the cut facts live.** Why the main checkout's wrapper is used, and why a step with no entry runs before the last flip: `docs/instruction-files.md` sections 4 and 6. That the digest does not borrow the path check: the same document, section 9. Nobody needs the rest.
+**Where the cut facts live.**
+
+- Why the main checkout's wrapper is used: `docs/instruction-files.md` section 4: *"the unattended profile runs that copy outside the sandbox; the run copy's own scripts stay inside it, where a commit cannot move the main checkout's branch"*.
+- Why a step with no entry runs before the last flip: the same document, section 6: *"A pause after that flip resumes into a Phase D that the resume skips, and the write would be lost."*
+- That the digest does not borrow the path check: the same document, section 9, which Task 1 wrote: *"the machine-path check covers the intake file only"*.
+- That the wrapper fixes the path and the subject: the sentence this task keeps, that the call names neither.
+- That the push reaches only the run's own branch: the forks' own **Hard boundary** sections, which the same session has read: never *"push to a branch in `<protected_branches>`"*.
+- Nobody needs the rest.
 
 **Verification:**
 

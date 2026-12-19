@@ -39,7 +39,13 @@
 | The path rules and labels | One that commits a home directory into the default branch. |
 | Each category's example | One that cannot choose between `silent-failure` and `tooling-gap`. |
 
-**Where the cut facts live.** That a person does the triage, and where: `plugin/docs/AUTONOMOUS_FLOW.md`, **The shared half is a human's.**, and `cli/templates/state-dir/improvement_suggestions.md`. Why paths are relative: `cli/templates/state-dir/improvement_observations/README.md`, last paragraph. The disposition of an earlier merged branch that can slip into the range: `docs/instruction-files.md` section 9. What the commit's record is: the header of `cli/templates/scripts/commit-on-branch.sh` → **THE SUBJECT AND ITS RECORD**. Nobody needs the rest.
+**Where the cut facts live.**
+
+- That a person does the triage, and where: `plugin/docs/AUTONOMOUS_FLOW.md`, **The shared half is a human's.**: *"a human on `<default_branch>` folds the intake files into it and closes entries there"*. The ledger's checkboxes: `cli/templates/state-dir/improvement_suggestions.md`: *"`[ ]` open, `[x]` done, `[~]` won't do"*.
+- Why paths are relative: `cli/templates/state-dir/improvement_observations/README.md`, last paragraph: *"this file is committed and merged into the default branch, where a path from one machine means nothing to any other reader and discloses that machine's layout"*.
+- The disposition of an earlier merged branch that can slip into the range: `docs/instruction-files.md` section 9, which Task 1 wrote: it *"can enter the range when `origin/<default_branch>` is behind, and the short SHA in the entry is what shows it"*.
+- What the commit's record is: the header of `cli/templates/scripts/commit-on-branch.sh` → **THE SUBJECT AND ITS RECORD**: *"At most one body line, in this precedence: `record disposition of <token> — <cause>`"*.
+- Nobody needs the rest.
 
 **Verification:**
 

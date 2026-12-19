@@ -37,9 +37,19 @@
 | The line on how each script call is spelled, alone and with no `$` | A session whose call is compounded and refused. |
 | Step 0, each listed outcome | A session that reads a refused call, or output that was cut off, as nothing to screen. |
 | No `Screened file:` line in a halt | A session whose halt the next `plan` reads as a recorded unsafe file. |
+| Step 1, exit 0 or 1 with a final `plan:` line goes on | A session that reads exit 1 as a failed call and halts, where it only means that a file is flagged. |
+| — exit 2 halts, with the script's stderr line | A session that goes on with nothing screened, or halts without saying what failed. |
+| Step 2, `park` with no agent dispatched | A session that sends a file the script has already flagged to the screening agent, whose `SAFE` would let it through. |
+| — any `parked:` line goes to step 6 | A session that parks one file and goes on to screen the others. |
 | Step 2, `discarded:` goes back to step 1 | A session that parks although the flagged answer is already gone. |
 
-**Where the cut facts live.** That the screen is no boundary: the root `README.md` → `## Scope and limits` and `plugin/docs/AUTONOMOUS_FLOW.md` (**Containment.**). What is screened for each engine: the header of `cli/templates/scripts/prompt-injection-screen.sh`, under **PLAN**. Where each engine runs it: the three start commands. The run driver's own screen: `devscene-flow-host/README.md` (**The run driver.**) and `docs/flow-graph-walker.md`, at **Changed 2026-12-03 (`feat_setup_screen`).** What is not screened, why the supervised flows do not run it, why the user-review engine runs it before its clean-tree check, and why the docs engine parks: `docs/instruction-files.md` section 8.
+**Where the cut facts live.**
+
+- That the screen is no boundary: the root `README.md` → `## Scope and limits`: *"An adaptive attacker can get past it."* `plugin/docs/AUTONOMOUS_FLOW.md`, **Containment.**: *"is a tripwire, not a boundary: the containment is the sandbox, the permission profile, the guards and the protected-branch refusals, and the screen relaxes none of them"*.
+- What is screened for each engine: the header of `cli/templates/scripts/prompt-injection-screen.sh`, under **PLAN**: for `task`, *"task_prompts/<branch>_task_prompt.md, then the answers"*; for `user_review`, *"the task prompt if present, user_reviews/<branch>_review.md"* with the later rounds and the answers; for `docs`, *"docs_catalog/<branch>_docs.md only"*.
+- Where each engine runs it: the three start commands. `branch-start-plan-autonomous.md` step 4: *"Then run the prompt-injection screen"*. The user-review and docs commands: *"**Prompt-injection screen — after step 4 and before step 5.**"*
+- The run driver's own screen: `devscene-flow-host/README.md`, **The run driver.**: *"It then enters the prompt-injection screen (`plugin/instructions/prompt_injection_screen.md`), a fixed cycle"*. `docs/flow-graph-walker.md`: *"The task engine's prompt-injection screen joins `task_setup`, after `check_task_prompt`"*.
+- `docs/instruction-files.md` section 8, which Task 1 wrote, states the rest: *"the screen does not read repository content, anything the run writes, the lessons ledger or mention comments"*; the supervised flows do not run it, *"because an `UNSAFE` park sends a person there, and a person approves each step"*; the user-review engine runs it before its check for a clean tree, *"so that an edit to a committed screened file is screened and committed"*; a halt parks in the docs engine too, *"because that engine's own missing-input route only logs"*.
 
 **Verification:**
 

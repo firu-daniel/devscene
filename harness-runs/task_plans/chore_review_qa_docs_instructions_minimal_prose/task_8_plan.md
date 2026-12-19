@@ -10,12 +10,14 @@
 
 - `plugin/instructions/docs_phase_instructions.md`
 - For the shared rows alone: `plugin/instructions/docs_orchestration_instructions_autonomous.md`, `plugin/commands/branch-start-docs-autonomous.md`, `plugin/instructions/improvement_observations_instructions.md`, `plugin/instructions/plan_orchestration_instructions_core.md`, `plugin/instructions/user_review_fixes_instructions_core.md`
+- For one clause in each of two token rows: `plugin/agents/architecture-reviewer.md`, `plugin/agents/branch-reviewer.md`, `plugin/agents/business-parity-reviewer.md`, `plugin/agents/review-plan-reviewer.md`, `plugin/agents/skeptic-reviewer.md`
 
 **Work:**
 
 - [ ] **Shared rows, every copy.**
   - `<docs_root>`, in the docs phase file, the docs-catalog loop and its start command: end the row after ``Read **only** when `phases.docs` is `true`.``
   - `<default_branch>`, in the docs phase file, the observations file and the two cores: cut `the branch work starts from and merges back into` and the words that join it to what follows, so that the row opens `` `defaultBranch`. Its remote-tracking ref `origin/<default_branch>` is … ``. Keep each file's own statement of what the ref is the base of, its `**remote-tracking**` emphasis where it has one, `No step of this flow fetches for that ref.`, `Never a remembered branch name.` and the sentence on an unknown ref.
+  - The five reviewer agents carry both cut clauses in their own wording. In `<default_branch>` cut `— the branch work starts from and merges into`, so that the row opens `` `defaultBranch`. `` or, in the two that go on with `the caller passes`, `` `defaultBranch`; the caller passes ``. In `<state_dir>` make the pathspec part ``In a git pathspec, strip any trailing slash first.`` Change nothing else in those files.
 - [ ] **The other rows and the opening, docs phase file.** `<state_dir>`: make the pathspec part ``Inside a git pathspec, strip any trailing slash from it.`` `<scripts_dir>`: end it after `the generated wrapper scripts live in.` Replace the paragraph opening `A **terminal, best-effort phase**` with ``Write or update the affected docs under `<docs_root>` on this run's own branch, by dispatching `docs-writer` and `docs-reviewer`.``
 - [ ] **`## Where it runs & the non-blocking rule` and `## Auto-skip`.** Keep: it runs after the reviews, at the start of Phase D, before the statistics; any failure is logged and the flow goes on; the ledger bullet, whole. Cut the quoted reason, the sentence on release gates and the bullet on protected branches. In the skip test cut the last sentence of the first paragraph. In the second paragraph keep the command, that both commands are **the scoped branch diff** which `diff_ref` names, and never running either without the exclusions.
 - [ ] **`## Loop`.**
@@ -40,11 +42,19 @@
 | Both `git diff` commands | One that hands the writer its own review files as a change. |
 | An exhausted loop commits the doc as it is | One that retries for ever, or throws the document away. |
 
-**Where the cut facts live.** Why docs ship on the same branch, and that the phase is no gate: `plugin/docs/AUTONOMOUS_FLOW.md`. Why an index is never reused, with the example: `cli/templates/state-dir/docs_catalog/README.md`. What counts as a new document and what as an update: `plugin/agents/docs-writer.md` → its survey section. Why the push is not gated: Task 10 leaves the rule in the catalog loop's commit section. The note at the top of a findings file: nobody can act on it here, because the reviewer writes that file, and nobody reads it.
+**Where the cut facts live.**
+
+- That docs land on the same branch: `plugin/docs/AUTONOMOUS_FLOW.md`: *"The docs phase runs first where `phases.docs` is on, bringing `<docs_root>` back in step on the same branch."* Why they do: nobody needs it, because the orchestrator commits to this run's branch either way.
+- That the phase is no release gate: nobody needs the sentence. The rule it argues for stays in this file: any failure is logged and the flow goes on.
+- The rule on the index, with the example: `cli/templates/state-dir/docs_catalog/README.md`: *"`<i>` is the next free index **in that slug's directory** — a slug already carrying `review_0.md` and `review_1.md` starts at `2`"*. That writing to an occupied index destroys the earlier review: no file states it once it is cut, and nobody needs it, because ``Never write to an index that exists.`` is the whole instruction.
+- What counts as a new document and what as an update: `plugin/agents/docs-writer.md` → `### Survey`: *"a net-new capability with no existing document → propose a new one"* and *"a change to an existing feature's behaviour/flow/payload → its document needs updating"*. The same section on ripples: *"a change to a shared service, stored-data set, or backend operation may touch several documents"*.
+- That the push is not gated on the commit: the new `## Commit mechanics` here says it: ``whatever the commit returned``. Why a gate is refused: the header of `cli/templates/scripts/commit-on-branch.sh` → **WHAT IT NEVER DOES**: *"a compound the guards do not cover, which an unattended run refuses"*.
+- Why a doubled slash in a pathspec matters: nobody needs it once the instruction says to strip the slash.
+- The note at the top of a findings file: nobody can act on it here, because the reviewer writes that file, and nobody reads it.
 
 **Verification:**
 
-- `git grep -n -F -e 'which is the same gate that decides whether' -e 'the branch work starts from and merges back into' -- plugin/instructions plugin/commands` prints nothing.
+- `git grep -n -F -e 'which is the same gate that decides whether' -e 'the branch work starts from and merges' -e 'matches no path' -- plugin/instructions plugin/commands plugin/agents` prints nothing.
 - `git grep -c -F 'say which base you used' -- plugin/instructions/docs_phase_instructions.md plugin/instructions/improvement_observations_instructions.md` finds it in both files.
-- `git diff HEAD` changes one row in each of the five files named for shared rows.
+- `git diff HEAD` changes one row in each of the five files named for shared rows, and two rows in each of the five agents.
 - Each of these has one instruction: no product change; a writer that returns `targets_none`; a review that still fails after three fixes; a slug that already has reviews; a branch with no INDEX.
