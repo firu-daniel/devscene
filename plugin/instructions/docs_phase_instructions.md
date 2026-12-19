@@ -128,3 +128,11 @@ Never run any of the four without the exclusions. The pair this picks is **the s
 ## Commit mechanics
 
 Commit and push each document as `${CLAUDE_PLUGIN_ROOT}/instructions/docs_orchestration_instructions_autonomous.md` → `## Commit mechanics (single source of truth)` states, with this phase's own paths and subject: the commit call, then the push as its own call, whatever the commit returned. `<commit_call> --artifact docs-targets` pushes itself: issue no push call after it.
+
+**Put a skipped update back.** Before you commit `<list>` with an entry newly marked `[-]` for a writer's `error` route or a refused document commit:
+
+1. Run `git status --porcelain -- <output_path>`. If it prints a line, run `git show HEAD:<output_path>`:
+   - It succeeds → write its whole output back to the file with the `Write` tool, byte for byte. Where you cannot read the whole output, leave the file as it is.
+   - It fails → the file is new: leave it as it is.
+2. Commit `<state_dir>/docs_catalog/needs_review.md` and `<state_dir>/docs_catalog/reviews/<slug>/` as this section states, subject `docs: reviews of <slug>`. Name `<output_path>` in the same call only where step 1 wrote `HEAD`'s content back: naming it in any other case commits the skipped document. Exit 3 is normal. Log any other refusal and go on.
+3. Run `git status --porcelain -- <output_path> <state_dir>/docs_catalog/needs_review.md <state_dir>/docs_catalog/reviews/<slug>/`, log every path it prints, and go on.
