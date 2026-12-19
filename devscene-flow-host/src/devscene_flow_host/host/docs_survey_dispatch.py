@@ -1,13 +1,14 @@
-"""The `task_docs_survey` graph's one dispatch: `DocsSurveyPromptBuilder`, its `AgentPromptBuilder`,
-and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that writes the survey's answer
-to the target list, with `DocsSurveyState`, what the graph's check hands to both.
+"""The `task_docs_survey` graph's `survey` dispatch: `DocsSurveyPromptBuilder`, its
+`AgentPromptBuilder`, and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that
+writes the survey's answer to the target list, with `DocsSurveyState`, what the graph's check hands
+to both.
 
 The rule: the answer is on disk before the walk moves on, so a drive that dies later can commit it
 without a second survey, and no return of the agent faults the run.
-- `DocsSurveyPromptBuilder` cuts each dispatch node's block at construction, and raises `ValueError`
-  for a node with no `promptSource` or whose heading carries a block count other than 1. Each call
-  fills the block's tokens in one pass from the state held then; with no range or no docs root it
-  raises `ValueError`, before any launch.
+- `DocsSurveyPromptBuilder` cuts the `SURVEY_NODE` block alone at construction, and raises
+  `ValueError` when that node has no `promptSource` or its heading carries a block count other than
+  1. Each call fills the block's tokens in one pass from the state held then; another node, no
+  range and no docs root are each a `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
   - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
     last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`.
@@ -26,6 +27,7 @@ without a second survey, and no return of the agent faults the run.
   raises `ValueError` for a section that is not UTF-8 text. On any failure the list is unchanged.
 
 Deliberately not covered:
+- The graph's other dispatches: `host/docs_documents_dispatch.py`'s.
 - Committing the list and ticking the entry: `host/docs_survey_step.py`'s.
 - A list that already has this run's section, which the graph's check finds before a survey.
 """
@@ -58,6 +60,7 @@ from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_p
 from devscene_flow_host.records.survey_range import SurveyRange
 from devscene_flow_host.records.text import one_line
 
+SURVEY_NODE: Final = "survey"
 TARGETS_OUTCOME: Final = "targets"
 TARGETS_NONE_OUTCOME: Final = "targets_none"
 PHASE_DISABLED_OUTCOME: Final = "phase_disabled"
@@ -87,35 +90,33 @@ class DocsSurveyState:
 class DocsSurveyPromptBuilder:
     def __init__(self, graph: FlowGraph, *, plugin_dir: Path, state: DocsSurveyState) -> None:
         self._state = state
-        self._blocks: dict[str, str] = {}
-        for name, node in graph.nodes.items():
-            if not isinstance(node, DispatchNode):
-                continue
-            if node.prompt_source is None:
-                raise ValueError(
-                    f"DocsSurveyPromptBuilder: dispatch node '{name}' declares no promptSource"
-                )
-            source = parse_prompt_source(node.prompt_source)
-            blocks = read_prompt_blocks(plugin_dir, source)
-            if len(blocks) != 1:
-                raise ValueError(
-                    f"DocsSurveyPromptBuilder: the heading '{source.heading}' carries "
-                    f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' "
-                    "needs 1"
-                )
-            self._blocks[name] = blocks[0]
+        node = graph.nodes.get(SURVEY_NODE)
+        if not isinstance(node, DispatchNode):
+            raise ValueError(f"DocsSurveyPromptBuilder: graph has no dispatch node '{SURVEY_NODE}'")
+        if node.prompt_source is None:
+            raise ValueError(
+                f"DocsSurveyPromptBuilder: dispatch node '{SURVEY_NODE}' declares no promptSource"
+            )
+        source = parse_prompt_source(node.prompt_source)
+        blocks = read_prompt_blocks(plugin_dir, source)
+        if len(blocks) != 1:
+            raise ValueError(
+                f"DocsSurveyPromptBuilder: the heading '{source.heading}' carries "
+                f"{len(blocks)} fenced block(s) in '{source.document}', where node "
+                f"'{SURVEY_NODE}' needs 1"
+            )
+        self._block = blocks[0]
 
     def __call__(self, dispatch: Dispatch) -> str:
-        block = self._blocks.get(dispatch.node)
-        if block is None:
-            raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
+        if dispatch.node != SURVEY_NODE:
+            raise ValueError(f"the survey's prompt is not node '{dispatch.node}''s")
         survey_range, docs_root = self._state.held()
         values = {
             "names_command": survey_range.names_command,
             "diff_command": survey_range.diff_command,
             "docs_root": docs_root,
         }
-        return render_loop_template(block, values)
+        return render_loop_template(self._block, values)
 
 
 def write_section(*, repo_root: Path, state_dir: str, branch: str, section: str) -> None:

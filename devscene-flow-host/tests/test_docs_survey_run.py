@@ -1,24 +1,29 @@
 """The rule this file exists to enforce: `host/docs_survey_run.py` → `run_docs_survey_row` drives
 the `task_docs_survey` row to one of its exits and, when it hands off, names `Dd` as the next entry
-exactly when the ledger still has it open. Targets hand off with `Dd` open; an empty survey and a
-survey that fails on every attempt hand off with it ticked, and neither asks anything; a docs phase
-that is off, and an agent that answers `phase_disabled`, change no ledger. A saved call at `commit`
-is continued with no second survey, and a drive stopped at `survey` checks again before it surveys;
-a drive that dispatches nothing reads no plugin file, so it builds no `ClaudeExecutor`. A pause
-names the pending node under phase `D`. A refused tick parks at `tick`, and its answer re-runs the
-tick alone.
+exactly when the ledger still has it open. A target is written, reviewed and committed, and the row
+hands off with `Dd` ticked; so do an empty survey and a survey that fails on every attempt, and none
+of them asks anything. A list only the engine session can continue, a docs phase that is off and an
+agent that answers `phase_disabled` change no ledger. A saved call at `commit` is continued with no
+second survey, and one at `save` with no session at all; a drive stopped at `survey` checks again
+before it surveys, and one paused at `review` reviews the document without writing it again. A drive
+that dispatches nothing reads no plugin file, so it builds no `ClaudeExecutor`. A pause names the
+pending node under phase `D`. A refused tick parks at `tick`, and its answer re-runs the tick alone.
 
 The graph is the real `cli/templates/scripts/flows/task_docs_survey.graph.json` and the plugin the
 real `plugin/`, both read only. The run copy, a git repository with the machine's `git`
-configuration shut out, and the main checkout are planted under `tmp_path`. The `docs-writer` is
-`fake_planning_agent`. The commit wrapper is `drive_scripts.return_block` behind a refusal a planted
-`refuse` file turns on; it makes no commit, and a refused call is not in the record. Every expected
-value is a literal written from the task plan's rules, never taken from the output of the code under
-test.
+configuration shut out, and the main checkout are planted under `tmp_path`. The agents are
+`fake_planning_agent`'s. The commit wrapper is `drive_scripts.return_block` after a real commit of
+the target list and of each existing `--path`, since the walk reads `HEAD`; it never commits the
+ledger. A planted `refuse` file makes it refuse the ledger's tick, and a refused call is not in the
+record. Every expected value is a literal written from the task plan's rules, never taken from the
+output of the code under test.
 
 Deliberately not covered:
 - The check, the commit and the tick themselves: `tests/test_docs_survey_step.py`.
 - The survey's prompt and each answer it refuses: `tests/test_docs_survey_dispatch.py`.
+- The documents' prompts and answers, and each failure of one:
+  `tests/test_docs_documents_dispatch.py`, `tests/test_docs_next_target.py` and
+  `tests/test_docs_document_commits.py`.
 - The entry rules and halts every row shares: `tests/test_single_row.py`.
 - Whether the engine runs the row, and where it hands off: the engine's own suites.
 """
@@ -34,6 +39,11 @@ import pytest
 from graphscene import Call, Dispatch, load_graph_file
 
 import fake_planning_agent
+from devscene_flow_host.host.docs_progress import (
+    DocsProgressStore,
+    TargetProgress,
+    document_digest,
+)
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
@@ -67,12 +77,54 @@ _TARGETS_ENTRY: Final = {
         ],
     }
 }
+_DOCUMENT_REL: Final = "docs/guide.md"
+_DOCUMENT: Final = "# Guide\n"
+_WRITTEN: Final = {"outcome": "written", "doc_path": _DOCUMENT_REL}
+_WRITTEN_ENTRY: Final = {"return": _WRITTEN, "writes": {_DOCUMENT_REL: _DOCUMENT}}
+_PASS_ENTRY: Final = {
+    "return": {
+        "outcome": "PASS",
+        "findings_file": "harness-runs/docs_catalog/reviews/guide/review_0.md",
+        "summary": "accurate",
+    }
+}
+_LIST: Final = (
+    "# Documentation targets — feat_x\n\n"
+    "## Survey — task\n"
+    "- surveyed: 1234567\n"
+    "- result: targets\n"
+    "- [ ] `guide` · new · docs/guide.md\n"
+    "  - reason: a new command\n"
+    "  - hints:\n"
+)
 _NONE_ENTRY: Final = {"return": {"outcome": "targets_none", "reason": "only names changed"}}
 _BLOCKER_ENTRY: Final = {"return": {"outcome": "blocker", "blocker": "docs/INDEX.md: refused"}}
 _HEARTBEAT: Final = "[D · docs survey · iter 0] → docs-writer"
 _COMMIT: Final = "commit-on-branch.sh --artifact docs-targets --push"
 _COMMIT_FLIP: Final = "commit-on-branch.sh --artifact docs-targets --flip Dd --push"
+_COMMIT_DOCUMENT: Final = (
+    "commit-on-branch.sh --artifact docs-document --path docs/guide.md "
+    "--path harness-runs/docs_catalog/needs_review.md "
+    "--path harness-runs/docs_catalog/reviews/guide --push"
+)
 _TICK: Final = "commit-on-branch.sh --artifact ledger-flip --entry Dd --push"
+
+# Called as `--repo <worktree> --artifact <kind> …`.
+_REAL_COMMIT: Final = (
+    'if [ "$4" = ledger-flip ]; then\n'
+    '  if [ -f "$(dirname "$0")/refuse" ]; then echo "error: refused"; exit 1; fi\n'
+    "else\n"
+    '  cd "$2" || exit 1\n'
+    '  g() { git -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
+    f"  g add -- {_LIST_REL}\n"
+    '  previous=""\n'
+    '  for word in "$@"; do\n'
+    '    if [ "$previous" = --path ] && [ -e "$word" ]; then g add -- "$word"; fi\n'
+    '    previous="$word"\n'
+    "  done\n"
+    '  g diff --cached --quiet || g commit -q -m "planted $4" >&2 || exit 1\n'
+    "fi\n"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -90,10 +142,16 @@ def _write(path: Path, text: str) -> Path:
 
 class _Row:
     def __init__(
-        self, tmp_path: Path, returns: Sequence[Mapping[str, object]] = (), *, docs: bool = True
+        self,
+        tmp_path: Path,
+        returns: Sequence[Mapping[str, object]] = (),
+        reviews: Sequence[Mapping[str, object]] = (),
+        *,
+        docs: bool = True,
     ) -> None:
-        """`returns` is the docs-writer's script, one entry per session; `docs` is the run copy's
-        `phases.docs`. The branch changes `src/a.py`, which needs a survey."""
+        """`returns` is the docs-writer's script and `reviews` the docs-reviewer's, one entry per
+        session; `docs` is the run copy's `phases.docs`. The branch changes `src/a.py`, which needs
+        a survey."""
         self._tmp_path = tmp_path
         self.main = tmp_path / "main"
         self.worktree = tmp_path / "copy"
@@ -119,9 +177,7 @@ class _Row:
         self._ledger = _write(self.worktree / _LEDGER_REL, _OPEN_LEDGER)
         wrapper = _write(
             self.main / "tools" / "commit-on-branch.sh",
-            "#!/usr/bin/env bash\n"
-            'if [ -f "$(dirname "$0")/refuse" ]; then echo "error: refused"; exit 1; fi\n'
-            + return_block(_LEDGER_REL, self.record),
+            "#!/usr/bin/env bash\n" + _REAL_COMMIT + return_block(_LEDGER_REL, self.record),
         )
         wrapper.chmod(0o755)
         self._refuse = self.main / "tools" / "refuse"
@@ -130,7 +186,10 @@ class _Row:
             tmp_path,
             {
                 "calls_log": str(self._calls_log),
-                "returns": {"docs-writer": [dict(r) for r in returns]},
+                "returns": {
+                    "docs-writer": [dict(r) for r in returns],
+                    "docs-reviewer": [dict(r) for r in reviews],
+                },
             },
         )
         self.lines: list[str] = []
@@ -170,6 +229,16 @@ class _Row:
     def prompts(self) -> list[str]:
         return [str(call["prompt"]) for call in fake_planning_agent.read_calls(self._calls_log)]
 
+    def sessions(self) -> list[object]:
+        return [call["agent"] for call in fake_planning_agent.read_calls(self._calls_log)]
+
+    def plant_list(self, text: str) -> None:
+        path = _write(self.worktree / _LIST_REL, text)
+        commit(self.worktree, [path], "chore: Plant list")
+
+    def at_head(self, rel: str) -> str:
+        return git(self.worktree, "show", f"HEAD:{rel}")
+
     def commits(self) -> list[str]:
         return drive_record(self.record)
 
@@ -186,16 +255,41 @@ class _Row:
 # --- the hand-offs ------------------------------------------------------------------------------
 
 
-def test_targets_are_committed_and_leave_the_entry_to_the_engine_session(tmp_path: Path) -> None:
-    row = _Row(tmp_path, [_TARGETS_ENTRY])
-    assert row.drive() == RowOutcome("handed_off", (), "Dd")
-    assert len(row.prompts()) == 1
-    assert row.prompts()[0].startswith("mode: survey\n")
-    assert row.prompts()[0].endswith("\nDocs tree: docs/")
-    assert "- [ ] `guide` · new · docs/guide.md\n" in row.target_list()
-    assert row.commits() == [_COMMIT]
-    assert row.ledger() == _OPEN_LEDGER
+def test_a_target_is_written_reviewed_and_committed_and_the_entry_ticked(tmp_path: Path) -> None:
+    row = _Row(tmp_path, [_TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
+    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
+    survey, write, review = row.prompts()
+    assert survey.startswith("mode: survey\n")
+    assert survey.endswith("\nDocs tree: docs/")
+    assert write.startswith(
+        "mode: update\nTarget: action: new, doc_slug: guide, output_path: docs/guide.md\n"
+        "Reason: a new command\n"
+    )
+    assert review.startswith("mode: update\ndoc_path: docs/guide.md\n")
+    assert "\nfindings_path: harness-runs/docs_catalog/reviews/guide/review_0.md\n" in review
+    assert "- [x] `guide` · new · docs/guide.md\n" in row.at_head(_LIST_REL)
+    assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
+    assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
+    assert row.ledger() == _TICKED_LEDGER
+    assert row.questions() == []
     assert row.lines[0] == _HEARTBEAT
+
+
+def test_a_list_after_another_runs_section_leaves_the_entry_open_with_no_session(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path)
+    row.plant_list(
+        "# Documentation targets — feat_x\n\n"
+        "## Survey — user_review round 1\n"
+        "- surveyed: 1234567\n"
+        "- result: none\n"
+        "- reason: nothing new\n" + _LIST.removeprefix("# Documentation targets — feat_x\n")
+    )
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (), "Dd")
+    assert row.commits() == []
+    assert row.ledger() == _OPEN_LEDGER
 
 
 def test_an_empty_survey_ticks_the_entry_with_the_list(tmp_path: Path) -> None:
@@ -245,41 +339,88 @@ def test_an_agent_that_finds_the_phase_disabled_leaves_the_entry_open(tmp_path: 
 # --- the resumed drives -------------------------------------------------------------------------
 
 
-def test_a_saved_commit_is_made_with_no_second_session(tmp_path: Path) -> None:
-    row = _Row(tmp_path)
-    _write(
-        row.worktree / _LIST_REL,
-        "# Documentation targets — feat_x\n\n"
-        "## Survey — task\n"
-        "- surveyed: 1234567\n"
-        "- result: targets\n"
-        "- [ ] `guide` · new · docs/guide.md\n"
-        "  - reason: a new command\n"
-        "  - hints:\n",
-    )
+def test_a_saved_commit_is_made_with_no_second_survey(tmp_path: Path) -> None:
+    row = _Row(tmp_path, [_WRITTEN_ENTRY], [_PASS_ENTRY])
+    _write(row.worktree / _LIST_REL, _LIST)
     walker = open_walker(row.worktree, _BRANCH, _GRAPH)
     walker.start("check")
     walker.next("survey", "check")
     saved = walker.next("targets", "survey")
     assert isinstance(saved, Call)
     assert saved.node == "commit"
-    assert row.drive_without_plugin() == RowOutcome("handed_off", (), "Dd")
-    assert row.prompts() == []
-    assert row.commits() == [_COMMIT]
+    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.sessions() == ["docs-writer", "docs-reviewer"]
+    assert row.prompts()[0].startswith("mode: update\n")
+    assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
+
+
+def test_a_saved_save_is_continued_with_no_session(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    row.plant_list(_LIST)
+    document = _write(row.worktree / _DOCUMENT_REL, _DOCUMENT)
+    DocsProgressStore(row.worktree, _STATE, _BRANCH).write(
+        TargetProgress(
+            surveyed="1234567",
+            slug="guide",
+            path=_DOCUMENT_REL,
+            step="passed",
+            fixes=0,
+            digest=document_digest(document),
+            review_path=None,
+            summary=None,
+            cause=None,
+            missed=(),
+            reports=(),
+        )
+    )
+    walker = open_walker(row.worktree, _BRANCH, _GRAPH)
+    walker.start("check")
+    walker.next("open", "check")
+    saved = walker.next("save", "next")
+    assert isinstance(saved, Call)
+    assert saved.node == "save"
+    assert row.drive_without_plugin() == RowOutcome("handed_off", (), None)
+    assert row.sessions() == []
+    assert row.commits() == [_COMMIT_DOCUMENT, _TICK]
+    assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
+    assert row.ledger() == _TICKED_LEDGER
 
 
 def test_a_drive_stopped_at_the_survey_checks_again_and_surveys(tmp_path: Path) -> None:
-    row = _Row(tmp_path, [_TARGETS_ENTRY])
+    row = _Row(tmp_path, [_TARGETS_ENTRY, _WRITTEN_ENTRY], [_PASS_ENTRY])
     walker = open_walker(row.worktree, _BRANCH, _GRAPH)
     walker.start("check")
     saved = walker.next("survey", "check")
     assert isinstance(saved, Dispatch)
-    assert row.drive() == RowOutcome("handed_off", (), "Dd")
-    assert len(row.prompts()) == 1
-    assert row.commits() == [_COMMIT]
+    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert [prompt.splitlines()[0] for prompt in row.prompts()] == [
+        "mode: survey",
+        "mode: update",
+        "mode: update",
+    ]
+    assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
 
 
 # --- the pause and the park ---------------------------------------------------------------------
+
+
+def test_a_drive_paused_at_the_review_reviews_without_writing_again(tmp_path: Path) -> None:
+    pausing = {
+        "return": _WRITTEN,
+        "writes": {_DOCUMENT_REL: _DOCUMENT, f"{_STATE}/PAUSE": ""},
+    }
+    row = _Row(tmp_path, [_TARGETS_ENTRY, pausing], [_PASS_ENTRY])
+    assert row.drive() == RowOutcome("pause")
+    assert row.sessions() == ["docs-writer", "docs-writer"]
+    progress = (row.worktree / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
+    assert "- phase: D\n- next step: call review\n" in progress
+
+    (row.worktree / _STATE / "PAUSE").unlink(missing_ok=True)
+    assert row.drive() == RowOutcome("handed_off", (), None)
+    assert row.sessions() == ["docs-writer", "docs-writer", "docs-reviewer"]
+    assert row.commits() == [_COMMIT, _COMMIT_DOCUMENT, _TICK]
+    assert row.at_head(_DOCUMENT_REL) == _DOCUMENT
+    assert row.ledger() == _TICKED_LEDGER
 
 
 def test_a_pause_names_the_pending_node_under_phase_d(tmp_path: Path) -> None:
@@ -292,10 +433,29 @@ def test_a_pause_names_the_pending_node_under_phase_d(tmp_path: Path) -> None:
     assert row.prompts() == []
 
 
-def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(tmp_path: Path) -> None:
-    row = _Row(tmp_path, [_BLOCKER_ENTRY])
+@pytest.mark.parametrize(
+    ("returns", "reviews", "commits"),
+    [
+        pytest.param([_BLOCKER_ENTRY], [], [], id="after-a-failed-survey"),
+        pytest.param(
+            [_TARGETS_ENTRY, _WRITTEN_ENTRY],
+            [_PASS_ENTRY],
+            [_COMMIT, _COMMIT_DOCUMENT],
+            id="after-the-documents",
+        ),
+    ],
+)
+def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(
+    tmp_path: Path,
+    returns: list[Mapping[str, object]],
+    reviews: list[Mapping[str, object]],
+    commits: list[str],
+) -> None:
+    row = _Row(tmp_path, returns, reviews)
+    sessions = len(returns) + len(reviews)
     row.refuse(True)
     assert row.drive() == RowOutcome("park")
+    assert row.commits() == commits
     assert row.questions() == ["question_1.md"]
     question = (row.worktree / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     assert question.startswith(
@@ -310,6 +470,6 @@ def test_a_refused_tick_parks_once_and_its_answer_re_runs_the_tick_alone(tmp_pat
     _write(row.worktree / _CLARIFICATIONS / "answer_1.md", "Fixed.\n")
     row.refuse(False)
     assert row.drive_without_plugin() == RowOutcome("handed_off", (1,), None)
-    assert len(row.prompts()) == 1
-    assert row.commits() == [_TICK]
+    assert len(row.prompts()) == sessions
+    assert row.commits() == [*commits, _TICK]
     assert row.ledger() == _TICKED_LEDGER

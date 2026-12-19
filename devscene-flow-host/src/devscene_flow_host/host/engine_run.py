@@ -35,18 +35,19 @@ The rule: one drive, in this order —
    `G` is ticked, so a parked row reaches its runner whatever `G`'s mark says. The docs-survey,
    statistics, observations, clarification-digest and run-complete rows are unresolved on a saved
    `Call` too: each one's commit ticks its entry before the walk leaves the node — the docs
-   survey's only when it lists nothing to write — and the re-run finds the commit landed and
-   dispatches nothing. Any other row
+   survey's when it lists nothing to write, its `tick` node's otherwise — and the re-run finds the
+   commit landed and dispatches nothing. Any other row
    runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
    `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates,
    docs-survey, statistics, observations, clarification-digest and run-complete rows are handed the
    request's agent CLI,
    plugin and session fields as a loop row is. A `handed_off` row carrying a `next_entry`
    — the Run gates row ending with its own `G` still open, which it does only on an `in-session`
-   gate round, or the docs-survey row ending with its own `Dd` still open, for the engine session
-   to write the docs — is handed off at that entry at once, narrated as step 9 narrates, and the
-   table is not restarted; any other `handed_off` row starts the table again from its first row, so
-   the committed ledger is re-read; any other kind is returned at once.
+   gate round, or the docs-survey row ending with its own `Dd` still open, which it does only for a
+   target list the engine session must continue or a docs phase found off — is handed off at that
+   entry at once, narrated as step 9 narrates, and the table is not restarted; any other
+   `handed_off` row starts the table again from its first row, so the committed ledger is re-read;
+   any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
    ledger order and that no table row owns — the engine's `host/screen_record.py` →
    `SCREEN_ENTRIES` id, which the setup row writes, not counted — is handed off, the first such

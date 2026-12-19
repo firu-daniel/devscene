@@ -26,6 +26,15 @@
 - [ ] Correct what the modules say of themselves: `docs_survey_run.py`, `docs_survey_step.py`, and steps 6 and 7 of `engine_run.py`, where the row hands off at `Dd` only for a list the engine session must continue or a docs phase found off. In `core_agreement.py`, name the new commit functions among those that owe no park.
 - [ ] Tests. `test_docs_survey_step.py`: `open`, both `listed` cases, `nothing` after an empty survey, and the table against the graph's functions. `test_docs_survey_dispatch.py`: the builder over the larger graph. `test_docs_survey_run.py`: one target written, reviewed and committed, with `Dd` ticked and `next_entry is None`; a saved `save` continued with no session; a pause at `review` whose next drive reviews without writing again; a refused tick that parks and whose answer re-runs the tick alone. `test_core_agreement.py`: a `promptSource` heading of a new node that the instructions lack is found.
 
+**Deviations from plan:**
+
+- Step 7 of `engine_run.py` is unchanged: it says nothing about the docs row. The two statements about the row that this task made wrong are both in step 6.
+- `put_back` unstages before it touches the file, where `_restore_committed` restored the file first. A refused list that cannot be unstaged therefore now stays on disk, and its log line names the whole `git reset` call. The test of that case changed with it.
+- **Assumption:** a committed `result: targets` with no entry is `listed`, as a section that does not parse. The reader raises `ValueError` for it, so it was `not_surveyed` before, and ticked `Dd`. Reversible: one `except` clause in `_decide`.
+- **Assumption:** the table's step-mode outcome of `next_docs_target` is `write`, the forward route, as `survey` is `check_docs_survey`'s. No session walks this graph. Reversible: one value.
+- `DocsSurveyFunctions` takes `home` besides the state and the store, because `DocsDocumentCommits` needs it.
+- `test_docs_survey_drive.py` was not run and is not edited: its cases that hand off at `Dd` for a list with targets state the behaviour before this task, and Task 13 changes them.
+
 **Verification:**
 
 - Each edited test file passes on its own, one plain call each, for example `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_survey_run.py`.

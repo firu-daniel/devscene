@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `DocsSurveyPromptBuilder` fills the one block of
 `plugin/instructions/docs_phase_instructions.md` → `### The survey dispatch` from the state held at
-each call and refuses with no range or no docs root; `DocsSurveyExecutor` has the survey's section
+each call, reads no other node's block, and refuses another node, no range and no docs root;
+`DocsSurveyExecutor` has the survey's section
 on disk before it returns `targets` or `targets_none`, leaves the list byte-identical on every
 `Failed`, and logs every way the survey gave nothing, with one observation for `phase_disabled` and
 `blocker`. Once the section is written it logs each of the return's `notes`, and observes only an
@@ -120,10 +121,30 @@ def test_a_state_not_filled_refuses_the_prompt(state: DocsSurveyState, message: 
     assert str(raised.value) == message
 
 
-def test_a_node_the_graph_does_not_dispatch_has_no_prompt() -> None:
+@pytest.mark.parametrize("node", ["write", "review", "revise", "index", "commit"])
+def test_another_node_of_the_graph_has_no_survey_prompt(node: str) -> None:
     with pytest.raises(ValueError) as raised:
-        _builder(DocsSurveyState(_RANGE, "docs"))(_dispatch("commit"))
-    assert str(raised.value) == "graph has no dispatch node 'commit'"
+        _builder(DocsSurveyState(_RANGE, "docs"))(_dispatch(node))
+    assert str(raised.value) == f"the survey's prompt is not node '{node}''s"
+
+
+def test_the_builder_reads_the_survey_heading_alone(tmp_path: Path) -> None:
+    document = tmp_path / "instructions" / "docs_phase_instructions.md"
+    document.parent.mkdir()
+    document.write_text(
+        "## What to survey\n\n### The survey dispatch\n\n```\nmode: survey\n<docs_root>\n```\n",
+        encoding="utf-8",
+    )
+    state = DocsSurveyState(_RANGE, "docs")
+    builder = DocsSurveyPromptBuilder(_GRAPH, plugin_dir=tmp_path, state=state)
+    assert builder(_dispatch()) == "mode: survey\ndocs"
+
+
+def test_a_graph_with_no_survey_dispatch_is_refused() -> None:
+    graph = replace(_GRAPH, nodes={"check": _GRAPH.nodes["check"]})
+    with pytest.raises(ValueError) as raised:
+        DocsSurveyPromptBuilder(graph, plugin_dir=_ROOT / "plugin", state=DocsSurveyState())
+    assert str(raised.value) == "DocsSurveyPromptBuilder: graph has no dispatch node 'survey'"
 
 
 @pytest.mark.parametrize("count", [0, 2])
