@@ -28,10 +28,15 @@
   - `phase_disabled` and `blocker` put their `reason` or `blocker` in `cause` and are returned unchanged.
   - A missing field, a wrong path, a missing file and an outcome the node does not declare are `Failed("infra", <one line>)`, which GraphScene retries a bounded number of times. An `OSError` is `Failed("agent", …)`. Every `Failed` but `undelivered` puts its reason in `cause`.
 - [ ] Keep the reports. Each `notes` item of the writer is one log line. A note opening with `docs_survey_dispatch.UNTRUSTED_REPORT_PREFIX`, and a reviewer's `summary` holding that text anywhere, is added to `reports`, whatever the verdict.
-- [ ] Flatten every kept text with `one_line` and pass it through `machine_path_cleaner`, since it ends up in committed files. Log each failure as `D: docs {node} of {slug} failed: {cause}`.
-- [ ] `test_docs_documents_dispatch.py`, with a stub inner executor: the four prompts whole, over the real plugin file; the record after each outcome of each node; a `doc_path` given as an absolute path; each refused answer with the record's step unchanged; a retry's prompt equal to the first; reports from notes and from a `PASS` summary; a machine path taken out of a cause; `undelivered` passed on with nothing recorded.
+- [ ] Clean every text taken from a return or from the inner result's failure reason in one helper, before it is compared, logged, put in a `Failed` reason or kept in `cause`, `summary`, `missed` or `reports`:
+  - flatten it with `one_line`;
+  - make it encodable with `.encode("utf-8", errors="replace").decode("utf-8")`, as `host/docs_survey_dispatch.py` → `_report_notes` does. A session's JSON can carry a lone surrogate, which would make the log write here, and Task 11's writes of the target list and `needs_review.md`, raise `UnicodeEncodeError`;
+  - pass it through `machine_path_cleaner`, since it ends up in committed files. `doc_path` skips this step until it has been compared, since it may be an absolute path under the worktree. Compare it as text before any file is looked up.
+
+  Log each failure as `D: docs {node} of {slug} failed: {cause}`.
+- [ ] `test_docs_documents_dispatch.py`, with a stub inner executor: the four prompts whole, over the real plugin file; the record after each outcome of each node; a `doc_path` given as an absolute path; each refused answer with the record's step unchanged; a retry's prompt equal to the first; reports from notes and from a `PASS` summary; a machine path taken out of a cause; a lone surrogate (`\ud83d`) in a `blocker`, in a `FAIL` summary, in a writer's note that opens with `UNTRUSTED_REPORT_PREFIX`, in a `missed_docs` slug, in a `doc_path` and in an inner failure's reason, each with every text of the record encodable as UTF-8 and the log line written by a `narrate` that appends to a file opened as UTF-8; `undelivered` passed on with nothing recorded.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_documents_dispatch.py` passes.
-- No path through the executor raises for anything an agent returned.
+- No path through the executor raises for anything an agent returned, a lone surrogate included, and every text it logs or keeps in the progress record can be encoded as UTF-8.
