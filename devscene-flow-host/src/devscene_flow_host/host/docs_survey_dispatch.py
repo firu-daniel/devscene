@@ -5,10 +5,11 @@ to both.
 
 The rule: the answer is on disk before the walk moves on, so a drive that dies later can commit it
 without a second survey, and no return of the agent faults the run.
-- `DocsSurveyPromptBuilder` cuts the `SURVEY_NODE` block alone at construction, and raises
-  `ValueError` when that node has no `promptSource` or its heading carries a block count other than
-  1. Each call fills the block's tokens in one pass from the state held then; another node, no
-  range and no docs root are each a `ValueError`, before any launch.
+- `dispatch_block` cuts one node's block for this graph's prompt builders, and raises `ValueError`
+  when the node has no `promptSource` or its heading carries a block count other than 1.
+- `DocsSurveyPromptBuilder` cuts the `SURVEY_NODE` block alone at construction. Each call fills the
+  block's tokens in one pass from the state held then; another node, no range and no docs root are
+  each a `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
   - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
     last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`.
@@ -88,25 +89,29 @@ class DocsSurveyState:
         return self.range, self.docs_root
 
 
+def dispatch_block(graph: FlowGraph, plugin_dir: Path, name: str, *, builder: str) -> str:
+    """`builder` is the calling class's name, which opens each message."""
+    node = graph.nodes.get(name)
+    if not isinstance(node, DispatchNode):
+        raise ValueError(f"{builder}: graph has no dispatch node '{name}'")
+    if node.prompt_source is None:
+        raise ValueError(f"{builder}: dispatch node '{name}' declares no promptSource")
+    source = parse_prompt_source(node.prompt_source)
+    blocks = read_prompt_blocks(plugin_dir, source)
+    if len(blocks) != 1:
+        raise ValueError(
+            f"{builder}: the heading '{source.heading}' carries "
+            f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' needs 1"
+        )
+    return blocks[0]
+
+
 class DocsSurveyPromptBuilder:
     def __init__(self, graph: FlowGraph, *, plugin_dir: Path, state: DocsSurveyState) -> None:
         self._state = state
-        node = graph.nodes.get(SURVEY_NODE)
-        if not isinstance(node, DispatchNode):
-            raise ValueError(f"DocsSurveyPromptBuilder: graph has no dispatch node '{SURVEY_NODE}'")
-        if node.prompt_source is None:
-            raise ValueError(
-                f"DocsSurveyPromptBuilder: dispatch node '{SURVEY_NODE}' declares no promptSource"
-            )
-        source = parse_prompt_source(node.prompt_source)
-        blocks = read_prompt_blocks(plugin_dir, source)
-        if len(blocks) != 1:
-            raise ValueError(
-                f"DocsSurveyPromptBuilder: the heading '{source.heading}' carries "
-                f"{len(blocks)} fenced block(s) in '{source.document}', where node "
-                f"'{SURVEY_NODE}' needs 1"
-            )
-        self._block = blocks[0]
+        self._block = dispatch_block(
+            graph, plugin_dir, SURVEY_NODE, builder="DocsSurveyPromptBuilder"
+        )
 
     def __call__(self, dispatch: Dispatch) -> str:
         if dispatch.node != SURVEY_NODE:

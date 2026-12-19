@@ -19,3 +19,5 @@
 Leave the cutters of `agent_prompts.py`, `screen_dispatch.py` and `gates_dispatch.py` as they are: they are outside this branch's change.
 
 **Verification:** the type check is clean. Every message stays byte-identical, so no test changes.
+
+**Deviations from plan:** Two additions the fix does not name: `dispatch_block` is listed beside its module's other public names in `devscene-flow-host/README.md` → `## The layers`, and the `ValueError` rule in `docs_survey_dispatch.py`'s module docstring moved from `DocsSurveyPromptBuilder` to `dispatch_block`.

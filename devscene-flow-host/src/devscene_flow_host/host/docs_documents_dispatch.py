@@ -49,13 +49,13 @@ from devscene_flow_host.host.docs_progress import (
 from devscene_flow_host.host.docs_survey_dispatch import (
     CAUSE_FIELDS,
     UNTRUSTED_REPORT_PREFIX,
+    dispatch_block,
 )
 from devscene_flow_host.host.entry_loop import REVISE_NODE
 from devscene_flow_host.host.loop_prompts import FAIL_OUTCOME, PASS_OUTCOME, render_loop_template
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.docs_targets import DocsTarget
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
-from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.survey_range import SurveyRange
 from devscene_flow_host.records.text import encodable_line
 
@@ -92,7 +92,10 @@ class DocsDocumentsPromptBuilder:
         self._state = state
         self._progress = progress
         self._state_dir = state_dir
-        self._blocks = {name: _block(graph, plugin_dir, name) for name in DOCUMENT_NODES}
+        self._blocks = {
+            name: dispatch_block(graph, plugin_dir, name, builder="DocsDocumentsPromptBuilder")
+            for name in DOCUMENT_NODES
+        }
 
     def __call__(self, dispatch: Dispatch) -> str:
         block = self._blocks.get(dispatch.node)
@@ -314,24 +317,6 @@ class DocsDocumentsExecutor:
 
     def _flat(self, text: str) -> str:
         return encodable_line(text).strip()
-
-
-def _block(graph: FlowGraph, plugin_dir: Path, name: str) -> str:
-    node = graph.nodes.get(name)
-    if not isinstance(node, DispatchNode):
-        raise ValueError(f"DocsDocumentsPromptBuilder: graph has no dispatch node '{name}'")
-    if node.prompt_source is None:
-        raise ValueError(
-            f"DocsDocumentsPromptBuilder: dispatch node '{name}' declares no promptSource"
-        )
-    source = parse_prompt_source(node.prompt_source)
-    blocks = read_prompt_blocks(plugin_dir, source)
-    if len(blocks) != 1:
-        raise ValueError(
-            f"DocsDocumentsPromptBuilder: the heading '{source.heading}' carries "
-            f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' needs 1"
-        )
-    return blocks[0]
 
 
 def _held_target(state: DocsDocumentsState) -> DocsTarget:
