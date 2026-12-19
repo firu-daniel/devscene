@@ -72,22 +72,3 @@ The reader of an agent, command or instruction file is the agent that runs it, n
 | A task asks for such text. | Must Fix, **Wrong build**: "If the implementer follows <task>, then <file> gains <quoted text>, which changes nothing its reader does." |
 | A change adds non-rule prose to a conventions document — a sentence that is not itself a rule: the argument for a rule, narrative, a description of the current code, several citations for one fact, or a rule restated from the document that owns it. A conventions document may carry the one sentence a reader needs to apply the rule correctly at the point of use. The document contract's required parts are never non-rule prose: the `> **Read this when:**` banner, the example, each rule's provenance, the document-level provenance line with any closing clause naming a hand edit, the `## Not determined` entries, and the rule block kept from the shipped skeleton. | Must Fix, **Broken contract**: "If <reader> loads <document>, then it reads <quoted sentence>, which states no rule it applies." |
 | A task or finding asks for such prose. | Must Fix, **Wrong build**: "If the implementer follows <task or finding>, then <document> gains <quoted sentence>, which states no rule its reader applies." |
-
-## Who may cite this
-
-These documents point at a section of this file:
-
-- `${CLAUDE_PLUGIN_ROOT}/agents/architecture-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/branch-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/business-parity-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/layer-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/qa-tester.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/review-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/skeptic-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/task-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/test-fix-plan-writer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/ui-tests-plan-reviewer.md`
-- `${CLAUDE_PLUGIN_ROOT}/agents/user-review-fix-plan-writer.md`
-- `${CLAUDE_PLUGIN_ROOT}/docs/AUTONOMOUS_FLOW.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`
-- `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md`
