@@ -26,3 +26,8 @@
 4. Tests, under `devscene-flow-host/tests/`: in `test_docs_survey_dispatch.py`, add the probe's four cases with a `narrate` that appends to a file opened as UTF-8. Each asserts the returned result and the log line with `?` in place of the surrogate.
 
 **Verification:** `tests/test_docs_survey_dispatch.py` passes through the single-file command, and the type check is clean.
+
+**Deviations from plan:**
+
+- `test_a_failed_session_is_returned_and_logged_but_not_observed` asserted that the inner `Failed` came back as the same object. Step 2 rebuilds it with a flattened reason, so the test now asserts `Failed(result.failure, "no return")`.
+- Added beyond the fix's steps: a case for `encodable_line` in `tests/test_text.py`, and its name beside `one_line` in `devscene-flow-host/README.md` and the `records/__init__.py` docstring.

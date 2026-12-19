@@ -18,8 +18,9 @@ without a second survey, and no return of the agent faults the run.
     and one `silent-failure` observation;
   - any other outcome, a value that is refused, and a return that lacks a field are
     `Failed("infra")`, so GraphScene retries the survey; an `OSError` is `Failed("agent")`.
-  Every `Failed` but `undelivered` is `SURVEY_FAILED_LINE`, with no observation, which
-  `NodeSessions` records. A node that is not a `DispatchNode` is a `ValueError`.
+  Every `Failed` but `undelivered` is returned with its reason passed through `encodable_line`, and
+  is `SURVEY_FAILED_LINE`, with no observation, which `NodeSessions` records. A node that is not a
+  `DispatchNode` is a `ValueError`.
 - Every value of the return is flattened, then passes `machine_path_cleaner`'s function. A path is
   then refused when it is absolute, holds a `..` segment, carries a label the rewrite left, or is
   not under the docs root.
@@ -58,7 +59,7 @@ from devscene_flow_host.records.machine_paths import (
 )
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.survey_range import SurveyRange
-from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.text import encodable_line, one_line
 
 SURVEY_NODE: Final = "survey"
 TARGETS_OUTCOME: Final = "targets"
@@ -169,7 +170,8 @@ class DocsSurveyExecutor:
         if isinstance(result, Completed):
             result = self._answered(result, self._documents(dispatch.node) or {})
         if isinstance(result, Failed) and result.failure != "undelivered":
-            self._narrate(SURVEY_FAILED_LINE.format(cause=one_line(result.reason)))
+            result = Failed(result.failure, encodable_line(result.reason))
+            self._narrate(SURVEY_FAILED_LINE.format(cause=result.reason))
         return result
 
     def _answered(self, result: Completed, document: Mapping[str, object]) -> NodeResult:
@@ -200,8 +202,7 @@ class DocsSurveyExecutor:
         for note in notes:
             if not isinstance(note, str):
                 continue
-            # A lone surrogate, which a session's JSON can carry, would make the log write fail.
-            text = one_line(note).encode("utf-8", errors="replace").decode("utf-8").strip()
+            text = encodable_line(note).strip()
             self._narrate(SURVEY_NOTE_LINE.format(note=text))
             if text.startswith(UNTRUSTED_REPORT_PREFIX):
                 self._observations.add(
@@ -212,7 +213,7 @@ class DocsSurveyExecutor:
                 )
 
     def _no_survey(self, reported: object) -> None:
-        cause = one_line(reported) if isinstance(reported, str) else _NOT_REPORTED
+        cause = encodable_line(reported) if isinstance(reported, str) else _NOT_REPORTED
         self._narrate(NO_SURVEY_LINE.format(cause=cause))
         self._observations.add(
             "silent-failure",

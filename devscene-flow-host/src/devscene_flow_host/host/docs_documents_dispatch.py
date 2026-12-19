@@ -57,7 +57,7 @@ from devscene_flow_host.records.docs_targets import DocsTarget
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.survey_range import SurveyRange
-from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.text import encodable_line
 
 WRITE_NODE: Final = "write"
 REVIEW_NODE: Final = "review"
@@ -313,8 +313,7 @@ class DocsDocumentsExecutor:
         return self._take_out_paths(self._flat(text)).strip()
 
     def _flat(self, text: str) -> str:
-        # A session's JSON can carry a lone surrogate, which no UTF-8 file takes.
-        return one_line(text).encode("utf-8", errors="replace").decode("utf-8").strip()
+        return encodable_line(text).strip()
 
 
 def _block(graph: FlowGraph, plugin_dir: Path, name: str) -> str:

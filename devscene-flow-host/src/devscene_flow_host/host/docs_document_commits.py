@@ -84,7 +84,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes, committed_files, committed_text
 from devscene_flow_host.records.ledger import DOCS_ENTRY
 from devscene_flow_host.records.machine_paths import machine_path_cleaner
-from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.text import encodable_line
 
 REFUSED_OUTCOME: Final = "refused"
 RECHECK_OUTCOME: Final = "recheck"
@@ -397,8 +397,7 @@ class DocsDocumentCommits:
         self._narrate(NOT_DONE_LINE.format(what=what, cause=self._cause(error)))
 
     def _cause(self, error: Exception) -> str:
-        text = one_line(str(error)).encode("utf-8", errors="replace").decode("utf-8")
-        return self._take_out_paths(text).strip() or type(error).__name__
+        return self._take_out_paths(encodable_line(str(error))).strip() or type(error).__name__
 
 
 def _described(record: TargetProgress, section: DocsSection) -> DocsTarget | None:
