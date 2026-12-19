@@ -31,3 +31,7 @@ A script path matches `^(?!\.{1,2}(/|$))(?!.*/\.{1,2}(/|$))[A-Za-z0-9._-]+(/[A-Z
 - `config-end-of-run-checks.test.mjs` passes.
 - The two patterns in `model.ts` are character-for-character those in `schemas/devscene.config.schema.json`.
 - A configuration without the key, and one with `endOfRunChecks: []`, both pass the check with no problem reported.
+
+**Deviations from plan:**
+
+- **Assumption:** `endOfRunCheckScripts` returns a legal path whose entry has a non-string `name` under the name `endOfRunChecks[<i>]`. The plan does not cover that case; dropping the path would leave a script unprotected, and the fallback is one expression.

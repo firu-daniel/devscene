@@ -37,7 +37,10 @@
  * one as no opt-out taken; `passEnv` is an array of unique strings each matching
  * `SANDBOX_PASS_ENV_PATTERN` — a duplicate is reported here, unlike the `uniqueItems` keys below,
  * because each entry widens a session's environment and the list is read as an audit. `treeGuards` is an array whose every entry carries exactly a non-empty
- * `test` and `covers`.
+ * `test` and `covers`. `endOfRunChecks` is an array whose every entry carries a `name` matching
+ * `END_OF_RUN_CHECK_NAME_PATTERN`, a `check` and a `fix` matching `SCRIPT_PATH_PATTERN`, and
+ * optionally `helpers`, an array of paths matching it too; a `name` an earlier entry already uses is
+ * an error, which is stricter than the schema: draft-07 cannot state uniqueness by one field.
  *
  * ## What it deliberately does not re-implement
  *
@@ -46,9 +49,9 @@
  * - **`$schema`'s URI form.** It is editor metadata resolved against the file's own location; the
  *   CLI never dereferences it.
  * - **Anything about the filesystem** — whether a configured directory exists, is writable, or
- *   whether a `conventions` document or a `treeGuards[].test` file is really there. That is
- *   `doctor`'s job, not a shape check's, and a shape check that touched the disk could not be run
- *   against a config held in memory.
+ *   whether a `conventions` document, a `treeGuards[].test` file or an `endOfRunChecks` script is
+ *   really there. That is `doctor`'s job, not a shape check's, and a shape check that touched the
+ *   disk could not be run against a config held in memory.
  */
 
 import {
@@ -57,6 +60,7 @@ import {
   CONFIG_VERSION,
   DESIGN_SOURCES,
   DETECTION_PRESET_NAMES,
+  END_OF_RUN_CHECK_NAME_PATTERN,
   EXECUTION_TARGETS,
   FORGE_KINDS,
   isNoneSentinel,
@@ -71,6 +75,7 @@ import {
   RETRIEVAL_BACKENDS,
   SANDBOX_DOMAIN_PATTERN,
   SANDBOX_PASS_ENV_PATTERN,
+  SCRIPT_PATH_PATTERN,
   STATE_DIR_DOT_PATTERN,
   STATE_DIR_PATTERN,
 } from './model.js';
@@ -114,6 +119,7 @@ const TOP_LEVEL_KEYS = [
   'execution',
   'sandbox',
   'treeGuards',
+  'endOfRunChecks',
 ] as const;
 
 /** The schema's top-level `required`. */
@@ -157,6 +163,7 @@ const SANDBOX_KEYS = ['allowedDomains', 'optOut', 'passEnv'] as const;
 const SANDBOX_DOMAIN_KEYS = ['domain', 'reason'] as const;
 const SANDBOX_OPT_OUT_KEYS = ['reason'] as const;
 const TREE_GUARD_KEYS = ['test', 'covers'] as const;
+const END_OF_RUN_CHECK_KEYS = ['name', 'check', 'fix', 'helpers'] as const;
 
 /** A plain object — not `null`, not an array. */
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -674,6 +681,67 @@ function checkTreeGuards(value: unknown, problems: Problems): void {
   });
 }
 
+/** One `endOfRunChecks` script path: a string matching `SCRIPT_PATH_PATTERN`. */
+function checkScriptPath(value: unknown, path: string, problems: Problems): void {
+  if (typeof value !== 'string') {
+    problems.error(path, `must be a string, not ${describe(value)}`);
+  } else if (!SCRIPT_PATH_PATTERN.test(value)) {
+    problems.error(
+      path,
+      `${JSON.stringify(value)} is not a repo-relative script path: write it from the repository root, as in "scripts/check.sh", using only letters, digits, ".", "_", "-" and "/", with no leading or trailing "/" and no "." or ".." segment`,
+    );
+  }
+}
+
+/** `endOfRunChecks`: an array of uniquely named entries, each with its `check`, its `fix` and optional `helpers`. */
+function checkEndOfRunChecks(value: unknown, problems: Problems): void {
+  if (value === undefined) return;
+  if (!Array.isArray(value)) {
+    problems.error('endOfRunChecks', `must be an array of objects, not ${describe(value)}`);
+    return;
+  }
+  const firstUse = new Map<string, number>();
+  value.forEach((entry, index) => {
+    const prefix = `endOfRunChecks[${index}]`;
+    if (!isObject(entry)) {
+      problems.error(prefix, `must be an object, not ${describe(entry)}`);
+      return;
+    }
+    checkUnknownKeys(entry, END_OF_RUN_CHECK_KEYS, prefix, problems);
+
+    const name = entry['name'];
+    const namePath = join(prefix, 'name');
+    if (name === undefined) {
+      problems.error(namePath, 'is required');
+    } else if (typeof name !== 'string') {
+      problems.error(namePath, `must be a string, not ${describe(name)}`);
+    } else if (!END_OF_RUN_CHECK_NAME_PATTERN.test(name)) {
+      problems.error(
+        namePath,
+        `${JSON.stringify(name)} is not a check name: write a lower-case letter, then only lower-case letters, digits and hyphens, as in "machine-paths"`,
+      );
+    } else {
+      const first = firstUse.get(name);
+      if (first === undefined) firstUse.set(name, index);
+      else problems.error(namePath, `${JSON.stringify(name)} is already the name of endOfRunChecks[${first}]: give each entry its own name`);
+    }
+
+    for (const key of ['check', 'fix'] as const) {
+      if (entry[key] === undefined) problems.error(join(prefix, key), 'is required');
+      else checkScriptPath(entry[key], join(prefix, key), problems);
+    }
+
+    const helpers = entry['helpers'];
+    if (helpers === undefined) return;
+    const helpersPath = join(prefix, 'helpers');
+    if (!Array.isArray(helpers)) {
+      problems.error(helpersPath, `must be an array of script paths, not ${describe(helpers)}`);
+      return;
+    }
+    helpers.forEach((helper, position) => checkScriptPath(helper, `${helpersPath}[${position}]`, problems));
+  });
+}
+
 /**
  * Check a parsed value against the shape `devscene.config.json` must have, and return everything
  * wrong with it — never throwing, so one pass names every problem.
@@ -833,6 +901,7 @@ export function checkConfigShape(value: unknown): ConfigProblem[] {
   const sandbox = section(value, 'sandbox', SANDBOX_KEYS, problems);
   if (sandbox !== undefined) checkSandbox(sandbox, problems);
   checkTreeGuards(value['treeGuards'], problems);
+  checkEndOfRunChecks(value['endOfRunChecks'], problems);
 
   checkPhaseSections(value, phases, problems);
   checkRetrievalPhase(docs, phases, problems);
