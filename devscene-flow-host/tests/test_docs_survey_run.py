@@ -365,6 +365,7 @@ def test_a_saved_save_is_continued_with_no_session(tmp_path: Path) -> None:
             path=_DOCUMENT_REL,
             step="passed",
             fixes=0,
+            rewrites=0,
             digest=document_digest(document),
             review_path=None,
             summary=None,

@@ -170,6 +170,7 @@ class _Run:
             path="docs/guide.md",
             step=step,
             fixes=0,
+            rewrites=0,
             digest=_DIGEST,
             review_path=_REVIEW,
             summary="two errors" if step == "failed" else None,

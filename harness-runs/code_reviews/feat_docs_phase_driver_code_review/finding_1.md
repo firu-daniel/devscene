@@ -33,3 +33,5 @@
    - Add the field to the `TargetProgress(...)` calls of `test_docs_document_commits.py`, `test_docs_documents_dispatch.py` and `test_docs_survey_run.py`.
 
 **Verification:** each edited test file passes through the single-file command, and the type check is clean.
+
+**Deviations from plan:** `MAX_REWRITES` was also added beside `MAX_FIXES` in the name list of `devscene-flow-host/README.md` → `## The layers`, which the fix does not mention.

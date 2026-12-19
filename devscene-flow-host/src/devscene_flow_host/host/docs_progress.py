@@ -50,7 +50,8 @@ class TargetProgress:
 
     `step` is `OPEN_STEP` (no complete document yet), `WRITTEN_STEP` (awaiting review),
     `FAILED_STEP` (its last review failed), `PASSED_STEP` (ready to commit) or `REFUSED_STEP` (to be
-    closed). `fixes` counts the revisions made. `digest` is the document's when the step was
+    closed). `fixes` counts the revisions made, and `rewrites` the times the document was written
+    again because it no longer matched its record. `digest` is the document's when the step was
     recorded. `review_path` is the current review's findings file, repo-relative, and `summary` the
     failed review's one line. `cause` is why the last attempt at the current step failed. `missed`
     holds the slugs reviews reported as missed, and `reports` the instructions an agent reported
@@ -62,6 +63,7 @@ class TargetProgress:
     path: str
     step: str
     fixes: int
+    rewrites: int
     digest: str | None
     review_path: str | None
     summary: str | None
@@ -141,12 +143,16 @@ def _decode(raw: bytes) -> TargetProgress:
     # A JSON `true` decodes to a `bool`, which is an `int` subclass.
     if type(fixes) is not int or fixes < 0:
         raise ValueError("fixes is not a count")
+    rewrites = document["rewrites"]
+    if type(rewrites) is not int or rewrites < 0:
+        raise ValueError("rewrites is not a count")
     return TargetProgress(
         surveyed=_string(document["surveyed"]),
         slug=_string(document["slug"]),
         path=_string(document["path"]),
         step=step,
         fixes=fixes,
+        rewrites=rewrites,
         digest=_optional_string(document["digest"]),
         review_path=_optional_string(document["review_path"]),
         summary=_optional_string(document["summary"]),

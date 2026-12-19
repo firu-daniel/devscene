@@ -18,11 +18,13 @@ answers the same.
   3. The first `[ ]` entry otherwise: its document is put back, since an interrupted writer may have
      left half of one, an `open` record is written and the document is asked for. A path outside
      `docs.root` and a document that cannot be put back are a `refused` record, `CLOSE_OUTCOME`.
+     A document that no longer matches a record past `open` is written again `MAX_REWRITES` times
+     at most, then it is a `refused` record with `CHANGED_CAUSE`, `CLOSE_OUTCOME`.
   4. No `[ ]` entry, a written document and an index the section does not list: the index's entry is
      added and taken as in 3.
   5. `DONE_OUTCOME`, the record cleared.
-- A new record keeps the `missed` and `reports` of the one it replaces for the same target: they are
-  still to be recorded.
+- A new record keeps the `missed` and `reports` of the one it replaces for the same target, still to
+  be recorded, and its count of `rewrites`.
 - A cause in a record is free of this machine's paths, because it is committed in the list.
 - `run` answers only `Completed`. Any `Exception` is `DONE_OUTCOME`, one `STOPPED_LINE` and one
   `silent-failure` observation; the open targets stay open.
@@ -83,11 +85,13 @@ SAVE_OUTCOME: Final = "save"
 CLOSE_OUTCOME: Final = "close"
 DONE_OUTCOME: Final = "done"
 MAX_FIXES: Final = 3
+MAX_REWRITES: Final = 3
 LIST_PUT_BACK_LINE: Final = "D: the docs target list on disk is put back: {cause}"
 RANGE_LINE: Final = "D: the docs phase reads the branch up to HEAD: {cause}"
 STOPPED_LINE: Final = "D: the docs phase stopped: {cause}"
 NOT_ON_DISK_CAUSE: Final = "the list marks it written, but its document is not on disk"
 OUTSIDE_ROOT_CAUSE: Final = "its path is not under '{docs_root}'"
+CHANGED_CAUSE: Final = "its document kept changing after it was written"
 NOT_PUT_BACK_CAUSE: Final = "its document could not be put back: {cause}"
 
 
@@ -204,7 +208,15 @@ class NextDocsTarget:
 
     def _step(self, surveyed: str, target: DocsTarget, docs_root: str) -> str:
         record = self._usable_record(surveyed, target)
-        if record is None or record.step == OPEN_STEP:
+        if record is None:
+            held = self._held_record(surveyed, target)
+            if held is None:
+                return self._start(surveyed, target, docs_root)
+            if held.rewrites >= MAX_REWRITES:
+                self._state.target = target
+                return self._refuse(surveyed, target, CHANGED_CAUSE)
+            return self._start(surveyed, target, docs_root, rewrites=held.rewrites + 1)
+        if record.step == OPEN_STEP:
             return self._start(surveyed, target, docs_root)
         self._state.target = target
         if record.step == WRITTEN_STEP:
@@ -215,7 +227,9 @@ class NextDocsTarget:
             return REVISE_NODE
         return SAVE_OUTCOME
 
-    def _start(self, surveyed: str, target: DocsTarget, docs_root: str) -> str:
+    def _start(
+        self, surveyed: str, target: DocsTarget, docs_root: str, *, rewrites: int | None = None
+    ) -> str:
         self._state.target = target
         if not in_docs_root(target.path, docs_root):
             return self._refuse(surveyed, target, OUTSIDE_ROOT_CAUSE.format(docs_root=docs_root))
@@ -226,7 +240,7 @@ class NextDocsTarget:
             clean = machine_path_cleaner(worktree=root, main_repo=root, home=None)
             cause = NOT_PUT_BACK_CAUSE.format(cause=clean(one_line(str(error))))
             return self._refuse(surveyed, target, cause)
-        self._record(surveyed, target, OPEN_STEP)
+        self._record(surveyed, target, OPEN_STEP, rewrites=rewrites)
         return INDEX_NODE if is_index_step(target, docs_root) else WRITE_NODE
 
     def _refuse(self, surveyed: str, target: DocsTarget, cause: str) -> str:
@@ -256,8 +270,11 @@ class NextDocsTarget:
         *,
         digest: str | None = None,
         cause: str | None = None,
+        rewrites: int | None = None,
     ) -> None:
         held = self._held_record(surveyed, target)
+        if rewrites is None:
+            rewrites = 0 if held is None else held.rewrites
         self._progress.write(
             TargetProgress(
                 surveyed=surveyed,
@@ -265,6 +282,7 @@ class NextDocsTarget:
                 path=target.path,
                 step=step,
                 fixes=0,
+                rewrites=rewrites,
                 digest=digest,
                 review_path=None,
                 summary=None,

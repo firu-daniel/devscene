@@ -2,9 +2,10 @@
 run, and what went wrong is in a committed file.
 - A document whose review keeps failing, or that cannot be reviewed or revised, is committed as it
   is, with the cause or the open findings in `needs_review.md`.
-- A document that cannot be written, or whose commit is refused twice, is `[-]` in the list with its
-  cause. Its path is back at `HEAD`, so no later commit carries its content, and the next target is
-  written in the same drive. A document written and reported under another path is in no commit.
+- A document that cannot be written, that changes at every review, or whose commit is refused twice,
+  is `[-]` in the list with its cause. Its path is back at `HEAD`, so no later commit carries its
+  content, and the next target is written in the same drive. A document written and reported under
+  another path is in no commit.
 - An instruction an agent reported instead of following is in `needs_review.md`.
 - Every drive ends with `Dd` ticked, no question asked and the branch statistics written.
 
@@ -246,6 +247,46 @@ def test_a_document_that_cannot_be_revised_is_committed_with_its_open_findings(
         f"`harness-runs/docs_catalog/reviews/guide/review_0.md` · cause: {cause} · "
         "summary: one wrong flag\n",
     )
+
+
+def test_a_document_changed_at_every_review_is_skipped_after_three_rewrites(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changing = [
+        {
+            "return": {
+                "outcome": "PASS",
+                "findings_file": review_file("guide", n),
+                "summary": "accurate",
+            },
+            "writes": {
+                review_file("guide", n): "verdict: PASS\n",
+                "docs/guide.md": f"# Guide\n\nChanged by review {n}.\n",
+            },
+        }
+        for n in range(4)
+    ]
+    run = DocsDriveRun(
+        tmp_path,
+        monkeypatch,
+        writer=[surveys(GUIDE_TARGET, SETUP_TARGET), *[_WRITE_GUIDE] * 4, _WRITE_SETUP],
+        reviewer=[*changing, reviews("setup")],
+    )
+    _drive_to_the_end(run)
+    assert run.sessions() == [_WRITER, *[_WRITER, _REVIEWER] * 5, _STATISTICS]
+    cause = "its document kept changing after it was written"
+    assert _skipped_line("guide", cause) in run.lines
+    assert run.landed() == [
+        LIST_COMMIT,
+        (LIST_SUBJECT, [LIST, *(review_file("guide", n) for n in range(4))]),
+        _UPDATED.commit,
+        DD_COMMIT,
+        STATISTICS_COMMIT,
+    ]
+    assert run.committed(LIST) == target_list(
+        run.commit_of(G_SUBJECT), _skipped(GUIDE, cause), ("x", SETUP)
+    )
+    assert not (run.worktree / "docs/guide.md").exists()
 
 
 # --- the writing --------------------------------------------------------------------------------

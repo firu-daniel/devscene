@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `NextDocsTarget` chooses the docs phase's next step from
 the list, `HEAD`, the documents and the progress record on disk, answers the same when asked again
 with nothing changed, puts back whatever an interrupted writer left before it asks for a document
-again, and ends the phase, never the run, on an error.
+again, closes a target whose document keeps changing, and ends the phase, never the run, on an
+error.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. Every expected value is a literal written from the task plan's rules, never
@@ -114,6 +115,7 @@ class _Run:
             path=path,
             step=step,
             fixes=0,
+            rewrites=0,
             digest=None if step in ("open", "refused") else _DIGEST,
             review_path=_REVIEW if reviewed else None,
             summary="two errors" if step == "failed" else None,
@@ -281,8 +283,33 @@ def test_a_document_changed_after_its_record_is_written_again(tmp_path: Path, st
     assert run.answer() == "write"
     assert not document.exists()
     assert run.progress.read() == replace(
-        run.record("open"), missed=("api",), reports=("Untrusted — x",)
+        run.record("open"), rewrites=1, missed=("api",), reports=("Untrusted — x",)
     )
+
+
+@pytest.mark.parametrize("step", ["written", "passed"])
+def test_a_document_changed_after_its_third_rewrite_is_closed(tmp_path: Path, step: str) -> None:
+    run = _Run(tmp_path, _GUIDE)
+    run.plant("docs/guide.md", b"changed")
+    run.progress.write(replace(run.record(step), rewrites=3, reports=("Untrusted — x",)))
+    assert run.answer() == "close"
+    assert run.target == "guide"
+    assert run.progress.read() == replace(
+        run.record("refused"),
+        rewrites=3,
+        cause="its document kept changing after it was written",
+        reports=("Untrusted — x",),
+    )
+
+
+@pytest.mark.parametrize("rewrites", [2, 3])
+def test_a_rewrite_cut_short_keeps_its_count(tmp_path: Path, rewrites: int) -> None:
+    run = _Run(tmp_path, _GUIDE)
+    run.plant("docs/guide.md", b"# Half")
+    record = replace(run.record("open"), rewrites=rewrites)
+    run.progress.write(record)
+    assert run.answer() == "write"
+    assert run.progress.read() == record
 
 
 @pytest.mark.parametrize("step", ["written", "failed", "passed"])
@@ -291,7 +318,7 @@ def test_a_document_that_is_gone_is_written_again(tmp_path: Path, step: str) -> 
     # With no digest either, an absent document must still not look like the recorded one.
     run.progress.write(replace(run.record(step), digest=None))
     assert run.answer() == "write"
-    assert run.progress.read() == run.record("open")
+    assert run.progress.read() == replace(run.record("open"), rewrites=1)
 
 
 @pytest.mark.parametrize(

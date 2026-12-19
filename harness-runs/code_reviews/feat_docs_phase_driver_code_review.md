@@ -20,7 +20,7 @@ The happy path, the resumes, the two-call limit on a refused commit and the limi
 4. [x] **Finding 7** — Give the one-block prompt cutter one owner _(layer: devscene-flow-host)_
 5. [x] **Finding 3** — Put back only a document under the docs root when a target is closed _(layer: devscene-flow-host)_
 6. [x] **Finding 2** — Put back the file a refused answer names _(layer: devscene-flow-host)_
-7. [ ] **Finding 1** — Limit how often a document that keeps changing is written again _(layer: devscene-flow-host, general)_
+7. [x] **Finding 1** — Limit how often a document that keeps changing is written again _(layer: devscene-flow-host, general)_
 
 ## Must Fix
 

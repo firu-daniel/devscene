@@ -70,6 +70,7 @@ _OPEN: Final = TargetProgress(
     path="docs/guide.md",
     step="open",
     fixes=0,
+    rewrites=0,
     digest=None,
     review_path=None,
     summary=None,
