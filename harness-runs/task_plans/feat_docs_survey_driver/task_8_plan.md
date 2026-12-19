@@ -35,3 +35,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_docs_survey_dispatch.py` passes.
 - After a `Failed` result the list on disk is byte-identical to what it was before the call.
+
+**Deviations from plan:**
+
+- The plan refuses a path that is absolute, holds `..` or is not under `<docs_root>/`. One more is refused: a path that carries a label the cleaning left. An absolute path into the main checkout is cleaned to `docs/guide.md (main checkout)`, which passes the three planned checks and names no real file.
+- **Assumption:** a return whose document is missing, or lacks a field the schema requires, is `Failed("infra", …)` like a refused value. The plan does not name the case; it is reversible because it is one `ValueError` route.
