@@ -12,3 +12,8 @@
 
 - [ ] In `cli/src/remote/githubActions.ts`, extend the mirrors paragraph with `devscene-flow-host/src/devscene_flow_host/host/end_of_run_step.py`, which mirrors `WORKFLOWS_DIR` as `WORKFLOWS_DIRECTORY`, for the end-of-run step's put-back of workflow files. Change the paragraph's opening words to "Shell, YAML and Python mirrors", since the list then holds a Python one. Change no code.
 - [ ] In `devscene-flow-host/src/devscene_flow_host/host/end_of_run_step.py`, make the comment above `WORKFLOWS_DIRECTORY` name the owner: `cli/src/remote/githubActions.ts` → `WORKFLOWS_DIR`. Keep the value.
+
+**Deviations from plan:**
+
+- The `cli` dispatch made only the first sub-step. The second edits a file under `devscene-flow-host/`, outside that dispatch's path scope, and is left for the `devscene-flow-host` layer. The `devscene-flow-host` dispatch then made it.
+- The reworded paragraph opening leaves `.claude/context/cli.md` → `## How a module in this layer is written` quoting the old one (**Shell and YAML mirrors that must agree byte for byte.**) and permitting only "a shell or YAML copy". That file belongs to the `general` layer, so the `cli` dispatch did not edit it.

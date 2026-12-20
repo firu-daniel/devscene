@@ -6,7 +6,7 @@ Branch `feat_end_of_run_checks`, reviewed 2026-12-20 against `origin/dev`: the e
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Declare the Python copy of the workflows directory in its owner's mirror list _(layer: cli, devscene-flow-host)_
+1. [x] **Finding 1** — Declare the Python copy of the workflows directory in its owner's mirror list _(layer: cli, devscene-flow-host)_
 2. [ ] **Finding 2** — Give git's file modes one owner in the flow host _(layer: devscene-flow-host)_
 
 ## Should Fix
