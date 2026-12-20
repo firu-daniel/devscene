@@ -51,7 +51,8 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
     left as it is, since the call runs again over them;
   - otherwise, with `unfinished` or an `answered_park` at `limit` or `advance`: `prepare_drive`
     with `keep_walk=False`, then `host/fix_item_entry.py` → `restore_fix_files`, narrated when it
-    changed a file;
+    changed a file. In a GitHub job, where `HARNESS_JOB_MODE` is `1`, it passes
+    `job_checkout=True`, since the checkout to restore there is the main one;
   - otherwise `publish_landed` alone.
   A start that only publishes calls `Observations.note_restore(None)`.
 - A `ContinueLoop` for a park at `limit` or `advance` runs `StartLoop(PICK_NODE)` instead, which
@@ -158,6 +159,7 @@ from devscene_flow_host.records.review_park import ReviewParkPair, pending_revie
 LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
+JOB_MODE_ENV: Final = "HARNESS_JOB_MODE"
 _RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
@@ -442,6 +444,7 @@ async def _start_fix_items(
             keep_walk=False,
             narrate=request.narrate,
             observations=request.observations,
+            job_checkout=request.environ.get(JOB_MODE_ENV) == "1",
         )
         restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, request.branch)
         if restored:

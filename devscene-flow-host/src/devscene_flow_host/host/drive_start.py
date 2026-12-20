@@ -18,13 +18,16 @@ The rule:
   running are known by then.
 - `restore_script_path` is the one place the main checkout's restore script is resolved:
   `<main_repo>/<scriptsDir>/restore-run-copy.sh`, `scriptsDir` read through `read_config`.
-- `restore_run_copy` runs `bash <script> <worktree>`, one fixed argument vector with no shell, its
-  working directory the worktree, stdin from `DEVNULL`, stdout and stderr captured; on
-  `asyncio.CancelledError` the child is killed and awaited, and the cancellation re-raised. Exit
-  `0` with the one stdout line `restored: none` or `restored: not a run copy` is
-  `changed=False`, `restored: <t> tracked, <u> untracked` is `changed=True`; any other exit or
-  stdout raises `RestoreError` naming the exit and the script's last `restore-run-copy.sh: ` line.
-  The line shapes are owned by `restore-run-copy.sh`'s header.
+- `restore_run_copy` runs `bash <script> <worktree>`, or `bash <script> --job <worktree>` with
+  `job_checkout`, one fixed argument vector with no shell, its working directory the worktree,
+  stdin from `DEVNULL`, stdout and stderr captured; on `asyncio.CancelledError` the child is
+  killed and awaited, and the cancellation re-raised. Exit `0` with the one stdout
+  line `restored: none` or `restored: not a run copy` is `changed=False`, `restored: <t> tracked,
+  <u> untracked` is `changed=True`; any other exit or stdout raises `RestoreError` naming the exit
+  and the script's last `restore-run-copy.sh: ` line. The line shapes are owned by
+  `restore-run-copy.sh`'s header.
+- `job_checkout` only asks for a job's own checkout, which is the main one, to be restored: the
+  script decides from the run registry, and refuses when no running record names that checkout.
 - `RestoreError` is a `CommitPointError`, which the planning driver already reports as a fault.
 
 Deliberately not covered:
@@ -49,6 +52,7 @@ from devscene_flow_host.host.push_points import PushPointError, push_branch
 from devscene_flow_host.records.config import read_config
 
 RESTORE_SCRIPT: Final = "restore-run-copy.sh"
+_JOB_FLAG: Final = "--job"
 _LINE_PREFIX: Final = "restore-run-copy.sh: "
 _UNCHANGED: Final = ("restored: none", "restored: not a run copy")
 _CHANGED: Final = re.compile(r"restored: [0-9]+ tracked, [0-9]+ untracked")
@@ -74,10 +78,13 @@ def restore_script_path(main_repo: Path) -> Path:
     return main_repo / read_config(main_repo).scripts_dir / RESTORE_SCRIPT
 
 
-async def restore_run_copy(script: Path, worktree: Path) -> RestoreResult:
+async def restore_run_copy(
+    script: Path, worktree: Path, *, job_checkout: bool = False
+) -> RestoreResult:
     process = await asyncio.create_subprocess_exec(
         "bash",
         str(script),
+        *((_JOB_FLAG,) if job_checkout else ()),
         str(worktree),
         cwd=worktree,
         stdin=asyncio.subprocess.DEVNULL,
@@ -142,13 +149,14 @@ async def prepare_drive(
     keep_walk: bool,
     narrate: Callable[[str], None],
     observations: Observations,
+    job_checkout: bool = False,
 ) -> DriveStart:
     await publish_landed(push_script, worktree, narrate, observations)
     if keep_walk:
         narrate(KEPT_LINE)
         observations.note_restore(None)
         return DriveStart(discard_walk=False)
-    restored = await restore_run_copy(restore_script, worktree)
+    restored = await restore_run_copy(restore_script, worktree, job_checkout=job_checkout)
     observations.note_restore(restored.line if restored.changed else None)
     if restored.changed:
         narrate(restored.line)

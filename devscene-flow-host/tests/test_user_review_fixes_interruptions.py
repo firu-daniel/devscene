@@ -9,6 +9,7 @@ left in the working tree reaches a commit or parks the launch.
 - The limit of five failed reviews counts those an earlier drive made. Only an answer starts it
   again, an answer the watcher archived included.
 - With no fix unfinished, a modified source file is a person's and parks the launch.
+- A job relaunched in its own checkout, the main one, undoes the interrupted fix's edits there too.
 - A job out of time leaves everything the next one needs in the pushed branch, but for an
   unfinished fix's review files, which the state bundle carries.
 
@@ -402,6 +403,25 @@ def test_a_fix_whose_walk_a_graph_change_discarded_is_still_undone_and_run_whole
 
 
 # --- A GitHub job --------------------------------------------------------------------------------
+
+
+def test_a_job_relaunched_in_its_checkout_commits_nothing_an_overloaded_fix_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = FixItemRun(tmp_path, monkeypatch, _BUTTON)
+    run.restore_for_real(job_checkout=True)
+    monkeypatch.setenv("HARNESS_JOB_MODE", "1")
+    cut_off = run.drive(implementer=[_OVERLOADED] * 3)
+    assert cut_off.answer == (3, "stopped: undelivered\n", "")
+    assert run.read("src/a.py") == f"{_HALF}\n"
+
+    resumed = run.drive(implementer=[_BUTTON_WORK])
+
+    assert resumed.answer == _HANDED_OFF
+    assert _fix_commits(cut_off, resumed) == [
+        (_BUTTON_COMMIT, ("src/button.py", _review_file(1, 0), _INDEX))
+    ]
+    _assert_nothing_half_written(run)
 
 
 def test_a_job_out_of_time_goes_on_at_the_next_fix_in_a_fresh_clone(

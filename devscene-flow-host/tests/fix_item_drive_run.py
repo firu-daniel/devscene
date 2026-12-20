@@ -19,7 +19,9 @@ whose own drive writes it.
   entry open. A killed one leaves it ticked on disk with nothing staged, as a `SIGKILL` between the
   real wrapper's tick and its commit does.
 - `restore_for_real` makes the restore script, which otherwise changes nothing, return the tracked
-  files outside the state directory to `HEAD` and remove the untracked ones there.
+  files outside the state directory to `HEAD` and remove the untracked ones there. With
+  `job_checkout` it acts only when given `--job`, and otherwise only when not given it; any other
+  call answers `restored: not a run copy`.
 
 Deliberately not covered:
 - The commit's body line, and the real wrapper's path, filter and branch checks: the `cli` suite's.
@@ -159,7 +161,8 @@ _UNIT_WRAPPER: Final = (
 )
 
 _RESTORE: Final = (
-    "#!/usr/bin/env bash\n"
+    'asked=no; if [ "$1" = --job ]; then asked=yes; shift; fi\n'
+    '[ "$asked" = "$job_checkout" ] || { echo "restored: not a run copy"; exit 0; }\n'
     'cd "$1" || exit 1\n'
     "outside=(-- . ':(exclude)state')\n"
     'tracked="$(git diff --name-only --no-renames HEAD "${outside[@]}" | grep -c .)"\n'
@@ -233,9 +236,10 @@ class FixItemRun(FixPlanRun):
             self.write(relative, content)
         self.commit(*planted)
 
-    def restore_for_real(self) -> None:
+    def restore_for_real(self, *, job_checkout: bool = False) -> None:
         script = self._main / "bin" / RESTORE_SCRIPT
-        script.write_text(_RESTORE, encoding="utf-8")
+        setting = f"job_checkout={'yes' if job_checkout else 'no'}\n"
+        script.write_text(f"#!/usr/bin/env bash\n{setting}{_RESTORE}", encoding="utf-8")
         script.chmod(0o755)
 
     def drive(

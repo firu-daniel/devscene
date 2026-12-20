@@ -172,6 +172,7 @@ class FixPlanRun:
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
         monkeypatch.setenv("PD_BACKOFF_SECS", "0")
         monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
+        monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
         self.copy = tmp_path / "copy"
         self._main = tmp_path / "main"
         self._remote = tmp_path / "remote.git"
