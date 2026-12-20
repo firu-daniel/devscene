@@ -22,3 +22,11 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_ui_test_plan_interruptions.py` passes.
 - A drive is cut off at an agent's session or at a commit, never after a time.
+
+**Deviations from plan:**
+
+- A STOP, a PAUSE and the overload each cut the writer off as a writer run that reports an overload after half its edits. The STOP or PAUSE that run leaves is honoured before its retry, since a session that returns is not cut off. A STOP after a writer that returned is its own case, with the kill at the `ui-test-plan` commit: with the walk kept the next drive commits what the writer left with no writer, and with it discarded the writer runs again.
+- Killed at the `ui-test-plan` commit: the planted wrapper is killed before it ticks or stages anything, so the case ticks `RU` in the ledger on disk by hand, as a `SIGKILL` between the real wrapper's tick and its commit leaves it. A kill at `ledger-flip RU`, the host's own tick for nothing to add, is a separate case.
+- The time limit: a deadline already passed stops the fix row before `R3`'s close, which needs `CALL_SECONDS`, so the writer is never reached. The first drive's `HARNESS_JOB_DEADLINE_EPOCH` is therefore now + 600 s: room for the close, none for the writer's 1080 s. The next drive, in a fresh clone of the pushed branch, runs with a deadline that has already passed. The stop comes from the boundary estimate, not from a timer.
+- The fresh clone carries the whole `state/.flow_walker_state/` directory and the untracked per-test file, and leaves out the changed tracked files (the index and `test_1.md`), as the bundle would.
+- "Before the first update has started" is planted after a drive that landed the fixes and stopped `budget` before the writer, so that drive wrote no record.
