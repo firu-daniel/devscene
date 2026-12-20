@@ -22,3 +22,7 @@ The watcher already launches the session on any ledger id the driver names, and 
 
 - `npm test --workspace cli -- test/watcher-planning-driver.test.mjs` passes.
 - The case for a round with the key off still finds one engine session that is not told the round has started.
+
+**Deviations from plan:**
+
+- The case for a started round resumed on the engine session's own answered park was also changed. It had the engine session park at `R3`, which the driver now closes; it now parks on a Run gates question with `RG` the first open entry.

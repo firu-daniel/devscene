@@ -31,8 +31,8 @@
  * and the watcher's raised-by suffix is its
  * `RAISED_BY_SUFFIX`, byte for byte; and a `user_review` round takes the same sequence with
  * `--engine user_review` at every launch and resume, whatever its ledger holds, its engine session's
- * prompt carrying `THE RUN DRIVER STARTED THIS ROUND`, which sends it to the command's step 7, the
- * pause clause and no resume clause; its `stopped: budget` pauses as a task's does, and the next job
+ * prompt carrying `THE RUN DRIVER STARTED THIS ROUND`, which sends it to the command's step 7 at the
+ * ledger's first open entry, the pause clause and no resume clause; its `stopped: budget` pauses as a task's does, and the next job
  * calls the driver again; while
  * a clean stop over a finished round is never reported as end-of-run checks owed.**
  *
@@ -93,7 +93,7 @@ const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const WORK_INTERVALS = `${STATE_DIR}/autonomous_logs/${BRANCH}.work-intervals.jsonl`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
-const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start and fix planning dispatches undelivered — ';
+const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start, fix planning and fixes dispatches undelivered — ';
 const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
 const PAUSE_TS = '2026-12-05T00:00:00Z';
 /** The driver's budget stop, with the pause record its `write_pause` leaves. */
@@ -1421,10 +1421,15 @@ test('a job whose user pause lands before the driver stops on the job budget: pa
 });
 
 const ROUND = { engine: 'user_review' };
-const ROUND_HANDOFF = { status: 0, stdout: 'consumed:\nnext: R3' };
+/** The hand-off after the round's fixes: `R0` to `R3` ticked, `RU` the first open entry. */
+const ROUND_HANDOFF = {
+  status: 0,
+  stdout: 'consumed:\nnext: RU',
+  files: { [LEDGER]: roundLedger(['RU', 'R4', 'RG', 'R5']) },
+};
 const ROUND_HANDOFF_CLAUSE =
-  `${ROUND_STARTED}: its review file check, ledger, prompt-injection screen, working tree check and fix plan are done. ` +
-  "Go to the command's step 7 and repeat none of them. ";
+  `${ROUND_STARTED}: its review file check, ledger, prompt-injection screen, working tree check, fix plan and fixes are done. ` +
+  "Go to the command's step 7, start at the ledger's first open entry and repeat none of them. ";
 /** {@link BUDGET_STOP} on a round, whose pause record names the round's entry. */
 const ROUND_BUDGET_STOP = {
   ...BUDGET_STOP,
@@ -1498,7 +1503,7 @@ test('a round handed off at next: done launches no engine session', async (t) =>
   assert.equal(f.record().status, 'completed', show(f));
 });
 
-test('a round whose driver stops undelivered: the run pauses and its one paused notification names the round start and fix planning', async (t) => {
+test('a round whose driver stops undelivered: the run pauses and its one paused notification names the round start, fix planning and fixes', async (t) => {
   const f = await pilotFixture(t, ROUND);
   if (f === null) return;
   await f.setDriver({ status: 3, stdout: 'stopped: undelivered', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
@@ -1569,11 +1574,11 @@ test('a round whose driver parks holding pair 1: no session, and pair 1 stays at
 test('a started round resumed on the engine session\'s own answered park: the driver is called again, and the session gets the pair and no resume clause', async (t) => {
   const f = await pilotFixture(t, ROUND);
   if (f === null) return;
-  await writeRoundLedger(f, ['R3', 'RU', 'R4', 'RG', 'R5']);
-  await f.writeQuestion(1, '# Questions from layer-implementer\n\nRaised by: Phase A\n\n## Q1 — Finding 1\n\nWhich symbol?\n');
-  await f.writeAnswer(1, 'Use `fixture.symbol`.\n');
+  await writeRoundLedger(f, ['RG', 'R5']);
+  await f.writeQuestion(1, PHASE_G_QUESTION);
+  await f.writeAnswer(1, 'The typecheck gate.\n');
   await f.seedRecord({ status: 'parked', ...ROUND });
-  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: R3' });
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: RG' });
   await f.pass();
   const calls = f.calls();
   assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
