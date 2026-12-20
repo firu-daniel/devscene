@@ -22,7 +22,7 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   every `findings_folder:` line of the block the node's own `promptSource` cuts (skipped when that
   source is missing or unreadable, which check 10 reports), and the whole revision note equals
   every path the core states as `` `<revision_note>` is `<path>` ``.
-- 7`cap-matches-core`: `counters.iteration.cap` equals every integer the core's halt
+- 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's halt
   message states. It runs only on a graph with a round node declaring `writer` (a review loop) or
   a non-empty `counters`. For a flow in `LOOP_FLOWS` the one phrase is every
   `` `iteration >= <N>` `` in the core's `### Per-unit review step`, up to the next `### `. For a
@@ -101,7 +101,7 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   or `host/observations_step.py` → `TICK_OBSERVATIONS`, or `host/clarification_digest_step.py` →
   `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, or one of the
   four commit functions of `host/fix_plan_functions.py`, owes a
-  `LANDED_WRONG_OUTCOME` edge —`COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
+  `LANDED_WRONG_OUTCOME` edge — `COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
   `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
   commit there is the outcome `not_committed`, which goes to the tick — and neither do
   `COMMIT_DOCS_DOCUMENT`, `CLOSE_DOCS_TARGET` and `FINISH_DOCS_LIST`, because a commit refused there
