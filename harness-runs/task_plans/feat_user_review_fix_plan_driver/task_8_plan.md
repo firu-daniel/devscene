@@ -32,3 +32,8 @@
 - With fake agents and the fake wrapper: a first-round pass; a fail, a revision and a pass; a PAUSE placed while the writer is out, which stops before the gates with the draft committed; a deadline that the gates do not fit, which is `budget`; three undelivered writer runs.
 - `consumed` is asserted for an answer that led to a draft, for one that led to more questions, and for one already in the committed record.
 - The boundary is asserted to give no seconds for every set of calls.
+
+**Deviations from plan:**
+
+- `host/fix_plan_entry.py`, outside the Targets, changes too: its private `_applied_answers` is now `applied_answers`, so the row reads the answers record in `HEAD` through the one reader instead of a copy.
+- **Assumption:** a launch that finds the kill switch or STOP reports `consumed` `()`, even when the record lists an answered pair, since it reads nothing before it stops. Reversible: the pair stays in place and the next launch reports it.

@@ -129,7 +129,7 @@ def decide_fix_plan_entry(
     if converged:
         return StartWalk(FIX_PLAN_NODE, None, (), lost_walk)
 
-    applied = _applied_answers(graph, repo_root, state_dir, branch)
+    applied = applied_answers(graph, repo_root, state_dir, branch)
     pairs = tuple(
         pair
         for pair in read_fix_plan_pairs(repo_root, state_dir, branch, index)
@@ -204,9 +204,10 @@ def _at_question_node(saved: Step | None) -> bool:
     return isinstance(saved, (Call, Interrupt)) and saved.node in QUESTION_NODES
 
 
-def _applied_answers(
+def applied_answers(
     graph: FlowGraph, repo_root: Path, state_dir: str, branch: str
 ) -> AppliedAnswers:
+    """The answers record in `HEAD`, never the one on disk, which an unfinished writer may leave."""
     record = render_path(graph.paths[ANSWERS_RECORD_PATH], state_dir, branch)
     return parse_applied_answers(committed_text(repo_root, record), source=record)
 

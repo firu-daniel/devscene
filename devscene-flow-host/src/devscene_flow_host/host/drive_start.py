@@ -2,11 +2,12 @@
 copy to its last commit. The restore may run once per row, so more than once in a drive.
 
 The rule:
-- `prepare_drive` publishes first, through `push_points.push_branch`, the callable the push nodes
-  use: `pushed` narrates `publish: pushed`; `failed` narrates `publish: <line>` and adds a
-  `silent-failure` observation; `held` narrates `publish: push held — <paths>` and continues,
-  since the walk's own push node parks on it; `gone` and `refused` raise `PushPointError` before
-  any restore, `gone` naming the remote's deletion of the branch.
+- `prepare_drive` publishes first, through `publish_landed`, which a row that never restores calls
+  alone. It runs `push_points.push_branch`, the callable the push nodes use: `pushed` narrates
+  `publish: pushed`; `failed` narrates `publish: <line>` and adds a `silent-failure` observation;
+  `held` narrates `publish: push held — <paths>` and continues, since the walk's own push node
+  parks on it; `gone` and `refused` raise `PushPointError` before any restore, `gone` naming the
+  remote's deletion of the branch.
 - Then, unless `keep_walk` — the saved walk sits at an answered function-node park — it restores.
   A restore that changed anything narrates its line and returns `discard_walk=True`, so the entry
   is rebuilt from the ledger; any other restore returns `False`. With `keep_walk` it narrates
@@ -108,15 +109,12 @@ async def restore_run_copy(script: Path, worktree: Path) -> RestoreResult:
     raise RestoreError(f"{RESTORE_SCRIPT} exited {rc}: {cause}")
 
 
-async def prepare_drive(
-    *,
+async def publish_landed(
     push_script: Path,
-    restore_script: Path,
     worktree: Path,
-    keep_walk: bool,
     narrate: Callable[[str], None],
     observations: Observations,
-) -> DriveStart:
+) -> None:
     pushed = await push_branch(push_script, worktree)
     if pushed.kind == "pushed":
         narrate("publish: pushed")
@@ -134,6 +132,18 @@ async def prepare_drive(
         raise PushPointError(f"publish: the remote deleted this run's branch: {pushed.line}")
     else:
         raise PushPointError(f"publish: refused: {pushed.line}")
+
+
+async def prepare_drive(
+    *,
+    push_script: Path,
+    restore_script: Path,
+    worktree: Path,
+    keep_walk: bool,
+    narrate: Callable[[str], None],
+    observations: Observations,
+) -> DriveStart:
+    await publish_landed(push_script, worktree, narrate, observations)
     if keep_walk:
         narrate(KEPT_LINE)
         observations.note_restore(None)

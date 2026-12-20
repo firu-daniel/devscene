@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_dr
 6. [x] **Task 5** — Decide where a fix-planning walk enters _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 6** — Build the fix-planning prompts and check what the writer left _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 7** — Act on a stopped fix-planning walk: parks, pauses and the hand-off _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 8** — Run one drive of the fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 8** — Run one drive of the fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 9** — Hold the fix-planning graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 10** — Give the user-review engine its fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 11** — Prove fix planning through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
