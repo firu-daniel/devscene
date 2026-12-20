@@ -6,7 +6,7 @@ Branch `feat_user_review_fix_loop_driver`, reviewed 2026-12-20 against `origin/d
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — The engine session re-decides a Should Fix's commit type the fix plan already states _(layer: plugin, general)_
+1. [x] **Finding 1** — The engine session re-decides a Should Fix's commit type the fix plan already states _(layer: plugin, general)_
 
 ## Should Fix
 
