@@ -7,6 +7,7 @@ are real git commits with the tick, the severity, the subject and the stage set
 a state directory, and a round planted by `plant_round`: its review, its fix plan and a ledger with
 `R0`, `R1` and `R2` ticked, all committed. `plan_files` is a round's fix plan by path, for a case
 whose own drive writes it.
+- `qa` turns `phases.qa` on, with the ledger a headless round then has: `RU` open and `R4` `[-]`.
 - `drive` and `killed_drive` also script `layer-implementer` and `layer-reviewer`, as
   `fake_planning_agent.py`'s entries. An implementer entry with no `return` answers `implemented`;
   an implementer session with no entry left answers an outcome its schema lacks, so a case scripts
@@ -73,8 +74,8 @@ _LEDGER_TEXT: Final = (
     "# Flow progress — feat_x   (engine: user_review, round {number})\n"
     "\n"
     "## Run mode\n"
-    "- phases: parity=false, qa=false, docs=false\n"
-    "- remote-skipped: none\n"
+    "- phases: parity=false, qa={qa}, docs=false\n"
+    "- remote-skipped: {remote_skipped}\n"
     "- graph-hash: {digest}\n"
     "\n"
     "## Fix planning\n"
@@ -84,7 +85,7 @@ _LEDGER_TEXT: Final = (
     "- [x] R2. Fix plan + source review committed\n"
     "## Fixing\n"
     "- [ ] R3. All fix-plan findings implemented (fix-plan index all [x])\n"
-    "- [-] RU. UI-test plan updated for the fixes\n"
+    "- [{update}] RU. UI-test plan updated for the fixes\n"
     "- [-] R4. QA passed\n"
     "- [ ] RG. Run gates passed\n"
     "- [ ] R5. Post-user-review statistics committed\n"
@@ -191,14 +192,19 @@ class Fix:
 
 
 class FixItemRun(FixPlanRun):
-    def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *fixes: Fix) -> None:
+    def __init__(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *fixes: Fix, qa: bool = False
+    ) -> None:
         super().__init__(tmp_path, monkeypatch)
+        self._qa = qa
         self._implementer: Sequence[Mapping[str, object]] = ()
         self._reviewer: Sequence[Mapping[str, object]] = ()
         for root in (self.copy, self._main):
             path = root / "devscene.config.json"
             config = json.loads(path.read_text(encoding="utf-8"))
-            path.write_text(json.dumps({**config, "layers": _LAYERS}), encoding="utf-8")
+            phases = {**config["phases"], "qa": qa}
+            planted = {**config, "phases": phases, "layers": _LAYERS}
+            path.write_text(json.dumps(planted), encoding="utf-8")
         self.write(".gitignore", _IGNORED)
         self.commit("devscene.config.json", ".gitignore")
         wrapper = self._main / "bin" / "commit-on-branch.sh"
@@ -232,6 +238,9 @@ class FixItemRun(FixPlanRun):
             **plan_files(*fixes, number=number),
             LEDGER: _LEDGER_TEXT.format(
                 number=number,
+                qa="true" if self._qa else "false",
+                remote_skipped="qa" if self._qa else "none",
+                update=" " if self._qa else "-",
                 digest=run_digest(_SCRIPTS / "flows", _ROUND_FLOWS),
                 review=review,
                 sha=hashlib.sha256(text.encode("utf-8")).hexdigest(),

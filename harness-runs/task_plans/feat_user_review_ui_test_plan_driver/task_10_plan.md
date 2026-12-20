@@ -27,3 +27,10 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_ui_test_plan_drive.py` passes.
 - By reading: the parameter `FixItemRun` gains has a default that plants the same round as before, so every existing caller is unchanged.
 - Every expected subject, prompt and question is a literal written from this plan and QA.0's block.
+
+**Deviations from plan:**
+
+- The planted ledger with `phases.qa` on also records `remote-skipped: qa`, which is what a headless round with `RU` open and `R4` `[-]` records.
+- The pair raised by `user_review_fixes` is planted after a first drive has landed the fixes and parked at the writer. In a drive where the fix row runs, `FixItemAnswers.consumed` uses up a pair of its own flow once its fix has landed, so such a pair would rightly be printed as consumed there.
+- `UiTestPlanRun.killed_drive` is type-checked but no case of this task runs it; Task 11 does.
+- The suites that import the edited `tests/fix_item_drive_run.py` (`tests/test_user_review_fixes_drive.py`, `tests/test_user_review_fixes_interruptions.py`) were not run, since this unit did not edit them. That the default plants the same round rests on reading, and on this task's `phases.qa` off case; their run is deferred to the Run gates phase.
