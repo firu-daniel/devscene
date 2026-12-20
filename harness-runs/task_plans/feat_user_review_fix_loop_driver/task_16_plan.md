@@ -23,3 +23,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_fixes_interruptions.py` passes.
 - Drives are cut at a session or a commit, never after a length of time.
+
+**Deviations from plan:**
+
+- The plan lists a PAUSE in the second of two fixes beside the STOP and the kills. The loop asks about a PAUSE only at `pick` (`host/entry_loop.py` → `UnitBoundary.seconds`), so a PAUSE waits for the fix's commit and interrupts only a fix whose commit answers `no_work`. The PAUSE case and the plan's `no_work` case are therefore one case, `pause-no-work`, in the second fix.

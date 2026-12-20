@@ -17,6 +17,8 @@ a state directory, and a round planted by `plant_round`: its review, its fix pla
 - A fix's commit is named `review_item`, or `review_item <id>` for one fix. A refused one leaves the
   entry open. A killed one leaves it ticked on disk with nothing staged, as a `SIGKILL` between the
   real wrapper's tick and its commit does.
+- `restore_for_real` makes the restore script, which otherwise changes nothing, return the tracked
+  files outside the state directory to `HEAD` and remove the untracked ones there.
 
 Deliberately not covered:
 - The commit's body line, and the real wrapper's path, filter and branch checks: the `cli` suite's.
@@ -33,7 +35,7 @@ from typing import Final, Literal
 import pytest
 
 import fake_planning_agent
-from drive_scripts import run_digest
+from drive_scripts import RESTORE_SCRIPT, run_digest
 from fix_plan_drive_run import LEDGER, PAIRS, Cut, Drive, FixPlanRun, Session
 
 _SCRIPTS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts"
@@ -155,6 +157,18 @@ _UNIT_WRAPPER: Final = (
     "printf 'ledger_flipped: none\\npushed: no\\n'\n"
 )
 
+_RESTORE: Final = (
+    "#!/usr/bin/env bash\n"
+    'cd "$1" || exit 1\n'
+    "outside=(-- . ':(exclude)state')\n"
+    'tracked="$(git diff --name-only --no-renames HEAD "${outside[@]}" | grep -c .)"\n'
+    'untracked="$(git ls-files --others --exclude-standard "${outside[@]}" | grep -c .)"\n'
+    'git restore --source=HEAD --staged --worktree "${outside[@]}" || exit 3\n'
+    'git ls-files -z --others --exclude-standard "${outside[@]}" | xargs -0 rm -f || exit 3\n'
+    'if [ "$tracked" -eq 0 ] && [ "$untracked" -eq 0 ]; then echo "restored: none"; exit 0; fi\n'
+    'echo "restored: $tracked tracked, $untracked untracked"\n'
+)
+
 
 @dataclass(frozen=True)
 class Fix:
@@ -221,6 +235,11 @@ class FixItemRun(FixPlanRun):
         for relative, content in planted.items():
             self.write(relative, content)
         self.commit(*planted)
+
+    def restore_for_real(self) -> None:
+        script = self._main / "bin" / RESTORE_SCRIPT
+        script.write_text(_RESTORE, encoding="utf-8")
+        script.chmod(0o755)
 
     def drive(
         self,
