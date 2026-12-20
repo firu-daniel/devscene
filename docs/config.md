@@ -186,7 +186,8 @@ The run parks, with a question naming the check, when:
 
 - a check still fails after its fix, or after the third round of fixes;
 - a script cannot be run: it is missing or unreadable, exits 126 or 127, or is ended by a signal;
-- the fixes cannot be committed.
+- the fixes cannot be committed;
+- the main checkout's `endOfRunChecks` cannot be read, because it is not an array or an entry is malformed; the question then names `endOfRunChecks` in place of a check.
 
 Any answer runs the checks again, and the run finishes only when they pass. An unattended run may not commit a file under `.github/workflows/`, so a fix's change to one is put back; when its check then still fails, the run parks for the owner to make that change.
 
