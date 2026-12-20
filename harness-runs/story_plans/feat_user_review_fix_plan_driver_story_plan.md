@@ -45,7 +45,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_dr
 16. [x] **Task 15** — Launch a round's engine session at the fixes _(layer: cli)_ _(points: 15)_
 17. [x] **Task 16** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 8)_
 18. [x] **Task 17** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_
-19. [ ] **Task 18** — Document driven fix planning in the developer documents _(layer: general)_ _(points: 20)_
+19. [x] **Task 18** — Document driven fix planning in the developer documents _(layer: general)_ _(points: 20)_
 
 ## Scope register
 

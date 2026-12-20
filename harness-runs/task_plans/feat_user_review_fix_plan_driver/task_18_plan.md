@@ -29,3 +29,8 @@
 - Re-run the story index's derivation entries A to D. Every hit that says where the engine session takes over now says implementing the fixes, or is a dated record marked as superseded.
 - Every file, heading and test the new text names exists.
 - The tree guards `devscene.config.json` → `treeGuards` selects for `docs/instruction-files.md` and `**/*.md` pass.
+
+**Deviations from plan:**
+
+- The plan has `docs/instruction-files.md` say that the driver reads the limit and the folders from the core's text. It does not: it goes by the graph, and `devscene-flow-host/tests/test_core_agreement.py` compares the graph with the core's text. The note says that, and keeps the plan's conclusion that an edit to either is an edit to the graph.
+- `docs/instruction-files.md` had no citer list for the fix-plan core, so one was added, for `## Dispatch blocks` and its three headings. It also lists `devscene-flow-host/tests/test_fix_plan_dispatch.py`, which names two of those headings.
