@@ -26,3 +26,7 @@
 - `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes.
 - `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/user_review_setup.graph.json` accepts the graph.
 - `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/user_review_setup.graph.json`, from the repository root, reports no violation. If that command is refused, record it as not run.
+
+**Deviations from plan:**
+
+- `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/user_review_setup.graph.json` was not run: the permission mode refused it (*"Permission to use Bash has been denied because Claude Code is running in don't ask mode"*). The claim that the graph breaks no GraphScene check rests on the schema validation, which passed, and on a diff against `task_setup.graph.json` showing only the changes this task names.
