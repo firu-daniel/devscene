@@ -19,10 +19,10 @@
 **Work:**
 
 - [ ] `UiTestPlanFunctions`, a `FunctionHost` for one round, and `UI_TEST_PLAN_FUNCTIONS`, its table of step-mode outcomes, as `host/statistics_step.py` has them. The wrapper comes from the main checkout through `commit_wrapper_path`. Errors map through `host/planning_functions.py` → `commit_failure` and `commit_outcome`, and an unknown function is a `LookupError`.
-- [ ] `commit_ui_test_update`, the first that holds: `RU` resolved in `HEAD`'s ledger → `committed`; no record of this round, `written` `null`, or `written` unequal to `plan_changes` now → `redo`; both empty → `nothing`; otherwise one pushed `ui-test-plan` commit with `--flip RU` → `committed` or `landed_wrong`. An undecodable record is `redo`.
+- [ ] `commit_ui_test_update`, the first that holds: `RU` resolved in `HEAD`'s ledger → `committed`; no record of this round, `written` `null`, or `written` unequal to `plan_changes` now → `redo`; both empty → `nothing`; otherwise one pushed `ui-test-plan` commit with `--flip RU` → `committed` or `landed_wrong`. An undecodable record is `redo`. Every `redo` is a `Completed` whose `detail` names its cause on one line: no record, one that cannot be read, a writer that never finished, or the repo-relative plan paths that differ. The function counts nothing: Task 1's graph stops the walk at its second `redo`, and Task 6's park quotes the `detail`.
 - [ ] `commit_ui_test_questions`: one pushed `ui-test-plan` commit without a flip. Nothing to commit is `committed`.
 - [ ] `tick_ui_test_update`: `tick_entry` over `RU`. After each commit, `report_push`. Both take `phase` `QA`. `committed` and `nothing` clear the record; a failed or wrong commit keeps it, so the answered park runs that commit again alone.
-- [ ] The suite, over a real git repository and a planted wrapper: the exact wrapper call of each case; every `redo` case, a plan mixed from two versions included; a commit that landed although the walk did not move on; a person's edit after the writer returned is `redo`; one narrated line each for updated and for nothing to add.
+- [ ] The suite, over a real git repository and a planted wrapper: the exact wrapper call of each case; every `redo` case with its exact `detail`, a plan mixed from two versions included; a commit that landed although the walk did not move on; a person's edit after the writer returned is `redo`; one narrated line each for updated and for nothing to add.
 
 **Verification:**
 
