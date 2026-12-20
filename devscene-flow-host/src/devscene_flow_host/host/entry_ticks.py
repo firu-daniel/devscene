@@ -1,16 +1,17 @@
-"""What the docs-survey, statistics, observations, clarification-digest and run-complete steps
-share: the commit that ticks a ledger entry alone, and the report of a landed commit and of its
-push.
+"""What the docs-survey, statistics, observations, clarification-digest, run-complete and UI-test
+plan update steps share: the commit that ticks a ledger entry alone, and the report of a landed
+commit and of its push.
 
 The rule:
 - `tick_entry` flips `entry` with `flip_ledger_entry` and always makes the pushed `ledger-flip`
   commit, so an entry already `[x]` but uncommitted still lands. Its result is `commit_outcome`'s. A
   `CommitPointError`, a ref lock included, or a `RecordError` propagates: the caller maps it.
-- `log_landed` narrates one line from the caller's template over `{entry}`, `{sha}` and
-  `{subject}`, the sha `not reported` when the wrapper printed none.
+- `log_landed` narrates one line from the caller's template over `{phase}`, `{entry}`, `{sha}`
+  and `{subject}`, the sha `not reported` when the wrapper printed none.
 - `report_push` narrates `PUSH_LINE` for a `pushed:` value that is present and not `yes`; `failed`
   adds one `silent-failure` observation, its problem `PUSH_PROBLEMS`' for the entry. It changes no
   outcome.
+- `phase` opens `TICKED_LINE` and `PUSH_LINE`, `DEFAULT_PHASE` unless the caller names its own.
 
 Deliberately not covered:
 - The commit of a step's own file, and which outcome its failure is: each step's module.
@@ -39,11 +40,13 @@ from devscene_flow_host.records.ledger import (
     OBSERVATIONS_ENTRY,
     RUN_COMPLETE_ENTRY,
     STATISTICS_ENTRY,
+    UI_TEST_PLAN_ENTRY,
 )
 
 NOT_COMMITTED_OUTCOME: Final = "not_committed"
-TICKED_LINE: Final = "D: ledger entry {entry} ticked: {sha} {subject}"
-PUSH_LINE: Final = "D: the push did not land: {value}"
+DEFAULT_PHASE: Final = "D"
+TICKED_LINE: Final = "{phase}: ledger entry {entry} ticked: {sha} {subject}"
+PUSH_LINE: Final = "{phase}: the push did not land: {value}"
 PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
     {
         DOCS_ENTRY: "A docs-phase commit could not be pushed",
@@ -51,6 +54,7 @@ PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
         OBSERVATIONS_ENTRY: "An improvement-observations commit could not be pushed",
         CLARIFICATION_DIGEST_ENTRY: "A clarification-digest commit could not be pushed",
         RUN_COMPLETE_ENTRY: "A run-summary commit could not be pushed",
+        UI_TEST_PLAN_ENTRY: "A UI-test plan commit could not be pushed",
     }
 )
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
@@ -68,6 +72,7 @@ async def tick_entry(
     branch: str,
     narrate: Callable[[str], None],
     observations: Observations,
+    phase: str = DEFAULT_PHASE,
 ) -> Completed:
     await asyncio.to_thread(flip_ledger_entry, repo_root, state_dir, branch, entry)
     result = await commit_artifact(
@@ -75,16 +80,24 @@ async def tick_entry(
     )
     outcome = commit_outcome(landed_wrong_reason(result, flip=None))
     if outcome.outcome == COMMITTED_OUTCOME:
-        log_landed(TICKED_LINE, entry, result, narrate)
-    report_push(entry, result, narrate, observations)
+        log_landed(TICKED_LINE, entry, result, narrate, phase=phase)
+    report_push(entry, result, narrate, observations, phase=phase)
     return outcome
 
 
 def log_landed(
-    template: str, entry: str, result: CommitResult, narrate: Callable[[str], None]
+    template: str,
+    entry: str,
+    result: CommitResult,
+    narrate: Callable[[str], None],
+    *,
+    phase: str = DEFAULT_PHASE,
 ) -> None:
     line = template.format(
-        entry=entry, sha=result.commit_sha or _NOT_REPORTED, subject=result.subject or ""
+        phase=phase,
+        entry=entry,
+        sha=result.commit_sha or _NOT_REPORTED,
+        subject=result.subject or "",
     )
     narrate(line.rstrip())
 
@@ -94,11 +107,13 @@ def report_push(
     result: CommitResult,
     narrate: Callable[[str], None],
     observations: Observations,
+    *,
+    phase: str = DEFAULT_PHASE,
 ) -> None:
     value = result.pushed
     if value is None or value == _PUSH_LANDED:
         return
-    narrate(PUSH_LINE.format(value=value))
+    narrate(PUSH_LINE.format(phase=phase, value=value))
     if value == _PUSH_FAILED:
         observations.add(
             "silent-failure",

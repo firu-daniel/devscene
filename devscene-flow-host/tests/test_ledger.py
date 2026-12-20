@@ -9,10 +9,11 @@ with the message every reader gives; and the `## Run mode` section's other lines
 pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
 `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
 `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY` and `CLARIFICATION_DIGEST_ENTRY` name the task-engine
-template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`; `read_recorded_run_mode`
-reads the last `- phases:` and `- remote-skipped:` lines of `## Run mode`, each value up to its
-comment, `{}` and `()` without a line, and a malformed value is a `RecordError` with one exact
-message; `read_ledger_entry_texts` maps each entry id to its last line's trimmed text;
+template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`, and `UI_TEST_PLAN_ENTRY`
+the user-review template's `RU`; `read_recorded_run_mode` reads the last `- phases:` and
+`- remote-skipped:` lines of `## Run mode`, each value up to its comment, `{}` and `()` without a
+line, and a malformed value is a `RecordError` with one exact message; `read_ledger_entry_texts`
+maps each entry id to its last line's trimmed text;
 `read_ledger_header` reads the first line's engine and round, `None` for any other first line; and
 `read_screened_lines` returns the lines of exactly the screening record's form, wherever they sit,
 in file order, a repeated line once; and `read_committed_ledger_entries` reads the entries of the
@@ -42,6 +43,7 @@ from devscene_flow_host.records.ledger import (
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
     TASK_ENGINE,
+    UI_TEST_PLAN_ENTRY,
     USER_REVIEW_ENGINE,
     LedgerEntry,
     LedgerHeader,
@@ -380,6 +382,17 @@ def test_the_clarification_digest_entry_is_the_templates_dc_line(tmp_path: Path)
     )
     assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="Dc", mark=" "),)
     assert CLARIFICATION_DIGEST_ENTRY == "Dc"
+
+
+def test_the_ui_test_plan_entry_is_the_user_review_templates_ru_line(tmp_path: Path) -> None:
+    # `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`, verbatim.
+    _plant(
+        tmp_path,
+        b"- [ ] RU. UI-test plan updated for the fixes (augment committed, nothing to add, or "
+        b"no_ui)\n",
+    )
+    assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="RU", mark=" "),)
+    assert UI_TEST_PLAN_ENTRY == "RU"
 
 
 def test_the_recorded_run_mode_is_read_from_a_rendered_template_line(tmp_path: Path) -> None:

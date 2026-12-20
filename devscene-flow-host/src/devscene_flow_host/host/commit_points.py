@@ -58,13 +58,14 @@ The rule:
   code-review fix entry (`CODE_REVIEW_ENTRY`), the Run gates entry (`RUN_GATES_ENTRY`), the docs
   entry `Dd` (`DOCS_ENTRY`), the branch-statistics entry `Ds` (`STATISTICS_ENTRY`), the
   improvement-observations entry `Do` (`OBSERVATIONS_ENTRY`), the clarification-digest
-  entry `Dc` (`CLARIFICATION_DIGEST_ENTRY`), the run-complete entry `D` (`RUN_COMPLETE_ENTRY`) or
-  the user-review engine's fix-implementation entry `R3` (`FIX_IMPLEMENTATION_ENTRY`), any other
-  a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
-  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves the file
-  untouched and returns `False`. The file is replaced atomically, through a temporary file
-  in its own directory and `os.replace`, with mode `0o644`. It writes the file only; the
-  `ledger-flip` commit is the caller's next `commit_artifact` call.
+  entry `Dc` (`CLARIFICATION_DIGEST_ENTRY`), the run-complete entry `D` (`RUN_COMPLETE_ENTRY`),
+  the user-review engine's fix-implementation entry `R3` (`FIX_IMPLEMENTATION_ENTRY`) or its
+  UI-test plan entry `RU` (`UI_TEST_PLAN_ENTRY`), any other a `ValueError`. The first line
+  opening an entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line
+  kept and returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file
+  is replaced atomically, through a temporary file in its own directory and `os.replace`, with mode
+  `0o644`. It writes the file only; the `ledger-flip` commit is the caller's next `commit_artifact`
+  call.
 
 Deliberately not covered:
 - Which checkout's wrapper is called: the caller passes `commit_wrapper_path`'s result for the
@@ -108,6 +109,7 @@ from devscene_flow_host.records.ledger import (
     SKEPTIC_REVIEW_ENTRIES,
     SKIPPED_MARK,
     STATISTICS_ENTRY,
+    UI_TEST_PLAN_ENTRY,
     ledger_path,
 )
 from devscene_flow_host.records.text import one_line
@@ -156,6 +158,7 @@ _FLIPPABLE_ENTRIES: Final = (
     CLARIFICATION_DIGEST_ENTRY,
     RUN_COMPLETE_ENTRY,
     FIX_IMPLEMENTATION_ENTRY,
+    UI_TEST_PLAN_ENTRY,
 )
 REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
@@ -406,7 +409,7 @@ def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) 
     if entry not in _FLIPPABLE_ENTRIES:
         raise ValueError(
             "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-            f" C, G, Dd, Ds, Do, Dc, D or R3, not '{entry}'"
+            f" C, G, Dd, Ds, Do, Dc, D, R3 or RU, not '{entry}'"
         )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()
