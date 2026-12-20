@@ -28,3 +28,9 @@ A one-layer fix is estimated at 1,980 seconds (two dispatches and a call) and a 
 5. Documentation:
    - `devscene-flow-host/README.md` → **The boundary time check.**: after "A row's first stopping point is exempt from the budget, so a chained job always makes progress", add that the fix row's is not when fix planning ran in the same drive. In the exit-status table, qualify "a row's first set always goes out" the same way.
    - `docs/flow-graph-walker.md` → `### A user-review round's fixes`: add a decision bullet saying the same, with its reason: planning was the job's progress, so the first fix can wait for the next job. In the list under "It also supersedes", name the bullet **PAUSE is checked before the budget, and a row's first stopping point is exempt** as superseded for this case only.
+
+**Deviations from plan:**
+- `devscene-flow-host` layer: the `docs/flow-graph-walker.md` edit of step 5 is outside this layer's path and is left to the `general` layer's dispatch.
+- No existing `FixItems(…)` assertion's drive ran planning first, so none changed value. The `True` case is a new assertion in `test_a_new_round_replaces_the_ledger_plans_then_fixes_with_no_graph_question`; the `False` case is stated explicitly in `test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent`.
+- `tests/fix_item_drive_run.py` gained `plan_files`, which `plant_round` now uses too, so the new drive case can have its writer write a round's plan.
+- `test_a_job_out_of_time_goes_on_at_the_next_fix_in_a_fresh_clone` is unchanged and was not run by this unit, which does not edit its file: deferred to the Run gates phase.

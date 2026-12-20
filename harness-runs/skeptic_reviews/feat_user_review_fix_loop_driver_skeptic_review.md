@@ -6,7 +6,7 @@ Branch `feat_user_review_fix_loop_driver`, reviewed 2026-12-20 against `origin/d
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Stop before the first fix after fix planning when it does not fit the job's remaining time _(layer: devscene-flow-host, general)_
+1. [x] **Finding 2** — Stop before the first fix after fix planning when it does not fit the job's remaining time _(layer: devscene-flow-host, general)_
 2. [ ] **Finding 1** — Undo an interrupted fix's source edits in a GitHub job's checkout _(layer: cli, devscene-flow-host, general)_
 
 ## Must Fix

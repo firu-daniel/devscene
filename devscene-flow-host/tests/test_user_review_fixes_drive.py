@@ -9,6 +9,8 @@ over a committed fix plan leaves each fix on the branch as one reviewed commit o
 - `prohibited` and `park_point_landed` close a fix with no review. A fix `implemented` with no edit,
   its change already on the branch, lands once reviewed, with its tick and review file alone. A
   plan with no fix ticks `R3` with no agent started.
+- A drive that planned the round stops before a first fix that does not fit the job's remaining
+  time; the next drive starts at that fix, whatever time it has left.
 - A later round implements its own plan and leaves the earlier round's files byte-identical.
 - Five failed reviews of one layer ask one question, whose answer reaches that fix alone and starts
   the limit again. A `blocker` of either agent parks with its reason.
@@ -18,18 +20,28 @@ Each case runs `fix_item_drive_run.py`'s planted run. Every expected subject, pr
 line is a literal written from the task plan and `unit_loop_core.md`.
 
 Deliberately not covered:
-- Stops, pauses, kills, lost walks and fresh clones.
+- Every other stop, pauses, kills, lost walks and fresh clones:
+  `tests/test_user_review_fixes_interruptions.py`.
 - Writing the fix plan: `tests/test_user_review_fix_plan_drive.py`.
 - A park's full text: `tests/test_loop_exits.py`.
 """
 
+import time
 from pathlib import Path
 from typing import Final
 
 import pytest
 
-from fix_item_drive_run import APP, IMPLEMENTER, LAYER_REVIEWER, SERVER, Fix, FixItemRun
-from fix_plan_drive_run import LEDGER, PAIRS, Drive
+from fix_item_drive_run import (
+    APP,
+    IMPLEMENTER,
+    LAYER_REVIEWER,
+    SERVER,
+    Fix,
+    FixItemRun,
+    plan_files,
+)
+from fix_plan_drive_run import ARCHITECTURE, LEDGER, PAIRS, WRITER, Drive
 from round_fixtures import git
 
 _INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
@@ -358,6 +370,37 @@ def test_a_second_round_implements_its_own_plan_and_leaves_the_firsts_files(
     assert _ticks(run, "HEAD", index) == ["x2"]
     both = run.files(*folders)
     assert {path: both[path] for path in first} == first
+
+
+# --- The job's remaining time -------------------------------------------------------------------
+
+
+def test_a_first_fix_that_does_not_fit_after_planning_waits_for_the_next_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = FixItemRun(tmp_path, monkeypatch)
+    run.write("state/user_reviews/feat_x_review_2.md", "1. An observation of round 2\n")
+    plan = plan_files(_BUTTON, _COLOUR, number=2)
+    # Enough for the plan's reviewer, 1,140 seconds, and not for a one-layer fix, 1,980.
+    monkeypatch.setenv("HARNESS_JOB_DEADLINE_EPOCH", str(int(time.time()) + 1500))
+
+    planned = run.drive(writer=[{"writes": plan}])
+
+    assert planned.answer == (3, "stopped: budget\n", "")
+    assert planned.agents() == [WRITER, ARCHITECTURE]
+    assert _fix_commits(planned) == []
+    assert {path: git(run.copy, "show", f"HEAD:{path}") for path in plan} == plan
+    marks = run.marks("HEAD")
+    assert (marks["R1"], marks["R2"], marks["R3"]) == ("x", "x", " ")
+
+    monkeypatch.setenv("HARNESS_JOB_DEADLINE_EPOCH", "1")
+    resumed = run.drive(implementer=[_writes("button", "src/a.py")])
+
+    assert resumed.answer == (3, "stopped: budget\n", "")
+    assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER]
+    assert [subject for subject, _ in _fix_commits(resumed)] == [
+        "fix: User review finding 2 — Centre the button."
+    ]
 
 
 # --- The parks ----------------------------------------------------------------------------------

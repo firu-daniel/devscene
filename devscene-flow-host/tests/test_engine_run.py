@@ -84,7 +84,8 @@ tree, an answered pair raised by `task_run_gates write` is not held. On the `use
 whose table is the fix-planning row then the fix row, a task run's ledger and an older round's, each
 with another graph hash, park on no graph question: the setup row, handed `restart`, replaces the
 ledger, the fix-planning row runs, then the fix row over the active round's `fix_item_row`, and the
-drive hands off `RU`; the active round's own ledger with another hash parks before the setup row,
+drive hands off `RU`; the fix row is told whether the fix-planning row ran in the same drive; the
+active round's own ledger with another hash parks before the setup row,
 with its own hash and `R1` and `R2` resolved it leads to the fix row with no planning agent, unless
 the fix-planning walk is saved at a call or at its park, and with `R3` resolved too it is left byte
 for byte, handing off its first open entry or `done` with no agent started. With a fix unfinished, a
@@ -2674,6 +2675,9 @@ def test_a_new_round_replaces_the_ledger_plans_then_fixes_with_no_graph_question
     assert [(call.graph.flow, call.row, call.command) for call in fixes] == [
         (_FIXES_FLOW, fix_item_row(number), ("false",))
     ]
+    assert [call.fix_items for call in fixes] == [
+        FixItems(unfinished=False, planned_in_this_drive=True)
+    ]
     assert [(call.graph.flow, call.command) for call in calls] == [(_FIX_FLOW, ("false",))]
     assert _questions(root) == []
     lines = _ledger_lines(root)
@@ -2891,7 +2895,9 @@ def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
     assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off", next_entry="RU")
     assert log == [_SETUP_PASSED, _FIX_RESOLVED, *_FIXES_RAN]
     assert planning == []
-    assert [call.fix_items for call in fixes] == [FixItems(unfinished=False)]
+    assert [call.fix_items for call in fixes] == [
+        FixItems(unfinished=False, planned_in_this_drive=False)
+    ]
 
 
 @pytest.mark.parametrize(("resolved", "next_entry"), [(4, "RU"), (8, "done")])

@@ -27,8 +27,9 @@ builder's `FindingsMemory`, one `UnitNotes` and `NodeSessions.return_document`. 
 the stream, usage, launch and call sink, closed once the run returns or raises. The function host
 is `EntryLoopFunctions` over the main checkout's commit wrapper and push script, sharing that
 `UnitNotes`. The signals carry a `TimeBudget` over `read_deadline(request.environ)` and a
-`UnitBoundary`, so the first unit of a drive always runs. A `Halt` exit carries the pending nodes
-of `walker.current()`; a `Halt("pause")` the budget raised carries `signals.time_stop` as
+`UnitBoundary`, so the first unit of a drive always runs, unless `FixItems.planned_in_this_drive`:
+then the first fix too runs only when it fits. A `Halt` exit carries the pending nodes of
+`walker.current()`; a `Halt("pause")` the budget raised carries `signals.time_stop` as
 `time_stop`, any other exit `None`.
 The builder's `notes` is `UnitAnswers.notes_for` (`host/loop_answers.py`), over
 `read_answered_pairs`, built once after `decide_loop_entry` answers `StartLoop` or `ContinueLoop`.
@@ -162,9 +163,11 @@ _RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 @dataclass(frozen=True)
 class FixItems:
-    """`unfinished` is whether an earlier drive started a fix that has not landed."""
+    """`unfinished` is whether an earlier drive started a fix that has not landed;
+    `planned_in_this_drive` is whether this drive ran the round's fix planning."""
 
     unfinished: bool
+    planned_in_this_drive: bool = False
 
 
 @dataclass(frozen=True)
@@ -216,6 +219,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         state_dir,
         budget=TimeBudget(read_deadline(request.environ)),
         boundary=UnitBoundary(row, repo_root=worktree, state_dir=state_dir, branch=branch),
+        first_exempt=request.fix_items is None or not request.fix_items.planned_in_this_drive,
     )
     if signals.stop_requested():
         return LoopOutcome("stop_file")

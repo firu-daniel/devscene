@@ -54,10 +54,11 @@ The rule: one drive, in this order —
    finds the commit landed and dispatches nothing. Any other row runs its flow's
    runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over `run_entry_loop` and
    `act_on_loop_exit`, and the fix row's is `_run_fix_items_row`, over the same two with
-   `LoopRequest.fix_items` set — a flow with none being a `ValueError`. The Run gates, docs-survey,
-   statistics, observations, clarification-digest, run-complete and fix-planning rows are handed
-   the request's agent CLI, plugin and session fields as a loop row is. A `handed_off` row carrying
-   a `next_entry` — the Run gates row ending with its own `G` still open, which it does only on an
+   `LoopRequest.fix_items` set, told whether the fix-planning row ran in this drive — a flow with
+   none being a `ValueError`. The Run gates, docs-survey, statistics, observations,
+   clarification-digest, run-complete and fix-planning rows are handed the request's agent CLI,
+   plugin and session fields as a loop row is. A `handed_off` row carrying a `next_entry` —
+   the Run gates row ending with its own `G` still open, which it does only on an
    `in-session` gate round, or the docs-survey row ending with its own `Dd` still open, which it
    does only for a target list the engine session must continue or a docs phase found off — is
    handed off at that entry at once, narrated as step 9 narrates, and the table is not restarted;
@@ -222,7 +223,7 @@ class EngineRequest:
     """`PlanningRequest`'s fields but `graph` and `narrate`; `graphs` is keyed by flow and holds
     the setup rows' graphs with the table's, and `narrator` returns the log narrator for a
     prefix. `run_engine` alone sets `fix_unfinished`, whether an earlier drive started a fix that
-    has not landed."""
+    has not landed, and `fixes_planned`, whether this drive ran the fix-planning row."""
 
     branch: str
     worktree: Path
@@ -246,6 +247,7 @@ class EngineRequest:
     remote_skipped: tuple[str, ...] = ()
     run_reports: RunReportsTarget | None = None
     fix_unfinished: bool = False
+    fixes_planned: bool = False
 
 
 @dataclass(frozen=True)
@@ -461,6 +463,8 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         if result.next_entry is not None:
             return _hand_off(drive, result.next_entry, consumed)
         ended.add(phase.flow)
+        if phase.flow == FIX_PLANNING_PHASE.flow:
+            request = replace(request, fixes_planned=True)
         index = 0
 
     entries = read_ledger_entries(worktree, state_dir, branch)
@@ -603,7 +607,9 @@ async def _run_loop_row(request: EngineRequest, phase: Phase, state_dir: str) ->
 
 async def _run_fix_items_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
     row = _active_fix_row(request.worktree, state_dir, request.branch)
-    fix_items = FixItems(unfinished=request.fix_unfinished)
+    fix_items = FixItems(
+        unfinished=request.fix_unfinished, planned_in_this_drive=request.fixes_planned
+    )
     return await _drive_loop(request, phase, state_dir, row, fix_items)
 
 

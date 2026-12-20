@@ -5,7 +5,8 @@ are real git commits with the tick, the severity, the subject and the stage set
 
 `FixItemRun` is `FixPlanRun` with two layers, `APP` and `SERVER`, the ignore rules `init` writes for
 a state directory, and a round planted by `plant_round`: its review, its fix plan and a ledger with
-`R0`, `R1` and `R2` ticked, all committed.
+`R0`, `R1` and `R2` ticked, all committed. `plan_files` is a round's fix plan by path, for a case
+whose own drive writes it.
 - `drive` and `killed_drive` also script `layer-implementer` and `layer-reviewer`, as
   `fake_planning_agent.py`'s entries. An implementer entry with no `return` answers `implemented`;
   an implementer session with no entry left answers an outcome its schema lacks, so a case scripts
@@ -217,11 +218,10 @@ class FixItemRun(FixPlanRun):
         """Commits round `number` as its fix planning leaves it; `fixes` is in plan order."""
         suffix = "" if number == 1 else f"_{number}"
         review = f"state/user_reviews/feat_x_review{suffix}.md"
-        index = f"state/user_reviews/feat_x_fix_plan{suffix}.md"
         text = f"1. An observation of round {number}\n"
         planted = {
             review: text,
-            index: _index_text(fixes, f"feat_x_fix_plan{suffix}"),
+            **plan_files(*fixes, number=number),
             LEDGER: _LEDGER_TEXT.format(
                 number=number,
                 digest=run_digest(_SCRIPTS / "flows", _ROUND_FLOWS),
@@ -229,9 +229,6 @@ class FixItemRun(FixPlanRun):
                 sha=hashlib.sha256(text.encode("utf-8")).hexdigest(),
             ),
         }
-        for fix in fixes:
-            detail = f"{index.removesuffix('.md')}/finding_{fix.number}.md"
-            planted[detail] = _finding_text(fix)
         for relative, content in planted.items():
             self.write(relative, content)
         self.commit(*planted)
@@ -285,6 +282,15 @@ class FixItemRun(FixPlanRun):
     def _sessions_in_order(self) -> tuple[Session, ...]:
         calls = fake_planning_agent.read_calls(self._agent / str(self._drives) / "calls.jsonl")
         return tuple(Session(str(call["agent"]), str(call["prompt"])) for call in calls)
+
+
+def plan_files(*fixes: Fix, number: int = 1) -> dict[str, str]:
+    """Round `number`'s plan index and finding files by path; `fixes` is in plan order."""
+    folder = "feat_x_fix_plan" if number == 1 else f"feat_x_fix_plan_{number}"
+    files = {f"state/user_reviews/{folder}.md": _index_text(fixes, folder)}
+    for fix in fixes:
+        files[f"state/user_reviews/{folder}/finding_{fix.number}.md"] = _finding_text(fix)
+    return files
 
 
 def _index_text(fixes: Sequence[Fix], folder: str) -> str:
