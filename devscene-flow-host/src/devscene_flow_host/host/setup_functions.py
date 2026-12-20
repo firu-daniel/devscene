@@ -7,15 +7,27 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   file, else `Completed(MISSING_OUTCOME, <that path relative to repo_root, POSIX form>)`. It has no
   effect. The prompt is read from the worktree, not the main checkout: it is the run's own input,
   not a trust input.
-- `write_ledger` answers `Completed(PRESENT_OUTCOME)` when `records/ledger.py` → `ledger_path`
-  exists, reading nothing else and computing no digest. Otherwise an empty `graph_files` is a
-  `RecordError`; else it calls `host/ledger_creation.py` → `create_ledger` with the worktree's
-  `read_config(repo_root).phases`, `remote_skipped` and `read_graph_hash(graph_files)`, and answers
-  `Completed(WRITTEN_OUTCOME)`.
+- `check_review_file` answers `Completed(PRESENT_OUTCOME)` when `records/review_rounds.py` →
+  `active_review_round` finds a round in the worktree, else
+  `Completed(MISSING_OUTCOME, <review_path>)`. It has no effect.
+- `write_ledger` for the `task` engine answers `Completed(PRESENT_OUTCOME)` when
+  `records/ledger.py` → `ledger_path` exists, reading nothing else and computing no digest.
+  Otherwise an empty `graph_files` is a `RecordError`; else it calls `host/ledger_creation.py` →
+  `create_ledger` with the worktree's `read_config(repo_root).phases`, `remote_skipped` and
+  `read_graph_hash(graph_files)`, and answers `Completed(WRITTEN_OUTCOME)`.
+- `write_ledger` for the `user_review` engine calls `host/ledger_creation.py` →
+  `write_round_ledger` with the same three values, an empty `graph_files` being the same
+  `RecordError`. It answers `Completed(WRITTEN_OUTCOME)` when that wrote or replaced the ledger,
+  and `Completed(PRESENT_OUTCOME)` when the ledger is already this round's.
 - `commit_ledger` is one `--artifact ledger` commit without `--push`. A non-`None`
   `landed_wrong_reason` answers `Completed(LANDED_WRONG_OUTCOME, <reason>)`, else
   `Completed(COMMITTED_OUTCOME)`, an exit-3 nothing-to-commit included.
-- Around `write_ledger` and `commit_ledger`: `CommitRefLockError` (wrapper exit 4) is
+- `check_tree` answers `Completed(MODIFIED_OUTCOME, <paths>)`, one repo-relative path per line, when
+  `records/git_tracked.py` → `modified_tracked_files` names any file, else
+  `Completed(UNMODIFIED_OUTCOME)`. It leaves out the branch's improvement observations file and its
+  run reports record: the drive commits both when it ends, and the screen's reviewer session is
+  noted in the first before this check runs. It has no effect.
+- Around `write_ledger`, `commit_ledger` and `check_tree`: `CommitRefLockError` (wrapper exit 4) is
   `Failed("infra", <message>)` and is caught first; any other `CommitPointError`, or a
   `RecordError`, is `Failed("agent", <message>)`.
 - Every `SCREEN_FUNCTIONS` name is delegated to one `ScreenFunctions` built over `repo_root`,
@@ -25,7 +37,7 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `LookupError`; any other exception propagates.
 
 Deliberately not covered:
-- The park a `missing` leads to, and the screen's reviewer dispatch and parks:
+- The park a `missing` or a `modified` leads to, and the screen's reviewer dispatch and parks:
   `host/setup_run.py`'s.
 - The graph nodes routing `write_ledger` and `commit_ledger`, and the drive passing `graph_files`
   and `remote_skipped` in.
@@ -49,7 +61,8 @@ from devscene_flow_host.host.commit_points import (
     commit_wrapper_path,
     landed_wrong_reason,
 )
-from devscene_flow_host.host.ledger_creation import create_ledger
+from devscene_flow_host.host.ledger_creation import create_ledger, write_round_ledger
+from devscene_flow_host.host.observations import observations_path
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, LANDED_WRONG_OUTCOME
 from devscene_flow_host.host.screen_functions import (
     SCREEN_FUNCTIONS,
@@ -58,20 +71,29 @@ from devscene_flow_host.host.screen_functions import (
 )
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import modified_tracked_files
 from devscene_flow_host.records.graph_hash import read_graph_hash
-from devscene_flow_host.records.ledger import ledger_path
+from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE, ledger_path
+from devscene_flow_host.records.review_rounds import active_review_round, review_path
+from devscene_flow_host.records.run_reports import run_reports_path
 
 CHECK_TASK_PROMPT: Final = "check_task_prompt"
+CHECK_REVIEW_FILE: Final = "check_review_file"
 WRITE_LEDGER: Final = "write_ledger"
 COMMIT_LEDGER: Final = "commit_ledger"
+CHECK_TREE: Final = "check_tree"
 PRESENT_OUTCOME: Final = "present"
 MISSING_OUTCOME: Final = "missing"
 WRITTEN_OUTCOME: Final = "written"
+UNMODIFIED_OUTCOME: Final = "unmodified"
+MODIFIED_OUTCOME: Final = "modified"
 SETUP_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         CHECK_TASK_PROMPT: PRESENT_OUTCOME,
+        CHECK_REVIEW_FILE: PRESENT_OUTCOME,
         WRITE_LEDGER: WRITTEN_OUTCOME,
         COMMIT_LEDGER: COMMITTED_OUTCOME,
+        CHECK_TREE: UNMODIFIED_OUTCOME,
         **SCREEN_FUNCTIONS,
     }
 )
@@ -120,21 +142,35 @@ class SetupFunctions:
             raise LookupError(f"SetupFunctions provides no function '{call.function}'")
         if call.function in SCREEN_FUNCTIONS:
             return await self._screen.run(call)
-        if call.function in (WRITE_LEDGER, COMMIT_LEDGER):
+        if call.function in (WRITE_LEDGER, COMMIT_LEDGER, CHECK_TREE):
             try:
                 if call.function == WRITE_LEDGER:
                     return await self._write_ledger()
+                if call.function == CHECK_TREE:
+                    return await asyncio.to_thread(self._check_tree)
                 return await self._commit_ledger()
             except CommitRefLockError as error:
                 return Failed("infra", str(error))
             except (CommitPointError, RecordError) as error:
                 return Failed("agent", str(error))
+        if call.function == CHECK_REVIEW_FILE:
+            return self._check_review_file()
         path = task_prompt_path(self._repo_root, self._state_dir, self._branch)
         if path.is_file():
             return Completed(PRESENT_OUTCOME)
         return Completed(MISSING_OUTCOME, path.relative_to(self._repo_root).as_posix())
 
+    def _check_review_file(self) -> NodeResult:
+        if active_review_round(self._repo_root, self._state_dir, self._branch) is None:
+            return Completed(MISSING_OUTCOME, review_path(self._state_dir, self._branch))
+        return Completed(PRESENT_OUTCOME)
+
     async def _write_ledger(self) -> NodeResult:
+        if self._engine == USER_REVIEW_ENGINE:
+            if not self._graph_files:
+                raise RecordError(_NO_GRAPH_FILES)
+            written = await asyncio.to_thread(self._write_round_ledger)
+            return Completed(WRITTEN_OUTCOME if written else PRESENT_OUTCOME)
         if ledger_path(self._repo_root, self._state_dir, self._branch).exists():
             return Completed(PRESENT_OUTCOME)
         if not self._graph_files:
@@ -152,6 +188,33 @@ class SetupFunctions:
             remote_skipped=self._remote_skipped,
             digest=read_graph_hash(self._graph_files),
         )
+
+    def _write_round_ledger(self) -> bool:
+        return write_round_ledger(
+            self._repo_root,
+            self._state_dir,
+            self._branch,
+            phases=read_config(self._repo_root).phases,
+            remote_skipped=self._remote_skipped,
+            digest=read_graph_hash(self._graph_files),
+        )
+
+    def _check_tree(self) -> NodeResult:
+        committed_by_the_drive = {
+            path.relative_to(self._repo_root).as_posix()
+            for path in (
+                observations_path(self._repo_root, self._state_dir, self._branch),
+                run_reports_path(self._repo_root, self._state_dir, self._branch),
+            )
+        }
+        modified = [
+            rel
+            for rel in modified_tracked_files(self._repo_root)
+            if rel not in committed_by_the_drive
+        ]
+        if modified:
+            return Completed(MODIFIED_OUTCOME, "\n".join(modified))
+        return Completed(UNMODIFIED_OUTCOME)
 
     async def _commit_ledger(self) -> NodeResult:
         result = await commit_artifact(
