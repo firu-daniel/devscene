@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_ui_test_pla
 9. [x] **Task 9** — Give the user-review engine its UI-test plan row _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Prove the update through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Prove that an interrupted update is done again _(layer: devscene-flow-host)_ _(points: 20)_
-12. [ ] **Task 12** — Document the update in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+12. [x] **Task 12** — Document the update in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Let the engine session start after the UI-test plan update _(layer: plugin)_ _(points: 10)_
 14. [ ] **Task 14** — Launch a round's engine session with the update done _(layer: cli)_ _(points: 15)_
 15. [ ] **Task 15** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 10)_
