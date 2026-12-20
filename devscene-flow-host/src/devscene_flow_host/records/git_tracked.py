@@ -18,12 +18,14 @@ disk: `<mode> <blob id>`, or `absent` for a path `HEAD` holds and the disk does 
 file or a symbolic link is on disk, and, as git has it, never one reached through a symbolic link.
 The blob id is computed here over the raw bytes or the link text, in the hash whose length `HEAD`'s
 ids have. Submodules and untracked embedded repositories are left out.
+`committed_file` is one path's mode and raw bytes at `HEAD`, `None` when `HEAD` holds no file or
+symbolic link there.
 
-**`uncommitted_changes` runs outside the sandbox over a working copy whose `.git/config` a session
-may have edited, so it must run nothing that configuration names.** It uses only `ls-tree` and
-`ls-files`, never a command that can run a filter driver (`git status` and `git diff` can), passes
-`-c core.fsmonitor=false`, and sets `GIT_NO_LAZY_FETCH=1`, so a missing object of a partial clone
-is a failure and not a fetch.
+**`uncommitted_changes` and `committed_file` run outside the sandbox over a working copy whose
+`.git/config` a session may have edited, so they must run nothing that configuration names.** They
+use only `ls-tree`, `ls-files` and `cat-file blob`, never a command that can run a filter driver
+(`git status` and `git diff` can), pass `-c core.fsmonitor=false`, and set `GIT_NO_LAZY_FETCH=1`, so
+a missing object of a partial clone is a failure and not a fetch.
 
 Deliberately not covered:
 - A path outside the repository.
@@ -39,6 +41,7 @@ import os
 import stat
 import subprocess
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 
@@ -72,6 +75,24 @@ def committed_text(repo_root: Path, rel: str) -> str | None:
 def committed_files(repo_root: Path, rel: str) -> tuple[str, ...]:
     raw = _git(repo_root, "ls-tree", "-r", "-z", "--name-only", "HEAD", "--", rel)
     return tuple(os.fsdecode(name) for name in raw.split(b"\0") if name)
+
+
+@dataclass(frozen=True)
+class CommittedFile:
+    """`mode` is git's, such as `100644`; `data` is the raw bytes, or a symbolic link's text."""
+
+    mode: str
+    data: bytes
+
+
+def committed_file(repo_root: Path, rel: str) -> CommittedFile | None:
+    entry = _inert_git(repo_root, "ls-tree", "-z", "HEAD", "--", rel)
+    if not entry:
+        return None
+    mode, kind, object_id = entry.partition(b"\t")[0].decode("ascii").split(" ")
+    if kind != "blob":
+        return None
+    return CommittedFile(mode, _inert_git(repo_root, "cat-file", "blob", object_id))
 
 
 def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:

@@ -54,3 +54,9 @@
 - Both test files pass: `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - `bash scripts/python-service.sh --package devscene-flow-host lint` and `… typecheck` are clean.
 - Every path to a script, the wrapper or the check list in `end_of_run_step.py` is built from `main_repo`; none is built from `worktree`.
+
+**Deviations from plan:**
+
+- Three files outside the Targets changed: `records/git_tracked.py` gains `committed_file` (a path's mode and bytes at `HEAD`), with its cases in `tests/test_git_tracked.py` and its name in the README's `records` row. Putting a workflow file back needs the mode as well as the bytes, and the existing `committed_bytes` does not set `GIT_NO_LAZY_FETCH`, so the working copy's git configuration could make it run a program outside the sandbox.
+- **Assumption:** when a commit is refused after a check also failed or could not run, only the commit question is written. Reversible: the record stays, and the answer runs every check again.
+- **Assumption:** when an earlier drive made the fixes, nothing records which checks they belong to, so the commit question says so and names every configured check. Reversible: wording only.

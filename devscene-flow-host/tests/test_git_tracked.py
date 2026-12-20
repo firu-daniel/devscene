@@ -2,6 +2,7 @@
 any line, so a folder is tracked when any file under it is; `committed_text` is `None` for a path
 `HEAD` does not hold, and otherwise the path's text at `HEAD`, never the working copy's;
 `committed_bytes` is the same read with the bytes unchanged, UTF-8 or not;
+`committed_file` is the path's mode and bytes at `HEAD`, `None` for a folder;
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
@@ -30,7 +31,9 @@ import pytest
 
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import (
+    CommittedFile,
     committed_bytes,
+    committed_file,
     committed_files,
     committed_text,
     is_tracked,
@@ -133,6 +136,27 @@ def test_an_untracked_file_has_no_committed_bytes(tmp_path: Path) -> None:
     _repo(root)
     (root / "docs/new.md").write_text("new\n", encoding="utf-8")
     assert committed_bytes(root, "docs/new.md") is None
+
+
+def test_a_committed_file_has_heads_mode_and_bytes(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "run.sh").write_bytes(b"\xffrun\n")
+    (root / "run.sh").chmod(0o755)
+    (root / "link").symlink_to("docs/index.md")
+    commit(root, [root / "run.sh", root / "link"], "two")
+    (root / "run.sh").write_bytes(b"working copy\n")
+    assert committed_file(root, "run.sh") == CommittedFile("100755", b"\xffrun\n")
+    assert committed_file(root, "link") == CommittedFile("120000", b"docs/index.md")
+    assert committed_file(root, "docs/index.md") == CommittedFile("100644", b"committed\n")
+
+
+def test_a_folder_and_an_untracked_file_have_no_committed_file(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/new.md").write_text("new\n", encoding="utf-8")
+    assert committed_file(root, "docs") is None
+    assert committed_file(root, "docs/new.md") is None
 
 
 def test_committed_bytes_that_are_not_utf8_are_a_record_error(tmp_path: Path) -> None:
