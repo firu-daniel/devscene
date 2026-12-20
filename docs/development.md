@@ -421,7 +421,7 @@ The first command is gate 6a. Each line it prints is a hit to remove before comm
 
 **What 6a covers.** Every regular file git tracks, or would add, in the whole checkout, with one exception: `.claude/settings.autonomous.json`, the permission profile. Git ignores that file and the check skips it by name, because its rules need this machine's absolute paths to match anything. Every other ignored file — a Run gates log, a Python environment or tool cache, a clarification answer — is left out because no commit can carry it; a tracked file that matches an ignore rule is still covered. Symbolic links are skipped, and so is a path that is no longer a regular file, such as one the gate launcher's `bwrap` worker pins with a `/dev/null` placeholder.
 
-**What 6a counts as a hit.** The running user's `$HOME`, only where the directory name ends there: with a home of `/home/ada`, `/home/ada/notes` is a hit and `/home/adam` is not. Each hit prints as `./<path>:<line>:<text>`. A binary file is named without showing the line.
+**What 6a counts as a hit.** The running user's `$HOME`, only where it starts a path and the directory name ends there: with a home of `/home/ada`, `/home/ada/notes` is a hit, and `/home/adam` and `/mnt/backup/home/ada` are not. A longer path is left alone when the character before the home directory is an ASCII letter, a digit or one of `_ . ~ @ + % } -`, unless that character belongs to a flag such as `-I`, a mark such as a lone `@`, an escape sequence or a colour code; after any other character the home directory is a hit. In a binary file it is a hit whatever stands before it. Each hit prints as `./<path>:<line>:<text>`. A binary file is named without showing the line.
 
 **To clear a hit**, run the fix script, then the check again:
 

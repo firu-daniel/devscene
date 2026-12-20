@@ -89,11 +89,14 @@ test('a line holding two hits prints once, and a hit at the end of a sentence is
   ]);
 });
 
-test('a binary file is named without its content', async (t) => {
+test('a binary file is named without its content, whatever stands before the home directory in it', async (t) => {
   const { home, root } = await scratchRepo(t);
-  await writeTree(root, { 'image.bin': `\0\n${home}/a\0` });
+  await writeTree(root, { 'image.bin': `\0\n${home}/a\0`, 'packed.bin': `\0main${home}/a\0` });
 
-  assertHits(await runCheck(root, home), ['./image.bin: binary file names the home directory']);
+  assertHits(await runCheck(root, home), [
+    './image.bin: binary file names the home directory',
+    './packed.bin: binary file names the home directory',
+  ]);
 });
 
 test('a clean tree prints nothing and exits 0', async (t) => {
@@ -160,6 +163,27 @@ test('a longer directory name that starts with the home directory is silent', as
   });
 
   assertHits(await runCheck(root, home), [`./loud.txt:1:${home}/x`]);
+});
+
+test('a longer path that contains the home directory is silent, and a flag, an escape or a lone mark before it is not', async (t) => {
+  const { home, root } = await scratchRepo(t);
+  const loud = [
+    `-I${home}/x`,
+    `one\\n${home}/x`,
+    `cc\\n-I${home}/x`,
+    `curl -d @${home}/x`,
+    `_${home}/x_`,
+    `+${home}/x`,
+  ];
+  await writeTree(root, {
+    'names.txt': `/mnt/backup${home}/x\n../..${home}/x\n`,
+    'loud.txt': loud.map((line) => `${line}\n`).join(''),
+  });
+
+  assertHits(
+    await runCheck(root, home),
+    loud.map((line, index) => `./loud.txt:${index + 1}:${line}`),
+  );
 });
 
 test('an argument, an empty HOME and a HOME of / each exit 2 with a line on stderr', async (t) => {

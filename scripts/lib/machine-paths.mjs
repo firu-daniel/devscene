@@ -35,6 +35,15 @@ const SLASHES_THEN_PATH = /\/+(?=[^/ \t\n\v\f\r"'`\\)\]}>,;:|])/y;
 const SLASHES = /\/+/y;
 /** What may stand before a path. Slashes after one of these, or at the start of a file, belong to the path. */
 const PATH_OPENERS = ' \t\n\v\f\r"\'`([{<>,;=|';
+/** A character that, before a path's leading slash, makes it the middle of a longer path. */
+const PATH_CHARACTER = /[A-Za-z0-9_.~@+%}-]/;
+/** What is made of such characters and still stands before a path: a flag as in `-I/Users/ann/x`, a lone `@`, `_` or `+`, or `~~`. */
+const STANDS_BEFORE_PATH = /^(?:\+?-|[@_+]+$|~~$)/;
+/** Everything up to an escape sequence or a colour code that a flag or a mark follows directly, as in `\n-I/Users/ann/x`. */
+const ESCAPE_THEN_MARK =
+  /^[^]*(?:\\(?:[abefnrtv0]|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2})|\[[0-9;]*[mK])(?=[-+@_~][A-Za-z0-9_.~@+%}-]*$)/;
+/** What ends in such a character and still stands before a path: an escape sequence or a colour code. */
+const ENDS_BEFORE_PATH = /(?:\\(?:[abefnrtv0]|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2})|\[[0-9;]*[mK])$/;
 
 const [mode, ...extra] = process.argv.slice(2);
 const NAME = `${mode}-machine-paths`;
@@ -118,11 +127,26 @@ function* coveredFiles(root, onError) {
   }
 }
 
-/** The offset of every hit in `text`. */
-function* hitOffsets(text, home) {
+/** Whether the home directory at `at` starts a path, rather than continuing one such as `/mnt/backup/Users/ann`. */
+function startsPath(text, at) {
+  let start = at;
+  while (start > 0 && PATH_CHARACTER.test(text[start - 1])) start -= 1;
+  if (start === at) return true;
+  const nearby = text.slice(Math.max(0, start - 16), at);
+  const afterEscape = nearby.replace(ESCAPE_THEN_MARK, '');
+  if (afterEscape !== nearby && STANDS_BEFORE_PATH.test(afterEscape)) return true;
+  if (text[start - 1] !== '/' && STANDS_BEFORE_PATH.test(text.slice(start, at))) return true;
+  return ENDS_BEFORE_PATH.test(text.slice(Math.max(0, at - 16), at));
+}
+
+/**
+ * The offset of every hit in `text`. In a binary file what stands before the home directory is not
+ * tested: the byte there may be a length or another string's end, and the file is never rewritten.
+ */
+function* hitOffsets(text, home, binary) {
   let at = text.indexOf(home);
   while (at !== -1) {
-    const isHit = matchLength(NAME_GOES_ON, text, at + home.length) === 0;
+    const isHit = matchLength(NAME_GOES_ON, text, at + home.length) === 0 && (binary || startsPath(text, at));
     if (isHit) yield at;
     at = text.indexOf(home, at + (isHit ? home.length : 1));
   }
@@ -141,8 +165,9 @@ function* filesWithHits({ root, home }, onError) {
       if (error.code !== 'ENOENT') onError(path, error);
       continue;
     }
-    const offsets = [...hitOffsets(text, home)];
-    if (offsets.length > 0) yield { path, text, offsets, binary: text.includes('\0') };
+    const binary = text.includes('\0');
+    const offsets = [...hitOffsets(text, home, binary)];
+    if (offsets.length > 0) yield { path, text, offsets, binary };
   }
 }
 
