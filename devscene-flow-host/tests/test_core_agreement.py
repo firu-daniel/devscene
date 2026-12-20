@@ -2221,6 +2221,9 @@ def test_a_row_with_no_graph_is_found() -> None:
             "tables.user_review[0]",
             "phase-table: flow 'user_review_fix_planning' has no graph to check",
         ),
+        Violation(
+            "tables.user_review[1]", "phase-table: flow 'user_review_fixes' has no graph to check"
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
         Violation(
             "setup.user_review[0]", "phase-table: flow 'user_review_setup' has no graph to check"
@@ -2267,6 +2270,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_clarification_digest": load_graph_file(_DIGEST_GRAPH),
             "task_run_complete": load_graph_file(_COMPLETE_GRAPH),
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
+            "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -2295,6 +2299,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_clarification_digest": load_graph_file(_DIGEST_GRAPH),
             "task_run_complete": load_graph_file(_COMPLETE_GRAPH),
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
+            "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "task_setup": load_graph(graph),
             "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         },
