@@ -54,3 +54,7 @@
 - `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/user_review_fix_planning.graph.json` prints `{"stage": null, "violations": []}`. The JSON Schema alone does not see the static checks, and every later task loads the graph through them.
 - `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes.
 - Every function node's `<ask>` resumes at that node, and `push_question_lessons` is the only node bound to `<questions_ask>`.
+
+**Deviations from plan:**
+
+- **Evidence downgrade:** `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/user_review_fix_planning.graph.json` was not run: the permission mode refused the command ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"). That the graph has no violations past the JSON Schema rests on reading it against `graphscene/src/graphscene/engine/vocabulary.py`, `references.py` and `static_check.py`, not on execution. The schema validation did run and passed.
