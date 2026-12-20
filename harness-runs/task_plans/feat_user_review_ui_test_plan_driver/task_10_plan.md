@@ -24,5 +24,6 @@
 
 **Verification:**
 
-- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_ui_test_plan_drive.py` passes, and so does `tests/test_user_review_fixes_drive.py`, whose fixture this task edits, run the same way.
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_ui_test_plan_drive.py` passes.
+- By reading: the parameter `FixItemRun` gains has a default that plants the same round as before, so every existing caller is unchanged.
 - Every expected subject, prompt and question is a literal written from this plan and QA.0's block.
