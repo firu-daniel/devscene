@@ -12,7 +12,7 @@ The log prints only the end of that leg's output, so it names one of the two fai
 
 **This list is the single source of truth for the fix loop.** The loop walks the `[ ]` entries below top to bottom; `[ ]` markers anywhere else are informational only.
 
-1. [ ] **Finding 1** — Add `user_review_fixes` to the `already_passing` routes the agreement test expects. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Add `user_review_fixes` to the `already_passing` routes the agreement test expects. _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Add `user_review_fixes` to the `park_point_landed` routes the agreement test expects. _(layer: devscene-flow-host)_
 
 ## Must Fix

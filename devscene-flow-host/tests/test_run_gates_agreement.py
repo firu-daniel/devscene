@@ -429,6 +429,7 @@ def test_already_passing_closes_a_finding_here_and_escalates_in_every_loop_flow(
         "task_architecture_review": escalates,
         "task_branch_review": escalates,
         "task_skeptic_review": escalates,
+        "user_review_fixes": escalates,
     }
     assert _graph_json()["nodes"]["implement"]["outcomes"]["already_passing"] == {
         "to": "advance",
