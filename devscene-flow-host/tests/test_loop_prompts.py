@@ -19,6 +19,13 @@ pair carrying the end marker is named by path alone. A pair's index is in `consu
 consumes nothing. `kept()` names every kept pair's index, in index order, before and after its
 unit commits.
 
+With `reviews` given, a fix iteration with nothing in `FindingsMemory` names the layer's latest
+failed review from the files, and is still a `ValueError` with neither; an iteration-0 implement
+prompt carries one more line after the extras naming that review. A reviewer `PASS` or `FAIL` then
+counts only when it names a file directly in the unit's findings folder, and is an `infra` failure
+otherwise; a `FAIL` that counts is recorded in both memories. Without `reviews`, a task row's
+prompts and results ignore the review files.
+
 A row with a review generator takes its `generate` prompt from the core's dispatch block, its
 `<default_branch>` and generator path tokens filled and `finding_<N>.md` literal, with an answered
 `<flow> generate` park of its own graph appended and one of another graph's not; the executor
@@ -55,6 +62,7 @@ Deliberately not covered:
 
 import asyncio
 import dataclasses
+import os
 from collections.abc import Mapping
 from pathlib import Path
 from types import MappingProxyType
@@ -63,6 +71,7 @@ import pytest
 from graphscene import Completed, Dispatch, Failed, FlowGraph, NodeResult, load_graph_file
 
 from devscene_flow_host.host.entry_loop import LoopRow, MetaReview, ReviewGenerator, UnitNotes
+from devscene_flow_host.host.layer_reviews import FailedReview, LayerReviews
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_prompts import (
     EntryLoopExecutor,
@@ -74,6 +83,7 @@ from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.review_park import ReviewParkPair
 from entry_loop_graph import entry_loop_graph
+from round_fixtures import git, init_repo, plant_review
 
 _BRANCH = "feat_x"
 _STATE_DIR = "state"
@@ -637,6 +647,220 @@ def test_only_the_first_park_point_layer_adds_its_clause(tmp_path: Path) -> None
     asyncio.run(executor.run(_dispatch("layer-implementer", layer=1)))
 
     assert notes.drain() == ("park point landed: abc1234 chore: x",)
+
+
+# --- Reviews read from the files ----------------------------------------------------------------
+
+_TASK_FOLDER = "state/task_findings/task_2"
+_FAILED_REVIEW = "# cli review — Task 2 — iteration 0\n\n## Must Fix\n\n1. **f**\n"
+_PASSED_REVIEW = "# cli review — Task 2 — iteration 0\n\nNo findings.\n"
+
+
+@pytest.fixture
+def review_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    root = _plant(tmp_path, _TASK_INDEX)
+    init_repo(root)
+    git(root, "commit", "-q", "--allow-empty", "-m", "one")
+    return root
+
+
+def _layer_reviews(root: Path) -> LayerReviews:
+    return LayerReviews(
+        _TASK_ROW,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        cap=5,
+        answered_after=lambda _unit, _layer: -1,
+    )
+
+
+def _reviews_builder(root: Path, findings: FindingsMemory) -> LoopPromptBuilder:
+    return LoopPromptBuilder(
+        _TASK_ROW,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        findings=findings,
+        reviews=_layer_reviews(root),
+    )
+
+
+def _review_verdict(
+    root: Path, result: Completed, reviews: LayerReviews | None, findings: FindingsMemory
+) -> NodeResult:
+    executor = EntryLoopExecutor(
+        _Inner(result),
+        row=_TASK_ROW,
+        repo_root=root,
+        state_dir=_STATE_DIR,
+        branch=_BRANCH,
+        notes=UnitNotes(),
+        findings=findings,
+        documents=lambda _node: None,
+        narrate=lambda _line: None,
+        reviews=reviews,
+    )
+    return asyncio.run(executor.run(_dispatch("layer-reviewer")))
+
+
+def _fix_prompt(findings_file: str) -> str:
+    return (
+        f"Fix Task 2 — Build it per {findings_file} from state/task_plans/feat_x/task_2_plan.md.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_a_fix_with_an_empty_memory_names_the_latest_failed_review(review_root: Path) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _FAILED_REVIEW)
+    plant_review(review_root / _TASK_FOLDER, 1, _FAILED_REVIEW)
+
+    prompt = _reviews_builder(review_root, FindingsMemory())(
+        _dispatch("layer-implementer", iteration=1)
+    )
+
+    assert prompt == _fix_prompt("state/task_findings/task_2/review_1.md")
+
+
+def test_a_recorded_findings_file_goes_before_the_files(review_root: Path) -> None:
+    plant_review(review_root / _TASK_FOLDER, 1, _FAILED_REVIEW)
+    findings = FindingsMemory()
+    findings.record("cli", "state/task_findings/task_2/review_0.md")
+
+    prompt = _reviews_builder(review_root, findings)(_dispatch("layer-implementer", iteration=1))
+
+    assert prompt == _fix_prompt("state/task_findings/task_2/review_0.md")
+
+
+def test_a_fix_with_neither_findings_file_is_a_value_error(review_root: Path) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _PASSED_REVIEW)
+
+    with pytest.raises(ValueError, match="has no recorded findings file"):
+        _reviews_builder(review_root, FindingsMemory())(_dispatch("layer-implementer", iteration=1))
+
+
+def test_an_implement_prompt_over_a_failed_review_names_it_after_the_extras(
+    review_root: Path,
+) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _FAILED_REVIEW)
+
+    prompt = _reviews_builder(review_root, FindingsMemory())(_dispatch("layer-implementer"))
+
+    assert prompt == (
+        "Implement Task 2 — Build it from state/task_plans/feat_x/task_2_plan.md.\n"
+        "Story index (shared ## Context): state/story_plans/feat_x_story_plan.md\n"
+        "The last review of this layer failed, and the edits it reviewed were undone: "
+        "state/task_findings/task_2/review_0.md. Implement the whole fix, and resolve that "
+        "review's Must Fix items.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_an_implement_prompt_with_no_failed_review_is_the_plain_one(review_root: Path) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _PASSED_REVIEW)
+
+    prompt = _reviews_builder(review_root, FindingsMemory())(_dispatch("layer-implementer"))
+
+    assert prompt == _PLAIN_TASK_PROMPT
+
+
+@pytest.mark.parametrize("absolute", [True, False], ids=["absolute", "relative"])
+def test_a_fail_with_its_review_file_is_recorded_in_both_memories(
+    review_root: Path, absolute: bool
+) -> None:
+    path = plant_review(review_root / _TASK_FOLDER, 0, _FAILED_REVIEW)
+    detail = str(path) if absolute else "state/task_findings/task_2/review_0.md"
+    reviews, findings = _layer_reviews(review_root), FindingsMemory()
+
+    result = _review_verdict(review_root, Completed("FAIL", detail), reviews, findings)
+
+    assert result == Completed("FAIL", detail)
+    assert findings.last("cli") == "state/task_findings/task_2/review_0.md"
+    assert reviews.last_failed == FailedReview(
+        "Task 2", "cli", "state/task_findings/task_2/review_0.md"
+    )
+
+
+def test_a_fail_named_through_a_symlinked_root_is_recorded_repo_relative(
+    tmp_path: Path, review_root: Path
+) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _FAILED_REVIEW)
+    link = tmp_path / "link"
+    link.symlink_to(review_root, target_is_directory=True)
+    detail = str(link / _TASK_FOLDER / "review_0.md")
+    reviews, findings = _layer_reviews(review_root), FindingsMemory()
+
+    result = _review_verdict(review_root, Completed("FAIL", detail), reviews, findings)
+
+    assert result == Completed("FAIL", detail)
+    assert findings.last("cli") == "state/task_findings/task_2/review_0.md"
+
+
+def test_a_pass_with_its_review_file_passes_through_and_records_nothing(review_root: Path) -> None:
+    detail = str(plant_review(review_root / _TASK_FOLDER, 0, _PASSED_REVIEW))
+    reviews, findings = _layer_reviews(review_root), FindingsMemory()
+
+    result = _review_verdict(review_root, Completed("PASS", detail), reviews, findings)
+
+    assert result == Completed("PASS", detail)
+    assert findings.last("cli") is None
+    assert reviews.last_failed is None
+
+
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+@pytest.mark.parametrize("detail", [None, " "], ids=["absent", "blank"])
+def test_a_review_verdict_with_no_findings_file_is_an_infra_failure(
+    review_root: Path, outcome: str, detail: str | None
+) -> None:
+    reviews, findings = _layer_reviews(review_root), FindingsMemory()
+
+    result = _review_verdict(review_root, Completed(outcome, detail), reviews, findings)
+
+    assert result == Failed("infra", f"{outcome} carries no findings_file")
+    assert findings.last("cli") is None
+    assert reviews.last_failed is None
+
+
+@pytest.mark.parametrize("outcome", ["PASS", "FAIL"])
+@pytest.mark.parametrize(
+    "named",
+    ["state/fixes/item_1/review_0.md", "state/task_findings/task_2/review_7.md"],
+    ids=["elsewhere", "no-file"],
+)
+def test_a_review_verdict_without_its_file_in_the_folder_is_an_infra_failure(
+    review_root: Path, outcome: str, named: str
+) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _FAILED_REVIEW)
+    reviews, findings = _layer_reviews(review_root), FindingsMemory()
+
+    result = _review_verdict(
+        review_root, Completed(outcome, str(review_root / named)), reviews, findings
+    )
+
+    assert result == Failed("infra", f"{outcome} named {named} but wrote no review file there")
+    assert findings.last("cli") is None
+    assert reviews.last_failed is None
+
+
+def test_a_task_row_without_reviews_ignores_the_review_files(review_root: Path) -> None:
+    plant_review(review_root / _TASK_FOLDER, 0, _FAILED_REVIEW)
+    builder = _builder(_TASK_ROW, review_root, FindingsMemory())
+    findings = FindingsMemory()
+
+    assert builder(_dispatch("layer-implementer")) == _PLAIN_TASK_PROMPT
+    with pytest.raises(ValueError, match="has no recorded findings file"):
+        builder(_dispatch("layer-implementer", iteration=1))
+    passed = _review_verdict(review_root, Completed("PASS"), None, findings)
+    failed = _review_verdict(review_root, Completed("FAIL", "gone/review_3.md"), None, findings)
+    assert passed == Completed("PASS")
+    assert failed == Completed("FAIL", "gone/review_3.md")
+    assert findings.last("cli") == "gone/review_3.md"
 
 
 # --- The review generator ----------------------------------------------------------------------
