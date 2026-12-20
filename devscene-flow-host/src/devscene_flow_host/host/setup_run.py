@@ -2,15 +2,23 @@
 `continue_run` to its `RunExit`, and acted on.
 
 The rule:
-- The entry, from the row's saved walk, a walk the store cannot read (its `ValueError`) counting
-  as none, decided in this order:
+- With `restart` set, the round's ledger is not written yet, so a saved walk belongs to an earlier
+  start: a saved `Interrupt` is `park`, as a screen park below is, while any top-level question is
+  open, and anything else is `start_run` from the graph's start.
+- With `restart` unset, the entry, from the row's saved walk, a walk the store cannot read (its
+  `ValueError`) counting as none, decided in this order:
   - a saved `Interrupt` whose binding is `SCREEN_PARK_BINDING` is `park` while any top-level
     question is open (`read_open_questions`), narrating `run_exits.STILL_PARKED_LINE`, running
     nothing and writing nothing (`harness-runs/lessons.md` → "A park is left only by its
     answer"); with none open it is continued with its `resume_outcome`;
   - a saved `Interrupt` at a `FunctionNode` of the graph, resuming at that node, with an answered
     pair whose `host/call_failures.py` → `setup_origin` is `(graph.flow, node)`, is continued with
-    its `resume_outcome`, which re-runs the check; unanswered, it is `park` exactly as above;
+    its `resume_outcome`, which re-runs the check;
+  - such an `Interrupt` with no answered pair naming it is `park`, narrated as above. On the
+    `user_review` engine it is `park` only while any top-level question is open; with none open it
+    is `start_run` from the graph's start: the question was answered, and a launch that could not
+    use the driver archived the pair, so no later launch would see it. Starting again is safe
+    because every node checks before it acts;
   - a saved `Call` is continued with `outcome=None`;
   - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
@@ -38,12 +46,17 @@ The rule:
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`. A park is checked before it
     is written: when an open question is raised by `<flow> <N>` followed by
     `run_records.RAISED_BY_SUFFIX`, `ALREADY_PARKED_NARRATION` is narrated and nothing written.
-    Otherwise one park is written through `run_records.write_park`, raised by `<flow> <N>`:
-    `MISSING_PROMPT_TITLE` / `MISSING_PROMPT_BODY` when the node's `launch_result` is
-    `Completed(MISSING_OUTCOME, path)`, else `call_failures.function_failure_park`'s title and
-    body; then `PARKED_LINE`;
-  - `Halt("stop")` is `run_exits.act_on_exit` over `PlanningOutcome("stop_file")`, as
-    `engine_run` acts before its rows, and is `stop`;
+    Otherwise one park is written through `run_records.write_park`, raised by `<flow> <N>`, its
+    text picked by the node's function and `launch_result`: `MISSING_PROMPT_TITLE` /
+    `MISSING_PROMPT_BODY` for `check_task_prompt`'s `Completed(MISSING_OUTCOME, path)`,
+    `MISSING_REVIEW_TITLE` / `MISSING_REVIEW_TEMPLATE` for `check_review_file`'s,
+    `MODIFIED_TREE_TITLE` / `MODIFIED_TREE_TEMPLATE` for `check_tree`'s
+    `Completed(MODIFIED_OUTCOME, paths)`, listing at most `MODIFIED_PATHS_SHOWN` paths and then how
+    many more, else `call_failures.function_failure_park`'s title and body; then `PARKED_LINE`. A
+    template is a `setup_templates/` file beside this module, read through `importlib.resources`
+    less its one trailing newline, its `<…>` tokens replaced in one pass;
+  - `Halt("stop")` is `run_exits.act_on_exit` over `PlanningOutcome("stop_file")`, with the
+    engine's row of `REENTRY_COMMANDS`, and is `stop`;
   - `Halt("pause")` and `Halt("undelivered")` write `run_records.write_pause` with phase
     `SETUP_PAUSE_PHASE` and next step `call <N>`, `<N>` being `host/row_walk.py` → `pending_node`,
     narrate `run_exits.PAUSED_LINE`, and are `pause` and `undelivered`;
@@ -58,9 +71,12 @@ Deliberately not covered:
 """
 
 import asyncio
+import functools
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from importlib.resources import files
 from pathlib import Path
 from typing import Final, Literal, TypeAlias
 
@@ -105,6 +121,7 @@ from devscene_flow_host.host.run_control import (
 from devscene_flow_host.host.run_exits import (
     PARKED_LINE,
     PAUSED_LINE,
+    REENTRY_COMMANDS,
     STILL_PARKED_LINE,
     act_on_exit,
 )
@@ -112,15 +129,24 @@ from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park, wr
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_dispatch import ScreenPromptBuilder, ScreenReplySink
 from devscene_flow_host.host.screen_functions import ScreenState
-from devscene_flow_host.host.setup_functions import MISSING_OUTCOME, SetupFunctions
+from devscene_flow_host.host.setup_functions import (
+    CHECK_REVIEW_FILE,
+    CHECK_TASK_PROMPT,
+    CHECK_TREE,
+    MISSING_OUTCOME,
+    MODIFIED_OUTCOME,
+    SetupFunctions,
+)
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import (
     CLARIFICATIONS_DIRECTORY,
     read_answered_pairs,
     read_open_questions,
 )
+from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
+from devscene_flow_host.records.text import encodable_line
 
 ASK_BINDING: Final = "<ask>"
 SCREEN_PARK_BINDING: Final = "<screen_park>"
@@ -149,6 +175,13 @@ MISSING_PROMPT_BODY: Final = (
     "\n"
     "Answering re-runs the check; a prompt still missing parks again.\n"
 )
+SETUP_TEMPLATE_DIRECTORY: Final = "setup_templates"
+MISSING_REVIEW_TITLE: Final = "The user review is missing"
+MISSING_REVIEW_TEMPLATE: Final = "missing_review.md"
+MODIFIED_TREE_TITLE: Final = "The working copy has modified files"
+MODIFIED_TREE_TEMPLATE: Final = "modified_tree.md"
+MODIFIED_PATHS_SHOWN: Final = 20
+MORE_PATHS: Final = "\nand {count} more.\n"
 SCREEN_HALT_TITLE: Final = "The prompt-injection screen halted"
 SCREEN_HALT_BODY: Final = (
     "## Q1 — The screen's reviewer dispatch failed at `{node}`\n"
@@ -167,7 +200,8 @@ SetupKind: TypeAlias = Literal["passed", "park", "pause", "undelivered", "stop"]
 
 @dataclass(frozen=True)
 class SetupRequest:
-    """`EngineRequest`'s fields a setup row needs, with its own `graph` and `narrate`."""
+    """`EngineRequest`'s fields a setup row needs, with its own `graph` and `narrate`; `restart`
+    is set while the round's ledger is not written yet."""
 
     branch: str
     worktree: Path
@@ -189,6 +223,7 @@ class SetupRequest:
     graph_files: tuple[tuple[str, Path], ...]
     remote_skipped: tuple[str, ...] = ()
     run_reports: RunReportsTarget | None = None
+    restart: bool = False
 
 
 @dataclass(frozen=True)
@@ -217,20 +252,24 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
 
     outcome: str | None = None
     continuing = False
-    if isinstance(saved, Interrupt) and saved.binding == SCREEN_PARK_BINDING:
+    if request.restart:
+        if isinstance(saved, Interrupt) and read_open_questions(worktree, state_dir, branch):
+            return _still_parked(request, saved)
+    elif isinstance(saved, Interrupt) and saved.binding == SCREEN_PARK_BINDING:
         if read_open_questions(worktree, state_dir, branch):
-            request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=saved.node))
-            return SetupOutcome("park")
+            return _still_parked(request, saved)
         outcome, continuing = saved.resume_outcome, True
     elif (
         isinstance(saved, Interrupt)
         and isinstance(graph.nodes.get(saved.node), FunctionNode)
         and saved.resume == saved.node
     ):
-        if not any(setup_origin(pair) == (graph.flow, saved.node) for pair in pairs):
-            request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=saved.node))
-            return SetupOutcome("park")
-        outcome, continuing = saved.resume_outcome, True
+        if any(setup_origin(pair) == (graph.flow, saved.node) for pair in pairs):
+            outcome, continuing = saved.resume_outcome, True
+        elif request.engine != USER_REVIEW_ENGINE or read_open_questions(
+            worktree, state_dir, branch
+        ):
+            return _still_parked(request, saved)
     elif isinstance(saved, Call):
         continuing = True
 
@@ -294,6 +333,11 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
 
     kind = await _act(request, walker, sessions, exit_)
     return SetupOutcome(kind, consumed)
+
+
+def _still_parked(request: SetupRequest, saved: Interrupt) -> SetupOutcome:
+    request.narrate(STILL_PARKED_LINE.format(branch=request.branch, nodes=saved.node))
+    return SetupOutcome("park")
 
 
 def _executor(
@@ -361,6 +405,7 @@ async def _act(
             observations=request.observations,
             narrate=request.narrate,
             now=datetime.now(UTC),
+            reentry_command=REENTRY_COMMANDS[request.engine],
         )
         if kind == "stop":
             return "stop"
@@ -392,12 +437,7 @@ async def _park(request: SetupRequest, node: FunctionNode, result: NodeResult | 
     if any(question.raised_by == raised_by + RAISED_BY_SUFFIX for question in standing):
         request.narrate(ALREADY_PARKED_NARRATION.format(node=node.id))
         return
-    if isinstance(result, Completed) and result.outcome == MISSING_OUTCOME and result.detail:
-        title = MISSING_PROMPT_TITLE
-        body = MISSING_PROMPT_BODY.format(path=result.detail, branch=branch)
-    else:
-        park = function_failure_park(node, result)
-        title, body = park.title, park.body
+    title, body = _question(node, result, branch)
     await asyncio.to_thread(
         write_park,
         request.worktree,
@@ -408,6 +448,39 @@ async def _park(request: SetupRequest, node: FunctionNode, result: NodeResult | 
         body=body,
     )
     request.narrate(_parked_line(request))
+
+
+def _question(node: FunctionNode, result: NodeResult | None, branch: str) -> tuple[str, str]:
+    if isinstance(result, Completed) and result.detail:
+        asked = (node.function, result.outcome)
+        if asked == (CHECK_TASK_PROMPT, MISSING_OUTCOME):
+            body = MISSING_PROMPT_BODY.format(path=result.detail, branch=branch)
+            return MISSING_PROMPT_TITLE, body
+        if asked == (CHECK_REVIEW_FILE, MISSING_OUTCOME):
+            body = _render(MISSING_REVIEW_TEMPLATE, {"path": result.detail, "branch": branch})
+            return MISSING_REVIEW_TITLE, body
+        if asked == (CHECK_TREE, MODIFIED_OUTCOME):
+            paths = [encodable_line(path) for path in result.detail.split("\n")]
+            more = len(paths) - MODIFIED_PATHS_SHOWN
+            values = {
+                "paths": "\n".join(paths[:MODIFIED_PATHS_SHOWN]),
+                "more": MORE_PATHS.format(count=more) if more > 0 else "",
+                "branch": branch,
+            }
+            return MODIFIED_TREE_TITLE, _render(MODIFIED_TREE_TEMPLATE, values)
+    park = function_failure_park(node, result)
+    return park.title, park.body
+
+
+@functools.cache
+def _template(name: str) -> str:
+    resource = files("devscene_flow_host.host") / SETUP_TEMPLATE_DIRECTORY / name
+    return resource.read_bytes().decode("utf-8").removesuffix("\n")
+
+
+def _render(name: str, values: Mapping[str, str]) -> str:
+    pattern = re.compile("<(" + "|".join(re.escape(token) for token in values) + ")>")
+    return pattern.sub(lambda match: values[match.group(1)], _template(name))
 
 
 async def _screen_halt(

@@ -11,8 +11,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   `<flows>/<flow>.graph.json` rule.
 
 Deliberately not covered:
-- The engines and ledger ids with no row yet — the task engine's `E` alone — which hand
-  off to the engine session.
+- The ledger ids with no row, which the engine session runs: the task engine's `E`, and every one
+  of the user-review engine's, whose table is empty.
 """
 
 from collections.abc import Mapping, Sequence
@@ -43,6 +43,8 @@ from devscene_flow_host.records.ledger import (
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
     LedgerEntry,
 )
 
@@ -92,7 +94,7 @@ RUN_COMPLETE_PHASE: Final = Phase("task_run_complete", (RUN_COMPLETE_ENTRY,), "[
 
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
     {
-        "task": (
+        TASK_ENGINE: (
             PLANNING_PHASE,
             IMPLEMENTATION_PHASE,
             PARITY_REVIEW_PHASE,
@@ -105,15 +107,17 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             OBSERVATIONS_PHASE,
             CLARIFICATION_DIGEST_PHASE,
             RUN_COMPLETE_PHASE,
-        )
+        ),
+        USER_REVIEW_ENGINE: (),
     }
 )
 ENGINES: Final = tuple(PHASE_TABLES)
 
 TASK_SETUP_PHASE: Final = Phase("task_setup", (), "[setup-drive] ")
+USER_REVIEW_SETUP_PHASE: Final = Phase("user_review_setup", (), "[setup-drive] ")
 
 SETUP_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
-    {"task": (TASK_SETUP_PHASE,)}
+    {TASK_ENGINE: (TASK_SETUP_PHASE,), USER_REVIEW_ENGINE: (USER_REVIEW_SETUP_PHASE,)}
 )
 SETUP_FLOWS: Final = frozenset(phase.flow for rows in SETUP_TABLES.values() for phase in rows)
 

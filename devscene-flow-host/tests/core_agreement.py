@@ -1,5 +1,5 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the setup graph, the unit-loop graph, the two review graphs, the branch review
+planning graph, the two setup graphs, the unit-loop graph, the two review graphs, the branch review
 graph, the skeptic review graph, the Run gates graph, the docs-survey graph, the
 branch-statistics graph, the improvement-observations graph, the clarification-digest graph and
 the run-complete graph — agrees with the plugin
@@ -62,7 +62,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   keyword, `LOOP_ROWS` by default.
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
-  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
+  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup` and
+  `user_review_setup`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/docs_survey_step.py` →
   `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
@@ -82,7 +83,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 - 14 `function-park-resumes`: a function node whose `function` is one of the four commit
   functions of `host/planning_functions.py` owes a `LANDED_WRONG_OUTCOME` edge, and one whose
   `function` is `PUSH_BRANCH` owes a `PUSH_HELD_OUTCOME` edge, and one whose `function` is
-  `host/setup_functions.py` → `CHECK_TASK_PROMPT` owes a `MISSING_OUTCOME` edge, and one whose
+  `host/setup_functions.py` → `CHECK_TASK_PROMPT` or `CHECK_REVIEW_FILE` owes a
+  `MISSING_OUTCOME` edge, and one whose `function` is that module's `CHECK_TREE` owes a
+  `MODIFIED_OUTCOME` edge, and one whose
   `function` is `host/setup_functions.py` → `COMMIT_LEDGER`, or `host/entry_loop.py` →
   `COMMIT_ENTRY`, `FLIP_ROW_ENTRY`, `COMMIT_REVIEW`, `COMMIT_QUESTIONS` or `FLIP_META_ENTRY`, or
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
@@ -214,9 +217,12 @@ from devscene_flow_host.host.run_gates import (
     RUN_GATES_FUNCTIONS,
 )
 from devscene_flow_host.host.setup_functions import (
+    CHECK_REVIEW_FILE,
     CHECK_TASK_PROMPT,
+    CHECK_TREE,
     COMMIT_LEDGER,
     MISSING_OUTCOME,
+    MODIFIED_OUTCOME,
     SETUP_FUNCTIONS,
 )
 from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_STATISTICS
@@ -236,6 +242,8 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
         # The setup graph moves this command's session-start steps 1–4.
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
+        # This one moves its command's steps 4 and 5, and the screen between them.
+        "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
         IMPLEMENTATION_FLOW: "plugin/instructions/unit_loop_core.md",
         PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
@@ -266,6 +274,7 @@ GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_cor
 PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
         "task_setup": ("plugin/instructions/prompt_injection_screen.md",),
+        "user_review_setup": ("plugin/instructions/prompt_injection_screen.md",),
         PARITY_REVIEW_FLOW: (GENERATOR_CORE,),
         ARCHITECTURE_REVIEW_FLOW: (GENERATOR_CORE,),
         BRANCH_REVIEW_FLOW: (GENERATOR_CORE,),
@@ -276,6 +285,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
     {
         "task_plan_writing": FUNCTIONS,
         "task_setup": SETUP_FUNCTIONS,
+        "user_review_setup": SETUP_FUNCTIONS,
         IMPLEMENTATION_FLOW: entry_loop.FUNCTIONS,
         PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
@@ -294,9 +304,13 @@ _TEMPLATES_HEADING: Final = "### 1.3 Templates"
 _TASK_ENGINE: Final = "**Task engine**"
 _USER_REVIEW_ENGINE: Final = "**User-review engine**"
 _LEDGER_ENTRY: Final = re.compile(r"^- \[ \] ([A-Za-z0-9.]+)\.\s")
-# Each engine's template block: the line opening it and the line opening the next.
+_AFTER_TEMPLATES: Final = "An existing ledger may hold lines"
+# Each engine's template block: how the line opening it and the line ending it start.
 _ENGINE_BLOCKS: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(
-    {"task": (_TASK_ENGINE, _USER_REVIEW_ENGINE)}
+    {
+        "task": (_TASK_ENGINE, _USER_REVIEW_ENGINE),
+        "user_review": (_USER_REVIEW_ENGINE, _AFTER_TEMPLATES),
+    }
 )
 _SETUP_HEADING: Final = "## Setup (once per session)"
 _PATHS_STEP: Final = "2. **Paths.**"
@@ -323,6 +337,8 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_TASK_PLAN: LANDED_WRONG_OUTCOME,
         PUSH_BRANCH: PUSH_HELD_OUTCOME,
         CHECK_TASK_PROMPT: MISSING_OUTCOME,
+        CHECK_REVIEW_FILE: MISSING_OUTCOME,
+        CHECK_TREE: MODIFIED_OUTCOME,
         COMMIT_LEDGER: LANDED_WRONG_OUTCOME,
         COMMIT_ENTRY: LANDED_WRONG_OUTCOME,
         FLIP_ROW_ENTRY: LANDED_WRONG_OUTCOME,

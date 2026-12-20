@@ -19,8 +19,15 @@ only once no question is open, and then continued to a pass. A failed reviewer d
 fail-closed halt raised by the screen's origin, never a second while it stands. Every walk it saves
 stays in the setup flow's own store.
 
-The graph is the real `cli/templates/scripts/flows/task_setup.graph.json` and the plugin the real
-`plugin/`, both read only. The configuration, the clarifications, the ledger, the task prompt and
+On the `user_review` engine it parks a missing review and a modified tree, the second listing at
+most 20 paths, and re-runs each check on its answer. A saved check whose answered pair was archived
+starts again once no question is open, where the `task` engine still parks. With `restart` set a
+saved walk is ignored, save that a saved interrupt parks while any question is open. The STOP line
+names the user-review command.
+
+The graphs are the real `cli/templates/scripts/flows/task_setup.graph.json` and
+`user_review_setup.graph.json` beside it, and the plugin the real `plugin/`, all read only.
+The configuration, the clarifications, the ledger, the task prompt and
 the dispatch counter are planted under `tmp_path`, the counter in every case but the one that
 drives a new run copy without it. The screen script is `drive_scripts.py`'s fixed-output fake, or,
 for a screen that ends, this file's `_plant_cycling_screen`, which reads the ledger as the real
@@ -65,6 +72,11 @@ from session_events import return_block as reply_block
 _ROOT: Final = Path(__file__).resolve().parents[2]
 _SETUP_FLOW: Final = "task_setup"
 _GRAPH: Final = _ROOT / "cli" / "templates" / "scripts" / "flows" / "task_setup.graph.json"
+# Each engine's setup flow and its graph file.
+_GRAPHS: Final = {
+    "task": (_SETUP_FLOW, _GRAPH),
+    "user_review": ("user_review_setup", _GRAPH.parent / "user_review_setup.graph.json"),
+}
 _PLUGIN_DIR: Final = _ROOT / "plugin"
 _BRANCH: Final = "feat_x"
 _PROMPT: Final = "state/task_prompts/feat_x_task_prompt.md"
@@ -250,15 +262,18 @@ def _run(
     command: tuple[str, ...] = ("false",),
     *,
     remote_skipped: tuple[str, ...] = (),
+    engine: str = "task",
+    restart: bool = False,
 ) -> SetupOutcome:
     scratch = tmp_path / "scratch"
     scratch.mkdir(exist_ok=True)
+    flow, graph = _GRAPHS[engine]
     request = SetupRequest(
         branch=_BRANCH,
         worktree=root,
         main_repo=root,
         state_dir="state",
-        graph=load_graph_file(_GRAPH),
+        graph=load_graph_file(graph),
         log_path=tmp_path / "setup.log",
         formatter="true",
         observations=Observations(),
@@ -270,9 +285,10 @@ def _run(
         venv=None,
         scratch=scratch,
         plugin_dir_added=False,
-        engine="task",
-        graph_files=((_SETUP_FLOW, _GRAPH),),
+        engine=engine,
+        graph_files=((flow, graph),),
         remote_skipped=remote_skipped,
+        restart=restart,
     )
     return asyncio.run(run_setup(request))
 
@@ -684,4 +700,252 @@ def test_a_passed_edit_to_a_tracked_prompt_is_committed_and_pushed(tmp_path: Pat
         _LEDGER_COMMIT,
         f"commit-on-branch.sh --artifact rescreened-input --path {_PROMPT} --push",
         _P0_COMMIT,
+    ]
+
+
+_REVIEW: Final = "state/user_reviews/feat_x_review.md"
+_TRACKED: Final = "src/a.txt"
+_FOREIGN_QUESTION: Final = "# Another question\n\nRaised by: someone else\n\n## Q1 — Which?\n"
+_STILL_PARKED_TREE: Final = (
+    "PARKED: feat_x — the park at check_tree is still unanswered; no node ran"
+)
+
+
+def _plant_round(tmp_path: Path, *, review: bool = True, modified: int = 0) -> Path:
+    """A repository with every file committed but the review, then `modified` files edited."""
+    root = _plant(tmp_path, prompt=False, repo=True)
+    tracked = [root / _TRACKED, *(root / "src" / f"b{n:02}.txt" for n in range(1, modified))]
+    for file in tracked:
+        _write(file, "committed\n")
+    commit(root, [root / "bin", root / "devscene.config.json", *tracked], "fixture: the tree")
+    if review:
+        _write(root / _REVIEW, "1. An observation\n")
+    for file in tracked[:modified]:
+        _write(file, "edited\n")
+    return root
+
+
+def _question(root: Path, index: int) -> str:
+    return (root / _CLARIFICATIONS / f"question_{index}.md").read_text(encoding="utf-8")
+
+
+def _answer(root: Path, index: int) -> None:
+    _write(root / _CLARIFICATIONS / f"answer_{index}.md", "Done.\n")
+
+
+def _archive(root: Path, index: int) -> None:
+    """Answer the question and move the pair to `answered/`, as a launch that cannot use the
+    driver leaves it."""
+    _answer(root, index)
+    answered = root / _CLARIFICATIONS / "answered"
+    answered.mkdir(exist_ok=True)
+    for name in (f"question_{index}.md", f"answer_{index}.md"):
+        (root / _CLARIFICATIONS / name).rename(answered / name)
+
+
+def _run_round(
+    tmp_path: Path, root: Path, log: list[str], *, restart: bool = False
+) -> SetupOutcome:
+    return _run(tmp_path, root, log, engine="user_review", restart=restart)
+
+
+def _parked_tree(tmp_path: Path) -> Path:
+    root = _plant_round(tmp_path, modified=1)
+    assert _run_round(tmp_path, root, []) == SetupOutcome("park")
+    return root
+
+
+def test_a_round_with_its_review_and_a_clean_tree_passes(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("passed")
+    assert log == ["setup: passed"]
+    assert _questions(root) == []
+    lines = (root / _LEDGER).read_text(encoding="utf-8").split("\n")
+    assert lines[0] == "# Flow progress — feat_x   (engine: user_review, round 1)"
+
+
+def test_a_missing_review_parks_naming_its_file_and_both_routes(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, review=False)
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("park")
+    assert _questions(root) == ["question_1.md"]
+    text = _question(root, 1)
+    lines = text.split("\n")
+    assert lines[0] == "# The user review is missing"
+    assert lines[2] == "Raised by: user_review_setup check_review_file (script-driven planning)"
+    assert "Write the review there at `state/user_reviews/feat_x_review.md`" in text
+    assert "It needs no commit." in text
+    assert "commit it to `feat_x` at `state/user_reviews/feat_x_review.md` and push" in text
+    assert "## Q1 — Has the user review been supplied?" in lines
+    assert "<" not in text
+    assert log == [_PARKED]
+    assert not (root / _LEDGER).exists()
+
+
+def test_an_answered_missing_review_runs_the_check_again(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, review=False)
+    _run_round(tmp_path, root, [])
+    _answer(root, 1)
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("park", consumed=(1,))
+    assert _questions(root) == ["question_1.md", "question_2.md"]
+
+    _answer(root, 2)
+    _write(root / _REVIEW, "1. An observation\n")
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("passed", consumed=(1, 2))
+
+
+def test_a_modified_tree_parks_naming_its_files(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, modified=2)
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("park")
+    text = _question(root, 1)
+    lines = text.split("\n")
+    assert lines[0] == "# The working copy has modified files"
+    assert lines[2] == "Raised by: user_review_setup check_tree (script-driven planning)"
+    assert "\n\n```text\nsrc/a.txt\nsrc/b01.txt\n```\n\nIn the run's" in text
+    assert "commit each change to `feat_x` or discard it, then answer" in text
+    assert "## Q1 — Have the modified files been committed or discarded?" in lines
+    assert "<" not in text
+    assert log == [_PARKED]
+
+
+@pytest.mark.parametrize(("modified", "more"), [(20, ""), (23, "\nand 3 more.\n")])
+def test_a_modified_tree_lists_at_most_twenty_files(
+    tmp_path: Path, modified: int, more: str
+) -> None:
+    root = _plant_round(tmp_path, modified=modified)
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("park")
+    block, after = _question(root, 1).split("```text\n")[1].split("\n```\n")
+    assert block.split("\n") == ["src/a.txt", *(f"src/b{n:02}.txt" for n in range(1, 20))]
+    assert after.startswith(f"{more}\nIn the run's working copy")
+
+
+def test_an_answered_modified_tree_runs_the_check_again(tmp_path: Path) -> None:
+    root = _parked_tree(tmp_path)
+    _answer(root, 1)
+    screened = screen_record(_records(tmp_path))
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("park", consumed=(1,))
+    assert _questions(root) == ["question_1.md", "question_2.md"]
+
+    _answer(root, 2)
+    _write(root / _TRACKED, "committed\n")
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("passed", consumed=(1, 2))
+    # The walk continued at `check_tree`, so the screen did not run again.
+    assert screen_record(_records(tmp_path)) == screened
+
+
+def test_an_archived_tree_answer_with_a_clean_tree_starts_again_and_passes(
+    tmp_path: Path,
+) -> None:
+    root = _parked_tree(tmp_path)
+    _archive(root, 1)
+    _write(root / _TRACKED, "committed\n")
+    screened = screen_record(_records(tmp_path))
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("passed")
+    assert log == ["setup: passed"]
+    assert len(screen_record(_records(tmp_path))) > len(screened)
+
+
+def test_an_archived_tree_answer_with_the_tree_still_modified_parks_anew(tmp_path: Path) -> None:
+    root = _parked_tree(tmp_path)
+    _archive(root, 1)
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("park")
+    assert _questions(root) == ["question_2.md"]
+    assert _question(root, 2).startswith("# The working copy has modified files\n")
+    assert log == [_PARKED]
+
+
+def test_an_archived_tree_answer_with_another_question_open_runs_nothing(tmp_path: Path) -> None:
+    root = _parked_tree(tmp_path)
+    _archive(root, 1)
+    _write(root / _CLARIFICATIONS / "question_2.md", _FOREIGN_QUESTION)
+    _write(root / _TRACKED, "committed\n")
+    screened = screen_record(_records(tmp_path))
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("park")
+    assert log == [_STILL_PARKED_TREE]
+    assert _questions(root) == ["question_2.md"]
+    assert screen_record(_records(tmp_path)) == screened
+
+
+def test_the_task_engines_park_with_its_answer_archived_still_parks(tmp_path: Path) -> None:
+    root = _plant(tmp_path, prompt=False)
+    _run(tmp_path, root, [])
+    _archive(root, 1)
+    _write(root / _PROMPT, "# Task\n")
+    log: list[str] = []
+
+    assert _run(tmp_path, root, log) == SetupOutcome("park")
+    assert log == [_STILL_PARKED]
+    assert _questions(root) == []
+
+
+def test_a_restart_with_another_question_open_parks_and_runs_nothing(tmp_path: Path) -> None:
+    root = _parked_tree(tmp_path)
+    _answer(root, 1)
+    _write(root / _CLARIFICATIONS / "question_2.md", _FOREIGN_QUESTION)
+    _write(root / _TRACKED, "committed\n")
+    screened = screen_record(_records(tmp_path))
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log, restart=True) == SetupOutcome("park")
+    assert log == [_STILL_PARKED_TREE]
+    assert screen_record(_records(tmp_path)) == screened
+
+
+def test_a_restart_with_the_saved_park_answered_starts_at_the_graphs_start(
+    tmp_path: Path,
+) -> None:
+    root = _parked_tree(tmp_path)
+    _answer(root, 1)
+    _write(root / _TRACKED, "committed\n")
+    (root / _LEDGER).unlink()
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log, restart=True) == SetupOutcome("passed", consumed=(1,))
+    assert log == ["setup: passed"]
+    assert (root / _LEDGER).is_file()
+
+
+def test_a_restart_ignores_a_saved_call_though_a_question_is_open(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    script = root / "bin" / "prompt-injection-screen.sh"
+    committed = script.read_text(encoding="utf-8")
+    # The PAUSE lands during the screen's first call, so the saved call is past `write_ledger`.
+    script.write_text(
+        "#!/usr/bin/env bash\ntouch \"$3/state/PAUSE\"\necho 'plan: clear'\n", encoding="utf-8"
+    )
+    assert _run_round(tmp_path, root, []) == SetupOutcome("pause")
+    script.write_text(committed, encoding="utf-8")
+    (root / "state" / "PAUSE").unlink()
+    (root / _LEDGER).unlink()
+    _write(root / _CLARIFICATIONS / "question_1.md", _FOREIGN_QUESTION)
+
+    assert _run_round(tmp_path, root, [], restart=True) == SetupOutcome("passed")
+    assert (root / _LEDGER).is_file()
+
+
+def test_a_rounds_stop_line_names_the_user_review_command(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    _write(root / "state" / "STOP", "")
+    log: list[str] = []
+
+    assert _run_round(tmp_path, root, log) == SetupOutcome("stop")
+    assert log == [
+        "Halted by STOP file at state/STOP. Delete the file and re-run "
+        "/devscene:branch-start-user-review-fix-autonomous to continue."
     ]

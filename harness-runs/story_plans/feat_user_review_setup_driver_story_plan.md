@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_setup_drive
 6. [x] **Task 6** — Read a round's records and the working copy's modified files _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Write a round's ledger, and replace an older one _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Add the round's checks to the setup functions _(layer: devscene-flow-host)_ _(points: 15)_
-9. [ ] **Task 9** — Register the user-review engine and its questions _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Register the user-review engine and its questions _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Drive the start of a round, then hand off at fix planning _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Prove a round's start through whole drives, and document it in the package _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Launch the run driver for user-review rounds _(layer: cli)_ _(points: 20)_

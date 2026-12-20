@@ -15,8 +15,9 @@ in that file's history:
 - A `P2` `[-]` with the `qa` phase on reads as seeded at ledger creation, `UI_SEEDED_SKIPPED`,
   never as a run-mode skip.
 - `kill_switch` and a STOP (`stop_file` or `Halt("stop")`) narrate their halt and add their
-  observation. There is no `Halt("cap")` to act on: GraphScene returns one only when a dispatch cap
-  is set, and `host/run_control.py` → `planning_limits` sets none.
+  observation. The STOP line names `reentry_command`, the engine's row of `REENTRY_COMMANDS`, the
+  task engine's when none is given. There is no `Halt("cap")` to act on: GraphScene returns one
+  only when a dispatch cap is set, and `host/run_control.py` → `planning_limits` sets none.
 - `parked` is `park`: it narrates `STILL_PARKED_LINE` and writes no park, since the unanswered one
   still stands.
 - `Halt("pause")` and `Halt("undelivered")` make the `plan-round-partial` commit for the pending
@@ -58,6 +59,7 @@ import json
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
 from graphscene import (
@@ -101,6 +103,8 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.ledger import (
     DONE_VALUE,
     SKIPPED_VALUE,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
     read_planning_marks,
 )
 
@@ -125,7 +129,12 @@ RETURN_FIELD_READS: Final[tuple[tuple[str, str], ...]] = (
 
 TASK_FILES_PATH: Final = "task_files"
 QA_PHASE: Final = "qa"
-REENTRY_COMMAND: Final = "/devscene:branch-start-plan-autonomous"
+REENTRY_COMMANDS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        TASK_ENGINE: "/devscene:branch-start-plan-autonomous",
+        USER_REVIEW_ENGINE: "/devscene:branch-start-user-review-fix-autonomous",
+    }
+)
 PARTIAL_ARTIFACT: Final = "plan-round-partial"
 PLAN_ROUND_RAISER: Final = "plan_round"
 NOT_REPORTED: Final = "not reported in this session"
@@ -158,9 +167,7 @@ KILL_SWITCH_LINE: Final = "halted: the global kill switch {path} is present"
 STOP_LINE: Final = (
     "Halted by STOP file at {state_dir}/"
     + STOP_FILE
-    + ". Delete the file and re-run "
-    + REENTRY_COMMAND
-    + " to continue."
+    + ". Delete the file and re-run {command} to continue."
 )
 NO_ROUND_LINE: Final = "no round number is known for the interrupted dispatch: no partial commit"
 PAUSED_LINE: Final = "PAUSED: {branch} — {phase}"
@@ -246,6 +253,7 @@ async def act_on_exit(
     observations: Observations,
     narrate: Callable[[str], None],
     now: datetime,
+    reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
 ) -> StopKind:
     actor = _Actor(
         outcome,
@@ -258,6 +266,7 @@ async def act_on_exit(
         observations=observations,
         narrate=narrate,
         now=now,
+        reentry_command=reentry_command,
     )
     return await actor.act()
 
@@ -276,6 +285,7 @@ class _Actor:
         observations: Observations,
         narrate: Callable[[str], None],
         now: datetime,
+        reentry_command: str,
     ) -> None:
         self._outcome = outcome
         self._graph = graph
@@ -287,6 +297,7 @@ class _Actor:
         self._observations = observations
         self._narrate = narrate
         self._now = now
+        self._reentry_command = reentry_command
 
     async def act(self) -> StopKind:
         outcome = self._outcome
@@ -380,7 +391,7 @@ class _Actor:
         return "kill_switch"
 
     def _stop(self) -> StopKind:
-        self._narrate(STOP_LINE.format(state_dir=self._state_dir))
+        self._narrate(STOP_LINE.format(state_dir=self._state_dir, command=self._reentry_command))
         stop_path = f"{self._state_dir}/{STOP_FILE}"
         self._observe(
             FLOW_EFFICIENCY,
