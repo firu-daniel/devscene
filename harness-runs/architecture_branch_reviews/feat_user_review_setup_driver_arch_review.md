@@ -6,7 +6,7 @@ Branch `feat_user_review_setup_driver`, reviewed 2026-12-20 against `origin/dev`
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Import the engine ids from their owner _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Import the engine ids from their owner _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Give the screening record line one owner _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — Move the per-engine closing label into the host layer _(layer: devscene-flow-host)_
 

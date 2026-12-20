@@ -38,16 +38,23 @@ from types import MappingProxyType
 from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import DONE_MARK, OPEN_MARK, SKIPPED_MARK, ledger_path
+from devscene_flow_host.records.ledger import (
+    DONE_MARK,
+    OPEN_MARK,
+    SKIPPED_MARK,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
+    ledger_path,
+)
 
 SCREEN_ENTRIES: Final[Mapping[str, tuple[str, str, str]]] = MappingProxyType(
     {
-        "task": (
+        TASK_ENGINE: (
             "P0",
             "P0. Untrusted input screened (prompt-injection-reviewer SAFE)",
             "## Planning",
         ),
-        "user_review": (
+        USER_REVIEW_ENGINE: (
             "R0",
             "R0. Untrusted input screened (prompt-injection-reviewer SAFE)",
             "## Fix planning",

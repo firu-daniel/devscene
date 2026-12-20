@@ -73,7 +73,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import modified_tracked_files
 from devscene_flow_host.records.graph_hash import read_graph_hash
-from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE, ledger_path
+from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE, ledger_path
 from devscene_flow_host.records.review_rounds import active_review_round, review_path
 from devscene_flow_host.records.run_reports import run_reports_path
 
@@ -113,7 +113,7 @@ class SetupFunctions:
         main_repo: Path,
         state_dir: str,
         branch: str,
-        engine: str = "task",
+        engine: str = TASK_ENGINE,
         screen_state: ScreenState | None = None,
         graph_files: Sequence[tuple[str, Path]] = (),
         remote_skipped: Sequence[str] = (),
