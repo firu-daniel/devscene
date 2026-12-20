@@ -33,3 +33,9 @@ When a run is stopped, the watcher moves every answered pair into `answered/`, a
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_item_row.py`, and the same for `tests/test_fix_item_answers.py` and `tests/test_clarifications.py`, pass.
 - The existing classes in `host/loop_answers.py` are used, not changed or copied.
+
+**Deviations from plan:**
+
+- **Assumption:** when the round's plan index cannot be read, `consumed` treats no fix as closed, and still reports landed fixes and failed calls. The plan does not name this case; raising there would stop the drive before it writes the park `pick_entry` raises for the same index. Reversible: one `except` in `FixItemAnswers._open_fixes`.
+- **Assumption:** an escalation raised while no entry is open (`branch_gone` at `close_push`) names no fix, so it follows the failed-call arm of `consumed`. Reversible: `names_fix` in `host/fix_item_row.py` alone decides it.
+- **Assumption:** an index present both at the top level and under `answered/` is taken from the top level, as `read_question_files` takes it. Reversible: the merge in `FixItemAnswers.__init__`.
