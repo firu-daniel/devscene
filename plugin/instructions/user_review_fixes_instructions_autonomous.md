@@ -229,7 +229,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 Issue it once, alone, spelled as `### Override D` → **Exact staging + commit.** spells its call. A writer whose `` `ui-tests-plan-writer.ui_test_index` `` or `` `ui-tests-plan-writer.ui_test_files_dir` `` names a path other than this flow's `<ui_test_index>` and `<ui_test_files_dir>` is a `<escalate>`. **Wrapper exit 3** (nothing to commit) is normal, on a resume too. Surface any other non-zero exit, as in `### Override D` → **Wrapper exit status (surface the error).**
 
-**The D.2 UI-test plan bullet.** Every session of this fork, the one that ran QA.0 included, fills the core's **UI-test plan (QA.0)** bullet by this rule, in place of the core's `git status` rule. With `phases.qa` `false` on the recorded `phases:` line, use the core's "phase not enabled" arm. Otherwise run `git log --format=%s` and read it newest first, down to the first `chore: Add flow-progress ledger for <branch>`:
+**The D.2 UI-test plan bullet.** Every session of this fork, the one that ran QA.0 included, fills the core's **UI-test plan (QA.0)** bullet by this rule, in place of the core's `git status` rule. With `phases.qa` `false` on the recorded `phases:` line, use the core's "phase not enabled" arm. Otherwise run `git log --format=%s` and read it newest first, down to the first `chore: Flow progress <entry-id> for <branch>` whose `<entry-id>` is `R1`, `R2` or `R3`:
 
 - A `chore: Add UI-test plan for <branch>` line → **updated**, even when this session's own QA.0 run changed no file.
 - No such line, and `<ui_test_index>` on disk → **nothing to add**.
