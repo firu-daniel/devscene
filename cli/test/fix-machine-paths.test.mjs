@@ -84,6 +84,10 @@ test('every form is rewritten, the check passes afterwards, and a second run cha
     [`${home}`, '~'],
     [`${root}-feat_x/a`, '~/repo-feat_x/a'],
     [`${home}2/x`, `${home}2/x`],
+    [`Edit(/${root}/a/**)`, 'Edit(a/**)'],
+    [`Edit(/${home}/x/**)`, 'Edit(~/x/**)'],
+    [`file://${root}/a`, 'file://a'],
+    [`$DIR/${home}/x`, '$DIR/~/x'],
   ];
   await writeTree(root, {
     'tracked.txt': forms.map(([before]) => `${before}\n`).join(''),

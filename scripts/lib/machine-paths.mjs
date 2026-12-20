@@ -31,6 +31,8 @@ const NAME_GOES_ON = /[A-Za-z0-9_-]|\.[A-Za-z0-9_-]/y;
 /** Slashes, then more path. The class holds `/` so the match cannot give a slash back and succeed. */
 const SLASHES_THEN_PATH = /\/+(?=[^/ \t\n\v\f\r"'`\\)\]}>,;:|])/y;
 const SLASHES = /\/+/y;
+/** What may stand before a path. Slashes after one of these, or at the start of a file, belong to the path. */
+const PATH_OPENERS = ' \t\n\v\f\r"\'`([{<>,;=|';
 
 const [mode, ...extra] = process.argv.slice(2);
 const NAME = `${mode}-machine-paths`;
@@ -148,7 +150,10 @@ function rewrite(text, offsets, { home, spelledRoot }) {
   for (const at of offsets) {
     // A root match can run past a later hit only where the home's own name repeats inside it.
     if (at < done) continue;
-    out += text.slice(done, at);
+    let start = at;
+    while (start > done && text[start - 1] === '/') start -= 1;
+    const opensPath = start === 0 || PATH_OPENERS.includes(text[start - 1]);
+    out += text.slice(done, opensPath ? start : at);
     const rootEnd = spelledRoot === null ? -1 : at + spelledRoot.length;
     const isRoot =
       rootEnd !== -1 &&
