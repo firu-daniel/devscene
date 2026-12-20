@@ -13,10 +13,11 @@ review-loop rules let the writer reach its round directly or through its writer 
 nodes reached from the writer by route edges through function nodes only, each of whose
 predecessors over W, itself aside, is the writer or another node of the chain. The writer or a node
 of its chain routes an outcome to the round, and a route edge of either is admitted into the round;
-a resume at the round is refused, from a chain node too. Check 13: a
-dispatch or function node flagged `atomic_with_predecessor` has exactly one predecessor, a node
-other than itself whose W contains it, and that predecessor is not flagged, so flagged nodes never
-chain. Checks 1, 2, 3, 8 and 13 report nodes in key order;
+a resume at the round is refused, from a chain node too, and so is a skip to the round from any
+dispatch or function node that is not one of its gates. Check 13: a dispatch or function node
+flagged `atomic_with_predecessor` has exactly one predecessor, a node other than itself whose W
+contains it, and that predecessor is not flagged, so flagged nodes never chain. Checks 1, 2, 3, 8
+and 13 report nodes in key order;
 check 9 reports round by round, rounds in key order, and within a round each gate's clauses in
 `gates` order, then the writer, then the other edges and skips that target the round, by source
 node in key order. Every reason opens with its check id. The walked edge set W is: a
@@ -356,7 +357,12 @@ def _stray_edges(
                         "an edge of its writer",
                     )
                 )
-        if isinstance(node, DispatchNode) and node_id not in r.gates:
+        check_8s_alone = node_id == loop.writer and not isinstance(node, DispatchNode)
+        if (
+            isinstance(node, DispatchNode | FunctionNode)
+            and node_id not in r.gates
+            and not check_8s_alone
+        ):
             for index, entry in enumerate(node.skip or ()):
                 if entry.to == r.id:
                     found.append(

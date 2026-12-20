@@ -16,9 +16,10 @@ names it. A function node is planted as a round's gate, which check 8 refuses, a
 uncapped fail edges, which check 3 names. Function nodes are also planted between a review loop's
 writer and its round: check 9 returns nothing for one, for three in a row, and for one that resumes
 at itself; it names a chain that never reaches the round, a dispatch node in the chain's place, a
-function node also reached from outside the chain, the node after such a one, and a chain node's
-resume at the round. Behind a writer that is not a dispatch node, check 8 alone fires. Check 13 is
-planted once per clause, a flagged node with
+function node also reached from outside the chain, the node after such a one, a chain node's
+resume at the round, and a function node's skip into the round, from inside the chain and from
+outside it. Behind a writer that is not a dispatch node, and for that writer's own skip into the
+round, check 8 alone fires. Check 13 is planted once per clause, a flagged node with
 no predecessor, with two, and with a flagged predecessor, plus a flagged node whose only other
 edge is a resume at itself, which passes.
 `valid_generic.json`, `valid_plain_round.json` and `valid_function.json` return nothing, and each
@@ -650,6 +651,38 @@ def test_round_fan_out_v_a_chain_node_resuming_at_the_round_is_named() -> None:
     nodes["a"] = _dispatch({"done": {"to": "f"}})
     nodes["f"] = _function({"done": {"to": "r"}, "crashed": {"binding": "<pause>", "resume": "r"}})
     assert _check(nodes) == [_stray("f", "crashed")]
+
+
+_STRAY_SKIP = Violation(
+    "nodes.f.skip[0]",
+    "round-fan-out: round 'r' is targeted by a skip of 'f', which is not one of its gates",
+)
+
+
+def test_round_fan_out_v_a_chain_node_skipping_to_the_round_is_named() -> None:
+    nodes = _base()
+    nodes["a"] = _dispatch({"done": {"to": "f"}})
+    nodes["f"] = _function({"done": {"to": "r"}}, skip=[{"when": "off", "to": "r"}])
+    assert _check(nodes) == [_STRAY_SKIP]
+
+
+def test_round_fan_out_v_a_function_node_outside_the_chain_skipping_to_the_round_is_named() -> None:
+    nodes = _base()
+    nodes["a"] = _dispatch({"done": {"to": "r"}, "crashed": {"to": "h"}})
+    nodes["h"] = _dispatch({"done": {"to": "f"}})
+    nodes["f"] = _function({"done": {"to": "t"}}, skip=[{"when": "off", "to": "r"}])
+    assert _check(nodes) == [_STRAY_SKIP]
+
+
+def test_round_fan_out_v_a_non_dispatch_writer_skipping_to_the_round_is_check_8s_alone() -> None:
+    nodes = _base()
+    nodes["a"] = _function({"done": {"to": "r"}}, skip=[{"when": "off", "to": "r"}])
+    assert _check(nodes) == [
+        Violation(
+            "nodes.r.writer",
+            "gate-in-round: round 'r' names 'a' as its writer, which is not a dispatch node",
+        )
+    ]
 
 
 def test_round_fan_out_a_chain_behind_a_non_dispatch_writer_is_check_8s_alone() -> None:

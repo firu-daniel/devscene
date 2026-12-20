@@ -66,4 +66,8 @@ With the first one the walk would open the review round without committing the d
 
 The two new cases were written by reading the suite's helpers and were not run.
 
+**Deviations from plan:**
+
+- Added a third case, `test_round_fan_out_v_a_non_dispatch_writer_skipping_to_the_round_is_check_8s_alone`: it plants the `check_8s_alone` clause the fix adds, which neither of the two cases reaches.
+
 **Verify:** `bash scripts/python-service.sh --package graphscene test tests/engine/test_static_check.py`
