@@ -48,3 +48,7 @@ A park of this step is raised with the existing ` (script-driven planning)` suff
 
 - Both test files pass through the single-file command, `npm test --workspace cli -- test/<name>.test.mjs`, with the existing no-check case over `ALL_DONE_LEDGER` unedited.
 - `grep -n "hr_end_of_run_checks_configured" cli/templates/scripts/autonomous-watcher.sh` shows it called with `$MAIN_REPO`, in `planning_driver_ready` and in `classify_run_exit`, and never with the worktree.
+
+**Deviations from plan:**
+
+- **Assumption:** an exit `3` whose first line is not `stopped: <kind>` sets `PLANNING_DRIVER_STOP_KIND` to `unreadable`, so with a check configured a finished ledger is recorded `paused` rather than `completed`. The plan names no value for that case; it is one `case` arm in `planning_driver_run`, so it is reversible.
