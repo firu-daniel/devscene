@@ -33,3 +33,7 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_fix_plan_drive.py` passes.
 - Every expected subject, prompt line and question is a literal written from the task prompt and the core, never taken from a drive's output.
 - Read `git diff devscene-flow-host/tests/fake_planning_agent.py`: it only adds the `user-review-fix-plan-writer` answer and changes no existing agent's answer.
+
+**Deviations from plan:**
+
+- **Assumption:** `Drive.sessions` in `fix_plan_drive_run.py` lists the fix-planning agents and leaves out `prompt-injection-reviewer`, whose sessions belong to the round's start and are asserted by `test_user_review_setup_drive.py`. Reversible: the support module's fake CLI can log them too.

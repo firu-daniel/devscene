@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_dr
 9. [x] **Task 8** — Run one drive of the fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 9** — Hold the fix-planning graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 15)_
 11. [x] **Task 10** — Give the user-review engine its fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
-12. [ ] **Task 11** — Prove fix planning through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
+12. [x] **Task 11** — Prove fix planning through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 12** — Prove that an interrupted fix planning continues from its commits _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 13** — Document fix planning in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 15. [ ] **Task 14** — Let the engine session start at implementing the fixes _(layer: plugin)_ _(points: 15)_
