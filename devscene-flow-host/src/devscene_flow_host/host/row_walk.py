@@ -15,7 +15,8 @@ The rule:
 - `act_on_halt` acts on a `stop`, `pause` or `undelivered` `Halt`; its caller never passes it a
   `cap` one:
   - `stop` is `run_exits.act_on_exit` over `PlanningOutcome("kill_switch")` while the kill switch is
-    present, else `PlanningOutcome("stop_file")`;
+    present, else `PlanningOutcome("stop_file")`, its STOP line naming `reentry_command`, the task
+    engine's when none is given;
   - `pause` and `undelivered` write `run_records.write_pause` with the given phase and next step
     `PAUSE_NEXT_STEP` over `pending_node`, narrate `run_exits.PAUSED_LINE`, and are the halt's own
     reason; a pause the signals' budget raised writes `BUDGET_NEXT_STEP`, carrying their
@@ -41,12 +42,19 @@ from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome
 from devscene_flow_host.host.run_control import FileRunSignals, HaltedBy, kill_switch_present
-from devscene_flow_host.host.run_exits import PARKED_LINE, PAUSED_LINE, StopKind, act_on_exit
+from devscene_flow_host.host.run_exits import (
+    PARKED_LINE,
+    PAUSED_LINE,
+    REENTRY_COMMANDS,
+    StopKind,
+    act_on_exit,
+)
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park, write_pause
 from devscene_flow_host.records.clarifications import (
     CLARIFICATIONS_DIRECTORY,
     read_open_questions,
 )
+from devscene_flow_host.records.ledger import TASK_ENGINE
 
 NO_NODE: Final = "none"
 ASK_BINDING: Final = "<ask>"
@@ -148,6 +156,7 @@ async def act_on_halt(
     branch: str,
     observations: Observations,
     narrate: Callable[[str], None],
+    reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
 ) -> StopKind:
     if halt.reason == "stop":
         killed = kill_switch_present(main_repo)
@@ -162,6 +171,7 @@ async def act_on_halt(
             observations=observations,
             narrate=narrate,
             now=datetime.now(UTC),
+            reentry_command=reentry_command,
         )
     pending = await pending_node(walker)
     budget = halt.reason == "pause" and signals.halted_by == "budget"

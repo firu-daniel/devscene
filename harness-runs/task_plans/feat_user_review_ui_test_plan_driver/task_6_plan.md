@@ -30,3 +30,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_ui_test_plan_exits.py` passes, and so does `tests/test_row_walk.py`, run the same way.
 - No park names a location on this machine.
+
+**Deviations from plan:**
+
+- **Assumption:** `act_on_ui_test_plan_exit` takes a keyword `home`, which Task 7 passes, because every park's body goes through `machine_path_cleaner`: a blocker or a failure reason can quote an absolute path. Reversible: one parameter with no caller yet.
+- **Assumption:** the not-done park is observed as `ESCALATE_PROBLEM` with `ASK_EVIDENCE`, since `ESCALATE_EVIDENCE` names the binding `<escalate>` and this park is taken at `<writer_ask>`. Reversible: one observation's wording.

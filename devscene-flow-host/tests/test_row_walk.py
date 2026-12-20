@@ -3,7 +3,8 @@ the main checkout's kill switch as well as the run copy's `STOP`; `open_park_nod
 question by its exact raiser, `<flow> <node> (script-driven planning)`, in question order and
 without duplicates; `park_once` writes one park per raiser and, while it is open, narrates the text
 it was given and writes nothing; `pending_node` is the saved call's or dispatch's node, else `none`;
-and `act_on_halt` records a PAUSE halt under the given phase and the pending node.
+and `act_on_halt` records a PAUSE halt under the given phase and the pending node, and names the
+command it was given, the task engine's by default, in the STOP line.
 
 The graph is the real `cli/templates/scripts/flows/task_run_gates.graph.json`, read only. Every
 record is planted under `tmp_path`; every expected value is a literal written from the task plan's
@@ -12,13 +13,14 @@ rules, never taken from the output of the code under test.
 Deliberately not covered:
 - PAUSE, the time check and what they record: `tests/test_run_control.py`.
 - A park file's bytes: `tests/test_run_records.py`.
-- `act_on_halt`'s stop, kill-switch, budget and undelivered halts: `tests/test_run_gates_run.py` and
-  `tests/test_statistics_run.py`, through the runners.
+- What else `act_on_halt` does at a stop, and its kill-switch, budget and undelivered halts:
+  `tests/test_run_gates_run.py` and `tests/test_statistics_run.py`, through the runners.
 - What each runner does with these: those two files and `tests/test_setup_run.py`.
 """
 
 import asyncio
 import json
+from functools import partial
 from pathlib import Path
 from typing import Final
 
@@ -236,3 +238,37 @@ def test_a_standing_pause_is_recorded_under_the_given_phase_and_the_pending_node
     record = (copy / _STATE / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
     assert "\n- phase: X\n- next step: call resolve\n" in record
     assert lines == ["PAUSED: feat_x — X"]
+
+
+def _stop_lines(root: Path, command: str | None) -> list[str]:
+    copy = _checkout(root)
+    lines: list[str] = []
+    act = partial(
+        act_on_halt,
+        Halt("stop", ""),
+        graph=_graph(),
+        walker=open_walker(copy, _BRANCH, _graph()),
+        signals=KillSwitchSignals(FileRunSignals(copy, _STATE), copy),
+        phase="X",
+        repo_root=copy,
+        main_repo=copy,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        observations=Observations(),
+        narrate=lines.append,
+    )
+    assert asyncio.run(act() if command is None else act(reentry_command=command)) == "stop"
+    return lines
+
+
+def test_a_stop_names_the_command_it_was_given(tmp_path: Path) -> None:
+    assert _stop_lines(tmp_path, "/devscene:given") == [
+        "Halted by STOP file at state/STOP. Delete the file and re-run /devscene:given to continue."
+    ]
+
+
+def test_a_stop_names_the_task_engines_command_by_default(tmp_path: Path) -> None:
+    assert _stop_lines(tmp_path, None) == [
+        "Halted by STOP file at state/STOP. Delete the file and re-run "
+        "/devscene:branch-start-plan-autonomous to continue."
+    ]
