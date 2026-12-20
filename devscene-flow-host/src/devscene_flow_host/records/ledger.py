@@ -49,7 +49,12 @@ USER_REVIEW_ENGINE: Final = "user_review"
 _TASK_HEADER: Final = f"(engine: {TASK_ENGINE})"
 _USER_REVIEW_HEADER: Final = f"(engine: {USER_REVIEW_ENGINE}, round "
 _ROUND: Final = re.compile(r"[0-9]+")
-_SCREENED_LINE: Final = re.compile(r"  - screened: .+ sha256=[0-9a-f]{64}")
+SCREENED_LINE: Final = "  - screened: {path} sha256={sha}"
+_SCREENED_PATTERN: Final = re.compile(
+    re.escape(SCREENED_LINE)
+    .replace(re.escape("{path}"), ".+")
+    .replace(re.escape("{sha}"), "[0-9a-f]{64}")
+)
 
 PLANNING_ENTRIES: Final = ("P1", "P2", "P3")
 IMPLEMENTATION_ENTRY: Final = "A"
@@ -196,7 +201,7 @@ def read_ledger_header(repo_root: Path, state_dir: str, branch: str) -> LedgerHe
 
 def read_screened_lines(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
     lines = _ledger_text(ledger_path(repo_root, state_dir, branch)).split("\n")
-    return tuple(dict.fromkeys(line for line in lines if _SCREENED_LINE.fullmatch(line)))
+    return tuple(dict.fromkeys(line for line in lines if _SCREENED_PATTERN.fullmatch(line)))
 
 
 def read_planning_marks(repo_root: Path, state_dir: str, branch: str) -> PlanningMarks:
