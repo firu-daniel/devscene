@@ -1,8 +1,8 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the two setup graphs, the unit-loop graph, the two review graphs, the branch review
-graph, the skeptic review graph, the Run gates graph, the docs-survey graph, the
-branch-statistics graph, the improvement-observations graph, the clarification-digest graph and
-the run-complete graph — agrees with the plugin
+planning graph, the two setup graphs, the fix-planning graph, the unit-loop graph, the two review
+graphs, the branch review graph, the skeptic review graph, the Run gates graph, the docs-survey
+graph, the branch-statistics graph, the improvement-observations graph, the clarification-digest
+graph and the run-complete graph — agrees with the plugin
 documents it duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
@@ -17,8 +17,12 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   round node's revision note, is a backticked path in the flow core's `## Setup` step 2 table,
   and the whole revision note appears in the core's `## Loop`. It runs, its refusal included,
   only on a graph with a dispatch node declaring `findingsFolder` or a round node declaring
-  `revisionNote`, so a graph with nothing to compare is no finding.
-- 7 `cap-matches-core`: `counters.iteration.cap` equals every integer the core's halt
+  `revisionNote`, so a graph with nothing to compare is no finding. For
+  `user_review_fix_planning`, whose core has no such table, each `findingsFolder` instead equals
+  every `findings_folder:` line of the block the node's own `promptSource` cuts (skipped when that
+  source is missing or unreadable, which check 10 reports), and the whole revision note equals
+  every path the core states as `` `<revision_note>` is `<path>` ``.
+- 7`cap-matches-core`: `counters.iteration.cap` equals every integer the core's halt
   message states. It runs only on a graph with a round node declaring `writer` (a review loop) or
   a non-empty `counters`. For a flow in `LOOP_FLOWS` the one phrase is every
   `` `iteration >= <N>` `` in the core's `### Per-unit review step`, up to the next `### `. For a
@@ -30,7 +34,10 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/gates_dispatch.py` → `ARCH_NODE`'s `promptSource` names, read the same way, and the
   core's safety phrase, which states the planning loop's cap, is not read; an `ARCH_NODE` with no
   parseable `promptSource`, or a heading yielding no value, is a finding naming the node or the
-  heading.
+  heading. For `user_review_fix_planning` the cap equals every number in the core's
+  `` `fix_round − cap_base` has reached <n> ``, and the `convergingFrom` of every review loop's
+  round node equals every number in its `` `full` while `fix_round − cap_base < <n>` ``, reported
+  at `nodes.<id>.convergingFrom`.
 - 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
@@ -63,7 +70,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup` and
-  `user_review_setup`,
+  `user_review_setup`, `host/fix_plan_functions.py` → `FIX_PLAN_FUNCTIONS` for
+  `user_review_fix_planning`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/docs_survey_step.py` →
   `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
@@ -91,8 +99,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/run_gates.py` → `COMMIT_TEST_FIX_PLAN`, or `host/docs_survey_step.py` →
   `TICK_DOCS_SURVEY`, or `host/statistics_step.py` → `TICK_STATISTICS`,
   or `host/observations_step.py` → `TICK_OBSERVATIONS`, or `host/clarification_digest_step.py` →
-  `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, owes a
-  `LANDED_WRONG_OUTCOME` edge — `COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
+  `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, or one of the
+  four commit functions of `host/fix_plan_functions.py`, owes a
+  `LANDED_WRONG_OUTCOME` edge —`COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
   `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
   commit there is the outcome `not_committed`, which goes to the tick — and neither do
   `COMMIT_DOCS_DOCUMENT`, `CLOSE_DOCS_TARGET` and `FINISH_DOCS_LIST`, because a commit refused there
@@ -100,7 +109,11 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
-  to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead — reported at
+  to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead, and one to `host/fix_plan_graph.py` →
+  `QUESTIONS_BINDING` at `WRITER_NODE` — reported at
+  `nodes.<id>.outcomes.<outcome>`. For `user_review_fix_planning`,
+  `PUSH_QUESTION_LESSONS_NODE`'s `PUSHED_OUTCOME` edge binds `QUESTIONS_BINDING`, reported as the
+  `questions_push` edge below is, and no other outcome of any node binds it, reported at
   `nodes.<id>.outcomes.<outcome>`. On a row whose generator has a `questions_origin`,
   `tests/entry_loop_graph.py` → `QUESTIONS_PUSH_NODE`'s `PUSHED_OUTCOME` edge binds
   `REVIEW_ASK_BINDING`, reported at `nodes.questions_push.outcomes.pushed`, at
@@ -181,6 +194,20 @@ from devscene_flow_host.host.entry_loop import (
     ReviewGenerator,
 )
 from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
+from devscene_flow_host.host.fix_plan_functions import (
+    COMMIT_FIX_PLAN,
+    COMMIT_FIX_PLAN_DRAFT,
+    COMMIT_FIX_PLAN_ROUND,
+    COMMIT_LESSONS,
+    FIX_PLAN_FUNCTIONS,
+)
+from devscene_flow_host.host.fix_plan_graph import (
+    FIX_PLANNING_FLOW,
+    PUSH_QUESTION_LESSONS_NODE,
+    QUESTIONS_BINDING,
+    REVIEW_ROUND_PLACEHOLDER,
+    WRITER_NODE,
+)
 from devscene_flow_host.host.gates_dispatch import ARCH_NODE
 from devscene_flow_host.host.loop_prompts import (
     BRANCH_TOKEN,
@@ -244,6 +271,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
         # This one moves its command's steps 4 and 5, and the screen between them.
         "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
+        FIX_PLANNING_FLOW: "plugin/instructions/user_review_fix_plan_writing_instructions_core.md",
         IMPLEMENTATION_FLOW: "plugin/instructions/unit_loop_core.md",
         PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
@@ -286,6 +314,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         "task_plan_writing": FUNCTIONS,
         "task_setup": SETUP_FUNCTIONS,
         "user_review_setup": SETUP_FUNCTIONS,
+        FIX_PLANNING_FLOW: FIX_PLAN_FUNCTIONS,
         IMPLEMENTATION_FLOW: entry_loop.FUNCTIONS,
         PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
@@ -351,8 +380,20 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         TICK_OBSERVATIONS: LANDED_WRONG_OUTCOME,
         TICK_CLARIFICATION_DIGEST: LANDED_WRONG_OUTCOME,
         TICK_RUN_COMPLETE: LANDED_WRONG_OUTCOME,
+        COMMIT_LESSONS: LANDED_WRONG_OUTCOME,
+        COMMIT_FIX_PLAN_DRAFT: LANDED_WRONG_OUTCOME,
+        COMMIT_FIX_PLAN_ROUND: LANDED_WRONG_OUTCOME,
+        COMMIT_FIX_PLAN: LANDED_WRONG_OUTCOME,
     }
 )
+# The bindings whose park resumes at a fixed node rather than at the parked one.
+_ASK_RESUMES: Final[Mapping[str, str]] = MappingProxyType(
+    {REVIEW_ASK_BINDING: ANSWER_NODE, QUESTIONS_BINDING: WRITER_NODE}
+)
+_BLOCK_FOLDER: Final = re.compile(r"^findings_folder: (.+)$", re.MULTILINE)
+_STATED_NOTE: Final = re.compile(r"`<revision_note>` is `([^`]+)`")
+_FIX_ROUND_CAP: Final = re.compile(r"`fix_round − cap_base` has reached ([0-9]+)")
+_FULL_WHILE: Final = re.compile(r"`full` while `fix_round − cap_base < ([0-9]+)`")
 
 
 # Label, source text, pattern.
@@ -494,6 +535,110 @@ def _findings_folder_violations(
     return found
 
 
+def _fix_plan_written_back(template: str) -> str:
+    """The fix-planning core names the user-review round `<N>`, the review round `<fix_round>`."""
+    return _written_back(
+        template.replace(REVIEW_ROUND_PLACEHOLDER, "<N>").replace("{round}", "<fix_round>")
+    )
+
+
+def _fix_plan_folder_violations(
+    graph: FlowGraph, core: str, core_lines: list[str], repo_root: Path
+) -> list[Violation]:
+    found: list[Violation] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, DispatchNode) or node.findings_folder is None:
+            continue
+        cut = _cut_block(graph, node_id, repo_root)
+        if cut is None:
+            continue
+        heading, block = cut
+        at = f"nodes.{node_id}.findingsFolder"
+        folder = _fix_plan_written_back(node.findings_folder)
+        stated = _BLOCK_FOLDER.findall(block)
+        if not stated:
+            found.append(
+                Violation(
+                    at,
+                    f"findings-folder-in-core: the block '{heading}' cuts yields no"
+                    " `findings_folder:` line; refusing to pass without it",
+                )
+            )
+        for value in stated:
+            if value != folder:
+                found.append(
+                    Violation(
+                        at,
+                        f"findings-folder-in-core: findingsFolder is '{folder}', the block"
+                        f" '{heading}' cuts states '{value}'",
+                    )
+                )
+    notes = _STATED_NOTE.findall("\n".join(core_lines))
+    if not notes:
+        found.append(
+            Violation(
+                "",
+                f"findings-folder-in-core: {core} yields no `<revision_note>` path;"
+                " refusing to pass without it",
+            )
+        )
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, RoundNode) or node.revision_note is None:
+            continue
+        template = graph.paths.get(node.revision_note)
+        if template is None:
+            continue
+        note = _fix_plan_written_back(template)
+        for value in notes:
+            if value != note:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.revisionNote",
+                        f"findings-folder-in-core: revision note is '{note}', {core} states"
+                        f" '{value}'",
+                    )
+                )
+    return found
+
+
+def _fix_plan_cap_violations(
+    graph: FlowGraph, core: str, core_lines: list[str], cap: int
+) -> list[Violation]:
+    text = "\n".join(core_lines)
+    cap_label = "`fix_round − cap_base` has reached <n>"
+    full_label = "`full` while `fix_round − cap_base < <n>`"
+    caps = _FIX_ROUND_CAP.findall(text)
+    fulls = _FULL_WHILE.findall(text)
+    found = [
+        Violation(
+            "",
+            f"cap-matches-core: {label} yields no value in {core}; refusing to pass without it",
+        )
+        for label, values in ((cap_label, caps), (full_label, fulls))
+        if not values
+    ]
+    found.extend(
+        Violation(
+            f"counters.{_COUNTER}.cap",
+            f"cap-matches-core: graph cap {cap}, core states {value} at {cap_label}",
+        )
+        for value in caps
+        if int(value) != cap
+    )
+    found.extend(
+        Violation(
+            f"nodes.{node_id}.convergingFrom",
+            f"cap-matches-core: graph convergingFrom {node.converging_from}, core states {value}"
+            f" at {full_label}",
+        )
+        for node_id, node in graph.nodes.items()
+        if isinstance(node, RoundNode) and node.writer is not None
+        for value in fulls
+        if int(value) != node.converging_from
+    )
+    return found
+
+
 def _cap_violations(
     graph: FlowGraph,
     core: str,
@@ -508,6 +653,8 @@ def _cap_violations(
         return [Violation("counters", "cap-matches-core: graph has no counters.iteration")]
     if graph.flow == RUN_GATES_FLOW:
         return _heading_cap_violations(graph, ARCH_NODE, counter.cap, repo_root)
+    if graph.flow == FIX_PLANNING_FLOW:
+        return _fix_plan_cap_violations(graph, core, core_lines, counter.cap)
     if graph.flow in LOOP_FLOWS:
         anchors = _LOOP_ANCHORS
         sources = {"review": "\n".join(_between(core_lines, _REVIEW_STEP_HEADING, "### "))}
@@ -951,7 +1098,7 @@ def _function_failure_violations(graph: FlowGraph) -> list[Violation]:
 def _function_park_violations(
     graph: FlowGraph, generator: ReviewGenerator | None
 ) -> list[Violation]:
-    """A park on `REVIEW_ASK_BINDING` resumes at `ANSWER_NODE`; every other at its own node."""
+    """A park on a binding of `_ASK_RESUMES` resumes at that row's node; every other at its own."""
     found: list[Violation] = []
     for node_id, node in graph.nodes.items():
         if not isinstance(node, FunctionNode):
@@ -989,14 +1136,15 @@ def _function_park_violations(
                         )
                     )
                 continue
-            if edge.binding == REVIEW_ASK_BINDING:
-                if edge.resume != ANSWER_NODE:
+            resume = _ASK_RESUMES.get(edge.binding)
+            if resume is not None:
+                if edge.resume != resume:
                     found.append(
                         Violation(
                             at,
                             f"function-park-resumes: node '{node_id}' parks '{outcome}' on"
-                            f" '{REVIEW_ASK_BINDING}' resuming at '{edge.resume}', not at"
-                            f" '{ANSWER_NODE}'",
+                            f" '{edge.binding}' resuming at '{edge.resume}', not at"
+                            f" '{resume}'",
                         )
                     )
             elif edge.resume != node_id:
@@ -1008,32 +1156,55 @@ def _function_park_violations(
                     )
                 )
     if generator is not None and generator.questions_origin is not None:
-        found.extend(_question_park_violations(graph))
+        found.extend(_question_park_violations(graph, QUESTIONS_PUSH_NODE, REVIEW_ASK_BINDING))
+    if graph.flow == FIX_PLANNING_FLOW:
+        found.extend(
+            _question_park_violations(graph, PUSH_QUESTION_LESSONS_NODE, QUESTIONS_BINDING)
+        )
+        found.extend(_other_question_bindings(graph))
     return found
 
 
-def _question_park_violations(graph: FlowGraph) -> list[Violation]:
-    """`QUESTIONS_PUSH_NODE`'s `pushed` binds `REVIEW_ASK_BINDING`; where it resumes is
+def _other_question_bindings(graph: FlowGraph) -> list[Violation]:
+    """Every node kind is read: a dispatch node parking on its own `questions` would leave the
+    writer's lessons uncommitted."""
+    return [
+        Violation(
+            f"nodes.{node_id}.outcomes.{outcome}",
+            f"function-park-resumes: node '{node_id}' binds '{outcome}' to '{QUESTIONS_BINDING}',"
+            f" which only '{PUSH_QUESTION_LESSONS_NODE}' binds, on '{PUSHED_OUTCOME}'",
+        )
+        for node_id, node in graph.nodes.items()
+        if isinstance(node, (DispatchNode, FunctionNode, RoundNode))
+        for outcome, edge in node.outcomes.items()
+        if isinstance(edge, BindingEdge)
+        and edge.binding == QUESTIONS_BINDING
+        and (node_id, outcome) != (PUSH_QUESTION_LESSONS_NODE, PUSHED_OUTCOME)
+    ]
+
+
+def _question_park_violations(graph: FlowGraph, push_node: str, binding: str) -> list[Violation]:
+    """`push_node`'s `pushed` binds `binding`, a key of `_ASK_RESUMES`; where it resumes is
     `_function_park_violations`'."""
-    node = graph.nodes.get(QUESTIONS_PUSH_NODE)
+    node = graph.nodes.get(push_node)
     if not isinstance(node, FunctionNode):
         return [
             Violation(
                 "nodes",
                 f"function-park-resumes: flow '{graph.flow}' has a question park and no"
-                f" '{QUESTIONS_PUSH_NODE}' function node",
+                f" '{push_node}' function node",
             )
         ]
     edge = node.outcomes.get(PUSHED_OUTCOME)
     if edge is None:
         return [
             Violation(
-                f"nodes.{QUESTIONS_PUSH_NODE}.outcomes",
-                f"function-park-resumes: function node '{QUESTIONS_PUSH_NODE}' declares no"
+                f"nodes.{push_node}.outcomes",
+                f"function-park-resumes: function node '{push_node}' declares no"
                 f" '{PUSHED_OUTCOME}' outcome",
             )
         ]
-    if isinstance(edge, BindingEdge) and edge.binding == REVIEW_ASK_BINDING:
+    if isinstance(edge, BindingEdge) and edge.binding == binding:
         return []
     target = (
         f"binds '{PUSHED_OUTCOME}' to '{edge.binding}'"
@@ -1042,9 +1213,9 @@ def _question_park_violations(graph: FlowGraph) -> list[Violation]:
     )
     return [
         Violation(
-            f"nodes.{QUESTIONS_PUSH_NODE}.outcomes.{PUSHED_OUTCOME}",
-            f"function-park-resumes: node '{QUESTIONS_PUSH_NODE}' {target}, not to"
-            f" '{REVIEW_ASK_BINDING}' resuming at '{ANSWER_NODE}'",
+            f"nodes.{push_node}.outcomes.{PUSHED_OUTCOME}",
+            f"function-park-resumes: node '{push_node}' {target}, not to"
+            f" '{binding}' resuming at '{_ASK_RESUMES[binding]}'",
         )
     ]
 
@@ -1127,7 +1298,9 @@ def core_agreement_violations(
         )
     else:
         core_lines = _read(repo_root, core)
-        if _has_findings_folder(graph):
+        if graph.flow == FIX_PLANNING_FLOW:
+            found.extend(_fix_plan_folder_violations(graph, core, core_lines, repo_root))
+        elif _has_findings_folder(graph):
             found.extend(_findings_folder_violations(graph, core, core_lines))
         if _has_cap(graph):
             found.extend(_cap_violations(graph, core, core_lines, repo_root, generator))

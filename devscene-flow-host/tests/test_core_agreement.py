@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
 `cli/templates/scripts/flows/task_setup.graph.json`, its user-review setup graph,
-`cli/templates/scripts/flows/user_review_setup.graph.json`, its unit-loop graph,
+`cli/templates/scripts/flows/user_review_setup.graph.json`, its fix-planning graph,
+`cli/templates/scripts/flows/user_review_fix_planning.graph.json`, its unit-loop graph,
 `cli/templates/scripts/flows/task_implementation.graph.json`, its two review graphs,
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
@@ -20,7 +21,11 @@ something to compare — and to each flow's own function table — checks 11 `fu
 12 `function-failure-resumes` and 14 `function-park-resumes`, the last requiring a commit node's
 `landed_wrong`, a push node's `push_held`, a task-prompt or review-file check's `missing` and a
 tree check's `modified` to park at the node itself, and a unit commit's or row close's
-`landed_wrong` likewise — for the loop flow, check 7
+`landed_wrong` likewise — for the fix-planning graph, check 6 reading each gate's own dispatch
+block and the core's `<revision_note>` path, check 7 reading the core's two `fix_round − cap_base`
+phrases, the second for `convergingFrom`, and check 14 requiring `push_question_lessons`' `pushed`,
+and no other outcome, to bind `<questions_ask>` resuming at `fix_plan_writer`; for the loop flow,
+check 7
 reading the core's `### Per-unit review step` and check 16 `loop-dispatch` in check 10's place,
 admitting only the implementer and reviewer agents and no `promptSource`, save a review graph's
 `generate` node, which dispatches its generator's agent from a `promptSource`, and the branch
@@ -80,6 +85,7 @@ _FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
 _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
+_FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
 _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
@@ -98,6 +104,7 @@ _BRANCH_B1_SOURCE = (
 _GENERATOR_CORE = "plugin/instructions/plan_orchestration_instructions_core.md"
 _LOOP_CORE = CORE_FOR_FLOW["task_implementation"]
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
+_FIX_PLANNING_CORE = "plugin/instructions/user_review_fix_plan_writing_instructions_core.md"
 _SOURCE_PREFIX = "instructions/task_plan_writing_instructions_core.md → "
 _SCREEN_DOC = "plugin/instructions/prompt_injection_screen.md"
 _SCREEN_SOURCE = (
@@ -130,6 +137,11 @@ def _setup_json() -> dict[str, Any]:
 
 def _review_setup_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_REVIEW_SETUP_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _fix_planning_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_FIX_PLANNING_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -209,6 +221,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_plan_writing": _real_graph(),
         "task_setup": _real_setup_graph(),
         "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
+        "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -1588,6 +1601,210 @@ def test_a_run_complete_tick_that_landed_wrong_routed_to_a_node_is_found() -> No
             "nodes.tick.outcomes.landed_wrong",
             "function-park-resumes: node 'tick' routes 'landed_wrong' to a node, not to an"
             " interrupt binding",
+        )
+    ]
+
+
+def test_the_real_fix_planning_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_FIX_PLANNING_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_fix_planning_folder_its_block_does_not_state_is_found() -> None:
+    graph = _fix_planning_json()
+    # The other gate's folder, which the core does state: each gate is held to its own block.
+    graph["nodes"]["business_parity_review"]["findingsFolder"] = (
+        "{state_dir}/architecture_user_review_reviews/{branch}/user_review_{review_round}/"
+    )
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.business_parity_review.findingsFolder",
+            "findings-folder-in-core: findingsFolder is"
+            " '<state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/', the block"
+            " '### The business-parity gate's dispatch block' cuts states"
+            " '<state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/'",
+        )
+    ]
+
+
+def test_a_fix_planning_block_with_no_folder_line_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _FIX_PLANNING_CORE)
+    graph = load_graph_file(_FIX_PLANNING_GRAPH)
+    assert core_agreement_violations(graph, tmp_path) == []
+
+    _replace(
+        tmp_path,
+        _FIX_PLANNING_CORE,
+        "findings_folder: <state_dir>/architecture_user_review_reviews/",
+        "folder: <state_dir>/architecture_user_review_reviews/",
+    )
+    assert core_agreement_violations(graph, tmp_path) == [
+        Violation(
+            "nodes.architecture_review.findingsFolder",
+            "findings-folder-in-core: the block '### The architecture gate's dispatch block' cuts"
+            " yields no `findings_folder:` line; refusing to pass without it",
+        )
+    ]
+
+
+def test_a_fix_planning_revision_note_the_core_does_not_state_is_found() -> None:
+    graph = _fix_planning_json()
+    graph["paths"]["revision_note"] = (
+        "{state_dir}/plan_revisions/{branch}/fix_plan_{review_round}_note_{round}.md"
+    )
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.fix_plan_round.revisionNote",
+            "findings-folder-in-core: revision note is"
+            " '<state_dir>/plan_revisions/<branch>/fix_plan_<N>_note_<fix_round>.md',"
+            " plugin/instructions/user_review_fix_plan_writing_instructions_core.md states"
+            " '<state_dir>/plan_revisions/<branch>/fix_plan_<N>_revision_<fix_round>.md'",
+        )
+    ]
+
+
+def test_a_fix_planning_core_with_no_revision_note_path_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _FIX_PLANNING_CORE)
+    _replace(
+        tmp_path,
+        _FIX_PLANNING_CORE,
+        "`<revision_note>` is `<state_dir>",
+        "`<revision_note>` names `<state_dir>",
+    )
+
+    assert core_agreement_violations(load_graph_file(_FIX_PLANNING_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "findings-folder-in-core:"
+            " plugin/instructions/user_review_fix_plan_writing_instructions_core.md yields no"
+            " `<revision_note>` path; refusing to pass without it",
+        )
+    ]
+
+
+def test_a_fix_planning_cap_the_core_does_not_state_is_found() -> None:
+    graph = _fix_planning_json()
+    graph["counters"]["iteration"]["cap"] = 4
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4, core states 5 at `fix_round − cap_base` has reached"
+            " <n>",
+        )
+    ]
+
+
+def test_a_fix_planning_core_without_the_cap_phrase_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _FIX_PLANNING_CORE)
+    _replace(
+        tmp_path,
+        _FIX_PLANNING_CORE,
+        "`fix_round − cap_base` has reached 5",
+        "`fix_round − cap_base` is at the cap",
+    )
+
+    assert core_agreement_violations(load_graph_file(_FIX_PLANNING_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "cap-matches-core: `fix_round − cap_base` has reached <n> yields no value in"
+            " plugin/instructions/user_review_fix_plan_writing_instructions_core.md; refusing to"
+            " pass without it",
+        )
+    ]
+
+
+def test_a_fix_planning_converging_from_the_core_does_not_state_is_found() -> None:
+    graph = _fix_planning_json()
+    graph["nodes"]["fix_plan_round"]["convergingFrom"] = 3
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.fix_plan_round.convergingFrom",
+            "cap-matches-core: graph convergingFrom 3, core states 2 at `full` while"
+            " `fix_round − cap_base < <n>`",
+        )
+    ]
+
+
+def test_a_fix_planning_core_without_the_full_phrase_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _FIX_PLANNING_CORE)
+    _replace(
+        tmp_path,
+        _FIX_PLANNING_CORE,
+        "`full` while `fix_round − cap_base < 2`",
+        "`full` in the first rounds",
+    )
+
+    assert core_agreement_violations(load_graph_file(_FIX_PLANNING_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "cap-matches-core: `full` while `fix_round − cap_base < <n>` yields no value in"
+            " plugin/instructions/user_review_fix_plan_writing_instructions_core.md; refusing to"
+            " pass without it",
+        )
+    ]
+
+
+def test_a_fix_planning_question_park_resuming_elsewhere_is_found() -> None:
+    graph = _fix_planning_json()
+    graph["nodes"]["push_question_lessons"]["outcomes"]["pushed"]["resume"] = (
+        "push_question_lessons"
+    )
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_question_lessons.outcomes.pushed",
+            "function-park-resumes: node 'push_question_lessons' parks 'pushed' on"
+            " '<questions_ask>' resuming at 'push_question_lessons', not at 'fix_plan_writer'",
+        )
+    ]
+
+
+def test_a_fix_planning_question_push_bound_to_another_interrupt_is_found() -> None:
+    graph = _fix_planning_json()
+    graph["nodes"]["push_question_lessons"]["outcomes"]["pushed"]["binding"] = "<ask>"
+    graph["nodes"]["push_question_lessons"]["outcomes"]["pushed"]["resume"] = (
+        "push_question_lessons"
+    )
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_question_lessons.outcomes.pushed",
+            "function-park-resumes: node 'push_question_lessons' binds 'pushed' to '<ask>', not to"
+            " '<questions_ask>' resuming at 'fix_plan_writer'",
+        )
+    ]
+
+
+def test_another_fix_planning_node_binding_the_question_park_is_found() -> None:
+    graph = _fix_planning_json()
+    graph["nodes"]["push_draft"]["outcomes"]["push_held"] = {
+        "binding": "<questions_ask>",
+        "resume": "fix_plan_writer",
+    }
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.push_draft.outcomes.push_held",
+            "function-park-resumes: node 'push_draft' binds 'push_held' to '<questions_ask>',"
+            " which only 'push_question_lessons' binds, on 'pushed'",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "node", ["commit_lessons", "commit_draft", "commit_round_pass", "commit_fix_plan"]
+)
+def test_a_fix_planning_commit_with_no_landed_wrong_edge_is_found(node: str) -> None:
+    graph = _fix_planning_json()
+    del graph["nodes"][node]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes",
+            f"function-park-resumes: function node '{node}' declares no 'landed_wrong' outcome",
         )
     ]
 

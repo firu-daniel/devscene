@@ -28,3 +28,8 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_core_agreement.py` passes, with a case that the real graph agrees with the real documents.
 - One planted case per new clause, asserting the exact violation: a folder that differs, a note path that differs, a cap of 4, a core without the cap phrase, a `convergingFrom` of 3, a question park resuming elsewhere, a commit node without `landed_wrong`.
 - Every existing case passes with no change to what it expects.
+
+**Deviations from plan:**
+
+- Check 14 also requires `push_question_lessons`' `pushed` to bind `<questions_ask>`, and admits no other outcome of that node. The plan asked only that no other node binds it; without this, a question push rebound to `<ask>` resuming at itself passes every check and the writer never receives the answers.
+- The cap phrase is matched as the core writes it, with the closing backtick after `cap_base`: `` `fix_round − cap_base` has reached <n> ``.
