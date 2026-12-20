@@ -2335,14 +2335,14 @@ hr_keep_awake() {
   return 2
 }
 
-# `execution.scriptDrivenPlanning` — whether a launch of the task engine takes
-# the script-driven planning pilot, in local and job mode alike. THE ONE READER
-# OF THE KEY IN THIS FAMILY, and the shell mirror of `cli/src/config/model.ts`
-# → `scriptDrivenPlanningEnabled`. PRINTS NOTHING: 0 = `true`; 1 = `false` or
-# absent (the schema default); 2 = the configuration is unresolvable or the
-# value is not a boolean. The watcher passes the MAIN checkout — in a job, the
-# job's own checkout — never a run copy, whose `devscene.config.json` a session
-# can rewrite.
+# `execution.scriptDrivenPlanning` — whether a launch of the task or the
+# user-review engine takes the script-driven planning pilot, in local and job
+# mode alike. THE ONE READER OF THE KEY IN THIS FAMILY, and the shell mirror of
+# `cli/src/config/model.ts` → `scriptDrivenPlanningEnabled`. PRINTS NOTHING:
+# 0 = `true`; 1 = `false` or absent (the schema default); 2 = the configuration
+# is unresolvable or the value is not a boolean. The watcher passes the MAIN
+# checkout — in a job, the job's own checkout — never a run copy, whose
+# `devscene.config.json` a session can rewrite.
 hr_script_driven_planning() {
   local root="${1-}"
   hr_config_load "$root" || return 2
