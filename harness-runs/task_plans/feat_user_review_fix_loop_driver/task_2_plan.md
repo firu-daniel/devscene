@@ -26,3 +26,7 @@ The wording to match is the branch reviewers' (`plugin/agents/branch-reviewer.md
 - The trigger appears in exactly one row of `### Must Fix triggers`.
 - `grep -n "Assumption:" plugin/agents/layer-reviewer.md` prints the literal with its two asterisks on each side and the space after it.
 - The `layer-implementer` bullet of `task_plan_writing_instructions_autonomous.md` names no reviewer and still holds the same literal.
+
+**Deviations from plan:**
+
+- Step 1 of `layer-reviewer.md` grades a failing assumption as "a finding graded by its `### Must Fix triggers` row" instead of spelling `Must Fix` as the grade. `cli/test/must-fix-triggers-corpus.test.mjs` reports a line that spells the grade as uncovered unless its `OWN_ROWS` names that line, and that file is outside this layer. The grade is still Must Fix, through the new row.

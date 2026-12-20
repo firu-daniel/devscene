@@ -68,7 +68,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rul
 
 ## Process
 
-1. **Read `<task_file>` fresh.** Its current state is ground truth; its `**Deviations from plan:**` sub-bullets are intended — never flag them as "didn't follow the plan".
+1. **Read `<task_file>` fresh.** Its current state is ground truth; its `**Deviations from plan:**` sub-bullets are intended — never flag them as "didn't follow the plan" — except each line opening `**Assumption:** `, an implementer's recorded assumption. Judge each such line against the diff: one the diff does not implement as stated, or that settles a high-stakes, irreversible or security choice, is a finding graded by its `### Must Fix triggers` row.
 2. **Read the whole uncommitted set** — **not** a diff against the default branch — in `<repo_root>`. Enumerate with `git status --short` (a rename shows as a ` D` deletion beside a `??` path, plus anything staged), read tracked changes with `git diff HEAD`, and `Read` every `??` path. **A file this unit created is in scope**: it is what `## Checklist`'s placement, naming, testing and required-set triggers grade.
 3. **Read every changed file in full.**
 4. **Cross-check business logic against `<reference_impl>`** — **only when `phases.parity` is `true`**; otherwise skip it and every parity clause below. Check each threshold constant, predicate, side-effect ordering and gating condition the diff introduces or modifies, and each external-call name, payload field, query shape and storage key it touches, against the `<reference_impl>` files `<task_file>` names, in `<parity_vocabulary>` terms.
@@ -105,7 +105,7 @@ Read `${CLAUDE_PLUGIN_ROOT}/instructions/review_files.md` → `## The saving rul
 
 **Do NOT flag:**
 - (When `phases.parity` is `true`.) Deviations from `<reference_impl>` that are **convention** choices — presentation idiom, component choice, layout, platform-appropriate interaction — with equivalent behaviour. Business-logic deviations from `<reference_impl>` ARE findings.
-- Implementer-documented deviations under `**Deviations from plan:**` that agree with this layer's source of truth.
+- Implementer-documented deviations under `**Deviations from plan:**` that agree with this layer's source of truth, other than a recorded assumption that fails `## Process` step 1's test.
 
 ### Must Fix triggers
 
@@ -121,6 +121,7 @@ A trigger named on its own row is excluded from any group row that would otherwi
 | A tree-reading test with no registration (**Testing**) | Broken contract |
 | Each missing **Required-set completeness** item | Broken contract |
 | A file over the second **Size** threshold | Broken contract |
+| A recorded assumption that fails `## Process` step 1's test | Broken contract |
 | Every **Workflow / orchestrator coherence** item | Broken contract |
 | A script's `cd` where the orchestrator instructions say "never `cd`" | Broken contract |
 | An inlined restatement of a file the same agent is told to read | Broken contract |
