@@ -1,0 +1,156 @@
+{
+  "formatVersion": 6,
+  "flow": "user_review_ui_test_plan",
+  "description": "The UI-test plan update of a user-review round, after the round's last fix. ui_tests_writer dispatches ui-tests-plan-writer once over the round's fix plan; commit_update commits the plan files it changed together with the step's ledger entry ticked; commit_questions commits what a writer with questions changed, before its questions park on <writer_ask>; tick ticks the ledger entry alone when the plan gained nothing or the branch has no UI to test. A writer that is blocked or failed parks on <writer_ask> too, and every <writer_ask> park resumes at the writer; an <ask> park resumes at its own node. When the plan files are not what the writer left, commit_update sends the walk back to the writer, and the redo counter's cap stops it on <escalate>. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "returned": {},
+      "no_ui": {},
+      "questions": {},
+      "blocker": {},
+      "committed": {},
+      "nothing": {},
+      "redo": {},
+      "landed_wrong": {},
+      "error": {
+        "held": true
+      }
+    },
+    "bindings": {
+      "<ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<writer_ask>": {
+        "primitive": "interrupt",
+        "resumeOutcome": "answered"
+      },
+      "<escalate>": {
+        "primitive": "stop",
+        "reasons": [
+          "plan_changed"
+        ]
+      },
+      "<update_end>": {
+        "primitive": "end"
+      }
+    },
+    "predicates": {},
+    "functions": {
+      "commit_ui_test_update": {},
+      "commit_ui_test_questions": {},
+      "tick_ui_test_update": {}
+    }
+  },
+  "start": "ui_tests_writer",
+  "entries": [
+    "ui_tests_writer"
+  ],
+  "counters": {
+    "redo": {
+      "cap": 2
+    }
+  },
+  "paths": {
+    "fix_plan_index": "{state_dir}/user_reviews/{branch}_fix_plan{round_suffix}.md",
+    "fix_plan_files": "{state_dir}/user_reviews/{branch}_fix_plan{round_suffix}/",
+    "ui_test_index": "{state_dir}/ui_test_plans/{branch}_ui_test_plan.md",
+    "ui_test_files": "{state_dir}/ui_test_plans/{branch}/"
+  },
+  "reports": [],
+  "nodes": {
+    "ui_tests_writer": {
+      "kind": "dispatch",
+      "agent": "ui-tests-plan-writer",
+      "heartbeat": "[QA · ui-test-augment · iter {iteration}] → ui-tests-plan-writer",
+      "promptSource": "instructions/user_review_fixes_instructions_core.md → ## Phase QA — UI-test augment + QA loop → ### QA.0 Update the UI-test plan",
+      "outcomes": {
+        "returned": {
+          "to": "commit_update"
+        },
+        "no_ui": {
+          "to": "tick"
+        },
+        "questions": {
+          "to": "commit_questions"
+        },
+        "blocker": {
+          "binding": "<writer_ask>",
+          "resume": "ui_tests_writer"
+        },
+        "error": {
+          "binding": "<writer_ask>",
+          "resume": "ui_tests_writer"
+        }
+      }
+    },
+    "commit_update": {
+      "kind": "function",
+      "function": "commit_ui_test_update",
+      "outcomes": {
+        "committed": {
+          "to": "update_end"
+        },
+        "nothing": {
+          "to": "tick"
+        },
+        "redo": {
+          "to": "ui_tests_writer",
+          "increment": "redo",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "plan_changed",
+            "summary": "the plan files were not what the writer left {cap} times"
+          }
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit_update"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_update"
+        }
+      }
+    },
+    "commit_questions": {
+      "kind": "function",
+      "function": "commit_ui_test_questions",
+      "outcomes": {
+        "committed": {
+          "binding": "<writer_ask>",
+          "resume": "ui_tests_writer"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit_questions"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit_questions"
+        }
+      }
+    },
+    "tick": {
+      "kind": "function",
+      "function": "tick_ui_test_update",
+      "outcomes": {
+        "committed": {
+          "to": "update_end"
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "tick"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "tick"
+        }
+      }
+    },
+    "update_end": {
+      "kind": "terminal",
+      "binding": "<update_end>"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`: the bullet allowing only \"the two facts `run_engine` hands the fix row\" (`fix_unfinished`, `fixes_planned`) to pass between phases in memory is falsified by this branch's `EngineRequest.row_ran`, which `run_engine` hands the UI-test plan row as `worked_in_this_drive` (`devscene-flow-host/src/devscene_flow_host/host/engine_run.py` → `_drive`, `_run_ui_test_plan_row`). Follow-up: a hand edit in a supervised session, applying the replacement bullet and provenance-line clause given in harness-runs/architecture_branch_reviews/feat_user_review_ui_test_plan_driver_arch_review/finding_1.md → `## Disposition` (d), or `/devscene:analyze .claude/context/devscene-flow-host.md`.",
+        "stale-rule — `.claude/context/devscene-flow-host.md` → `## Records, and which one is the truth` allows only two in-memory facts on `EngineRequest`, but this branch adds a third, `EngineRequest.row_ran`, which `run_engine` sets for the UI-test plan row. Follow-up: restate the rule to name the facts `run_engine` alone sets, by `/devscene:analyze .claude/context/devscene-flow-host.md` or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth` allows two in-memory facts between rows; this branch adds a third, `EngineRequest.row_ran`. Supervised follow-up: `/devscene:analyze devscene-flow-host` or a hand edit restating the rule to admit `row_ran`."
+      ],
+      "returns": 3
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Records, and which one is the truth` says nothing passes between phases in memory except the two facts `run_engine` hands the fix row (`fix_unfinished` and `fixes_planned`). Task 9 adds a third fact, `row_ran`: whether any phase row already ran in this drive, handed to the UI-test plan row for its time check. The restatement would name three facts and the row each one goes to. Follow-up: a supervised `/devscene:analyze .claude/context/devscene-flow-host.md` re-run, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md, the rule that nothing passes between phases in memory except the two facts `run_engine` hands the fix row (`fix_unfinished` and `fixes_planned`). Task 9 adds a third fact, `row_ran`, which `run_engine` hands the UI-test plan row as `worked_in_this_drive`. The restatement would name three facts and the row each goes to. Route: a supervised `/devscene:analyze` re-run on that document, or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

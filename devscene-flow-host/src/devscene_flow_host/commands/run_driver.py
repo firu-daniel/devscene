@@ -46,9 +46,10 @@ run after the step.** Narration is appended to `--log`: a row's lines under its 
 `[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
 for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
 clarification-digest row, `[complete-drive] ` for the run-complete row, and on the `user_review`
-engine `[fixplan-drive] ` for the fix-planning row and `[fixes-drive] ` for the fix row — the
-end-of-run step's under `END_OF_RUN_NARRATION`, `[checks-drive] `, and the driver's own lines, a
-fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
+engine `[fixplan-drive] ` for the fix-planning row, `[fixes-drive] ` for the fix row and
+`[uitests-drive] ` for the UI-test plan row — the end-of-run step's under `END_OF_RUN_NARRATION`,
+`[checks-drive] `, and the driver's own lines, a fault's cause included, under `DRIVE_NARRATION`,
+`[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
