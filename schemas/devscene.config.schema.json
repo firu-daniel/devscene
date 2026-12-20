@@ -457,7 +457,7 @@
     "endOfRunChecks": {
       "type": "array",
       "default": [],
-      "description": "End-of-run checks, each with the script that fixes what it finds. The generated permission profile protects the scripts it names. No run applies them in this release. Optional, and no generator writes it.",
+      "description": "End-of-run checks, each with the script that fixes what it finds. The generated permission profile protects the scripts it names. A run the run driver finishes applies them after its other steps, from the main checkout's scripts. Optional, and no generator writes it.",
       "items": {
         "type": "object",
         "additionalProperties": false,

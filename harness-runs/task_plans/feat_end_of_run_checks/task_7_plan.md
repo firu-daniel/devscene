@@ -27,3 +27,5 @@
 
 - `git grep -nE "No run applies|no run applies" -- docs schemas cli/src` prints nothing.
 - The schema's diff changes that one `description` string and nothing else.
+
+**Deviations from plan:** The plan says the run parks whenever a fix's change to a file under `.github/workflows/` is put back. `devscene-flow-host/src/devscene_flow_host/host/end_of_run_step.py` → `_check_and_fix` parks only when the check still fails after the change is put back, so `docs/config.md` says that.

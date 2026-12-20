@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_checks/task_
 4. [x] **Task 4** — Run one check or fix script, and keep the record of the tree before a fix _(layer: devscene-flow-host)_ _(points: 15)_
 5. [x] **Task 5** — Build the end-of-run step: check, fix, commit or park _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Run the step at the end of a drive and prove it through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
-7. [ ] **Task 7** — Document when a run applies the checks, in the schema and `docs/config.md` _(layer: general)_ _(points: 10)_
+7. [x] **Task 7** — Document when a run applies the checks, in the schema and `docs/config.md` _(layer: general)_ _(points: 10)_
 8. [ ] **Task 8** — Update this repository's own script copies and the driver's documents _(layer: general)_ _(points: 10)_
 
 ## Scope register
