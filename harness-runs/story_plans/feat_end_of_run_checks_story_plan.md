@@ -24,7 +24,7 @@ The tasks ship in the configured layer order, catch-all last. The self-adopted c
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_checks/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the `end-of-run-fixes` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Add the `end-of-run-fixes` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Relaunch the run driver over a finished ledger when checks are configured _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Read the configured checks and the working copy's uncommitted changes _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Run one check or fix script, and keep the record of the tree before a fix _(layer: devscene-flow-host)_ _(points: 15)_

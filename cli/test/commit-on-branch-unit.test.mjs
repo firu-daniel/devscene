@@ -493,6 +493,41 @@ test('each artifact kind commits its table path under its table subject', async 
   }
 });
 
+test('end-of-run-fixes: the given paths in and out of the state directory in one commit, then exit 3', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ 'src/a.txt': 'a\n', 'unrelated.txt': 'seeded\n' });
+  await f.write('src/a.txt', 'fixed\n');
+  await f.write(NEEDS_REVIEW, 'note\n');
+  await f.write('unrelated.txt', 'changed\n');
+  const args = ['--artifact', 'end-of-run-fixes', '--path', 'src/a.txt', '--path', NEEDS_REVIEW];
+  const before = await f.tip();
+
+  const result = await f.call(args);
+  assert.equal(result.status, 0, output(result));
+  const after = await f.tip();
+  assert.equal((await f.mainGit('rev-parse', `${after}^`)).trim(), before);
+  assert.equal(parseReturn(result.stdout).subject, 'chore: Apply end-of-run fixes for feat_w');
+  assert.equal(await f.message(), 'chore: Apply end-of-run fixes for feat_w');
+  assert.equal(await f.changed(), `A\t${NEEDS_REVIEW}\nM\tsrc/a.txt`);
+  assert.equal(await f.status(), ' M unrelated.txt\n');
+
+  const again = await f.call(args);
+  assert.equal(again.status, 3, output(again));
+  assert.equal(again.stdout, 'error: nothing to commit\n');
+  assert.equal(await f.tip(), after);
+});
+
+test('end-of-run-fixes commits a deleted tracked file as a removal', async (t) => {
+  const f = await fixture(t);
+  await rm(join(f.wt, 'dir', 'gone.txt'));
+
+  const result = await f.call(['--artifact', 'end-of-run-fixes', '--path', 'dir/gone.txt']);
+  assert.equal(result.status, 0, output(result));
+  assert.equal(await f.message(), 'chore: Apply end-of-run fixes for feat_w');
+  assert.equal(await f.changed(), 'D\tdir/gone.txt');
+  assert.equal(await f.status(), '');
+});
+
 test('docs-document: a new document, the list and its records in one commit, then an update', async (t) => {
   const f = await fixture(t);
   await f.seed({ [DOC_TARGETS]: '- [ ] guide\n', 'unrelated.txt': 'seeded\n' });
@@ -721,6 +756,7 @@ test('every new refusal leaves the index, the git index and the branch byte-iden
     [['--unit', 'task', '--plan', STORY, '--id', 'one'], /^error: --id 'one' is not a number$/],
     [['--artifact', 'ledger', '--path', 'x.md'], /^error: --path is not taken by --artifact ledger$/],
     [['--artifact', 'rescreened-input'], /^error: --artifact rescreened-input needs at least one --path$/],
+    [['--artifact', 'end-of-run-fixes'], /^error: --artifact end-of-run-fixes needs at least one --path$/],
     [['--plan', STORY], /^error: a front-end flag needs --unit or --artifact$/],
   ];
   for (const [args, error] of usage) {

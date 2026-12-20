@@ -470,6 +470,7 @@ const ARTIFACT_ROWS = [
   ['fix-plan-round', '2', '4', '', `chore: Fix plan 2 round 4 for ${B}`, fixPlanRoundPaths('2', '_2')],
   ['fix-plan-round-partial', '1', '3', '', `chore: Fix plan 1 round 3 partial for ${B}`, fixPlanRoundPaths('1', '')],
   ['rescreened-input', '', '', '', `chore: Commit re-screened input edit for ${B}`, []],
+  ['end-of-run-fixes', '', '', '', `chore: Apply end-of-run fixes for ${B}`, []],
 ];
 
 async function artifact(dir, kind, round, iteration, entry) {
