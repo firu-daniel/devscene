@@ -15,7 +15,7 @@ The setting is wired through to its one consumer, the profile generator, and the
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Correct what `docs/config.md` says a remote job compares _(layer: general)_
+1. [x] **Finding 2** — Correct what `docs/config.md` says a remote job compares _(layer: general)_
 2. [ ] **Finding 1** — Leave a longer path that contains the home directory alone _(layer: cli, general)_
 
 ---
