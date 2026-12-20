@@ -26,7 +26,8 @@ No exception but `KeyboardInterrupt` and `SystemExit` escapes `main`. The steps 
 command line; each setup row's and table row's graph, `graph_file(flows, phase)`, loaded and
 declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
 scratch directory, removed file by file and then itself, never recursively; `Observations.bind`,
-its record `RECORD_FILENAME` in the log's `planning_directory`, so it outlives a killed drive;
+its record `RECORD_FILENAME` in the log's `planning_directory`, so it outlives a killed drive, and
+its closing label the engine's row of `CLOSING_LABELS`;
 `run_engine`, which checks the branch, then calls `Observations.start`, then runs the rows, each
 row's `NodeSessions` handed one `RunReportsTarget` over the worktree, `stateDir`, branch and
 `machine_needles` of the roots `ObservationsTarget` names; then, whichever way the drive ends —
@@ -35,7 +36,7 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Last, and only when the engine handed off `NEXT_DONE`,
+back to its bytes at `HEAD`. Last, and only when the `task` engine handed off `NEXT_DONE`,
 `run_end_of_run_step` runs the configured end-of-run checks, so they cover the files those two
 commits land: `passed` answers the hand-off, `park` answers `stopped: park`, each with the step's
 `consumed` added to the engine's without duplicates. **Nothing that writes a file on the branch may
@@ -79,6 +80,7 @@ from devscene_flow_host.host.engine_run import (
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
 from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
+    CLOSING_LABEL,
     RECORD_FILENAME,
     Observations,
     ObservationsTarget,
@@ -95,6 +97,7 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 
 PROGRAM: Final = "devscene-run-driver"
@@ -132,6 +135,7 @@ HANDED_OFF_STATUS: Final = 0
 FAULT_STATUS: Final = 2
 STOPPED_STATUS: Final = 3
 END_OF_RUN_NARRATION: Final = "[checks-drive] "
+CLOSING_LABELS: Final[Mapping[str, str]] = {TASK_ENGINE: CLOSING_LABEL, USER_REVIEW_ENGINE: ""}
 
 
 class UsageError(Exception):
@@ -329,6 +333,7 @@ async def _drive(
             home=home,
             now=datetime.now(UTC),
             log=drive,
+            closing_label=CLOSING_LABELS[invocation.engine],
         )
     )
     run_reports = RunReportsTarget(
@@ -376,7 +381,11 @@ async def _drive(
         )
         if not_committed is not None:
             drive(not_committed)
-    if outcome.kind == "handed_off" and outcome.next_entry == NEXT_DONE:
+    if (
+        invocation.engine == TASK_ENGINE
+        and outcome.kind == "handed_off"
+        and outcome.next_entry == NEXT_DONE
+    ):
         outcome = await _end_of_run(
             outcome,
             EndOfRunRequest(

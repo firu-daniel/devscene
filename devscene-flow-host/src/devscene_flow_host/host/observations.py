@@ -23,9 +23,11 @@ The rule:
   and then the file before the call returns, with no `await` between, so concurrent tasks lose
   nothing. On an unbound object `start` and `finish` do nothing and `commit` is a
   `CommitPointError`.
-- The file is what it held before this drive, less a trailing `CLOSING_LABEL`; then this drive's
+- The file is what it held before this drive, less a trailing `closing_label`; then this drive's
   section, `# Run driver — <UTC ts>` and its entries, present only once it has an entry or when this
-  drive created the file; then `CLOSING_LABEL`. A file that needs no change is not rewritten.
+  drive created the file; then the target's `closing_label`. With an empty label no label line is
+  written, and one the file already holds stays where it is. A file that needs no change is not
+  rewritten.
 - The whole text passes through `rewrite_machine_paths`. This drive's entries pass through it and
   then through `scrub_absolute_paths` first, in that order, so a path under a needle keeps its
   repo-relative form.
@@ -130,6 +132,7 @@ class ObservationsTarget:
     home: str | None
     now: datetime
     log: Callable[[str], None]
+    closing_label: str = CLOSING_LABEL
 
     @property
     def path(self) -> Path:
@@ -372,7 +375,7 @@ class Observations:
         except OSError as error:
             target.log(f"observations: cannot read '{target.rel}': {error}")
             return None
-        kept = _kept(held)
+        kept = _kept(held, target.closing_label)
         base = _with_recovered(kept, self._recovered)
         if base == kept:
             self._recovered_in_file = True
@@ -387,7 +390,8 @@ class Observations:
             return
         entries = "".join(self._rendered(entry) for entry in self._entries)
         section = f"{target.heading}\n\n{entries}" if entries or self._created else ""
-        text = rewrite_machine_paths(f"{self._base}{section}{CLOSING_LABEL}\n", self._needles)
+        closing = f"{target.closing_label}\n" if target.closing_label else ""
+        text = rewrite_machine_paths(f"{self._base}{section}{closing}", self._needles)
         try:
             replace_file(target.path, text.encode("utf-8", errors="surrogateescape"))
         except (OSError, UnicodeError) as error:
@@ -503,14 +507,14 @@ def _is_blank(line: str) -> bool:
     return not line.strip(_BLANK_CHARACTERS)
 
 
-def _kept(text: str) -> str:
+def _kept(text: str, closing_label: str) -> str:
     lines = text.split("\n")
     if lines and lines[-1] == "":
         lines.pop()
     last = len(lines)
     while last > 0 and _is_blank(lines[last - 1]):
         last -= 1
-    if last > 0 and lines[last - 1] == CLOSING_LABEL:
+    if last > 0 and lines[last - 1] == closing_label:
         last -= 1
     while last > 0 and _is_blank(lines[last - 1]):
         last -= 1

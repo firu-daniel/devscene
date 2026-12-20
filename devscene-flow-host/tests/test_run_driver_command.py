@@ -10,7 +10,9 @@ first drive's
 `graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
 every drive, a `graph_stop` answer reaching no setup row, commits the branch's observations file
 once, last, on a hand-off, a kill switch and a fault alike, and is declared as the console script
-`[project.scripts]` names.
+`[project.scripts]` names. A finished `user_review` round hands off `done` without running a
+configured end-of-run check, and its observations file carries no `# Task run (Phase D)` label,
+which a task run's ends with.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
 printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
@@ -316,6 +318,69 @@ def test_a_fully_resolved_ledger_hands_off_the_next_open_entry_consuming_nothing
         "commit-on-branch.sh --artifact ledger-flip --entry P0",
         _OBSERVATIONS_CALL,
     ]
+
+
+_FINISHED_ROUND: Final = (
+    "# Flow progress — feat_x   (engine: user_review, round 1)\n"
+    "\n"
+    "## Run mode\n"
+    "- phases: parity=false, qa=false, docs=false\n"
+    "- remote-skipped: none\n"
+    "- graph-hash: {digest}\n"
+    "\n"
+    "## Fix planning\n"
+    "- [x] R0. Untrusted input screened\n"
+    "- [x] R1. Fix plan written & converged\n"
+    "- [x] R2. Fix plan + source review committed\n"
+    "## Fixing\n"
+    "- [x] R3. All fix-plan findings implemented\n"
+    "- [-] RU. UI-test plan updated for the fixes\n"
+    "- [-] R4. QA passed\n"
+    "- [x] RG. Run gates passed\n"
+    "- [x] R5. Post-user-review statistics committed\n"
+)
+_LABEL: Final = "# Task run (Phase D)\n"
+
+
+def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing_label(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root)
+    (root / _LEDGER).write_text(
+        _FINISHED_ROUND.format(digest=run_digest(_FLOWS, ("user_review_setup",))), encoding="utf-8"
+    )
+    review = root / "state" / "user_reviews" / "feat_x_review.md"
+    review.parent.mkdir()
+    review.write_text("1. An observation\n", encoding="utf-8")
+    ran = tmp_path / "check-ran"
+    for name in ("check.sh", "fix.sh"):
+        script = root / "bin" / name
+        script.write_text(f'#!/usr/bin/env bash\ntouch "{ran}"\n', encoding="utf-8")
+        script.chmod(0o755)
+    config = json.loads((root / "devscene.config.json").read_text(encoding="utf-8"))
+    config["endOfRunChecks"] = [{"name": "c", "check": "bin/check.sh", "fix": "bin/fix.sh"}]
+    (root / "devscene.config.json").write_text(json.dumps(config), encoding="utf-8")
+    log = tmp_path / "run.log"
+    argv = _argv(root, log)
+    argv[argv.index("--engine") + 1] = "user_review"
+
+    assert _main(argv) == (0, "consumed:\nnext: done\n", "")
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        _SETUP_PASSED,
+        "[run-drive] hand-off: next done",
+    ]
+    assert not ran.exists()
+    observed = (root / _OBSERVATIONS).read_text(encoding="utf-8")
+    assert observed.startswith("# Run driver — ")
+    assert _LABEL not in observed
+
+
+def test_a_task_runs_observations_end_with_the_closing_label(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_repo(root, p1="x", p2="-", p3="x")
+    assert _main(_argv(root, tmp_path / "run.log"))[0] == 0
+    assert (root / _OBSERVATIONS).read_text(encoding="utf-8").endswith("\n\n" + _LABEL)
 
 
 def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> None:
