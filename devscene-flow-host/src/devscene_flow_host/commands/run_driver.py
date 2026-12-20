@@ -27,7 +27,7 @@ command line; each setup row's and table row's graph, `graph_file(flows, phase)`
 declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
 scratch directory, removed file by file and then itself, never recursively; `Observations.bind`,
 its record `RECORD_FILENAME` in the log's `planning_directory`, so it outlives a killed drive, and
-its closing label the engine's row of `CLOSING_LABELS`;
+its closing label the engine's row of `host/observations.py` → `CLOSING_LABELS`;
 `run_engine`, which checks the branch, then calls `Observations.start`, then runs the rows, each
 row's `NodeSessions` handed one `RunReportsTarget` over the worktree, `stateDir`, branch and
 `machine_needles` of the roots `ObservationsTarget` names; then, whichever way the drive ends —
@@ -80,7 +80,7 @@ from devscene_flow_host.host.engine_run import (
 from devscene_flow_host.host.ledger_creation import REMOTE_SKIPPABLE
 from devscene_flow_host.host.node_sessions import RunReportsTarget, planning_directory
 from devscene_flow_host.host.observations import (
-    CLOSING_LABEL,
+    CLOSING_LABELS,
     RECORD_FILENAME,
     Observations,
     ObservationsTarget,
@@ -97,7 +97,7 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
+from devscene_flow_host.records.ledger import TASK_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 
 PROGRAM: Final = "devscene-run-driver"
@@ -135,7 +135,6 @@ HANDED_OFF_STATUS: Final = 0
 FAULT_STATUS: Final = 2
 STOPPED_STATUS: Final = 3
 END_OF_RUN_NARRATION: Final = "[checks-drive] "
-CLOSING_LABELS: Final[Mapping[str, str]] = {TASK_ENGINE: CLOSING_LABEL, USER_REVIEW_ENGINE: ""}
 
 
 class UsageError(Exception):

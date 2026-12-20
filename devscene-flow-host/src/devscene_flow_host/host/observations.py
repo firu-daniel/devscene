@@ -28,6 +28,7 @@ The rule:
   drive created the file; then the target's `closing_label`. With an empty label no label line is
   written, and one the file already holds stays where it is. A file that needs no change is not
   rewritten.
+- `CLOSING_LABELS` maps an engine to the label its file ends on, empty for none.
 - The whole text passes through `rewrite_machine_paths`. This drive's entries pass through it and
   then through `scrub_absolute_paths` first, in that order, so a path under a needle keeps its
   repo-relative form.
@@ -63,10 +64,11 @@ Deliberately not covered:
 """
 
 import json
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
+from types import MappingProxyType
 from typing import Final
 
 from devscene_flow_host.host.commit_points import (
@@ -81,6 +83,7 @@ from devscene_flow_host.records.branch_artifacts import (
     OBSERVATIONS_DIRECTORY as OBSERVATIONS_DIRECTORY,
 )
 from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import (
     Needle,
     machine_needles,
@@ -99,6 +102,9 @@ CATEGORIES: Final = (
     "convention",
 )
 CLOSING_LABEL: Final = "# Task run (Phase D)"
+CLOSING_LABELS: Final[Mapping[str, str]] = MappingProxyType(
+    {TASK_ENGINE: CLOSING_LABEL, USER_REVIEW_ENGINE: ""}
+)
 OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
 REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"
