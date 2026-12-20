@@ -1,8 +1,8 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the two setup graphs, the fix-planning graph, the unit-loop graph, the two review
-graphs, the branch review graph, the skeptic review graph, the Run gates graph, the docs-survey
-graph, the branch-statistics graph, the improvement-observations graph, the clarification-digest
-graph and the run-complete graph — agrees with the plugin
+planning graph, the two setup graphs, the fix-planning graph, the user-review fixes graph, the
+unit-loop graph, the two review graphs, the branch review graph, the skeptic review graph, the Run
+gates graph, the docs-survey graph, the branch-statistics graph, the improvement-observations
+graph, the clarification-digest graph and the run-complete graph — agrees with the plugin
 documents it duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
@@ -125,6 +125,20 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   reported at `nodes.gates.outcomes.round_cap` when it routes to a node, binds elsewhere or
   carries another reason, at `nodes.gates.outcomes` when the edge is missing, and at `nodes` when
   the function node is.
+- 19 `limit-guards-implement`, for `user_review_fixes` only: `host/entry_loop.py` → `LIMIT_NODE`
+  is a function node whose `function` is `CHECK_REVIEW_LIMIT`, reported at
+  `nodes.limit.function`; it declares `WITHIN_OUTCOME` and `SPENT_OUTCOME`, reported at
+  `nodes.limit.outcomes`; its `SPENT_OUTCOME` edge is a binding edge to a stop binding with the
+  reason `cap`, reported at `nodes.limit.outcomes.spent`; and every route, resume and skip to
+  `IMPLEMENT_NODE` leaves `LIMIT_NODE`, reported at `nodes.<id>.outcomes.<outcome>` or
+  `nodes.<id>.skip[<i>].to`. A graph with no `LIMIT_NODE` function node, whose finding replaces
+  every other of this check, or with no `IMPLEMENT_NODE` dispatch node is reported at `nodes`.
+- 20 `fix-row-in-core`, for `user_review_fixes` only: `host/fix_item_row.py` →
+  `fix_item_row(1)`'s `findings_folder`, written back, equals the `<per_item_findings_root>` path
+  of `FIX_ITEMS_CORE` → `## Setup` step 2 table followed by `item_<K>/`, reported at
+  `rows.<flow>.findings_folder`; and its `review_first_line` is backticked in row `UR-A` of the
+  flow core's `## Substitution table`, reported at `rows.<flow>.review_first_line`. A table or row
+  that yields nothing is a finding.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
@@ -180,6 +194,7 @@ from devscene_flow_host.host.clarification_digest_step import (
 from devscene_flow_host.host.docs_survey_step import DOCS_SURVEY_FUNCTIONS, TICK_DOCS_SURVEY
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
+    CHECK_REVIEW_LIMIT,
     COMMIT_ENTRY,
     COMMIT_QUESTIONS,
     COMMIT_REVIEW,
@@ -187,12 +202,16 @@ from devscene_flow_host.host.entry_loop import (
     FLIP_ROW_ENTRY,
     GENERATE_NODE,
     ITERATION_COUNTER,
+    LIMIT_NODE,
     META_NODE,
     REVIEW_ASK_BINDING,
     REVISE_NODE,
+    SPENT_OUTCOME,
+    WITHIN_OUTCOME,
     LoopRow,
     ReviewGenerator,
 )
+from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW, fix_item_row
 from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
 from devscene_flow_host.host.fix_plan_functions import (
     COMMIT_FIX_PLAN,
@@ -272,6 +291,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         # This one moves its command's steps 4 and 5, and the screen between them.
         "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
         FIX_PLANNING_FLOW: "plugin/instructions/user_review_fix_plan_writing_instructions_core.md",
+        FIX_ITEMS_FLOW: "plugin/instructions/unit_loop_core.md",
         IMPLEMENTATION_FLOW: "plugin/instructions/unit_loop_core.md",
         PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
@@ -289,6 +309,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
 # generator row's `GENERATE_NODE` excepted.
 LOOP_FLOWS: Final = frozenset(
     {
+        FIX_ITEMS_FLOW,
         IMPLEMENTATION_FLOW,
         PARITY_REVIEW_FLOW,
         ARCHITECTURE_REVIEW_FLOW,
@@ -298,6 +319,8 @@ LOOP_FLOWS: Final = frozenset(
 )
 # The core whose `## Setup` step 2 table a review row's generator tokens restate.
 GENERATOR_CORE: Final = "plugin/instructions/plan_orchestration_instructions_core.md"
+# The core whose `## Setup` step 2 table row `UR-A`'s placeholders resolve from.
+FIX_ITEMS_CORE: Final = "plugin/instructions/user_review_fixes_instructions_core.md"
 # The shared modules a flow's dispatch nodes may cut their prompt from besides the flow core.
 PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType(
     {
@@ -315,6 +338,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         "task_setup": SETUP_FUNCTIONS,
         "user_review_setup": SETUP_FUNCTIONS,
         FIX_PLANNING_FLOW: FIX_PLAN_FUNCTIONS,
+        FIX_ITEMS_FLOW: entry_loop.FUNCTIONS,
         IMPLEMENTATION_FLOW: entry_loop.FUNCTIONS,
         PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
@@ -357,6 +381,11 @@ _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _GATES_NODE: Final = "gates"
 _ROUND_CAP_REASON: Final = "round_cap"
+_SPENT_REASON: Final = "cap"
+_FINDINGS_ROOT_TOKEN: Final = "per_item_findings_root"
+_ITEM_FOLDER: Final = "item_<K>/"
+_ROWS_HEADING: Final = "## Substitution table"
+_FIX_ROW_START: Final = "| `UR-A` |"
 _PLUGIN_DIRECTORY: Final = "plugin"
 _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
     {
@@ -434,6 +463,15 @@ def _between(lines: list[str], start: str, stop: str) -> list[str]:
 def _setup_table(core_lines: list[str], step: str) -> list[str]:
     """The lines of the core's `## Setup` step opening with `step`, up to step 3."""
     return _between(_between(core_lines, _SETUP_HEADING, "## "), step, _NEXT_STEP)
+
+
+def _setup_paths(core_lines: list[str]) -> dict[str, str]:
+    """Each placeholder of the core's `## Setup` step 2 table to its backticked `Path` cell."""
+    return {
+        m.group(1): m.group(2)
+        for line in _setup_table(core_lines, _GENERATOR_PATHS_STEP)
+        if (m := _SETUP_ROW.match(line))
+    }
 
 
 def _written_back(template: str) -> str:
@@ -995,11 +1033,7 @@ def _generate_tokens_violations(
                 graph, META_NODE, repo_root, meta.tokens, (BRANCH_TOKEN, META_REVIEW_INDEX_TOKEN)
             )
         )
-    table = {
-        m.group(1): m.group(2)
-        for line in _setup_table(_read(repo_root, GENERATOR_CORE), _GENERATOR_PATHS_STEP)
-        if (m := _SETUP_ROW.match(line))
-    }
+    table = _setup_paths(_read(repo_root, GENERATOR_CORE))
     if not table:
         found.append(
             Violation(
@@ -1220,6 +1254,33 @@ def _question_park_violations(graph: FlowGraph, push_node: str, binding: str) ->
     ]
 
 
+def _undeclared_outcome(check: str, node: FunctionNode, outcome: str) -> Violation:
+    return Violation(
+        f"nodes.{node.id}.outcomes",
+        f"{check}: function node '{node.id}' declares no '{outcome}' outcome",
+    )
+
+
+def _stop_violations(
+    check: str, graph: FlowGraph, node: FunctionNode, outcome: str, reason: str
+) -> list[Violation]:
+    """`node`'s `outcome` edge is a binding edge to a stop binding with the reason `reason`."""
+    edge = node.outcomes.get(outcome)
+    if edge is None:
+        return [_undeclared_outcome(check, node, outcome)]
+    if not isinstance(edge, BindingEdge):
+        problem = f"routes '{outcome}' to a node, not to a stop binding"
+    elif not isinstance(graph.vocabulary.bindings.get(edge.binding), StopBinding):
+        problem = f"binds '{outcome}' to '{edge.binding}', which is not a stop binding"
+    elif edge.reason != reason:
+        problem = f"stops '{outcome}' with reason '{edge.reason}', not '{reason}'"
+    else:
+        return []
+    return [
+        Violation(f"nodes.{node.id}.outcomes.{outcome}", f"{check}: node '{node.id}' {problem}")
+    ]
+
+
 def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
     node = graph.nodes.get(_GATES_NODE)
     if not isinstance(node, FunctionNode):
@@ -1228,31 +1289,104 @@ def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
                 "nodes", f"gate-stops: flow '{graph.flow}' has no '{_GATES_NODE}' function node"
             )
         ]
-    edge = node.outcomes.get(ROUND_CAP_OUTCOME)
-    if edge is None:
+    return _stop_violations("gate-stops", graph, node, ROUND_CAP_OUTCOME, _ROUND_CAP_REASON)
+
+
+def _ways_into(graph: FlowGraph, target: str) -> list[tuple[str, str]]:
+    """The source node and the path of each route, resume and skip to `target`."""
+    found: list[tuple[str, str]] = []
+    for node_id, node in graph.nodes.items():
+        if not isinstance(node, (DispatchNode, FunctionNode, RoundNode)):
+            continue
+        for outcome, edge in node.outcomes.items():
+            if (edge.to if isinstance(edge, RouteEdge) else edge.resume) == target:
+                found.append((node_id, f"nodes.{node_id}.outcomes.{outcome}"))
+        if not isinstance(node, RoundNode):
+            for index, entry in enumerate(node.skip or ()):
+                if entry.to == target:
+                    found.append((node_id, f"nodes.{node_id}.skip[{index}].to"))
+    return found
+
+
+def _limit_violations(graph: FlowGraph) -> list[Violation]:
+    check = "limit-guards-implement"
+    limit = graph.nodes.get(LIMIT_NODE)
+    if not isinstance(limit, FunctionNode):
         return [
-            Violation(
-                f"nodes.{_GATES_NODE}.outcomes",
-                f"gate-stops: function node '{_GATES_NODE}' declares no '{ROUND_CAP_OUTCOME}'"
-                " outcome",
-            )
+            Violation("nodes", f"{check}: flow '{graph.flow}' has no '{LIMIT_NODE}' function node")
         ]
-    if not isinstance(edge, BindingEdge):
-        problem = f"routes '{ROUND_CAP_OUTCOME}' to a node, not to a stop binding"
-    elif not isinstance(graph.vocabulary.bindings.get(edge.binding), StopBinding):
-        problem = f"binds '{ROUND_CAP_OUTCOME}' to '{edge.binding}', which is not a stop binding"
-    elif edge.reason != _ROUND_CAP_REASON:
-        problem = (
-            f"stops '{ROUND_CAP_OUTCOME}' with reason '{edge.reason}', not '{_ROUND_CAP_REASON}'"
+    found: list[Violation] = []
+    if limit.function != CHECK_REVIEW_LIMIT:
+        found.append(
+            Violation(
+                f"nodes.{LIMIT_NODE}.function",
+                f"{check}: node '{LIMIT_NODE}' runs '{limit.function}', not '{CHECK_REVIEW_LIMIT}'",
+            )
         )
-    else:
-        return []
-    return [
+    if WITHIN_OUTCOME not in limit.outcomes:
+        found.append(_undeclared_outcome(check, limit, WITHIN_OUTCOME))
+    found.extend(_stop_violations(check, graph, limit, SPENT_OUTCOME, _SPENT_REASON))
+    if not isinstance(graph.nodes.get(IMPLEMENT_NODE), DispatchNode):
+        found.append(
+            Violation(
+                "nodes", f"{check}: flow '{graph.flow}' has no '{IMPLEMENT_NODE}' dispatch node"
+            )
+        )
+    found.extend(
         Violation(
-            f"nodes.{_GATES_NODE}.outcomes.{ROUND_CAP_OUTCOME}",
-            f"gate-stops: node '{_GATES_NODE}' {problem}",
+            at, f"{check}: node '{node_id}' leads to '{IMPLEMENT_NODE}' without '{LIMIT_NODE}'"
         )
+        for node_id, at in _ways_into(graph, IMPLEMENT_NODE)
+        if node_id != LIMIT_NODE
+    )
+    return found
+
+
+def _fix_row_violations(
+    flow: str, core: str, core_lines: list[str], repo_root: Path
+) -> list[Violation]:
+    row = fix_item_row(1)
+    found: list[Violation] = []
+    root = _setup_paths(_read(repo_root, FIX_ITEMS_CORE)).get(_FINDINGS_ROOT_TOKEN)
+    folder = _written_back(row.findings_folder or "").replace("{k}", "<K>")
+    if root is None:
+        found.append(
+            Violation(
+                "",
+                f"fix-row-in-core: `<{_FINDINGS_ROOT_TOKEN}>` yields no path in {FIX_ITEMS_CORE}"
+                " ## Setup step 2 table; refusing to pass without it",
+            )
+        )
+    elif folder != root + _ITEM_FOLDER:
+        found.append(
+            Violation(
+                f"rows.{flow}.findings_folder",
+                f"fix-row-in-core: findings folder is '{folder}', {FIX_ITEMS_CORE}"
+                f" ## Setup step 2 table gives '{root}{_ITEM_FOLDER}'",
+            )
+        )
+    stated = [
+        line
+        for line in _between(core_lines, _ROWS_HEADING, "## ")
+        if line.startswith(_FIX_ROW_START)
     ]
+    if not stated:
+        found.append(
+            Violation(
+                "",
+                f"fix-row-in-core: {core} {_ROWS_HEADING} yields no row `UR-A`;"
+                " refusing to pass without it",
+            )
+        )
+    elif f"`{row.review_first_line}`" not in stated[0]:
+        found.append(
+            Violation(
+                f"rows.{flow}.review_first_line",
+                f"fix-row-in-core: review first line '{row.review_first_line}' is not in row"
+                f" `UR-A` of {core} {_ROWS_HEADING}",
+            )
+        )
+    return found
 
 
 def _has_findings_folder(graph: FlowGraph) -> bool:
@@ -1273,6 +1407,7 @@ def core_agreement_violations(
     graph: FlowGraph, repo_root: Path, *, rows: Mapping[str, LoopRow] = LOOP_ROWS
 ) -> list[Violation]:
     found = _ledger_violations(graph, repo_root)
+    fix_findings: list[Violation] = []
     core = CORE_FOR_FLOW.get(graph.flow)
     row = rows.get(graph.flow) if graph.flow in LOOP_FLOWS else None
     generator = row.generator if row is not None else None
@@ -1322,12 +1457,18 @@ def core_agreement_violations(
             found.extend(_fix_loop_dispatch_violations(graph))
         else:
             found.extend(_prompt_source_violations(graph, core, repo_root))
+        if graph.flow == FIX_ITEMS_FLOW:
+            fix_findings = [
+                *_limit_violations(graph),
+                *_fix_row_violations(graph.flow, core, core_lines, repo_root),
+            ]
     return (
         found
         + _function_bound_violations(graph)
         + _function_failure_violations(graph)
         + _function_park_violations(graph, generator)
         + (_gate_stop_violations(graph) if graph.flow == RUN_GATES_FLOW else [])
+        + fix_findings
     )
 
 
