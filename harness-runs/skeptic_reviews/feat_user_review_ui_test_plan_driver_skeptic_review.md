@@ -38,7 +38,7 @@ No parity review exists, because `phases.parity` is `false`. No `**Assumption:**
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Say what the next launch does with an uncommitted plan edit in the questions and not-done park templates _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Say what the next launch does with an uncommitted plan edit in the questions and not-done park templates _(layer: devscene-flow-host)_
 
 ## Should Fix
 
