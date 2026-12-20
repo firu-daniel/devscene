@@ -15,4 +15,26 @@
 - **evidence:** binding <escalate> at meta, reason cap
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-20T11:10:57Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 43 screen_review prompt-injection-reviewer 1/3 SAFE 8s 0.181395; 44 implement layer-implementer 1/3 implemented 36s 0.47931619999999997; 45 implement layer-implementer 1/3 implemented 48s 0.48623340000000004; 46 implement layer-implementer 1/3 implemented 56s 1.2655460000000003; 47 implement layer-implementer 1/3 implemented 72s 0.8315132000000001; 48 generate skeptic-reviewer 1/3 FAIL 283s 3.917638599999999; 49 meta review-plan-reviewer 1/3 PASS 91s 2.2209998000000004; 50 implement layer-implementer 1/3 implemented 171s 0.7529592; 51 write statistics-plan-writer 1/3 written 32s 0.3904882
+- **cost this run:** 9 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** layer-implementer: 1 call(s) in 1 session(s); review-plan-reviewer: 1 call(s) in 1 session(s); skeptic-reviewer: 4 call(s) in 1 session(s); statistics-plan-writer: 1 call(s) in 1 session(s)
+- **cost this run:** 7 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds; the code review: 5 rounds
+- **cost this run:** 2 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the meta-review of the skeptic review
+- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing
+
 # Task run (Phase D)
