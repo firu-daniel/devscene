@@ -4159,6 +4159,8 @@ planning_driver_run() {
   local driver_args
   PLANNING_DRIVER_PAUSE_DETAIL=""
   PLANNING_DRIVER_STOP_KIND=""
+  local drive_work="planning"
+  if [ "$engine" = "user_review" ]; then drive_work="round start"; fi
 
   driver_args=(--engine "$engine" --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"
@@ -4170,7 +4172,7 @@ planning_driver_run() {
     driver_args+=(--remote-skipped qa)
   fi
 
-  log "planning driver: '$branch' driving its planning with $PLANNING_DRIVER_PLUGIN_ROOT"
+  log "planning driver: '$branch' driving its $drive_work with $PLANNING_DRIVER_PLUGIN_ROOT"
   # The hold the engine head takes, taken for this subshell across the driver
   # and released after it; the engine session takes its own.
   HR_KEEP_AWAKE_PID=""
@@ -4223,7 +4225,7 @@ planning_driver_run() {
       esac
       case "$stop_line" in
         "stopped: undelivered")
-          PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive planning dispatches undelivered — "
+          PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive $drive_work dispatches undelivered — "
           ;;
         "stopped: budget")
           PLANNING_DRIVER_PAUSE_DETAIL="stopped before a set that did not fit the job's remaining time — "

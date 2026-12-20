@@ -17,7 +17,7 @@ The driver does what the task prompt asks of a round's start, and one Must Fix c
 3. [x] **Finding 1** — Bound the Done summary's UI-test plan search by the round's own flips _(layer: plugin)_
 4. [x] **Finding 6** — Correct the setup functions' docstring on who pushes the ledger commit _(layer: devscene-flow-host)_
 5. [x] **Finding 5** — Add the header forms and the screened line to the ledger readers table _(layer: general)_
-6. [ ] **Finding 4** — Name a round's start, not planning, in the watcher's log line and pause notification _(layer: cli, general)_
+6. [x] **Finding 4** — Name a round's start, not planning, in the watcher's log line and pause notification _(layer: cli, general)_
 
 ---
 

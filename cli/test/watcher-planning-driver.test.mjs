@@ -90,6 +90,7 @@ const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const WORK_INTERVALS = `${STATE_DIR}/autonomous_logs/${BRANCH}.work-intervals.jsonl`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
+const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start dispatches undelivered — ';
 const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
 const PAUSE_TS = '2026-12-05T00:00:00Z';
 /** The driver's budget stop, with the pause record its `write_pause` leaves. */
@@ -1482,6 +1483,19 @@ test('a round handed off at next: done launches no engine session', async (t) =>
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a round whose driver stops undelivered: the run pauses and its one paused notification names the round start', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: undelivered', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+  assert.ok(paused[0].detail.startsWith(ROUND_UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
 });
 
 test('a round whose driver parks holding pair 1: no session, and pair 1 stays at the top level', async (t) => {
