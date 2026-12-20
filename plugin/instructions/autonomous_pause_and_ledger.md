@@ -165,6 +165,10 @@ existing ledger's header round with the **active round** (the latest `<branch>_r
 - **older** header round → **re-seed**: overwrite it from the template with the new round number;
 - no ledger → **create** it from the template with the active round.
 
+**A round the run driver started** (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` →
+`## Steps`): the ledger is already the active round's. Read it, create, re-seed and screen nothing, and resume
+by §1.7.
+
 ⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
 §1.7 skips the entire fix cycle, **silently voiding the round**.
 
@@ -180,14 +184,15 @@ three, or none.** A fork never re-seeds a ledger for such an edit and never reco
 §1.8 escalates it.
 
 **The screen entry.** Run the screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) before
-every creation, re-seed and resume. It hands the owning fork its `SAFE` `(path, sha)` pairs.
+every creation, re-seed and resume, except on a round the run driver started (above). It hands the owning fork
+its `SAFE` `(path, sha)` pairs.
 - **Task engine:** the creation write lays `P0` down `[x]` with one §1.3 record line per pair.
 - **User-review engine:** the create and re-seed writes lay `R0` down `[x]` with this session's pairs **plus
   every `screened:` line of the ledger being replaced**, whether it sat under `P0` or an earlier `R0`.
 - **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
   flip (§1.5). On a ledger with no `P0` / `R0` line, that flip first inserts the entry `[x]` as the first
-  line of its section. A task-engine launch whose screen passed and that finds `P0` `[ ]` flips it to `[x]`
-  in that same edit, whether or not it appends a line.
+  line of its section. A launch whose screen passed and that finds its engine's `P0` or `R0` `[ ]` flips it to
+  `[x]` in that same edit, whether or not it appends a line.
 - **A launch whose screen parks** writes nothing to the ledger.
 
 Commit every creation and re-seed at once with §1.6's creation call. A same-round resume commits nothing.
@@ -202,7 +207,8 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU` and `RG` included |
 
-The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps. **Sub-agents never touch the ledger.**
+The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, and writes `R0` when it started the
+round. **Sub-agents never touch the ledger.**
 
 `P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.
 
