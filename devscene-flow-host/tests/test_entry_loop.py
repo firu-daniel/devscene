@@ -3,7 +3,10 @@ entry, re-read on every call — `first_open_unit` gives it, or `None` when ever
 `pick_entry` answers `next` for it and `done` once none is open, fails a unit still `[ ]` after
 its commit and a layer `devscene.config.json` does not configure, and does not fail an entry that
 ticked; `advance_layer` answers `more_layers` until the `layer` counter reaches the entry's last
-layer; `commit_entry` runs the wrapper's `--unit` call and narrates `<unit label> committed: <sha>
+layer; `check_review_limit` asks its callable about the open entry and the `layer` counter,
+answers `within` on `None` and `spent` with the detail otherwise, and fails with no callable, with
+no open entry and on the callable's `RecordError`; `commit_entry` runs the wrapper's `--unit` call
+and narrates `<unit label> committed: <sha>
 <subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
 saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
 `no_work` without tripping `pick`'s guard; `flip_row_entry` fails a row owning no ledger entry
@@ -40,7 +43,7 @@ Deliberately not covered:
 
 import asyncio
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
@@ -59,6 +62,7 @@ from devscene_flow_host.host.entry_loop import (
 )
 from devscene_flow_host.host.loop_rows import PARITY_ROW
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.readiness import ReadinessEntry
 
 _BRANCH = "feat_x"
@@ -181,6 +185,7 @@ def _functions(
     narrated: list[str],
     notes: UnitNotes,
     committed: list[str] | None = None,
+    review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
 ) -> EntryLoopFunctions:
     return EntryLoopFunctions(
         row,
@@ -193,6 +198,7 @@ def _functions(
         narrate=narrated.append,
         notes=notes,
         on_committed=(committed if committed is not None else []).append,
+        review_limit=review_limit,
     )
 
 
@@ -299,6 +305,90 @@ def test_advance_layer_answers_more_layers_then_last_layer_over_two_layers(tmp_p
     )
     assert _run(functions, _call("advance", "advance_layer", {"layer": 1})) == Completed(
         "last_layer"
+    )
+
+
+# --- check_review_limit -------------------------------------------------------------------------
+
+
+def test_check_review_limit_is_within_while_the_limit_has_room(tmp_path: Path) -> None:
+    root, wrapper = _plant(
+        tmp_path,
+        _index(
+            "1. [x] **Finding 1** — a _(layer: cli)_",
+            "2. [ ] **Finding 2** — b _(layer: cli, plugin)_",
+        ),
+    )
+    asked: list[tuple[str, int]] = []
+
+    def room(entry: ReadinessEntry, layer: int) -> str | None:
+        asked.append((entry.id, layer))
+        return None
+
+    functions = _functions(
+        _FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes(), review_limit=room
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 1})) == Completed(
+        "within"
+    )
+    assert asked == [("2", 1)]
+
+
+def test_check_review_limit_is_spent_with_the_callables_detail(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — a _(layer: cli)_"))
+    functions = _functions(
+        _FINDING_ROW,
+        root,
+        wrapper,
+        narrated=[],
+        notes=UnitNotes(),
+        review_limit=lambda _entry, _layer: "5 failed reviews of layer cli",
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Completed(
+        "spent", "5 failed reviews of layer cli"
+    )
+
+
+def test_check_review_limit_fails_a_row_with_no_review_limit(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — a _(layer: cli)_"))
+    functions = _functions(_FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Failed(
+        "agent", "check_review_limit at 'limit': row C has no review limit"
+    )
+
+
+def test_check_review_limit_fails_with_no_open_entry(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [x] **Finding 1** — a _(layer: cli)_"))
+    functions = _functions(
+        _FINDING_ROW,
+        root,
+        wrapper,
+        narrated=[],
+        notes=UnitNotes(),
+        review_limit=lambda _entry, _layer: None,
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Failed(
+        "agent",
+        "check_review_limit at 'limit': state/story_plans/feat_x_story_plan.md has no [ ] entry",
+    )
+
+
+def test_check_review_limit_maps_the_callables_record_error(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — a _(layer: cli)_"))
+
+    def unreadable(entry: ReadinessEntry, layer: int) -> str | None:
+        raise RecordError("the review count cannot be read")
+
+    functions = _functions(
+        _FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes(), review_limit=unreadable
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Failed(
+        "agent", "the review count cannot be read"
     )
 
 

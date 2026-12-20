@@ -7,8 +7,9 @@ The rule:
 - The unit is the readiness index's first `[ ]` entry, chosen by `first_open_unit` alone and
   re-read from the index on every call; nothing about it is kept in the walk. An index
   `read_readiness` cannot read, or a `devscene.config.json` `read_config` cannot read, is
-  `Failed("agent", <the RecordError's message>)`; so is `advance_layer` or `commit_entry` with no
-  open entry.
+  `Failed("agent", <the RecordError's message>)`, as is a `RecordError` the `review_limit`
+  callable raises; so is `advance_layer`, `check_review_limit` or `commit_entry` with no open
+  entry.
 - `open_unit` is every read of the index here: `first_open_unit(read_readiness(<index>))` for
   every row, whatever the ledger says. An absent index is the readiness `RecordError`, and an
   index with no entry, a clean review's, has no open unit.
@@ -29,6 +30,10 @@ The rule:
   one drive long.
 - `advance_layer` answers `MORE_LAYERS_OUTCOME` when `counters[LAYER_COUNTER] + 1` is below the
   entry's layer count, else `LAST_LAYER_OUTCOME`.
+- `check_review_limit` asks the `review_limit` callable about the open entry and
+  `counters[LAYER_COUNTER]`: `None`, room left, is `Completed(WITHIN_OUTCOME)`, and a one-line
+  detail, the layer's limit spent, is `Completed(SPENT_OUTCOME, <detail>)`. With no callable it is
+  `Failed("agent", "check_review_limit at '<node>': row <row> has no review limit")`.
 - `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
   `id`, the rendered findings folder when the row has one, and `require_work` from
   `UnitNotes.require_work`. A `CommitNoWorkError` (exit 5: nothing ticked) is
@@ -99,6 +104,7 @@ Deliberately not covered:
 - Which node a walk starts or resumes at, and the loop's exits: the drive's entry and the row
   runner.
 - The graph's nodes and edges: the canonical graph binds these names and outcomes.
+- Counting a layer's failed reviews: the `review_limit` callable's.
 - Which ledger entry a row owns: the row table sets `LoopRow.ledger_entry`.
 - The reviewer's prompt, and what `ReviewGenerator.tokens` and `MetaReview.tokens` render to in
   it: the prompt builder. Reading the reviewers' returns, and writing the question park.
@@ -144,6 +150,7 @@ from devscene_flow_host.records.ledger import RESOLVED_VALUES, read_ledger_entri
 from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 
 PICK_NODE: Final = "pick"
+LIMIT_NODE: Final = "limit"
 GENERATE_NODE: Final = "generate"
 ANSWER_NODE: Final = "answer"
 REVISE_NODE: Final = "revise"
@@ -156,6 +163,7 @@ PICK_ENTRY: Final = "pick_entry"
 ADVANCE_LAYER: Final = "advance_layer"
 COMMIT_ENTRY: Final = "commit_entry"
 FLIP_ROW_ENTRY: Final = "flip_row_entry"
+CHECK_REVIEW_LIMIT: Final = "check_review_limit"
 COMMIT_REVIEW: Final = "commit_review"
 COMMIT_QUESTIONS: Final = "commit_questions"
 QUESTIONS_PUSH_NODE: Final = "questions_push"
@@ -164,6 +172,8 @@ NEXT_OUTCOME: Final = "next"
 DONE_OUTCOME: Final = "done"
 MORE_LAYERS_OUTCOME: Final = "more_layers"
 LAST_LAYER_OUTCOME: Final = "last_layer"
+WITHIN_OUTCOME: Final = "within"
+SPENT_OUTCOME: Final = "spent"
 NO_WORK_OUTCOME: Final = "no_work"
 RETURNED_OUTCOME: Final = "returned"
 QUESTIONS_OUTCOME: Final = "questions"
@@ -174,6 +184,7 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         ADVANCE_LAYER: LAST_LAYER_OUTCOME,
         COMMIT_ENTRY: COMMITTED_OUTCOME,
         FLIP_ROW_ENTRY: COMMITTED_OUTCOME,
+        CHECK_REVIEW_LIMIT: WITHIN_OUTCOME,
         COMMIT_REVIEW: COMMITTED_OUTCOME,
         COMMIT_QUESTIONS: COMMITTED_OUTCOME,
         FLIP_META_ENTRY: COMMITTED_OUTCOME,
@@ -324,6 +335,7 @@ class EntryLoopFunctions:
         narrate: Callable[[str], None],
         notes: UnitNotes,
         on_committed: Callable[[str], None] = lambda _label: None,
+        review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
     ) -> None:
         self._row = row
         self._repo_root = repo_root
@@ -335,6 +347,7 @@ class EntryLoopFunctions:
         self._narrate = narrate
         self._notes = notes
         self._on_committed = on_committed
+        self._review_limit = review_limit
         self._picked: tuple[str, str] | None = None
         self._committed_since_pick = False
 
@@ -374,6 +387,8 @@ class EntryLoopFunctions:
             if call.counters.get(LAYER_COUNTER, 0) + 1 < len(entry.layers):
                 return Completed(MORE_LAYERS_OUTCOME)
             return Completed(LAST_LAYER_OUTCOME)
+        if call.function == CHECK_REVIEW_LIMIT:
+            return self._check_review_limit(call, entry)
         return await self._commit(entry)
 
     def _pick(self, entry: ReadinessEntry | None) -> NodeResult:
@@ -396,6 +411,17 @@ class EntryLoopFunctions:
         self._committed_since_pick = False
         self._notes.begin_unit()
         return Completed(NEXT_OUTCOME)
+
+    def _check_review_limit(self, call: Call, entry: ReadinessEntry) -> NodeResult:
+        if self._review_limit is None:
+            return Failed(
+                "agent",
+                f"{CHECK_REVIEW_LIMIT} at '{call.node}': row {self._row.row} has no review limit",
+            )
+        spent = self._review_limit(entry, call.counters.get(LAYER_COUNTER, 0))
+        if spent is None:
+            return Completed(WITHIN_OUTCOME)
+        return Completed(SPENT_OUTCOME, spent)
 
     async def _commit(self, entry: ReadinessEntry) -> NodeResult:
         row = self._row

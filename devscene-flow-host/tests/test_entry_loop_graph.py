@@ -12,7 +12,9 @@ here as literals, loads through `graphscene.load_graph`, and `meta_review` witho
 refused, and still equals that variant with `verdicts` and `meta_cap_summary` at their defaults;
 the shipped `task_skeptic_review.graph.json` is that variant with `verdicts=True`, its writer's and
 meta-reviewer's three values and its `meta_cap_summary`, written here as literals, and `verdicts`
-or `meta_cap_summary` without `meta_review` is refused; and, walked under GraphScene's run mode
+or `meta_cap_summary` without `meta_review` is refused; the shipped
+`user_review_fixes.graph.json` is the `limited` variant with `review` and `closes_row`, and
+`limited` without either is refused; and, walked under GraphScene's run mode
 with the real `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it
 walks every open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps
 review at 5, leaks no counter across units, takes the dispositioned and already-passing routes,
@@ -25,8 +27,11 @@ implementer returns `park_point_landed` skips review, commits without `--require
 on every variant, its narration ending `; park point landed: <cause>`, while an `implemented` unit
 with no work file is still refused and redone from `pick`; the
 `closes_row` variant ticks the row's ledger entry `A` once no entry is open, then pushes and ends;
-and the `generator` variant, on a `PASS` over an index with no entry, commits the review with its
-tick and closes the row with no `implement`.
+the `generator` variant, on a `PASS` over an index with no entry, commits the review with its
+tick and closes the row with no `implement`; and the `limited` variant, over a planted
+`review_limit`, stops with reason `cap` before any agent when the first layer's limit is spent and
+before the implementer runs again when a failed review spends it, and with room left walks review,
+fix and commit over two layers.
 
 Each run case plants a run copy under `tmp_path`: a `devscene.config.json` with two layers, a
 readiness index carrying the `### <id>. ` headings a finding row reads, detail files, a fake
@@ -87,6 +92,7 @@ from devscene_flow_host.host.loop_prompts import EntryLoopExecutor, FindingsMemo
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_control import FileRunSignals, planning_limits
 from devscene_flow_host.host.time_budget import TimeBudget
+from devscene_flow_host.records.readiness import ReadinessEntry
 from entry_loop_graph import entry_loop_document, entry_loop_graph
 
 _BRANCH = "feat_x"
@@ -386,6 +392,8 @@ def _walk(
     documents: Mapping[str, Mapping[str, object]] | None = None,
     writes_work: bool = True,
     resume: str | None = None,
+    limited: bool = False,
+    review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
 ) -> _Walked:
     trail: list[str] = []
     narrated: list[str] = []
@@ -395,6 +403,7 @@ def _walk(
         already_passing_closes=already_passing_closes,
         closes_row=closes_row,
         generator=generator,
+        limited=limited,
     )
     walker = Walker(graph, FileStateStore(tmp_path / "walk.json"), _NoPredicates())
     inner = _Scripted(script, trail, during, copy.root / _WORK if writes_work else None)
@@ -419,6 +428,7 @@ def _walk(
         observations=Observations(),
         narrate=narrated.append,
         notes=notes,
+        review_limit=review_limit,
     )
     signals = FileRunSignals(
         copy.root,
@@ -660,6 +670,45 @@ def test_a_meta_cap_summary_without_a_meta_review_is_refused() -> None:
             generator=_SKEPTIC_GENERATOR,
             meta_cap_summary=_SKEPTIC_META_CAP_SUMMARY,
         )
+
+
+def test_the_shipped_user_review_fixes_graph_is_the_limited_variant() -> None:
+    path = _FLOWS / "user_review_fixes.graph.json"
+    shipped = json.loads(path.read_text(encoding="utf-8"))
+    expected = entry_loop_document(
+        review=True, already_passing_closes=False, closes_row=True, limited=True
+    )
+    expected["flow"] = shipped["flow"]
+    expected["description"] = shipped["description"]
+
+    assert shipped["flow"] == "user_review_fixes"
+    assert shipped == expected
+    assert json.dumps(shipped, ensure_ascii=False) == json.dumps(expected, ensure_ascii=False)
+
+
+def test_the_limited_variant_loads_and_parks_its_error_at_the_limit() -> None:
+    graph = entry_loop_graph(
+        review=True, already_passing_closes=False, closes_row=True, limited=True
+    )
+
+    assert graph.start == "pick"
+    limit = graph.nodes["limit"]
+    assert isinstance(limit, FunctionNode)
+    error = limit.outcomes["error"]
+    assert isinstance(error, BindingEdge)
+    assert (error.binding, error.resume) == ("<ask>", "limit")
+
+
+def test_limited_without_review_is_refused() -> None:
+    with pytest.raises(ValueError, match="limited needs review"):
+        entry_loop_document(
+            review=False, already_passing_closes=False, closes_row=True, limited=True
+        )
+
+
+def test_limited_without_closes_row_is_refused() -> None:
+    with pytest.raises(ValueError, match="limited needs closes_row"):
+        entry_loop_document(review=True, already_passing_closes=False, limited=True)
 
 
 # --- run mode -----------------------------------------------------------------------------------
@@ -980,6 +1029,103 @@ def test_a_generated_pass_commits_the_review_and_closes_the_row(tmp_path: Path) 
         f"bash {copy.wrapper} --repo {copy.root} --artifact ledger-flip --entry A2f",
     ]
     assert copy.ledger() == "# Progress\n\n- [x] A2g. Generate\n- [x] A2f. Fix\n"
+
+
+# --- the review limit ---------------------------------------------------------------------------
+
+
+def test_a_limit_spent_at_the_first_layer_stops_before_any_agent(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _REVIEWED_TASK_ROW,
+        {"layer-implementer": [], "layer-reviewer": []},
+        review=True,
+        closes_row=True,
+        limited=True,
+        review_limit=lambda _entry, _layer: "5 failed reviews of layer cli",
+    )
+
+    assert isinstance(walked.exit, Stop), walked.exit
+    assert (walked.exit.node, walked.exit.reason) == ("limit", "cap")
+    assert walked.trail == ["pick", "limit"]
+    assert walked.dispatched == []
+    assert copy.commits() == []
+
+
+def test_a_limit_a_failed_review_spends_stops_before_the_implementer(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli)_")
+    answers: list[str | None] = [None, "1 failed review of layer cli"]
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented")],
+        "layer-reviewer": [Completed("FAIL", "state/r1.md")],
+    }
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        _REVIEWED_TASK_ROW,
+        script,
+        review=True,
+        closes_row=True,
+        limited=True,
+        review_limit=lambda _entry, _layer: answers.pop(0),
+    )
+
+    assert isinstance(walked.exit, Stop), walked.exit
+    assert (walked.exit.node, walked.exit.reason) == ("limit", "cap")
+    assert walked.trail == ["pick", "limit", "implement", "review", "limit"]
+    assert copy.commits() == []
+    assert copy.index() == _index("1. [ ] **Task 1** — t _(layer: cli)_")
+
+
+def test_a_limit_with_room_walks_review_fix_and_commit_over_two_layers(tmp_path: Path) -> None:
+    copy = _plant(tmp_path, "1. [ ] **Task 1** — t _(layer: cli, general)_")
+    asked: list[tuple[str, int]] = []
+    script: dict[str, list[NodeResult]] = {
+        "layer-implementer": [Completed("implemented")] * 3,
+        "layer-reviewer": [Completed("FAIL", "state/r1.md"), Completed("PASS"), Completed("PASS")],
+    }
+
+    def room(entry: ReadinessEntry, layer: int) -> str | None:
+        asked.append((entry.id, layer))
+        return None
+
+    walked = _walk(
+        tmp_path,
+        copy,
+        replace(_REVIEWED_TASK_ROW, ledger_entry="A"),
+        script,
+        review=True,
+        closes_row=True,
+        limited=True,
+        review_limit=room,
+    )
+
+    _done(walked.exit)
+    layer_pass = ["limit", "implement", "review"]
+    assert walked.trail == [
+        "pick",
+        *layer_pass,
+        *layer_pass,
+        "advance",
+        *layer_pass,
+        "advance",
+        "commit",
+        "push",
+        "pick",
+        "close",
+        "close_push",
+    ]
+    assert asked == [("1", 0), ("1", 0), ("1", 1)]
+    assert copy.commits() == [
+        f"bash {copy.wrapper} --repo {copy.root} --unit task --plan {_INDEX_REL} --id 1"
+        " --findings state/task_reviews/feat_x/task_1/ --require-work",
+        f"bash {copy.wrapper} --repo {copy.root} --artifact ledger-flip --entry A",
+    ]
+    assert copy.index() == _index("1. [x] **Task 1** — t _(layer: cli, general)_")
 
 
 # --- stops --------------------------------------------------------------------------------------
