@@ -1145,6 +1145,59 @@ test('the remote state bundle carries the planning drafts, and a job restore pla
   assert.equal(intoHostile.stdout, '4 0\n', 'the hostile entries were counted');
 });
 
+test('the remote state bundle carries an unfinished user-review fix\'s review files into the next job, and into no mirror', async (t) => {
+  const source = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(source);
+  const registry = join(source, REMOTE.registry);
+  const set = await libCall(source, 'hr_registry_set "$@"', [registry, REMOTE_BRANCH, 'status', 'paused']);
+  assert.equal(set.status, 0, `hr_registry_set exited ${set.status}: ${set.stderr}`);
+
+  const folder = `user_review_fix_plan_point_reviews/${REMOTE_BRANCH}_fix_plan`;
+  const landed = `${folder}/item_1/review_0.md`;
+  const unfinished = `${folder}/item_2/review_0.md`;
+  plant(source, `${STATE_DIR}/${landed}`, 'bundled landed review\n');
+  plant(source, `${STATE_DIR}/${unfinished}`, 'unfinished review\n');
+  plant(source, `${STATE_DIR}/user_review_fix_plan_point_reviews/other_fix_plan/item_1/review_0.md`, 'another branch\n');
+
+  const bundle = join(source, 'bundle-out');
+  const written = await libCall(source, 'hr_remote_bundle_write "$@"', [source, REMOTE_BRANCH, registry, bundle]);
+  assert.equal(written.status, 0, `hr_remote_bundle_write exited ${written.status}: ${written.stderr}`);
+  const carried = Object.keys(await snapshotTree(bundle)).filter(
+    (key) => key.startsWith('planning/') && statSync(join(bundle, key)).isFile(),
+  );
+  assert.deepEqual(carried, [`planning/${landed}`, `planning/${unfinished}`], 'the bundle does not carry exactly the branch\'s review files');
+
+  const restore = (dir, mode) =>
+    libCall(
+      dir,
+      'hr_remote_bundle_restore "$@" || exit $?; printf "%s %s %s\\n" "$HR_REMOTE_PLANNING_PLACED" "$HR_REMOTE_PLANNING_KEPT" "$HR_REMOTE_PLANNING_WITHHELD"',
+      [bundle, dir, REMOTE_BRANCH, mode],
+    );
+
+  // The second checkout also tracks the story index, which withholds task-plan drafts but not these files.
+  const storyIndex = `story_plans/${REMOTE_BRANCH}_story_plan.md`;
+  for (const committed of [[landed], [landed, storyIndex]]) {
+    const job = await fixtureFor(t, { files: nodeProjectFiles() });
+    await initOk(job);
+    for (const path of committed) plant(job, `${STATE_DIR}/${path}`, 'committed\n');
+    await runGit(job, ['add', '--force', ...committed.map((path) => `${STATE_DIR}/${path}`)]);
+    await runGit(job, ['commit', '--quiet', '--no-verify', '-m', 'committed fix']);
+    const intoJob = await restore(job, 'job');
+    const label = `with ${committed.join(', ')} tracked`;
+    assert.equal(intoJob.status, 0, `the job restore ${label} exited ${intoJob.status}: ${intoJob.stderr}`);
+    assert.equal(intoJob.stdout, '1 1 0\n', `the job restore ${label} did not place one file, keep one and withhold none`);
+    assert.equal(text(job, `${STATE_DIR}/${unfinished}`), 'unfinished review\n');
+    assert.equal(text(job, `${STATE_DIR}/${landed}`), 'committed\n', `the job restore ${label} overwrote a committed review file`);
+  }
+
+  const mirror = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(mirror);
+  const intoMirror = await restore(mirror, 'mirror');
+  assert.equal(intoMirror.status, 0, `the mirror restore exited ${intoMirror.status}: ${intoMirror.stderr}`);
+  assert.equal(intoMirror.stdout, '0 0 0\n', 'the mirror restore counted a review file');
+  assert.ok(!existsSync(join(mirror, STATE_DIR, folder)), 'the mirror restore placed a review file');
+});
+
 test('a bundle whose status.json carries an unrecognised schema restores nothing and exits 2', async (t) => {
   const bundle = await fixtureFor(t, {
     git: false,

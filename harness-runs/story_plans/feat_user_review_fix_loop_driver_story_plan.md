@@ -44,7 +44,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_loop_dr
 15. [x] **Task 15** — Prove a round's fixes through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Prove that interrupted fixes continue from their commits _(layer: devscene-flow-host)_ _(points: 20)_
 17. [x] **Task 17** — Document the driven fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-18. [ ] **Task 18** — Carry an unfinished fix's review files between GitHub jobs _(layer: cli)_ _(points: 15)_
+18. [x] **Task 18** — Carry an unfinished fix's review files between GitHub jobs _(layer: cli)_ _(points: 15)_
 19. [ ] **Task 19** — Let the engine session start after the fixes _(layer: plugin)_ _(points: 15)_
 20. [ ] **Task 20** — Launch a round's engine session at its next open step _(layer: cli)_ _(points: 10)_
 21. [ ] **Task 21** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 10)_

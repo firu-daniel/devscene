@@ -158,7 +158,7 @@
 #      `PAUSE_PROGRESS.md`, the branch's `<enc>.json` files under
 #      `.flow_walker_state/` with their parent directories, the move-aside directory
 #      `autonomous_logs/remote_superseded/` and, only where nothing exists yet,
-#      files under the nine planning paths `hr_remote_planning_paths` assigns;
+#      files under the planning paths `hr_remote_planning_paths` assigns;
 #      outside it, only the caller-named `<out_dir>` (its `planning/` included)
 #      of `hr_remote_bundle_write`, the caller-named `<dst>` of
 #      `hr_remote_copy_tree` (which `hr_remote_bundle_write` names under
@@ -6359,6 +6359,7 @@ hr_send_surface_var() {
 #                                          architecture_reviews/<branch>
 #                                          plan_revisions/<branch>
 #                                          ui_test_plan_reviews/<branch>
+#                                          user_review_fix_plan_point_reviews/<branch>_fix_plan
 #
 # The walker state loses its dot because `actions/upload-artifact` skips hidden
 # files by default. Its set is the branch's walk and the branch's records the
@@ -6371,18 +6372,19 @@ hr_send_surface_var() {
 # pushed at each round's end and on a planning pause, so the bundle's copy of
 # them matters only before the first round commit, and a job restore withholds
 # it once the story index is tracked (`hr_remote_bundle_restore`). The UI-test-plan
-# loop's files stay untracked until its convergence; for them the bundle is
-# still the only carrier.
+# loop's files stay untracked until its convergence, and a user-review fix's
+# review files until that fix's own commit; for them the bundle is still the
+# only carrier.
 #
 # THE PLANNING PATHS ARE A MIRROR of the contracts that write and stage them:
 # `plugin/instructions/task_plan_writing_instructions_autonomous.md` →
 # `## Override 3` and `## Override 4` staging lists and
 # `## Override 6 — commit each plan-review round`'s per-round staging list, and
-# `<scripts_dir>/flows/task_plan_writing.graph.json` → each node's `findingsFolder`. A path
-# added there is an edit to `hr_remote_planning_paths`. Only planning is
-# carried because the walker's one graph is `task_plan_writing.graph.json`;
-# implementation-phase per-unit review folders never span a pause, which waits
-# for a clean tracked tree. `HR_REMOTE_STATE_SCHEMA` stays `'1'`: `planning/`
+# `<scripts_dir>/flows/task_plan_writing.graph.json` → each node's `findingsFolder`, and
+# the folder a user-review fix's reviews go to. A path added there is an edit
+# to `hr_remote_planning_paths`. The user-review fix folder is the one per-unit
+# review folder carried: the fix driver counts an unfinished fix's failed
+# reviews from its files. `HR_REMOTE_STATE_SCHEMA` stays `'1'`: `planning/`
 # is additive, an older reader ignores it, and a newer reader of an older
 # bundle finds none.
 #
@@ -6395,7 +6397,8 @@ hr_send_surface_var() {
 # a regular file, is placed nowhere, and the walk starts fresh. `planning/`: the next job only, never a mirror — an untracked draft left
 # in the mirror would make its later fast-forward to `origin/<branch>` refuse,
 # because a commit on the branch adds the same path — the per-round commit of
-# the task-plan files, or the UI-test plan's convergence commit. `run.log`: the
+# the task-plan files, the UI-test plan's convergence commit, or a user-review
+# fix's own commit. `run.log`: the
 # user only — `sync` copies it to the main checkout's logs directory itself,
 # and no restore places it.
 #
@@ -6484,7 +6487,7 @@ hr_github_resume_route() {
 
 # hr_remote_planning_paths <branch>
 #
-# Assigns `HR_REMOTE_PLANNING_PATHS`: the nine planning paths of the format
+# Assigns `HR_REMOTE_PLANNING_PATHS`: the planning paths of the format
 # above, relative to <state_dir>, newline-separated, no trailing slash. 1 with
 # an empty value for an empty <branch>.
 hr_remote_planning_paths() {
@@ -6499,7 +6502,8 @@ task_plan_reviews/$branch
 business_parity_reviews/$branch
 architecture_reviews/$branch
 plan_revisions/$branch
-ui_test_plan_reviews/$branch"
+ui_test_plan_reviews/$branch
+user_review_fix_plan_point_reviews/${branch}_fix_plan"
   return 0
 }
 
@@ -6980,9 +6984,10 @@ hr_remote_move_aside() {
 # bundle carries a walker-state directory and any withheld file is missing from <root> or
 # differs from its copy there (`cmp -s`), the walker state is not placed and
 # `HR_REMOTE_WALKER_WITHHELD` is `1`, so the next session's `start` decides from
-# the committed round. The UI-test-plan paths keep the never-overwrites rule in
-# both cases: they stay untracked until their convergence. All four counters
-# are `0` at entry and stay `0` in `mirror` mode.
+# the committed round. The UI-test-plan paths and the user-review fix folder keep
+# the never-overwrites rule in both cases: the first stay untracked until their
+# convergence, and an unfinished fix's review files until the fix's own commit.
+# All four counters are `0` at entry and stay `0` in `mirror` mode.
 #
 # THE CLARIFICATION DIRECTORY IS REPLACED WHOLESALE, AND NOTHING IS DELETED. An
 # existing target is moved aside by `hr_remote_move_aside` before the bundle's
