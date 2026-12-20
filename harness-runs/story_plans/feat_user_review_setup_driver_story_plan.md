@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_setup_drive
 11. [x] **Task 11** — Prove a round's start through whole drives, and document it in the package _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Launch the run driver for user-review rounds _(layer: cli)_ _(points: 20)_
 13. [x] **Task 13** — Update the text an adopter receives about the driver and the plan update _(layer: cli)_ _(points: 8)_
-14. [ ] **Task 14** — Describe a driven round in the plugin's flow document _(layer: plugin)_ _(points: 5)_
+14. [x] **Task 14** — Describe a driven round in the plugin's flow document _(layer: plugin)_ _(points: 5)_
 15. [ ] **Task 15** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_
 16. [ ] **Task 16** — Document a driven round and the plan update in the developer documents _(layer: general)_ _(points: 20)_
 
