@@ -16,7 +16,9 @@ The rule: `decide_fix_plan_entry` reads a graph bound to the user-review round
    its gates whose number the answers record in `HEAD` does not list. With any, the walk starts at
    the writer with them and `round_resume`'s next round, the counter at 0.
 6. A saved `Dispatch` or `DispatchSet` continues when its inputs exist: the plan index in `HEAD` for
-   a gate or a revision, and on disk every findings file a revision carries.
+   a gate or a revision, and on disk every findings file a revision carries. A writer's dispatch
+   that is no revision continues only while `HEAD` holds no plan index: over a committed plan it
+   was an answered start whose pairs are gone, and it would write the plan again.
 7. Otherwise the walk starts through `rebuild_resume`, its limit counted from the answers record in
    `HEAD`: at the round when the plan index is in `HEAD`, else at the writer. A plan on disk that is
    not in `HEAD` is unfinished work, never a plan.
@@ -225,7 +227,9 @@ def _inputs_exist(
         if not isinstance(node, DispatchNode):
             return False
         revision = declared_variant(node, dispatch) == REVISION_VARIANT
-        if (revision or node.id != WRITER_NODE) and not plan_committed:
+        first_write = node.id == WRITER_NODE and not revision
+        # A first write needs no plan in `HEAD`; a gate or a revision needs one.
+        if plan_committed == first_write:
             return False
         # No session walks this graph, so a revision's files are its closed round's alone.
         if revision and not all(

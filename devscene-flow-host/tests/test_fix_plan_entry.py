@@ -345,6 +345,13 @@ def test_a_saved_first_writer_continues_with_no_plan(tmp_path: Path) -> None:
     assert _decide(walker, tmp_path) == ContinueWalk(None, ())
 
 
+def test_a_saved_answered_writer_without_its_pairs_starts_at_the_round(tmp_path: Path) -> None:
+    walker = _plant(tmp_path)
+    _fail_rounds(tmp_path, 4, (1, 2, 3, 4))
+    walker.start("fix_plan_writer", resume=RoundResume("fix_plan_round", 5))
+    assert _decide(walker, tmp_path) == StartWalk("fix_plan_round", _closing(4, 4), ())
+
+
 def test_a_saved_review_set_continues_over_a_committed_plan(tmp_path: Path) -> None:
     walker = _plant(tmp_path)
     assert isinstance(_walk(walker, "fix_plan_round"), DispatchSet)

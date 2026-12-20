@@ -9,6 +9,7 @@ commit, and the limit of five failed rounds counts the rounds already made.
   whose commit was not made is written again.
 - A plan whose passing round is committed is committed with no agent started.
 - The limit starts again only at an applied answer, which its writer is sent once.
+- An answer archived before its plan was committed never makes the writer write the plan again.
 - A job out of time leaves everything the next one needs in the pushed branch.
 
 Each case runs `fix_plan_drive_run.py`'s planted run. A drive is cut off at an agent's session or a
@@ -408,6 +409,31 @@ def test_an_answer_whose_plan_is_committed_is_consumed_and_not_sent_again(
     assert resumed.agents() == [ARCHITECTURE, WRITER, ARCHITECTURE]
     assert [each for each in resumed.sessions if "The settings screen" in each.prompt] == []
     _assert_kept(run, killed)
+
+
+def test_an_answer_archived_before_it_was_applied_never_writes_the_plan_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = FixPlanRun(tmp_path, monkeypatch)
+    parked = run.drive(architecture=[_FAIL] * 5)
+    assert parked.answer == _PARKED
+    question = run.question(1)
+    run.answer(1, "Leave the button where it is\n")
+    stopped = run.drive(writer=[{**_OVERLOADED, "writes": {"state/STOP": ""}}])
+    assert stopped.answer == (3, "stopped: stop\n", "")
+    # The watcher archives the pair on a stop.
+    run.remove(
+        "state/STOP",
+        "state/clarifications/feat_x/question_1.md",
+        "state/clarifications/feat_x/answer_1.md",
+    )
+
+    resumed = run.drive()
+
+    assert resumed.answer == _PARKED
+    assert resumed.agents() == []
+    assert run.question(1) == question
+    _assert_kept(run, parked)
 
 
 # --- A GitHub job --------------------------------------------------------------------------------

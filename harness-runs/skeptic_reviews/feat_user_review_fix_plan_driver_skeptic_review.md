@@ -10,7 +10,7 @@ Headline: the new row is wired and reached, and its commits carry its ledger tic
 
 **This section is the single source of truth for the per-item fix loop.** The orchestrator walks the `[ ]` entries top to bottom, and only the committing role flips one to `[x]`. Each entry resolves to `harness-runs/skeptic_reviews/feat_user_review_fix_plan_driver_skeptic_review/finding_<K>.md`.
 
-1. [ ] **Finding 1** — Never continue a first-write dispatch over a committed fix plan _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Never continue a first-write dispatch over a committed fix plan _(layer: devscene-flow-host)_
 
 ## Must Fix
 
