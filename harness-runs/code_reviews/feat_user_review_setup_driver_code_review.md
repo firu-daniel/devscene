@@ -12,7 +12,7 @@ The driver does what the task prompt asks of a round's start, and one Must Fix c
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Delete the sentence in the round's command that restates the Phase QA split _(layer: plugin)_
+1. [x] **Finding 2** — Delete the sentence in the round's command that restates the Phase QA split _(layer: plugin)_
 2. [ ] **Finding 3** — Cut the observations module's driven-round text to its one new rule _(layer: plugin)_
 3. [ ] **Finding 1** — Bound the Done summary's UI-test plan search by the round's own flips _(layer: plugin)_
 4. [ ] **Finding 6** — Correct the setup functions' docstring on who pushes the ledger commit _(layer: devscene-flow-host)_
