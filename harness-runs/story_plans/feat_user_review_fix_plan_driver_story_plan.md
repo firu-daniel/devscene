@@ -41,7 +41,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_dr
 12. [x] **Task 11** — Prove fix planning through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 12** — Prove that an interrupted fix planning continues from its commits _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 13** — Document fix planning in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-15. [ ] **Task 14** — Let the engine session start at implementing the fixes _(layer: plugin)_ _(points: 15)_
+15. [x] **Task 14** — Let the engine session start at implementing the fixes _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 15** — Launch a round's engine session at the fixes _(layer: cli)_ _(points: 15)_
 17. [ ] **Task 16** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 8)_
 18. [ ] **Task 17** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_
