@@ -17,7 +17,7 @@ Branch `feat_user_review_ui_test_plan_driver`, reviewed 2026-12-20 against `orig
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Name `EngineRequest.row_ran` in the flow host's rule on facts that pass between phases in memory _(layer: general)_
+1. [x] **Finding 1** — Name `EngineRequest.row_ran` in the flow host's rule on facts that pass between phases in memory _(layer: general)_
 
 ## Must Fix
 
