@@ -12,7 +12,10 @@ pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reade
 template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`; `read_recorded_run_mode`
 reads the last `- phases:` and `- remote-skipped:` lines of `## Run mode`, each value up to its
 comment, `{}` and `()` without a line, and a malformed value is a `RecordError` with one exact
-message; and `read_ledger_entry_texts` maps each entry id to its last line's trimmed text.
+message; `read_ledger_entry_texts` maps each entry id to its last line's trimmed text;
+`read_ledger_header` reads the first line's engine and round, `None` for any other first line; and
+`read_screened_lines` returns the lines of exactly the screening record's form, wherever they sit,
+in file order, a repeated line once.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -36,15 +39,20 @@ from devscene_flow_host.records.ledger import (
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
     LedgerEntry,
+    LedgerHeader,
     PlanningMarks,
     RecordedRunMode,
     ledger_path,
     read_ledger_entries,
     read_ledger_entry_texts,
+    read_ledger_header,
     read_planning_marks,
     read_recorded_graph_hash,
     read_recorded_run_mode,
+    read_screened_lines,
     require_ledger,
 )
 
@@ -432,6 +440,78 @@ def test_a_missing_ledger_raises_for_the_recorded_run_mode(tmp_path: Path) -> No
     path = tmp_path / "state" / "flow_progress" / "feat_x_progress.md"
     with pytest.raises(RecordError) as raised:
         read_recorded_run_mode(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_the_engines_are_named_as_the_header_names_them() -> None:
+    assert TASK_ENGINE == "task"
+    assert USER_REVIEW_ENGINE == "user_review"
+
+
+@pytest.mark.parametrize(
+    ("header", "expected"),
+    [
+        ("(engine: task)", LedgerHeader(engine="task", round_number=None)),
+        ("(engine: task)\r", LedgerHeader(engine="task", round_number=None)),
+        ("(engine: user_review, round 1)", LedgerHeader(engine="user_review", round_number=1)),
+        ("(engine: user_review, round 010)", LedgerHeader(engine="user_review", round_number=10)),
+        ("(engine: user_review)", None),
+        ("(engine: user_review, round )", None),
+        ("(engine: user_review, round two)", None),
+        ("(engine: user_review, round 2", None),
+        ("(engine: docs)", None),
+        ("", None),
+    ],
+)
+def test_the_header_is_the_first_lines_engine_and_round(
+    tmp_path: Path, header: str, expected: LedgerHeader | None
+) -> None:
+    _plant(tmp_path, f"# Flow progress — feat_x   {header}\n\n(engine: task)\n".encode())
+    assert read_ledger_header(tmp_path, "state", "feat_x") == expected
+
+
+def test_a_missing_ledger_raises_for_the_header(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "flow_progress" / "feat_x_progress.md"
+    with pytest.raises(RecordError) as raised:
+        read_ledger_header(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_the_screened_lines_are_read_in_file_order_a_repeated_one_once(tmp_path: Path) -> None:
+    prompt = "  - screened: state/task_prompts/feat_x_task_prompt.md sha256=" + "0a" * 32
+    review = "  - screened: state/user_reviews/feat_x_review.md sha256=" + "1b" * 32
+    _plant(
+        tmp_path,
+        f"## Planning\n- [x] P0. Untrusted input screened\n{prompt}\n"
+        f"## Fix planning\n- [x] R0. Untrusted input screened\n{review}\n{prompt}\n".encode(),
+    )
+    assert read_screened_lines(tmp_path, "state", "feat_x") == (prompt, review)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "- screened: a.md sha256=" + "0a" * 32,
+        "    - screened: a.md sha256=" + "0a" * 32,
+        "  - [x] screened: a.md sha256=" + "0a" * 32,
+        "  - screened: a.md sha256=" + "0A" * 32,
+        "  - screened: a.md sha256=" + "0a" * 31,
+        "  - screened: a.md sha256=" + "0a" * 33,
+        "  - screened: a.md sha256=" + "0a" * 32 + " ",
+        "  - screened: a.md sha256=" + "0a" * 32 + "\r",
+        "  - screened:  sha256=" + "0a" * 32,
+        "  - screened: a.md",
+    ],
+)
+def test_a_near_miss_is_not_a_screened_line(tmp_path: Path, line: str) -> None:
+    _plant(tmp_path, f"- [x] R0. Untrusted input screened\n{line}\n".encode())
+    assert read_screened_lines(tmp_path, "state", "feat_x") == ()
+
+
+def test_a_missing_ledger_raises_for_the_screened_lines(tmp_path: Path) -> None:
+    path = tmp_path / "state" / "flow_progress" / "feat_x_progress.md"
+    with pytest.raises(RecordError) as raised:
+        read_screened_lines(tmp_path, "state", "feat_x")
     assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
 
 

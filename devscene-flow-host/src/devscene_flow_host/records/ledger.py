@@ -1,5 +1,5 @@
-"""Reads the flow-progress ledger's `P1`-`P3` planning marks, its entries, and the graph hash the
-run driver records.
+"""Reads the flow-progress ledger's header, its `P1`-`P3` planning marks, its entries, its
+screening records, and the graph hash the run driver records.
 
 The rule: `read_planning_marks` reads the `P1`-`P3` marks as `pd_ledger_read` does
 (`cli/templates/scripts/lib/planning-driver-lib.sh`): a line opening with a mark followed by
@@ -19,6 +19,12 @@ joined by `,`, `()` for `none` or no line. A value of any other shape is a `Reco
 line has a bash reader. `read_ledger_entry_texts` maps each entry id `read_ledger_entries` reads to
 its last line's text after `<id>.`, whitespace-trimmed. On a ledger written before the run mode was
 removed the section also carries `Source:`, `- skipped:` and `- ignored:` lines, read for nobody.
+`read_ledger_header` reads the first line as `hr_ledger_phases` does
+(`cli/templates/scripts/lib/harness-run-lib.sh`): a line holding `(engine: task)` has no round, one
+holding `(engine: user_review, round <n>)` has its all-digit round, and any other is `None`.
+`read_screened_lines` returns every line that is exactly `  - screened: <path> sha256=<64 lowercase
+hex>`, whatever section holds it, in file order, a repeated line once: the form
+`prompt-injection-screen.sh plan` reads back, so a line with a trailing CR is not one.
 `require_ledger` is the existence check a caller makes before acting on the ledger. It and every
 reader that needs the ledger report a missing ledger with the one `_missing` message.
 
@@ -37,6 +43,13 @@ from devscene_flow_host.records.errors import RecordError
 
 LEDGER_DIRECTORY: Final = "flow_progress"
 RUN_MODE_HEADING: Final = "## Run mode"
+
+TASK_ENGINE: Final = "task"
+USER_REVIEW_ENGINE: Final = "user_review"
+_TASK_HEADER: Final = f"(engine: {TASK_ENGINE})"
+_USER_REVIEW_HEADER: Final = f"(engine: {USER_REVIEW_ENGINE}, round "
+_ROUND: Final = re.compile(r"[0-9]+")
+_SCREENED_LINE: Final = re.compile(r"  - screened: .+ sha256=[0-9a-f]{64}")
 
 PLANNING_ENTRIES: Final = ("P1", "P2", "P3")
 IMPLEMENTATION_ENTRY: Final = "A"
@@ -100,6 +113,14 @@ _MARK_VALUES: Final[tuple[tuple[str, PlanningMark], ...]] = (
 
 
 @dataclass(frozen=True)
+class LedgerHeader:
+    """`round_number` is `None` for the task engine, which has no rounds."""
+
+    engine: str
+    round_number: int | None
+
+
+@dataclass(frozen=True)
 class PlanningMarks:
     p1: PlanningMark
     p2: PlanningMark
@@ -160,6 +181,22 @@ def require_ledger(repo_root: Path, state_dir: str, branch: str) -> None:
     path = ledger_path(repo_root, state_dir, branch)
     if not path.is_file():
         raise _missing(path)
+
+
+def read_ledger_header(repo_root: Path, state_dir: str, branch: str) -> LedgerHeader | None:
+    line = _ledger_text(ledger_path(repo_root, state_dir, branch)).partition("\n")[0]
+    if _TASK_HEADER in line:
+        return LedgerHeader(engine=TASK_ENGINE, round_number=None)
+    _, _, rest = line.partition(_USER_REVIEW_HEADER)
+    number, closed, _ = rest.partition(")")
+    if not closed or not _ROUND.fullmatch(number):
+        return None
+    return LedgerHeader(engine=USER_REVIEW_ENGINE, round_number=int(number))
+
+
+def read_screened_lines(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
+    lines = _ledger_text(ledger_path(repo_root, state_dir, branch)).split("\n")
+    return tuple(dict.fromkeys(line for line in lines if _SCREENED_LINE.fullmatch(line)))
 
 
 def read_planning_marks(repo_root: Path, state_dir: str, branch: str) -> PlanningMarks:

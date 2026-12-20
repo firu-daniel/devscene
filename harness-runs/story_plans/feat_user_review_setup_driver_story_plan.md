@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_setup_drive
 3. [x] **Task 3** — Run the UI-test plan update in every round, and the QA run only where a browser works _(layer: plugin)_ _(points: 20)_
 4. [x] **Task 4** — Let the engine session continue a round the run driver started _(layer: plugin)_ _(points: 15)_
 5. [x] **Task 5** — Add the graph the run driver walks to start a user-review round _(layer: cli)_ _(points: 10)_
-6. [ ] **Task 6** — Read a round's records and the working copy's modified files _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 6** — Read a round's records and the working copy's modified files _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Write a round's ledger, and replace an older one _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Add the round's checks to the setup functions _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Register the user-review engine and its questions _(layer: devscene-flow-host)_ _(points: 20)_

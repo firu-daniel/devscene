@@ -1,0 +1,72 @@
+"""The rule this file exists to enforce: `active_review_round` is the highest round a branch's files
+under `<state_dir>/user_reviews/` name — `<branch>_review.md` is round 1, `<branch>_review_<n>.md`
+with an all-digit `<n>`, read base 10, is round `n` — and `None` when none names one; a fix plan and
+another branch's review are never counted; and `review_path` is round 1's repo-relative path.
+
+Every file is planted under `tmp_path`; every expected value is a literal written from the task
+plan's rules, never taken from the output of the code under test.
+
+Deliberately not covered:
+- An `OSError` other than a missing directory, which propagates unchanged: no portable way to plant
+  one under `tmp_path`.
+"""
+
+from pathlib import Path
+
+import pytest
+
+from devscene_flow_host.records.review_rounds import active_review_round, review_path
+
+
+def _plant(root: Path, *names: str) -> None:
+    folder = root / "state/user_reviews"
+    folder.mkdir(parents=True)
+    for name in names:
+        (folder / name).write_text("- a finding\n", encoding="utf-8")
+
+
+def test_the_review_path_is_round_ones_file() -> None:
+    assert review_path("state", "feat_x") == "state/user_reviews/feat_x_review.md"
+
+
+def test_a_missing_directory_has_no_round(tmp_path: Path) -> None:
+    assert active_review_round(tmp_path, "state", "feat_x") is None
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        ((), None),
+        (("feat_x_review.md",), 1),
+        (("feat_x_review_2.md",), 2),
+        (("feat_x_review.md", "feat_x_review_2.md", "feat_x_review_10.md"), 10),
+        (("feat_x_review.md", "feat_x_review_08.md"), 8),
+        (("feat_x_review_0.md",), None),
+    ],
+)
+def test_the_highest_round_is_active(
+    tmp_path: Path, names: tuple[str, ...], expected: int | None
+) -> None:
+    _plant(tmp_path, *names)
+    assert active_review_round(tmp_path, "state", "feat_x") == expected
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        "feat_x_fix_plan.md",
+        "feat_x_fix_plan_3.md",
+        "feat_y_review_3.md",
+        "feat_x_y_review_3.md",
+        "my_feat_x_review_3.md",
+        "feat_x_review_3_review.md",
+        "feat_x_review_3a.md",
+        "feat_x_review_.md",
+        "feat_x_review_3.md.bak",
+    ],
+)
+def test_another_file_is_never_counted(tmp_path: Path, other: str) -> None:
+    _plant(tmp_path, other)
+    assert active_review_round(tmp_path, "state", "feat_x") is None
+    (tmp_path / "state/user_reviews/feat_x_review.md").write_text("- one\n", encoding="utf-8")
+    assert active_review_round(tmp_path, "state", "feat_x") == 1

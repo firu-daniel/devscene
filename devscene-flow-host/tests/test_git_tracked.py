@@ -12,6 +12,9 @@ git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's f
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
 `uncommitted_changes` maps each committable path that differs from `HEAD` to `<mode> <blob id>`, or
 to `absent`, and runs no program the repository's own configuration names.
+`modified_tracked_files` is the tracked paths that differ from `HEAD`, sorted, a staged new file
+among them, without untracked, ignored and filtered paths and files differing only by a line-ending
+conversion, and runs no such program either.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -44,6 +47,7 @@ from devscene_flow_host.records.git_tracked import (
     head_commit,
     holds_commit,
     is_tracked,
+    modified_tracked_files,
     stored_as_committed,
     uncommitted_changes,
 )
@@ -418,6 +422,62 @@ def test_a_committed_file_with_converted_line_endings_is_stored_as_committed(
     assert stored_as_committed(root, ("untracked.bat",)) == frozenset()
     assert stored_as_committed(root, ()) == frozenset()
     assert not clean_ran.exists()
+
+
+def test_the_modified_tracked_files_are_the_changed_deleted_and_staged_new_ones(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    (root / "deleted.md").write_bytes(b"d\n")
+    (root / "same.md").write_bytes(b"same\n")
+    commit(root, [root / name for name in (".gitignore", "deleted.md", "same.md")], "two")
+    assert modified_tracked_files(root) == ()
+    (root / "docs/index.md").write_bytes(b"changed\n")
+    (root / "deleted.md").unlink()
+    (root / "a staged é.md").write_bytes(b"s\n")
+    git(root, "add", "a staged é.md")
+    (root / "untracked.md").write_bytes(b"u\n")
+    (root / "run.log").write_bytes(b"log\n")
+    assert modified_tracked_files(root) == ("a staged é.md", "deleted.md", "docs/index.md")
+
+
+def test_a_line_ending_only_difference_is_not_a_modified_tracked_file(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text("*.bat text eol=crlf\n", encoding="utf-8")
+    for name in ("same.bat", "edited.bat"):
+        (root / name).write_bytes(b"one\r\ntwo\r\n")
+    names = (".gitattributes", "same.bat", "edited.bat")
+    commit(root, [root / name for name in names], "two")
+    (root / "edited.bat").write_bytes(b"one\r\nchanged\r\n")
+    assert list(uncommitted_changes(root)) == ["edited.bat", "same.bat"]
+    assert modified_tracked_files(root) == ("edited.bat",)
+
+
+def test_a_filtered_path_is_left_out_of_the_modified_tracked_files_and_nothing_runs(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text("*.md filter=planted\n", encoding="utf-8")
+    (root / "plain.txt").write_bytes(b"one\n")
+    commit(root, [root / ".gitattributes", root / "plain.txt"], "two")
+    clean, clean_ran = _marker_script(tmp_path, "clean")
+    monitor, monitor_ran = _marker_script(tmp_path, "monitor")
+    git(root, "config", "filter.planted.clean", f"'{clean}'")
+    git(root, "config", "core.fsmonitor", str(monitor))
+    # The committed length, so that only the content tells the two apart.
+    (root / "docs/index.md").write_bytes(b"COMMITTED\n")
+    (root / "plain.txt").write_bytes(b"two\n")
+    assert modified_tracked_files(root) == ("plain.txt",)
+    assert not clean_ran.exists()
+    assert not monitor_ran.exists()
+    # The plant is live: `git status` runs both programs.
+    git(root, "status", "--porcelain")
+    assert clean_ran.exists()
+    assert monitor_ran.exists()
 
 
 @pytest.mark.parametrize("name", ['"quoted".bat', "new\nline.bat", "return.bat\r"])
