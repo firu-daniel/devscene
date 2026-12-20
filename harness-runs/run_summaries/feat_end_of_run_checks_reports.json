@@ -8,6 +8,13 @@
       ],
       "returns": 3
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy, the fixed-form subject list: it does not hold `chore: Apply end-of-run fixes for <branch>`, which this branch adds to `ucl_artifact`. Follow-up: a supervised `/devscene:analyze .claude/context/conventions.md` or a hand edit that adds the subject.",
+        "stale-rule: .claude/context/cli.md → ## How a module in this layer is written, the remote-execution names rule: it permits only \"a shell or YAML copy\" and quotes the header of cli/src/remote/githubActions.ts as \"Shell and YAML mirrors that must agree byte for byte.\", while this branch declares a Python mirror there and the header now opens \"Shell, YAML and Python mirrors\". Follow-up: a supervised `/devscene:analyze .claude/context/cli.md` or a hand edit that restates the rule and the quotation."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/conventions.md → `## Commit-message policy`, the fixed-form subject list. Task 1 adds the artifact kind `end-of-run-fixes`, whose subject the list does not carry. The restatement adds the line `chore: Apply end-of-run fixes for <branch>`. Route: a supervised `/devscene:analyze general` re-run or a hand edit.",
