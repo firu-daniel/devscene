@@ -41,8 +41,10 @@ Deliberately not covered:
   `host/setup_run.py`'s.
 - The graph nodes routing `write_ledger` and `commit_ledger`, and the drive passing `graph_files`
   and `remote_skipped` in.
-- The ledger commit's push: the planning row's drive-start publish, not this node's. A drive whose
-  setup row parks leaves the commit local until a later drive's publish.
+- The ledger commit's push, which is not this node's. On the `task` engine it is the planning row's
+  drive-start publish, so a drive whose setup row parks leaves the commit local until a later push.
+  The `user_review` engine has no planning row: the next commit call with `--push` sends it, the
+  drive-end observations commit's among them.
 """
 
 import asyncio
