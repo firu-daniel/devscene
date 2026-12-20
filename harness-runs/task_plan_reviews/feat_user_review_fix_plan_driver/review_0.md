@@ -1,0 +1,29 @@
+# Task plan review — round 0
+
+verdict: FAIL
+review_mode: full
+
+## Must Fix
+1. **`task_5_plan.md` — `interrupted_paths` returns nothing when the walk is lost, but Task 12 requires that launch not to park on the working-tree check**
+   Task 5 defines `interrupted_paths` as `()` when there is no saved walk, and Task 10 passes that result to `check_tree`. Task 12 then kills a drive, deletes `.flow_walker_state/`, and requires that "The second launch does not park on the working-tree check". In that state the interrupted drive has left tracked files modified: `harness-runs/lessons.md` during the first write (the ledger is a tracked file), and the committed draft's index and finding files during a revision. `host/setup_functions.py` → `_check_tree` lists every modified tracked file except the observations file and the run reports record, so it answers `modified` and the setup row parks before the fix-planning row runs. Task 5's reason, "In those cases everything was committed, so a change is a person's", is false for a lost walk. Task 12's targets are test files only, so its implementer cannot repair this.
+   **Raised against:** "or `()` when there is no saved walk, or it is finished or waits on `<questions_ask>`. In those cases everything was committed, so a change is a person's."
+   **Must hold:** Tasks 5, 10 and 12 state one behaviour for a launch that finds `R1` or `R2` open, no readable saved walk, and the fix plan's own tracked files modified; and that behaviour lets fix planning continue from its commits without a working-tree park, as the task prompt's lost-session requirement asks.
+   **Class:** Wrong build
+   **Failure:** If the implementer builds `interrupted_paths` as Task 5 states and then writes Task 12's deleted-walk cases, then the second launch parks at `check_tree` on `harness-runs/lessons.md` or the half-revised plan, and Task 12's required assertion fails with no source file among its targets to fix.
+   **Fix:** In `task_5_plan.md`, have `interrupted_paths` return the fix plan's paths when there is no saved walk or the store cannot read it, and keep `()` for a finished walk and for one waiting on `<questions_ask>`. Correct the sentence giving the reason, and add a verification case for the missing and the unreadable walk. In `task_10_plan.md`, add the missing-walk case to the verification bullet on a modified plan file.
+
+2. **`task_5_plan.md` — a converged plan is reviewed again when the walk is lost between the `R1` and `R2` commits**
+   `R1` is ticked by `commit_round_pass` and `R2` by `commit_fix_plan`, with a push between them. Rule 1 needs both entries resolved. With `R1` `[x]`, `R2` `[ ]` and no saved walk, no rule before 6 applies, and rule 6 starts at `fix_plan_round` through `rebuild_resume`. `host/resume.py` states that "a complete round that is unreadable or has no FAIL is reviewed again", so both reviewers run again on a plan whose passing round is committed, and a `FAIL` sends it back to the writer. A discarded walk reaches the same state: a graph-change `continue`, or a job killed before it uploaded its bundle. The task-plan flow handles the equivalent state by entering at `commit_task_plan` (`host/planning_entry.py` → `_start_entry`), and the fix-plan fork skips its loop on `R1` `[x]`. This graph has no such entry: Task 2 lists only `fix_plan_writer` and `fix_plan_round`. Task 12's lost-session cases do not cover the window either.
+   **Raised against:** "Otherwise start: at `fix_plan_round` through `rebuild_resume` with `budget_start` from the committed answers record when the plan index is in `HEAD`, else at `fix_plan_writer`."
+   **Must hold:** With `R1` resolved and `R2` open, a drive with no usable saved walk starts no writer and no reviewer, and goes on at the fix plan's own commit, which ticks `R2`.
+   **Class:** Wrong build
+   **Failure:** If the running program is relaunched with `R1` ticked, `R2` open and the saved walk lost, then it dispatches the reviewers again on the converged plan, and a `FAIL` has the writer revise a plan whose passing round was already committed.
+   **Fix:** In `task_5_plan.md`, add a rule ahead of the writer-pairs rule: `R1` resolved, `R2` open and no saved call or function-node park to continue starts at `commit_fix_plan` with no resume and no pairs; add its verification case and name the entry under **Depends on**. In `task_2_plan.md`, add `commit_fix_plan` to `entries`. In `task_12_plan.md`, add the case: killed after the passing round's commit, the walk deleted, the next launch starts no agent, ticks `R2` and answers `next: R3`.
+
+## Should Fix
+1. **`task_7_plan.md` — no action is stated for the `branch_gone` stop.** Task 2 routes every push node's `branch_gone` to `<escalate>`, but Task 7's park list covers only the reasons `cap`, `blocker` and `error`, plus a failed call and a refused step. State what a `branch_gone` stop does and which text it writes, as `host/run_gates_run.py` does by handing it to `run_exits.act_on_exit`, and add a case.
+2. **`feat_user_review_fix_plan_driver_story_plan.md` → `## Scope register` — derivation entry D misses sites that describe the fix-plan loop's limit.** Two adopter-facing READMEs say the loop's cap counts rounds "since a resumed session's start", which is false once the driver plans a round, because its resume never resets the limit. No entry reaches them and no task owns them:
+   - `cli/templates/state-dir/architecture_user_review_reviews/README.md`
+   - `cli/templates/state-dir/business_parity_user_review_reviews/README.md`
+
+   Replace entry D with the wider `git grep -nE "fix_plan_<N>_revision|plan_revisions|user_review_<N>|resumed session's start" -- plugin docs cli/templates ":!docs/*research*" ":!*.sh" ":!*.json"`. Give both READMEs `change` rows owned by Task 16 and add them to its targets. The wider entry also newly reaches `plugin/instructions/user_review_fixes_instructions_autonomous.md`, which needs a `no-change` row.
