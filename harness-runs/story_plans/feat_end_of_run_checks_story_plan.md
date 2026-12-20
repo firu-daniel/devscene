@@ -25,7 +25,7 @@ The tasks ship in the configured layer order, catch-all last. The self-adopted c
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_checks/task_<K>_plan.md`.
 
 1. [ ] **Task 1** — Add the `end-of-run-fixes` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
-2. [ ] **Task 2** — Relaunch the run driver over a finished ledger when checks are configured _(layer: cli)_ _(points: 15)_
+2. [ ] **Task 2** — Relaunch the run driver over a finished ledger when checks are configured _(layer: cli)_ _(points: 20)_
 3. [ ] **Task 3** — Read the configured checks and the working copy's uncommitted changes _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Run one check or fix script, and keep the record of the tree before a fix _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Build the end-of-run step: check, fix, commit or park _(layer: devscene-flow-host)_ _(points: 20)_
@@ -41,9 +41,11 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_checks/task_
 
 **Derivation entry B — text about when the driver is taken, which this story changes (command).** `git grep -nE "PLANNING_DRIVER_REVIEW_ENTRIES|none is pending" -- docs plugin devscene-flow-host/README.md README.md ARCHITECTURE.md .claude`
 
-**Derivation entry C — text listing the artifact kinds that take `--path`, or the fixed commit subjects (command).** `git grep -nE "rescreened-input|Record docs targets for" -- docs plugin devscene-flow-host/README.md .claude ":!docs/*-research"`
+**Derivation entry C — text listing the artifact kinds that take `--path`, or the fixed commit subjects (command).** `git grep -nE "rescreened-input|Record docs targets for" -- docs plugin devscene-flow-host/README.md .claude ":!docs/*-research/*"` The research directories are left out because they are dated records.
 
 **Derivation entry D — documents that describe the drive's end (procedure).** Artifact: `docs/watcher.md`, `docs/flow-graph-walker.md`, `docs/config.md` and `devscene-flow-host/README.md`. Traversal: each line holding `next: done`, `hands off `, `run-complete step` or `drive-end`, in file order. Decision rule: a line is a candidate when a reader would conclude from it that a drive ends with the run-complete row, or that `next: done` follows it directly.
+
+**Derivation entry E — text about how a stop over a finished ledger is recorded (command).** `git grep -nE "ledger finished|finished ledger|park, pause or ledger" -- docs plugin README.md ARCHITECTURE.md devscene-flow-host/README.md .claude ":!docs/*-research/*"` The research directories are left out for the same reason.
 
 **Standing artifacts.** No matrix under `harness-runs/` covers these files, so no entry is owed for that row class.
 
@@ -67,3 +69,9 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_checks/task_
 | 14 | `devscene-flow-host/README.md` → the `rescreened-input` mention in **The run driver.** | — | C | `no-change` | describes the setup row's own commit, which does not change |
 | 15 | `plugin/instructions/prompt_injection_screen.md` → the `rescreened-input` command | — | C | `no-change` | one kind's own call, unaffected by a new kind |
 | 16 | `.claude/context/conventions.md` → the fixed-form subject list | — | C, "Record docs targets for" | `no-change` | a conventions document is never a plan target; the missing subject is raised as a stale rule for a supervised follow-up |
+| 17 | `docs/watcher.md` → §1 step 7, the `completed` and `paused` rows of the state table, and the driver's exit `3` row | — | E | `change` | Task 8 |
+| 18 | `docs/watcher.md` → **A zero exit over an unfinished ledger is a pause, not a completion.** | — | E | `no-change` | describes a session that ended before its ledger did, which stays true |
+| 19 | `docs/remote-execution.md` → the bounded automatic resume decision, and **The pause note belongs to the run that wrote it.** | — | E | `no-change` | describe what follows an `unfinished` pause, which is the same for the new case |
+| 20 | `docs/instruction-files.md` → the user-review engine's round comparison | — | E, "finished ledger" | `no-change` | about a previous round's ledger, not about how a stop is recorded |
+| 21 | `plugin/commands/branch-status.md` → the wording for an `unfinished` pause | — | E | `no-change` | the way on it gives, a resume, is right for the new case, and the watcher's notification names the cause |
+| 22 | `devscene-flow-host/README.md` → the watcher's launch paragraph, after the `devscene-run-driver` exit table | — | E, "park, pause or ledger" | `no-change` | says where the watcher classifies a stop from; `docs/watcher.md` owns which state results |
