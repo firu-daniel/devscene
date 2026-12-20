@@ -11,9 +11,9 @@ a tick that no commit holds.
     open in `HEAD`, or an entry open in `HEAD` and ticked on disk. An index on disk that cannot be
     read ticks nothing;
   - otherwise `False`, so a person's edit parks.
-- `reopen_uncommitted_tick` rewrites to `[ ]` the mark of an `R3` line that is resolved on disk and
-  open in `HEAD`'s ledger, and answers `True`. Every other byte of the ledger stays. Otherwise it
-  writes nothing and answers `False`.
+- `reopen_uncommitted_tick` rewrites to `[ ]` the mark of each of `R3` and `RU` that is resolved on
+  disk and open in `HEAD`'s ledger, each judged alone, and answers whether it rewrote any. Every
+  other byte of the ledger stays. With none to rewrite it writes nothing.
 - `restore_fix_files` returns to `HEAD` every modified tracked file under the state directory, less
   the branch's improvement observations file and its run reports record, which a drive writes for
   itself, and returns the paths it changed. A file `HEAD` does not hold is left alone even when it
@@ -51,6 +51,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_MARK,
     OPEN_VALUE,
     RESOLVED_VALUES,
+    UI_TEST_PLAN_ENTRY,
     LedgerEntry,
     LedgerMark,
     ledger_path,
@@ -60,9 +61,10 @@ from devscene_flow_host.records.ledger import (
 from devscene_flow_host.records.readiness import read_committed_readiness, read_readiness
 from devscene_flow_host.records.run_reports import run_reports_path
 
-_RESOLVED_FIX_MARK: Final = re.compile(
-    rf"^- \[[x-]\] (?={re.escape(FIX_IMPLEMENTATION_ENTRY)}\.[^\S\r\n])", re.MULTILINE
-)
+_RESOLVED_MARKS: Final = {
+    entry: re.compile(rf"^- \[[x-]\] (?={re.escape(entry)}\.[^\S\r\n])", re.MULTILINE)
+    for entry in (FIX_IMPLEMENTATION_ENTRY, UI_TEST_PLAN_ENTRY)
+}
 
 
 def unfinished_fix(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -> bool:
@@ -93,15 +95,21 @@ def unfinished_fix(repo_root: Path, state_dir: str, branch: str, row: LoopRow) -
 
 
 def reopen_uncommitted_tick(repo_root: Path, state_dir: str, branch: str) -> bool:
-    if _fix_mark(read_ledger_entries(repo_root, state_dir, branch)) not in RESOLVED_VALUES:
+    on_disk = read_ledger_entries(repo_root, state_dir, branch)
+    resolved = [entry for entry in _RESOLVED_MARKS if _mark(on_disk, entry) in RESOLVED_VALUES]
+    if not resolved:
         return False
-    if _fix_mark(read_committed_ledger_entries(repo_root, state_dir, branch)) != OPEN_VALUE:
+    committed = read_committed_ledger_entries(repo_root, state_dir, branch)
+    reopened = [entry for entry in resolved if _mark(committed, entry) == OPEN_VALUE]
+    if not reopened:
         return False
     path = ledger_path(repo_root, state_dir, branch)
     text = path.read_bytes().decode("utf-8")
-    # The last line is the one whose mark `read_ledger_entries` gives.
-    mark = list(_RESOLVED_FIX_MARK.finditer(text))[-1]
-    replace_file(path, (text[: mark.start()] + OPEN_MARK + text[mark.end() :]).encode("utf-8"))
+    for entry in reopened:
+        # The last line is the one whose mark `read_ledger_entries` gives.
+        mark = list(_RESOLVED_MARKS[entry].finditer(text))[-1]
+        text = text[: mark.start()] + OPEN_MARK + text[mark.end() :]
+    replace_file(path, text.encode("utf-8"))
     return True
 
 
@@ -124,13 +132,13 @@ def fixes_resolved(
     walker: Walker, repo_root: Path, state_dir: str, branch: str, row: LoopRow
 ) -> bool:
     committed = read_committed_ledger_entries(repo_root, state_dir, branch)
-    return _fix_mark(committed) in RESOLVED_VALUES and loop_resolved(
+    return _mark(committed, FIX_IMPLEMENTATION_ENTRY) in RESOLVED_VALUES and loop_resolved(
         walker, repo_root, state_dir, branch, row
     )
 
 
-def _fix_mark(entries: tuple[LedgerEntry, ...]) -> LedgerMark | None:
-    return next((entry.mark for entry in entries if entry.id == FIX_IMPLEMENTATION_ENTRY), None)
+def _mark(entries: tuple[LedgerEntry, ...], entry_id: str) -> LedgerMark | None:
+    return next((entry.mark for entry in entries if entry.id == entry_id), None)
 
 
 def _ticked_on_disk(index: Path) -> frozenset[tuple[str, str]]:

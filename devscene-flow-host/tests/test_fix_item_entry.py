@@ -2,7 +2,8 @@
 - `unfinished_fix` holds for a started fix `HEAD`'s index still has open, whatever the saved walk
   says, for a record that cannot be decoded, and, with no matching record, for an uncommitted review
   file of the first open fix or a tick on disk alone; a person's edit by itself is never one.
-- `reopen_uncommitted_tick` reopens an `R3` mark no commit holds and changes no other byte.
+- `reopen_uncommitted_tick` reopens an `R3` and an `RU` mark no commit holds, each judged alone, and
+  changes no other byte.
 - `restore_fix_files` returns the state directory's modified tracked files to `HEAD`, less the
   branch's observations file and run reports record, and removes no file `HEAD` lacks.
 - `fixes_resolved` needs the `R3` tick committed and no fix open.
@@ -69,11 +70,11 @@ def _index(marks: str) -> str:
     )
 
 
-def _ledger(mark: str, *, run_mode: str = "") -> str:
+def _ledger(mark: str, *, ui_mark: str = " ", run_mode: str = "") -> str:
     return (
         "# Flow progress — feat_x   (engine: user_review, round 1)\n\n"
         f"## Run mode\n- phases: qa=false\n{run_mode}\n"
-        f"## Fixes\n- [x] R2. Plan committed\n- [{mark}] R3. Fixes\n- [ ] RU. UI tests\n"
+        f"## Fixes\n- [x] R2. Plan committed\n- [{mark}] R3. Fixes\n- [{ui_mark}] RU. UI tests\n"
     )
 
 
@@ -221,6 +222,41 @@ def test_a_tick_on_disk_alone_is_not_resolved_and_is_reopened_in_place(
     assert ledger.read_bytes() == reopened
     assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
     assert ledger.read_bytes() == reopened
+
+
+@pytest.mark.parametrize(
+    ("committed", "on_disk", "reopened"),
+    [
+        (("x", " "), ("x", "x"), ("x", " ")),
+        (("x", " "), ("x", "-"), ("x", " ")),
+        ((" ", " "), ("x", "x"), (" ", " ")),
+        ((" ", "-"), ("x", "-"), (" ", "-")),
+    ],
+)
+def test_each_of_the_two_ticks_is_judged_alone(
+    tmp_path: Path,
+    committed: tuple[str, str],
+    on_disk: tuple[str, str],
+    reopened: tuple[str, str],
+) -> None:
+    root = _repo(tmp_path, "xx")
+    ledger = _write(root, _LEDGER, _ledger(committed[0], ui_mark=committed[1], run_mode=_HASH_LINE))
+    commit(root, [ledger], "two")
+    _write(root, _LEDGER, _ledger(on_disk[0], ui_mark=on_disk[1], run_mode=_HASH_LINE))
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is True
+    expected = _ledger(reopened[0], ui_mark=reopened[1], run_mode=_HASH_LINE)
+    assert _read(root, _LEDGER) == expected
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
+    assert _read(root, _LEDGER) == expected
+
+
+@pytest.mark.parametrize("ui_mark", ["x", "-"])
+def test_a_ui_test_mark_head_holds_is_left_alone(tmp_path: Path, ui_mark: str) -> None:
+    root = _repo(tmp_path, "xx")
+    resolved = _ledger("x", ui_mark=ui_mark)
+    commit(root, [_write(root, _LEDGER, resolved)], "two")
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
+    assert _read(root, _LEDGER) == resolved
 
 
 def test_a_committed_tick_is_resolved_and_left_alone(tmp_path: Path) -> None:
