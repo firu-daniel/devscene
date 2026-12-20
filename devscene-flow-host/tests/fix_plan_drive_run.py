@@ -10,6 +10,12 @@ script that hands every call to the real `prompt-injection-screen.sh`.
 - `drive` runs one drive and returns its `Drive`. Each of its arguments scripts one agent, as
   `fake_planning_agent.py`'s entries, for that drive alone; an agent with no entry left gives its
   default answer. `prompt-injection-reviewer` is `fake_claude.py`'s and finds every file safe.
+- `killed_drive` runs one drive as a process of its own and ends it with `SIGKILL` where `at` says:
+  at a `Cut`, the `call`-th session of an agent, which first writes `leaving` and never answers, so
+  it is in no `Drive.sessions`; or at the first commit of an artifact kind, before anything is
+  staged. A drive that ends otherwise fails the case.
+- `lose_walk` removes every saved walk. `publish_for_real` makes each push, a commit's `--push`
+  included, reach a bare repository, and `clone_afresh` makes `copy` a new clone of it.
 - `Drive.sessions` holds the fix-planning agents alone, never the screening ones. Reviewers sent
   together end in any order, so each run of reviewers is sorted by agent name.
 - `Commit.questions` is how many questions were on disk when the commit landed.
@@ -24,8 +30,12 @@ import io
 import json
 import os
 import shlex
+import shutil
+import signal
+import subprocess
+import sys
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import groupby
 from pathlib import Path
 from typing import Final
@@ -50,12 +60,16 @@ PARITY: Final = "business-parity-reviewer"
 LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 REVIEW: Final = "state/user_reviews/feat_x_review.md"
 PAIRS: Final = "state/clarifications/feat_x"
+_KILLED_WITHIN_SECONDS: Final = 60.0
 
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`.
 _WRAPPER: Final = (
     f". {shlex.quote(str(_SCRIPTS / 'lib' / 'unit-commit-lib.sh'))}\n"
     'refuse() { echo "error: $1"; exit 1; }\n'
     'repo="$2"; kind="$4"; shift 4\n'
+    'if [ -f "$kill_at" ] && [ "$(cat "$kill_at")" = "$kind" ]; then\n'
+    '  rm "$kill_at"; kill -9 "$PPID"; exit 1\n'
+    "fi\n"
     'round=""; iteration=""; entry=""; flip=""; pushed=no; given=()\n'
     'while [ "$#" -gt 0 ]; do\n'
     '  case "$1" in\n'
@@ -97,10 +111,22 @@ _WRAPPER: Final = (
     'sha="$(g rev-parse HEAD)"\n'
     f'questions="$(find {PAIRS} -name "question_*.md" 2>/dev/null | grep -c .)"\n'
     'printf \'%s %s\\n\' "$sha" "$questions" >>"$commits_log"\n'
+    'if [ "$pushed" = yes ] && [ -d "$remote" ]; then\n'
+    '  g push -q "$remote" feat_x >&2 || pushed=failed\n'
+    "fi\n"
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$sha" "$UCL_SUBJECT"\n'
     "printf 'files_committed: %s\\n' \"$files\"\n"
     'printf \'plan_flipped: none\\nledger_flipped: %s\\npushed: %s\\n\' "$flipped" "$pushed"\n'
 )
+
+
+@dataclass(frozen=True)
+class Cut:
+    """`call` counts from 1; `leaving` is text by path in the run copy."""
+
+    agent: str
+    call: int = 1
+    leaving: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -144,6 +170,8 @@ class FixPlanRun:
         monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
         self.copy = tmp_path / "copy"
         self._main = tmp_path / "main"
+        self._remote = tmp_path / "remote.git"
+        self._clones = tmp_path / "clones"
         self._log = tmp_path / "run.log"
         self._agent = tmp_path / "agent"
         self._agent.mkdir()
@@ -161,13 +189,16 @@ class FixPlanRun:
             (root / "devscene.config.json").write_text(config, encoding="utf-8")
         records = tmp_path / "records"
         self._commits_log = records / "commits.log"
+        self._kill_at = records / "kill-at"
         bin_dir = self._main / "bin"
         plant_drive_scripts(bin_dir, records, branch="feat_x")
         screen = shlex.quote(str(_SCRIPTS / "prompt-injection-screen.sh"))
         _script(bin_dir / "prompt-injection-screen.sh", f'exec bash {screen} "$@"\n')
         _script(
             bin_dir / "commit-on-branch.sh",
-            f"commits_log={shlex.quote(str(self._commits_log))}\n" + _WRAPPER,
+            f"commits_log={shlex.quote(str(self._commits_log))}\n"
+            f"kill_at={shlex.quote(str(self._kill_at))}\n"
+            f"remote={shlex.quote(str(self._remote))}\n" + _WRAPPER,
         )
         git(self.copy, "init", "-q", "-b", "feat_x")
         self.write("src/a.py", "a = 1\n")
@@ -210,6 +241,27 @@ class FixPlanRun:
         lines = git(self.copy, "show", f"{revision}:{LEDGER}").splitlines()
         return {line[6:].split(".")[0]: line[3] for line in lines if line.startswith("- [")}
 
+    def remove(self, *relatives: str) -> None:
+        for relative in relatives:
+            (self.copy / relative).unlink()
+
+    def lose_walk(self) -> None:
+        shutil.rmtree(self.copy / "state/.flow_walker_state")
+
+    def publish_for_real(self) -> None:
+        git(self.copy, "init", "-q", "--bare", "-b", "feat_x", str(self._remote))
+        _script(
+            self._main / "bin" / "push-branch.sh",
+            f'git -C "$2" push -q {shlex.quote(str(self._remote))} feat_x || exit 1\n'
+            'echo "push-branch.sh: pushed feat_x to origin"\n',
+        )
+
+    def clone_afresh(self) -> None:
+        self._clones.mkdir(exist_ok=True)
+        clone = self._clones / str(self._drives)
+        git(self._clones, "clone", "-q", str(self._remote), str(clone))
+        self.copy = clone
+
     # --- driving --------------------------------------------------------------------------------
 
     def drive(
@@ -219,40 +271,73 @@ class FixPlanRun:
         architecture: Sequence[Mapping[str, object]] = (),
         parity: Sequence[Mapping[str, object]] = (),
     ) -> Drive:
+        argv, calls_log = self._planted(writer, architecture, parity)
+        before = git(self.copy, "rev-parse", "HEAD").strip()
+        out, err = io.StringIO(), io.StringIO()
+        status = main(argv, stdout=out, stderr=err)
+        return Drive(
+            (status, out.getvalue(), err.getvalue()), _sessions(calls_log), self._commits(before)
+        )
+
+    def killed_drive(
+        self,
+        at: Cut | str,
+        *,
+        writer: Sequence[Mapping[str, object]] = (),
+        architecture: Sequence[Mapping[str, object]] = (),
+        parity: Sequence[Mapping[str, object]] = (),
+    ) -> Drive:
+        if isinstance(at, str):
+            self._kill_at.write_text(at, encoding="utf-8")
+        cut = at if isinstance(at, Cut) else None
+        argv, calls_log = self._planted(writer, architecture, parity, cut)
+        before = git(self.copy, "rev-parse", "HEAD").strip()
+        ended = subprocess.run(
+            [sys.executable, "-m", "devscene_flow_host.commands.run_driver", *argv],
+            capture_output=True,
+            text=True,
+            timeout=_KILLED_WITHIN_SECONDS,
+            check=False,
+        )
+        answer = (ended.returncode, ended.stdout, ended.stderr)
+        assert answer == (-signal.SIGKILL, "", "")
+        return Drive(answer, _sessions(calls_log), self._commits(before))
+
+    def _planted(
+        self,
+        writer: Sequence[Mapping[str, object]],
+        architecture: Sequence[Mapping[str, object]],
+        parity: Sequence[Mapping[str, object]],
+        cut: Cut | None = None,
+    ) -> tuple[list[str], Path]:
+        """The command's arguments, and the log its agents write."""
         # The fake agent keeps its place in a script beside it, so each drive has a folder.
         self._drives += 1
         folder = self._agent / str(self._drives)
         folder.mkdir()
         calls_log = folder / "calls.jsonl"
-        cli = self._plant_cli(
-            folder,
-            calls_log,
-            {WRITER: list(writer), ARCHITECTURE: list(architecture), PARITY: list(parity)},
-        )
-        before = git(self.copy, "rev-parse", "HEAD").strip()
-        out, err = io.StringIO(), io.StringIO()
-        status = main(
-            [
-                *("--engine", "user_review"),
-                *("--branch", "feat_x"),
-                *("--worktree", str(self.copy)),
-                *("--main-repo", str(self._main)),
-                *("--plugin-dir", str(_PLUGIN_DIR)),
-                *("--flows", str(_SCRIPTS / "flows")),
-                *("--log", str(self._log)),
-                *("--formatter", "cat"),
-                "--",
-                str(cli),
-            ],
-            stdout=out,
-            stderr=err,
-        )
-        return Drive(
-            (status, out.getvalue(), err.getvalue()), _sessions(calls_log), self._commits(before)
-        )
+        returns = {WRITER: list(writer), ARCHITECTURE: list(architecture), PARITY: list(parity)}
+        cli = self._plant_cli(folder, calls_log, returns, cut)
+        argv = [
+            *("--engine", "user_review"),
+            *("--branch", "feat_x"),
+            *("--worktree", str(self.copy)),
+            *("--main-repo", str(self._main)),
+            *("--plugin-dir", str(_PLUGIN_DIR)),
+            *("--flows", str(_SCRIPTS / "flows")),
+            *("--log", str(self._log)),
+            *("--formatter", "cat"),
+            "--",
+            str(cli),
+        ]
+        return argv, calls_log
 
     def _plant_cli(
-        self, folder: Path, calls_log: Path, returns: Mapping[str, Sequence[Mapping[str, object]]]
+        self,
+        folder: Path,
+        calls_log: Path,
+        returns: Mapping[str, Sequence[Mapping[str, object]]],
+        cut: Cut | None,
     ) -> Path:
         safe = [
             {"stdout": init_event(("Read", "Grep", "Glob"))},
@@ -269,9 +354,29 @@ class FixPlanRun:
         _script(
             cli,
             f'case " $* " in *" --agent {_SCREENER} "*) exec {screener} "$@" ;; esac\n'
-            f'exec {agent} "$@"\n',
+            + ("" if cut is None else self._cut(folder, cut))
+            + f'exec {agent} "$@"\n',
         )
         return cli
+
+    def _cut(self, folder: Path, cut: Cut) -> str:
+        """Bash that kills the driver, its parent, at the cut's session."""
+        leaving = folder / "leaving"
+        leaving.mkdir()
+        for relative, text in cut.leaving.items():
+            path = leaving / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        count = shlex.quote(str(folder / "cut.count"))
+        return (
+            f'case " $* " in *" --agent devscene:{cut.agent} "*)\n'
+            f"  echo call >>{count}\n"
+            f'  if [ "$(grep -c . {count})" -eq {cut.call} ]; then\n'
+            f"    cp -R {shlex.quote(str(leaving))}/. {shlex.quote(str(self.copy))}/\n"
+            '    kill -9 "$PPID"; exit 1\n'
+            "  fi ;;\n"
+            "esac\n"
+        )
 
     def _commits(self, before: str) -> tuple[Commit, ...]:
         if not self._commits_log.exists():

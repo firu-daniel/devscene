@@ -10,7 +10,8 @@ The rule: in this order —
    would remove a person's untracked files. `Observations.note_restore(None)` records that;
 4. `decide_fix_plan_entry`. `PlanningDone` is `done` and `StillParked` is `parked`; a `StartWalk`
    runs `start_run`, first narrating `LOST_WALK_NARRATION` when its `lost_walk` is set, and a
-   `ContinueWalk` runs `continue_run`;
+   `ContinueWalk` runs `continue_run`. A start at the round first runs `restore_writer_files`: the
+   round's commit stages the plan, so what a killed writer left half-revised would land in it;
 5. `act_on_fix_plan_exit` on the outcome, its `pending` read from the walker after a `Halt`.
 - The executor is `ClaudeExecutor` inside `PlanningExecutor` inside `FixPlanExecutor`, built at the
   first dispatch, so a drive of calls alone reads no agent contract and cuts no prompt.
@@ -43,11 +44,20 @@ from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECOND
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.drive_start import publish_landed
 from devscene_flow_host.host.entry_loop import RETURNED_OUTCOME
-from devscene_flow_host.host.fix_plan_dispatch import FixPlanExecutor, FixPlanPromptBuilder
+from devscene_flow_host.host.fix_plan_dispatch import (
+    FixPlanExecutor,
+    FixPlanPromptBuilder,
+    restore_writer_files,
+)
 from devscene_flow_host.host.fix_plan_entry import applied_answers, decide_fix_plan_entry
 from devscene_flow_host.host.fix_plan_exits import FixPlanOutcome, act_on_fix_plan_exit
 from devscene_flow_host.host.fix_plan_functions import FixPlanFunctions
-from devscene_flow_host.host.fix_plan_graph import INDEX_PATH, WRITER_NODE, bind_review_round
+from devscene_flow_host.host.fix_plan_graph import (
+    INDEX_PATH,
+    ROUND_NODE,
+    WRITER_NODE,
+    bind_review_round,
+)
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.planning_entry import (
@@ -137,6 +147,8 @@ async def run_fix_planning_row(request: RowRequest) -> RowOutcome:
         return RowOutcome(kind, _consumed(request, graph, answered, walked=False))
     if isinstance(entry, StartWalk) and entry.lost_walk is not None:
         request.narrate(LOST_WALK_NARRATION.format(reason=entry.lost_walk))
+    if isinstance(entry, StartWalk) and entry.entry == ROUND_NODE:
+        await asyncio.to_thread(restore_writer_files, graph, worktree, state_dir, branch, number)
 
     limits = planning_limits()
     sessions = NodeSessions(

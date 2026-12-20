@@ -16,9 +16,9 @@ names.
   `feedback` when `HEAD` holds the plan index and `initial` otherwise, and the pairs follow its
   block, rendered by `answered_pairs_text`. Every other dispatch takes the walk's variant.
 - A dispatch equal to one built before returns that text unchanged.
-- Before every writer run, a retry included, `FixPlanExecutor` returns to `HEAD` the plan index, its
-  folder, the files named `fix_plan_<N>_*` in `PLAN_REVISIONS_FOLDER`, and `LESSONS_PATH`, and
-  touches no other path.
+- `restore_writer_files` returns to `HEAD` the plan index, its folder, the files named
+  `fix_plan_<N>_*` in `PLAN_REVISIONS_FOLDER`, and `LESSONS_PATH`, and touches no other path.
+  `FixPlanExecutor` calls it before every writer run, a retry included.
 - After `returned`, the plan index must be on disk, and so must the round's revision note unless
   the prompt was `initial`: without its note a revision cannot be told from an unrevised plan. A
   missing one is `Failed("infra", …)` naming it, so the writer runs again.
@@ -213,6 +213,29 @@ class FixPlanPromptBuilder:
         }
 
 
+def restore_writer_files(
+    graph: FlowGraph, repo_root: Path, state_dir: str, branch: str, review_round: int
+) -> None:
+    revisions = render_path(PLAN_REVISIONS_FOLDER, state_dir, branch)
+    folder = repo_root / revisions
+    on_disk = [entry.name for entry in folder.iterdir()] if folder.is_dir() else []
+    committed = [rel.removeprefix(revisions) for rel in committed_files(repo_root, revisions)]
+    names = {
+        name
+        for name in (*on_disk, *committed)
+        if name.startswith(f"fix_plan_{review_round}_") and "/" not in name
+    }
+    restore_to_head(
+        repo_root,
+        (
+            render_path(graph.paths[INDEX_PATH], state_dir, branch),
+            render_path(graph.paths[FILES_PATH], state_dir, branch),
+            *(revisions + name for name in sorted(names)),
+            render_path(LESSONS_PATH, state_dir, branch),
+        ),
+    )
+
+
 class FixPlanExecutor:
     def __init__(
         self,
@@ -229,38 +252,28 @@ class FixPlanExecutor:
         self._builder = builder
         self._repo_root = repo_root
         self._index = render_path(graph.paths[INDEX_PATH], state_dir, branch)
-        self._folder = render_path(graph.paths[FILES_PATH], state_dir, branch)
+        self._graph = graph
+        self._review_round = review_round
         self._state_dir = state_dir
         self._branch = branch
         self._note_template = graph.paths[REVISION_NOTE_PATH]
         self._record = render_path(graph.paths[ANSWERS_RECORD_PATH], state_dir, branch)
-        self._revisions = render_path(PLAN_REVISIONS_FOLDER, state_dir, branch)
-        self._lessons = render_path(LESSONS_PATH, state_dir, branch)
-        self._revision_prefix = f"fix_plan_{review_round}_"
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         if dispatch.node != WRITER_NODE:
             return await self._inner.run(dispatch)
-        await asyncio.to_thread(self._restore)
+        await asyncio.to_thread(
+            restore_writer_files,
+            self._graph,
+            self._repo_root,
+            self._state_dir,
+            self._branch,
+            self._review_round,
+        )
         result = await self._inner.run(dispatch)
         if not isinstance(result, Completed) or result.outcome != RETURNED_OUTCOME:
             return result
         return await asyncio.to_thread(self._take, dispatch, result)
-
-    def _restore(self) -> None:
-        folder = self._repo_root / self._revisions
-        on_disk = [entry.name for entry in folder.iterdir()] if folder.is_dir() else []
-        committed = [
-            rel.removeprefix(self._revisions)
-            for rel in committed_files(self._repo_root, self._revisions)
-        ]
-        names = {
-            name
-            for name in (*on_disk, *committed)
-            if name.startswith(self._revision_prefix) and "/" not in name
-        }
-        revisions = [self._revisions + name for name in sorted(names)]
-        restore_to_head(self._repo_root, (self._index, self._folder, *revisions, self._lessons))
 
     def _take(self, dispatch: Dispatch, result: Completed) -> NodeResult:
         number = _round_number(dispatch)

@@ -22,3 +22,9 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_fix_plan_interruptions.py` passes.
 - No case asserts a duration. A drive is interrupted on a file or an event, with a bounded wait.
 - Each second drive is asserted on the agents it started and on `git log`, and every commit made before the interruption is still an ancestor of `HEAD`.
+
+**Deviations from plan:**
+
+- Three source modules outside the Targets change, because the case of a kill during a revision with the walk deleted failed: the half-revised plan was committed with the failed round. This is the case Task 5 left open. `host/fix_plan_run.py` now returns the writer's files to `HEAD` before a start at `fix_plan_round`, through `restore_writer_files`, taken out of `FixPlanExecutor` in `host/fix_plan_dispatch.py`. `host/fix_plan_entry.py` changes in its docstring alone.
+- **Assumption:** with no saved walk, an uncommitted edit of the plan is taken as a killed writer's and dropped, even if a person made it, since nothing on disk tells the two apart. Reversible: one condition in `run_fix_planning_row`.
+- The existing suites over the changed modules and the shared support module, `test_fix_plan_dispatch.py`, `test_fix_plan_run.py`, `test_fix_plan_entry.py` and `test_user_review_fix_plan_drive.py`, were not run here: deferred to the Run gates phase.
