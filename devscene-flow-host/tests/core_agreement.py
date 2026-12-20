@@ -40,7 +40,7 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   round node equals every number in its `` `full` while `fix_round − cap_base < <n>` ``, reported
   at `nodes.<id>.convergingFrom`. Not run for `user_review_ui_test_plan`: its core states no cap
   for the `redo` counter, which check 21 holds.
-- 10`prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
+- 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
   `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s, save on a generator row's
