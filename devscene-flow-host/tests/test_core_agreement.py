@@ -3,7 +3,8 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_setup.graph.json`, its user-review setup graph,
 `cli/templates/scripts/flows/user_review_setup.graph.json`, its fix-planning graph,
 `cli/templates/scripts/flows/user_review_fix_planning.graph.json`, its user-review fixes graph,
-`cli/templates/scripts/flows/user_review_fixes.graph.json`, its unit-loop graph,
+`cli/templates/scripts/flows/user_review_fixes.graph.json`, its user-review UI-test plan graph,
+`cli/templates/scripts/flows/user_review_ui_test_plan.graph.json`, its unit-loop graph,
 `cli/templates/scripts/flows/task_implementation.graph.json`, its two review graphs,
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
@@ -44,7 +45,10 @@ alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the
 `round_cap`; for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
 into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
 `fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
-`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`; for the docs-survey,
+`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`; for the user-review
+UI-test plan graph no check 7, check 14 requiring each function's `landed_wrong` and a
+`<writer_ask>` park to resume at `ui_tests_writer`, and check 21 `update-tick`, holding the routes
+to `tick` and the capped `redo` route back to the writer; for the docs-survey,
 branch-statistics, improvement-observations, clarification-digest and run-complete graphs check 14
 requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's `land`, `save`,
 `close` and `finish` — and refuses to pass when an owner document, section or phrase yields
@@ -58,7 +62,8 @@ every library check; a document-side case plants every changed copy under `tmp_p
 phase-table case passes a substitute table through the `tables` or `setup_tables` keyword; a
 check-17 case passes a substitute row through the `rows` keyword. A case moving
 `questions_push`'s `pushed` also routes `generate`'s `questions` to `answer`, so `answer` stays
-reachable and the mutant loads. Every
+reachable and the mutant loads. The two `redo` `onCap` shapes `load_graph` refuses are planted on
+the loaded graph instead. Every
 expected path and reason is a literal written from the contract, never taken from the checker's
 output.
 
@@ -73,7 +78,16 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from graphscene import DispatchNode, FlowGraph, Violation, load_graph, load_graph_file
+from graphscene import (
+    DispatchNode,
+    FlowGraph,
+    FunctionNode,
+    OnCapEdge,
+    RouteEdge,
+    Violation,
+    load_graph,
+    load_graph_file,
+)
 
 from core_agreement import (
     CORE_FOR_FLOW,
@@ -92,6 +106,7 @@ _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
 _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
+_UPDATE_GRAPH = _FLOWS / "user_review_ui_test_plan.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
 _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
@@ -154,6 +169,11 @@ def _fix_planning_json() -> dict[str, Any]:
 
 def _fixes_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_FIXES_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _update_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_UPDATE_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -235,6 +255,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
         "user_review_fixes": load_graph_file(_FIXES_GRAPH),
+        "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -2049,6 +2070,236 @@ def test_a_substitution_table_with_no_fix_row_refuses_to_pass(tmp_path: Path) ->
             " no row `UR-A`; refusing to pass without it",
         )
     ]
+
+
+def test_the_real_ui_test_plan_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_UPDATE_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_renamed_ui_test_plan_heading_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _FIXES_CORE)
+    graph = load_graph_file(_UPDATE_GRAPH)
+    assert core_agreement_violations(graph, tmp_path) == []
+
+    _replace(
+        tmp_path,
+        _FIXES_CORE,
+        "### QA.0 Update the UI-test plan\n",
+        "### QA.0 Augment the UI-test plan\n",
+    )
+    assert core_agreement_violations(graph, tmp_path) == [
+        Violation(
+            "nodes.ui_tests_writer.promptSource",
+            "prompt-source-in-core: the heading '### QA.0 Update the UI-test plan' is not under"
+            f" '## Phase QA — UI-test augment + QA loop' in '{tmp_path / _FIXES_CORE}'",
+        )
+    ]
+
+
+def test_an_update_function_the_table_does_not_hold_is_found() -> None:
+    graph = _update_json()
+    graph["nodes"]["tick"]["function"] = "tick_statistics"
+    functions = graph["vocabulary"]["functions"]
+    functions["tick_statistics"] = functions.pop("tick_ui_test_update")
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.tick.function",
+            "function-bound: node 'tick' names function 'tick_statistics', which the flow host's"
+            " function table does not hold",
+        )
+    ]
+
+
+@pytest.mark.parametrize("node", ["commit_update", "commit_questions", "tick"])
+def test_an_update_function_with_no_landed_wrong_edge_is_found(node: str) -> None:
+    graph = _update_json()
+    del graph["nodes"][node]["outcomes"]["landed_wrong"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes",
+            f"function-park-resumes: function node '{node}' declares no 'landed_wrong' outcome",
+        )
+    ]
+
+
+def test_an_update_question_park_resuming_elsewhere_is_found() -> None:
+    graph = _update_json()
+    graph["nodes"]["commit_questions"]["outcomes"]["committed"]["resume"] = "tick"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_questions.outcomes.committed",
+            "function-park-resumes: node 'commit_questions' parks 'committed' on '<writer_ask>'"
+            " resuming at 'tick', not at 'ui_tests_writer'",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("node", "outcome"),
+    [("ui_tests_writer", "no_ui"), ("commit_update", "nothing"), ("commit_update", "redo")],
+)
+def test_an_update_route_that_is_missing_is_found(node: str, outcome: str) -> None:
+    graph = _update_json()
+    del graph["nodes"][node]["outcomes"][outcome]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes",
+            f"update-tick: node '{node}' declares no '{outcome}' outcome",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("node", "outcome", "elsewhere", "target"),
+    [
+        ("ui_tests_writer", "no_ui", "update_end", "tick"),
+        ("commit_update", "nothing", "update_end", "tick"),
+        ("commit_update", "redo", "tick", "ui_tests_writer"),
+    ],
+)
+def test_an_update_route_to_another_node_is_found(
+    node: str, outcome: str, elsewhere: str, target: str
+) -> None:
+    graph = _update_json()
+    graph["nodes"][node]["outcomes"][outcome]["to"] = elsewhere
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes.{outcome}",
+            f"update-tick: node '{node}' routes '{outcome}' to '{elsewhere}', not to '{target}'",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("node", "outcome", "target"),
+    [
+        ("ui_tests_writer", "no_ui", "tick"),
+        ("commit_update", "nothing", "tick"),
+        ("commit_update", "redo", "ui_tests_writer"),
+    ],
+)
+def test_an_update_route_replaced_by_a_stop_is_found(node: str, outcome: str, target: str) -> None:
+    graph = _update_json()
+    graph["nodes"][node]["outcomes"][outcome] = {"binding": "<escalate>", "reason": "plan_changed"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes.{outcome}",
+            f"update-tick: node '{node}' binds '{outcome}' to '<escalate>', not to the node"
+            f" '{target}'",
+        )
+    ]
+
+
+def test_an_update_graph_with_no_commit_update_node_is_found() -> None:
+    graph = _update_json()
+    nodes = graph["nodes"]
+    nodes["commit"] = nodes.pop("commit_update")
+    nodes["commit"]["outcomes"]["landed_wrong"]["resume"] = "commit"
+    nodes["commit"]["outcomes"]["error"]["resume"] = "commit"
+    nodes["ui_tests_writer"]["outcomes"]["returned"]["to"] = "commit"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes",
+            "update-tick: flow 'user_review_ui_test_plan' has no 'commit_update' step node",
+        )
+    ]
+
+
+def test_an_update_redo_with_no_increment_and_no_cap_edge_is_found_twice() -> None:
+    graph = _update_json()
+    graph["nodes"]["commit_update"]["outcomes"]["redo"] = {"to": "ui_tests_writer"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_update.outcomes.redo.increment",
+            "update-tick: the edge increments no counter, not 'redo'",
+        ),
+        Violation(
+            "nodes.commit_update.outcomes.redo.onCap",
+            "update-tick: the edge declares no onCap",
+        ),
+    ]
+
+
+def test_an_update_redo_incrementing_another_counter_is_found() -> None:
+    graph = _update_json()
+    graph["counters"]["again"] = {"cap": 2}
+    graph["nodes"]["commit_update"]["outcomes"]["redo"]["increment"] = "again"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_update.outcomes.redo.increment",
+            "update-tick: the edge increments 'again', not 'redo'",
+        )
+    ]
+
+
+def test_an_update_graph_with_no_redo_counter_is_found() -> None:
+    graph = _update_json()
+    graph["counters"] = {"again": {"cap": 2}}
+    graph["nodes"]["commit_update"]["outcomes"]["redo"]["increment"] = "again"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_update.outcomes.redo.increment",
+            "update-tick: the edge increments 'again', not 'redo'",
+        ),
+        Violation("counters", "update-tick: graph has no counters.redo"),
+    ]
+
+
+def test_an_update_redo_cap_other_than_two_is_found() -> None:
+    graph = _update_json()
+    graph["counters"]["redo"]["cap"] = 3
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation("counters.redo.cap", "update-tick: graph cap 3, not 2")
+    ]
+
+
+def test_an_update_redo_cap_stopping_with_another_reason_is_found() -> None:
+    graph = _update_json()
+    graph["vocabulary"]["bindings"]["<escalate>"]["reasons"].append("error")
+    graph["nodes"]["commit_update"]["outcomes"]["redo"]["onCap"]["reason"] = "error"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.commit_update.outcomes.redo.onCap",
+            "update-tick: onCap stops with reason 'error', not 'plan_changed'",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("on_cap", "problem"),
+    [
+        (None, "the edge declares no onCap"),
+        (
+            OnCapEdge("<ask>", "plan_changed", None, None, None),
+            "onCap binds '<ask>', which is not a stop binding",
+        ),
+    ],
+)
+def test_an_update_redo_cap_that_does_not_stop_is_found(
+    on_cap: OnCapEdge | None, problem: str
+) -> None:
+    graph = load_graph_file(_UPDATE_GRAPH)
+    commit = graph.nodes["commit_update"]
+    assert isinstance(commit, FunctionNode)
+    redo = commit.outcomes["redo"]
+    assert isinstance(redo, RouteEdge)
+    planted = replace(commit, outcomes={**commit.outcomes, "redo": replace(redo, on_cap=on_cap)})
+
+    assert core_agreement_violations(
+        replace(graph, nodes={**graph.nodes, "commit_update": planted}), _REPO_ROOT
+    ) == [Violation("nodes.commit_update.outcomes.redo.onCap", f"update-tick: {problem}")]
 
 
 def test_the_real_phase_table_agrees_with_the_real_template_and_graph() -> None:

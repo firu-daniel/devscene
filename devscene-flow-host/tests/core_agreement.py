@@ -1,9 +1,10 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the two setup graphs, the fix-planning graph, the user-review fixes graph, the
-unit-loop graph, the two review graphs, the branch review graph, the skeptic review graph, the Run
-gates graph, the docs-survey graph, the branch-statistics graph, the improvement-observations
-graph, the clarification-digest graph and the run-complete graph — agrees with the plugin
-documents it duplicates, and its flow's function table binds its functions.
+user-review UI-test plan graph, the unit-loop graph, the two review graphs, the branch review
+graph, the skeptic review graph, the Run gates graph, the docs-survey graph, the branch-statistics
+graph, the improvement-observations graph, the clarification-digest graph and the run-complete
+graph — agrees with the plugin documents it duplicates, and its flow's function table binds its
+functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
@@ -37,8 +38,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   heading. For `user_review_fix_planning` the cap equals every number in the core's
   `` `fix_round − cap_base` has reached <n> ``, and the `convergingFrom` of every review loop's
   round node equals every number in its `` `full` while `fix_round − cap_base < <n>` ``, reported
-  at `nodes.<id>.convergingFrom`.
-- 10 `prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
+  at `nodes.<id>.convergingFrom`. Not run for `user_review_ui_test_plan`: its core states no cap
+  for the `redo` counter, which check 21 holds.
+- 10`prompt-source-in-core`: every dispatch node's `promptSource` names the flow core or one of
   the flow's `PROMPT_SOURCE_DOCUMENTS`, a section and heading `read_prompt_blocks` finds there,
   and as many fenced blocks as the node's `prompts` (one with no `prompts`). Not run for a flow in
   `LOOP_FLOWS`, whose prompts are `host/loop_templates/`'s, save on a generator row's
@@ -71,7 +73,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup` and
   `user_review_setup`, `host/fix_plan_functions.py` → `FIX_PLAN_FUNCTIONS` for
-  `user_review_fix_planning`,
+  `user_review_fix_planning`, `host/ui_test_plan_step.py` → `UI_TEST_PLAN_FUNCTIONS` for
+  `user_review_ui_test_plan`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/docs_survey_step.py` →
   `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
@@ -100,7 +103,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `TICK_DOCS_SURVEY`, or `host/statistics_step.py` → `TICK_STATISTICS`,
   or `host/observations_step.py` → `TICK_OBSERVATIONS`, or `host/clarification_digest_step.py` →
   `TICK_CLARIFICATION_DIGEST`, or `host/run_complete_step.py` → `TICK_RUN_COMPLETE`, or one of the
-  four commit functions of `host/fix_plan_functions.py`, owes a
+  four commit functions of `host/fix_plan_functions.py`, or one of the three functions of
+  `host/ui_test_plan_step.py`, owes a
   `LANDED_WRONG_OUTCOME` edge — `COMMIT_DOCS_TARGETS`, `COMMIT_STATISTICS`, `COMMIT_OBSERVATIONS`,
   `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
   commit there is the outcome `not_committed`, which goes to the tick — and neither do
@@ -109,8 +113,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
-  to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead, and one to `host/fix_plan_graph.py` →
-  `QUESTIONS_BINDING` at `WRITER_NODE` — reported at
+  to `REVIEW_ASK_BINDING` at `ANSWER_NODE` instead, one to `host/fix_plan_graph.py` →
+  `QUESTIONS_BINDING` at `WRITER_NODE`, and one to `host/ui_test_plan_dispatch.py` →
+  `WRITER_ASK_BINDING` at `UI_TESTS_WRITER_NODE` — reported at
   `nodes.<id>.outcomes.<outcome>`. For `user_review_fix_planning`,
   `PUSH_QUESTION_LESSONS_NODE`'s `PUSHED_OUTCOME` edge binds `QUESTIONS_BINDING`, reported as the
   `questions_push` edge below is, and no other outcome of any node binds it, reported at
@@ -139,6 +144,14 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `rows.<flow>.findings_folder`; and its `review_first_line` is backticked in row `UR-A` of the
   flow core's `## Substitution table`, reported at `rows.<flow>.review_first_line`. A table or row
   that yields nothing is a finding.
+- 21 `update-tick`, for `user_review_ui_test_plan` only: `UI_TESTS_WRITER_NODE`'s `no_ui` edge and
+  `COMMIT_UPDATE_NODE`'s `nothing` edge route to `TICK_NODE`, and `COMMIT_UPDATE_NODE`'s `redo`
+  edge routes to `UI_TESTS_WRITER_NODE`, reported at `nodes.<id>.outcomes.<outcome>`, at
+  `nodes.<id>.outcomes` when the edge is missing, and at `nodes` when the node is. A `redo` route
+  increments the counter `redo`, reported at `nodes.commit_update.outcomes.redo.increment`, and
+  its `onCap` is a stop binding with the reason `host/ui_test_plan_exits.py` →
+  `PLAN_CHANGED_REASON`, reported at `nodes.commit_update.outcomes.redo.onCap`. That counter's
+  `cap` is 2, reported at `counters.redo.cap`, or at `counters` when the counter is missing.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
@@ -272,6 +285,22 @@ from devscene_flow_host.host.setup_functions import (
     SETUP_FUNCTIONS,
 )
 from devscene_flow_host.host.statistics_step import STATISTICS_FUNCTIONS, TICK_STATISTICS
+from devscene_flow_host.host.ui_test_plan_dispatch import (
+    NO_UI_OUTCOME,
+    UI_TEST_PLAN_FLOW,
+    UI_TESTS_WRITER_NODE,
+    WRITER_ASK_BINDING,
+)
+from devscene_flow_host.host.ui_test_plan_exits import PLAN_CHANGED_REASON
+from devscene_flow_host.host.ui_test_plan_run import COMMIT_UPDATE_NODE, TICK_NODE
+from devscene_flow_host.host.ui_test_plan_step import (
+    COMMIT_UI_TEST_QUESTIONS,
+    COMMIT_UI_TEST_UPDATE,
+    NOTHING_OUTCOME,
+    REDO_OUTCOME,
+    TICK_UI_TEST_UPDATE,
+    UI_TEST_PLAN_FUNCTIONS,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from entry_loop_graph import QUESTIONS_PUSH_NODE
@@ -292,6 +321,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
         FIX_PLANNING_FLOW: "plugin/instructions/user_review_fix_plan_writing_instructions_core.md",
         FIX_ITEMS_FLOW: "plugin/instructions/unit_loop_core.md",
+        UI_TEST_PLAN_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
         IMPLEMENTATION_FLOW: "plugin/instructions/unit_loop_core.md",
         PARITY_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         ARCHITECTURE_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
@@ -339,6 +369,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         "user_review_setup": SETUP_FUNCTIONS,
         FIX_PLANNING_FLOW: FIX_PLAN_FUNCTIONS,
         FIX_ITEMS_FLOW: entry_loop.FUNCTIONS,
+        UI_TEST_PLAN_FLOW: UI_TEST_PLAN_FUNCTIONS,
         IMPLEMENTATION_FLOW: entry_loop.FUNCTIONS,
         PARITY_REVIEW_FLOW: entry_loop.FUNCTIONS,
         ARCHITECTURE_REVIEW_FLOW: entry_loop.FUNCTIONS,
@@ -413,12 +444,29 @@ _OWED_PARK: Final[Mapping[str, str]] = MappingProxyType(
         COMMIT_FIX_PLAN_DRAFT: LANDED_WRONG_OUTCOME,
         COMMIT_FIX_PLAN_ROUND: LANDED_WRONG_OUTCOME,
         COMMIT_FIX_PLAN: LANDED_WRONG_OUTCOME,
+        COMMIT_UI_TEST_UPDATE: LANDED_WRONG_OUTCOME,
+        COMMIT_UI_TEST_QUESTIONS: LANDED_WRONG_OUTCOME,
+        TICK_UI_TEST_UPDATE: LANDED_WRONG_OUTCOME,
     }
 )
 # The bindings whose park resumes at a fixed node rather than at the parked one.
 _ASK_RESUMES: Final[Mapping[str, str]] = MappingProxyType(
-    {REVIEW_ASK_BINDING: ANSWER_NODE, QUESTIONS_BINDING: WRITER_NODE}
+    {
+        REVIEW_ASK_BINDING: ANSWER_NODE,
+        QUESTIONS_BINDING: WRITER_NODE,
+        WRITER_ASK_BINDING: UI_TESTS_WRITER_NODE,
+    }
 )
+# The UI-test plan update's routes: node, then each outcome and the node it leads to.
+_UPDATE_ROUTES: Final[tuple[tuple[str, tuple[tuple[str, str], ...]], ...]] = (
+    (UI_TESTS_WRITER_NODE, ((NO_UI_OUTCOME, TICK_NODE),)),
+    (
+        COMMIT_UPDATE_NODE,
+        ((NOTHING_OUTCOME, TICK_NODE), (REDO_OUTCOME, UI_TESTS_WRITER_NODE)),
+    ),
+)
+_UPDATE_COUNTER: Final = "redo"
+_UPDATE_CAP: Final = 2
 _BLOCK_FOLDER: Final = re.compile(r"^findings_folder: (.+)$", re.MULTILINE)
 _STATED_NOTE: Final = re.compile(r"`<revision_note>` is `([^`]+)`")
 _FIX_ROUND_CAP: Final = re.compile(r"`fix_round − cap_base` has reached ([0-9]+)")
@@ -1389,6 +1437,81 @@ def _fix_row_violations(
     return found
 
 
+def _update_tick_violations(graph: FlowGraph) -> list[Violation]:
+    check = "update-tick"
+    found: list[Violation] = []
+    for node_id, routes in _UPDATE_ROUTES:
+        node = graph.nodes.get(node_id)
+        if not isinstance(node, (DispatchNode, FunctionNode)):
+            found.append(
+                Violation("nodes", f"{check}: flow '{graph.flow}' has no '{node_id}' step node")
+            )
+            continue
+        for outcome, target in routes:
+            at = f"nodes.{node_id}.outcomes.{outcome}"
+            edge = node.outcomes.get(outcome)
+            if edge is None:
+                found.append(
+                    Violation(
+                        f"nodes.{node_id}.outcomes",
+                        f"{check}: node '{node_id}' declares no '{outcome}' outcome",
+                    )
+                )
+                continue
+            if isinstance(edge, BindingEdge):
+                found.append(
+                    Violation(
+                        at,
+                        f"{check}: node '{node_id}' binds '{outcome}' to '{edge.binding}', not to"
+                        f" the node '{target}'",
+                    )
+                )
+                continue
+            if edge.to != target:
+                found.append(
+                    Violation(
+                        at,
+                        f"{check}: node '{node_id}' routes '{outcome}' to '{edge.to}', not to"
+                        f" '{target}'",
+                    )
+                )
+            if outcome == REDO_OUTCOME:
+                found.extend(_redo_cap_violations(check, graph, at, edge))
+    counter = graph.counters.get(_UPDATE_COUNTER)
+    if counter is None:
+        found.append(Violation("counters", f"{check}: graph has no counters.{_UPDATE_COUNTER}"))
+    elif counter.cap != _UPDATE_CAP:
+        found.append(
+            Violation(
+                f"counters.{_UPDATE_COUNTER}.cap",
+                f"{check}: graph cap {counter.cap}, not {_UPDATE_CAP}",
+            )
+        )
+    return found
+
+
+def _redo_cap_violations(check: str, graph: FlowGraph, at: str, edge: RouteEdge) -> list[Violation]:
+    found: list[Violation] = []
+    if edge.increment != _UPDATE_COUNTER:
+        problem = (
+            "increments no counter" if edge.increment is None else f"increments '{edge.increment}'"
+        )
+        found.append(
+            Violation(f"{at}.increment", f"{check}: the edge {problem}, not '{_UPDATE_COUNTER}'")
+        )
+    on_cap = edge.on_cap
+    if on_cap is None:
+        problem = "the edge declares no onCap"
+    elif not isinstance(graph.vocabulary.bindings.get(on_cap.binding), StopBinding):
+        problem = f"onCap binds '{on_cap.binding}', which is not a stop binding"
+    elif on_cap.reason != PLAN_CHANGED_REASON:
+        problem = f"onCap stops with reason '{on_cap.reason}', not '{PLAN_CHANGED_REASON}'"
+    else:
+        return found
+    found.append(Violation(f"{at}.onCap", f"{check}: {problem}"))
+    return found
+
+
 def _has_findings_folder(graph: FlowGraph) -> bool:
     return any(
         (isinstance(node, DispatchNode) and node.findings_folder is not None)
@@ -1398,6 +1521,9 @@ def _has_findings_folder(graph: FlowGraph) -> bool:
 
 
 def _has_cap(graph: FlowGraph) -> bool:
+    """The UI-test plan update's core states no cap; `_update_tick_violations` holds its counter."""
+    if graph.flow == UI_TEST_PLAN_FLOW:
+        return False
     return bool(graph.counters) or any(
         isinstance(node, RoundNode) and node.writer is not None for node in graph.nodes.values()
     )
@@ -1469,6 +1595,7 @@ def core_agreement_violations(
         + _function_park_violations(graph, generator)
         + (_gate_stop_violations(graph) if graph.flow == RUN_GATES_FLOW else [])
         + fix_findings
+        + (_update_tick_violations(graph) if graph.flow == UI_TEST_PLAN_FLOW else [])
     )
 
 
