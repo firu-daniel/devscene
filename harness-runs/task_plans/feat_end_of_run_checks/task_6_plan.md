@@ -40,3 +40,9 @@
 - `test_end_of_run_drive.py` passes: `bash scripts/python-service.sh --package devscene-flow-host test tests/test_end_of_run_drive.py`.
 - With no check asked for, `observed_run.py` plants the same configuration and scripts as before this task.
 - `bash scripts/python-service.sh --package devscene-flow-host lint` and `… typecheck` are clean.
+
+**Deviations from plan:**
+
+- `observed_run.py` gains two things the Work does not name. With checks configured, the run copy commits a `.gitignore` for its walk state and clarifications, as an adopting repository has; without it the step would count its own record and question as files to commit. A `summary-names-home` marker makes the fake `run-summary.sh` write a home path.
+- The README's `host` row also names the public names of the four `end_of_run_*` host modules, which Tasks 4 and 5 left out.
+- That the existing suites over `observed_run.py` behave as before rests on reading the diff: with no `checks`, the planted configuration, scripts and commits are the same, and the fake wrapper only gains branches for the new kind. Running those suites is deferred to the Run gates phase.

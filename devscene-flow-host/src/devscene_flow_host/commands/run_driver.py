@@ -13,6 +13,7 @@ which records them on the ledger it creates. The command answers:
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
   one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
+  `park` being the engine's or the end-of-run step's, whose park never has a `held:` line;
   then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
   then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
   newline.
@@ -34,17 +35,23 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Narration is appended to `--log`: a row's lines under its phase's
-prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
-fresh drive, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
+back to its bytes at `HEAD`. Last, and only when the engine handed off `NEXT_DONE`,
+`run_end_of_run_step` runs the configured end-of-run checks, so they cover the files those two
+commits land: `passed` answers the hand-off, `park` answers `stopped: park`, each with the step's
+`consumed` added to the engine's without duplicates. **Nothing that writes a file on the branch may
+run after the step.** Narration is appended to `--log`: a row's lines under its phase's prefix —
+`[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a fresh drive,
+`[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
 `[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
 for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
-clarification-digest row, `[complete-drive] ` for the run-complete row — and the driver's own
-lines, a fault's cause included, under `DRIVE_NARRATION`, `[run-drive] `.
+clarification-digest row, `[complete-drive] ` for the run-complete row — the end-of-run step's
+under `END_OF_RUN_NARRATION`, `[checks-drive] `, and the driver's own lines, a fault's cause
+included, under `DRIVE_NARRATION`, `[run-drive] `.
 
 Deliberately not covered:
 - The phase loop, the graph-change gate and acting on each row's exit: `host/engine_run.py`'s.
 - Reading any record: `records`'.
+- What the end-of-run step checks, fixes, commits and asks: `host/end_of_run_step.py`'s.
 """
 
 import asyncio
@@ -53,7 +60,7 @@ import os
 import sys
 import tempfile
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final, TextIO
@@ -61,8 +68,10 @@ from typing import Final, TextIO
 from graphscene import FlowGraph, GraphError, load_graph_file
 
 from devscene_flow_host.host.commit_points import CommitPointError, commit_wrapper_path
+from devscene_flow_host.host.end_of_run_step import EndOfRunRequest, run_end_of_run_step
 from devscene_flow_host.host.engine_run import (
     DRIVE_NARRATION,
+    NEXT_DONE,
     EngineOutcome,
     EngineRequest,
     run_engine,
@@ -122,6 +131,7 @@ STOP_WORDS: Final[Mapping[StopKind, str]] = {
 HANDED_OFF_STATUS: Final = 0
 FAULT_STATUS: Final = 2
 STOPPED_STATUS: Final = 3
+END_OF_RUN_NARRATION: Final = "[checks-drive] "
 
 
 class UsageError(Exception):
@@ -358,7 +368,7 @@ async def _drive(
         run_reports=run_reports,
     )
     try:
-        return answer(await run_engine(request))
+        outcome = await run_engine(request)
     finally:
         await observations.finish()
         not_committed = await commit_run_reports(
@@ -366,6 +376,27 @@ async def _drive(
         )
         if not_committed is not None:
             drive(not_committed)
+    if outcome.kind == "handed_off" and outcome.next_entry == NEXT_DONE:
+        outcome = await _end_of_run(
+            outcome,
+            EndOfRunRequest(
+                worktree=invocation.worktree,
+                main_repo=invocation.main_repo,
+                state_dir=state_dir,
+                branch=invocation.branch,
+                environ=os.environ,
+                narrate=narrator(END_OF_RUN_NARRATION),
+            ),
+        )
+    return answer(outcome)
+
+
+async def _end_of_run(outcome: EngineOutcome, request: EndOfRunRequest) -> EngineOutcome:
+    step = await run_end_of_run_step(request)
+    consumed = tuple(dict.fromkeys((*outcome.consumed, *step.consumed)))
+    if step.kind == "park":
+        return EngineOutcome("park", consumed=consumed)
+    return replace(outcome, consumed=consumed)
 
 
 def _graph(flows: Path, phase: Phase) -> FlowGraph:
