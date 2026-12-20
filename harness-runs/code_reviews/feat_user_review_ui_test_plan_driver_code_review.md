@@ -56,7 +56,7 @@ Pass 2 had nothing to reconcile: the per-unit findings root `harness-runs/task_p
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Restore the space after check 10's number in `core_agreement.py`'s docstring _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Rename `ui_test_plan_step.py`'s `UI_TEST_PLAN_PHASE` to `NARRATION_PHASE` _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Rename `ui_test_plan_step.py`'s `UI_TEST_PLAN_PHASE` to `NARRATION_PHASE` _(layer: devscene-flow-host)_
 3. [ ] **Finding 1** — Name the in-memory facts, `row_ran` included, in the flow host README's run-driver paragraph _(layer: devscene-flow-host)_
 
 ---

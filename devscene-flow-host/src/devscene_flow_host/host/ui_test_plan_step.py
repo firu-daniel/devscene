@@ -74,10 +74,10 @@ UI_TEST_PLAN_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
 NOTHING_OUTCOME: Final = "nothing"
 REDO_OUTCOME: Final = "redo"
 UI_TEST_PLAN_ARTIFACT: Final = "ui-test-plan"
-UI_TEST_PLAN_PHASE: Final = "QA"
+NARRATION_PHASE: Final = "QA"
 
 UPDATED_LINE: Final = "{phase}: UI-test plan updated: {sha} {subject}"
-NOTHING_LINE: Final = f"{UI_TEST_PLAN_PHASE}: the UI-test plan needed no update"
+NOTHING_LINE: Final = f"{NARRATION_PHASE}: the UI-test plan needed no update"
 
 NO_RECORD_CAUSE: Final = "there is no record of what the writer left in round {round}"
 UNREADABLE_CAUSE: Final = "the record of what the writer left cannot be read: {cause}"
@@ -171,13 +171,13 @@ class UiTestPlanFunctions:
         )
         outcome = commit_outcome(landed_wrong_reason(landed, flip=flip))
         if flip is not None and outcome.outcome == COMMITTED_OUTCOME:
-            log_landed(UPDATED_LINE, flip, landed, self._narrate, phase=UI_TEST_PLAN_PHASE)
+            log_landed(UPDATED_LINE, flip, landed, self._narrate, phase=NARRATION_PHASE)
         report_push(
             UI_TEST_PLAN_ENTRY,
             landed,
             self._narrate,
             self._observations,
-            phase=UI_TEST_PLAN_PHASE,
+            phase=NARRATION_PHASE,
         )
         return outcome
 
@@ -190,7 +190,7 @@ class UiTestPlanFunctions:
             branch=self._branch,
             narrate=self._narrate,
             observations=self._observations,
-            phase=UI_TEST_PLAN_PHASE,
+            phase=NARRATION_PHASE,
         )
 
     def _clear(self) -> None:
