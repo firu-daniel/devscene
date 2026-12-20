@@ -37,3 +37,8 @@ Confirmed with a probe, `bash scripts/scratch-run.sh harness-runs/scratch/<probe
    ```
 
    A probe running the module with this change, and Finding 2's, gave exactly these results and left every existing form as it is today.
+
+**Deviations from plan:**
+
+- The `cli` layer landed step 2 only; step 1 edits `scripts/`, which is the `general` layer's, dispatched after it. Until step 1 lands, `npm test --workspace cli -- test/fix-machine-paths.test.mjs` fails in the case "every form is rewritten, the check passes afterwards, and a second run changes nothing", on the four new rows only; the other 5 cases pass. That the new rows pass with step 1 rests on a probe, not on this suite: `bash scripts/scratch-run.sh harness-runs/scratch/<probe>.mjs` ran `scripts/fix-machine-paths.sh` over a temporary copy of the module carrying step 1's change, and all 19 forms came out as expected. The `general` layer reruns the test file after step 1.
+- The `general` layer landed step 1 as written. `npm test --workspace cli -- test/fix-machine-paths.test.mjs` then passed, 6 of 6 cases, the four new rows included, so that claim no longer rests on the probe.

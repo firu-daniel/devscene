@@ -28,6 +28,8 @@ const PERMISSION_PROFILE = '.claude/settings.autonomous.json';
 
 /** Matches where a directory name goes on, so `/Users/ann` is no hit in `/Users/anna` or `/Users/ann.bak`. */
 const NAME_GOES_ON = /[A-Za-z0-9_-]|\.[A-Za-z0-9_-]/y;
+/** Matches what may continue the checkout's name. The root is then written from `~`, which holds either way. */
+const ROOT_NAME_MAY_GO_ON = /[+@~%#=\x80-\xff]/y;
 /** Slashes, then more path. The class holds `/` so the match cannot give a slash back and succeed. */
 const SLASHES_THEN_PATH = /\/+(?=[^/ \t\n\v\f\r"'`\\)\]}>,;:|])/y;
 const SLASHES = /\/+/y;
@@ -158,7 +160,8 @@ function rewrite(text, offsets, { home, spelledRoot }) {
     const isRoot =
       rootEnd !== -1 &&
       text.startsWith(spelledRoot, at) &&
-      matchLength(NAME_GOES_ON, text, rootEnd) === 0;
+      matchLength(NAME_GOES_ON, text, rootEnd) === 0 &&
+      matchLength(ROOT_NAME_MAY_GO_ON, text, rootEnd) === 0;
     if (!isRoot) {
       out += '~';
       done = at + home.length;
