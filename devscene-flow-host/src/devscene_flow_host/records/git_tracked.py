@@ -47,6 +47,9 @@ from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
 
+REGULAR_MODE: Final = "100644"
+EXECUTABLE_MODE: Final = "100755"
+LINK_MODE: Final = "120000"
 # The fingerprint of a path `HEAD` holds and the disk does not.
 ABSENT: Final = "absent"
 _SHA256_ID_LENGTH: Final = 64
@@ -143,9 +146,9 @@ def _on_disk(path: Path, algorithm: str) -> str | None:
     except (FileNotFoundError, NotADirectoryError):
         return None
     if stat.S_ISLNK(status.st_mode):
-        mode, data = "120000", os.fsencode(os.readlink(path))
+        mode, data = LINK_MODE, os.fsencode(os.readlink(path))
     elif stat.S_ISREG(status.st_mode):
-        mode = "100755" if status.st_mode & stat.S_IXUSR else "100644"
+        mode = EXECUTABLE_MODE if status.st_mode & stat.S_IXUSR else REGULAR_MODE
         data = path.read_bytes()
     else:
         return None

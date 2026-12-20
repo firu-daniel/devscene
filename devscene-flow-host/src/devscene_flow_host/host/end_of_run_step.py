@@ -54,7 +54,12 @@ from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.clarifications import read_answered_pairs, read_open_questions
 from devscene_flow_host.records.end_of_run_checks import EndOfRunCheck, read_end_of_run_checks
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.git_tracked import committed_file, uncommitted_changes
+from devscene_flow_host.records.git_tracked import (
+    EXECUTABLE_MODE,
+    LINK_MODE,
+    committed_file,
+    uncommitted_changes,
+)
 from devscene_flow_host.records.text import encodable_line
 
 RAISED_BY: Final = "end-of-run-checks"
@@ -80,8 +85,6 @@ STILL_UNCOMMITTED_CAUSE: Final = (
     "the commit wrapper reported no error, but these files are still uncommitted: {paths}"
 )
 _PUSH_LANDED: Final = "yes"
-_EXECUTABLE_MODE: Final = "100755"
-_LINK_MODE: Final = "120000"
 
 
 @dataclass(frozen=True)
@@ -311,11 +314,11 @@ def _restore(worktree: Path, rel: str) -> None:
         # A link or a file where `HEAD` has a folder: the fix replaced it.
         if folder.is_symlink() or folder.is_file():
             folder.unlink()
-    if held.mode == _LINK_MODE:
+    if held.mode == LINK_MODE:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.unlink(missing_ok=True)
         path.symlink_to(os.fsdecode(held.data))
         return
     replace_file(path, held.data)
-    if held.mode == _EXECUTABLE_MODE:
+    if held.mode == EXECUTABLE_MODE:
         path.chmod(0o755)

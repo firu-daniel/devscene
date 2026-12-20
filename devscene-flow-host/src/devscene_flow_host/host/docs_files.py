@@ -38,6 +38,7 @@ from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_NEEDS_REVIEW, DOCS_REVIEWS
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import EXECUTABLE_MODE, REGULAR_MODE
 from devscene_flow_host.records.round_files import (
     REVIEW_FILE_PREFIX,
     REVIEW_FILE_SUFFIX,
@@ -53,8 +54,7 @@ REVIEW_NOT_MADE_TEMPLATE: Final = "review_not_made.md"
 UNTRUSTED_REPORT_TEMPLATE: Final = "untrusted_report.md"
 
 _UNSAFE_IN_FOLDER: Final = re.compile(r"\A\.|[^A-Za-z0-9._-]")
-_EXECUTABLE_MODE: Final = "100755"
-_FILE_MODES: Final = ("100644", _EXECUTABLE_MODE)
+_FILE_MODES: Final = (REGULAR_MODE, EXECUTABLE_MODE)
 
 
 def in_docs_root(rel: str, docs_root: str) -> bool:
@@ -82,7 +82,7 @@ def _restore(repo_root: Path, rel: str) -> None:
     if mode not in _FILE_MODES:
         raise RecordError(one_line(f"{path}: not a regular file at HEAD"))
     replace_file(path, _git(repo_root, "cat-file", "blob", blob))
-    if mode == _EXECUTABLE_MODE:
+    if mode == EXECUTABLE_MODE:
         path.chmod(0o755)
 
 
