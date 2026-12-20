@@ -2,12 +2,14 @@
 
 Branch `b`'s file is
 `<repo_root>/<stateDir>/.flow_walker_state/end_of_run_checks/<quote(b, safe="")>.json`. It holds
-`records/git_tracked.py` → `uncommitted_changes`'s mapping, path to fingerprint, as given.
+a `RecordedTree`: the commit `HEAD` named when it was written, and `records/git_tracked.py` →
+`uncommitted_changes`'s mapping, path to fingerprint, as given.
 
 The rule:
 - No file reads as `None`: no fix was started. An empty mapping is a record too: the tree was clean.
-- A file that cannot be decoded reads as an empty mapping, so every uncommitted change counts as the
-  fix's and none is left uncommitted. An `OSError` other than a missing file propagates.
+- A file that cannot be decoded, one whose `head` is not a string included, reads as no commit and
+  an empty mapping, so every uncommitted change counts as the fix's and none is left uncommitted. An
+  `OSError` other than a missing file propagates.
 - A path that is not UTF-8 keeps its bytes: JSON's ASCII escapes carry `os.fsdecode`'s surrogates.
 - Every write and clear happens while the caller holds `RefusalStore`'s lock; this module takes no
   lock of its own. `read` takes none, because `write` replaces the file whole.
@@ -19,6 +21,7 @@ Deliberately not covered:
 
 import json
 from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
 from urllib.parse import quote
@@ -42,35 +45,46 @@ def end_of_run_record_path(repo_root: Path, state_dir: str, branch: str) -> Path
     )
 
 
+@dataclass(frozen=True)
+class RecordedTree:
+    """`head` is `None` only for a file that could not be decoded."""
+
+    head: str | None
+    changes: Mapping[str, str]
+
+
 class EndOfRunRecord:
     """Branch `branch`'s record of the tree before the first fix."""
 
     def __init__(self, repo_root: Path, state_dir: str, branch: str) -> None:
         self._path = end_of_run_record_path(repo_root, state_dir, branch)
 
-    def read(self) -> Mapping[str, str] | None:
+    def read(self) -> RecordedTree | None:
         try:
             raw = self._path.read_bytes()
         except FileNotFoundError:
             return None
         return _decode(raw)
 
-    def write(self, changes: Mapping[str, str]) -> None:
-        document = {"version": _VERSION, "changes": dict(changes)}
+    def write(self, tree: RecordedTree) -> None:
+        document = {"version": _VERSION, "head": tree.head, "changes": dict(tree.changes)}
         replace_file(self._path, json.dumps(document).encode("ascii"))
 
     def clear(self) -> None:
         self._path.unlink(missing_ok=True)
 
 
-def _decode(raw: bytes) -> Mapping[str, str]:
+def _decode(raw: bytes) -> RecordedTree:
+    undecodable = RecordedTree(None, {})
     try:
         document = json.loads(raw.decode("utf-8"))
     except ValueError:
-        return {}
+        return undecodable
     if not isinstance(document, dict) or document.get("version") != _VERSION:
-        return {}
-    changes = document.get("changes")
-    if not isinstance(changes, dict) or not all(isinstance(v, str) for v in changes.values()):
-        return {}
-    return changes
+        return undecodable
+    head, changes = document.get("head"), document.get("changes")
+    if not isinstance(head, str) or not isinstance(changes, dict):
+        return undecodable
+    if not all(isinstance(value, str) for value in changes.values()):
+        return undecodable
+    return RecordedTree(head, changes)

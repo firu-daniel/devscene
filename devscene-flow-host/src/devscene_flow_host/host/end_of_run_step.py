@@ -17,6 +17,10 @@ The rule:
 - A commit that did not land, or left such a path, parks with the record kept. Otherwise `passed`
   clears the record, and `park` rewrites it once its question is written, so an edit a person leaves
   uncommitted is committed on resume.
+- The commit wrapper refuses a path under a git filter driver, so only a person commits one. At the
+  start of a drive with a record, before a file is put back or a script runs, an owed filtered path
+  whose entry at `HEAD` has changed since the record, or any owed filtered path when the repository
+  does not hold the recorded commit, is recorded as it now stands. A later change to it is owed.
 - No unattended run may commit a file under the root's `WORKFLOWS_DIRECTORY`: an owed one is put
   back to what `HEAD` holds after each fix, and at the start when there is a record. Nothing is
   written through a symbolic link, since the file behind it may be outside the run copy.
@@ -24,6 +28,8 @@ The rule:
 Deliberately not covered:
 - When a drive runs the step and what its command prints: `commands/run_driver.py`'s.
 - An observation of a failed push: the observations file is already committed.
+- An uncommitted edit already in such a settled filtered file when the drive started: it is recorded
+  with the file, so it is neither committed nor asked about.
 - A `RecordError` of git and an `OSError`, which propagate; the record makes the next drive safe.
 """
 
@@ -46,7 +52,7 @@ from devscene_flow_host.host.end_of_run_parks import (
     still_failing_park,
     unreadable_list_park,
 )
-from devscene_flow_host.host.end_of_run_record import EndOfRunRecord
+from devscene_flow_host.host.end_of_run_record import EndOfRunRecord, RecordedTree
 from devscene_flow_host.host.end_of_run_scripts import ScriptNotRunError, ScriptRun, run_script
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX, write_park
@@ -58,6 +64,9 @@ from devscene_flow_host.records.git_tracked import (
     EXECUTABLE_MODE,
     LINK_MODE,
     committed_file,
+    filtered_paths,
+    head_commit,
+    holds_commit,
     uncommitted_changes,
 )
 from devscene_flow_host.records.text import encodable_line
@@ -139,6 +148,7 @@ class _EndOfRunStep:
         if not checks and park is None:
             return True
         if await asyncio.to_thread(self._record.read) is not None:
+            await asyncio.to_thread(self._settle_committed)
             await self._put_workflows_back()
         if park is None:
             park = await self._check_and_fix(checks)
@@ -261,9 +271,35 @@ class _EndOfRunStep:
 
     def _owed(self) -> tuple[str, ...]:
         """The paths changed since the record was written, and not committed."""
-        before = self._record.read() or {}
+        recorded = self._record.read()
+        before = {} if recorded is None else recorded.changes
         changes = uncommitted_changes(self._worktree)
         return tuple(rel for rel, found in changes.items() if found != before.get(rel))
+
+    def _settle_committed(self) -> None:
+        """Records each owed filtered path a person has committed as it now stands."""
+        with self._store.lock():
+            recorded = self._record.read()
+            if recorded is None or recorded.head is None:
+                return
+            head = recorded.head
+            settled = filtered_paths(self._worktree, self._owed())
+            # A new checkout may not hold the commit: a force-push can leave it unreachable.
+            if settled and holds_commit(self._worktree, head):
+                settled = frozenset(
+                    rel
+                    for rel in settled
+                    if committed_file(self._worktree, rel, commit=head)
+                    != committed_file(self._worktree, rel)
+                )
+            if not settled:
+                return
+            now = self._tree()
+            kept = {rel: found for rel, found in now.changes.items() if rel in settled}
+            self._record.write(RecordedTree(now.head, {**recorded.changes, **kept}))
+
+    def _tree(self) -> RecordedTree:
+        return RecordedTree(head_commit(self._worktree), uncommitted_changes(self._worktree))
 
     async def _put_workflows_back(self) -> None:
         for rel in await asyncio.to_thread(self._owed):
@@ -288,11 +324,11 @@ class _EndOfRunStep:
     def _record_once(self) -> None:
         with self._store.lock():
             if self._record.read() is None:
-                self._record.write(uncommitted_changes(self._worktree))
+                self._record.write(self._tree())
 
     def _write_record(self) -> None:
         with self._store.lock():
-            self._record.write(uncommitted_changes(self._worktree))
+            self._record.write(self._tree())
 
     def _clear_record(self) -> None:
         with self._store.lock():

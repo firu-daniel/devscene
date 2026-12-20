@@ -2,7 +2,8 @@
 which every configured check passed over the run copy, commits what its fixes changed once and
 nothing else, and otherwise parks with one question, which only an answer leaves. What is owed is
 read from the record, so a drive stopped between a fix and its commit loses no fix and makes no
-second commit. A workflow file is put back, never committed.
+second commit. A workflow file is put back, never committed. A file under a git filter driver, which
+the commit wrapper refuses, is owed until a person commits it, and no longer.
 
 The main checkout and the run copy are planted under `tmp_path`: the run copy a real repository, the
 checks and fixes real bash scripts, the commit wrapper a bash script that makes a real commit of its
@@ -22,7 +23,7 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.host.end_of_run_record import EndOfRunRecord
+from devscene_flow_host.host.end_of_run_record import EndOfRunRecord, RecordedTree
 from devscene_flow_host.host.end_of_run_step import (
     EndOfRunOutcome,
     EndOfRunRequest,
@@ -37,7 +38,7 @@ _FIX_SUBJECT: Final = "chore: Apply end-of-run fixes for feat_x"
 _WORKFLOW: Final = ".github/workflows/ci.yml"
 
 # `refuse` in the main checkout refuses a call, `half` reports success with nothing committed, and
-# `late` reports an error after the commit landed.
+# `late` reports an error after the commit landed. A path under a filter driver is always refused.
 _WRAPPER: Final = """\
 main="$(cd "$(dirname "$0")/.." && pwd)"
 echo "$*" >> "$main/calls"
@@ -49,6 +50,12 @@ while [ "$1" = --path ]; do paths+=("$2"); shift 2; done
 [ "$*" = --push ] || { echo "error: no push"; exit 2; }
 if [ -e "$main/refuse" ]; then echo "error: refused by the test"; exit 1; fi
 if [ -e "$main/half" ]; then exit 3; fi
+for path in "${paths[@]}"; do
+  case "$(git -C "$repo" check-attr filter -- "$path")" in
+    *": unspecified") ;;
+    *) echo "error: '$path' selects a filter driver"; exit 1 ;;
+  esac
+done
 git -C "$repo" add -A -- "${paths[@]}"
 git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false \\
   commit -q -m "chore: Apply end-of-run fixes for feat_x" -- "${paths[@]}"
@@ -112,6 +119,9 @@ class _Run:
 
     def commit(self) -> None:
         commit(self.root, [self.root], "chore: Plant")
+
+    def head(self) -> str:
+        return git(self.root, "rev-parse", "HEAD").strip()
 
     def step(self) -> EndOfRunOutcome:
         request = EndOfRunRequest(
@@ -270,7 +280,7 @@ def test_a_check_still_failing_parks_with_its_partial_fix_committed(tmp_path: Pa
     )
     assert "```\ngood\nbad\n```" in question
     assert question.count("\n## Q") == 1
-    assert run.record.read() == {}
+    assert run.record.read() == RecordedTree(run.head(), {})
 
 
 @pytest.mark.parametrize(
@@ -308,7 +318,7 @@ def test_what_a_fix_changed_before_it_could_not_go_on_is_committed(tmp_path: Pat
 def test_a_malformed_list_parks_and_still_commits_an_interrupted_fix(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     run.configure("not a list")
-    run.record.write({})
+    run.record.write(RecordedTree(run.head(), {}))
     run.write("a.md", "fixed\n")
     assert run.step() == _PARK
     question = run.question()
@@ -322,7 +332,7 @@ def test_an_interrupted_fix_is_committed_once_though_the_check_passes(tmp_path: 
     run.write("a.md", "bad\n")
     run.commit()
     run.write("notes.txt", "uncommitted\n")
-    run.record.write(uncommitted_changes(run.root))
+    run.record.write(RecordedTree(run.head(), uncommitted_changes(run.root)))
     run.write("a.md", "good\n")
     assert run.step() == _PASSED
     assert run.ran() == ["bad-check"]
@@ -336,7 +346,7 @@ def test_an_existing_record_is_kept_when_another_fix_is_needed(tmp_path: Path) -
     run = _Run(tmp_path, bad=(_NO_BAD, _FIX_BAD))
     run.write("b.md", "bad\n")
     run.commit()
-    run.record.write({})
+    run.record.write(RecordedTree(run.head(), {}))
     run.write("a.md", "fixed by the interrupted step\n")
     assert run.step() == _PASSED
     assert run.committed() == ["a.md", "b.md"]
@@ -344,7 +354,7 @@ def test_an_existing_record_is_kept_when_another_fix_is_needed(tmp_path: Path) -
 
 def test_a_record_left_after_its_commit_makes_no_second_commit(tmp_path: Path) -> None:
     run = _Run(tmp_path, bad=(_NO_BAD, _FIX_BAD))
-    run.record.write({})
+    run.record.write(RecordedTree(run.head(), {}))
     run.write("a.md", "good\n")
     run.commit()
     assert run.step() == _PASSED
@@ -371,7 +381,7 @@ def test_a_refused_commit_parks_and_the_resume_lands_the_same_files(tmp_path: Pa
     assert question.startswith("# The end-of-run fixes were not committed: bad\n")
     assert "- Fixed checks: bad\n" in question
     assert "exited 1: refused by the test\n" in question
-    assert run.record.read() == {}
+    assert run.record.read() == RecordedTree(run.head(), {})
     (run.main / "refuse").unlink()
     run.answer()
     assert run.step() == EndOfRunOutcome("passed", (1,))
@@ -391,7 +401,7 @@ def test_files_left_after_a_reported_success_park_with_the_commit_question(
         "- Cause: the commit wrapper reported no error, but these files are still uncommitted: "
         "a.md\n"
     ) in run.question()
-    assert run.record.read() == {}
+    assert run.record.read() == RecordedTree(run.head(), {})
 
 
 def test_an_unanswered_park_runs_and_writes_nothing(tmp_path: Path) -> None:
@@ -439,6 +449,81 @@ def test_a_persons_uncommitted_edit_after_a_park_is_committed_on_resume(tmp_path
     assert run.step() == EndOfRunOutcome("passed", (1,))
     assert run.committed() == ["a.md"]
     assert list(uncommitted_changes(run.root)) == ["notes.txt"]
+
+
+_NOT_COMMITTED: Final = "# The end-of-run fixes were not committed"
+# Well formed, and held by no planted repository.
+_LOST_HEAD: Final = "1" * 40
+
+
+def _filtered_run(tmp_path: Path, text: str) -> _Run:
+    """`data.md` is stored in capitals. The fix repairs `bad` alone, so `worse` needs a person."""
+    run = _Run(tmp_path, bad=("! grep -nE 'bad|worse' data.md\n", _FIX_BAD))
+    git(run.root, "config", "filter.case.clean", "tr a-z A-Z")
+    git(run.root, "config", "filter.case.smudge", "tr A-Z a-z")
+    run.write(".gitattributes", "data.md filter=case\n")
+    run.write("data.md", text)
+    run.commit()
+    assert git(run.root, "show", "HEAD:data.md") == text.upper()
+    return run
+
+
+def test_a_filtered_file_a_person_corrects_and_commits_ends_the_park(tmp_path: Path) -> None:
+    run = _filtered_run(tmp_path, "worse\n")
+    assert run.step() == _PARK
+    assert run.question().startswith("# End-of-run check bad still fails\n")
+    run.write("data.md", "good\n")
+    run.commit()
+    run.answer()
+    assert run.step() == EndOfRunOutcome("passed", (1,))
+    assert run.record.read() is None
+    assert run.calls() == 0
+
+
+def test_a_filtered_file_a_fix_changes_parks_until_a_person_commits_it(tmp_path: Path) -> None:
+    run = _filtered_run(tmp_path, "bad\n")
+    assert run.step() == _PARK
+    assert run.question().startswith(_NOT_COMMITTED)
+    run.answer()
+    assert run.step() == EndOfRunOutcome("park", (1,))
+    assert run.question(2).startswith(_NOT_COMMITTED)
+    assert run.record.read() is not None
+
+
+def test_a_committed_filtered_file_passes_when_the_recorded_commit_is_lost(tmp_path: Path) -> None:
+    run = _filtered_run(tmp_path, "worse\n")
+    run.record.write(RecordedTree(_LOST_HEAD, uncommitted_changes(run.root)))
+    run.write("data.md", "good\n")
+    run.commit()
+    assert run.step() == _PASSED
+    assert run.record.read() is None
+
+
+def test_a_fix_after_a_persons_commit_of_a_filtered_file_is_still_owed(tmp_path: Path) -> None:
+    run = _filtered_run(tmp_path, "worse\n")
+    assert run.step() == _PARK
+    run.write("data.md", "bad\n")
+    run.commit()
+    run.answer()
+    assert run.step() == EndOfRunOutcome("park", (1,))
+    assert run.read("data.md") == "good\n"
+    assert run.question(2).startswith(_NOT_COMMITTED)
+    assert run.record.read() is not None
+    run.commit()
+    run.answer(2)
+    assert run.step() == EndOfRunOutcome("passed", (1, 2))
+    assert run.record.read() is None
+
+
+def test_a_fix_of_a_filtered_file_is_owed_when_the_recorded_commit_is_lost(tmp_path: Path) -> None:
+    run = _filtered_run(tmp_path, "worse\n")
+    run.record.write(RecordedTree(_LOST_HEAD, uncommitted_changes(run.root)))
+    run.write("data.md", "bad\n")
+    run.commit()
+    assert run.step() == _PARK
+    assert run.read("data.md") == "good\n"
+    assert run.question().startswith(_NOT_COMMITTED)
+    assert run.record.read() is not None
 
 
 _WORKFLOW_CHECK: Final = "! grep -rq bad .github a.md\n"

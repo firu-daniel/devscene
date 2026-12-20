@@ -2,7 +2,9 @@
 any line, so a folder is tracked when any file under it is; `committed_text` is `None` for a path
 `HEAD` does not hold, and otherwise the path's text at `HEAD`, never the working copy's;
 `committed_bytes` is the same read with the bytes unchanged, UTF-8 or not;
-`committed_file` is the path's mode and bytes at `HEAD`, `None` for a folder;
+`committed_file` is the path's mode and bytes at `HEAD` or the commit given, `None` for a folder;
+`head_commit` is `HEAD`'s commit id; `holds_commit` is `False`, not an error, for an id the
+repository does not hold; `filtered_paths` is the paths a `filter` attribute is set on;
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
@@ -36,6 +38,9 @@ from devscene_flow_host.records.git_tracked import (
     committed_file,
     committed_files,
     committed_text,
+    filtered_paths,
+    head_commit,
+    holds_commit,
     is_tracked,
     uncommitted_changes,
 )
@@ -157,6 +162,34 @@ def test_a_folder_and_an_untracked_file_have_no_committed_file(tmp_path: Path) -
     (root / "docs/new.md").write_text("new\n", encoding="utf-8")
     assert committed_file(root, "docs") is None
     assert committed_file(root, "docs/new.md") is None
+
+
+def test_a_committed_file_is_read_at_an_older_commit(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    older = git(root, "rev-parse", "HEAD").strip()
+    (root / "docs/index.md").write_bytes(b"second\n")
+    (root / "new.md").write_bytes(b"new\n")
+    commit(root, [root / "docs/index.md", root / "new.md"], "two")
+    assert committed_file(root, "docs/index.md", commit=older) == CommittedFile(
+        "100644", b"committed\n"
+    )
+    assert committed_file(root, "docs/index.md") == CommittedFile("100644", b"second\n")
+    assert committed_file(root, "new.md", commit=older) is None
+
+
+def test_the_head_commit_is_the_id_of_the_newest_commit(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert head_commit(root) == git(root, "log", "-1", "--format=%H").strip()
+
+
+def test_only_a_commit_the_repository_holds_is_held(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert holds_commit(root, git(root, "rev-parse", "HEAD").strip()) is True
+    assert holds_commit(root, "1" * 40) is False
+    assert holds_commit(root, git(root, "rev-parse", "HEAD^{tree}").strip()) is False
 
 
 def test_committed_bytes_that_are_not_utf8_are_a_record_error(tmp_path: Path) -> None:
@@ -330,6 +363,27 @@ def test_a_configured_filter_and_fsmonitor_never_run(tmp_path: Path) -> None:
     git(root, "status", "--porcelain")
     assert clean_ran.exists()
     assert monitor_ran.exists()
+
+
+def test_the_filtered_paths_are_those_that_select_a_filter_which_never_runs(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text(
+        "*.md filter=planted\nunset.md -filter\n", encoding="utf-8"
+    )
+    for name in ("é one.md", "unset.md", "plain.txt"):
+        (root / name).write_text("text\n", encoding="utf-8")
+    clean, clean_ran = _marker_script(tmp_path, "clean")
+    git(root, "config", "filter.planted.clean", f"'{clean}'")
+    rels = ("docs/index.md", "é one.md", "unset.md", "plain.txt")
+    assert filtered_paths(root, rels) == {"docs/index.md", "é one.md"}
+    assert filtered_paths(root, ()) == frozenset()
+    assert not clean_ran.exists()
+    # The plant is live: `git add` runs the program.
+    git(root, "add", "é one.md")
+    assert clean_ran.exists()
 
 
 def test_a_missing_object_of_a_partial_clone_is_never_fetched(tmp_path: Path) -> None:
