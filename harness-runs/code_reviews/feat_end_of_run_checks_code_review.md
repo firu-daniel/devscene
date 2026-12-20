@@ -17,7 +17,7 @@ Layers with no finding:
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 4** — List the unreadable check list among the parks in `docs/config.md` _(layer: general)_
-2. [ ] **Finding 2** — Give a GitHub job's owner a repair that works in the could-not-be-run park _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Give a GitHub job's owner a repair that works in the could-not-be-run park _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — Correct what the not-committed park says happens to the fixed files _(layer: devscene-flow-host)_
 4. [ ] **Finding 1** — Stop counting a filtered file as owed once its owner has committed it _(layer: devscene-flow-host)_
 
