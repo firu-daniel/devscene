@@ -34,3 +34,5 @@ This is a Should Fix: the rendered text is correct, so no step gives a wrong res
 `fix_plan_template` drops each file's one trailing newline and `_rendered` adds one back, so every park body stays byte for byte what it is now. The single-line items and titles in the module (`FAILED_REVIEW`, `BLOCKER_ITEM`, `REFUSED_OPENING`, `BRANCH_GONE_OPENING`, `STOP_TITLE`, `REFUSED_TITLE`) are values put into a template and stay as they are.
 
 **Verification:** the park bodies asserted in `devscene-flow-host/tests/test_fix_plan_exits.py` describe the same text before and after, so no expected value there changes.
+
+**Deviations from plan:** The claim that every park body stays byte for byte the same rests on reading the two templates, `fix_plan_template` and `_rendered` against the removed literals, not on execution. This unit did not edit `devscene-flow-host/tests/test_fix_plan_exits.py`, so its run is deferred to the Run gates phase.

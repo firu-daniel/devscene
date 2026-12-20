@@ -169,7 +169,9 @@ RETURN_FIELD_READS: Final[tuple[tuple[str, str], ...]] = (
 )
 
 QUESTIONS_TEMPLATE: Final = "questions.md"
+FAILED_ROUND_TEMPLATE: Final = "failed_round.md"
 LIMIT_TEMPLATE: Final = "limit.md"
+REJECTED_ENTRIES_TEMPLATE: Final = "rejected_entries.md"
 NOT_DONE_TEMPLATE: Final = "not_done.md"
 REFUSED_TEMPLATE: Final = "refused.md"
 
@@ -188,13 +190,6 @@ REFUSED_TITLE: Final = "Fix planning refused a step"
 REFUSED_OPENING: Final = "The fix-planning walk refused a step:"
 BRANCH_GONE_OPENING: Final = "The push at `{node}` found the branch gone from the remote:"
 FAILED_REVIEW: Final = "- `{gate}`: `{file}`\n"
-FAILED_ROUND: Final = (
-    "Review round {number} failed, and the plan has not been revised since. "
-    "These reviews failed it:\n\n{failed}\n"
-)
-REJECTED_ENTRIES: Final = (
-    "\nOpen entries of the plan's `## Rejected findings` section:\n\n{entries}\n"
-)
 BLOCKER_ITEM: Final = "- blocker: {blocker}\n"
 
 NOT_SAVED_LINE: Final = "{what}: not saved — {cause}"
@@ -494,12 +489,13 @@ class _Actor:
         rejected = () if evidence is None else evidence.open_rejections
         round_node = self._graph.nodes[ROUND_NODE]
         assert isinstance(round_node, RoundNode) and round_node.counter is not None
+        entries = {"entries": "\n".join(rejected)}
         values = {
             "cap": str(self._graph.counters[round_node.counter].cap),
             "index": self._index,
             "number": str(number),
             "failed": self._failed(stop.closed_round),
-            "rejected": REJECTED_ENTRIES.format(entries="\n".join(rejected)) if rejected else "",
+            "rejected": _rendered(REJECTED_ENTRIES_TEMPLATE, entries) if rejected else "",
         }
         return await self._stopped(stop, _rendered(LIMIT_TEMPLATE, values))
 
@@ -586,7 +582,8 @@ class _Actor:
             return ""
         if committed_bytes(self._repo_root, self._note(evidence.round + 1)) is not None:
             return ""
-        return FAILED_ROUND.format(number=evidence.round, failed=failed)
+        values = {"number": str(evidence.round), "failed": failed}
+        return _rendered(FAILED_ROUND_TEMPLATE, values)
 
     def _failed(self, records: Sequence[GateRecord]) -> str:
         outcomes = self._graph.vocabulary.outcomes
