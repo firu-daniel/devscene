@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_ui_test_pla
 1. [x] **Task 1** — Add the graph the run driver walks to update the UI-test plan _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Name the update's ledger entry and read the parks of one round _(layer: devscene-flow-host)_ _(points: 15)_
 3. [x] **Task 3** — Record an unfinished update and undo an uncommitted tick _(layer: devscene-flow-host)_ _(points: 20)_
-4. [ ] **Task 4** — Prompt the writer and check what it left _(layer: devscene-flow-host)_ _(points: 20)_
+4. [x] **Task 4** — Prompt the writer and check what it left _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Commit the update, the questions' changes and the tick _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Act on a stopped update: parks, pauses and stops _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Run one drive of the update _(layer: devscene-flow-host)_ _(points: 20)_
