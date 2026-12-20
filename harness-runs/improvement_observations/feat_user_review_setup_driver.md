@@ -1,0 +1,18 @@
+# Run driver — 2026-12-20T04:52:00Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 1 screen_review prompt-injection-reviewer 1/3 SAFE 4s 0.1359954; 2 plan_writer task-plan-writer 1/3 returned 533s 7.679511400000001; 3 architecture_review architecture-reviewer 1/3 PASS 135s 2.9774848000000005; 4 plan_review task-plan-reviewer 1/3 FAIL 339s 5.255695200000001; 5 plan_writer task-plan-writer 1/3 returned 55s 0.717652; 6 architecture_review architecture-reviewer 1/3 PASS 72s 2.1942472; 7 plan_review task-plan-reviewer 1/3 PASS 164s 4.5283274; 8 implement layer-implementer 1/3 implemented 229s 1.1912505999999998; 9 implement layer-implementer 1/3 implemented 56s 0.8894070000000001; 10 implement layer-implementer 1/3 implemented 118s 1.5302900000000002; 11 implement layer-implementer 1/3 implemented 77s 1.3351313999999999; 12 implement layer-implementer 1/3 implemented 203s 1.3181678000000003; 13 implement layer-implementer 1/3 implemented 178s 1.4970332; 14 implement layer-implementer 1/3 implemented 192s 1.8261104000000004; 15 implement layer-implementer 1/3 implemented 180s 1.9049484; 16 implement layer-implementer 1/3 implemented 421s 4.0166904; 17 implement layer-implementer 1/3 implemented 304s 3.3281708000000005; 18 implement layer-implementer 1/3 implemented 338s 3.5658886000000005; 19 implement layer-implementer 1/3 implemented 652s 3.0059294; 20 implement layer-implementer 1/3 implemented 107s 1.3164033999999998; 21 implement layer-implementer 1/3 implemented 61s 1.2731620000000001; 22 implement layer-implementer 1/3 implemented 150s 1.7192982; 23 implement layer-implementer 1/3 implemented 175s 2.8132752; 24 generate architecture-reviewer 1/3 FAIL 102s 2.9637528000000004; 25 implement layer-implementer 1/3 implemented 52s 0.5926132; 26 implement layer-implementer 1/3 implemented 72s 1.0743096000000003; 27 implement layer-implementer 1/3 implemented 51s 0.9600854; 28 generate branch-reviewer 1/3 returned 316s 6.106802999999999; 29 meta review-plan-reviewer 1/3 PASS 64s 2.1779888000000005; 30 implement layer-implementer 1/3 implemented 47s 0.6837552; 31 implement layer-implementer 1/3 implemented 56s 0.7794502; 32 implement layer-implementer 1/3 implemented 46s 0.7782131999999999; 33 implement layer-implementer 1/3 implemented 41s 0.44793040000000006; 34 implement layer-implementer 1/3 implemented 39s 1.3055738000000001; 35 implement layer-implementer 1/3 implemented 341s 0.874638; 36 implement layer-implementer 1/3 implemented 341s 1.6419497999999997; 37 generate skeptic-reviewer 1/3 FAIL 228s 3.8343808; 38 meta review-plan-reviewer 1/3 PASS 91s 1.7076772; 39 implement layer-implementer 1/3 implemented 247s 1.7390424000000002; 40 write statistics-plan-writer 1/3 written 26s 0.35560400000000003
+- **cost this run:** 40 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 5 call(s) in 3 session(s); branch-reviewer: 1 call(s) in 1 session(s); layer-implementer: 28 call(s) in 14 session(s); review-plan-reviewer: 2 call(s) in 2 session(s); skeptic-reviewer: 1 call(s) in 1 session(s); task-plan-reviewer: 5 call(s) in 2 session(s); task-plan-writer: 1 call(s) in 1 session(s)
+- **cost this run:** 43 refused tool call(s)
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the plan's architecture review; the meta-review of the code review; the meta-review of the skeptic review
+- **cost this run:** 3 phase(s) or reviewer(s) that changed nothing
+
+# Task run (Phase D)
