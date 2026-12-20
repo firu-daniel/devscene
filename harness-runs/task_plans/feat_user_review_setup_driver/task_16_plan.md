@@ -35,3 +35,8 @@
 - Re-run the commands of the story index's `## Scope register`: each file they reach that names Task 16 carries its change.
 - `git grep -nw "R4" -- docs/instruction-files.md docs/remote-execution.md docs/github-run-control.md` shows no line that still gives `R4` the plan update.
 - Earlier dated records in `docs/flow-graph-walker.md` are unchanged, and the tree guards these files select pass.
+
+**Deviations from plan:**
+
+- **Assumption:** the recorded reason for a separate setup graph (one shared graph would branch on the engine twice, and a change to a round's start would change a task run's graph digest) was derived from the two graphs and the graph-change gate, because no plan file states one. It is one sentence of `docs/flow-graph-walker.md`, so it is reversible.
+- `docs/watcher.md` also changed outside the two named places: step 7, the `paused` row and the driver's exit table now limit the owed end-of-run checks to a task run, which Task 12 made true.
