@@ -16,7 +16,7 @@ The graph restates `plugin/instructions/unit_loop_core.md`. Its `### Per-unit re
 - [ ] Add the flow to `CORE_FOR_FLOW` with `unit_loop_core.md`, to `LOOP_FLOWS`, and to `_FUNCTION_TABLES` with `entry_loop.FUNCTIONS`. The existing cap, dispatch, function and park checks then apply as they are.
 - [ ] Add a check `limit-guards-implement` for this flow: the `limit` node runs `check_review_limit`, every edge into `implement` leaves `limit`, and `spent` binds a stop with the reason `cap`. A missing node or outcome is a finding too, so a misrouted limit never passes.
 - [ ] Add a check `fix-row-in-core`: `fix_item_row(1)`'s findings folder equals `<per_item_findings_root>` of that `## Setup` table followed by `item_<K>/`, and its `review_first_line` occurs in row `UR-A`. A table or row that yields nothing is a finding.
-- [ ] `test_core_agreement.py`: load the shipped graph and expect no finding, plus one planted violation for each clause of the two new checks, with its exact text.
+- [ ] `test_core_agreement.py`: add the graph to `_real_graphs()` under `user_review_fixes`, which changes no result while no phase-table row names it; Task 14 adds the row and updates the cases it changes. Load the shipped graph and expect no finding, plus one planted violation for each clause of the two new checks, with its exact text.
 
 **Verification:**
 
