@@ -20,7 +20,7 @@ The saved walk cannot say whether a fix was started. A commit with no work leads
 
 **Work:**
 
-- [ ] `records/ledger.py`: `read_committed_ledger_entries(repo_root, state_dir, branch)`, the entries of the ledger `HEAD` holds. `records/readiness.py`: `read_committed_readiness(repo_root, index)`, the entries of the repo-relative index `HEAD` holds. Each shares its on-disk reader's parser and gives `()` when `HEAD` holds no such file.
+- [ ] `records/ledger.py`: `read_committed_ledger_entries(repo_root, state_dir, branch)`, the entries of the ledger `HEAD` holds. `records/readiness.py`: `read_committed_readiness(repo_root, index)`, the entries of the repo-relative index `HEAD` holds. Each reads through `records/git_tracked.py` → `committed_text`, shares its on-disk reader's parser and gives `()` when `HEAD` holds no such file.
 - [ ] `host/open_fix.py`: `OpenFixStore(repo_root, state_dir, branch)`, built as `host/revision_findings.py` → `RevisionFindingsStore` is, with its file in `<stateDir>/.flow_walker_state/open_fix/`. It holds one text, the started fix's `park_unit(row, entry)`: `read() -> str | None`, `write(unit: str)`, `clear()`. `read` raises `ValueError` on a file it cannot decode. `write` and `clear` run only while the caller holds `RefusalStore`'s lock. `graph_change.discard_walk` does not touch it.
 - [ ] `unfinished_fix(repo_root, state_dir, branch, row) -> bool`, which reads no walk, decided in this order:
   1. `False` when the index in `HEAD` is absent or has no open entry;
@@ -32,6 +32,7 @@ The saved walk cannot say whether a fix was started. A commit with no work leads
   - `restore_fix_files(repo_root, state_dir, branch) -> tuple[str, ...]` returns to `HEAD` every modified tracked file under the state directory, through `host/stale_review.py` → `restore_to_head`, except the branch's improvement observations file and its run reports record. It leaves untracked files alone, so the review files stay and still count.
   - `fixes_resolved(walker, repo_root, state_dir, branch, row) -> bool`: `R3` is resolved in `HEAD`'s ledger and `host/loop_entry.py` → `loop_resolved` holds.
 - [ ] Tests over a planted git repository:
+  - the two committed readers, each unreadable shape asserting the whole `RecordError` message. `test_ledger.py`: a committed ledger read while the disk holds other marks, `()` when `HEAD` holds none although the disk does, and one that is not UTF-8 (`<repo_root>/<ledger>: not UTF-8 text`). `test_readiness.py`: the same three for a committed index (`<repo_root>/<index>: not UTF-8 text`), and one with no readiness heading (`<repo_root>/<index>: no '## Phase 2 Readiness — Ordered Fix List' section`);
   - the record: written, read, cleared, undecodable, and kept by `discard_walk`;
   - `unfinished_fix`: a started fix whose saved walk is a `Call` at `pick` after `no_work`, with only its finding file modified; a started fix with a source edit, no review file and no saved walk; a record of a landed fix and one of another round; each piece of evidence alone; a person's edit with no fix started;
   - an `R3` tick on disk only, which is not resolved and is reopened beside an uncommitted `- graph-hash:` line that stays, and a committed `R3` tick, which is left alone;
