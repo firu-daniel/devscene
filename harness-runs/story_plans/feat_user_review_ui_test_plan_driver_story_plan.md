@@ -41,7 +41,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_ui_test_pla
 12. [x] **Task 12** — Document the update in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 13. [x] **Task 13** — Let the engine session start after the UI-test plan update _(layer: plugin)_ _(points: 10)_
 14. [x] **Task 14** — Launch a round's engine session with the update done _(layer: cli)_ _(points: 15)_
-15. [ ] **Task 15** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 10)_
+15. [x] **Task 15** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 10)_
 16. [ ] **Task 16** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_
 17. [ ] **Task 17** — Document the driven update in the developer documents _(layer: general)_ _(points: 20)_
 
