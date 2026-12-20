@@ -8,8 +8,9 @@ owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`
 row, owning `G` alone, the docs-survey row, owning `Dd` alone, the statistics row, owning `Ds`
 alone, the observations row, owning `Do` alone, the clarification-digest row, owning `Dc` alone,
 then the run-complete row, owning `D` alone, so `E` alone has no row.
-`SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
-being `task_setup`, and a setup row's graph file is listed ahead of the table's when the two are
+The user-review engine's table is empty. `SETUP_TABLES` keys the same engines as `PHASE_TABLES`,
+the task engine's one setup row being `task_setup` and the user-review engine's
+`user_review_setup`, and a setup row's graph file is listed ahead of the table's when the two are
 joined.
 
 Every path and entry is planted literally; every expected value is written from the rules in the
@@ -25,6 +26,7 @@ from pathlib import Path
 from devscene_flow_host.host.phases import (
     ARCHITECTURE_REVIEW_PHASE,
     BRANCH_REVIEW_PHASE,
+    ENGINES,
     IMPLEMENTATION_PHASE,
     PARITY_REVIEW_PHASE,
     PHASE_TABLES,
@@ -96,12 +98,18 @@ def test_the_task_engines_setup_row_is_task_setup() -> None:
     assert SETUP_TABLES["task"] == (Phase("task_setup", (), "[setup-drive] "),)
 
 
+def test_the_user_review_engine_has_one_setup_row_and_no_phase_rows() -> None:
+    assert ENGINES == ("task", "user_review")
+    assert PHASE_TABLES["user_review"] == ()
+    assert SETUP_TABLES["user_review"] == (Phase("user_review_setup", (), "[setup-drive] "),)
+
+
 def test_the_setup_tables_hold_the_phase_tables_engines() -> None:
     assert set(SETUP_TABLES) == set(PHASE_TABLES)
 
 
 def test_the_setup_flows_are_every_setup_rows_flow() -> None:
-    assert SETUP_FLOWS == frozenset({"task_setup"})
+    assert SETUP_FLOWS == frozenset({"task_setup", "user_review_setup"})
 
 
 def test_setup_then_table_lists_the_setup_graph_first() -> None:

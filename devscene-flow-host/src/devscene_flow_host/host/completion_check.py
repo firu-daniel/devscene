@@ -24,13 +24,14 @@ from devscene_flow_host.records.config import PHASES, read_config
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
     RUN_COMPLETE_ENTRY,
+    TASK_ENGINE,
     read_ledger_entries,
     read_ledger_entry_texts,
     read_recorded_run_mode,
 )
 
 # The only engine the run-complete step runs under.
-CHECKED_ENGINE: Final = "task"
+CHECKED_ENGINE: Final = TASK_ENGINE
 UNRESOLVED_LINE: Final = "- {id} — {text}"
 DISAGREEMENT_LINE: Final = "- phases.{name}: recorded {recorded}, live {live} — gates {entries}"
 ENTRY_SEPARATOR: Final = ", "

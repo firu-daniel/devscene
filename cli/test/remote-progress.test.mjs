@@ -48,7 +48,7 @@ if (args[0] === 'pr' && args[1] === 'list') {
 `;
 
 const TASK_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
-const REVIEW_IDS = ['R1', 'R2', 'R3', 'R4', 'RG', 'R5'];
+const REVIEW_IDS = ['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'];
 
 /** A ledger in the template's shape: every id in `done` is `[x]`, every other listed id `[ ]`. */
 function ledger(header, ids, done = []) {

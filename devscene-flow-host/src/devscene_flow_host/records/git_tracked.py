@@ -26,10 +26,15 @@ does not hold. `filtered_paths` is those of the given paths whose `filter` attri
 `stored_as_committed` is those of the given paths that are regular files whose mode, and whose
 content in the form git stores after its built-in conversions, are what `HEAD` holds. It leaves out
 every path of `filtered_paths`, and every path `hash-object --stdin-paths` cannot take as written.
+`modified_tracked_files` is the tracked paths of `uncommitted_changes`, sorted, a new file that is
+staged among them. It leaves out untracked files, the paths of `stored_as_committed`, and the paths
+of `filtered_paths`, which cannot be judged without running a filter and which
+`commit-on-branch.sh` refuses.
 
-**`uncommitted_changes`, `committed_file`, `head_commit`, `holds_commit`, `filtered_paths` and
-`stored_as_committed` run outside the sandbox over a working copy whose `.git/config` a session may
-have edited, so they must run nothing that configuration names.** They use only `ls-tree`,
+**`uncommitted_changes`, `modified_tracked_files`, `committed_file`, `head_commit`, `holds_commit`,
+`filtered_paths` and `stored_as_committed` run outside the sandbox over a working copy whose
+`.git/config` a session may have edited, so they must run nothing that configuration names.** They
+use only `ls-tree`,
 `ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr` and `hash-object`,
 never `git status` or `git diff`, which can run a filter driver, pass `-c core.fsmonitor=false`, and
 set `GIT_NO_LAZY_FETCH=1`, so a missing object of a partial clone is a failure and not a fetch.
@@ -207,6 +212,15 @@ def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:
         if found != committed.get(rel):
             changes[rel] = ABSENT if found is None else found
     return changes
+
+
+def modified_tracked_files(repo_root: Path) -> tuple[str, ...]:
+    changes = uncommitted_changes(repo_root)
+    listed = _inert_git(repo_root, "ls-files", "-z", "--others", "--exclude-standard")
+    untracked = {os.fsdecode(name) for name in listed.split(b"\0") if name}
+    tracked = [rel for rel in changes if rel not in untracked]
+    left_out = filtered_paths(repo_root, tracked) | stored_as_committed(repo_root, tracked)
+    return tuple(sorted(rel for rel in tracked if rel not in left_out))
 
 
 def _head_entries(repo_root: Path) -> dict[str, tuple[str, str, str]]:

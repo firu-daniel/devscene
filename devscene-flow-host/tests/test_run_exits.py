@@ -3,7 +3,8 @@ driver did — an `End` narrates the Done summary in `pd_handoff`'s order, its `
 falling back to the ledger, the `qa` phase and the UI-test index when the `End` carries no
 `ui_test` report, a `P2` `[-]` with `qa` on read as seeded at ledger creation, and the summary
 ending on its dispatch-additions line however the ledger's `## Run mode` block reads; STOP and the
-kill switch narrate their exact halt text; `parked` narrates the still-open park and writes none;
+kill switch narrate their exact halt text, STOP's naming the command it is given;
+`parked` narrates the still-open park and writes none;
 a pause or an undelivered halt makes the `plan-round-partial` commit for the known round, or
 narrates that none is known, then writes the pause files, a pause carrying a `time_stop` doing so
 as the `budget` stop under its own phase, next step and observation; `<ask>`, `<escalate>` and a
@@ -61,6 +62,7 @@ from devscene_flow_host.host.run_exits import (
     QUESTION_NODES,
     QUESTIONS_FIELD,
     REASON_FIELD,
+    REENTRY_COMMANDS,
     RETURN_FIELD_READS,
     TASKS_COUNT_FIELD,
     TESTS_COUNT_FIELD,
@@ -413,6 +415,31 @@ def test_a_stop_file_and_a_stop_halt_narrate_the_stop_text(tmp_path: Path) -> No
         assert run.narrated == [expected]
         assert run.observations.added == [observation]
         assert run.calls() == []
+
+
+def test_the_stop_text_names_the_user_review_engines_command(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    kind = asyncio.run(
+        act_on_exit(
+            PlanningOutcome("stop_file"),
+            graph=run.graph,
+            repo_root=run.root,
+            main_repo=run.root,
+            state_dir="state",
+            branch=_BRANCH,
+            wrapper=run.wrapper,
+            observations=run.observations,
+            narrate=run.narrated.append,
+            now=_NOW,
+            reentry_command=REENTRY_COMMANDS["user_review"],
+        )
+    )
+
+    assert kind == "stop"
+    assert run.narrated == [
+        "Halted by STOP file at state/STOP. Delete the file and re-run "
+        "/devscene:branch-start-user-review-fix-autonomous to continue."
+    ]
 
 
 def test_a_pause_commits_the_pending_round_and_writes_the_pause_files(tmp_path: Path) -> None:

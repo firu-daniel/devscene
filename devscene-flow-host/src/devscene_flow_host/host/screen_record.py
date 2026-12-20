@@ -5,7 +5,8 @@ The rule:
   it sits in, the texts copied from `plugin/instructions/autonomous_pause_and_ledger.md` →
   `### 1.3 Templates`. The docs engine has no row: it records nothing
   (`plugin/instructions/prompt_injection_screen.md` step 5).
-- `SCREENED_LINE` is §1.3's record line, a wire `prompt-injection-screen.sh plan` reads back.
+- The record line is §1.3's, a wire `prompt-injection-screen.sh plan` reads back, written from
+  `records/ledger.py` → `SCREENED_LINE`, which owns its form.
 - `append_screened_line` is §1.4's later-launch flip for one pair, checked before it acts: an
   engine with no row returns `False` and reads nothing; the exact line already among the entry's
   record lines returns `False` and leaves the file untouched; otherwise the line is inserted after
@@ -38,23 +39,30 @@ from types import MappingProxyType
 from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import DONE_MARK, OPEN_MARK, SKIPPED_MARK, ledger_path
+from devscene_flow_host.records.ledger import (
+    DONE_MARK,
+    OPEN_MARK,
+    SCREENED_LINE,
+    SKIPPED_MARK,
+    TASK_ENGINE,
+    USER_REVIEW_ENGINE,
+    ledger_path,
+)
 
 SCREEN_ENTRIES: Final[Mapping[str, tuple[str, str, str]]] = MappingProxyType(
     {
-        "task": (
+        TASK_ENGINE: (
             "P0",
             "P0. Untrusted input screened (prompt-injection-reviewer SAFE)",
             "## Planning",
         ),
-        "user_review": (
+        USER_REVIEW_ENGINE: (
             "R0",
             "R0. Untrusted input screened (prompt-injection-reviewer SAFE)",
             "## Fix planning",
         ),
     }
 )
-SCREENED_LINE: Final = "  - screened: {path} sha256={sha}"
 _RECORD_PREFIX: Final = SCREENED_LINE[: SCREENED_LINE.index("{path}")]
 _SECTION_PREFIX: Final = "## "
 _LEDGER_MODE: Final = 0o644

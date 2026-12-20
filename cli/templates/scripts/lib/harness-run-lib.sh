@@ -2335,14 +2335,14 @@ hr_keep_awake() {
   return 2
 }
 
-# `execution.scriptDrivenPlanning` — whether a launch of the task engine takes
-# the script-driven planning pilot, in local and job mode alike. THE ONE READER
-# OF THE KEY IN THIS FAMILY, and the shell mirror of `cli/src/config/model.ts`
-# → `scriptDrivenPlanningEnabled`. PRINTS NOTHING: 0 = `true`; 1 = `false` or
-# absent (the schema default); 2 = the configuration is unresolvable or the
-# value is not a boolean. The watcher passes the MAIN checkout — in a job, the
-# job's own checkout — never a run copy, whose `devscene.config.json` a session
-# can rewrite.
+# `execution.scriptDrivenPlanning` — whether a launch of the task or the
+# user-review engine takes the script-driven planning pilot, in local and job
+# mode alike. THE ONE READER OF THE KEY IN THIS FAMILY, and the shell mirror of
+# `cli/src/config/model.ts` → `scriptDrivenPlanningEnabled`. PRINTS NOTHING:
+# 0 = `true`; 1 = `false` or absent (the schema default); 2 = the configuration
+# is unresolvable or the value is not a boolean. The watcher passes the MAIN
+# checkout — in a job, the job's own checkout — never a run copy, whose
+# `devscene.config.json` a session can rewrite.
 hr_script_driven_planning() {
   local root="${1-}"
   hr_config_load "$root" || return 2
@@ -2913,8 +2913,8 @@ hr_ledger_all_settled() {
 # A phase is `done` when every id of its set is `[x]` or `[-]` (skipped before
 # the run began). An id absent from the file is NOT settled, so a malformed
 # ledger reads as `pending`, never as `done`. Phase 3 groups every end-of-branch
-# review with its fixes, QA and the run gates. The task engine's phase 4 groups
-# the closing phase's five entries.
+# review with its fixes, QA and the run gates, and a user-review round's UI-test
+# plan update. The task engine's phase 4 groups the closing phase's five entries.
 #
 # The one exception is the screening entry, `P0` (task) or `R0` (user review):
 # it is tested only when the file carries an entry line for it, in any box. A
@@ -2969,7 +2969,7 @@ hr_ledger_phases() {
     optional="R0"
     p1="R1 R2"
     p2="R3"
-    p3="R4 RG"
+    p3="RU R4 RG"
     p4="R5"
   fi
   case "$seen" in

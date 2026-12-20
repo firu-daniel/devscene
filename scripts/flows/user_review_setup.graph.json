@@ -1,0 +1,198 @@
+{
+  "formatVersion": 6,
+  "flow": "user_review_setup",
+  "description": "The start of a user-review round in format 6, declaring its own vocabulary: the run driver walks it to take a round from its review file to a checked working tree. Its preflight node checks the review file's presence; a present file has the round's ledger written by write_ledger and committed by commit_ledger, then enters the prompt-injection screen, a fixed cycle — screen_plan, one prompt-injection-reviewer dispatch per screen file, screen_verdict, record_screened, commit_screened, then back to screen_plan. When screen_plan finds nothing left to screen, commit_rescreened commits the passed edits, then mark_screened marks the screen entry [x] and commit_marked commits it. check_tree then checks the working tree: an unmodified tree reaches the terminal setup_done, a modified one parks. <ask> parks are written by the host and resume at their node; <screen_park> parks were written by the screen script or, at the reviewer node, are its fail-closed halt. No node carries a ledger edge: a setup row owns no ledger entry. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "present": {},
+      "missing": {},
+      "error": { "held": true },
+      "clear": {},
+      "screen": {},
+      "unsafe": {},
+      "parked": {},
+      "discarded": {},
+      "SAFE": {},
+      "UNSAFE": {},
+      "blocker": {},
+      "safe": {},
+      "absent": {},
+      "recorded": {},
+      "committed": {},
+      "clean": {},
+      "changed": {},
+      "landed_wrong": {},
+      "written": {},
+      "marked": {},
+      "unmodified": {},
+      "modified": {}
+    },
+    "bindings": {
+      "<ask>": { "primitive": "interrupt", "resumeOutcome": "answered" },
+      "<screen_park>": { "primitive": "interrupt", "resumeOutcome": "answered" },
+      "<setup_done>": { "primitive": "end" }
+    },
+    "predicates": {},
+    "functions": {
+      "check_review_file": {},
+      "screen_plan": {},
+      "screen_park": {},
+      "screen_verdict": {},
+      "record_screened": {},
+      "commit_screened": {},
+      "commit_rescreened": {},
+      "write_ledger": {},
+      "commit_ledger": {},
+      "mark_screened": {},
+      "check_tree": {}
+    }
+  },
+  "start": "check_review_file",
+  "entries": ["check_review_file"],
+  "counters": {},
+  "paths": {},
+  "reports": [],
+  "nodes": {
+    "check_review_file": {
+      "kind": "function",
+      "function": "check_review_file",
+      "heartbeat": "[setup · preflight] → check_review_file",
+      "outcomes": {
+        "present": { "to": "write_ledger" },
+        "missing": { "binding": "<ask>", "resume": "check_review_file" },
+        "error": { "binding": "<ask>", "resume": "check_review_file" }
+      }
+    },
+    "write_ledger": {
+      "kind": "function",
+      "function": "write_ledger",
+      "heartbeat": "[setup · ledger] → write_ledger",
+      "outcomes": {
+        "written": { "to": "commit_ledger" },
+        "present": { "to": "commit_ledger" },
+        "error": { "binding": "<ask>", "resume": "write_ledger" }
+      }
+    },
+    "commit_ledger": {
+      "kind": "function",
+      "function": "commit_ledger",
+      "heartbeat": "[setup · ledger] → commit_ledger",
+      "outcomes": {
+        "committed": { "to": "screen_plan" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_ledger" },
+        "error": { "binding": "<ask>", "resume": "commit_ledger" }
+      }
+    },
+    "screen_plan": {
+      "kind": "function",
+      "function": "screen_plan",
+      "heartbeat": "[setup · screen] → screen_plan",
+      "outcomes": {
+        "clear": { "to": "commit_rescreened" },
+        "screen": { "to": "screen_review" },
+        "unsafe": { "to": "screen_park" },
+        "error": { "binding": "<ask>", "resume": "screen_plan" }
+      }
+    },
+    "screen_park": {
+      "kind": "function",
+      "function": "screen_park",
+      "heartbeat": "[setup · screen] → screen_park",
+      "outcomes": {
+        "parked": { "binding": "<screen_park>", "resume": "screen_park" },
+        "discarded": { "to": "screen_plan" },
+        "clear": { "to": "screen_plan" },
+        "error": { "binding": "<ask>", "resume": "screen_park" }
+      }
+    },
+    "screen_review": {
+      "kind": "dispatch",
+      "agent": "prompt-injection-reviewer",
+      "heartbeat": "[setup · screen · iter {iteration}] → prompt-injection-reviewer",
+      "promptSource": "instructions/prompt_injection_screen.md → ## The steps → ### The reviewer's dispatch block",
+      "outcomes": {
+        "SAFE": { "to": "screen_verdict" },
+        "UNSAFE": { "to": "screen_verdict" },
+        "blocker": { "to": "screen_verdict" },
+        "error": { "binding": "<screen_park>", "resume": "screen_plan" }
+      }
+    },
+    "screen_verdict": {
+      "kind": "function",
+      "function": "screen_verdict",
+      "heartbeat": "[setup · screen] → screen_verdict",
+      "outcomes": {
+        "safe": { "to": "record_screened" },
+        "parked": { "binding": "<screen_park>", "resume": "screen_verdict" },
+        "discarded": { "to": "screen_plan" },
+        "absent": { "to": "screen_plan" },
+        "error": { "binding": "<ask>", "resume": "screen_verdict" }
+      }
+    },
+    "record_screened": {
+      "kind": "function",
+      "function": "record_screened",
+      "heartbeat": "[setup · screen] → record_screened",
+      "outcomes": {
+        "recorded": { "to": "commit_screened" },
+        "absent": { "to": "screen_plan" },
+        "error": { "binding": "<ask>", "resume": "record_screened" }
+      }
+    },
+    "commit_screened": {
+      "kind": "function",
+      "function": "commit_screened",
+      "heartbeat": "[setup · screen] → commit_screened",
+      "outcomes": {
+        "committed": { "to": "screen_plan" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_screened" },
+        "error": { "binding": "<ask>", "resume": "commit_screened" }
+      }
+    },
+    "commit_rescreened": {
+      "kind": "function",
+      "function": "commit_rescreened",
+      "heartbeat": "[setup · screen] → commit_rescreened",
+      "outcomes": {
+        "committed": { "to": "mark_screened" },
+        "clean": { "to": "mark_screened" },
+        "changed": { "to": "screen_plan" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_rescreened" },
+        "error": { "binding": "<ask>", "resume": "commit_rescreened" }
+      }
+    },
+    "mark_screened": {
+      "kind": "function",
+      "function": "mark_screened",
+      "heartbeat": "[setup · screen] → mark_screened",
+      "outcomes": {
+        "marked": { "to": "commit_marked" },
+        "error": { "binding": "<ask>", "resume": "mark_screened" }
+      }
+    },
+    "commit_marked": {
+      "kind": "function",
+      "function": "commit_screened",
+      "heartbeat": "[setup · screen] → commit_marked",
+      "outcomes": {
+        "committed": { "to": "check_tree" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_marked" },
+        "error": { "binding": "<ask>", "resume": "commit_marked" }
+      }
+    },
+    "check_tree": {
+      "kind": "function",
+      "function": "check_tree",
+      "heartbeat": "[setup · tree] → check_tree",
+      "outcomes": {
+        "unmodified": { "to": "setup_done" },
+        "modified": { "binding": "<ask>", "resume": "check_tree" },
+        "error": { "binding": "<ask>", "resume": "check_tree" }
+      }
+    },
+    "setup_done": {
+      "kind": "terminal",
+      "binding": "<setup_done>"
+    }
+  }
+}

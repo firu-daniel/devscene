@@ -3,25 +3,28 @@ checks to the hand-off to the engine session.
 
 The rule: one drive, in this order —
 1. The kill switch present in the main checkout, or the worktree's `<stateDir>/STOP`, is acted on
-   through `act_on_exit` with the first row's graph and narrator, so its narration is today's, and
-   returned.
+   through `act_on_exit` with the graph and narrator of the table's first row, or of the first setup
+   row when the table is empty, and the engine's row of `REENTRY_COMMANDS`, and returned.
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
    command bound before the drive, creates the branch's observations file, so it exists before
    the gate, the setup rows and every agent. A step 1 exit returns before it, and its observation
    is held in memory until the command's `Observations.finish`.
-3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file, the graph-change
-   gate, `host/graph_change.py` → `check_graphs`, narrated with `DRIVE_NARRATION` and committing
-   through the main checkout's wrapper: `parked` is `park`, `stop` is `graph_stop` with its
-   `detail`, either returned with no setup row run; every other kind continues. Its digest covers
-   the setup rows' graphs with the phase table's, as `graph_files` lists them. Its `consumed` is
-   kept.
+3. When the flow-progress ledger (`records/ledger.py` → `ledger_path`) is a file — on the
+   `user_review` engine, only when it is the active round's own (`host/ledger_creation.py` →
+   `holds_active_round`), since any other records a task run's or an older round's graphs — the
+   graph-change gate, `host/graph_change.py` → `check_graphs`, narrated with `DRIVE_NARRATION` and
+   committing through the main checkout's wrapper: `parked` is `park`, `stop` is `graph_stop` with
+   its `detail`, either returned with no setup row run; every other kind continues. Its digest
+   covers the setup rows' graphs with the phase table's, as `graph_files` lists them. Its `consumed`
+   is kept.
 4. Each setup row in order runs through `host/setup_run.py` → `run_setup`, narrated under its
    phase's prefix and handed the request's agent CLI, plugin, session and engine fields, its
-   `graph_files` and its `remote_skipped`. Any outcome but `passed` is returned at once. Setup
-   rows run on every launch; on a fresh drive the setup graph's `write_ledger` node creates the
-   ledger, its graph-hash line being the digest of `graph_files`.
+   `graph_files` and its `remote_skipped`, with `restart` set on the `user_review` engine when step
+   3 did not run. Any outcome but `passed` is returned at once. Setup rows run on every launch; on a
+   fresh drive, and on a new round, the setup graph's `write_ledger` node writes the ledger, its
+   graph-hash line being the digest of `graph_files`.
 5. A missing ledger is `require_ledger`'s `RecordError`, its message followed by `; ` and
    `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it. Then, only when step 3 did
    not run, the gate as in step 3; on a fresh drive it finds the digest `write_ledger` recorded.
@@ -78,6 +81,10 @@ since the row consumes one only once its finding's commit lands; each only for a
 is in `graphs` — read from disk once the drive has stopped, less `consumed`, ascending, a reader's
 `RecordError` propagating. The watcher leaves each for the unit's, the review's, G.2's or the
 finding's whole re-run whichever step parked; every other kind's `held` is `()`.
+On a `park` of the `user_review` engine, `held` is instead the index of every answered pair not in
+`consumed`, less those the driver's own start raised: the screen's (`SCREEN_ORIGIN`), the
+graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`). The engine session
+has not run, so it has not read the others, and the watcher would archive a pair not held.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -99,13 +106,15 @@ from typing import Final, Literal, TypeAlias, TypeVar
 
 from graphscene import Call, FlowGraph, FunctionNode, Interrupt, Walker
 
+from devscene_flow_host.host.call_failures import raised_by_node, setup_origin
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
 from devscene_flow_host.host.entry_loop import loop_path
 from devscene_flow_host.host.fix_loop import fix_answers, open_fix_units
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, resolve_gate_round
-from devscene_flow_host.host.graph_change import check_graphs
+from devscene_flow_host.host.graph_change import GRAPH_CHANGE_RAISER, check_graphs
+from devscene_flow_host.host.ledger_creation import holds_active_round
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
@@ -137,15 +146,16 @@ from devscene_flow_host.host.planning_run import (
 from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
 from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_present
-from devscene_flow_host.host.run_exits import StopKind, act_on_exit
+from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.run_reports import commit_row_reports, held_run_reports
+from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_record import SCREEN_ENTRIES
 from devscene_flow_host.host.setup_run import SetupRequest, run_setup
 from devscene_flow_host.host.single_row import RowRequest
 from devscene_flow_host.host.statistics_run import run_statistics_row
 from devscene_flow_host.host.walking import open_walker
-from devscene_flow_host.records.clarifications import read_answered_pairs
+from devscene_flow_host.records.clarifications import AnsweredPair, read_answered_pairs
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
@@ -157,6 +167,7 @@ from devscene_flow_host.records.ledger import (
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     STATISTICS_ENTRY,
+    USER_REVIEW_ENGINE,
     LedgerEntry,
     ledger_path,
     read_ledger_entries,
@@ -214,7 +225,8 @@ class EngineOutcome:
     gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
     row keeps for a unit, the review-question pairs still pending for the index of a row whose
     generating entry is still open, the Run gates row's answer-mode pairs, and its answered
-    parks naming a finding still open, less `consumed`, ascending."""
+    parks naming a finding still open, less `consumed`, ascending; on the `user_review` engine, the
+    answered pairs the engine session has not read."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -245,6 +257,12 @@ def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
     branch = request.branch
     state_dir = read_config(worktree).state_dir
     pairs = read_answered_pairs(worktree, state_dir, branch)
+    if request.engine == USER_REVIEW_ENGINE:
+        return tuple(
+            pair.index
+            for pair in pairs
+            if pair.index not in consumed and not _raised_by_the_start(pair)
+        )
     marks = (
         {entry.id: entry.mark for entry in read_ledger_entries(worktree, state_dir, branch)}
         if ledger_path(worktree, state_dir, branch).is_file()
@@ -276,6 +294,20 @@ def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
     return tuple(sorted(held))
 
 
+def _raised_by_the_start(pair: AnsweredPair) -> bool:
+    return (
+        (pair.raised_by or "").startswith(SCREEN_ORIGIN)
+        or raised_by_node(pair.raised_by) == GRAPH_CHANGE_RAISER
+        or setup_origin(pair) is not None
+    )
+
+
+def _ledger_is_this_drives(request: EngineRequest, state_dir: str) -> bool:
+    if request.engine == USER_REVIEW_ENGINE:
+        return holds_active_round(request.worktree, state_dir, request.branch)
+    return ledger_path(request.worktree, state_dir, request.branch).is_file()
+
+
 async def _drive(request: EngineRequest) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
@@ -291,7 +323,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
 
     consumed: list[int] = []
     drive = request.narrator(DRIVE_NARRATION)
-    gated = ledger_path(worktree, state_dir, branch).is_file()
+    gated = _ledger_is_this_drives(request, state_dir)
     if gated:
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
@@ -322,6 +354,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
                     graph_files=request.graph_files,
                     remote_skipped=request.remote_skipped,
                     run_reports=request.run_reports,
+                    restart=request.engine == USER_REVIEW_ENGINE and not gated,
                 ),
             ),
         )
@@ -440,7 +473,7 @@ async def _gate(
 
 
 async def _act_before_rows(request: EngineRequest, state_dir: str, kind: PlanningKind) -> StopKind:
-    first = request.table[0]
+    first = (request.table or request.setup)[0]
     return await _act(
         PlanningOutcome(kind),
         request,
@@ -468,6 +501,7 @@ async def _act(
         observations=request.observations,
         narrate=narrate,
         now=datetime.now(UTC),
+        reentry_command=REENTRY_COMMANDS[request.engine],
     )
 
 

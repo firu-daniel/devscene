@@ -80,19 +80,25 @@ parks holding that pair and consuming nothing; on a round with an open finding, 
 `task_run_gates implement` park naming that finding, whose implementer returns `blocker` again,
 is held and not consumed, while one naming a finding already closed is consumed and not held; an
 index with an open entry and no readiness heading parks at `pick` with no session; on a `run`
-tree, an answered pair raised by `task_run_gates write` is not held.
+tree, an answered pair raised by `task_run_gates write` is not held. On the `user_review` engine,
+whose table is empty, a task run's ledger and an older round's, each with another graph hash, park
+on no graph question: the setup row, handed `restart`, replaces the ledger and the drive hands off
+`R1`; the active round's own ledger with another hash parks before the setup row, and with its own
+hash is left byte for byte, handing off its first open entry or `done`; the kill switch and a STOP
+narrate under the setup row's prefix, the STOP naming the round's command; and a park holds every
+answered pair but the consumed ones and those the screen, the graph gate or a setup node raised.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
-`task_improvement_observations.graph.json`, `task_clarification_digest.graph.json` and
-`task_run_complete.graph.json`, read-only.
+`task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
+`task_run_complete.graph.json` and `user_review_setup.graph.json`, read-only.
 The Run gates, docs-survey, statistics, observations, clarification-digest and run-complete rows'
 runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`,
 `run_docs_survey_row`, `run_statistics_row`, `run_observations_row`,
 `run_clarification_digest_row` and `run_run_complete_row`, the setup row's on `run_setup` in
-two cases, and `commit_row_reports` in the row-bracket cases, its comparison rule being
+three cases, and `commit_row_reports` in the row-bracket cases, its comparison rule being
 `tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
 `tests/test_docs_survey_run.py`'s,
 `tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
@@ -2416,3 +2422,193 @@ def test_a_faked_setup_row_commits_its_reports_once_after_it_runs(
     request = replace(_request(tmp_path, root, []), run_reports=_reports_target(root))
     assert _run(request) == EngineOutcome("park")
     assert order == ["setup", f"commit {root}/bin/commit-on-branch.sh None"]
+
+
+# --- The user-review engine ---------------------------------------------------------------------
+
+_ROUND_FLOW: Final = "user_review_setup"
+_FIRST_REVIEW: Final = "feat_x_review.md"
+_SECOND_REVIEW: Final = "feat_x_review_2.md"
+_TASK_LEDGER: Final = _LEDGER_TEMPLATE.replace(
+    "# Flow progress — feat_x\n", "# Flow progress — feat_x   (engine: task)\n"
+).format(hash_line=f"- graph-hash: {_OLD}\n", p0="x", p1="x", p2="x", p3="x", a="x")
+
+
+def _round_digest() -> str:
+    return run_digest(_FLOWS, (_ROUND_FLOW,))
+
+
+def _round_ledger(number: int, digest: str, *, resolved: int) -> str:
+    """A round's ledger whose first `resolved` entries are `[x]` and the rest open."""
+    entries = ("R0", "R1", "R2", "R3", "RU", "R4", "RG", "R5")
+    lines = [
+        f"- [{'x' if place < resolved else ' '}] {entry}. Entry {entry}"
+        for place, entry in enumerate(entries)
+    ]
+    return (
+        f"# Flow progress — feat_x   (engine: user_review, round {number})\n"
+        "\n"
+        "## Run mode\n"
+        "- phases: parity=false, qa=true, docs=false\n"
+        "- remote-skipped: none\n"
+        f"- graph-hash: {digest}\n"
+        "\n"
+        "## Fix planning\n" + "\n".join(lines) + "\n"
+    )
+
+
+def _plant_round(tmp_path: Path, ledger: str | None, *reviews: str) -> Path:
+    """`_plant` with `ledger` committed, or none, and the named review files."""
+    root = _plant(tmp_path)
+    path = root / _LEDGER
+    if ledger is None:
+        path.unlink()
+    else:
+        path.write_text(ledger, encoding="utf-8")
+        commit(root, [path], "fixture: the ledger")
+    folder = root / "state" / "user_reviews"
+    folder.mkdir()
+    for review in reviews:
+        (folder / review).write_text("1. An observation\n", encoding="utf-8")
+    return root
+
+
+def _round_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
+    setup = SETUP_TABLES["user_review"]
+    return replace(
+        _request(tmp_path, root, log, table=()),
+        engine="user_review",
+        setup=setup,
+        graphs={_ROUND_FLOW: load_graph_file(_FLOWS / (_ROUND_FLOW + ".graph.json"))},
+        graph_files=table_graph_files(_FLOWS, setup),
+    )
+
+
+@pytest.mark.parametrize(
+    ("ledger", "reviews", "number"),
+    [
+        (None, (_FIRST_REVIEW,), 1),
+        (_TASK_LEDGER, (_FIRST_REVIEW,), 1),
+        (_round_ledger(1, _OLD, resolved=8), (_FIRST_REVIEW, _SECOND_REVIEW), 2),
+    ],
+    ids=["no-ledger", "task-ledger", "older-round"],
+)
+def test_a_new_round_replaces_the_ledger_and_hands_off_r1_with_no_graph_question(
+    tmp_path: Path, ledger: str | None, reviews: tuple[str, ...], number: int
+) -> None:
+    root = _plant_round(tmp_path, ledger, *reviews)
+    log: list[str] = []
+    outcome = _run(_round_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="R1")
+    assert log == [_SETUP_PASSED, "[run-drive] hand-off: next R1"]
+    assert _questions(root) == []
+    lines = _ledger_lines(root)
+    assert lines[0] == f"# Flow progress — feat_x   (engine: user_review, round {number})"
+    assert f"- graph-hash: {_round_digest()}" in lines
+    assert _wrapper_calls(root) == [
+        f"--repo {root} --artifact ledger",
+        f"--repo {root} --artifact ledger-flip --entry R0",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ledger", "restart"),
+    [
+        (None, True),
+        (_TASK_LEDGER, True),
+        (_round_ledger(2, _round_digest(), resolved=1), False),
+        (_round_ledger(1, _round_digest(), resolved=1), True),
+    ],
+    ids=["no-ledger", "task-ledger", "own-round", "older-round"],
+)
+def test_the_setup_row_restarts_unless_the_ledger_is_the_active_rounds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ledger: str | None, restart: bool
+) -> None:
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW, _SECOND_REVIEW)
+    restarts: list[bool] = []
+
+    async def fake(request: SetupRequest) -> SetupOutcome:
+        restarts.append(request.restart)
+        return SetupOutcome("park")
+
+    monkeypatch.setattr(engine_run, "run_setup", fake)
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert restarts == [restart]
+
+
+def test_a_graph_change_within_the_round_parks_before_the_setup_row_runs(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, _round_ledger(1, _OLD, resolved=3), _FIRST_REVIEW)
+    log: list[str] = []
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("park")
+    assert log == [f"[run-drive] graph: changed from {_OLD} to {_round_digest()}; parked"]
+    assert _questions(root) == ["question_1.md"]
+    assert screen_record(_records(tmp_path)) == []
+    assert _wrapper_calls(root) == []
+
+
+@pytest.mark.parametrize(("resolved", "next_entry"), [(3, "R3"), (8, "done")])
+def test_a_relaunched_round_keeps_its_ledger_and_hands_off_its_first_open_entry(
+    tmp_path: Path, resolved: int, next_entry: str
+) -> None:
+    ledger = _round_ledger(1, _round_digest(), resolved=resolved)
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
+    log: list[str] = []
+    # Another launch setting, which the recorded `- remote-skipped: none` must outlive.
+    request = replace(_round_request(tmp_path, root, log), remote_skipped=("qa",))
+    assert _run(request) == EngineOutcome("handed_off", next_entry=next_entry)
+    assert log == [_SETUP_PASSED, f"[run-drive] hand-off: next {next_entry}"]
+    assert (root / _LEDGER).read_text(encoding="utf-8") == ledger
+
+
+def test_a_rounds_kill_switch_is_narrated_under_the_setup_row(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, None, _FIRST_REVIEW)
+    (root / "state" / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
+    log: list[str] = []
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("kill_switch")
+    assert log == [
+        f"[setup-drive] halted: the global kill switch {root}/state/AUTONOMOUS_STOP is present"
+    ]
+    assert _wrapper_calls(root) == []
+
+
+def test_a_rounds_stop_names_the_user_review_command(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, None, _FIRST_REVIEW)
+    (root / "state" / "STOP").write_text("", encoding="utf-8")
+    log: list[str] = []
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("stop")
+    assert log == [
+        "[setup-drive] Halted by STOP file at state/STOP. Delete the file and re-run "
+        "/devscene:branch-start-user-review-fix-autonomous to continue."
+    ]
+    assert _wrapper_calls(root) == []
+
+
+def test_a_parked_round_holds_the_answers_the_engine_session_has_not_read(tmp_path: Path) -> None:
+    ledger = _round_ledger(1, _OLD, resolved=3)
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW, _SECOND_REVIEW)
+    source = root / "a.txt"
+    source.write_text("committed\n", encoding="utf-8")
+    commit(root, [source], "fixture: a source file")
+    source.write_text("edited\n", encoding="utf-8")
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    questions = (
+        "# A finding is unclear\n\nRaised by: layer-implementer (Phase A)\n\n## Q1 — Which?\n",
+        "# The working copy has modified files\n\n"
+        "Raised by: user_review_setup check_tree (script-driven planning)\n\n## Q1 — Done?\n",
+        "# The task prompt is missing\n\n"
+        "Raised by: task_setup check_task_prompt (script-driven planning)\n\n## Q1 — Done?\n",
+        "# The review was flagged\n\n"
+        "Raised by: prompt-injection-reviewer (prompt-injection screen)\n\n## Q1 — Edited?\n",
+        _CHANGE_QUESTION,
+        "# A question with no origin\n\n## Q1 — Which?\n",
+    )
+    for index, question in enumerate(questions, 1):
+        (pairs / f"question_{index}.md").write_text(question, encoding="utf-8")
+        (pairs / f"answer_{index}.md").write_text("continue\n", encoding="utf-8")
+
+    outcome = _run(_round_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("park", consumed=(2,), held=(1, 6))
+    parked = (pairs / "question_7.md").read_text(encoding="utf-8")
+    assert parked.startswith("# The working copy has modified files\n")

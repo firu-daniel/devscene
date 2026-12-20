@@ -5,10 +5,16 @@ answers `present` over an existing ledger without touching it or hashing, refuse
 `graph_files` as `Failed("agent")`, and otherwise writes the ledger with the worktree's phases, the
 given remote-skipped ids and the graph files' digest, answering `written`; `commit_ledger` makes
 one `--artifact ledger` commit without `--push`, exit 3 being `committed`, a contradicting return
-block `landed_wrong` and exit 4 `Failed("infra")`; `SETUP_FUNCTIONS` is `check_task_prompt`,
-`write_ledger`, `commit_ledger` and the seven screen functions, and `SetupFunctions` provides
-exactly those, delegates each screen function to its `ScreenFunctions` — over the `main_repo` it
-is given — and raises `LookupError` for any other function.
+block `landed_wrong` and exit 4 `Failed("infra")`; `check_review_file` is `present` for any round's
+review file, else `missing` with round 1's path; `write_ledger` for the `user_review` engine writes
+the round's ledger or replaces an older one as `written`, leaves this round's alone as `present`,
+and is `Failed("agent")` with no graph files or no review file; `check_tree` is `modified`, naming
+each modified tracked file but the branch's observations file and run reports record, else
+`unmodified`, and `Failed("agent")` where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
+`check_review_file`, `write_ledger`, `commit_ledger`, `check_tree` and the seven screen functions,
+and `SetupFunctions` provides exactly those, delegates each screen function to its
+`ScreenFunctions` — over the `main_repo` it is given — and raises `LookupError` for any other
+function.
 
 Every prompt, configuration, graph file and ledger is planted under `tmp_path`; the screen script
 is `drive_scripts.py`'s fake, and the commit wrapper a fake planted here recording its whole argv.
@@ -18,10 +24,13 @@ written from the task plan's contract, never taken from the code under test.
 Deliberately not covered:
 - The park a `missing` leads to: `tests/test_setup_run.py`.
 - Each screen function's outcomes: `tests/test_screen_functions.py`.
+- Every way a round's ledger is refused: `tests/test_ledger_creation.py`.
+- Which files count as modified: `tests/test_git_tracked.py`.
 """
 
 import asyncio
 import json
+import os
 import shlex
 from collections.abc import Sequence
 from pathlib import Path
@@ -33,9 +42,13 @@ from graphscene import Call, Completed, Failed, NodeResult
 from devscene_flow_host.host.screen_functions import ScreenState, ScreenTarget
 from devscene_flow_host.host.setup_functions import SETUP_FUNCTIONS, SetupFunctions
 from drive_scripts import plant_screen_script, run_digest, screen_record
+from round_fixtures import commit, git
 
 _PROMPT = "state/task_prompts/feat_x_task_prompt.md"
 _LEDGER = "state/flow_progress/feat_x_progress.md"
+_REVIEW = "state/user_reviews/feat_x_review.md"
+_OBSERVATIONS = "state/improvement_observations/feat_x.md"
+_RUN_REPORTS = "state/run_summaries/feat_x_reports.json"
 _SHA = "a" * 64
 _COMMIT_SHA = "0123456789abcdef0123456789abcdef01234567"
 _GRAPH_FLOWS = ("task_setup", "task_plan_writing")
@@ -91,11 +104,13 @@ def test_a_directory_at_the_prompt_path_is_missing(tmp_path: Path) -> None:
     assert result == Completed("missing", "state/task_prompts/feat_x_task_prompt.md")
 
 
-def test_the_table_is_check_task_prompt_the_ledger_and_the_seven_screen_functions() -> None:
+def test_the_table_is_the_checks_the_ledger_and_the_seven_screen_functions() -> None:
     assert dict(SETUP_FUNCTIONS) == {
         "check_task_prompt": "present",
+        "check_review_file": "present",
         "write_ledger": "written",
         "commit_ledger": "committed",
+        "check_tree": "unmodified",
         "screen_plan": "clear",
         "screen_park": "parked",
         "screen_verdict": "safe",
@@ -110,8 +125,10 @@ def test_exactly_the_table_is_provided(tmp_path: Path) -> None:
     host = _host(tmp_path)
 
     assert host.provides("check_task_prompt")
+    assert host.provides("check_review_file")
     assert host.provides("write_ledger")
     assert host.provides("commit_ledger")
+    assert host.provides("check_tree")
     for function in _SCREEN_FUNCTIONS:
         assert host.provides(function)
     assert not host.provides("commit_plan_round")
@@ -172,12 +189,14 @@ def _ledger_host(
     tmp_path: Path,
     graph_files: Sequence[tuple[str, Path]],
     remote_skipped: Sequence[str] = (),
+    engine: str = "task",
 ) -> SetupFunctions:
     return SetupFunctions(
         repo_root=tmp_path / "worktree",
         main_repo=tmp_path / "main",
         state_dir="state",
         branch="feat_x",
+        engine=engine,
         graph_files=graph_files,
         remote_skipped=remote_skipped,
     )
@@ -296,3 +315,147 @@ def test_a_ref_lock_under_commit_ledger_is_an_infra_failure(tmp_path: Path) -> N
     assert _run(_ledger_host(tmp_path, ()), "commit_ledger") == Failed(
         "infra", "commit-on-branch.sh --artifact ledger exited 4: the ref lock is held"
     )
+
+
+def _plant(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("name", ["feat_x_review.md", "feat_x_review_2.md"])
+def test_a_review_file_of_any_round_is_present(tmp_path: Path, name: str) -> None:
+    _plant(tmp_path, f"state/user_reviews/{name}", "1. An observation\n")
+
+    assert _run(_host(tmp_path), "check_review_file") == Completed("present")
+
+
+def test_an_absent_review_file_is_missing_with_its_repo_relative_path(tmp_path: Path) -> None:
+    assert _run(_host(tmp_path), "check_review_file") == Completed(
+        "missing", "state/user_reviews/feat_x_review.md"
+    )
+    assert not (tmp_path / "state").exists()
+
+
+def _write_round_ledger(
+    tmp_path: Path, *, with_graphs: bool = True, remote_skipped: Sequence[str] = ()
+) -> NodeResult:
+    _plant_worktree(tmp_path / "worktree", {"parity": False, "qa": True})
+    graphs = _plant_graphs(tmp_path / "flows") if with_graphs else []
+    return _run(_ledger_host(tmp_path, graphs, remote_skipped, "user_review"), "write_ledger")
+
+
+def test_a_rounds_absent_ledger_is_written(tmp_path: Path) -> None:
+    _plant(tmp_path / "worktree", _REVIEW, "1. An observation\n")
+
+    result = _write_round_ledger(tmp_path, remote_skipped=("qa",))
+
+    assert result == Completed("written")
+    lines = _ledger_lines(tmp_path)
+    assert lines[0] == "# Flow progress — feat_x   (engine: user_review, round 1)"
+    assert lines[3].startswith("- phases: parity=false, qa=true, docs=false   (")
+    assert lines[4].startswith("- remote-skipped: qa   (")
+    assert lines[5] == f"- graph-hash: {run_digest(tmp_path / 'flows', _GRAPH_FLOWS)}"
+
+
+def test_a_round_replaces_a_task_ledger_keeping_its_screened_line(tmp_path: Path) -> None:
+    worktree = tmp_path / "worktree"
+    _plant(worktree, _REVIEW, "1. An observation\n")
+    screened = f"  - screened: {_PROMPT} sha256={_SHA}"
+    _plant(
+        worktree,
+        _LEDGER,
+        f"# Flow progress — feat_x   (engine: task)\n- [x] P0. Screened\n{screened}\n",
+    )
+
+    result = _write_round_ledger(tmp_path)
+
+    assert result == Completed("written")
+    lines = _ledger_lines(tmp_path)
+    assert lines[0] == "# Flow progress — feat_x   (engine: user_review, round 1)"
+    assert screened in lines
+    assert "- [x] P0. Screened" not in lines
+
+
+def test_this_rounds_ledger_is_present_and_untouched(tmp_path: Path) -> None:
+    worktree = tmp_path / "worktree"
+    _plant(worktree, _REVIEW, "1. An observation\n")
+    text = "# Flow progress — feat_x   (engine: user_review, round 1)\n- [x] R0. Screened\n"
+    ledger = _plant(worktree, _LEDGER, text)
+
+    result = _write_round_ledger(tmp_path)
+
+    assert result == Completed("present")
+    assert ledger.read_text(encoding="utf-8") == text
+
+
+def test_a_rounds_ledger_with_no_graph_files_is_an_agent_failure(tmp_path: Path) -> None:
+    _plant(tmp_path / "worktree", _REVIEW, "1. An observation\n")
+
+    result = _write_round_ledger(tmp_path, with_graphs=False)
+
+    assert result == Failed("agent", "no graph files to hash for the ledger's graph-hash line")
+    assert not (tmp_path / "worktree" / _LEDGER).exists()
+
+
+def test_a_rounds_ledger_with_no_review_file_is_an_agent_failure(tmp_path: Path) -> None:
+    assert _write_round_ledger(tmp_path) == Failed(
+        "agent", "no user-review file exists for branch 'feat_x'"
+    )
+
+
+def _plant_repository(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    git(root, "init", "-q", "-b", "feat_x")
+    tracked = ("src/app.py", "src/other.py", _OBSERVATIONS, _RUN_REPORTS)
+    commit(root, [_plant(root, rel, "committed\n") for rel in tracked], "one")
+
+
+def test_a_clean_tree_is_unmodified(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+
+    assert _run(_host(tmp_path), "check_tree") == Completed("unmodified")
+
+
+@pytest.mark.parametrize(
+    "rel",
+    ["state/clarifications/note.md", _OBSERVATIONS, _RUN_REPORTS],
+    ids=["untracked", "observations", "run-reports"],
+)
+def test_a_change_the_check_leaves_out_is_unmodified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rel: str
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    _plant(tmp_path, rel, "changed\n")
+
+    assert _run(_host(tmp_path), "check_tree") == Completed("unmodified")
+
+
+def test_modified_files_are_named_one_per_line(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    for rel in ("src/app.py", "src/other.py", _OBSERVATIONS):
+        _plant(tmp_path, rel, "changed\n")
+
+    assert _run(_host(tmp_path), "check_tree") == Completed("modified", "src/app.py\nsrc/other.py")
+
+
+def test_another_branchs_observations_file_is_modified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    other = "state/improvement_observations/feat_y.md"
+    commit(tmp_path, [_plant(tmp_path, other, "committed\n")], "two")
+    _plant(tmp_path, other, "changed\n")
+
+    assert _run(_host(tmp_path), "check_tree") == Completed("modified", other)
+
+
+def test_check_tree_where_git_fails_is_an_agent_failure(tmp_path: Path) -> None:
+    result = _run(_host(tmp_path / "absent"), "check_tree")
+
+    assert isinstance(result, Failed)
+    assert result.failure == "agent"

@@ -49,7 +49,7 @@ Both bindings resolve to the **same** file-based channel and differ only in what
 - **Headless / watcher entry point:** write **every** blocker of this park into **one** self-contained `<state_dir>/clarifications/<branch>/question_<n>.md` inside this run copy, in the canonical format (`${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` → `## Clarification channel — file format`), naming the phase (`A` / `QA` / `D` / `G`) once, and in each `## Q<k>` section the item or finding it arose on, the latest findings-file path where applicable, and the concrete decision needed. A Phase G park names its origin — `Phase G gates` for G.1's round cap and no-verdict case, `Phase G test-fix-plan-writer` for G.2's planner returns, `Phase G architecture-reviewer gate` for G.2's gate cap, blocker or third failed routing check — and names the index's repo-relative `<test_fix_plan_path>` only for the `fixable: 0` park and any park raised from an answer-mode G.2 (**The Phase G answer lookup.** below). Emit a one-line `PARKED: <branch> — N question(s) at <state_dir>/clarifications/<branch>/` to the run log, **tear down the Phase QA dev server if it is running**, then **end the session.** Do NOT spin, poll, sleep-loop, or re-dispatch waiting for an answer.
 - **Manual / interactive entry point:** surface the blocker or the questions live and stop. Write no file.
 
-**On resume**, continue Phase A and Phase QA from the `[ ]` entries of their readiness indices. First read **every** top-level answered pair whose `question_<n>.md` names a Phase `A`/`QA`/`D` origin, and **append each question file and its answer to the next dispatch prompt for the blocked item or phase**, each file between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`. Never append a pair whose question file names a Phase `G` origin to an item or QA dispatch: `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** states which of those pairs are used. Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Leave every pair where it is.
+**On resume**, continue Phase A and the QA run (QA.1+) from the `[ ]` entries of their readiness indices, and run QA.0 again while `RU` is `[ ]`. First read **every** top-level answered pair whose `question_<n>.md` names a Phase `A`/`QA`/`D` origin, and **append each question file and its answer to the next dispatch prompt for the blocked item or phase**, each file between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`. Never append a pair whose question file names a Phase `G` origin to an item or QA dispatch: `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** states which of those pairs are used. Before Phase D, never open, quote or summarise a Phase G pair's `answer_<n>.md`: tell the pair's origin from its `question_<n>.md` alone. Leave every pair where it is.
 
 **The Phase G answer lookup.** A Phase G park's question file names an origin that opens `Phase G` — `Phase G gates`, `Phase G test-fix-plan-writer` or `Phase G architecture-reviewer gate` — and, for the parks the cited `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### G.0 Resolve the round` → **Which Phase G answers G.0 consumes.** names, the index's repo-relative `<test_fix_plan_path>`, the string the `<park_answer_lookup>` row greps for. The **manual / interactive** entry point writes no files, so the lookup finds nothing there and G.0 behaves as it does with no park.
 
@@ -123,22 +123,25 @@ The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pau
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push
 ```
 
-`<entry-id>` is the flipped entry's id (`R3`, `R4`, `RG`, `R5`), and every placeholder is written as the text it resolves to. Flip:
+`<entry-id>` is the flipped entry's id (`R3`, `RU`, `R4`, `RG`, `R5`), and every placeholder is written as the text it resolves to. Flip:
 - `R3` — after Phase A leaves the fix-plan index's readiness list all `[x]`; on a **zero-finding round**, immediately.
-- `R4` — after Phase QA passes: the UI-test index all `[x]`, or only per-test-blocked tests left `[ ]` (E.2's round PASS), or `no_ui`, or a no-op augment (QA added no new tests). Never flip an `R4` seeded `[-]`, in either direction.
+- `RU` — alone, after QA.0 ends in an `outcome` of `returned`, once `## Override L`'s commit exited 0 or 3, or in `no_ui`. On `questions` or `blocker` leave it `[ ]` and park; the resumed session runs QA.0 again with the answer.
+- `R4` — after the QA run (QA.1+) passes: the UI-test index all `[x]`, or only per-test-blocked tests left `[ ]` (E.2's round PASS); or on `no_ui`.
+
+  Never flip an `RU` or an `R4` seeded `[-]`, in either direction.
 - `RG` — once the cited Phase G's wrapper prints `pass`. A Phase G escalation leaves it `[ ]`, and a resume re-enters Phase G at its `### G.0`.
 - `R5` — last, in this order:
   1. Override D's commit.
   2. The phase's dispatch-additions record.
   3. Override I.
   4. Override J.
-  5. Canonical-doc `### 1.8`'s completion check, over this round's `R1`–`R4` and `RG`. Where it fails, leave `R5` `[ ]`, emit no Done summary, and halt through the core's `## Stop conditions` entry for it.
+  5. Canonical-doc `### 1.8`'s completion check, over this round's `R1`–`R3`, `RU`, `R4` and `RG`. Where it fails, leave `R5` `[ ]`, emit no Done summary, and halt through the core's `## Stop conditions` entry for it.
   6. The `R5` flip.
   7. The D.2 Done summary.
 
-**The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For `R5`, commit it before `Override I`.
+**The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For Phase QA, that is before the `R4` flip, or before the `RU` flip where `R4` is `[-]`, because the phase then ends at QA.0. For `R5`, commit it before `Override I`.
 
-**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7: read the ledger, go to the first `[ ]` `## Fixing` entry, and skip every `[x]` and every `[-]` phase. Within Phase A and Phase QA, resume from the phase's own index, the fix-plan index or the UI-test index; at `R5`, run Phase D from its start.
+**Resume-from-ledger.** On (re-)entry apply canonical-doc §1.7: read the ledger, go to the first `[ ]` `## Fixing` entry, and skip every `[x]` and every `[-]` phase. Within Phase A and the QA run, resume from the phase's own index, the fix-plan index or the UI-test index; at `RU`, run QA.0 from its start; at `R5`, run Phase D from its start.
 
 **Honoring a PAUSE.** The core's **safety contract**, which this fork runs by reference, checks `<state_dir>/STOP` before every dispatch; **immediately after** that check apply canonical-doc §2.2 — check `<state_dir>/PAUSE`, and if present pause at the next clean tracked-tree boundary (append `<state_dir>/PAUSE_PROGRESS.md`, write `<state_dir>/PAUSE_ACK`, emit `PAUSED: <branch> — <phase>`, end the session).
 
@@ -175,7 +178,7 @@ At **Phase D**, after the Override D statistics commit and **before** Override J
 - **(a) Fix-plan convergence gates** — the two gate findings folders that `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow` names in the `findings_folder:` args of step 7 (business-parity, gated on `phases.parity`) and step 8 (architecture). This cycle's rounds are the `review_<k>.md` files under its own `user_review_<N>/` in both. The fix plan's round count is the number of distinct `<k>` across the two, never a file count (`${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The round file`). A failed round is one whose files carry a `verdict: FAIL` line.
 - **Fix-plan rounds (Phase A)** — the index at `<fix_plan_path>`, each finding's detail under `<fix_finding_dir>` (`finding_<K>.md`).
 - **Per-unit layer-reviewer rounds (Phase A)** — `<per_item_findings_root>` (`item_<K>/review_<i>.md`).
-- **QA rounds (Phase QA)** — `<qa_review_findings_dir>`, with the per-item reviewer findings under `<qa_fix_findings_root>` (`item_<N>/`). Count round folders as the module's **round-suffixed folder** text states, and only those this cycle created: from the `<round>` QA.0 resolved onward.
+- **QA rounds (Phase QA)** — `<qa_review_findings_dir>`, with the per-item reviewer findings under `<qa_fix_findings_root>` (`item_<N>/`). Count round folders as the module's **round-suffixed folder** text states, and only those this cycle created: from the `<round>` QA.1+ resolved onward, and none where the QA run was skipped.
 - **Test-fix rounds (Phase G)** — the index at `<test_fix_plan_path>`, one per `<gate_round>`, with its findings under `<test_fix_findings_dir>` and the per-item reviewer findings under `<test_fix_findings_root>` (`item_<N>/`). Count only this cycle's `<gate_key>`.
 - **Rework after resume** — the ledger and pause log `## Override G` names.
 
@@ -208,13 +211,17 @@ When the active round's ledger carries `remote-skipped: qa` on its recorded `## 
 
 `` QA (Phase QA): skipped — this round was launched headless by the watcher, locally or on GitHub Actions, and its sandboxed session cannot drive a browser (authority: the `remote-skipped:` line the round's ledger recorded). Run /devscene:branch-qa-test <branch> from a terminal session before merging. ``
 
+Where `<ui_test_index>` does not exist, use this line instead:
+
+`` QA (Phase QA): skipped — nothing to run: the branch renders no UI, so it has no UI-test plan. ``
+
 A block with no `remote-skipped:` line, or `remote-skipped: none`, leaves the core's bullet in force.
 
 ---
 
 ## Override L — commit the QA.0 UI-test plan augment (autonomous fork only)
 
-**Trigger.** Commit right after the writer of the core's `### QA.0` step 2 returns carrying `` `ui-tests-plan-writer.ui_test_index` ``, on an `outcome` of `returned` **or** of `questions`, and before acting on anything else in that return. Do not commit on an `outcome` of `no_ui`.
+**Trigger.** Commit right after the writer of the core's `### QA.0 Update the UI-test plan` returns carrying `` `ui-tests-plan-writer.ui_test_index` ``, on an `outcome` of `returned` **or** of `questions`, and before acting on anything else in that return. Do not commit on an `outcome` of `no_ui`.
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ui-test-plan --push
@@ -222,8 +229,16 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 Issue it once, alone, spelled as `### Override D` → **Exact staging + commit.** spells its call. A writer whose `` `ui-tests-plan-writer.ui_test_index` `` or `` `ui-tests-plan-writer.ui_test_files_dir` `` names a path other than this flow's `<ui_test_index>` and `<ui_test_files_dir>` is a `<escalate>`. **Wrapper exit 3** (nothing to commit) is normal, on a resume too. Surface any other non-zero exit, as in `### Override D` → **Wrapper exit status (surface the error).**
 
+**The D.2 UI-test plan bullet.** Every session of this fork, the one that ran QA.0 included, fills the core's **UI-test plan (QA.0)** bullet by this rule, in place of the core's `git status` rule. With `phases.qa` `false` on the recorded `phases:` line, use the core's "phase not enabled" arm. Otherwise run `git log --format=%s` and read it newest first, down to the first `chore: Flow progress <entry-id> for <branch>` whose `<entry-id>` is `R1`, `R2` or `R3`:
+
+- A `chore: Add UI-test plan for <branch>` line → **updated**, even when this session's own QA.0 run changed no file.
+- No such line, and `<ui_test_index>` on disk → **nothing to add**.
+- No `<ui_test_index>` on disk → the `no_ui` arm.
+
+Take `` `ui-tests-plan-writer.tests_count` `` from the writer's return where this session has one; otherwise say the count is not available.
+
 ---
 
 ## What this file does NOT redefine
 
-Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Four changes apply: Override G's PAUSE check follows the STOP check, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L commits after QA.0, and Override I may read findings files at Phase D.
+Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Four changes apply: Override G's PAUSE check follows the STOP check, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L commits after QA.0 and replaces the core's `git status` rule for D.2's UI-test plan bullet, and Override I may read findings files at Phase D.

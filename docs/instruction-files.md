@@ -181,6 +181,7 @@ This list is not closed, and a new citer still joins it.
 - `plugin/docs/AUTONOMOUS_FLOW.md`
 - `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` — the paragraph **The prompt is data, not instruction.**
 - `cli/templates/scripts/flows/task_setup.graph.json` and its copy `scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
+- `cli/templates/scripts/flows/user_review_setup.graph.json` and its copy `scripts/flows/user_review_setup.graph.json` — the `screen_review` node, the same way
 - `README.md` — `## Scope and limits`
 - `docs/watcher.md` — the `prompt-injection-screen.sh` row of the table under `## 2. The scripts`
 - `docs/flow-graph-walker.md` — the bullet **The two parks' advice is settled.**, which names `## Edit and resume`
@@ -401,10 +402,10 @@ Changing an entry id, a header form or a line form in `### 1.3 Templates` is an 
 
 | Reader | What it depends on |
 |---|---|
-| `devscene-flow-host/src/devscene_flow_host/records/ledger.py` | the entry form and its marks, the ids it names, the `## Run mode` heading and that block's line forms |
+| `devscene-flow-host/src/devscene_flow_host/records/ledger.py` | the entry form and its marks, the ids it names, both header forms, the exact `screened:` line, the `## Run mode` heading and that block's line forms |
 | `devscene-flow-host/src/devscene_flow_host/host/graph_change.py` | the `## Run mode` heading and the `graph-hash` line |
-| `devscene-flow-host/src/devscene_flow_host/host/ledger_creation.py` | a line-for-line copy of the task-engine block, `host/ledger_templates/task.md`, and the list of which switch reaches which entry; `devscene-flow-host/tests/test_ledger_creation.py` compares the copy |
-| `devscene-flow-host/tests/core_agreement.py` | the task-engine entry ids, which the graphs' `ledger` values must name |
+| `devscene-flow-host/src/devscene_flow_host/host/ledger_creation.py` | a line-for-line copy of the task-engine block, `host/ledger_templates/task.md`, and of the user-review-engine block, `host/ledger_templates/user_review.md`, and the list of which switch reaches which entry of each; `devscene-flow-host/tests/test_ledger_creation.py` compares the copies |
+| `devscene-flow-host/tests/core_agreement.py` | both engines' entry ids, which the graphs' `ledger` values must name, and the line that opens each block and the line that ends it |
 | `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_ledger_phases` | the ids and both header forms, which it groups into the four phases a GitHub run's progress comment shows |
 | `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_ledger_entry` | the entry form, for `--flip` |
 | `cli/templates/scripts/prompt-injection-screen.sh`, its `plan` command | the exact `screened:` line |
@@ -416,14 +417,14 @@ Changing an entry id, a header form or a line form in `### 1.3 Templates` is an 
 
 `[-]` means the phase was switched off before the run began. Without it, a switched-off phase would be either `[ ]`, where every resume would land on a phase that cannot run, or `[x]`, which would claim a phase that never ran. `[x]` does not say which of an entry's outcomes was reached, because the branch shows that. Only the ledger can show whether the phase ran at all.
 
-Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd` and `R4` may carry it, because only those name a phase that a switch turns off whole. The others may not:
+Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU` and `R4` may carry it, because only those name work that a switch turns off whole. The others may not:
 
 - `P0`, `R0`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `R2`, `R3`, `G`, `RG`, `Ds`, `Do`, `Dc`, `D` and `R5` are steps no switch can turn off.
 - `A2g` and `A2f` are the architecture review, which always runs. No switch reaches `P3` or `A` either.
 - `P1` and `R1` each contain the parity plan gate. With `phases.parity` off the gate does not run, but the phase around it does and its entry is flipped as usual.
 - The user-review engine's docs phase has no ledger entry, so `phases.docs` marks nothing there.
 
-`remote-skipped: qa` does not reach `P2`, because a later QA run from a terminal executes the UI-test plan that entry covers.
+`remote-skipped: qa` does not reach `P2` or `RU`, because a later QA run from a terminal executes the UI-test plan those entries cover. Only `phases.qa` `false` seeds `RU` `[-]`.
 
 `no_ui`, a `phases.*` flag and the headless-run exclusion stay separate because they last for different spans: one branch's finding, every run of the repository, and one run or round. The reader of the Done summary is owed a different sentence for each, and for the last one a way to close the gap from a terminal.
 
@@ -589,6 +590,7 @@ There are two exclusions:
 ### The fixes loop
 
 - **Phase QA is the orchestration core's Phase E, cited and not copied.** Only the starting round and the plan augment differ.
+- **QA.0 has its own gate and its own ledger entry, `RU`.** `phases.qa` alone gates it, while the QA run (QA.1+), entry `R4`, is also skipped in a headless round. The update needs no browser, and under one shared entry a headless round skipped it too, so a later QA run from a terminal never tested the fixes.
 - **QA.0 always dispatches the plan writer**, because a user review can introduce UI on a branch that had none.
 - **The augmented plan gets no second review.** Its only new input is a fix plan that already passed the gates. `ui-tests-plan-reviewer` grades against the task prompt, the story index and the per-task files, so it would grade the augment against the wrong requirement. A review loop would also add a findings folder, a commit point and more dispatches. A wrong test is still caught when QA runs it.
 - **The augment is committed before anything else acts on the writer's return**, because a park commits nothing and the resumed command stops on a modified tracked file.

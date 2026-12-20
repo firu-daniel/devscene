@@ -90,7 +90,8 @@ step writes nothing flips alone.
 - [ ] R2. Fix plan + source review committed
 ## Fixing
 - [ ] R3. All fix-plan findings implemented (fix-plan index all [x])
-- [ ] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui / no-op augment)
+- [ ] RU. UI-test plan updated for the fixes (augment committed, nothing to add, or no_ui)
+- [ ] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] RG. Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
 - [ ] R5. Post-user-review statistics committed
 ```
@@ -108,13 +109,14 @@ entries.
 - `[-]` — **skipped before the run began**; no artifact is owed. Set it only when the ledger is created or
   re-seeded (§1.4), from a `phases.*` flag that is `false` or from the launch prompt's headless-run exclusion.
 
-Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd` and `R4` may carry `[-]`; no other entry may.
+Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU` and `R4` may carry `[-]`; no other entry may.
 
 Which switch reaches which entry:
 1. `phases.parity` → `A1.5g`, `A1.5f`.
-2. `phases.qa` → `P2` and `E` in the task-engine template, and `R4` in the user-review-engine one.
-3. `remote-skipped: qa` → `E` and `R4` only, **never `P2`**: the UI-test plan is what a later QA run from a terminal
-   executes, so in a headless run the `P2` loop still runs and flips `[x]`.
+2. `phases.qa` → `P2` and `E` in the task-engine template, and `RU` and `R4` in the user-review-engine one.
+3. `remote-skipped: qa` → `E` and `R4` only, **never `P2` or `RU`**: the UI-test plan is what a later QA run from a
+   terminal executes, so a headless run still runs the `P2` loop, a headless round still updates the plan, and
+   each flips its entry `[x]`.
 4. `phases.docs` → `Dd` in the task-engine template, and nothing in the user-review-engine one, whose docs
    phase has no entry of its own.
 
@@ -163,13 +165,17 @@ existing ledger's header round with the **active round** (the latest `<branch>_r
 - **older** header round → **re-seed**: overwrite it from the template with the new round number;
 - no ledger → **create** it from the template with the active round.
 
+**A round the run driver started** (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` →
+`## Steps`): the ledger is already the active round's. Read it, create, re-seed and screen nothing, and resume
+by §1.7.
+
 ⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
 §1.7 skips the entire fix cycle, **silently voiding the round**.
 
 A create and a re-seed each write, in one write, the `## Run mode` block — the `phases:` line from
 `devscene.config.json`, the `remote-skipped:` line from **that round's** own launch prompt, never from the
-ledger being replaced — with `R1–R5` and `RG` `[ ]`, except that `R4` is seeded `[-]` when `phases.qa` is
-`false` or the `remote-skipped:` line names `qa`.
+ledger being replaced — and seed the entries: `RU` and `R4` each `[-]` when `phases.qa` is `false`, `R4` also
+`[-]` when the `remote-skipped:` line names `qa`, and every other entry from `R1` on `[ ]`.
 
 **Tie-break.** Each phase's **`Skip this phase unless …`** gate re-reads the **live `devscene.config.json`** on
 every entry, while the ledger keeps the markers it was seeded with. **Changing a `phases.*` value mid-branch
@@ -178,14 +184,15 @@ three, or none.** A fork never re-seeds a ledger for such an edit and never reco
 §1.8 escalates it.
 
 **The screen entry.** Run the screen (`${CLAUDE_PLUGIN_ROOT}/instructions/prompt_injection_screen.md`) before
-every creation, re-seed and resume. It hands the owning fork its `SAFE` `(path, sha)` pairs.
+every creation, re-seed and resume, except on a round the run driver started (above). It hands the owning fork
+its `SAFE` `(path, sha)` pairs.
 - **Task engine:** the creation write lays `P0` down `[x]` with one §1.3 record line per pair.
 - **User-review engine:** the create and re-seed writes lay `R0` down `[x]` with this session's pairs **plus
   every `screened:` line of the ledger being replaced**, whether it sat under `P0` or an earlier `R0`.
 - **A later launch** whose screen passed files not yet recorded appends their lines under the entry as a
   flip (§1.5). On a ledger with no `P0` / `R0` line, that flip first inserts the entry `[x]` as the first
-  line of its section. A task-engine launch whose screen passed and that finds `P0` `[ ]` flips it to `[x]`
-  in that same edit, whether or not it appends a line.
+  line of its section. A launch whose screen passed and that finds its engine's `P0` or `R0` `[ ]` flips it to
+  `[x]` in that same edit, whether or not it appends a line.
 - **A launch whose screen parks** writes nothing to the ledger.
 
 Commit every creation and re-seed at once with §1.6's creation call. A same-round resume commits nothing.
@@ -198,9 +205,10 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | planner | `P0`, `P1–P3` |
 | orchestrator | `A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
 | fix-plan fork | `R0`, `R1–R2` |
-| fixes fork | `R3–R5`, `RG` included |
+| fixes fork | `R3–R5`, `RU` and `RG` included |
 
-The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps. **Sub-agents never touch the ledger.**
+The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, and writes `R0` when it started the
+round. **Sub-agents never touch the ledger.**
 
 `P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.
 
@@ -287,6 +295,7 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
    - **`P1` and `P2`** have no detail index: the planning walker's saved walk gives the position, as
      `${CLAUDE_PLUGIN_ROOT}/instructions/task_plan_writing_instructions_autonomous.md` →
      `## Override 2 — resumability` applies it. Where the walk and this ledger disagree, this ledger wins.
+   - **`RU`** has no detail index: a resume that finds it `[ ]` dispatches the UI-test plan writer again.
    - **A planning loop whose entry is `[ ]`**, with its draft on disk and no usable walk, is reviewed again,
      never skipped, whether or not that draft is committed: `P1` / `R1` is the only signal that a planning loop
      converged. Take the within-round position from the walker's `start`, which reads the round files and

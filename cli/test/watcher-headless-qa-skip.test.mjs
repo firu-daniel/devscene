@@ -6,7 +6,8 @@
  * **The rule this suite enforces: a local watcher launch, outside job mode, with `phases.qa` `true`
  * gives the `task` and `user_review` engine prompts the headless-run clause and gives the run's one
  * `completed` notification the headless-skip detail; the `docs` engine gets neither; with
- * `phases.qa` `false`, no engine gets either.**
+ * `phases.qa` `false`, no engine gets either. A round's clause skips its QA run (`R4`) and still asks
+ * for the UI-test plan update (`RU`).**
  *
  * Deliberately not covered: the job half (`JOB_MODE=1`) is `cli/test/watcher-remote-job.test.mjs`'s,
  * and the driver's `--remote-skipped qa` flag under `execution.scriptDrivenPlanning` is
@@ -30,6 +31,8 @@ const INBOX = `${STATE_DIR}/autonomous_inbox`;
 
 const CLAUSE =
   "This run is a headless launch by the watcher, locally or in a GitHub Actions job, whose session runs under the sandboxed autonomous profile, where the interactive-test phase cannot drive a browser: record it on the ledger's remote-skipped line, ";
+const ROUND_SCOPE =
+  "skip Phase QA's QA run (ledger entry R4) for this run, still update the UI-test plan (ledger entry RU), and do not start a dev server or a browser. ";
 const DETAIL =
   'ready for review; interactive tests skipped (headless run): run /devscene:branch-qa-test feat_x from a terminal session';
 
@@ -93,8 +96,10 @@ for (const qa of [true, false]) {
     check('task', await f.launch(`${f.branch}_task_prompt.md`, 'do the thing\n'));
     assert.equal(f.record().engine, 'task');
 
-    check('user_review', await f.launch(`${f.branch}_review.md`, 'fix the button\n'));
+    const round = await f.launch(`${f.branch}_review.md`, 'fix the button\n');
+    check('user_review', round);
     assert.equal(f.record().engine, 'user_review');
+    assert.equal(round.prompt.includes(`${CLAUSE}${ROUND_SCOPE}`), qa, round.prompt);
   });
 
   test(`phases.qa ${qa}: a local docs launch gets neither the clause nor the detail`, async (t) => {

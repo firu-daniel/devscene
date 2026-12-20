@@ -29,7 +29,10 @@
  * `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
  * `DOCS_ENTRY`, `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY`, `CLARIFICATION_DIGEST_ENTRY` then `RUN_COMPLETE_ENTRY`,
  * and the watcher's raised-by suffix is its
- * `RAISED_BY_SUFFIX`, byte for byte.**
+ * `RAISED_BY_SUFFIX`, byte for byte; and a `user_review` round takes the same sequence with
+ * `--engine user_review` at every launch and resume, whatever its ledger holds, its engine session's
+ * prompt carrying `THE RUN DRIVER STARTED THIS ROUND`, the pause clause and no resume clause, while
+ * a clean stop over a finished round is never reported as end-of-run checks owed.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -63,6 +66,9 @@ const BRANCH = 'feat_x';
 const STATE_DIR = 'devscene';
 const CLAUSE = 'PLANNING IS SCRIPT-DRIVEN ON THIS LAUNCH';
 const HEADLESS_QA_CLAUSE = /This run is a headless launch by the watcher, locally or in a GitHub Actions job/;
+const ROUND_STARTED = 'THE RUN DRIVER STARTED THIS ROUND';
+const ROUND_COMMAND = 'commands/branch-start-user-review-fix-autonomous.md';
+const ROUND_SCREEN = 'instructions/prompt_injection_screen.md';
 const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
 const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
@@ -79,10 +85,12 @@ const GRAPH = 'cli/templates/scripts/flows/task_plan_writing.graph.json';
 const FORMATTER = 'autonomous-format-stream.sh';
 const LEDGER = `${STATE_DIR}/flow_progress/${BRANCH}_progress.md`;
 const TASK_PROMPT = `${STATE_DIR}/task_prompts/${BRANCH}_task_prompt.md`;
+const REVIEW = `${STATE_DIR}/user_reviews/${BRANCH}_review.md`;
 const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const WORK_INTERVALS = `${STATE_DIR}/autonomous_logs/${BRANCH}.work-intervals.jsonl`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
+const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start dispatches undelivered — ';
 const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
 const PAUSE_TS = '2026-12-05T00:00:00Z';
 /** The driver's budget stop, with the pause record its `write_pause` leaves. */
@@ -130,7 +138,8 @@ if (existsSync(join(cwd, '${LEDGER}'))) {
  * stub does, the clarification channel's top level; a `run` call copies the run's work-intervals file,
  * as it stands at the call, to `intervals-at-call.jsonl`, then writes the task ledger with only
  * `P0` closed when none exists — the driver's setup row on a fresh drive, its `- remote-skipped:`
- * line and `E` entry following `--remote-skipped` — and plays `mode.json`'s `driver` answer:
+ * line and `E` entry following `--remote-skipped`; for `--engine user_review`, a round-1 ledger with
+ * only `R0` closed, its `R4` entry following the flag — and plays `mode.json`'s `driver` answer:
  * first, with `waitFor` set, waiting up to `waitMs` for that working-copy path to exist; then
  * `files` (paths relative to the working copy) written, `stdout` printed as one line, `status`
  * returned. Any other call exits 0.
@@ -159,7 +168,19 @@ if (!existsSync(join(cwd, '${LEDGER}'))) {
   const remote = flag === -1 ? 'none' : argv[flag + 1];
   const later = ['A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
   const mark = (id) => (id === 'E' && remote.split(',').includes('qa') ? '- [-] ' : '- [ ] ');
-  put('${LEDGER}', [
+  if (argv[argv.indexOf('--engine') + 1] === 'user_review') put('${LEDGER}', [
+    '# Flow progress — ${BRANCH}   (engine: user_review, round 1)',
+    '',
+    '## Run mode',
+    '- remote-skipped: ' + remote,
+    '',
+    '- [x] R0. label for R0',
+    ...['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'].map(
+      (id) => (id === 'R4' && remote.split(',').includes('qa') ? '- [-] ' : '- [ ] ') + id + '. label for ' + id,
+    ),
+    '',
+  ].join('\n'));
+  else put('${LEDGER}', [
     '# Flow progress — ${BRANCH}   (engine: task)',
     '',
     '## Run mode',
@@ -202,14 +223,16 @@ const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
  * exist; `none`, no records at all.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ pluginJson?: boolean, key?: boolean | null, layout?: 'installed' | 'directory' | 'none', qa?: boolean, driverScript?: boolean, endOfRunChecks?: object[] }} [options]
+ * @param {{ engine?: 'task' | 'user_review' | 'docs', pluginJson?: boolean, key?: boolean | null, layout?: 'installed' | 'directory' | 'none', qa?: boolean, driverScript?: boolean, endOfRunChecks?: object[] }} [options]
+ *   `engine` is the run `armPauseResume` and `job` start; `user_review` also commits a review file and
+ *   gives the plugin directory the round's files in place of the two cores;
  *   `pluginJson: false` leaves `plugin.json` out; `qa: true` turns `phases.qa` on;
  *   `driverScript: false` leaves `bin/devscene-run-driver` out of the planted environment;
  *   `endOfRunChecks` is that key's value, left out when undefined.
  */
 async function pilotFixture(
   t,
-  { pluginJson = true, key = true, layout = 'installed', qa = false, driverScript = true, endOfRunChecks = undefined } = {},
+  { engine = 'task', pluginJson = true, key = true, layout = 'installed', qa = false, driverScript = true, endOfRunChecks = undefined } = {},
 ) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'watcher-planning-driver-')));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -232,6 +255,11 @@ async function pilotFixture(
   await writeFile(join(f.dir, TASK_PROMPT), '# Task prompt\n\nAdd a fixture feature.\n', 'utf8');
   await runGit(f.dir, ['checkout', '--quiet', '-b', BRANCH]);
   await runGit(f.dir, ['add', '--', 'devscene.config.json', TASK_PROMPT]);
+  if (engine === 'user_review') {
+    await mkdir(join(f.dir, STATE_DIR, 'user_reviews'), { recursive: true });
+    await writeFile(join(f.dir, REVIEW), '# Review\n\nFix the button.\n', 'utf8');
+    await runGit(f.dir, ['add', '--', REVIEW]);
+  }
   await runGit(f.dir, ['commit', '--quiet', '-m', 'fixture: seed']);
 
   // The fixture's environment is a link to this checkout's real one; the planted one replaces it.
@@ -272,8 +300,13 @@ async function pilotFixture(
   await mkdir(join(plugin, '.claude-plugin'), { recursive: true });
   await mkdir(join(plugin, 'instructions'));
   if (pluginJson) await copyFile(join(source, '.claude-plugin', 'plugin.json'), join(plugin, '.claude-plugin', 'plugin.json'));
-  await copyFile(join(source, 'instructions', CORE), join(plugin, 'instructions', CORE));
-  await copyFile(join(source, 'instructions', ORCHESTRATION_CORE), join(plugin, 'instructions', ORCHESTRATION_CORE));
+  if (engine === 'user_review') {
+    await mkdir(join(plugin, 'commands'));
+    for (const file of [ROUND_SCREEN, ROUND_COMMAND]) await copyFile(join(source, file), join(plugin, file));
+  } else {
+    await copyFile(join(source, 'instructions', CORE), join(plugin, 'instructions', CORE));
+    await copyFile(join(source, 'instructions', ORCHESTRATION_CORE), join(plugin, 'instructions', ORCHESTRATION_CORE));
+  }
 
   await writeFile(join(stubDir, 'agent-stub.mjs'), AGENT_STUB_SOURCE, 'utf8');
   await writeFile(join(stubDir, 'uv-stub.mjs'), UV_STUB_SOURCE, 'utf8');
@@ -339,14 +372,14 @@ async function pilotFixture(
       return result;
     },
     /**
-     * One `job <branch> task none` run in job mode, every job input a runner would set pinned empty
+     * One `job <branch> <engine> none` run in job mode, every job input a runner would set pinned empty
      * (as `watcher-remote-job.test.mjs` pins them), `RUNNER_TEMP` a fixture directory and `gh` a stub
      * answering `[]`, or `STUB_RUN_LIST` to a `run list`; `env` overrides any of them.
      */
     async job(env = {}) {
       const result = await runBash(
         f.dir,
-        [f.watcherPath, 'job', BRANCH, 'task', 'none'],
+        [f.watcherPath, 'job', BRANCH, engine, 'none'],
         f.watcherEnv(
           sessionEnv({
             HARNESS_JOB_MODE: '1',
@@ -374,7 +407,7 @@ async function pilotFixture(
     },
     /** A `paused` record and a RESUME, so the next pass launches through the pause-resume pass. */
     async armPauseResume() {
-      await f.seedRecord({ status: 'paused' });
+      await f.seedRecord({ status: 'paused', engine });
       await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
     },
     /** The `.absent` placeholder manifest the watcher wrote for `BRANCH`'s launch under `env`. */
@@ -407,14 +440,14 @@ function sharedFlags(argv) {
 /**
  * The `uv` argv the watcher owes the driver, by the story index's contract, for the engine session
  * `engine` launched after it; `pluginDirAdded` when the shared flags already carry the plugin root,
- * `remoteSkipped` when the launch, local or job, has `phases.qa` on.
+ * `remoteSkipped` when the launch, local or job, has `phases.qa` on; `engineKind` the run's engine.
  */
-function expectedUvArgv(f, engine, { pluginDirAdded = false, remoteSkipped = false } = {}) {
+function expectedUvArgv(f, engine, { pluginDirAdded = false, remoteSkipped = false, engineKind = 'task' } = {}) {
   const py = join(f.scripts, FLOW_HOST_DIRNAME);
   return [
     'run', '--frozen', '--no-sync', '--no-cache', '--project', py,
     DRIVER,
-    '--engine', 'task',
+    '--engine', engineKind,
     '--branch', BRANCH,
     '--worktree', f.dir,
     '--main-repo', f.dir,
@@ -1333,8 +1366,8 @@ test('a job with the key on, whose driver pauses after delivering pair 2: pair 2
 });
 
 /** A job fixture: the `directory` layout, its runtime root listed in the base profile as the job's `init` lists it. */
-async function jobPilotFixture(t) {
-  const f = await pilotFixture(t, { layout: 'directory' });
+async function jobPilotFixture(t, options = {}) {
+  const f = await pilotFixture(t, { ...options, layout: 'directory' });
   if (f === null) return null;
   const profilePath = join(f.dir, '.claude', 'settings.autonomous.json');
   const profile = JSON.parse(readFileSync(profilePath, 'utf8'));
@@ -1382,6 +1415,187 @@ test('a job whose user pause lands before the driver stops on the job budget: pa
   assert.equal(watcherLines(f, `dropped PAUSE (reason user)`).length, 1, detail);
   assert.equal(remoteStatus(f).pause_reason, 'user', detail);
   assert.equal(remoteStatus(f).decision, 'stop', detail);
+});
+
+const ROUND = { engine: 'user_review' };
+const ROUND_HANDOFF = { status: 0, stdout: 'consumed:\nnext: R1' };
+const RESUME_CLAUSE = 'This is a RESUME: every question file of this park has been answered.';
+const PAUSE_CLAUSE = 'This is a RESUME from a PAUSE: ';
+
+/** A round-1 user-review ledger whose entries are `[x]`, but for those `open` names. */
+function roundLedger(open = []) {
+  return [
+    `# Flow progress — ${BRANCH}   (engine: user_review, round 1)`,
+    '',
+    ...['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'].map((id) => `- [${open.includes(id) ? ' ' : 'x'}] ${id}. label for ${id}`),
+    '',
+  ].join('\n');
+}
+
+async function writeRoundLedger(f, open) {
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), roundLedger(open), 'utf8');
+}
+
+test('a local round: one driver call with --engine user_review and --remote-skipped qa, then one session told the round has started', async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, qa: true });
+  if (f === null) return;
+  await f.setDriver(ROUND_HANDOFF);
+  await f.armPauseResume();
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
+  const [uv, engine] = calls;
+  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { engineKind: 'user_review', remoteSkipped: true }), show(f));
+  assert.deepEqual(uv.env, expectedUvEnv(f));
+  assert.ok(engine.prompt.includes(`${ROUND_STARTED}: `), engine.prompt);
+  assert.ok(engine.prompt.includes("Go to the command's step 6 and repeat none of them. "), engine.prompt);
+  assert.ok(engine.prompt.includes(PAUSE_CLAUSE), engine.prompt);
+  assert.match(engine.prompt, HEADLESS_QA_CLAUSE);
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a job round: one driver call with --engine user_review and --remote-skipped qa, then one session told the round has started', async (t) => {
+  const f = await jobPilotFixture(t, { ...ROUND, qa: true });
+  if (f === null) return;
+  await f.setDriver(ROUND_HANDOFF);
+  const result = await f.job();
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', detail);
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], detail);
+  const [uv, engine] = calls;
+  assert.deepEqual(
+    uv.argv,
+    expectedUvArgv(f, engine, { engineKind: 'user_review', pluginDirAdded: true, remoteSkipped: true }),
+    detail,
+  );
+  assert.ok(engine.prompt.includes(`${ROUND_STARTED}: `), engine.prompt);
+  assert.equal(engine.prompt.includes(PAUSE_CLAUSE), false, engine.prompt);
+});
+
+test('a round handed off at next: done launches no engine session', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done', files: { [LEDGER]: roundLedger() } });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a round whose driver stops undelivered: the run pauses and its one paused notification names the round start', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: undelivered', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+  assert.ok(paused[0].detail.startsWith(ROUND_UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
+});
+
+test('a round whose driver parks holding pair 1: no session, and pair 1 stays at the top level', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await f.writeQuestion(1, WRITER_QUESTION);
+  await f.writeAnswer(1, 'Use `fixture.storage`.\n');
+  await f.seedRecord({ status: 'parked', ...ROUND });
+  await f.setDriver({
+    status: 3,
+    stdout: 'stopped: park\nheld: 1',
+    files: { [`${CLAR}/question_2.md`]: '# Questions from the run driver\n\n## Q1 — The working tree is modified\n\nCommit it?\n' },
+  });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.deepEqual(await f.archived(), [], show(f));
+  assert.deepEqual(await f.topLevel(), ['answer_1.md', 'question_1.md', 'question_2.md'], show(f));
+  assert.equal(f.record().status, 'parked', show(f));
+});
+
+test('a started round resumed on the engine session\'s own answered park: the driver is called again, and the session gets the pair and no resume clause', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await writeRoundLedger(f, ['R3', 'RU', 'R4', 'RG', 'R5']);
+  await f.writeQuestion(1, '# Questions from layer-implementer\n\nRaised by: Phase A\n\n## Q1 — Finding 1\n\nWhich symbol?\n');
+  await f.writeAnswer(1, 'Use `fixture.symbol`.\n');
+  await f.seedRecord({ status: 'parked', ...ROUND });
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: R3' });
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.ok(calls[1].prompt.includes(`${ROUND_STARTED}: `), calls[1].prompt);
+  assert.equal(calls[1].prompt.includes(RESUME_CLAUSE), false, calls[1].prompt);
+  assert.deepEqual(calls[1].topLevel, ['answer_1.md', 'question_1.md'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a finished round is still ready: its resume calls the driver', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await writeRoundLedger(f);
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done' });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+});
+
+test('a round with the key off: one engine session, not told the round has started', async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, key: false });
+  if (f === null) return;
+  await f.armPauseResume();
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
+  assert.equal(calls[0].prompt.includes(ROUND_STARTED), false, calls[0].prompt);
+});
+
+test('a clean stop over a finished round with an end-of-run check configured: completed, never checks owed', async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await writeRoundLedger(f);
+  await f.setDriver({ status: 3, stdout: 'stopped: stop' });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+  assert.equal(f.notifications().some((n) => n.detail.includes('end-of-run checks')), false, JSON.stringify(f.notifications()));
+});
+
+for (const file of [ROUND_SCREEN, ROUND_COMMAND]) {
+  test(`a round whose plugin has no ${file}: one engine session, and the off line naming it`, async (t) => {
+    const f = await pilotFixture(t, ROUND);
+    if (f === null) return;
+    await rm(join(f.plugin, file));
+    await f.armPauseResume();
+    await f.pass();
+    const calls = f.calls();
+    assert.deepEqual(calls.map((c) => c.kind), ['engine'], show(f));
+    assert.equal(calls[0].prompt.includes(ROUND_STARTED), false, calls[0].prompt);
+    const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+    assert.equal(off.length, 1, show(f));
+    assert.ok(off[0].includes(`'${f.plugin}/${file}' is not readable`), off[0]);
+  });
+}
+
+test('a docs run with the key on: no driver call, and the off line names both driven engines', async (t) => {
+  const f = await pilotFixture(t, { engine: 'docs' });
+  if (f === null) return;
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['engine'], show(f));
+  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+  assert.equal(off.length, 1, show(f));
+  assert.ok(off[0].endsWith("the engine is 'docs', not 'task' or 'user_review'"), off[0]);
+});
+
+test("the round-started literal is the one the user-review command reads", () => {
+  const command = readFileSync(join(WORKSPACE_ROOT, 'plugin', ROUND_COMMAND), 'utf8');
+  assert.ok(command.includes(`\`${ROUND_STARTED}\``), `plugin/${ROUND_COMMAND} does not name ${ROUND_STARTED}`);
 });
 
 test('on a placeholder host the pilot launch records the plugin directory .mcp.json in the manifest, and a launch with the key absent records none', async (t) => {

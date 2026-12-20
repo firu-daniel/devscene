@@ -2,7 +2,8 @@
 `Observations.start`, holds every entry as soon as `add`, `put` or `add_once` returns, and is
 committed by `commit` and `finish` as the `observations` artifact. It keeps what it held before the
 drive, then one `# Run driver — <ts>` section once the drive has an entry, then the closing
-`# Task run (Phase D)` label once, at the end, with every machine path rewritten. An entry not yet
+`# Task run (Phase D)` label once, at the end, with every machine path rewritten; a target with an
+empty closing label writes none and leaves one the file holds where it is. An entry not yet
 committed is also in a record outside the run copy, so the next object bound to that record puts it
 back exactly once whatever became of the file. A drive has one entry of refused calls and one of
 reported stale documents, the second without what the file already held, and one table of its agent
@@ -97,6 +98,7 @@ class _Branch:
         self.wrapper = tmp_path / "bin" / "commit-on-branch.sh"
         self.file = self.worktree / _REL
         self.lines: list[str] = []
+        self.closing_label = "# Task run (Phase D)"
         for directory in (self.worktree, self.main, self.home, self.wrapper.parent):
             directory.mkdir()
         self.wrapper.write_text(_WRAPPER, encoding="utf-8")
@@ -122,6 +124,7 @@ class _Branch:
                 home=str(self.home),
                 now=datetime(2026, 11, 27, hour, 0, 0, tzinfo=UTC),
                 log=self.lines.append,
+                closing_label=self.closing_label,
             )
         )
         return observations
@@ -461,6 +464,29 @@ def test_the_closing_label_moves_to_the_end(tmp_path: Path) -> None:
     assert branch.text == (
         "# Improvement observations\n\nearlier\n\n" + _HEADING + _entry("p") + _LABEL
     )
+
+
+def test_an_empty_closing_label_writes_no_label(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    observations = branch.started()
+    assert branch.text == _HEADING
+    observations.add("convention", "p", "e", "c")
+    assert branch.text == _HEADING + _entry("p")
+
+
+def test_an_empty_closing_label_leaves_the_files_own_label_where_it_is(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    branch.closing_label = ""
+    held = _HEADING + _entry("held") + _LABEL
+    branch.track(held)
+    observations = branch.started(11)
+    assert branch.text == held
+    observations.add("convention", "one", "e", "c")
+    first = held + "\n" + _LATER_HEADING + _entry("one")
+    assert branch.text == first
+    branch.started(12).add("convention", "two", "e", "c")
+    assert branch.text == first + "# Run driver — 2026-11-27T12:00:00Z\n\n" + _entry("two")
 
 
 def test_each_needle_is_rewritten_and_any_other_path_scrubbed(tmp_path: Path) -> None:

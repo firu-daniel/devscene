@@ -25,6 +25,7 @@
  *   line-removed cases;
  * - any one of `Dd`, `Ds`, `Do`, `Dc`, `D` dropped from the task engine's phase 4 set → that id's
  *   left-open case, and for `Ds` the no-`Ds`-line case too;
+ * - `RU` dropped from the user-review engine's phase 3 set → the open-`RU` and the no-`RU`-line cases;
  * - `[-]` no longer settling an entry → the skipped-`Dd` case.
  *
  * The library is sourced out of an `init`-wired fixture, as `cli/test/branch-naming.test.mjs`
@@ -43,7 +44,7 @@ import { createFixture, INIT_SCRIPTS_DIR, runBash, runCli } from './helpers/fixt
 const LIB_PATH = `${INIT_SCRIPTS_DIR}/lib/harness-run-lib.sh`;
 
 const TASK_IDS = ['P0', 'P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
-const REVIEW_IDS = ['R0', 'R1', 'R2', 'R3', 'R4', 'RG', 'R5'];
+const REVIEW_IDS = ['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'];
 
 let fixture;
 let dir = '';
@@ -125,6 +126,18 @@ test('hr_ledger_phases reads the user-review engine and its round', async () => 
   const r = await phases(ledger(reviewHeader(3), REVIEW_IDS, { R0: 'x', R1: 'x', R2: 'x', R3: 'x' }));
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, 'user_review 3 done done pending pending\n');
+});
+
+test("hr_ledger_phases leaves a round's phase 3 pending on an open RU", async () => {
+  const r = await phases(ledger(reviewHeader(2), REVIEW_IDS, allExcept(REVIEW_IDS, ['RU'])));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'user_review 2 done done pending done\n');
+});
+
+test('hr_ledger_phases counts a round with no RU line as phase 3 pending', async () => {
+  const r = await phases(ledger(reviewHeader(2), REVIEW_IDS, allExcept(REVIEW_IDS, ['RU']), ['RU']));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'user_review 2 done done pending done\n');
 });
 
 test('hr_ledger_phases counts a missing entry as not settled', async () => {
@@ -282,6 +295,24 @@ test('hr_run_ledger_state', async (t) => {
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, 'finished user_review 1 done done done done\n');
   });
+
+  await t.test('a review ledger with only RU left open is unfinished, carrying the phases line', async () => {
+    const r = await runState(stateTree({ [TASK_LEDGER]: ledger(reviewHeader(1), REVIEW_IDS, allExcept(REVIEW_IDS, ['RU'])) }), 'user_review');
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(r.stdout, 'unfinished user_review 1 done done pending done\n');
+  });
+
+  for (const { name, marks } of [
+    { name: 'RU done and R4 skipped', marks: { R4: '-' } },
+    { name: 'RU and R4 both skipped', marks: { RU: '-', R4: '-' } },
+  ]) {
+    await t.test(`a review ledger with ${name} is finished`, async () => {
+      const content = ledger(reviewHeader(1), REVIEW_IDS, { ...allExcept(REVIEW_IDS, []), ...marks });
+      const r = await runState(stateTree({ [TASK_LEDGER]: content }), 'user_review');
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, 'finished user_review 1 done done done done\n');
+    });
+  }
 
   await t.test('a docs checklist all [x] is finished', async () => {
     const r = await runState(stateTree({ [DOCS_CHECKLIST]: checklist(['x', 'x', 'x']) }), 'docs');

@@ -38,7 +38,7 @@ In the task flow's engine session, the ledger entry `Do` decides what you do:
 - **`Do` resolved** — skip this whole step: retain, write, commit and flip nothing for it.
 - **`Do` open** — run the step as this file states. On a run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. Add no entry for an occurrence a driver section already reports.
 
-In the user-review-fix flow's session, ignore `Do` and run the step as this file states.
+In the user-review-fix flow's session, ignore `Do` and run the step as this file states. On a round the run driver started, add no entry for an occurrence a driver section already reports.
 
 ## What the orchestrator may log — rules
 

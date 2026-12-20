@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
-`cli/templates/scripts/flows/task_setup.graph.json`, its unit-loop graph,
+`cli/templates/scripts/flows/task_setup.graph.json`, its user-review setup graph,
+`cli/templates/scripts/flows/user_review_setup.graph.json`, its unit-loop graph,
 `cli/templates/scripts/flows/task_implementation.graph.json`, its two review graphs,
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
@@ -17,8 +18,9 @@ checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
 something to compare — and to each flow's own function table — checks 11 `function-bound`,
 12 `function-failure-resumes` and 14 `function-park-resumes`, the last requiring a commit node's
-`landed_wrong`, a push node's `push_held` and a task-prompt check's `missing` to park at the node
-itself, and a unit commit's or row close's `landed_wrong` likewise — for the loop flow, check 7
+`landed_wrong`, a push node's `push_held`, a task-prompt or review-file check's `missing` and a
+tree check's `modified` to park at the node itself, and a unit commit's or row close's
+`landed_wrong` likewise — for the loop flow, check 7
 reading the core's `### Per-unit review step` and check 16 `loop-dispatch` in check 10's place,
 admitting only the implementer and reviewer agents and no `promptSource`, save a review graph's
 `generate` node, which dispatches its generator's agent from a `promptSource`, and the branch
@@ -51,8 +53,8 @@ expected path and reason is a literal written from the contract, never taken fro
 output.
 
 Deliberately not covered:
-- A document-side case for the setup graph's core: no check compares the setup graph with a line
-  of it. Its document-side cases plant its `PROMPT_SOURCE_DOCUMENTS` entry instead.
+- A document-side case for a setup graph's core: no check compares a setup graph with a line of
+  it. The task setup graph's document-side cases plant its `PROMPT_SOURCE_DOCUMENTS` entry instead.
 """
 
 import json
@@ -60,6 +62,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import pytest
 from graphscene import DispatchNode, FlowGraph, Violation, load_graph, load_graph_file
 
 from core_agreement import (
@@ -76,6 +79,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 _FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
 _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
+_REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
 _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
@@ -121,6 +125,11 @@ def _graph_json() -> dict[str, Any]:
 
 def _setup_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_SETUP_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _review_setup_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_REVIEW_SETUP_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -199,6 +208,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
     return {
         "task_plan_writing": _real_graph(),
         "task_setup": _real_setup_graph(),
+        "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -362,6 +372,7 @@ def test_the_real_setup_graph_agrees_with_the_real_documents() -> None:
 def test_the_setup_flow_lists_the_screen_document() -> None:
     assert PROMPT_SOURCE_DOCUMENTS == {
         "task_setup": (_SCREEN_DOC,),
+        "user_review_setup": (_SCREEN_DOC,),
         "task_parity_review": (_GENERATOR_CORE,),
         "task_architecture_review": (_GENERATOR_CORE,),
         "task_branch_review": (_GENERATOR_CORE,),
@@ -486,6 +497,41 @@ def test_a_missing_task_prompt_resuming_at_another_node_is_found() -> None:
             "nodes.check_task_prompt.outcomes.missing",
             "function-park-resumes: node 'check_task_prompt' parks 'missing' resuming at"
             " 'check_again', not at itself",
+        )
+    ]
+
+
+def test_the_real_user_review_setup_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_REVIEW_SETUP_GRAPH), _REPO_ROOT) == []
+
+
+@pytest.mark.parametrize(
+    ("node", "outcome"), [("check_review_file", "missing"), ("check_tree", "modified")]
+)
+def test_a_round_check_with_no_park_edge_is_found(node: str, outcome: str) -> None:
+    graph = _review_setup_json()
+    del graph["nodes"][node]["outcomes"][outcome]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes",
+            f"function-park-resumes: function node '{node}' declares no '{outcome}' outcome",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("node", "outcome"), [("check_review_file", "missing"), ("check_tree", "modified")]
+)
+def test_a_round_checks_park_routed_to_a_node_is_found(node: str, outcome: str) -> None:
+    graph = _review_setup_json()
+    graph["nodes"][node]["outcomes"][outcome] = {"to": "setup_done"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes.{outcome}",
+            f"function-park-resumes: node '{node}' routes '{outcome}' to a node, not to an"
+            " interrupt binding",
         )
     ]
 
@@ -1563,6 +1609,7 @@ def test_a_row_whose_flow_has_no_core_is_found() -> None:
         _REPO_ROOT,
         {"other_flow": _real_graph(), "task_setup": _real_setup_graph()},
         tables={"task": (row,)},
+        setup_tables={"task": (TASK_SETUP_PHASE,)},
     ) == [
         Violation("tables.task[0]", "phase-table: flow 'other_flow' has no core in CORE_FOR_FLOW")
     ]
@@ -1571,7 +1618,12 @@ def test_a_row_whose_flow_has_no_core_is_found() -> None:
 def test_a_row_entry_not_in_the_template_is_found() -> None:
     row = Phase("task_plan_writing", ("P1", "P2", "P3", "P9"), "[plan-drive] ")
 
-    assert phase_table_violations(_REPO_ROOT, _real_graphs(), tables={"task": (row,)}) == [
+    assert phase_table_violations(
+        _REPO_ROOT,
+        _real_graphs(),
+        tables={"task": (row,)},
+        setup_tables={"task": (TASK_SETUP_PHASE,)},
+    ) == [
         Violation(
             "tables.task[0].entries[3]",
             "phase-table: ledger id 'P9' is not a 'task' engine entry of"
@@ -1588,6 +1640,7 @@ def test_an_id_in_two_rows_is_found() -> None:
         _REPO_ROOT,
         {"task_plan_writing": _graph_without_ledgers(), "task_setup": _real_setup_graph()},
         tables={"task": (first, second)},
+        setup_tables={"task": (TASK_SETUP_PHASE,)},
     ) == [
         Violation(
             "tables.task[1].entries[0]",
@@ -1599,7 +1652,12 @@ def test_an_id_in_two_rows_is_found() -> None:
 def test_a_graph_routing_a_ledger_its_row_does_not_own_is_found() -> None:
     row = Phase("task_plan_writing", ("P2", "P3"), "[plan-drive] ")
 
-    assert phase_table_violations(_REPO_ROOT, _real_graphs(), tables={"task": (row,)}) == [
+    assert phase_table_violations(
+        _REPO_ROOT,
+        _real_graphs(),
+        tables={"task": (row,)},
+        setup_tables={"task": (TASK_SETUP_PHASE,)},
+    ) == [
         Violation(
             "tables.task[0]",
             "phase-table: flow 'task_plan_writing' routes ledger 'P1' at"
@@ -1617,6 +1675,45 @@ def test_a_missing_template_block_refuses_to_pass(tmp_path: Path) -> None:
             "tables.task",
             "phase-table: plugin/instructions/autonomous_pause_and_ledger.md yields no 'task'"
             " engine template block; refusing to pass without it",
+        )
+    ]
+
+
+def test_a_missing_user_review_block_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    _replace(tmp_path, LEDGER_DOC, "**User-review engine** (", "User-review engine (")
+
+    assert phase_table_violations(
+        tmp_path, _real_graphs(), tables={"user_review": ()}, setup_tables={}
+    ) == [
+        Violation(
+            "tables.user_review",
+            "phase-table: plugin/instructions/autonomous_pause_and_ledger.md yields no"
+            " 'user_review' engine template block; refusing to pass without it",
+        )
+    ]
+
+
+def test_the_user_review_block_ends_at_the_text_after_the_templates(tmp_path: Path) -> None:
+    _plant(tmp_path)
+    _replace(
+        tmp_path,
+        LEDGER_DOC,
+        "An existing ledger may hold lines",
+        "An existing ledger may hold lines\n- [ ] R9. Not a template entry\n",
+    )
+    row = Phase("task_plan_writing", ("R5", "R9"), "[plan-drive] ")
+
+    assert phase_table_violations(
+        tmp_path,
+        {"task_plan_writing": _graph_without_ledgers()},
+        tables={"user_review": (row,)},
+        setup_tables={},
+    ) == [
+        Violation(
+            "tables.user_review[0].entries[1]",
+            "phase-table: ledger id 'R9' is not a 'user_review' engine entry of"
+            " plugin/instructions/autonomous_pause_and_ledger.md",
         )
     ]
 
@@ -1662,6 +1759,9 @@ def test_a_row_with_no_graph_is_found() -> None:
         ),
         Violation("tables.task[11]", "phase-table: flow 'task_run_complete' has no graph to check"),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
+        Violation(
+            "setup.user_review[0]", "phase-table: flow 'user_review_setup' has no graph to check"
+        ),
     ]
 
 
@@ -1731,6 +1831,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_clarification_digest": load_graph_file(_DIGEST_GRAPH),
             "task_run_complete": load_graph_file(_COMPLETE_GRAPH),
             "task_setup": load_graph(graph),
+            "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         },
     ) == [
         Violation(
