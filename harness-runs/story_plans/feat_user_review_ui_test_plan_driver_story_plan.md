@@ -27,7 +27,7 @@ Constraints that bind the whole story:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_ui_test_plan_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Add the graph the run driver walks to update the UI-test plan _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Add the graph the run driver walks to update the UI-test plan _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Name the update's ledger entry and read the parks of one round _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Record an unfinished update and undo an uncommitted tick _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Prompt the writer and check what it left _(layer: devscene-flow-host)_ _(points: 20)_
