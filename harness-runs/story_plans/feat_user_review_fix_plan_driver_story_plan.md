@@ -17,7 +17,7 @@ Constraints that bind the whole story:
 - A round already in progress when this lands gets no migration and no fallback. It may park once on the graph-change question.
 - The fixes, the UI-test plan update, Run gates, the closing steps, the docs catalog run and the supervised and semi-autonomous flows stay as they are.
 
-**Ship order.** The order leaves the configured layer order in two places. The plugin's dispatch blocks and the graph come first, because the driver cuts its prompts from one and walks the other. The plugin's hand-off text and the watcher come after the driver, because they tell the engine session to skip work the driver must already do.
+**Ship order.** The order leaves the configured layer order in two places. The plugin's dispatch blocks, a wider GraphScene check and the graph come first, because the driver cuts its prompts from the blocks and walks the graph, which loads only under the wider check. The plugin's hand-off text and the watcher come after the driver, because they tell the engine session to skip work the driver must already do.
 
 **Top risks:** a lost walk could reset or miscount the five-round limit, because every fix-plan revision leaves a note and the existing rebuild reads a missing note as a fresh start; Tasks 3 and 5 guard this with a committed record of the applied answers. The driver's own uncommitted work could park the next launch on the working-tree check, which Task 10 prevents and Task 12 proves. An answer could reach the wrong phase or the wrong round, which Tasks 3 and 5 prevent by naming the fix plan in every park.
 
@@ -28,23 +28,24 @@ Constraints that bind the whole story:
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_driver/task_<K>_plan.md`.
 
 1. [ ] **Task 1** — Put the fix-plan loop's dispatch prompts in one section of its core _(layer: plugin)_ _(points: 10)_
-2. [ ] **Task 2** — Add the graph the run driver walks to plan a round's fixes _(layer: cli)_ _(points: 15)_
-3. [ ] **Task 3** — Read a round's fix-plan paths, its parks and its applied answers _(layer: devscene-flow-host)_ _(points: 20)_
-4. [ ] **Task 4** — Commit the lessons, the draft, each review round and the finished fix plan _(layer: devscene-flow-host)_ _(points: 20)_
-5. [ ] **Task 5** — Decide where a fix-planning walk enters _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Build the fix-planning prompts and check what the writer left _(layer: devscene-flow-host)_ _(points: 20)_
-7. [ ] **Task 7** — Act on a stopped fix-planning walk: parks, pauses and the hand-off _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Run one drive of the fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Hold the fix-planning graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 15)_
-10. [ ] **Task 10** — Give the user-review engine its fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
-11. [ ] **Task 11** — Prove fix planning through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
-12. [ ] **Task 12** — Prove that an interrupted fix planning continues from its commits _(layer: devscene-flow-host)_ _(points: 20)_
-13. [ ] **Task 13** — Document fix planning in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-14. [ ] **Task 14** — Let the engine session start at implementing the fixes _(layer: plugin)_ _(points: 15)_
-15. [ ] **Task 15** — Launch a round's engine session at the fixes _(layer: cli)_ _(points: 15)_
-16. [ ] **Task 16** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 8)_
-17. [ ] **Task 17** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_
-18. [ ] **Task 18** — Document driven fix planning in the developer documents _(layer: general)_ _(points: 20)_
+2. [ ] **Task 19** — Let a review loop's writer reach its round through function nodes _(layer: graphscene)_ _(points: 15)_
+3. [ ] **Task 2** — Add the graph the run driver walks to plan a round's fixes _(layer: cli)_ _(points: 15)_
+4. [ ] **Task 3** — Read a round's fix-plan paths, its parks and its applied answers _(layer: devscene-flow-host)_ _(points: 20)_
+5. [ ] **Task 4** — Commit the lessons, the draft, each review round and the finished fix plan _(layer: devscene-flow-host)_ _(points: 20)_
+6. [ ] **Task 5** — Decide where a fix-planning walk enters _(layer: devscene-flow-host)_ _(points: 20)_
+7. [ ] **Task 6** — Build the fix-planning prompts and check what the writer left _(layer: devscene-flow-host)_ _(points: 20)_
+8. [ ] **Task 7** — Act on a stopped fix-planning walk: parks, pauses and the hand-off _(layer: devscene-flow-host)_ _(points: 20)_
+9. [ ] **Task 8** — Run one drive of the fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
+10. [ ] **Task 9** — Hold the fix-planning graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 15)_
+11. [ ] **Task 10** — Give the user-review engine its fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_
+12. [ ] **Task 11** — Prove fix planning through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
+13. [ ] **Task 12** — Prove that an interrupted fix planning continues from its commits _(layer: devscene-flow-host)_ _(points: 20)_
+14. [ ] **Task 13** — Document fix planning in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+15. [ ] **Task 14** — Let the engine session start at implementing the fixes _(layer: plugin)_ _(points: 15)_
+16. [ ] **Task 15** — Launch a round's engine session at the fixes _(layer: cli)_ _(points: 15)_
+17. [ ] **Task 16** — Update the text an adopter receives about a driven round _(layer: cli)_ _(points: 8)_
+18. [ ] **Task 17** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_
+19. [ ] **Task 18** — Document driven fix planning in the developer documents _(layer: general)_ _(points: 20)_
 
 ## Scope register
 

@@ -2,7 +2,10 @@
 
 **Goal:** Ship `user_review_fix_planning.graph.json`, the graph of a round's fix planning, to every adopter beside the other driver graphs.
 
-**Depends on:** Task 1, which puts the prompts under `instructions/user_review_fix_plan_writing_instructions_core.md → ## Dispatch blocks`: three blocks under `### The writer's dispatch blocks` (initial, revision per findings, revision per feedback), one under `### The business-parity gate's dispatch block`, one under `### The architecture gate's dispatch block`.
+**Depends on:**
+
+- Task 1, which puts the prompts under `instructions/user_review_fix_plan_writing_instructions_core.md → ## Dispatch blocks`: three blocks under `### The writer's dispatch blocks` (initial, revision per findings, revision per feedback), one under `### The business-parity gate's dispatch block`, one under `### The architecture gate's dispatch block`.
+- Task 19, which widens GraphScene's check 9: a review loop's writer may reach its round through a chain of function nodes, when nothing but the writer and the chain itself leads to a node of that chain. `commit_lessons`, `commit_draft` and `push_draft` below are that chain, so no other node may route to one of them. Their `<ask>` resumes at the node itself are allowed.
 
 **Where this task stops.** It adds the file and ships it. Nothing walks it yet: the functions are Task 4's, the entry decision Task 5's, the row Task 10's. The copy under `scripts/flows/` and the `package.json` validation list are Task 17's.
 
@@ -48,5 +51,6 @@
 **Verification:**
 
 - `node schemas/validate.mjs validate -s graphscene/src/graphscene/schemas/flow-graph.schema.json -d cli/templates/scripts/flows/user_review_fix_planning.graph.json` exits 0.
+- `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/user_review_fix_planning.graph.json` prints `{"stage": null, "violations": []}`. The JSON Schema alone does not see the static checks, and every later task loads the graph through them.
 - `npm test --workspace cli -- test/outer-loop-scripts.test.mjs` passes.
 - Every function node's `<ask>` resumes at that node, and `push_question_lessons` is the only node bound to `<questions_ask>`.

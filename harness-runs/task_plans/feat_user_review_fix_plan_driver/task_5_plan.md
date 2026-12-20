@@ -32,12 +32,21 @@
   7. Otherwise start: at `fix_plan_round` through `rebuild_resume` with `budget_start` from the committed answers record when the plan index is in `HEAD`, else at `fix_plan_writer`. A plan on disk that is not in `HEAD` is unfinished work, never a plan.
 
   In every rule, a walk the store cannot read is no walk, and whichever start follows passes its reason on as `lost_walk`.
-- [ ] `fix_plan_entry.py` → `interrupted_paths(walker, state_dir, branch)`: the repo-relative files and folders an interrupted drive may have left uncommitted — the plan's index and folder, both findings folders, `PLAN_REVISIONS_FOLDER` and `LESSONS_PATH`. It returns them also when there is no saved walk or the store cannot read it: a killed drive whose walk was lost leaves the same files modified, and the launch must go on from its commits. It returns `()` only for a readable walk that is finished or waits on `<questions_ask>`: there everything was committed, so a change is a person's. Task 10 calls it only while `R1` or `R2` is open, and passes the result to the working-tree check.
+- [ ] `fix_plan_entry.py` → `interrupted_paths(walker, state_dir, branch)`: the repo-relative files and folders an interrupted drive may have left uncommitted — the plan's index and folder, both findings folders, `PLAN_REVISIONS_FOLDER` and `LESSONS_PATH`. It returns them also when there is no saved walk or the store cannot read it: a killed drive whose walk was lost leaves the same files modified, and the launch must go on from its commits. For a readable walk, decide by its saved step, never by whether the walk is finished: GraphScene saves a `Stop` as a finished walk too.
+
+  | Saved step | Result | Why |
+  |---|---|---|
+  | `End`; an `Interrupt` on `<questions_ask>` | `()` | everything was committed, so a change is a person's |
+  | `Stop`, reason `cap` or `branch_gone` | `()` | the plan is committed. At the limit the question names the plan, so a person may edit it before answering, and the check must report that edit before a writer run could return it to `HEAD` |
+  | `Stop`, reason `error` or `blocker` | every path | a writer that failed leaves its unfinished files, and the answer must still reach the next writer |
+  | any other step, an `Interrupt` on `<ask>` at a function node included | every path | a drive stopped in the middle, or a refused commit |
+
+  Task 10 calls it only while `R1` or `R2` is open, and passes the result to the working-tree check.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_plan_entry.py`, `… tests/test_fix_plan_graph.py`, `… tests/test_resume.py` and `… tests/test_branch_artifacts.py` pass, the existing `test_resume.py` cases unedited. `test_branch_artifacts.py` asserts both new values as literals.
 - One case per numbered rule and per exception in it. For rule 4: `R1` ticked and `R2` open starts at `commit_fix_plan` with no resume and no pairs, with the walk missing and with it unreadable, the second carrying `lost_walk`; with a saved call it continues that call.
-- `interrupted_paths` gives every path above for a saved writer or review step, for a missing walk and for an unreadable one, and `()` for a finished walk and for one waiting on `<questions_ask>`.
+- `interrupted_paths` gives every path above for a saved writer or review step, for a walk waiting on `<ask>` at a function node, for a `Stop` with reason `error` and one with reason `blocker`, for a missing walk and for an unreadable one. It gives `()` for an `End`, for a walk waiting on `<questions_ask>`, for a `Stop` with reason `cap` and for one with reason `branch_gone`. One case each.
 - With no saved walk and rounds 0 to 3 committed as failed, each with its revision note, the round starts with counter 3 or 4 as the files say, never 0. With an answer applied at round 3, it counts from 3. With five failed rounds and no answer, the start leads to the cap.
 - Round 2 of a user review reads none of round 1's files, pairs or records.

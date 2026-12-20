@@ -21,7 +21,7 @@
 - [ ] Check 6, findings folders: this core has no Setup path table. For this flow, compare each gate's folder with the `findings_folder:` line of the block its own `promptSource` cuts, and the revision note with the core's `<revision_note>` path. Written back, `{review_round}` is `<N>` and the revision note's `{round}` is `<fix_round>`.
 - [ ] Check 7, the cap: for this flow, the cap equals every number in the core's `` `fix_round − cap_base` has reached <n> ``, and `convergingFrom` equals the number in its `` `full` while `fix_round − cap_base < <n>` ``. A phrase that yields nothing is a finding, never a pass.
 - [ ] Check 14, parks: an outcome bound to `<questions_ask>` resumes at `fix_plan_writer`, and only `push_question_lessons` binds it.
-- [ ] Update the module docstring's list of graphs and the text of each check it changes.
+- [ ] In `test_core_agreement.py`, add the path constant `_FIX_PLANNING_GRAPH` beside `_REVIEW_SETUP_GRAPH`, and give `_real_graphs()` the entry `"user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH)`. The phase-table check ignores a graph no row names, so nothing changes yet; Task 10's row needs it there. Update the module docstring's list of graphs and the text of each check it changes.
 
 **Verification:**
 
