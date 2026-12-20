@@ -395,7 +395,8 @@ def test_the_limits_answer_reaches_its_own_fix_and_starts_the_limit_again(
         f"=== END UNTRUSTED DATA {answer} ==="
     )
     earlier = (
-        "The last review of this layer failed, and the edits it reviewed were undone: "
+        "An earlier review of this layer failed, and all of this layer's edits have since been "
+        "undone: "
         f"{_review_file(1, 5)}. Implement the whole fix, and resolve that review's Must Fix items."
     )
     title = "Share the label"

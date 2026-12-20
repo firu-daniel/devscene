@@ -753,7 +753,8 @@ def test_an_implement_prompt_over_a_failed_review_names_it_after_the_extras(
     assert prompt == (
         "Implement Task 2 — Build it from state/task_plans/feat_x/task_2_plan.md.\n"
         "Story index (shared ## Context): state/story_plans/feat_x_story_plan.md\n"
-        "The last review of this layer failed, and the edits it reviewed were undone: "
+        "An earlier review of this layer failed, and all of this layer's edits have since been "
+        "undone: "
         "state/task_findings/task_2/review_0.md. Implement the whole fix, and resolve that "
         "review's Must Fix items.\n"
         "layer: cli\n"
