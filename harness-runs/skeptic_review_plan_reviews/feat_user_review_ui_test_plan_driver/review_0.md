@@ -1,0 +1,10 @@
+# Review plan meta-review — iteration 0
+
+## Nice to Have
+1. **Fix step 2's grep returns two hits the finding does not mean** — refers to review finding #1, file `harness-runs/skeptic_reviews/feat_user_review_ui_test_plan_driver_skeptic_review/finding_1.md`.
+   Step 2 tells the implementer to find the tests to edit with `grep -rn "an uncommitted one is dropped" devscene-flow-host/tests/`. That grep returns four lines. Two are in scope: `devscene-flow-host/tests/test_ui_test_plan_exits.py`, the questions and not-done expectations. Two are not. One is the `plan_changed.md` expectation in the same file (`"2. Commit any edit you want to keep: an uncommitted one is dropped.\n"`), which the step does say to leave alone. The other is `devscene-flow-host/tests/test_fix_plan_exits.py`, which asserts the fix plan's own `fix_plan_templates/not_done.md`. That template is not on this branch, and the finding never mentions it. An implementer can still work out the right edit from the step's "either template's text", so nothing fails.
+   **Fix:** In `finding_1.md` step 2, name the two expectations to change directly (the questions-park and not-done-park bodies in `test_ui_test_plan_exits.py`). Say that `test_fix_plan_exits.py` and the `plan_changed.md` line are left unchanged, or narrow the grep to `devscene-flow-host/tests/test_ui_test_plan*.py devscene-flow-host/tests/test_user_review_ui_test_plan*.py`.
+
+2. **The index has no intentional-divergence call-out section** — Structure, file `harness-runs/skeptic_reviews/feat_user_review_ui_test_plan_driver_skeptic_review.md`.
+   The index format the fixture sets (`sample_code_review.md`) ends with an `## Out of scope / verified-OK (intentional divergences / call-outs)` section. This index stops after `## Should Fix`. With `phases.parity` `false`, the fixture says that section is empty. No reader keys off it, so its absence breaks no loop.
+   **Fix:** In the index, add the call-out section heading after `## Should Fix`, holding the line that it is empty because `phases.parity` is `false`. Or leave it out, if this family's convention is to drop an empty section.
