@@ -30,3 +30,9 @@
 
 - `bash scripts/python-service.sh --package graphscene test tests/engine/test_static_check.py` passes, every existing case unedited.
 - `uv run --frozen --no-sync --project graphscene graphscene check cli/templates/scripts/flows/task_plan_writing.graph.json` prints `{"stage": null, "violations": []}`.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the second **Verification** bullet was not executed. The run's permission mode refused the `uv run … graphscene check …` command ("Permission to use Bash has been denied because Claude Code is running in don't ask mode"). The claim that the planning graph still loads rests on reading the change: the chain only adds admitted edges and ways to satisfy the writer clause, so a graph that passed check 9 before still passes it.
+- **Assumption:** the chain is computed behind a writer that is not a dispatch node too, so such a graph gets check 8's violation alone; one test beyond the listed cases covers it. Reversible: it is one lookup in `_writer_chain`.
+- Not changed: check 9's skip clause reads dispatch nodes' skips only, so a function node's skip into a review loop's round is still not refused, as before this task. The Work bullets name route and binding edges only.

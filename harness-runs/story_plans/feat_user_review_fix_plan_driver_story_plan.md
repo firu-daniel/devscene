@@ -28,7 +28,7 @@ Constraints that bind the whole story:
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Put the fix-plan loop's dispatch prompts in one section of its core _(layer: plugin)_ _(points: 10)_
-2. [ ] **Task 19** — Let a review loop's writer reach its round through function nodes _(layer: graphscene)_ _(points: 15)_
+2. [x] **Task 19** — Let a review loop's writer reach its round through function nodes _(layer: graphscene)_ _(points: 15)_
 3. [ ] **Task 2** — Add the graph the run driver walks to plan a round's fixes _(layer: cli)_ _(points: 15)_
 4. [ ] **Task 3** — Read a round's fix-plan paths, its parks and its applied answers _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 4** — Commit the lessons, the draft, each review round and the finished fix plan _(layer: devscene-flow-host)_ _(points: 20)_
