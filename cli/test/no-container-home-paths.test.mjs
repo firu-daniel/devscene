@@ -10,8 +10,8 @@
  * `docs/development.md`, and exactly one such line must exist, so a recipe change re-points the
  * guard rather than silencing it. The needle is joined at run time; this file never spells it.
  *
- * Gate 6a's `grep -rn "$HOME"` matches a bare substring, so this test does too: no boundary of
- * any kind narrows the match, and a longer user name sharing the prefix is a hit.
+ * This test matches a bare substring, so a longer user name sharing the prefix is a hit. It is
+ * stricter than gate 6a, which requires the directory name to end there.
  */
 
 import assert from 'node:assert/strict';

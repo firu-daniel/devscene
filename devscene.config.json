@@ -290,6 +290,14 @@
       "covers": "cli/templates/claude/context/conventions.md"
     }
   ],
+  "endOfRunChecks": [
+    {
+      "name": "machine-paths",
+      "check": "scripts/check-machine-paths.sh",
+      "fix": "scripts/fix-machine-paths.sh",
+      "helpers": ["scripts/lib/machine-paths.mjs"]
+    }
+  ],
   "execution": {
     "scriptDrivenPlanning": true
   }

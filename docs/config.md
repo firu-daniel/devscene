@@ -166,6 +166,7 @@ One row per key; each row stands on its own. The five required top-level keys ar
 | `sandbox.passEnv` | string[] | `[]` | The environment-variable names a **local** unattended session keeps beyond the run watcher's base set. Each entry is a bare name matching `^[A-Za-z_][A-Za-z0-9_]*$`, with no `=`, wildcard or `$`, and no name twice. Only the run watcher reads it, at each launch and resume, from the main checkout; a GitHub Actions job ignores it. A name in the watcher's credential strip set is removed whatever this list says. Without it, a variable a gate or a docs-retrieval server needs beyond the base set, a Bedrock or Vertex setup, an API gateway's own credential such as `ANTHROPIC_AUTH_TOKEN`, and any value set in `watcher.env` no longer reach the session. The base set, the strip set and the `config set` command that restores a variable are [`watcher.md`](watcher.md) → `### The session's environment`. |
 | `sandbox.optOut` | object: `reason` | — (never a default) | Runs every unattended command unsandboxed, for the `reason` stated, which must hold more than whitespace — for a platform with no supported sandbox, such as WSL1. It turns the whole sandbox off: the profile renders `sandbox.enabled: false`, `sandbox.failIfUnavailable: false` and a `_README` line starting *THE SANDBOX IS OFF BY THIS REPOSITORY'S OWN CHOICE*, while every `deny` entry still applies. `doctor`'s `profile-sandbox` check reports it as a warning naming the reason, under `--remote-job` too. A taken opt-out also exempts the host from the watcher's refusal of a fresh local launch on a missing sandbox prerequisite ([`watcher.md`](watcher.md) §1) and from `doctor`'s `sandbox-prerequisites` check, which passes as not required; a blank or non-string `reason` is not a taken opt-out, so the refusal stands. The profile is `create-if-absent`, so a plain re-run keeps it and taking or removing the opt-out reaches an existing profile through `init --upgrade`, which backs the file up first ([`cli.md`](cli.md) → `### Updating an adopted repository` holds the command). |
 | `treeGuards` | array of `{ test, covers }` | `[]` | The repository's **tree guards**: tests that each enforce a rule over every file under a path, so a unit's change can break one without touching the test itself. Both fields are required non-empty strings, and an entry takes no other key. Which guards a unit runs after its own test run, and how a failing one is handled, is owned by `plugin/instructions/unit_loop_core.md` → `## The test-run rule`, point 7. **`test` is not necessarily repo-relative**: it is the argument the single-file test command takes, spelled verbatim as that command takes it, so in a workspace whose command runs from a package directory it is relative to that directory. `covers` is a repo-relative glob matched against the whole path: `**` matches zero or more whole path segments, `*` any run of characters inside one segment, `?` one character inside one segment. **When a tree-reading test must add its entry here** is owned by point 8 of the same section; a guard missing from the list is never run by the unit whose change breaks it, so the break surfaces only at Run gates. Absent means none, and no generator writes the key. `doctor`'s `tree-guards` check warns on a `test` that names no file ([`cli.md`](cli.md) §7). |
+| `endOfRunChecks` | array of `{ name, check, fix, helpers }` | `[]` | Checks meant for the end of a run, each with the script that fixes what it finds. **No run applies these checks in this release**: today the key only write-protects the scripts it names. `name` matches `^[a-z][a-z0-9-]*$` and is unique in the list; `check` and `fix` are repo-relative script paths; the optional `helpers` lists every other script the two run, source or import. An unknown key, a missing field, a path outside the repository, or a path holding a space, glob or shell character is refused, naming the entry as `endOfRunChecks[<i>]`. The generated permission profile denies writes to the main checkout's copy of every script named, and to the file it resolves to when it is reached through a symbolic link; a run copy's copy is not protected. A remote job refuses a branch that changed a script the entry names ([`remote-execution.md`](remote-execution.md)), but does not compare the file a linked one resolves to: list that file in `helpers` as well. Absent means none, and no generator writes the key. What the scripts must do, and how a change reaches an existing profile, is **What an `endOfRunChecks` entry's scripts must do** below the table. |
 
 A Default cell showing a value on a required key is the value `init` seeds; the key still has to be present in the finished file.
 
@@ -176,5 +177,33 @@ A Default cell showing a value on a required key is the value `init` seeds; the 
 **Phase toggles default to off.** An adopter opts into a phase deliberately rather than discovering it mid-run. In particular, **`phases.parity` is the parity module's only toggle and defaults to `false`** — the `parity` section is read only while it is true, so a project with no second implementation configures nothing and the phase never runs.
 
 **`layers` must carry a catch-all row.** At least one `layers[]` row must have `path` set to `.` — **at least one**, never exactly one: the schema states the requirement with `contains`, which asserts one or more, and this is a `draft-07` schema, which has no `maxContains`, so an upper bound is neither expressible nor claimed; a second such row is degenerate — two candidates for the same work — rather than dangerous, and is deliberately not rejected. That row is where work matching no other layer's `path` is assigned, and such work exists on every run: the flow's own artifacts under `stateDir`, `devscene.config.json`, the scripts and githooks directories, CI files. The row is therefore a requirement of the flow rather than a claim about the adopter's tree — a repository whose layers genuinely tile its source tree still needs it. Without it the orchestrator escalates a configuration gap mid-run, which is the most expensive moment to discover a one-line config mistake, and no validator can tell "the layers genuinely tile the tree" from "the row was forgotten". The cost is the single row every `init` preset already emits, and the constraint is on `path`, not on the name `general` — any layer may carry it. The schema, `config set`, `init` and `doctor` all refuse a configuration without it.
+
+**What an `endOfRunChecks` entry's scripts must do.** No run applies these checks in this release. Write the scripts to these rules anyway: the main checkout's copy will run outside the sandbox, against another checkout.
+
+Both scripts:
+
+- take no argument, and act on the whole tree of the checkout that holds the working directory;
+- find their helpers from their own location, never from the checkout they act on;
+- run no script of the checkout they act on;
+- leave the files git ignores alone;
+- have every helper listed in `helpers`, because an unlisted one is not write-protected.
+
+A check:
+
+- changes nothing;
+- exits 0 when the tree passes and non-zero when it does not;
+- prints what it found.
+
+A fix:
+
+- is deterministic and dispatches no agent;
+- changes nothing when the check passes;
+- leaves the tree passing its check, and exits non-zero when it cannot.
+
+The permission profile is `create-if-absent`, so a plain `init` re-run keeps the old one. After changing the key, run this in the main checkout to bring an existing profile up to date; it backs the file up first:
+
+```bash
+npx devscene init --upgrade
+```
 
 A worked configuration is at `examples/devscene.config.json`; the schema itself is `schemas/devscene.config.schema.json`. The commands that write and update this file — what `init` generates from it, what `doctor` re-checks in it, and what `config` will and will not let you set — are in `cli.md`.

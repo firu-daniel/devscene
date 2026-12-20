@@ -106,8 +106,7 @@ unit_secs=0
 
 # Run one command and grade it by its EXIT STATUS. Output goes to a file rather than through a
 # pipe: §5's opening rule is that piping a gate into a pager or into `head` returns the *pager's*
-# status, so a failing gate reads as a passing one. No status-graded gate pipes; gate 6a's script
-# pipes, run under `gate_report`, which reads no exit status.
+# status, so a failing gate reads as a passing one. No status-graded gate pipes.
 gate() {
   local name="$1"; shift
   local start=$SECONDS
@@ -345,8 +344,8 @@ run_unit() {
       ;;
     6a)
       gate_header 6 "self-containment"
-      # Gate 6a's exclusions, filters and the one grep error it drops are argued in
-      # `scripts/check-machine-paths.sh`'s header; it searches the working directory, the root here.
+      # Which files gate 6a covers is stated in `scripts/check-machine-paths.sh`'s header. It exits 1
+      # on a hit and 2 when it could not run; both print, and `gate_report` reads only that.
       # Report-only: a hit fails no round, because a failed round costs a whole new round for a
       # low-sensitivity finding, and 6a only ever searches for the running user's `$HOME`.
       gate_report "6a no machine paths" bash scripts/check-machine-paths.sh
@@ -356,10 +355,9 @@ run_unit() {
     6d) gate_header 6 "self-containment"; gate "6d plugin command spellings carry the prefix" bash scripts/check-command-spelling.sh ;;
     6e)
       gate_header 6 "self-containment"
-      # 6a greps for the running user's `$HOME` only, so a transcript ref under /tmp, /private/var
+      # 6a looks for the running user's `$HOME` only, so a transcript ref under /tmp, /private/var
       # or another user's home, a `..`-climbing path, or a credential passes it; and 6a is
-      # report-only and prints in a self-adopted checkout by design, so a new hit there fails no
-      # round.
+      # report-only, so a hit there fails no round.
       gate_silent "6e no machine-local or credential material in eval artifacts" bash scripts/check-eval-artifacts.sh
       ;;
     6f)
