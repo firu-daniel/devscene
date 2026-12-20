@@ -19,6 +19,10 @@
 - [ ] Move each block byte for byte, less its indentation, and delete it from its step. In the step, name the heading, and for the writer which of its three blocks to send. Keep every rule that surrounds a block in the step that decides it: what `<findings_files>` lists, how `<feedback>` travels, when `fix_round` moves.
 - [ ] Check every mention of a block's place in the file (`both gate dispatch blocks`, `steps 7–8`, `step 5's path`) and correct only those the move makes wrong. Keep both citations of `untrusted_input.md` → `## The markers`.
 
+**Deviations from plan:**
+
+- The plan's one target is the fix-plan core. `plugin/instructions/user_review_fixes_instructions_autonomous.md` → **(a) Fix-plan convergence gates** was also corrected: it resolved the two gate folders from the `findings_folder:` args in `## Flow` steps 7 and 8, which the move empties. It now cites `## Dispatch blocks`.
+
 **Verification:**
 
 - Under each new heading every fence opens and closes at column 0, and the block count is 3, 1 and 1.
