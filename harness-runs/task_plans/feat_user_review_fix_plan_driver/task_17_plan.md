@@ -22,3 +22,7 @@
 
 - `npm run validate:graphscene-schema` exits 0.
 - `cmp` finds no difference between each copied file and its template, and `diff -rq cli/templates/scripts scripts` names no file that differs.
+
+**Deviations from plan:**
+
+- The plan expects `diff -rq cli/templates/scripts scripts` to name no file that differs. It names `test.sh` and `typecheck.sh`, which this task did not touch: their templates hold `{{name}}` and `{{command}}`, which `init` fills in, and `scripts/typecheck.sh` also carries this repository's own added steps. They are left as they are. No other file present in both trees differs.
