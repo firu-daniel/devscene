@@ -3,7 +3,9 @@
 harness's own format-5 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, and
 with every round file PASS no resume carries records, so convergence is never inferred.
 `round_resume` carries no counters; `rebuild_resume` seeds the round's counter from the last
-round with no revision note, and rebuilds a spent budget at the writer with none.
+round with no revision note, and rebuilds a spent budget at the writer with none. With
+`budget_start` it counts from that round, closes a spent budget at its round, counts the next
+revision note only when it is committed, and opens no round below `budget_start`.
 
 Review files and git history are planted under `tmp_path` through `round_fixtures`; the host is a
 fixed answer table. Every expected value is a literal `RoundResume` written from `start_round`,
@@ -240,6 +242,69 @@ def test_a_spent_budget_is_rebuilt_at_the_writer_with_no_counters(tmp_path: Path
     assert (entry, resume) == ("plan_writer", RoundResume("plan_round", 5))
     assert resume is not None
     assert dict(resume.counters) == {}
+
+
+def _all_fail(n: int) -> tuple[GateRecord, ...]:
+    return (
+        GateRecord(
+            "business_parity_review",
+            "FAIL",
+            f"state/business_parity_reviews/feat_x/review_{n}.md",
+        ),
+        GateRecord(
+            "architecture_review", "FAIL", f"state/architecture_reviews/feat_x/review_{n}.md"
+        ),
+        GateRecord("plan_review", "FAIL", f"state/task_plan_reviews/feat_x/review_{n}.md"),
+    )
+
+
+def _rebuild_from(root: Path, budget_start: int) -> tuple[str, RoundResume | None]:
+    return rebuild_resume(
+        _graph(), _Host({}), root, _STATE, _BRANCH, "plan_round", budget_start=budget_start
+    )
+
+
+def test_a_given_budget_start_replaces_the_one_missing_notes_give(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, ())
+    assert _rebuild_from(tmp_path, 0) == (
+        "plan_round",
+        RoundResume("plan_round", 2, _all_fail(2), counters={"iteration": 2}),
+    )
+
+
+def test_a_committed_next_note_opens_the_next_round_counted_from_the_start(
+    tmp_path: Path,
+) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2, 3))
+    commit(tmp_path, [tmp_path / "state/plan_revisions"], "notes")
+    assert _rebuild_from(tmp_path, 1) == (
+        "plan_round",
+        RoundResume("plan_round", 3, counters={"iteration": 2}),
+    )
+
+
+def test_an_uncommitted_next_note_closes_the_round_under_a_budget_start(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2, 3))
+    assert _rebuild_from(tmp_path, 0) == (
+        "plan_round",
+        RoundResume("plan_round", 2, _all_fail(2), counters={"iteration": 2}),
+    )
+
+
+def test_a_spent_budget_closes_its_round_under_a_budget_start(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 4, (1, 2, 3, 4))
+    assert _rebuild_from(tmp_path, 0) == (
+        "plan_round",
+        RoundResume("plan_round", 4, _all_fail(4), counters={"iteration": 4}),
+    )
+
+
+def test_a_budget_start_past_the_last_files_opens_its_whole_set(tmp_path: Path) -> None:
+    _plant_failed_rounds(tmp_path, 2, (1, 2))
+    assert _rebuild_from(tmp_path, 3) == (
+        "plan_round",
+        RoundResume("plan_round", 3, counters={"iteration": 0}),
+    )
 
 
 def test_a_non_loop_entry_carries_no_resume(tmp_path: Path) -> None:

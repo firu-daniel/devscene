@@ -20,6 +20,14 @@ node's counter from the round files, counting from the last fresh budget:
   walk is rebuilt as that park's answer started it: at the writer, with no counters;
 - an entry with no round, or a round declaring no `counter` or no `revisionNote`, gets
   `round_resume`'s result unchanged.
+With `budget_start`, the round the limit counts from, `rebuild_resume` differs in four ways:
+- the base is `budget_start`, whichever notes are absent;
+- a spent limit is not restarted at the writer: the round closes `FAIL` from its files with its
+  seed, so the walk takes `onCap` again;
+- the next revision note counts only when `HEAD` holds it: an uncommitted one is what a killed
+  writer left, and the plan beside it is not a finished revision;
+- a resume numbered below `budget_start` opens `budget_start`'s whole set with the counter at 0: the
+  plan that round reviews is already written, and the files left are an earlier round's.
 
 Deliberately not covered:
 - The prompt variants and the refusal count: a lost walk still loses them.
@@ -34,6 +42,7 @@ from graphscene import DispatchNode, FlowGraph, GateRecord, PredicateHost, Round
 from devscene_flow_host.host.paths import render_path
 from devscene_flow_host.host.reviewers import round_of_writer
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.round_evidence import (
     ROUND_PLACEHOLDER,
     GateEvidence,
@@ -156,6 +165,17 @@ def _budget_base(note_template: str, r: int) -> int:
     return 0
 
 
+def _with_committed_note(repo_root: Path, read: _Read) -> _Read:
+    """`read`, its next revision note counted as absent when `HEAD` does not hold it."""
+    r = read.evidence.round
+    if r is None or not read.note_template or not read.evidence.note_present:
+        return read
+    note = Path(read.note_template.replace(ROUND_PLACEHOLDER, str(r + 1), 1))
+    if committed_bytes(repo_root, note.relative_to(repo_root).as_posix()) is not None:
+        return read
+    return replace(read, evidence=replace(read.evidence, note_present=False))
+
+
 def rebuild_resume(
     graph: FlowGraph,
     host: PredicateHost,
@@ -163,14 +183,22 @@ def rebuild_resume(
     state_dir: str,
     branch: str,
     entry: str,
+    *,
+    budget_start: int | None = None,
 ) -> tuple[str, RoundResume | None]:
     read = _read(graph, host, repo_root, state_dir, branch, entry)
     if read is None:
         return entry, None
+    if budget_start is not None:
+        read = _with_committed_note(repo_root, read)
     resume = _resume(repo_root, read)
     rn, r = read.round_node, read.evidence.round
     if resume is None or r is None or rn.counter is None or not read.note_template:
         return entry, resume
+    if budget_start is not None:
+        if resume.number < budget_start:
+            return entry, RoundResume(rn.id, budget_start, counters={rn.counter: 0})
+        return entry, replace(resume, counters={rn.counter: resume.number - budget_start})
     seed = resume.number - _budget_base(read.note_template, r)
     spent = _closes_at_once(read) and seed + 1 >= graph.counters[rn.counter].cap
     if spent and rn.writer is not None:

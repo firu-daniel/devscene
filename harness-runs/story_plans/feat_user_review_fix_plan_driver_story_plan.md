@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_plan_dr
 3. [x] **Task 2** — Add the graph the run driver walks to plan a round's fixes _(layer: cli)_ _(points: 15)_
 4. [x] **Task 3** — Read a round's fix-plan paths, its parks and its applied answers _(layer: devscene-flow-host)_ _(points: 20)_
 5. [x] **Task 4** — Commit the lessons, the draft, each review round and the finished fix plan _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 5** — Decide where a fix-planning walk enters _(layer: devscene-flow-host)_ _(points: 20)_
+6. [x] **Task 5** — Decide where a fix-planning walk enters _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 6** — Build the fix-planning prompts and check what the writer left _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 7** — Act on a stopped fix-planning walk: parks, pauses and the hand-off _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 8** — Run one drive of the fix-planning row _(layer: devscene-flow-host)_ _(points: 20)_

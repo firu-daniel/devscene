@@ -50,3 +50,11 @@
 - `interrupted_paths` gives every path above for a saved writer or review step, for a walk waiting on `<ask>` at a function node, for a `Stop` with reason `error` and one with reason `blocker`, for a missing walk and for an unreadable one. It gives `()` for an `End`, for a walk waiting on `<questions_ask>`, for a `Stop` with reason `cap` and for one with reason `branch_gone`. One case each.
 - With no saved walk and rounds 0 to 3 committed as failed, each with its revision note, the round starts with counter 3 or 4 as the files say, never 0. With an answer applied at round 3, it counts from 3. With five failed rounds and no answer, the start leads to the cap.
 - Round 2 of a user review reads none of round 1's files, pairs or records.
+
+**Deviations from plan:**
+
+- With `budget_start`, `rebuild_resume` counts the next revision note only when `HEAD` holds it. The plan does not say this. Without it, a writer killed during a revision, its walk lost, leaves a note that opens the next round over a half-revised plan.
+- With `budget_start`, a resume numbered below it opens `budget_start`'s whole set with the counter at 0. The plan does not name this case: a gate that stopped round 2 with one review file missing, then an answer applied at round 3, gives the number 2 and a counter of -1, which GraphScene refuses.
+- **Assumption:** under rule 1, a saved park at a function node whose question is not open continues, whether or not its answer is on disk, as rule 3 does. Calling it done would contradict `engine_run.py` → `_function_row_resolved`, which keeps such a row open, and end in its "picked twice" fault. Reversible: one line of `decide_fix_plan_entry`.
+- **Assumption:** under rule 1, an open park at a function node is read before an answered one at the same node, so an earlier failure's answer never re-runs a later failure. Reversible: the order of two checks.
+- Not solved here, for Task 8 and Task 12: a start at the round, after a lost walk, leaves a half-revised plan and its note on disk, and `commit_round_fail` stages the plan, its folder and the revisions folder. The half-revised plan then lands in `HEAD`, so `FixPlanExecutor`'s return to `HEAD` no longer removes it. The drive must return those paths to `HEAD` before such a start; this task decides and runs nothing.

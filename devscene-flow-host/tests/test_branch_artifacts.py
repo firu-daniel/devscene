@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: each state-directory name a `host` module uses is the
 `records/branch_artifacts.py` object, and each keeps its value; `DOCS_TARGETS`, which no `host`
-module uses, is the path `plugin/instructions/docs_phase_instructions.md` names.
+module uses, is the path `plugin/instructions/docs_phase_instructions.md` names; `LESSONS_PATH` and
+`PLAN_REVISIONS_FOLDER` are the paths `plugin/agents/user-review-fix-plan-writer.md` names.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -66,3 +67,8 @@ def test_the_moved_names_keep_their_values() -> None:
 
 def test_docs_targets_is_the_docs_phase_target_list_path() -> None:
     assert branch_artifacts.DOCS_TARGETS == "{state_dir}/docs_catalog/{branch}_doc_targets.md"
+
+
+def test_the_lessons_and_the_plan_revisions_are_the_fix_plan_writers_paths() -> None:
+    assert branch_artifacts.LESSONS_PATH == "{state_dir}/lessons.md"
+    assert branch_artifacts.PLAN_REVISIONS_FOLDER == "{state_dir}/plan_revisions/{branch}/"

@@ -8,8 +8,10 @@ directory name with the branch's file name built inline. `QA_REVIEW_FOLDER` is r
 round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as: each value is
 the path `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
 first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, which are
-the paths `plugin/instructions/docs_phase_instructions.md` names. The last two are shared by every
-branch, so they carry no `{branch}`.
+the paths `plugin/instructions/docs_phase_instructions.md` names, and `LESSONS_PATH` and
+`PLAN_REVISIONS_FOLDER`, which are the paths `plugin/agents/user-review-fix-plan-writer.md` names.
+`DOCS_NEEDS_REVIEW`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every branch, so they carry no
+`{branch}`.
 
 Deliberately not covered:
 - A name read or written by one module alone, which stays in that module (`host/loop_rows.py` →
@@ -37,3 +39,5 @@ QA_REVIEW_FOLDER: Final = "{state_dir}/qa_reviews/{branch}_qa_review"
 DOCS_TARGETS: Final = "{state_dir}/docs_catalog/{branch}_doc_targets.md"
 DOCS_NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"
 DOCS_REVIEWS: Final = "{state_dir}/docs_catalog/reviews"
+LESSONS_PATH: Final = "{state_dir}/lessons.md"
+PLAN_REVISIONS_FOLDER: Final = "{state_dir}/plan_revisions/{branch}/"
