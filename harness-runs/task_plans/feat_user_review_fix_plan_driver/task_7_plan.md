@@ -34,3 +34,12 @@
 - Every park's whole text is asserted as a literal, for the limit with one and with both reviews failed, with and without rejected findings.
 - Each halt kind is asserted over each pending step: the wrapper calls made, the pause files and the returned stop kind. A refused save still pauses.
 - A second call over a standing park writes no second question.
+
+**Deviations from plan:**
+
+- The plan names no text for a `Stop` with reason `branch_gone`, which the graph takes at every push node. It parks with `refused.md`, raised by the push node, quoting the push line.
+- After a pending `commit_question_lessons` only the push follows, with no `commit_fix_plan_draft`. The plan says "after `commit_lessons`", which is also that node's function, but its writer asked questions and wrote no plan. The calls that follow are read from the graph's `committed` edges.
+- A refused save before a park is handled as one before a halt: narrated, observed as `silent-failure`, and the question is still written. The plan says this only for halts.
+- A `Stop` at a held gate carries no round number, so the partial commit's number comes from the review files and the revision note on disk.
+- **Assumption:** a `Refused` park is raised by `fix_plan_round`, as the planning row raises its own by `plan_round`, because a `Refused` names no node. Reversible: one argument in `fix_plan_exits.py` → `_refused`.
+- **Assumption:** `FixPlanOutcome.writer_counts` is the writer's whole last `returned` document, and a count missing from it reads `not reported in this session`. Reversible: Task 8, which fills it, is not written yet.
