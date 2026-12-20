@@ -37,3 +37,7 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_plan_functions.py` and `… tests/test_commit_points.py` pass.
 - Cases assert the exact argument vector of each function, for round 1 and round 2, with and without a flip; a draft's number over no review file, over one gate's file and over both; exit 3, exit 4, a refusal and a commit that landed wrong; a flip of `R3` refused with no child run; and each push result.
 - The existing `commit_artifact` cases pass with no edit to what they expect.
+
+**Deviations from plan:**
+
+- **Assumption:** a `commit_fix_plan` call that gives no `args.flip` is `Failed("agent", …)` before any effect, as a flip outside `FIX_PLANNING_ENTRIES` is. The plan states only the second case; the graph always gives `R2`, and the check is one condition in `FixPlanFunctions._run`, so it is reversible.

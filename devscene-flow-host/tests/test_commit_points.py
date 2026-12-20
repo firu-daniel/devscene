@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `commit_wrapper_path` resolves the main checkout's
 `<scriptsDir>/commit-on-branch.sh`; `commit_artifact` runs the commit wrapper as one fixed
-argument vector under the worktree, passing `--flip` when given, one `--path` per given path in
-order before `--push` and none when no path is given, and `--push` only when asked;
+argument vector under the worktree, passing `--iteration` right after `--round` when given,
+`--flip` when given, one `--path` per given path in order before `--push` and none when no path is
+given, and `--push` only when asked;
 reads exit `0` and exit `3` into a `CommitResult` from the return block's prefixed lines in any
 order; maps exit `4` to a `CommitRefLockError` and any other exit to a `CommitPointError` naming
 the last stdout `error: ` line's cause or `no message`; and leaves no child behind when cancelled;
@@ -99,6 +100,7 @@ def _commit(
     kind: str,
     *,
     round_number: int | None = None,
+    iteration: int | None = None,
     entry: str | None = None,
     flip: str | None = None,
     paths: tuple[str, ...] = (),
@@ -110,6 +112,7 @@ def _commit(
             worktree,
             kind,
             round_number=round_number,
+            iteration=iteration,
             entry=entry,
             flip=flip,
             paths=paths,
@@ -136,6 +139,19 @@ def test_a_plan_round_call_passes_its_round(tmp_path: Path) -> None:
     _commit(wrapper, worktree, "plan-round", round_number=2)
     assert _calls(wrapper) == [f"--repo\t{worktree}\t--artifact\tplan-round\t--round\t2\t--push"]
     assert (wrapper.parent / "cwd.log").read_text(encoding="utf-8") == f"{worktree.resolve()}\n"
+
+
+@pytest.mark.parametrize("iteration", [0, 3])
+def test_a_fix_plan_round_call_passes_its_iteration_right_after_its_round(
+    tmp_path: Path, iteration: int
+) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _commit(wrapper, worktree, "fix-plan-round", round_number=2, iteration=iteration, flip="R1")
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--artifact\tfix-plan-round\t--round\t2\t--iteration\t{iteration}"
+        "\t--flip\tR1\t--push"
+    ]
 
 
 def test_a_ledger_flip_call_passes_its_entry(tmp_path: Path) -> None:
