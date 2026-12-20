@@ -34,3 +34,8 @@
 - A half-written first plan with an extra finding file, and a half-revised plan with its note, are both gone before the writer runs again; another round's files, another file in the revisions folder and an untracked file elsewhere are untouched.
 - A pair whose text holds the end marker is passed as its path.
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_agent_prompts.py` passes with the new case, its existing cases unedited.
+
+**Deviations from plan:**
+
+- The plan asks both for a restore that reads bytes and for no change in `clear_stale_review`. One case differs: a committed review file that is not UTF-8 is now restored, where it used to raise a `RecordError`.
+- **Assumption:** a revision note that `HEAD` already holds for the same review round counts as written, because the plan asks only that the note be on disk. This can happen when an answered round is stopped before its review and answered again. It is reversible: the check is one condition in `FixPlanExecutor._take`, and the module's docstring names the case.
