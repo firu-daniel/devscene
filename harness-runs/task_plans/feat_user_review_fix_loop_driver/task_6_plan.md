@@ -18,11 +18,11 @@ The commit wrapper works out the type from the finding's severity: `fix` for a M
 
 **Work:**
 
-- [ ] `records/fix_severity.py`: `read_fix_severity(index: Path, finding_id: str) -> Literal["must", "should", "nice"] | None` reads as `ucl_severity` does, and its docstring names that reader. `read_commit_type(detail: Path) -> Literal["refactor", "chore"] | None` reads the first line that is exactly one of the two forms above, a trailing CR stripped; no bash reader of it exists. A missing file or text that is not UTF-8 is a `RecordError`.
+- [ ] `records/fix_severity.py`: `read_fix_severity(index: Path, finding_id: str) -> Literal["must", "should", "nice"] | None` reads as `ucl_severity` does, and its docstring names that reader. `read_commit_type(detail: Path) -> Literal["refactor", "chore"] | None` reads the first line that is exactly one of the two forms above, a trailing CR stripped; no bash reader of it exists. In both, a missing file or text that is not UTF-8 is a `RecordError` whose one-line message names the file and the cause.
 - [ ] `records/ledger.py`: `FIX_IMPLEMENTATION_ENTRY: Final = "R3"`. `commit_points.py`: `flip_ledger_entry` accepts it, its error message and docstring naming it; `commit_unit` takes `prefix: str | None = None` and passes `--prefix <prefix>` only when it is given.
 - [ ] `entry_loop.py`: `LoopRow` gets `severity_prefix: bool = False`. When it is `True`, `commit_entry` reads the entry's severity from the index. Only for `should` does it pass a prefix: the detail file's commit type, or `chore` when the file states none.
 - [ ] When a Should Fix states no type, the fix's progress line ends with the clause `commit type not stated: chore`.
-- [ ] Tests: one case per severity with the exact wrapper arguments, the missing line, and a row with `severity_prefix` `False` whose arguments are unchanged.
+- [ ] Tests: one case per severity with the exact wrapper arguments, the missing line, and a row with `severity_prefix` `False` whose arguments are unchanged. In `test_fix_severity.py`, for `read_fix_severity` and for `read_commit_type`: a missing file and a file that is not UTF-8, each asserting the whole `RecordError` message.
 
 **Verification:**
 

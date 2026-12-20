@@ -71,7 +71,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_loop_dr
 | 2 | `plugin/instructions/autonomous_pause_and_ledger.md` → §1.4 and §1.5 | — | A, B | `change` | Task 19 |
 | 3 | `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → Override 2 (a) | — | A | `change` | Task 19 adds the fix graph's parks to the origins it never appends |
 | 4 | `plugin/docs/AUTONOMOUS_FLOW.md` → the hands-on-review entry point row and the ask-vs-assume paragraph | — | A, B, C | `change` | Task 19 |
-| 5 | `plugin/instructions/task_plan_writing_instructions_autonomous.md` → who judges a recorded assumption | — | B, C | `change` | Task 2 |
+| 5 | `plugin/instructions/task_plan_writing_instructions_autonomous.md` → the clause saying who judges a recorded assumption | — | B, C | `change` | Task 2 deletes the clause |
 | 6 | `plugin/agents/layer-implementer.md`, `branch-reviewer.md`, `skeptic-reviewer.md` | — | C | `no-change` | how an assumption is written, and the branch-level reading of a task run's, stay true |
 | 7 | `plugin/instructions/user_review_fixes_instructions_core.md` → the findings root | — | C | `no-change` | the driver writes the same folder |
 | 8 | `plugin/instructions/clarification_digest_instructions.md`, `improvement_observations_instructions.md`, `plan_orchestration_instructions_autonomous.md` | — | B | `no-change` | task-run steps, or statements true of every driver row |

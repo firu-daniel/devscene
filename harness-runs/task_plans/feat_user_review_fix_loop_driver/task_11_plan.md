@@ -12,6 +12,8 @@
 
 `run_entry_loop` (`host/loop_run.py`) restores the run copy at every start, which removes every untracked file outside the state directory. In a user-review round such a file may be a person's, so this row restores only after an interrupted fix. Today's engine session does not remove them either.
 
+An answered park at a function node is normally continued at that node, over the files as they are. At `limit` and `advance` that is unsafe. On a fix's second layer, the first layer's edits exist only in the working tree, and a new GitHub job or a launch made before the answer has removed them while the saved walk stays. The walk would then implement the second layer alone and commit it. So a fix parked at one of these two nodes runs again whole. A park at `commit` is safe: over an emptied tree the commit answers `no_work`, which leads back to `pick`.
+
 ### Targets
 
 - `devscene-flow-host/src/devscene_flow_host/host/loop_run.py`
@@ -21,15 +23,17 @@
 
 - [ ] `LoopRequest` gets `fix_items: FixItems | None = None`, a frozen dataclass here with one field, `unfinished: bool`. With `None`, everything behaves as today.
 - [ ] The start, with `fix_items` set:
-  - a saved park at a function node that has been answered (`answered_function_park`): publish only, and leave every file as it is, since the call runs again over them;
-  - otherwise, when `unfinished`: `prepare_drive` with `keep_walk=False`, then `restore_fix_files`, narrating `restored <n> file(s) an interrupted fix left under <state_dir>` when it changed any;
+  - an answered park (`planning_entry.answered_park`) at `pick`, `commit`, `push`, `close` or `close_push`: publish only, and leave every file as it is, since the call runs again over them;
+  - otherwise, when `unfinished`, which an answered park at `limit` or `advance` always is: `prepare_drive` with `keep_walk=False`, then `restore_fix_files`, narrating `restored <n> file(s) an interrupted fix left under <state_dir>` when it changed any;
   - otherwise: `drive_start.publish_landed` and `Observations.note_restore(None)`.
-  Then `decide_loop_entry` decides, as for every row.
+
+  Then `decide_loop_entry` decides, as for every row, with one exception: where it answers `ContinueLoop` for a park at `limit` or `advance`, the drive runs `StartLoop(PICK_NODE)` instead, which discards the saved walk. An unanswered park still answers `LoopStillParked`. `loop_run.py`'s docstring states the three starts and this exception.
 - [ ] The parts, with `fix_items` set: one `FixItemAnswers` in place of `UnitAnswers` and one `LayerReviews`, its `cap` read from `graph.counters["iteration"].cap` and its `answered_after` from the answers. They go to the prompt builder, the executor and the functions.
 - [ ] `LoopOutcome` gets `failed_review: FailedReview | None = None`, the drive's `LayerReviews.last_failed`. `consumed` is the answers' `consumed(pending_nodes)` after the walk, and `()` when no walk ran.
-- [ ] Tests with the suite's planted loop: each of the three starts, with and without the restore script having run; an answered commit park that keeps the tree; the cap taken from the graph; `consumed` after a landed fix and after a halt before the failed call ran again; a task row's outcome and calls unchanged.
+- [ ] Tests with the suite's planted loop: each of the three starts, with and without the restore script having run; an answered commit park that keeps the tree; a two-layer fix with an answered park on its second layer, at `limit` and at `advance`, each resumed over a clean tree and over a tree still holding the first layer's edits, where both layers are implemented again before the one commit; the same park relaunched before its answer, which starts no agent, and then answered, with the same result; the cap taken from the graph; `consumed` after a landed fix and after a halt before the failed call ran again; a task row's outcome and calls unchanged.
 
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_run.py` passes.
+- No resume commits or ticks a fix while the edits of one of its layers are missing from the working tree.
 - The existing boundary rule needs no change: a row with a findings folder already counts a review for each layer, and stops for a pause or the job's time only at `pick`.
