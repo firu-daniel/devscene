@@ -22,7 +22,9 @@
  * gates, docs-survey, branch-statistics, improvement-observations, clarification-digest and
  * run-complete entries (`A1.5g`, `A1.5f`, `A2g`, `A2f`, `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`,
  * `Dd`, `Ds`, `Do`, `Dc`, `D`)
- * are no longer pending is ready only while an answered pair the driver raised waits; that entry
+ * are no longer pending is ready only while an answered pair the driver raised waits or the
+ * configuration holds an end-of-run check, and with such a check a driver stop other than a park
+ * over a finished ledger is `paused` / `unfinished`, never `completed`; that entry
  * list is the flow host's `PARITY_REVIEW_ENTRIES`, `ARCHITECTURE_REVIEW_ENTRIES`,
  * `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
  * `DOCS_ENTRY`, `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY`, `CLARIFICATION_DIGEST_ENTRY` then `RUN_COMPLETE_ENTRY`,
@@ -200,11 +202,15 @@ const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
  * exist; `none`, no records at all.
  *
  * @param {import('node:test').TestContext} t
- * @param {{ pluginJson?: boolean, key?: boolean | null, layout?: 'installed' | 'directory' | 'none', qa?: boolean, driverScript?: boolean }} [options]
+ * @param {{ pluginJson?: boolean, key?: boolean | null, layout?: 'installed' | 'directory' | 'none', qa?: boolean, driverScript?: boolean, endOfRunChecks?: object[] }} [options]
  *   `pluginJson: false` leaves `plugin.json` out; `qa: true` turns `phases.qa` on;
- *   `driverScript: false` leaves `bin/devscene-run-driver` out of the planted environment.
+ *   `driverScript: false` leaves `bin/devscene-run-driver` out of the planted environment;
+ *   `endOfRunChecks` is that key's value, left out when undefined.
  */
-async function pilotFixture(t, { pluginJson = true, key = true, layout = 'installed', qa = false, driverScript = true } = {}) {
+async function pilotFixture(
+  t,
+  { pluginJson = true, key = true, layout = 'installed', qa = false, driverScript = true, endOfRunChecks = undefined } = {},
+) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'watcher-planning-driver-')));
   t.after(() => rm(root, { recursive: true, force: true }));
   const stubDir = join(root, 'stub');
@@ -219,6 +225,7 @@ async function pilotFixture(t, { pluginJson = true, key = true, layout = 'instal
   const config = JSON.parse(readFileSync(configPath, 'utf8'));
   if (key !== null) config.execution = { ...(config.execution ?? {}), scriptDrivenPlanning: key };
   if (qa) config.phases = { ...(config.phases ?? {}), qa: true };
+  if (endOfRunChecks !== undefined) config.endOfRunChecks = endOfRunChecks;
   await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
 
   await mkdir(join(f.dir, STATE_DIR, 'task_prompts'), { recursive: true });
@@ -963,6 +970,105 @@ for (const [name, withPair] of [
     }
   });
 }
+
+/** One configured end-of-run check; its scripts are the driver's to run, so none exists here. */
+const ONE_CHECK = [{ name: 'format', check: 'tools/check.sh', fix: 'tools/fix.sh' }];
+const CHECKS_QUESTION =
+  '# Questions from the run driver\n\nRaised by: end-of-run-checks (script-driven planning)\n\n## Q1 — format still fails\n\nRun it again?\n';
+
+/** A pilot fixture whose ledger has every entry resolved. */
+async function finishedLedgerFixture(t, options = {}) {
+  const f = await pilotFixture(t, options);
+  if (f === null) return null;
+  await mkdir(join(f.dir, STATE_DIR, 'flow_progress'), { recursive: true });
+  await writeFile(join(f.dir, LEDGER), ALL_DONE_LEDGER, 'utf8');
+  return f;
+}
+
+/** {@link finishedLedgerFixture} parked on the end-of-run checks' own question, now answered. */
+async function answeredChecksParkFixture(t, options) {
+  const f = await finishedLedgerFixture(t, options);
+  if (f === null) return null;
+  await f.writeQuestion(1, CHECKS_QUESTION);
+  await f.writeAnswer(1, 'Yes.\n');
+  await f.seedRecord({ status: 'parked' });
+  return f;
+}
+
+const completedNotices = (f) => f.notifications().filter((n) => n.event === 'completed' && n.branch === BRANCH);
+
+test('every entry resolved and a check configured, no answered pair: the driver is launched, and its next: done completes the run with no engine session', async (t) => {
+  const f = await finishedLedgerFixture(t, { endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done' });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('every entry resolved and a check configured, no answered pair: a driver park leaves the run parked, not completed', async (t) => {
+  const f = await finishedLedgerFixture(t, { endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: park', files: { [`${CLAR}/question_1.md`]: CHECKS_QUESTION } });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'parked', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+});
+
+test('every entry resolved and endOfRunChecks [], no answered pair: one engine session and the unchanged off reason', async (t) => {
+  const f = await finishedLedgerFixture(t, { endOfRunChecks: [] });
+  if (f === null) return;
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['engine'], show(f));
+  const off = watcherLines(f, `planning driver off for '${BRANCH}': `);
+  assert.equal(off.length, 1, show(f));
+  assert.ok(off[0].endsWith(OFF_REASON), off[0]);
+});
+
+test('a check configured, its answered park relaunched and stopped: stop: paused / unfinished, never completed, and the next resume calls the driver again and completes', async (t) => {
+  const f = await answeredChecksParkFixture(t, { endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: stop' });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.deepEqual(await f.archived(), ['answer_1.md', 'question_1.md'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, JSON.stringify(f.notifications()));
+  assert.ok(paused[0].detail.includes("the end-of-run checks are still owed: the run driver answered 'stopped: stop'"), paused[0].detail);
+
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done' });
+  await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a check configured, its answered park relaunched and stopped: kill-switch: paused / unfinished, never completed', async (t) => {
+  const f = await answeredChecksParkFixture(t, { endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: kill-switch' });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+});
+
+test('no check configured, the same answered park relaunched and stopped: stop: completed from the finished ledger', async (t) => {
+  const f = await answeredChecksParkFixture(t);
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: stop' });
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
 
 for (const [name, reviews] of [
   ['A2g open', {}],

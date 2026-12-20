@@ -352,8 +352,9 @@
 # `review_plan_file` stages the plan, its findings folder and `--extra`;
 # `ui_test_pass` the plan and `--extra`, the passing test's review file, so the
 # tick and the file land together or not at all; `--artifact` its table's paths
-# plus every `--path` value, which three kinds take: `rescreened-input`, whose
-# table row holds no path, at least one; `docs-document` the document, then any
+# plus every `--path` value, which four kinds take: `rescreened-input` and
+# `end-of-run-fixes`, whose table rows hold no path, at least one, anywhere in
+# the target; `docs-document` the document, then any
 # records; `docs-targets` records alone, optional. An absent record is skipped
 # with a warning (STAGING POLICY). The resulting list goes through the same
 # staging loop and commit as the plain form's paths, so every path refusal, the filter-driver refusal and the no-hook commit hold.
@@ -417,8 +418,9 @@
 #   --repo <repo-dir>  the main checkout, a run copy (a clone), or a linked
 #                      worktree made by hand, to operate in (default: $PWD)
 #   <path>...          explicit paths to commit (before `--`); missing paths warn+skip
-#   --path <p>         --artifact rescreened-input: a path to commit, at least
-#                      one; docs-document: the document, then any records under
+#   --path <p>         --artifact rescreened-input or end-of-run-fixes: a path to
+#                      commit, at least one, not limited to stateDir;
+#                      docs-document: the document, then any records under
 #                      stateDir; docs-targets: any records under stateDir. No
 #                      other form takes it
 #   --                 separates the path list from the message lines
@@ -680,7 +682,7 @@ done
 if [ "$fe" -eq 1 ]; then
   # THE UNIT AND ARTIFACT FORMS (header): usage, settled before any check.
   [ "$saw_sep" -eq 0 ] || fe_usage "a front-end flag cannot be combined with '--' and a message"
-  [ "${#paths[@]}" -eq 0 ] || fe_usage "a front-end call takes no positional path ('${paths[0]}'); --artifact rescreened-input, docs-document and docs-targets take --path"
+  [ "${#paths[@]}" -eq 0 ] || fe_usage "a front-end call takes no positional path ('${paths[0]}'); --artifact rescreened-input, end-of-run-fixes, docs-document and docs-targets take --path"
   if [ -n "$opt_unit" ] && [ -n "$opt_artifact" ]; then
     fe_usage "--unit and --artifact cannot be combined"
   fi
@@ -697,7 +699,7 @@ if [ "$fe" -eq 1 ]; then
       [ -n "$opt_artifact" ] || fe_usage "--artifact needs a kind"
       fe_takes=" --artifact --round --iteration --entry --push "
       case "$opt_artifact" in
-        rescreened-input | docs-document | docs-targets) fe_takes="$fe_takes--path " ;;
+        rescreened-input | end-of-run-fixes | docs-document | docs-targets) fe_takes="$fe_takes--path " ;;
       esac
       case "$opt_artifact" in
         ledger | ledger-flip | graph-hash) ;;
@@ -738,7 +740,7 @@ if [ "$fe" -eq 1 ]; then
       ;;
   esac
   case "$opt_artifact" in
-    rescreened-input | docs-document)
+    rescreened-input | end-of-run-fixes | docs-document)
       [ "${#opt_paths[@]}" -gt 0 ] || fe_usage "--artifact $opt_artifact needs at least one --path"
       ;;
   esac

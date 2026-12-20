@@ -25,7 +25,8 @@
 # `hr_keep_awake_probe_var`, `hr_keep_awake_mode_var`), whether it is on mains
 # power (`hr_on_mains_power`) and starts that hold (`hr_keep_awake_hold_var`),
 # answers whether a launch takes the script-driven planning pilot
-# (`hr_script_driven_planning`) and where the runtime loads the plugin from
+# (`hr_script_driven_planning`), whether end-of-run checks are configured
+# (`hr_end_of_run_checks_configured`) and where the runtime loads the plugin from
 # (`hr_plugin_runtime_root_var`),
 # owns the Run gates lane for `run-test-suite.sh`,
 # `launch-sandboxed-gates.sh` and `run-analytics.sh` — its layout
@@ -1944,6 +1945,9 @@ hr_config_load() {
   # which is what lets an explicitly EMPTY list read as a configured set rather
   # than as an absent one.
   #
+  # `endOfRunChecks.present` records any value but `null` and `[]`, a malformed
+  # one included, for `hr_end_of_run_checks_configured`.
+  #
   # `sandbox.passEnv` keeps string elements only, so a boolean `true` never
   # reads as the name `true`, and drops one carrying a newline, which
   # `hr_cfg_list_var`'s newline-joined value would split into two names.
@@ -2009,6 +2013,8 @@ hr_config_load() {
       s("protectedBranches.present";
         try (if (.protectedBranches | type) == "array" then "1" else null end) catch null),
       l("protectedBranches";     try .protectedBranches    catch null),
+      s("endOfRunChecks.present";
+        if .endOfRunChecks == null or .endOfRunChecks == [] then null else "1" end),
       l("sandbox.passEnv"; try (.sandbox.passEnv | if type == "array" then map(strings | select(contains("\n") | not)) else null end) catch null)
   ' "$HR_CFG_FILE" 2>/dev/null) || return 2
 
@@ -2346,6 +2352,19 @@ hr_script_driven_planning() {
     false) return 1 ;;
   esac
   return 2
+}
+
+# `endOfRunChecks` — whether the run driver owes end-of-run checks before a run
+# is finished. PRINTS NOTHING: 0 = the key holds anything but nothing, a
+# malformed value included, so the driver parks on it instead of the run
+# finishing unchecked; 1 = absent, `null` or `[]`; 2 = the configuration is
+# unresolvable. Callers pass the MAIN checkout, never a run copy, whose
+# `devscene.config.json` a session can rewrite.
+hr_end_of_run_checks_configured() {
+  local root="${1-}"
+  hr_config_load "$root" || return 2
+  hr_cfg_scalar_var "endOfRunChecks.present" || return 1
+  return 0
 }
 
 # ---------------------------------------------------------------------------

@@ -22,14 +22,21 @@ a drive that reaches the end hands off `done`, unless `complete_open` plants it 
   driver with `SIGKILL` at that commit, once, before anything is staged, and `kill-driver-digest`
   does so at the digest's commit; `lock-<kind>`, on a call of that kind carrying `--push`, stages
   its paths without ticking the ledger, prints `error: a ref lock is held — the given paths are
-  left staged` and exits `4`, while a call without `--push` answers as usual.
+  left staged` and exits `4`, while a call without `--push` answers as usual;
+  `kill-driver-end-of-run` kills the driver as `kill-driver` does, at the `end-of-run-fixes` commit.
+- The `end-of-run-fixes` artifact commits its `--path` values, at least one, as
+  `chore: Apply end-of-run fixes for feat_x`.
+- `checks` configures `endOfRunChecks` in the main checkout alone and plants each check's scripts
+  under its `bin/`, a `None` script left out; the run copy then ignores its walk state and its
+  clarifications, as an adopting repository does. With no `checks` none of this is planted.
 - The `run-summary` artifact commits `harness-runs/run_summaries/feat_x.md` as
   `chore: Add run summary for feat_x`.
 - A fake `run-summary.sh` beside the wrapper, called as `write feat_x` from the run copy, writes
   `harness-runs/run_summaries/feat_x.md` and prints `written: <path>`, or `unchanged: <path>` when
   the file already holds a `## Task run` line, then `## Task run` and
   `**Outcome:** ready for review`, exiting `0`; the `summary-fails` marker makes it print
-  `run-summary: planted failure` on stderr and exit `2`.
+  `run-summary: planted failure` on stderr and exit `2`, and `summary-names-home` adds the line
+  `Log: <home>/run.log` to the file it writes.
 - `--unit review_plan_file` commits `--plan`, its folder, `--extra` and the `--flip`ped ledger.
 - The `run-reports` artifact is refused as an unknown one unless `commits_run_reports` planted the
   `commits-run-reports` marker, so the suites written before the drive committed the run reports
@@ -81,6 +88,7 @@ STATISTICS_SUBJECT: Final = "chore: Add branch statistics for feat_x"
 DO_SUBJECT: Final = "chore: Flow progress Do for feat_x"
 DIGEST_SUBJECT: Final = "chore: Record clarification digest for feat_x"
 DC_SUBJECT: Final = "chore: Flow progress Dc for feat_x"
+END_OF_RUN_SUBJECT: Final = "chore: Apply end-of-run fixes for feat_x"
 SESSIONS_HEADING: Final = "## Agent sessions of this drive"
 CLOSING_HEADINGS: Final = (
     "## A unit needed three or more review rounds",
@@ -128,13 +136,14 @@ _LEDGER_TEMPLATE: Final = (
     "- [{d}] D.      Run complete\n"
 )
 # Called as `--repo <worktree> --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>]
-# [--push]`, or `--repo <worktree> --unit review_plan_file --plan <index> [--extra <dir>]
-# [--flip <id>]`.
+# [--path <p>]… [--push]`, or `--repo <worktree> --unit review_plan_file --plan <index>
+# [--extra <dir>] [--flip <id>]`.
 _WRAPPER: Final = r"""#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
 cd "$2" || exit 1
 kind="$4"
 round=""; entry=""; flip=""; plan=""; extra=""; pushed=no; push=no; previous=""
+given=()
 for word in "$@"; do
   case "$previous" in
     --round) round="$word" ;;
@@ -142,6 +151,7 @@ for word in "$@"; do
     --flip) flip="$word" ;;
     --plan) plan="$word" ;;
     --extra) extra="$word" ;;
+    --path) given+=("$word") ;;
   esac
   if [ "$word" = --push ]; then pushed=yes; push=yes; fi
   previous="$word"
@@ -156,6 +166,7 @@ if [ "$kind" = observations ] && [ -n "$flip" ]; then closing=yes; fi
 kill_marker=""
 if [ "$closing" = yes ]; then kill_marker=kill-driver; fi
 if [ "$kind" = clarification-digest ]; then kill_marker=kill-driver-digest; fi
+if [ "$kind" = end-of-run-fixes ]; then kill_marker=kill-driver-end-of-run; fi
 if [ -n "$kill_marker" ] && [ -f "$here/$kill_marker" ]; then
   rm "$here/$kill_marker"
   kill -9 "$PPID"
@@ -191,6 +202,10 @@ case "$kind" in
   run-summary)
     subject="chore: Add run summary for feat_x"
     paths=("$s/run_summaries/feat_x.md") ;;
+  end-of-run-fixes)
+    if [ "${#given[@]}" -eq 0 ]; then echo "error: no --path"; exit 2; fi
+    subject="chore: Apply end-of-run fixes for feat_x"
+    paths=("${given[@]}") ;;
   review_plan_file)
     subject="chore: add code review for feat_x"
     paths=("$plan" "${plan%.md}")
@@ -234,6 +249,7 @@ if [ -f "$file" ] && grep -qx '## Task run' "$file"; then
 else
   mkdir -p "$(dirname "$file")" || exit 2
   printf '# Run summary — feat_x\n\n## Task run\n\n**Outcome:** ready for review\n' >"$file"
+  if [ -f "$here/summary-names-home" ]; then echo "Log: $HOME/run.log" >>"$file"; fi
   verb=written
 fi
 echo "$verb: $file"
@@ -301,11 +317,28 @@ class Answer:
     stderr: str
 
 
+@dataclass(frozen=True)
+class PlantedCheck:
+    """One `endOfRunChecks` entry over `bin/<name>-check.sh` and `bin/<name>-fix.sh`, each holding
+    the bash given; `None` plants no script there."""
+
+    name: str
+    check: str | None
+    fix: str | None
+
+    def entry(self) -> dict[str, str]:
+        return {
+            "name": self.name,
+            "check": f"bin/{self.name}-check.sh",
+            "fix": f"bin/{self.name}-fix.sh",
+        }
+
+
 class ObservedRun:
     """`planned` leaves only the closing steps to drive; `qa_open` makes a drive hand off at `E`;
     `digest_open` leaves the clarification-digest row to run; `complete_open` leaves the
     run-complete row to run; `commits_run_reports` lets the wrapper commit the run reports
-    record."""
+    record; `checks` are the end-of-run checks the main checkout configures."""
 
     def __init__(
         self,
@@ -318,6 +351,7 @@ class ObservedRun:
         digest_open: bool = False,
         complete_open: bool = False,
         commits_run_reports: bool = False,
+        checks: Sequence[PlantedCheck] = (),
     ) -> None:
         self._tmp_path = tmp_path
         self.worktree = tmp_path / "copy"
@@ -335,17 +369,25 @@ class ObservedRun:
         monkeypatch.setenv("HOME", str(self.home))
         monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
 
-        config = json.dumps(
-            {
-                "defaultBranch": "main",
-                "stateDir": STATE,
-                "scriptsDir": "bin",
-                "layers": [{"name": "general", "path": ".", "conventions": "c.md"}],
-                "phases": {"parity": True, "qa": False, "docs": False},
-            }
-        )
+        document: dict[str, object] = {
+            "defaultBranch": "main",
+            "stateDir": STATE,
+            "scriptsDir": "bin",
+            "layers": [{"name": "general", "path": ".", "conventions": "c.md"}],
+            "phases": {"parity": True, "qa": False, "docs": False},
+        }
+        config = json.dumps(document)
+        planted = {"devscene.config.json": config}
+        if checks:
+            document["endOfRunChecks"] = [check.entry() for check in checks]
+            planted[".gitignore"] = f"{STATE}/.flow_walker_state\n{STATE}/clarifications/\n"
         self._scripts = self.main / "bin"
-        _write(self.main / "devscene.config.json", config)
+        _write(self.main / "devscene.config.json", json.dumps(document))
+        for check in checks:
+            entry = check.entry()
+            for rel, text in ((entry["check"], check.check), (entry["fix"], check.fix)):
+                if text is not None:
+                    self.plant_script(rel, text)
         _write(self._scripts / "commit-on-branch.sh", _WRAPPER).chmod(0o755)
         _write(self._scripts / "run-summary.sh", _SUMMARY_SCRIPT).chmod(0o755)
         self.record_dir = tmp_path / "scripts"
@@ -354,7 +396,7 @@ class ObservedRun:
             self.mark("commits-run-reports")
 
         git(self.worktree, "init", "-q", "-b", "main")
-        self.land({"devscene.config.json": config}, "chore: Plant the configuration")
+        self.land(planted, "chore: Plant the configuration")
         git(self.worktree, "checkout", "-q", "-b", BRANCH)
         ledger = _LEDGER_TEMPLATE.format(
             digest=run_digest(_FLOWS, _RUN_FLOWS),
@@ -430,6 +472,10 @@ class ObservedRun:
         folder = self.worktree / STATE / "review_plan_reviews" / BRANCH
         rounds = [plant_review(folder, n, FAIL_BODY) for n in range(3)]
         commit(self.worktree, rounds, "chore: add code review for feat_x")
+
+    def plant_script(self, rel: str, text: str) -> None:
+        """A script of the main checkout, which the end-of-run step runs through `bash`."""
+        _write(self.main / rel, text)
 
     def mark(self, name: str) -> None:
         _write(self._scripts / name, "")

@@ -1,0 +1,27 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy: the fixed-form subject list does not hold `chore: Apply end-of-run fixes for <branch>`, which this branch adds to `ucl_artifact`. Follow-up: a supervised `/devscene:analyze .claude/context/conventions.md` or a hand edit adding it.",
+        "stale-rule: .claude/context/cli.md → ## How a module in this layer is written: the remote-execution names rule permits only 'a shell or YAML copy' and cites the header paragraph 'Shell and YAML mirrors that must agree byte for byte.' in `cli/src/remote/githubActions.ts`. This branch adds a declared Python mirror and renames that paragraph to 'Shell, YAML and Python mirrors that must agree byte for byte.', so the citation no longer resolves. Follow-up: a supervised `/devscene:analyze .claude/context/cli.md` or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## Shared code and constants: the narration rule allows only a row's lines under its phase prefix and the driver's own under `DRIVE_NARRATION`. The end-of-run step is not a row and narrates under `END_OF_RUN_NARRATION`, `[checks-drive] `. Follow-up: a supervised `/devscene:analyze .claude/context/devscene-flow-host.md` or a hand edit."
+      ],
+      "returns": 3
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy, the fixed-form subject list: it does not hold `chore: Apply end-of-run fixes for <branch>`, which this branch adds to `ucl_artifact`. Follow-up: a supervised `/devscene:analyze .claude/context/conventions.md` or a hand edit that adds the subject.",
+        "stale-rule: .claude/context/cli.md → ## How a module in this layer is written, the remote-execution names rule: it permits only \"a shell or YAML copy\" and quotes the header of cli/src/remote/githubActions.ts as \"Shell and YAML mirrors that must agree byte for byte.\", while this branch declares a Python mirror there and the header now opens \"Shell, YAML and Python mirrors\". Follow-up: a supervised `/devscene:analyze .claude/context/cli.md` or a hand edit that restates the rule and the quotation."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy`, the fixed-form subject list. Task 1 adds the artifact kind `end-of-run-fixes`, whose subject the list does not carry. The restatement adds the line `chore: Apply end-of-run fixes for <branch>`. Route: a supervised `/devscene:analyze general` re-run or a hand edit.",
+        "stale-rule: .claude/context/conventions.md, the fixed-form subject list. Task 1 adds the subject `chore: Apply end-of-run fixes for <branch>`, which the list does not carry. The restatement would add that line to the list. Follow-up: a supervised `/devscene:analyze conventions` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md, `## Shared code and constants`, the rule that a drive narrates each row's lines under its phase prefix and the driver's own under `DRIVE_NARRATION`. Task 6 narrates the end-of-run step, which is not a row, under `[checks-drive] `. The restatement would name that prefix as the end-of-run step's own. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}

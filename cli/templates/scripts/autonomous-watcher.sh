@@ -250,9 +250,11 @@
 #     mirror of the flow host's `PHASE_TABLES` review rows, branch review row,
 #     skeptic review row, Run gates row, docs-survey row, branch-statistics
 #     row, observations row, clarification-digest row and run-complete row,
-#     the last owning RUN_COMPLETE_ENTRY) is pending, or
-#     the branch's clarifications directory holds an answered top-level pair
-#     the driver raised — a `question_<n>.md` with its `answer_<n>.md` whose
+#     the last owning RUN_COMPLETE_ENTRY) is pending, or the MAIN checkout
+#     configures an end-of-run check (`hr_end_of_run_checks_configured`), which
+#     a finished ledger cannot show as still owed, or the branch's
+#     clarifications directory holds an answered top-level pair the driver
+#     raised — a `question_<n>.md` with its `answer_<n>.md` whose
 #     `Raised by:` line ends in PLANNING_DRIVER_RAISED_BY_SUFFIX, the literal
 #     ` (script-driven planning)`, which mirrors
 #     devscene-flow-host/src/devscene_flow_host/host/run_records.py →
@@ -3972,7 +3974,8 @@ planning_driver_ready() {
   set -- $phases
   if [ "${3-}" != "pending" ] && [ "${4-}" != "pending" ] &&
     ! planning_driver_review_pending "$ledger" &&
-    ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch"; then
+    ! planning_driver_answered_park "$worktree/$state_rel/clarifications/$branch" &&
+    ! hr_end_of_run_checks_configured "$MAIN_REPO"; then
     PLANNING_DRIVER_OFF_REASON="the ledger's planning, Phase A, the implemented-branch reviews, the branch review, the skeptic review, the Run gates phase, the docs survey, the branch statistics, the improvement observations, the clarification digest and the run-complete entry are all done, so none is pending"
     return 1
   fi
@@ -4106,9 +4109,11 @@ driver_index_line() {
 # `stopped: undelivered` sets PLANNING_DRIVER_PAUSE_DETAIL, which
 # classify_run_exit prefixes to its local `paused` notification so that the one
 # notification names the error. A first line of `stopped: budget` sets
-# PLANNING_DRIVER_PAUSE_DETAIL the same way, and PLANNING_DRIVER_STOP_KIND to
-# `budget`, which classify_run_exit's job-mode pause arm records as reason
-# `deadline`.
+# PLANNING_DRIVER_PAUSE_DETAIL the same way.
+# Every 3 sets PLANNING_DRIVER_STOP_KIND to the first line's <kind>, or to
+# `unreadable` when that line names none. classify_run_exit's job-mode pause arm
+# records `budget` as reason `deadline`, and its zero-exit arm reads any kind
+# but `park` as end-of-run checks still owed when one is configured.
 planning_driver_run() {
   local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
@@ -4173,11 +4178,14 @@ planning_driver_run() {
       case "$pd_out" in *$'\n'*) stop_tail="${pd_out#*$'\n'}" ;; esac
       log "planning driver stopped '$branch' cleanly; classifying from its park, pause or ledger"
       case "$stop_line" in
+        "stopped: "?*) PLANNING_DRIVER_STOP_KIND="${stop_line#stopped: }" ;;
+        *) PLANNING_DRIVER_STOP_KIND=unreadable ;;
+      esac
+      case "$stop_line" in
         "stopped: undelivered")
           PLANNING_DRIVER_PAUSE_DETAIL="paused itself on API overload: three consecutive planning dispatches undelivered — "
           ;;
         "stopped: budget")
-          PLANNING_DRIVER_STOP_KIND=budget
           PLANNING_DRIVER_PAUSE_DETAIL="stopped before a set that did not fit the job's remaining time — "
           ;;
       esac
@@ -4549,6 +4557,10 @@ record_run_analytics() {
 # answers `finished`; `unfinished` makes it a `paused` record with pause_reason
 # `unfinished` (in job mode a pending `user`, `usage` or `budget` pause is kept
 # instead).
+# A `finished` ledger is `unfinished` too when the run driver stopped on any
+# kind but `park` (PLANNING_DRIVER_STOP_KIND) and the MAIN checkout configures
+# an end-of-run check: the driver runs the checks after the ledger's last
+# entry, so the ledger cannot say they are still owed.
 # An absent or unreadable ledger is `unfinished` too when the session was not a
 # first launch: after a resume (`resume_kind` `answer` or `pause`), a stall
 # restart (`stall_restarts` > 0) or an earlier park (an archived question). A
@@ -4767,6 +4779,15 @@ classify_run_exit() {
       ledger_state="${ledger%% *}"
       ledger_detail="${ledger#* }"
     fi
+    case "$ledger_state:${PLANNING_DRIVER_STOP_KIND:-}" in
+      finished: | finished:park) ;;
+      finished:*)
+        if hr_end_of_run_checks_configured "$MAIN_REPO"; then
+          ledger_state=unfinished
+          ledger_detail="the end-of-run checks are still owed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"
+        fi
+        ;;
+    esac
     if [ "$ledger_state" = "absent" ] || [ "$ledger_state" = "unreadable" ]; then
       # Only a first launch's ledger-less exit is a pre-Setup halt — see the
       # function's comment. First reason that holds wins.

@@ -20,7 +20,7 @@
  * `PR_CREATE_SETTING_PATH`, `MENTION_*`) are gated tighter
  * still: they are consulted only where `forgeTriggerApplies(config)` is true.
  *
- * **Shell and YAML mirrors that must agree byte for byte.** The compiler cannot reach them, so each
+ * **Shell, YAML and Python mirrors that must agree byte for byte.** The compiler cannot reach them, so each
  * declares the mirror in its own header, and a rename here is an edit to each of them:
  * `cli/templates/scripts/remote-run.sh`, `cli/templates/github/workflows/devscene-run.yml`,
  * `cli/templates/github/workflows/devscene-resume.yml`,
@@ -30,7 +30,9 @@
  * {@link STATE_ARTIFACT_NAME} for the GitHub route its notification producers print,
  * {@link GIT_TOKEN_SECRET} as the `DEVSCENE_GIT_TOKEN` source of `hr_credential_values_var`, and
  * {@link WORKFLOWS_DIR} as `HR_REMOTE_WORKFLOWS_DIR`, for `push-branch.sh`'s workflow-file
- * check, and `cli/templates/scripts/autonomous-watcher.sh`, for {@link PUSH_URL_SECRET} and
+ * check, `devscene-flow-host/src/devscene_flow_host/host/end_of_run_step.py`, which mirrors
+ * {@link WORKFLOWS_DIR} as `WORKFLOWS_DIRECTORY`, for the end-of-run step's put-back of workflow
+ * files, and `cli/templates/scripts/autonomous-watcher.sh`, for {@link PUSH_URL_SECRET} and
  * {@link GIT_TOKEN_SECRET} only: its `SESSION_ENV_STRIP_EXTRA` names them as variables it strips
  * from the engine session's environment. The watcher still reaches GitHub only through
  * `remote-run.sh`, and the GitHub-route text only through the library's `hr_github_answer_route`

@@ -257,7 +257,7 @@ export interface HarnessConfig {
   sandbox?: HarnessSandbox;
   /** Test files a change touching a covered path must run; absent means none. */
   treeGuards?: readonly HarnessTreeGuard[];
-  /** End-of-run checks, each with its fix script, which the generated permission profile protects; no run applies them in this release. Absent means none. */
+  /** End-of-run checks, each with its fix script; a run the run driver finishes applies them after its other steps, from the main checkout's scripts, which the generated permission profile protects; absent means none. */
   endOfRunChecks?: readonly HarnessEndOfRunCheck[];
 }
 
