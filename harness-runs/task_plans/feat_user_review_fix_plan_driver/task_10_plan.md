@@ -25,7 +25,7 @@
 
 **Verification:**
 
-- Each test file above passes, run on its own with `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`, and so does `tests/test_core_agreement.py`, whose check 15 now reads the new row.
-- A modified plan file left by an interrupted drive does not park; the same file modified while the round waits on the writer's questions does; a modified source file always does.
+- Each test file above passes, run on its own with `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`. `test_phases.py` asserts the new row's flow, entries and narration prefix as literals.
+- A modified plan file, or a modified `<state_dir>/lessons.md`, left by an interrupted drive does not park, with the saved walk present, missing or unreadable; the same file modified while the round waits on the writer's questions does; a modified source file always does.
 - An answered Phase A pair is in `held` on a park and is never in `consumed`.
 - Every `task` engine case passes with no change to what it expects.

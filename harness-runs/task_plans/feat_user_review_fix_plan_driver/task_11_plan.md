@@ -32,4 +32,4 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_fix_plan_drive.py` passes.
 - Every expected subject, prompt line and question is a literal written from the task prompt and the core, never taken from a drive's output.
-- The suites that already use `fake_planning_agent.py` need no edit: `tests/test_engine_run.py` is run to show it.
+- Read `git diff devscene-flow-host/tests/fake_planning_agent.py`: it only adds the `user-review-fix-plan-writer` answer and changes no existing agent's answer.
