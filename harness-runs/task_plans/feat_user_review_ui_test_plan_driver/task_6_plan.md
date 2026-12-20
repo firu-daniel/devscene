@@ -1,0 +1,31 @@
+### Task 6 — Act on a stopped update: parks, pauses and stops
+
+**Goal:** Turn each way the walk of `user_review_ui_test_plan` can stop into the right park, pause or stop, with every question and the writer's reason in the park.
+
+**Depends on:**
+
+- Task 1: `<writer_ask>` is reached from `ui_tests_writer` on `blocker` and `error`, and from `commit_questions` on `committed`; `<ask>` from a function node on `error` and `landed_wrong`.
+- Task 2: `records/ui_test_plan_parks.py` → `UI_TEST_PLAN_PARK_LINE`, the line that ties a park to its round.
+- Task 4: `UI_TESTS_WRITER_NODE`, `WRITER_ASK_BINDING` and the outcome names, in `host/ui_test_plan_dispatch.py`.
+
+**Where this task stops.** Task 7 runs the walk, hands over its exit and the `NodeSessions`, and checks for a park that is still open before anything runs.
+
+### Targets
+
+- `devscene-flow-host/src/devscene_flow_host/host/ui_test_plan_exits.py` (new)
+- `devscene-flow-host/src/devscene_flow_host/host/ui_test_plan_templates/questions.md`, `not_done.md` (new)
+- `devscene-flow-host/src/devscene_flow_host/host/row_walk.py`
+- `devscene-flow-host/tests/test_ui_test_plan_exits.py` (new), `tests/test_row_walk.py`
+
+**Work:**
+
+- [ ] `act_on_ui_test_plan_exit`: `End` is `handed_off`; `<writer_ask>` from `commit_questions` is the questions park and from the writer the not-done park; `<ask>` is `host/call_failures.py` → `function_failure_park`'s; the three halts are `act_on_halt`'s, with phase `QA (UI-test plan)`; any other exit is a `ValueError`.
+- [ ] Every park's body opens with the round line, then a blank line. The questions park and the not-done park are raised by `user_review_ui_test_plan ui_tests_writer`, never by the commit node, because only a writer's answer goes to the writer. Write them with `host/run_records.py` → `write_park`, not `park_once`: `park_once` goes by the raiser alone, so an earlier round's unanswered question would swallow this round's.
+- [ ] The questions park has one `## Q<k>` section per returned question, its first line the heading. The not-done park quotes the `blocker` field, or for a failed writer the last reason and the attempts. Both say that the next run reads the answer and starts from the committed plan, and that an uncommitted edit of the plan must be committed before answering. Reuse `host/run_exits.py`'s headings, observation texts and narration lines, and list the fields read in a `RETURN_FIELD_READS`.
+- [ ] `row_walk.py` → `act_on_halt` takes a keyword `reentry_command`, default as `act_on_exit`'s, and passes it on. This row gives the user-review engine's row of `REENTRY_COMMANDS`, so a STOP names the round's command.
+- [ ] The suites: the whole text of each park; two questions in one file; a blocker, and a writer that failed three times; an open question of round 1 at the same node does not stop round 2's; each halt's pause files and kind; the STOP line's command; every `RETURN_FIELD_READS` field is declared in `plugin/schemas/ui-tests-plan-writer.return.json`.
+
+**Verification:**
+
+- `bash scripts/python-service.sh --package devscene-flow-host test tests/test_ui_test_plan_exits.py` passes, and so does `tests/test_row_walk.py`, run the same way.
+- No park names a location on this machine.
