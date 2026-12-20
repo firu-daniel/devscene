@@ -27,7 +27,7 @@ Constraints that bind the whole story:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_loop_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — State a Should Fix's commit type in the user-review fix plan _(layer: plugin)_ _(points: 8)_
+1. [x] **Task 1** — State a Should Fix's commit type in the user-review fix plan _(layer: plugin)_ _(points: 8)_
 2. [ ] **Task 2** — Have the layer reviewer judge the implementer's recorded assumptions _(layer: plugin)_ _(points: 8)_
 3. [ ] **Task 3** — Hold the assumption line aligned with the layer reviewer _(layer: cli)_ _(points: 5)_
 4. [ ] **Task 4** — Add the graph the run driver walks to implement a round's fixes _(layer: cli)_ _(points: 15)_
