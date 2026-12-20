@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `active_review_round` is the highest round a branch's files
 under `<state_dir>/user_reviews/` name — `<branch>_review.md` is round 1, `<branch>_review_<n>.md`
 with an all-digit `<n>`, read base 10, is round `n` — and `None` when none names one; a fix plan and
-another branch's review are never counted; and `review_path` is round 1's repo-relative path.
+another branch's review are never counted; `review_path` is round 1's repo-relative path; and
+`round_suffix` is empty for round 1, `_<n>` above it, and a `ValueError` below it.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the task
 plan's rules, never taken from the output of the code under test.
@@ -15,7 +16,11 @@ from pathlib import Path
 
 import pytest
 
-from devscene_flow_host.records.review_rounds import active_review_round, review_path
+from devscene_flow_host.records.review_rounds import (
+    active_review_round,
+    review_path,
+    round_suffix,
+)
 
 
 def _plant(root: Path, *names: str) -> None:
@@ -27,6 +32,18 @@ def _plant(root: Path, *names: str) -> None:
 
 def test_the_review_path_is_round_ones_file() -> None:
     assert review_path("state", "feat_x") == "state/user_reviews/feat_x_review.md"
+
+
+@pytest.mark.parametrize(("number", "expected"), [(1, ""), (2, "_2"), (10, "_10")])
+def test_a_rounds_suffix(number: int, expected: str) -> None:
+    assert round_suffix(number) == expected
+
+
+@pytest.mark.parametrize("number", [0, -1])
+def test_a_round_below_one_has_no_suffix(number: int) -> None:
+    with pytest.raises(ValueError) as raised:
+        round_suffix(number)
+    assert str(raised.value) == f"a user-review round is 1 or more, not {number}"
 
 
 def test_a_missing_directory_has_no_round(tmp_path: Path) -> None:
