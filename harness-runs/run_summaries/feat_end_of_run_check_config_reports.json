@@ -4,6 +4,10 @@
       "corpus_staleness": [],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 4
+    },
     "task-plan-writer": {
       "corpus_staleness": [],
       "returns": 2
