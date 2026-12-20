@@ -60,7 +60,7 @@
 
 **Every child process is spawned with a fixed argument vector — never a shell string, no `shell: true`, no pipeline** (`cli/src/core/git.ts` → the header's invariant 1; `cli/src/daemon/backend.ts` → the header's invariant 1). `execFileSync` is the default form. `spawnSync` is used where the caller must read a child's output whatever its exit status, and each such site says why in its own doc comment (`cli/src/commands/doctor.ts` → `runNotifier`, `cli/src/remote/githubActions.ts` → `runGh`, `cli/src/doctor/checks.ts` → `RETRIEVAL_INDEX_CHECK`). A **host** probe is additionally bounded and its output discarded (`cli/src/daemon/backend.ts` → the header's invariant 2); a git probe returns its trimmed stdout to its caller (`cli/src/core/git.ts` → `runGit`).
 
-**Every remote-execution name is imported from `cli/src/remote/githubActions.ts`, never retyped** — workflow file names and paths, secret and variable names, artifact names, the `gh` test-seam variable. A shell or YAML copy outside the compiler is permitted only where that module's header declares it as a mirror, and a rename there is an edit to each mirror (`cli/src/remote/githubActions.ts` → *"The rule this module exists to enforce"*, **Shell and YAML mirrors that must agree byte for byte.**).
+**Every remote-execution name is imported from `cli/src/remote/githubActions.ts`, never retyped** — workflow file names and paths, secret and variable names, artifact names, the `gh` test-seam variable. A shell, YAML or Python copy outside the compiler is permitted only where that module's header declares it as a mirror, and a rename there is an edit to each mirror (`cli/src/remote/githubActions.ts` → *"The rule this module exists to enforce"*, **Shell, YAML and Python mirrors that must agree byte for byte.**).
 
 **The CLI writes through `Reporter` (`cli/src/core/report.ts`) and never through `console`.** Only `cli/src/cli.ts` (`--version`, usage, the unknown-command refusal, the final error line) and `cli/src/core/report.ts` (the reporter's default sinks) may call the global `console`. Output is **plain ASCII — no colour escapes, no emoji** (`cli/src/core/report.ts` header).
 
@@ -92,7 +92,7 @@ The stack, the runner, the mocking substitutes, the single-file test command, th
 
 > A generator that renders a template states its `assertNoneSurvive` setting where it sets it, and argues it. `cli/src/generators/claudeContext.ts` → `render` argues **on**: every value it substitutes is a path, a layer name or generated markup, none of which may carry `{{…}}`, and one that did would ship a half-rendered always-loaded file. `cli/src/generators/scripts.ts` → `render` argues **off**: the value it substitutes is the adopter's own command line, which may contain braces, so failing on one would refuse a legal command. The shared renderer's pre-substitution check runs either way (`cli/src/core/templating.ts` → `renderTemplate`).
 
-_Written by `/devscene:analyze` in `existing` mode, merging the previous document, from `cli/`: package.json, tsconfig, the READMEs, the module headers under `src/`, the headers under `test/`, and greps over `src/` and `test/`; edited by hand after the pass._
+_Written by `/devscene:analyze` in `existing` mode, merging the previous document, from `cli/`: package.json, tsconfig, the READMEs, the module headers under `src/`, the headers under `test/`, and greps over `src/` and `test/`; edited by hand after the pass, last for the Python mirror._
 
 ## Not determined
 
