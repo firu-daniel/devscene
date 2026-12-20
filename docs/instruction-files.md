@@ -167,6 +167,15 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 - `plugin/agents/skeptic-reviewer.md`
 - `plugin/agents/review-plan-reviewer.md`
 
+### `plugin/instructions/user_review_fix_plan_writing_instructions_core.md`
+
+This list is for the heading `## Dispatch blocks` and the three under it: `### The writer's dispatch blocks`, `### The business-parity gate's dispatch block` and `### The architecture gate's dispatch block`. It is not closed, and a new citer still joins it. Pointers from the file's own sections are not entries.
+
+- `plugin/instructions/user_review_fixes_instructions_autonomous.md` — the bullet **(a) Fix-plan convergence gates**, which reads the two gates' findings folders from the `findings_folder:` lines of their blocks
+- `cli/templates/scripts/flows/user_review_fix_planning.graph.json` and its copy `scripts/flows/user_review_fix_planning.graph.json` — the `promptSource` of `fix_plan_writer`, `business_parity_review` and `architecture_review`, one heading each
+- `devscene-flow-host/tests/test_core_agreement.py` — the fix-planning cases, which name the two gates' headings and plant changed copies of the core; the checks are `devscene-flow-host/tests/core_agreement.py`'s
+- `devscene-flow-host/tests/test_fix_plan_dispatch.py` — the case of a missing block, which names the writer's and the business-parity gate's headings
+
 ### `plugin/instructions/prompt_injection_screen.md`
 
 This list is not closed, and a new citer still joins it.
@@ -581,6 +590,8 @@ There are two exclusions:
 ### The fix-plan loop
 
 - **Step numbers are cited from outside.** Commands and agent definitions name steps of `plugin/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow` by number. Steps 9 and 10 are the fork's hand-off. Never renumber a step or reuse 9 or 10.
+- **The run driver cuts the blocks under `## Dispatch blocks` by heading and count.** Each of the three headings is a node's `promptSource` in the graph, and the writer's blocks are matched by position to that node's `prompts`: initial write, revision, feedback. Renaming a heading, or adding, removing or reordering a block, is also an edit to both copies of the graph, `cli/templates/scripts/flows/user_review_fix_planning.graph.json` and `scripts/flows/user_review_fix_planning.graph.json`. A new `<…>` token in a block is also an edit to `devscene-flow-host/src/devscene_flow_host/host/fix_plan_dispatch.py`, which fills the tokens and leaves one it does not know as it stands.
+- **The graph repeats the limit and the folders.** The limit of five rounds, the round `converging` starts from, the two findings folders and the revision note's path are stated in the core and again in the graph, and the driver goes by the graph. A change to one is an edit to the core and to both copies of the graph. `devscene-flow-host/tests/test_core_agreement.py` reads them from the core's text and fails when the two differ, or when it no longer finds the wording it reads.
 - **There is no `## Setup`.** `## Flow` steps 1 to 3 are this family's Setup for resolving path placeholders, so the autonomous fork resets the dispatch counter itself.
 - **The counter reset matters.** Without it a reused run copy still holds the count of an earlier implementation phase, which has a much larger cap, and the first fix-plan dispatch would trip this loop's cap.
 - **How the cap of 24 is sized.** One initial write plus five rounds of three dispatches, the writer and both gates, is 16. The rest covers clarification re-dispatches and refused round files.

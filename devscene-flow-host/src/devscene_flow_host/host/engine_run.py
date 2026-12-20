@@ -18,39 +18,44 @@ The rule: one drive, in this order —
    committing through the main checkout's wrapper: `parked` is `park`, `stop` is `graph_stop` with
    its `detail`, either returned with no setup row run; every other kind continues. Its digest
    covers the setup rows' graphs with the phase table's, as `graph_files` lists them. Its `consumed`
-   is kept.
-4. Each setup row in order runs through `host/setup_run.py` → `run_setup`, narrated under its
+   is kept. On the `user_review` engine, while `R1` or `R2` is open, `host/fix_plan_entry.py` →
+   `interrupted_paths` is read over the graph bound to the active round before the gate, whose
+   `continue` discards the walk it goes by. Where none of this holds, the paths are `()`.
+4. On the `user_review` engine, when step 3 did not run, the table rows' saved walks are an older
+   round's and are discarded first (`host/graph_change.py` → `discard_walk`), on every launch until
+   the round's ledger is written. A setup row's walk is kept: its open park still holds the run.
+   Each setup row in order runs through `host/setup_run.py` → `run_setup`, narrated under its
    phase's prefix and handed the request's agent CLI, plugin, session and engine fields, its
-   `graph_files` and its `remote_skipped`, with `restart` set on the `user_review` engine when step
-   3 did not run. Any outcome but `passed` is returned at once. Setup rows run on every launch; on a
-   fresh drive, and on a new round, the setup graph's `write_ledger` node writes the ledger, its
-   graph-hash line being the digest of `graph_files`.
+   `graph_files`, its `remote_skipped` and step 3's interrupted paths, with `restart` set on the
+   `user_review` engine when step 3 did not run. Any outcome but `passed` is returned at once.
+   Setup rows run on every launch; on a fresh drive, and on a new round, the setup graph's
+   `write_ledger` node writes the ledger, its graph-hash line being the digest of `graph_files`.
 5. A missing ledger is `require_ledger`'s `RecordError`, its message followed by `; ` and
    `planning_run.SETUP_CREATES_LEDGER`, as `run_planning` raises it. Then, only when step 3 did
    not run, the gate as in step 3; on a fresh drive it finds the digest `write_ledger` recorded.
 6. Each row in table order: a resolved row narrates `phase <flow>: resolved` and runs nothing — no
    publish, no restore, no session. The planning row is resolved by `planning_resolved`; a loop
    row, a flow in `host/loop_rows.py` → `LOOP_ROWS`, by `loop_resolved` over its `LoopRow`; the
-   Run gates, docs-survey, statistics, observations, clarification-digest and run-complete rows by
-   `_function_row_resolved`: the row's entry, `G`, `Dd`, `Ds`, `Do`, `Dc` or `D`, resolved in
+   Run gates, docs-survey, statistics, observations, clarification-digest, run-complete and
+   fix-planning rows by `_function_row_resolved`: the row's last entry, `G`, `Dd`, `Ds`, `Do`,
+   `Dc`, `D` or `R2`, resolved in
    `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode` resuming at itself, a saved
    walk the store cannot read (its `ValueError`) counting as none — the Run gates graph parks after
    `G` is ticked, so a parked row reaches its runner whatever `G`'s mark says. The docs-survey,
-   statistics, observations, clarification-digest and run-complete rows are unresolved on a saved
-   `Call` too: each one's commit ticks its entry before the walk leaves the node — the docs
-   survey's when it lists nothing to write, its `tick` node's otherwise — and the re-run finds the
-   commit landed and dispatches nothing. Any other row
-   runs its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over
-   `run_entry_loop` and `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates,
-   docs-survey, statistics, observations, clarification-digest and run-complete rows are handed the
-   request's agent CLI,
-   plugin and session fields as a loop row is. A `handed_off` row carrying a `next_entry`
-   — the Run gates row ending with its own `G` still open, which it does only on an `in-session`
-   gate round, or the docs-survey row ending with its own `Dd` still open, which it does only for a
-   target list the engine session must continue or a docs phase found off — is handed off at that
-   entry at once, narrated as step 9 narrates, and the table is not restarted; any other
-   `handed_off` row starts the table again from its first row, so the committed ledger is re-read;
-   any other kind is returned at once.
+   statistics, observations, clarification-digest, run-complete and fix-planning rows are unresolved
+   on a saved `Call` too: each one's commit ticks its entry before the walk leaves the node —
+   the docs survey's when it lists nothing to write, its `tick` node's otherwise — and the re-run
+   finds the commit landed and dispatches nothing. Any other row runs its flow's
+   runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over `run_entry_loop` and
+   `act_on_loop_exit` — a flow with none being a `ValueError`. The Run gates, docs-survey,
+   statistics, observations, clarification-digest, run-complete and fix-planning rows are handed
+   the request's agent CLI, plugin and session fields as a loop row is. A `handed_off` row carrying
+   a `next_entry` — the Run gates row ending with its own `G` still open, which it does only on an
+   `in-session` gate round, or the docs-survey row ending with its own `Dd` still open, which it
+   does only for a target list the engine session must continue or a docs phase found off — is
+   handed off at that entry at once, narrated as step 9 narrates, and the table is not restarted;
+   any other `handed_off` row starts the table again from its first row, so the committed ledger is
+   re-read; any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
    ledger order and that no table row owns — the engine's `host/screen_record.py` →
    `SCREEN_ENTRIES` id, which the setup row writes, not counted — is handed off, the first such
@@ -83,8 +88,9 @@ is in `graphs` — read from disk once the drive has stopped, less `consumed`, a
 finding's whole re-run whichever step parked; every other kind's `held` is `()`.
 On a `park` of the `user_review` engine, `held` is instead the index of every answered pair not in
 `consumed`, less those the driver's own start raised: the screen's (`SCREEN_ORIGIN`), the
-graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`). The engine session
-has not run, so it has not read the others, and the watcher would archive a pair not held.
+graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`). The others are the
+fix plan's that the drive did not use and the engine session's, and the watcher would archive a
+pair not held.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -112,8 +118,11 @@ from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
 from devscene_flow_host.host.entry_loop import loop_path
 from devscene_flow_host.host.fix_loop import fix_answers, open_fix_units
+from devscene_flow_host.host.fix_plan_entry import interrupted_paths
+from devscene_flow_host.host.fix_plan_graph import bind_review_round
+from devscene_flow_host.host.fix_plan_run import run_fix_planning_row
 from devscene_flow_host.host.gate_rounds import TASK_GATE_KEY, resolve_gate_round
-from devscene_flow_host.host.graph_change import GRAPH_CHANGE_RAISER, check_graphs
+from devscene_flow_host.host.graph_change import GRAPH_CHANGE_RAISER, check_graphs, discard_walk
 from devscene_flow_host.host.ledger_creation import holds_active_round
 from devscene_flow_host.host.loop_answers import UnitAnswers
 from devscene_flow_host.host.loop_entry import loop_resolved
@@ -126,6 +135,7 @@ from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
     DOCS_SURVEY_PHASE,
+    FIX_PLANNING_PHASE,
     OBSERVATIONS_PHASE,
     PLANNING_PHASE,
     RUN_COMPLETE_PHASE,
@@ -161,6 +171,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     DOCS_ENTRY,
+    FIX_PLANNING_ENTRIES,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -174,6 +185,7 @@ from devscene_flow_host.records.ledger import (
     require_ledger,
 )
 from devscene_flow_host.records.review_park import pending_review_answers
+from devscene_flow_host.records.review_rounds import active_review_round
 from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
@@ -226,7 +238,7 @@ class EngineOutcome:
     row keeps for a unit, the review-question pairs still pending for the index of a row whose
     generating entry is still open, the Run gates row's answer-mode pairs, and its answered
     parks naming a finding still open, less `consumed`, ascending; on the `user_review` engine, the
-    answered pairs the engine session has not read."""
+    fix plan's unused answered pairs and the engine session's."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -308,6 +320,19 @@ def _ledger_is_this_drives(request: EngineRequest, state_dir: str) -> bool:
     return ledger_path(request.worktree, state_dir, request.branch).is_file()
 
 
+def _interrupted_paths(request: EngineRequest, state_dir: str) -> tuple[str, ...]:
+    worktree, branch = request.worktree, request.branch
+    graph = request.graphs.get(FIX_PLANNING_PHASE.flow)
+    number = active_review_round(worktree, state_dir, branch)
+    if graph is None or number is None:
+        return ()
+    entries = read_ledger_entries(worktree, state_dir, branch)
+    if not any(e.id in FIX_PLANNING_ENTRIES and e.mark == OPEN_VALUE for e in entries):
+        return ()
+    walker = open_walker(worktree, branch, bind_review_round(graph, number))
+    return interrupted_paths(walker, state_dir, branch)
+
+
 async def _drive(request: EngineRequest) -> EngineOutcome:
     worktree = request.worktree
     branch = request.branch
@@ -324,10 +349,15 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
     consumed: list[int] = []
     drive = request.narrator(DRIVE_NARRATION)
     gated = _ledger_is_this_drives(request, state_dir)
+    interrupted: tuple[str, ...] = ()
     if gated:
+        if request.engine == USER_REVIEW_ENGINE:
+            interrupted = _interrupted_paths(request, state_dir)
         stopped = await _gate(request, state_dir, drive, consumed)
         if stopped is not None:
             return stopped
+    elif request.engine == USER_REVIEW_ENGINE:
+        discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
 
     for phase in request.setup:
         setup = await _committing_reports(
@@ -355,6 +385,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
                     remote_skipped=request.remote_skipped,
                     run_reports=request.run_reports,
                     restart=request.engine == USER_REVIEW_ENGINE and not gated,
+                    interrupted_paths=interrupted,
                 ),
             ),
         )
@@ -646,6 +677,11 @@ async def _run_run_complete_row(request: EngineRequest, phase: Phase, state_dir:
     return _RowResult(outcome.kind, outcome.consumed)
 
 
+async def _run_fix_planning_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    outcome = await run_fix_planning_row(_single_row_request(request, phase, state_dir))
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
     {
         PLANNING_PHASE.flow: _run_planning_row,
@@ -656,6 +692,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         OBSERVATIONS_PHASE.flow: _run_observations_row,
         CLARIFICATION_DIGEST_PHASE.flow: _run_clarification_digest_row,
         RUN_COMPLETE_PHASE.flow: _run_run_complete_row,
+        FIX_PLANNING_PHASE.flow: _run_fix_planning_row,
     }
 )
 
@@ -684,6 +721,10 @@ def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, bran
     if phase.flow == RUN_COMPLETE_PHASE.flow:
         return _function_row_resolved(
             walker, worktree, state_dir, branch, RUN_COMPLETE_ENTRY, call_is_open=True
+        )
+    if phase.flow == FIX_PLANNING_PHASE.flow:
+        return _function_row_resolved(
+            walker, worktree, state_dir, branch, FIX_PLANNING_ENTRIES[-1], call_is_open=True
         )
     row = LOOP_ROWS.get(phase.flow)
     if row is None:

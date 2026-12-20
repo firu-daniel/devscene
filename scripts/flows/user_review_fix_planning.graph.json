@@ -1,0 +1,237 @@
+{
+  "formatVersion": 6,
+  "flow": "user_review_fix_planning",
+  "description": "The fix planning of a user-review round in format 6, declaring its own vocabulary: the routing of ${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md. The writer's return is committed, its lessons first and then the draft, and pushed before the review round opens; the round's gates are dispatched together and its round node joins them; a failed round is committed and goes back to the writer for a revision, and a passed one is committed, then the finished fix plan. A writer that returns questions has its lessons committed and pushed, then parks on <questions_ask>; an <ask> park resumes at its own node. The dispatch blocks each agent receives are not here; they stay in that core. Each dispatch node's promptSource names the core heading its dispatch blocks are cut from, and the graph's function nodes are the host's commit and push points. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "vocabulary": {
+    "outcomes": {
+      "returned": {},
+      "questions": {},
+      "committed": {},
+      "landed_wrong": {},
+      "pushed": {},
+      "push_held": {},
+      "branch_gone": {},
+      "PASS": { "verdict": "pass" },
+      "FAIL": { "verdict": "fail" },
+      "error": { "held": true },
+      "blocker": { "held": true }
+    },
+    "bindings": {
+      "<ask>": { "primitive": "interrupt", "resumeOutcome": "answered" },
+      "<questions_ask>": { "primitive": "interrupt", "resumeOutcome": "answered" },
+      "<escalate>": { "primitive": "stop", "reasons": ["cap", "error", "blocker", "branch_gone"] },
+      "<fix_plan_done>": { "primitive": "end" }
+    },
+    "predicates": {
+      "phase_parity_off": { "records": "skipped", "inRoundCounts": false }
+    },
+    "functions": {
+      "commit_lessons": {},
+      "commit_fix_plan_draft": {},
+      "commit_fix_plan_round": {},
+      "commit_fix_plan": {},
+      "push_branch": {}
+    }
+  },
+  "start": "fix_plan_writer",
+  "entries": ["fix_plan_writer", "fix_plan_round", "commit_fix_plan"],
+  "counters": {
+    "iteration": { "cap": 5 }
+  },
+  "paths": {
+    "user_review": "{state_dir}/user_reviews/{branch}_review{round_suffix}.md",
+    "fix_plan_index": "{state_dir}/user_reviews/{branch}_fix_plan{round_suffix}.md",
+    "fix_plan_files": "{state_dir}/user_reviews/{branch}_fix_plan{round_suffix}/",
+    "revision_note": "{state_dir}/plan_revisions/{branch}/fix_plan_{review_round}_revision_{round}.md",
+    "answers_record": "{state_dir}/plan_revisions/{branch}/fix_plan_{review_round}_answers.md"
+  },
+  "reports": ["business_parity_review", "architecture_review"],
+  "nodes": {
+    "fix_plan_writer": {
+      "kind": "dispatch",
+      "agent": "user-review-fix-plan-writer",
+      "heartbeat": "[fix-plan-write · iter {iteration}] → user-review-fix-plan-writer",
+      "prompts": ["initial", "revision", "feedback"],
+      "promptSource": "instructions/user_review_fix_plan_writing_instructions_core.md → ## Dispatch blocks → ### The writer's dispatch blocks",
+      "outcomes": {
+        "returned": { "to": "commit_lessons" },
+        "questions": { "to": "commit_question_lessons" },
+        "error": { "binding": "<escalate>", "reason": "error" },
+        "blocker": { "binding": "<escalate>", "reason": "blocker" }
+      }
+    },
+    "commit_lessons": {
+      "kind": "function",
+      "function": "commit_lessons",
+      "outcomes": {
+        "committed": { "to": "commit_draft" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_lessons" },
+        "error": { "binding": "<ask>", "resume": "commit_lessons" }
+      }
+    },
+    "commit_draft": {
+      "kind": "function",
+      "function": "commit_fix_plan_draft",
+      "outcomes": {
+        "committed": { "to": "push_draft" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_draft" },
+        "error": { "binding": "<ask>", "resume": "commit_draft" }
+      }
+    },
+    "push_draft": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": { "to": "fix_plan_round" },
+        "push_held": { "binding": "<ask>", "resume": "push_draft" },
+        "branch_gone": { "binding": "<escalate>", "reason": "branch_gone" },
+        "error": { "binding": "<ask>", "resume": "push_draft" }
+      }
+    },
+    "commit_question_lessons": {
+      "kind": "function",
+      "function": "commit_lessons",
+      "outcomes": {
+        "committed": { "to": "push_question_lessons" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_question_lessons" },
+        "error": { "binding": "<ask>", "resume": "commit_question_lessons" }
+      }
+    },
+    "push_question_lessons": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": { "binding": "<questions_ask>", "resume": "fix_plan_writer" },
+        "push_held": { "binding": "<ask>", "resume": "push_question_lessons" },
+        "branch_gone": { "binding": "<escalate>", "reason": "branch_gone" },
+        "error": { "binding": "<ask>", "resume": "push_question_lessons" }
+      }
+    },
+    "business_parity_review": {
+      "kind": "dispatch",
+      "agent": "business-parity-reviewer",
+      "heartbeat": "[fix-plan-write · parity · iter {iteration}] → business-parity-reviewer",
+      "promptSource": "instructions/user_review_fix_plan_writing_instructions_core.md → ## Dispatch blocks → ### The business-parity gate's dispatch block",
+      "findingsFolder": "{state_dir}/business_parity_user_review_reviews/{branch}/user_review_{review_round}/",
+      "skip": [
+        {
+          "when": "phase_parity_off",
+          "to": "fix_plan_round",
+          "report": { "business_parity_review": "skipped" }
+        }
+      ],
+      "outcomes": {
+        "PASS": {
+          "to": "fix_plan_round",
+          "report": { "business_parity_review": "passed" }
+        },
+        "FAIL": { "to": "fix_plan_round" },
+        "error": { "binding": "<escalate>", "reason": "error" },
+        "blocker": { "binding": "<escalate>", "reason": "blocker" }
+      }
+    },
+    "architecture_review": {
+      "kind": "dispatch",
+      "agent": "architecture-reviewer",
+      "heartbeat": "[fix-plan-write · arch · iter {iteration}] → architecture-reviewer",
+      "promptSource": "instructions/user_review_fix_plan_writing_instructions_core.md → ## Dispatch blocks → ### The architecture gate's dispatch block",
+      "findingsFolder": "{state_dir}/architecture_user_review_reviews/{branch}/user_review_{review_round}/",
+      "outcomes": {
+        "PASS": {
+          "to": "fix_plan_round",
+          "report": { "architecture_review": "passed" }
+        },
+        "FAIL": { "to": "fix_plan_round" },
+        "error": { "binding": "<escalate>", "reason": "error" },
+        "blocker": { "binding": "<escalate>", "reason": "blocker" }
+      }
+    },
+    "fix_plan_round": {
+      "kind": "round",
+      "parallel": true,
+      "gates": ["business_parity_review", "architecture_review"],
+      "writer": "fix_plan_writer",
+      "counter": "iteration",
+      "convergingFrom": 2,
+      "plan": ["fix_plan_index", "fix_plan_files"],
+      "revisionNote": "revision_note",
+      "outcomes": {
+        "PASS": { "to": "commit_round_pass", "reset": "iteration" },
+        "FAIL": {
+          "to": "commit_round_fail",
+          "increment": "iteration",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "{cap} review rounds on the fix plan did not converge; the gates open when the cap fired: {open_gates}",
+            "roundCounts": ["business_parity_review", "architecture_review"],
+            "evidence": "fix_plan_index"
+          }
+        }
+      }
+    },
+    "commit_round_pass": {
+      "kind": "function",
+      "function": "commit_fix_plan_round",
+      "args": { "flip": "R1" },
+      "outcomes": {
+        "committed": { "to": "push_round_pass" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_round_pass" },
+        "error": { "binding": "<ask>", "resume": "commit_round_pass" }
+      }
+    },
+    "push_round_pass": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": { "to": "commit_fix_plan" },
+        "push_held": { "binding": "<ask>", "resume": "push_round_pass" },
+        "branch_gone": { "binding": "<escalate>", "reason": "branch_gone" },
+        "error": { "binding": "<ask>", "resume": "push_round_pass" }
+      }
+    },
+    "commit_round_fail": {
+      "kind": "function",
+      "function": "commit_fix_plan_round",
+      "outcomes": {
+        "committed": { "to": "push_round_fail" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_round_fail" },
+        "error": { "binding": "<ask>", "resume": "commit_round_fail" }
+      }
+    },
+    "push_round_fail": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": { "to": "fix_plan_writer", "prompt": "revision" },
+        "push_held": { "binding": "<ask>", "resume": "push_round_fail" },
+        "branch_gone": { "binding": "<escalate>", "reason": "branch_gone" },
+        "error": { "binding": "<ask>", "resume": "push_round_fail" }
+      }
+    },
+    "commit_fix_plan": {
+      "kind": "function",
+      "function": "commit_fix_plan",
+      "args": { "flip": "R2" },
+      "outcomes": {
+        "committed": { "to": "push_fix_plan" },
+        "landed_wrong": { "binding": "<ask>", "resume": "commit_fix_plan" },
+        "error": { "binding": "<ask>", "resume": "commit_fix_plan" }
+      }
+    },
+    "push_fix_plan": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": { "to": "fix_plan_done" },
+        "push_held": { "binding": "<ask>", "resume": "push_fix_plan" },
+        "branch_gone": { "binding": "<escalate>", "reason": "branch_gone" },
+        "error": { "binding": "<ask>", "resume": "push_fix_plan" }
+      }
+    },
+    "fix_plan_done": {
+      "kind": "terminal",
+      "binding": "<fix_plan_done>"
+    }
+  }
+}

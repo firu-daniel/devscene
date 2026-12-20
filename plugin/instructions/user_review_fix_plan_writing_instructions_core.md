@@ -33,7 +33,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 
 ## Flow
 
-**Dispatch composition.** Every prompt you send is exactly the block its step defines, plus at most the sanctioned `context_notes:` line. What may go in it, and the record you owe for anything you added, are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`: **read that file once at session start; it binds every dispatch you make.**
+**Dispatch composition.** Every prompt you send is exactly the block its step names, plus at most the sanctioned `context_notes:` line. What may go in it, and the record you owe for anything you added, are canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md`: **read that file once at session start; it binds every dispatch you make.**
 
 1. **Determine the current git branch** with `git branch --show-current` → `<branch>`.
 
@@ -52,7 +52,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
    | Round 1 (unsuffixed review) | `<state_dir>/user_reviews/<branch>_fix_plan.md` | `<state_dir>/user_reviews/<branch>_fix_plan/` |
    | Round N (`_<N>` suffix) | `<state_dir>/user_reviews/<branch>_fix_plan_<N>.md` | `<state_dir>/user_reviews/<branch>_fix_plan_<N>/` |
 
-   `<N>` is the user-review round: `1` for the unsuffixed review, `<N>` for a `_<N>` suffix. It also names the gate folders (steps 7–8) and the revision notes.
+   `<N>` is the user-review round: `1` for the unsuffixed review, `<N>` for a `_<N>` suffix. It also names the gate folders (the `findings_folder:` lines under `## Dispatch blocks`) and the revision notes.
 
 4. **If the fix plan already exists** at that index output path, do NOT silently overwrite. Apply `<existing_artifact_decision>`, which decides between:
 
@@ -62,13 +62,9 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 
    Do not pick one of the three yourself. If no fix plan exists at that path, proceed to step 5.
 
-5. **Dispatch the `user-review-fix-plan-writer` agent** with the initial-write prompt (`<fix_plan_path>` is the index path from step 3; the agent derives the per-finding folder from it):
+5. **Dispatch the `user-review-fix-plan-writer` agent** with the initial-write prompt, the **first** block of `## Dispatch blocks` → `### The writer's dispatch blocks` (`<fix_plan_path>` is the index path from step 3; the agent derives the per-finding folder from it).
 
-   ```
-   Write the user-review fix plan. Branch: <branch>. User review: <user_review_path>. Output: <fix_plan_path>.
-   ```
-
-   Then set `fix_round` to one past the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders (steps 7–8), read with an `ls` (names only, never contents), or `0` when neither holds one; and set `cap_base = fix_round`.
+   Then set `fix_round` to one past the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders (the `findings_folder:` lines under `## Dispatch blocks`), read with an `ls` (names only, never contents), or `0` when neither holds one; and set `cap_base = fix_round`.
 
    **The round counters.** `fix_round` is the review round's index `<k>`: it names both gates' round files and the revision note. `cap_base` is `fix_round` at the last step-5 or step-11 writer dispatch, or at a fork's resume of this loop in a new session, which the fork sets. `fix_round − cap_base` alone drives the cap (step 8's round close) and `<review_mode>`; never derive it from round files. For the round under review:
 
@@ -96,33 +92,13 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
    - **A held binding** is also a gate's `outcome` of `blocker`, or its third consecutive return that fails the check. Record it — `` `business-parity-reviewer.blocker` `` / `` `architecture-reviewer.blocker` ``, or the check that failed — and act on none until the join.
    - **The join** is the round close at the end of step 8, reached once every due gate has a recorded outcome or a held binding. If any gate has a held binding, `<escalate>` once there, naming every gate that returned one, instead of closing the round. The recorded round files stand.
 
-   Dispatch `business-parity-reviewer` in **plan-review mode**:
-
-   ```
-   story_path: <fix_plan_path>
-   task_files_dir: <fix_finding_dir>
-   prompt_path: <user_review_path>
-   findings_folder: <state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/
-   iteration: <fix_round>
-   review_mode: <review_mode>
-   revision_note: <revision_note>
-   ```
+   Dispatch `business-parity-reviewer` in **plan-review mode** with the block of `## Dispatch blocks` → `### The business-parity gate's dispatch block`.
 
    The reviewer creates its findings folder itself: do NOT `mkdir -p` it.
 
    Read the return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states. On an `outcome` of `PASS` or `FAIL`, `<findings_file>` is `` `business-parity-reviewer.findings_file` ``: apply **The round-file check**, and on its exit 0 record both.
 
-8. **Architecture-review gate (plan-review mode).** Dispatch `architecture-reviewer` in **plan-review mode**:
-
-   ```
-   story_path: <fix_plan_path>
-   task_files_dir: <fix_finding_dir>
-   prompt_path: <user_review_path>
-   findings_folder: <state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/
-   iteration: <fix_round>
-   review_mode: <review_mode>
-   revision_note: <revision_note>
-   ```
+8. **Architecture-review gate (plan-review mode).** Dispatch `architecture-reviewer` in **plan-review mode** with the block of `## Dispatch blocks` → `### The architecture gate's dispatch block`.
 
    The reviewer creates its findings folder itself: do NOT `mkdir -p` it.
 
@@ -131,12 +107,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
    **Round close** — at the join, once per round:
 
    - **No gate recorded `FAIL` this round** → go to `## Convergence`.
-   - **Otherwise** set `fix_round += 1`. When `fix_round − cap_base` has reached 5, `<escalate>` with every findings file of the round plus a one-paragraph summary ("5 review rounds on the fix plan did not converge") **naming every gate that failed the round**, and **naming the fix-plan index's `## Rejected findings` section and its open entries when the index carries any**. Otherwise re-dispatch the `user-review-fix-plan-writer` in **revision mode**:
-
-     ```
-     Revise the fix plan at <fix_plan_path> per review findings: <findings_files>.
-     Revision note: <revision_note>
-     ```
+   - **Otherwise** set `fix_round += 1`. When `fix_round − cap_base` has reached 5, `<escalate>` with every findings file of the round plus a one-paragraph summary ("5 review rounds on the fix plan did not converge") **naming every gate that failed the round**, and **naming the fix-plan index's `## Rejected findings` section and its open entries when the index carries any**. Otherwise re-dispatch the `user-review-fix-plan-writer` in **revision mode** with the **second** block of `## Dispatch blocks` → `### The writer's dispatch blocks`.
 
      `<findings_files>` is every `<findings_file>` the round's gates recorded, `PASS` and `FAIL` alike, listed in gate order — business parity, then architecture — joined by `, `; `<revision_note>` is step 5's path at the incremented `fix_round`. The writer revises per `${CLAUDE_PLUGIN_ROOT}/instructions/plan_review_rounds.md` → `## The writer's revision`.
 
@@ -144,18 +115,59 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
 
 **Steps 9–10 are `<terminal_handoff>`: your fork states them.**
 
-11. **When revision feedback arrives for an existing fix plan** — from `<terminal_handoff>`'s rejection-with-feedback branch, or from a fork's own resumability rule — **dispatch the writer in revision mode**:
-
-    ```
-    Revise the fix plan at <fix_plan_path> per user feedback: <feedback>.
-    Revision note: <revision_note>
-    ```
+11. **When revision feedback arrives for an existing fix plan** — from `<terminal_handoff>`'s rejection-with-feedback branch, or from a fork's own resumability rule — **dispatch the writer in revision mode** with the **third** block of `## Dispatch blocks` → `### The writer's dispatch blocks`.
 
     `<feedback>` travels between the markers of `${CLAUDE_PLUGIN_ROOT}/instructions/untrusted_input.md` → `## The markers`, its marked blocks following the `Revision note:` line, `<source>` being `live answer` for feedback typed in the session, or each appended file's repo-relative path when a fork's resumability rule enters here.
 
     Before dispatching, set `fix_round += 1` and then `cap_base = fix_round`; `<revision_note>` is step 5's path at that `fix_round`. Where this session has not set `fix_round` — step 4's **extend** outcome, or a fork's resumability rule that enters here — first set it to the highest `review_<k>.md` index in the two `user_review_<N>/` gate folders, read with an `ls` (names only, never contents), or `-1` when neither holds one.
 
     Then go back to step 6: the revised plan goes through the round's set and the join before it is re-presented.
+
+---
+
+## Dispatch blocks
+
+### The writer's dispatch blocks
+
+In order: the initial write (step 5), the revision per review findings (step 8's round close), the revision per user feedback (step 11).
+
+```
+Write the user-review fix plan. Branch: <branch>. User review: <user_review_path>. Output: <fix_plan_path>.
+```
+
+```
+Revise the fix plan at <fix_plan_path> per review findings: <findings_files>.
+Revision note: <revision_note>
+```
+
+```
+Revise the fix plan at <fix_plan_path> per user feedback: <feedback>.
+Revision note: <revision_note>
+```
+
+### The business-parity gate's dispatch block
+
+```
+story_path: <fix_plan_path>
+task_files_dir: <fix_finding_dir>
+prompt_path: <user_review_path>
+findings_folder: <state_dir>/business_parity_user_review_reviews/<branch>/user_review_<N>/
+iteration: <fix_round>
+review_mode: <review_mode>
+revision_note: <revision_note>
+```
+
+### The architecture gate's dispatch block
+
+```
+story_path: <fix_plan_path>
+task_files_dir: <fix_finding_dir>
+prompt_path: <user_review_path>
+findings_folder: <state_dir>/architecture_user_review_reviews/<branch>/user_review_<N>/
+iteration: <fix_round>
+review_mode: <review_mode>
+revision_note: <revision_note>
+```
 
 ---
 

@@ -1,16 +1,21 @@
 """Returns a review index and its findings folder to what `HEAD` holds, before a reviewer's
-dispatch, so nothing a killed or failed drive left is read as this drive's review.
+dispatch, so nothing a killed or failed drive left is read as this drive's review; and
+`restore_to_head`, that restore over any files and folders.
 
-The rule: with `<index>` the rendered `row.index` and `<folder>` its `review_findings_dir`,
+The rule: `restore_to_head` takes repo-relative paths, a folder ending in `/`. Every file at or
+under them that `HEAD` does not hold is removed, and each one it holds that is missing or differs is
+rewritten from `committed_bytes`. It returns the changed repo-relative paths, in the order of the
+paths given and sorted within a folder, and touches no other path.
+
+With `<index>` the rendered `row.index` and `<folder>` its `review_findings_dir`,
 `clear_stale_review` changes nothing on a row with no `generator`, and nothing, running no git, when
 neither is on disk. Otherwise the two are judged together, against `HEAD`:
 - `HEAD` holds neither `<index>` nor any file under `<folder>`: the index file and the whole folder
   are removed, each narrating `<row>: removed <path>, which git does not track, before
   <generator.label>'s dispatch`.
-- `HEAD` holds either: every file of the two that `HEAD` does not hold is removed, and each one it
-  holds that is missing or differs is rewritten from `committed_text`. When anything changed, one
-  line is narrated: `<row>: restored <index> and its findings folder to their committed state,
-  before <generator.label>'s dispatch`.
+- `HEAD` holds either: `restore_to_head` over the two. When anything changed, one line is narrated:
+  `<row>: restored <index> and its findings folder to their committed state, before
+  <generator.label>'s dispatch`.
 The changed repo-relative paths are returned, index first. No path but these two is touched. A
 `RecordError` from the git read propagates. It lives in `host` because it writes the run copy.
 
@@ -19,16 +24,17 @@ Deliberately not covered:
   and the next free index continues past it.
 - A committed review with neither the index nor the folder on disk: it stays absent.
 - Git's staging area, file modes, and a folder left empty once its files are removed.
-- An index or a findings folder that is, or is reached through, a symbolic link to a directory.
-- When to run it: the drive's entry calls it, once, before a generating or answering walk starts.
+- A path that is, or is reached through, a symbolic link to a directory.
+- When to run it: the drive's entry calls `clear_stale_review`, once, before a generating or
+  answering walk starts; `restore_to_head`'s other callers state their own.
 """
 
 import shutil
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from devscene_flow_host.host.entry_loop import LoopRow, loop_path, review_findings_dir
-from devscene_flow_host.records.git_tracked import committed_files, committed_text
+from devscene_flow_host.records.git_tracked import committed_bytes, committed_files
 
 
 def clear_stale_review(
@@ -48,9 +54,8 @@ def clear_stale_review(
     folder_on_disk = (repo_root / folder).is_dir()
     if not index_on_disk and not folder_on_disk:
         return ()
-    held = (*committed_files(repo_root, index), *committed_files(repo_root, folder))
-    if held:
-        changed = _restore(repo_root, index, folder, held)
+    if committed_files(repo_root, index) or committed_files(repo_root, folder):
+        changed = restore_to_head(repo_root, (index, folder))
         if changed:
             narrate(
                 f"{row.row}: restored {index} and its findings folder to their committed state, "
@@ -72,19 +77,20 @@ def clear_stale_review(
     return tuple(removed)
 
 
-def _restore(repo_root: Path, index: str, folder: str, held: tuple[str, ...]) -> tuple[str, ...]:
+def restore_to_head(repo_root: Path, paths: Sequence[str]) -> tuple[str, ...]:
+    held = {rel: at for at, path in enumerate(paths) for rel in committed_files(repo_root, path)}
+    on_disk = {rel: at for at, path in enumerate(paths) for rel in _files_on_disk(repo_root, path)}
     changed: set[str] = set()
     # Removals first: an unheld file may sit where a held path needs a directory.
-    for rel in _files_on_disk(repo_root, index, folder):
+    for rel in on_disk:
         if rel not in held:
             (repo_root / rel).unlink()
             changed.add(rel)
     for rel in held:
-        text = committed_text(repo_root, rel)
-        if text is None:
+        raw = committed_bytes(repo_root, rel)
+        if raw is None:
             continue
         path = repo_root / rel
-        raw = text.encode("utf-8")
         if path.is_file() and not path.is_symlink() and path.read_bytes() == raw:
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -92,13 +98,14 @@ def _restore(repo_root: Path, index: str, folder: str, held: tuple[str, ...]) ->
         path.unlink(missing_ok=True)
         path.write_bytes(raw)
         changed.add(rel)
-    return tuple(sorted(changed, key=lambda rel: (rel != index, rel)))
+    position = on_disk | held
+    return tuple(sorted(changed, key=lambda rel: (position[rel], rel)))
 
 
-def _files_on_disk(repo_root: Path, index: str, folder: str) -> tuple[str, ...]:
-    paths = [repo_root / index, *(repo_root / folder).rglob("*")]
+def _files_on_disk(repo_root: Path, rel: str) -> tuple[str, ...]:
+    path = repo_root / rel
     return tuple(
-        path.relative_to(repo_root).as_posix()
-        for path in paths
-        if path.is_symlink() or path.is_file()
+        found.relative_to(repo_root).as_posix()
+        for found in (path.rglob("*") if rel.endswith("/") else (path,))
+        if found.is_symlink() or found.is_file()
     )

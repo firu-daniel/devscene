@@ -20,7 +20,8 @@ fail-closed halt raised by the screen's origin, never a second while it stands. 
 stays in the setup flow's own store.
 
 On the `user_review` engine it parks a missing review and a modified tree, the second listing at
-most 20 paths, and re-runs each check on its answer. A walk saved past the screen, its park
+most 20 paths and leaving out the `interrupted_paths` it is given, and re-runs each check on its
+answer. A walk saved past the screen, its park
 answered or its call pending, starts again, so the screen runs again. A saved check whose answered
 pair was archived starts again once no question is open, where the `task` engine still parks. With
 `restart` set a saved walk is ignored, save that a saved interrupt parks while any question is open.
@@ -265,6 +266,7 @@ def _run(
     remote_skipped: tuple[str, ...] = (),
     engine: str = "task",
     restart: bool = False,
+    interrupted_paths: tuple[str, ...] = (),
 ) -> SetupOutcome:
     scratch = tmp_path / "scratch"
     scratch.mkdir(exist_ok=True)
@@ -287,6 +289,7 @@ def _run(
         scratch=scratch,
         plugin_dir_added=False,
         engine=engine,
+        interrupted_paths=interrupted_paths,
         graph_files=((flow, graph),),
         remote_skipped=remote_skipped,
         restart=restart,
@@ -826,6 +829,17 @@ def test_a_modified_tree_lists_at_most_twenty_files(
     block, after = _question(root, 1).split("```text\n")[1].split("\n```\n")
     assert block.split("\n") == ["src/a.txt", *(f"src/b{n:02}.txt" for n in range(1, 20))]
     assert after.startswith(f"{more}\nIn the run's working copy")
+
+
+def test_only_files_an_interrupted_drive_did_not_leave_park(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path, modified=2)
+
+    def run(*paths: str) -> SetupOutcome:
+        return _run(tmp_path, root, [], engine="user_review", interrupted_paths=paths)
+
+    assert run("src/") == SetupOutcome("passed")
+    assert run("src/a.txt") == SetupOutcome("park")
+    assert "\n\n```text\nsrc/b01.txt\n```\n\n" in _question(root, 1)
 
 
 def test_an_answered_modified_tree_runs_the_check_again(tmp_path: Path) -> None:

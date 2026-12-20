@@ -166,8 +166,9 @@ existing ledger's header round with the **active round** (the latest `<branch>_r
 - no ledger → **create** it from the template with the active round.
 
 **A round the run driver started** (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` →
-`## Steps`): the ledger is already the active round's. Read it, create, re-seed and screen nothing, and resume
-by §1.7.
+`## Steps`): the ledger is already the active round's, and the fix plan is already written, reviewed and
+committed, so `R1` and `R2` are `[x]`: never flip either. Read the ledger, create, re-seed and screen nothing,
+and resume by §1.7.
 
 ⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
 §1.7 skips the entire fix cycle, **silently voiding the round**.
@@ -207,8 +208,8 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | fix-plan fork | `R0`, `R1–R2` |
 | fixes fork | `R3–R5`, `RU` and `RG` included |
 
-The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, and writes `R0` when it started the
-round. **Sub-agents never touch the ledger.**
+The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
+and flips `R1` and `R2` when it planned the round's fixes. **Sub-agents never touch the ledger.**
 
 `P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.
 

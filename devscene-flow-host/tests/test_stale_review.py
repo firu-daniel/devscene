@@ -5,6 +5,8 @@ which git does not track, before <generator.label>'s dispatch`. When it holds ei
 does not hold are removed and those it holds are rewritten where missing or different, narrating one
 `restored` line only when something changed. The changed repo-relative paths are returned, index
 first; nothing outside the two is touched, and a row with no generator changes nothing.
+`restore_to_head` is that restore over any files and folders, byte for byte, its result in the order
+of the paths given.
 
 Every repository is a real `git init` under `tmp_path` with the machine's `git` configuration shut
 out, and the `LoopRow` is planted here; every expected value is a literal written from the task
@@ -24,7 +26,7 @@ from typing import Final
 import pytest
 
 from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
-from devscene_flow_host.host.stale_review import clear_stale_review
+from devscene_flow_host.host.stale_review import clear_stale_review, restore_to_head
 from round_fixtures import commit, init_repo
 
 _INDEX: Final = "state/reviews/feat_x_code_review.md"
@@ -187,6 +189,29 @@ def test_a_link_in_place_of_a_committed_finding_is_replaced_not_written_through(
     assert finding.read_text(encoding="utf-8") == "one\n"
     assert outside.read_text(encoding="utf-8") == "outside\n"
     assert lines == [_RESTORED]
+
+
+def test_any_files_and_folders_return_to_head_byte_for_byte(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    (tmp_path / "b/deep").mkdir(parents=True)
+    held = [tmp_path / "z.bin", tmp_path / "b/deep/one.bin", tmp_path / "b/same.md"]
+    for path in held:
+        path.write_bytes(b"\xff\r\nraw")
+    commit(tmp_path, held, "held")
+    (tmp_path / "z.bin").write_bytes(b"changed")
+    (tmp_path / "b/deep/one.bin").unlink()
+    (tmp_path / "b/new.md").write_bytes(b"new")
+    (tmp_path / "a.md").write_bytes(b"new")
+    (tmp_path / "beside.md").write_bytes(b"beside")
+
+    paths = ("z.bin", "b/", "a.md", "absent.md", "absent/")
+    assert restore_to_head(tmp_path, paths) == ("z.bin", "b/deep/one.bin", "b/new.md", "a.md")
+    assert (tmp_path / "z.bin").read_bytes() == b"\xff\r\nraw"
+    assert (tmp_path / "b/deep/one.bin").read_bytes() == b"\xff\r\nraw"
+    assert not (tmp_path / "b/new.md").exists()
+    assert not (tmp_path / "a.md").exists()
+    assert (tmp_path / "beside.md").read_bytes() == b"beside"
+    assert restore_to_head(tmp_path, paths) == ()
 
 
 def test_no_index_and_no_folder_removes_nothing(tmp_path: Path) -> None:

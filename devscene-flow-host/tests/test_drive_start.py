@@ -3,7 +3,8 @@
 `restored: none` and `restored: not a run copy` keep the walk, `restored: <t> tracked,
 <u> untracked` discards it, and exits 1 and 3 raise `RestoreError`. `gone` and `refused` raise
 `PushPointError` before any restore; `held` and `failed` continue to it; `keep_walk=True` never
-runs the restore script. Only the first start of a drive can record its restore as redone work.
+runs the restore script, and neither does `publish_landed`, the publish alone. Only the first start
+of a drive can record its restore as redone work.
 
 Both scripts are fakes planted under `tmp_path`, each appending its name and argv to one shared
 log, so the order of the calls is read from it. Every expected value is a literal written from
@@ -26,6 +27,7 @@ from devscene_flow_host.host.drive_start import (
     RestoreError,
     RestoreResult,
     prepare_drive,
+    publish_landed,
     restore_run_copy,
     restore_script_path,
 )
@@ -232,6 +234,47 @@ def test_a_failed_push_is_observed_and_continues(tmp_path: Path) -> None:
             "the landed commit stays unpushed until the walk's next push",
         )
     ]
+
+
+def _publish(tmp_path: Path, stdout: str) -> tuple[list[str], _RecordingObservations]:
+    push = _plant(tmp_path, "push-branch.sh", stdout=stdout)
+    _plant(tmp_path, "restore-run-copy.sh", stdout="restored: none\n")
+    narrated: list[str] = []
+    observations = _RecordingObservations()
+    asyncio.run(publish_landed(push, _worktree(tmp_path), narrated.append, observations))
+    return narrated, observations
+
+
+@pytest.mark.parametrize(
+    ("stdout", "line", "observed"),
+    [
+        (_PUSHED, "publish: pushed", 0),
+        (f"{_FAILED}\n", f"publish: {_FAILED}", 1),
+        (_HOLDING, "publish: push held — .github/workflows/ci.yml", 0),
+    ],
+)
+def test_the_publish_alone_narrates_and_restores_nothing(
+    tmp_path: Path, stdout: str, line: str, observed: int
+) -> None:
+    narrated, observations = _publish(tmp_path, stdout)
+    assert narrated == [line]
+    assert len(observations.added) == observed
+    assert _calls(tmp_path) == f"push-branch.sh\t--hold-workflows\t{tmp_path / 'worktree'}\n"
+
+
+@pytest.mark.parametrize(
+    ("stdout", "message"),
+    [
+        (_GONE, f"publish: the remote deleted this run's branch: {_GONE}"),
+        (_REFUSED, f"publish: refused: {_REFUSED}"),
+    ],
+)
+def test_the_publish_alone_raises_on_a_gone_branch_and_a_refusal(
+    tmp_path: Path, stdout: str, message: str
+) -> None:
+    with pytest.raises(PushPointError) as raised:
+        _publish(tmp_path, f"{stdout}\n")
+    assert str(raised.value) == message
 
 
 _CHANGED = "restored: 2 tracked, 1 untracked\n"

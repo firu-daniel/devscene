@@ -8,9 +8,10 @@ The rule:
   in the call spelling the autonomous fork gives
   (`plugin/instructions/task_plan_writing_instructions_autonomous.md` → `## Override 4 — commit
   the task plan after it converges`, **Commit mechanism**): `bash <wrapper> --repo <worktree>
-  --artifact <kind> [--round <n>] [--entry <id>] [--flip <id>] [--path <p>]… [--push]`, one
-  `--path` per `paths` item in order, `--push` only when `push` is true, one fixed argument vector
-  with no shell, its working directory the worktree, stdout and stderr both captured. Exit `0` and
+  --artifact <kind> [--round <n>] [--iteration <k>] [--entry <id>] [--flip <id>] [--path <p>]…
+  [--push]`, one `--path` per `paths` item in order, `--push` only when `push` is true, one fixed
+  argument vector with no shell, its working directory the worktree, stdout and stderr both
+  captured. Exit `0` and
   exit `3` return a `CommitResult` read from the wrapper's return block (`commit-on-branch.sh` →
   **THE RETURN**): each `_RETURN_KEYS` line by its prefix, in any order, the first occurrence
   deciding; `committed` is `True` on exit `0`. Exit `4` (a ref lock, no commit made) is a
@@ -191,6 +192,7 @@ async def commit_artifact(
     kind: str,
     *,
     round_number: int | None = None,
+    iteration: int | None = None,
     entry: str | None = None,
     flip: str | None = None,
     paths: Sequence[str] = (),
@@ -204,6 +206,7 @@ async def commit_artifact(
         "--artifact",
         kind,
         *(["--round", str(round_number)] if round_number is not None else []),
+        *(["--iteration", str(iteration)] if iteration is not None else []),
         *(["--entry", entry] if entry is not None else []),
         *(["--flip", flip] if flip is not None else []),
         *(argument for path in paths for argument in ("--path", path)),

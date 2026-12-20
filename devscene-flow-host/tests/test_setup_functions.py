@@ -9,8 +9,9 @@ block `landed_wrong` and exit 4 `Failed("infra")`; `check_review_file` is `prese
 review file, else `missing` with round 1's path; `write_ledger` for the `user_review` engine writes
 the round's ledger or replaces an older one as `written`, leaves this round's alone as `present`,
 and is `Failed("agent")` with no graph files or no review file; `check_tree` is `modified`, naming
-each modified tracked file but the branch's observations file and run reports record, else
-`unmodified`, and `Failed("agent")` where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
+each modified tracked file but the branch's observations file, its run reports record and every path
+equal to or under one of `interrupted_paths`, else `unmodified`, and `Failed("agent")`
+where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
 `check_review_file`, `write_ledger`, `commit_ledger`, `check_tree` and the seven screen functions,
 and `SetupFunctions` provides exactly those, delegates each screen function to its
 `ScreenFunctions` — over the `main_repo` it is given — and raises `LookupError` for any other
@@ -452,6 +453,32 @@ def test_another_branchs_observations_file_is_modified(
     _plant(tmp_path, other, "changed\n")
 
     assert _run(_host(tmp_path), "check_tree") == Completed("modified", other)
+
+
+def test_what_an_interrupted_drive_left_is_not_modified(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    left = ("state/lessons.md", "state/plan/a.md", "state/plan/deep/b.md")
+    others = ("state/lessons.md.old", "state/plan.md", "state/planned/c.md")
+    commit(tmp_path, [_plant(tmp_path, rel, "committed\n") for rel in left + others], "two")
+    for rel in left:
+        _plant(tmp_path, rel, "changed\n")
+    host = SetupFunctions(
+        repo_root=tmp_path,
+        main_repo=tmp_path,
+        state_dir="state",
+        branch="feat_x",
+        interrupted_paths=("state/lessons.md", "state/plan/"),
+    )
+
+    assert _run(host, "check_tree") == Completed("unmodified")
+
+    for rel in others:
+        _plant(tmp_path, rel, "changed\n")
+    assert _run(host, "check_tree") == Completed(
+        "modified", "state/lessons.md.old\nstate/plan.md\nstate/planned/c.md"
+    )
 
 
 def test_check_tree_where_git_fails_is_an_agent_failure(tmp_path: Path) -> None:

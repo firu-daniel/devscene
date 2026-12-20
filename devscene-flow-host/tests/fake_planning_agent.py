@@ -33,12 +33,18 @@ return is `_WRITER_DEFAULTS`' for a writer and `PASS` for a reviewer — an agen
 Either field is set only when the script left it out and the branch of
 `<--plugin-dir>/schemas/<agent>.return.json` for the outcome declares it.
 
+A `user-review-fix-plan-writer` with no scripted `return` also writes the plan index its prompt
+names, `finding_1.md` in the folder beside it and, when the prompt has a `Revision note: ` line,
+that note, each less the paths the entry's `writes` names, and returns `returned` with one valid
+Must Fix.
+
 `plant` writes a script under a directory and returns the command prefix that runs it.
 """
 
 import fcntl
 import json
 import os
+import re
 import sys
 import time
 from collections.abc import Iterator, Mapping
@@ -67,6 +73,16 @@ _FAIL_BODY: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   *
 _FINDINGS_FOLDER: Final = "findings_folder: "
 _ITERATION: Final = "iteration: "
 _INDEX_PATH: Final = "index_path: "
+_FIX_PLAN_WRITER: Final = "user-review-fix-plan-writer"
+_FIX_PLAN_PATH: Final = re.compile(
+    r"^(?:Write the user-review fix plan\..* Output: (\S+)\.$|Revise the fix plan at (\S+) per )",
+    re.MULTILINE,
+)
+_REVISION_NOTE: Final = "Revision note: "
+_FIX_PLAN_INDEX: Final = (
+    "# User-review fix plan\n\n## Must Fix\n\n### 1. The finding\n\n"
+    "## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Finding 1** — The finding\n"
+)
 WAIT_DEADLINE_SECONDS: Final = 60.0
 _WAIT_POLL_SECONDS: Final = 0.02
 
@@ -141,6 +157,31 @@ def _write(relative: str, text: str) -> Path:
     return path
 
 
+def _write_fix_plan(entry: Mapping[str, object], prompt: str) -> dict[str, object]:
+    named = _FIX_PLAN_PATH.search(prompt)
+    if named is None:
+        raise SystemExit("fake_planning_agent: the prompt names no fix plan")
+    index = named.group(1) or named.group(2)
+    folder = index.removesuffix(".md") + "/"
+    texts = {index: _FIX_PLAN_INDEX, f"{folder}finding_1.md": "### 1. The finding\n"}
+    note = _prompt_line(prompt, _REVISION_NOTE)
+    if note is not None:
+        texts[note] = "- The finding: revised\n"
+    writes = entry.get("writes")
+    for path, text in texts.items():
+        if not (isinstance(writes, dict) and path in writes):
+            _write(path, text)
+    return {
+        "outcome": "returned",
+        "fix_plan_file": index,
+        "fix_plan_dir": folder,
+        "valid_must_fix": 1,
+        "valid_should_fix": 0,
+        "valid_nice_to_have": 0,
+        "invalid": 0,
+    }
+
+
 def _answer(
     entry: Mapping[str, object], agent: str, prompt: str, plugin_dir: Path
 ) -> dict[str, object]:
@@ -148,6 +189,8 @@ def _answer(
     scripted = entry.get("return")
     if isinstance(scripted, dict):
         document = dict(scripted)
+    elif agent == _FIX_PLAN_WRITER:
+        document = _write_fix_plan(entry, prompt)
     elif reviewer:
         document = {"outcome": "PASS"}
     else:

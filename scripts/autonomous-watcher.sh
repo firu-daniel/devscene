@@ -203,7 +203,7 @@
 #     the fresh-launch prompt. A round's keeps the pause clause and adds the
 #     literal `THE RUN DRIVER STARTED THIS ROUND`, on which
 #     plugin/commands/branch-start-user-review-fix-autonomous.md goes straight
-#     to its step 6: a rename is an edit to both.
+#     to its step 7, implementing the fixes: a rename is an edit to both.
 #     A hand-off of `done` launches no engine session, and
 #     classify_run_exit reads the finished ledger. On the hand-off and on a clean
 #     stop the watcher archives exactly the answered pairs the driver appended
@@ -246,7 +246,9 @@
 #     builds it), the runtime root
 #     resolves, and the engine's plugin files are readable. A `user_review`
 #     round needs <root>/.claude-plugin/plugin.json,
-#     <root>/instructions/prompt_injection_screen.md and
+#     <root>/instructions/prompt_injection_screen.md,
+#     <root>/instructions/user_review_fix_plan_writing_instructions_core.md,
+#     which the driver cuts its fix-planning prompts from, and
 #     <root>/commands/branch-start-user-review-fix-autonomous.md, and is then
 #     ready at every launch and resume whatever its ledger holds, because each
 #     launch repeats the driver's checks. A `task` run needs
@@ -3658,7 +3660,7 @@ ${state_rel}/clarifications/${branch}/, resume from the park point rather than r
 ${GLOBAL_STOP}. End at 'branch ready for review' — never merge, never push to a protected branch, never open a PR."
     launch_prompt="${review_prompt_head}${resume_clause}${review_prompt_tail}"
     handoff_prompt="${review_prompt_head}THE RUN DRIVER STARTED THIS ROUND: its review file check, ledger, \
-prompt-injection screen and working tree check are done. Go to the command's step 6 and repeat none of them. \
+prompt-injection screen, working tree check and fix plan are done. Go to the command's step 7 and repeat none of them. \
 ${review_prompt_tail}"
   elif [ "$engine" = "docs" ]; then
     # Docs engine: it has NO clarification channel (a docs-writer that cannot
@@ -3973,6 +3975,7 @@ planning_driver_ready() {
       ;;
     user_review)
       plugin_files=(.claude-plugin/plugin.json instructions/prompt_injection_screen.md
+        instructions/user_review_fix_plan_writing_instructions_core.md
         commands/branch-start-user-review-fix-autonomous.md)
       ;;
     *)
@@ -4160,7 +4163,7 @@ planning_driver_run() {
   PLANNING_DRIVER_PAUSE_DETAIL=""
   PLANNING_DRIVER_STOP_KIND=""
   local drive_work="planning"
-  if [ "$engine" = "user_review" ]; then drive_work="round start"; fi
+  if [ "$engine" = "user_review" ]; then drive_work="round start and fix planning"; fi
 
   driver_args=(--engine "$engine" --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"
