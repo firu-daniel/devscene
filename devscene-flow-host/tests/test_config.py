@@ -264,6 +264,11 @@ def test_an_unset_or_unusable_docs_root_is_none(tmp_path: Path, text: str) -> No
     assert read_config(_plant(tmp_path, text)).docs_root is None
 
 
+def test_a_malformed_end_of_run_checks_list_does_not_break_the_read(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "endOfRunChecks": [{"check": "/a"}, 3]}')
+    assert read_config(root).default_branch == "main"
+
+
 def test_the_config_is_frozen_and_its_phases_cannot_be_assigned(tmp_path: Path) -> None:
     config: HarnessConfig = read_config(_plant(tmp_path, '{"defaultBranch": "main"}'))
     with pytest.raises(dataclasses.FrozenInstanceError):

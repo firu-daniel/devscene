@@ -34,3 +34,11 @@
 
 - The three test files pass, with the existing cases of `test_config.py` unchanged: `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - `bash scripts/python-service.sh --package devscene-flow-host lint` and `… typecheck` are clean.
+
+**Deviations from plan:**
+
+- `uncommitted_changes` also sets `GIT_NO_LAZY_FETCH=1`. The plan names the filter driver and `core.fsmonitor`; in a partial clone with a missing object, `git ls-tree` also runs the program `remote.<name>.uploadpack` names, which the same `.git/config` sets. `test_a_missing_object_of_a_partial_clone_is_never_fetched` shows both halves, and skips on a git older than 2.45.
+- A tracked file behind a folder that was replaced by a symbolic link is `absent`, as git treats it. The plan does not name the case; following the link would read outside the working copy.
+- `devscene-flow-host/README.md`, not among the targets, gained the new names in its `records` row, which lists that layer's readers.
+- **Assumption:** a `check` or `fix` the schema's pattern refuses for another reason (an empty string, a space, a `.` segment) is returned as written, since the plan names only the absolute path and the `..` segment. Reversible: one more condition in `_check`.
+- **Assumption:** a file that a filter or line-ending setting stores in another form than the disk's is always listed, since the plan fixes the fingerprint to the raw bytes. Reversible: its fingerprint is the same before and after a fix, so Task 5's comparison leaves it out.

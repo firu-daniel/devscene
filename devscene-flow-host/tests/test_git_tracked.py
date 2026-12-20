@@ -5,6 +5,8 @@ any line, so a folder is tracked when any file under it is; `committed_text` is 
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
+`uncommitted_changes` maps each committable path that differs from `HEAD` to `<mode> <blob id>`, or
+to `absent`, and runs no program the repository's own configuration names.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -15,9 +17,13 @@ Deliberately not covered:
   test's `PATH` while the fixtures still need it.
 - The exit status and wording of git's own stderr line: they are git's, so only the message's
   prefix is asserted.
+- A file name that is not UTF-8: macOS refuses to create one.
 """
 
+import hashlib
 import os
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -28,6 +34,7 @@ from devscene_flow_host.records.git_tracked import (
     committed_files,
     committed_text,
     is_tracked,
+    uncommitted_changes,
 )
 from round_fixtures import commit, git
 
@@ -135,3 +142,195 @@ def test_committed_bytes_that_are_not_utf8_are_a_record_error(tmp_path: Path) ->
     with pytest.raises(RecordError) as raised:
         committed_text(tmp_path, "docs/binary.md")
     assert str(raised.value) == f"{tmp_path / 'docs/binary.md'}: not UTF-8 text"
+
+
+def _blob(data: bytes, algorithm: str = "sha1") -> str:
+    """Git's documented blob id: the hash of `blob <size>`, a NUL and the content."""
+    return hashlib.new(algorithm, b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+
+
+def test_a_clean_tree_has_no_uncommitted_changes(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    assert uncommitted_changes(root) == {}
+
+
+def test_a_modified_file_is_fingerprinted_staged_or_not(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/index.md").write_bytes(b"changed")
+    expected = {"docs/index.md": f"100644 {_blob(b'changed')}"}
+    assert uncommitted_changes(root) == expected
+    git(root, "add", "docs/index.md")
+    assert uncommitted_changes(root) == expected
+
+
+def test_a_deleted_file_is_absent_staged_or_not(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/index.md").unlink()
+    assert uncommitted_changes(root) == {"docs/index.md": "absent"}
+    git(root, "add", "docs/index.md")
+    assert uncommitted_changes(root) == {"docs/index.md": "absent"}
+
+
+def test_an_untracked_and_a_new_staged_file_are_fingerprinted(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "untracked.md").write_bytes(b"u")
+    (root / "staged.md").write_bytes(b"s")
+    git(root, "add", "staged.md")
+    assert uncommitted_changes(root) == {
+        "staged.md": f"100644 {_blob(b's')}",
+        "untracked.md": f"100644 {_blob(b'u')}",
+    }
+
+
+def test_a_new_staged_file_deleted_from_disk_is_left_out(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "staged.md").write_bytes(b"s")
+    git(root, "add", "staged.md")
+    (root / "staged.md").unlink()
+    assert uncommitted_changes(root) == {}
+
+
+def test_an_ignored_file_is_left_out(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    commit(root, [root / ".gitignore"], "two")
+    (root / "run.log").write_text("log\n", encoding="utf-8")
+    assert uncommitted_changes(root) == {}
+
+
+def test_a_changed_executable_bit_is_a_change(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/index.md").chmod(0o755)
+    assert uncommitted_changes(root) == {"docs/index.md": "100755 " + _blob(b"committed\n")}
+
+
+def test_a_symbolic_link_is_fingerprinted_by_its_text(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "link").symlink_to("docs/index.md")
+    assert uncommitted_changes(root) == {"link": f"120000 {_blob(b'docs/index.md')}"}
+    commit(root, [root / "link"], "two")
+    assert uncommitted_changes(root) == {}
+
+
+def test_a_file_behind_a_folder_replaced_by_a_link_is_absent(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs").rename(tmp_path / "moved")
+    (root / "docs").symlink_to("../moved")
+    assert uncommitted_changes(root) == {
+        "docs": f"120000 {_blob(b'../moved')}",
+        "docs/index.md": "absent",
+    }
+
+
+def test_a_file_and_a_folder_that_replace_each_other_are_changes(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "a").write_bytes(b"a")
+    commit(root, [root / "a"], "two")
+    (root / "a").unlink()
+    (root / "a").mkdir()
+    (root / "a/b").write_bytes(b"b")
+    shutil.rmtree(root / "docs")
+    (root / "docs").write_bytes(b"d")
+    assert uncommitted_changes(root) == {
+        "a": "absent",
+        "a/b": f"100644 {_blob(b'b')}",
+        "docs": f"100644 {_blob(b'd')}",
+        "docs/index.md": "absent",
+    }
+
+
+def test_a_name_with_a_space_and_a_non_ascii_character_is_kept(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / "docs/é one.md").write_bytes(b"e")
+    assert uncommitted_changes(root) == {"docs/é one.md": f"100644 {_blob(b'e')}"}
+
+
+def test_a_submodule_and_an_embedded_repository_are_left_out(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    _repo(root / "module")
+    git(root, "add", "module")
+    assert uncommitted_changes(root) == {}
+    git(root, "commit", "-q", "-m", "two")
+    (root / "module/docs/index.md").write_text("changed\n", encoding="utf-8")
+    _repo(root / "embedded")
+    assert uncommitted_changes(root) == {}
+
+
+def test_a_sha256_repository_is_fingerprinted_in_sha256(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    git(root, "init", "-q", "--object-format=sha256")
+    (root / "a").write_bytes(b"a")
+    commit(root, [root / "a"], "one")
+    assert uncommitted_changes(root) == {}
+    (root / "a").write_bytes(b"b")
+    assert uncommitted_changes(root) == {"a": f"100644 {_blob(b'b', 'sha256')}"}
+
+
+def _marker_script(folder: Path, name: str) -> tuple[Path, Path]:
+    """A program that writes its marker when it runs, and the marker. It reads no input: a
+    planted `uploadpack` that did would wait for git while git waits for it."""
+    script, marker = folder / f"{name}.sh", folder / f"{name}.ran"
+    script.write_text(f"#!/bin/sh\n: > '{marker}'\n", encoding="utf-8")
+    script.chmod(0o755)
+    return script, marker
+
+
+def test_a_configured_filter_and_fsmonitor_never_run(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text("*.md filter=planted\n", encoding="utf-8")
+    commit(root, [root / ".gitattributes"], "two")
+    clean, clean_ran = _marker_script(tmp_path, "clean")
+    monitor, monitor_ran = _marker_script(tmp_path, "monitor")
+    git(root, "config", "filter.planted.clean", f"'{clean}'")
+    git(root, "config", "core.fsmonitor", str(monitor))
+    # The committed length, so that only the content tells the two apart.
+    (root / "docs/index.md").write_bytes(b"COMMITTED\n")
+    assert list(uncommitted_changes(root)) == ["docs/index.md"]
+    assert not clean_ran.exists()
+    assert not monitor_ran.exists()
+    # The plant is live: `git status` runs both programs.
+    git(root, "status", "--porcelain")
+    assert clean_ran.exists()
+    assert monitor_ran.exists()
+
+
+def test_a_missing_object_of_a_partial_clone_is_never_fetched(tmp_path: Path) -> None:
+    version = subprocess.run(["git", "version"], capture_output=True, text=True, check=True)
+    if tuple(int(part) for part in version.stdout.split()[2].split(".")[:2]) < (2, 45):
+        pytest.skip("GIT_NO_LAZY_FETCH needs git 2.45")
+    root = tmp_path / "repo"
+    _repo(root)
+    tree = git(root, "rev-parse", "HEAD:docs").strip()
+    upload, upload_ran = _marker_script(tmp_path, "upload")
+    git(root, "config", "core.repositoryFormatVersion", "1")
+    git(root, "config", "extensions.partialClone", "origin")
+    git(root, "config", "remote.origin.url", str(tmp_path))
+    git(root, "config", "remote.origin.promisor", "true")
+    git(root, "config", "remote.origin.uploadpack", f"'{upload}'")
+    (root / ".git/objects" / tree[:2] / tree[2:]).unlink()
+    with pytest.raises(RecordError):
+        uncommitted_changes(root)
+    assert not upload_ran.exists()
+    # The plant is live: the same read without the variable runs the configured program.
+    subprocess.run(
+        ["git", "-C", str(root), "ls-tree", "-r", "HEAD"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    assert upload_ran.exists()

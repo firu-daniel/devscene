@@ -1,4 +1,4 @@
-"""Reads whether git tracks a path, and what a path holds at `HEAD`.
+"""Reads whether git tracks a path, what a path holds at `HEAD`, and which paths differ from it.
 
 The rule: each reader runs one fixed argument vector with no shell, `git -C <repo_root> …`, as
 `records/worktree_status.py` → `modified_tracked_paths` does. `is_tracked` is true when
@@ -13,16 +13,40 @@ and git's first stderr line; bytes `committed_text` cannot decode read `<repo_ro
 text`. An `OSError` launching `git` propagates unchanged. It returns values and decides nothing
 with them.
 
+`uncommitted_changes` maps each committable path that differs from `HEAD`, sorted, to what is on
+disk: `<mode> <blob id>`, or `absent` for a path `HEAD` holds and the disk does not. Only a regular
+file or a symbolic link is on disk, and, as git has it, never one reached through a symbolic link.
+The blob id is computed here over the raw bytes or the link text, in the hash whose length `HEAD`'s
+ids have. Submodules and untracked embedded repositories are left out.
+
+**`uncommitted_changes` runs outside the sandbox over a working copy whose `.git/config` a session
+may have edited, so it must run nothing that configuration names.** It uses only `ls-tree` and
+`ls-files`, never a command that can run a filter driver (`git status` and `git diff` can), passes
+`-c core.fsmonitor=false`, and sets `GIT_NO_LAZY_FETCH=1`, so a missing object of a partial clone
+is a failure and not a fetch.
+
 Deliberately not covered:
 - A path outside the repository.
 - A `HEAD` that does not exist.
+- Content conversion: a file that a filter or line-ending setting stores in another form than the
+  disk's is always in `uncommitted_changes`.
+- A sparse checkout, whose left-out files are `absent`.
+- `GIT_NO_LAZY_FETCH` on a git older than 2.45, which may ignore it.
 """
 
+import hashlib
 import os
+import stat
 import subprocess
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
+
+# The fingerprint of a path `HEAD` holds and the disk does not.
+ABSENT: Final = "absent"
+_SHA256_ID_LENGTH: Final = 64
 
 
 def is_tracked(repo_root: Path, rel: str) -> bool:
@@ -50,9 +74,74 @@ def committed_files(repo_root: Path, rel: str) -> tuple[str, ...]:
     return tuple(os.fsdecode(name) for name in raw.split(b"\0") if name)
 
 
-def _git(repo_root: Path, *args: str) -> bytes:
+def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:
+    committed: dict[str, str] = {}
+    submodules: set[str] = set()
+    algorithm = "sha1"
+    for entry in _inert_git(repo_root, "ls-tree", "-r", "-z", "HEAD").split(b"\0"):
+        if not entry:
+            continue
+        meta, _, name = entry.partition(b"\t")
+        mode, kind, object_id = meta.decode("ascii").split(" ")
+        if len(object_id) == _SHA256_ID_LENGTH:
+            algorithm = "sha256"
+        if kind == "commit":
+            submodules.add(os.fsdecode(name))
+        else:
+            committed[os.fsdecode(name)] = f"{mode} {object_id}"
+    listed = _inert_git(
+        repo_root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"
+    ).split(b"\0")
+    # `ls-files` ends an untracked embedded repository's path in `/`.
+    candidates = {os.fsdecode(name) for name in listed if name and not name.endswith(b"/")}
+    linked: dict[str, bool] = {}
+    changes: dict[str, str] = {}
+    for rel in sorted((candidates | committed.keys()) - submodules):
+        behind_link = _behind_link(repo_root, rel, linked)
+        found = None if behind_link else _on_disk(repo_root / rel, algorithm)
+        if found != committed.get(rel):
+            changes[rel] = ABSENT if found is None else found
+    return changes
+
+
+def _behind_link(repo_root: Path, rel: str, linked: dict[str, bool]) -> bool:
+    """Whether a folder above `rel` is a symbolic link; `linked` keeps each folder's answer."""
+    parent = rel.rpartition("/")[0]
+    if not parent:
+        return False
+    if parent not in linked:
+        linked[parent] = (
+            _behind_link(repo_root, parent, linked) or (repo_root / parent).is_symlink()
+        )
+    return linked[parent]
+
+
+def _on_disk(path: Path, algorithm: str) -> str | None:
+    try:
+        status = path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    if stat.S_ISLNK(status.st_mode):
+        mode, data = "120000", os.fsencode(os.readlink(path))
+    elif stat.S_ISREG(status.st_mode):
+        mode = "100755" if status.st_mode & stat.S_IXUSR else "100644"
+        data = path.read_bytes()
+    else:
+        return None
+    digest = hashlib.new(algorithm, b"blob %d\0" % len(data), usedforsecurity=False)
+    digest.update(data)
+    return f"{mode} {digest.hexdigest()}"
+
+
+def _inert_git(repo_root: Path, *args: str) -> bytes:
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+    return _git(repo_root, "-c", "core.fsmonitor=false", *args, env=env)
+
+
+def _git(repo_root: Path, *args: str, env: Mapping[str, str] | None = None) -> bytes:
     result = subprocess.run(
         ["git", "-C", str(repo_root), *args],
+        env=env,
         capture_output=True,
         check=False,
     )

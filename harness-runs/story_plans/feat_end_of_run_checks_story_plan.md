@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_end_of_run_checks/task_
 
 1. [x] **Task 1** — Add the `end-of-run-fixes` artifact kind to the commit wrapper _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Relaunch the run driver over a finished ledger when checks are configured _(layer: cli)_ _(points: 20)_
-3. [ ] **Task 3** — Read the configured checks and the working copy's uncommitted changes _(layer: devscene-flow-host)_ _(points: 15)_
+3. [x] **Task 3** — Read the configured checks and the working copy's uncommitted changes _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Run one check or fix script, and keep the record of the tree before a fix _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Build the end-of-run step: check, fix, commit or park _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Run the step at the end of a drive and prove it through whole drives _(layer: devscene-flow-host)_ _(points: 20)_

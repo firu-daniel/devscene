@@ -14,9 +14,11 @@ absent `docs`, a `docs` that is not an object, and a `root` that is not a string
 stripped are each `None`, never a `RecordError`, since a run with the docs phase off reads this
 file too.
 It reads values and decides nothing about what they mean to the walk.
+`read_config_document` is the file parsed to its top-level object, for a reader of one key whose
+malformed value must not break `read_config`'s callers.
 
 Deliberately not checked:
-- Every other key.
+- Every other key. `endOfRunChecks` is `records/end_of_run_checks.py`'s.
 - Whether `stateDir` is a safe repo-relative path, which is the schema's.
 - Whether `scriptsDir` is a safe repo-relative path, which is the schema's.
 - Whether `layers` holds a catch-all `"."` row, or an entry's keys beyond `name`, `path` and
@@ -67,7 +69,7 @@ class HarnessConfig:
     docs_root: str | None = None
 
 
-def read_config(repo_root: Path) -> HarnessConfig:
+def read_config_document(repo_root: Path) -> dict[str, object]:
     path = repo_root / CONFIG_FILENAME
     try:
         raw = path.read_bytes()
@@ -79,6 +81,12 @@ def read_config(repo_root: Path) -> HarnessConfig:
         raise RecordError(f"{path}: not valid JSON") from None
     if not isinstance(document, dict):
         raise RecordError(f"{path}: not a JSON object")
+    return document
+
+
+def read_config(repo_root: Path) -> HarnessConfig:
+    path = repo_root / CONFIG_FILENAME
+    document = read_config_document(repo_root)
     # The shapes `hr_config_load` does not emit; any other value passes through its `tostring`.
     default_branch = document.get("defaultBranch")
     if default_branch in (None, "", "null"):
