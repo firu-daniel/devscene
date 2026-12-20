@@ -21,6 +21,9 @@ The rule:
   start of a drive with a record, before a file is put back or a script runs, an owed filtered path
   whose entry at `HEAD` has changed since the record, or any owed filtered path when the repository
   does not hold the recorded commit, is recorded as it now stands. A later change to it is owed.
+- The commit wrapper stores a file's bytes with no line-ending conversion. At that same start, an
+  owed path with no filter driver whose content git would store as what `HEAD` holds is recorded as
+  it now stands, so a file a person committed is not committed again in another form.
 - No unattended run may commit a file under the root's `WORKFLOWS_DIRECTORY`: an owed one is put
   back to what `HEAD` holds after each fix, and at the start when there is a record. Nothing is
   written through a symbolic link, since the file behind it may be outside the run copy.
@@ -67,6 +70,7 @@ from devscene_flow_host.records.git_tracked import (
     filtered_paths,
     head_commit,
     holds_commit,
+    stored_as_committed,
     uncommitted_changes,
 )
 from devscene_flow_host.records.text import encodable_line
@@ -277,13 +281,15 @@ class _EndOfRunStep:
         return tuple(rel for rel, found in changes.items() if found != before.get(rel))
 
     def _settle_committed(self) -> None:
-        """Records each owed filtered path a person has committed as it now stands."""
+        """Records as it now stands each owed path with nothing left to commit: a filtered one a
+        person has committed, or one git would store as what `HEAD` holds."""
         with self._store.lock():
             recorded = self._record.read()
             if recorded is None or recorded.head is None:
                 return
             head = recorded.head
-            settled = filtered_paths(self._worktree, self._owed())
+            owed = self._owed()
+            settled = filtered_paths(self._worktree, owed)
             # A new checkout may not hold the commit: a force-push can leave it unreachable.
             if settled and holds_commit(self._worktree, head):
                 settled = frozenset(
@@ -292,6 +298,7 @@ class _EndOfRunStep:
                     if committed_file(self._worktree, rel, commit=head)
                     != committed_file(self._worktree, rel)
                 )
+            settled |= stored_as_committed(self._worktree, owed)
             if not settled:
                 return
             now = self._tree()

@@ -3,7 +3,8 @@ which every configured check passed over the run copy, commits what its fixes ch
 nothing else, and otherwise parks with one question, which only an answer leaves. What is owed is
 read from the record, so a drive stopped between a fix and its commit loses no fix and makes no
 second commit. A workflow file is put back, never committed. A file under a git filter driver, which
-the commit wrapper refuses, is owed until a person commits it, and no longer.
+the commit wrapper refuses, is owed until a person commits it, and no longer; so is a file whose
+line endings git converts, which the wrapper would store unconverted.
 
 The main checkout and the run copy are planted under `tmp_path`: the run copy a real repository, the
 checks and fixes real bash scripts, the commit wrapper a bash script that makes a real commit of its
@@ -524,6 +525,37 @@ def test_a_fix_of_a_filtered_file_is_owed_when_the_recorded_commit_is_lost(tmp_p
     assert run.read("data.md") == "good\n"
     assert run.question().startswith(_NOT_COMMITTED)
     assert run.record.read() is not None
+
+
+def _converted_run(tmp_path: Path) -> _Run:
+    """`data.md` has CRLF endings on disk and LF at `HEAD`. The step has parked on it, since the fix
+    repairs nothing, and the question is answered."""
+    run = _Run(tmp_path, bad=("! grep -n worse data.md\n", "true\n"))
+    run.write(".gitattributes", "data.md text eol=crlf\n")
+    (run.root / "data.md").write_bytes(b"one\r\nworse\r\n")
+    run.commit()
+    assert run.step() == _PARK
+    run.answer()
+    return run
+
+
+def test_a_converted_file_a_person_corrects_and_commits_is_not_committed_again(
+    tmp_path: Path,
+) -> None:
+    run = _converted_run(tmp_path)
+    (run.root / "data.md").write_bytes(b"one\r\ngood\r\n")
+    run.commit()
+    assert run.step() == EndOfRunOutcome("passed", (1,))
+    assert run.record.read() is None
+    assert run.calls() == 0
+    assert run.fix_commits() == 0
+
+
+def test_a_converted_file_a_person_leaves_uncommitted_is_still_committed(tmp_path: Path) -> None:
+    run = _converted_run(tmp_path)
+    (run.root / "data.md").write_bytes(b"one\r\ngood\r\n")
+    run.step()
+    assert run.committed() == ["data.md"]
 
 
 _WORKFLOW_CHECK: Final = "! grep -rq bad .github a.md\n"

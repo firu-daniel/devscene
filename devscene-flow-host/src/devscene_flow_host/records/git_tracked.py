@@ -23,13 +23,18 @@ commit holds no file or symbolic link there. `head_commit` is the id of the comm
 `holds_commit` is whether the repository holds a commit, `False` and no `RecordError` for an id it
 does not hold. `filtered_paths` is those of the given paths whose `filter` attribute is neither
 `unspecified` nor `unset`, the test by which `commit-on-branch.sh` refuses a path.
+`stored_as_committed` is those of the given paths that are regular files whose mode, and whose
+content in the form git stores after its built-in conversions, are what `HEAD` holds. It leaves out
+every path of `filtered_paths`, and every path `hash-object --stdin-paths` cannot take as written.
 
-**`uncommitted_changes`, `committed_file`, `head_commit`, `holds_commit` and `filtered_paths` run
-outside the sandbox over a working copy whose `.git/config` a session may have edited, so they must
-run nothing that configuration names.** They use only `ls-tree`, `ls-files`, `cat-file blob`,
-`cat-file --batch-check`, `rev-parse` and `check-attr`, never a command that can run a filter driver
-(`git status` and `git diff` can), pass `-c core.fsmonitor=false`, and set `GIT_NO_LAZY_FETCH=1`, so
-a missing object of a partial clone is a failure and not a fetch.
+**`uncommitted_changes`, `committed_file`, `head_commit`, `holds_commit`, `filtered_paths` and
+`stored_as_committed` run outside the sandbox over a working copy whose `.git/config` a session may
+have edited, so they must run nothing that configuration names.** They use only `ls-tree`,
+`ls-files`, `cat-file blob`, `cat-file --batch-check`, `rev-parse`, `check-attr` and `hash-object`,
+never `git status` or `git diff`, which can run a filter driver, pass `-c core.fsmonitor=false`, and
+set `GIT_NO_LAZY_FETCH=1`, so a missing object of a partial clone is a failure and not a fetch.
+`hash-object` can run a filter driver too, so it is given no path with one, and the drivers named
+`unspecified` and `unset`, which `check-attr` prints as it prints no driver, are emptied for it.
 
 Deliberately not covered:
 - A path outside the repository.
@@ -57,6 +62,12 @@ LINK_MODE: Final = "120000"
 # The fingerprint of a path `HEAD` holds and the disk does not.
 ABSENT: Final = "absent"
 _SHA256_ID_LENGTH: Final = 64
+_NO_HIDDEN_DRIVER: Final = tuple(
+    argument
+    for name in ("unspecified", "unset")
+    for setting in ("clean=", "process=", "required=false")
+    for argument in ("-c", f"filter.{name}.{setting}")
+)
 
 
 def is_tracked(repo_root: Path, rel: str) -> bool:
@@ -135,21 +146,54 @@ def filtered_paths(repo_root: Path, rels: Sequence[str]) -> frozenset[str]:
     )
 
 
+def stored_as_committed(repo_root: Path, rels: Sequence[str]) -> frozenset[str]:
+    filtered = filtered_paths(repo_root, rels)
+    # `--stdin-paths` reads one path per line, drops a final carriage return and unquotes a path
+    # that starts with a quote.
+    plain = [
+        rel
+        for rel in rels
+        if rel not in filtered and "\n" not in rel and not rel.endswith("\r") and rel[:1] != '"'
+    ]
+    if not plain:
+        return frozenset()
+    entries = _head_entries(repo_root)
+    linked: dict[str, bool] = {}
+    committed: dict[str, str] = {}
+    for rel in plain:
+        mode, _, object_id = entries.get(rel, ("", "", ""))
+        if mode not in (REGULAR_MODE, EXECUTABLE_MODE) or _behind_link(repo_root, rel, linked):
+            continue
+        if _disk_mode(repo_root / rel) == mode:
+            committed[rel] = object_id
+    if not committed:
+        return frozenset()
+    answer = _inert_git(
+        repo_root,
+        *_NO_HIDDEN_DRIVER,
+        "hash-object",
+        "--stdin-paths",
+        stdin=b"".join(os.fsencode(rel) + b"\n" for rel in committed),
+    )
+    stored = answer.decode("ascii").splitlines()
+    return frozenset(
+        rel
+        for (rel, object_id), found in zip(committed.items(), stored, strict=True)
+        if found == object_id
+    )
+
+
 def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:
     committed: dict[str, str] = {}
     submodules: set[str] = set()
     algorithm = "sha1"
-    for entry in _inert_git(repo_root, "ls-tree", "-r", "-z", "HEAD").split(b"\0"):
-        if not entry:
-            continue
-        meta, _, name = entry.partition(b"\t")
-        mode, kind, object_id = meta.decode("ascii").split(" ")
+    for rel, (mode, kind, object_id) in _head_entries(repo_root).items():
         if len(object_id) == _SHA256_ID_LENGTH:
             algorithm = "sha256"
         if kind == "commit":
-            submodules.add(os.fsdecode(name))
+            submodules.add(rel)
         else:
-            committed[os.fsdecode(name)] = f"{mode} {object_id}"
+            committed[rel] = f"{mode} {object_id}"
     listed = _inert_git(
         repo_root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"
     ).split(b"\0")
@@ -165,6 +209,17 @@ def uncommitted_changes(repo_root: Path) -> Mapping[str, str]:
     return changes
 
 
+def _head_entries(repo_root: Path) -> dict[str, tuple[str, str, str]]:
+    """The mode, kind and object id of each path `HEAD` holds."""
+    entries: dict[str, tuple[str, str, str]] = {}
+    for entry in _inert_git(repo_root, "ls-tree", "-r", "-z", "HEAD").split(b"\0"):
+        if entry:
+            meta, _, name = entry.partition(b"\t")
+            mode, kind, object_id = meta.decode("ascii").split(" ")
+            entries[os.fsdecode(name)] = (mode, kind, object_id)
+    return entries
+
+
 def _behind_link(repo_root: Path, rel: str, linked: dict[str, bool]) -> bool:
     """Whether a folder above `rel` is a symbolic link; `linked` keeps each folder's answer."""
     parent = rel.rpartition("/")[0]
@@ -177,18 +232,24 @@ def _behind_link(repo_root: Path, rel: str, linked: dict[str, bool]) -> bool:
     return linked[parent]
 
 
-def _on_disk(path: Path, algorithm: str) -> str | None:
+def _disk_mode(path: Path) -> str | None:
+    """Git's mode of a regular file or a symbolic link, `None` for anything else."""
     try:
         status = path.lstat()
     except (FileNotFoundError, NotADirectoryError):
         return None
     if stat.S_ISLNK(status.st_mode):
-        mode, data = LINK_MODE, os.fsencode(os.readlink(path))
-    elif stat.S_ISREG(status.st_mode):
-        mode = EXECUTABLE_MODE if status.st_mode & stat.S_IXUSR else REGULAR_MODE
-        data = path.read_bytes()
-    else:
+        return LINK_MODE
+    if stat.S_ISREG(status.st_mode):
+        return EXECUTABLE_MODE if status.st_mode & stat.S_IXUSR else REGULAR_MODE
+    return None
+
+
+def _on_disk(path: Path, algorithm: str) -> str | None:
+    mode = _disk_mode(path)
+    if mode is None:
         return None
+    data = os.fsencode(os.readlink(path)) if mode == LINK_MODE else path.read_bytes()
     digest = hashlib.new(algorithm, b"blob %d\0" % len(data), usedforsecurity=False)
     digest.update(data)
     return f"{mode} {digest.hexdigest()}"

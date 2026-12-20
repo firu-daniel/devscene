@@ -5,6 +5,8 @@ any line, so a folder is tracked when any file under it is; `committed_text` is 
 `committed_file` is the path's mode and bytes at `HEAD` or the commit given, `None` for a folder;
 `head_commit` is `HEAD`'s commit id; `holds_commit` is `False`, not an error, for an id the
 repository does not hold; `filtered_paths` is the paths a `filter` attribute is set on;
+`stored_as_committed` is the regular files git would store as what `HEAD` holds, line endings
+converted, and runs no filter program;
 `committed_files` is every file `HEAD` holds at or under a path, `()` when it holds none. A non-zero
 git exit raises `RecordError` reading `git <args> in <root> exited <n> (<git's first stderr line>)`,
 and bytes `committed_text` cannot decode raise `RecordError` reading `<root>/<rel>: not UTF-8 text`.
@@ -42,6 +44,7 @@ from devscene_flow_host.records.git_tracked import (
     head_commit,
     holds_commit,
     is_tracked,
+    stored_as_committed,
     uncommitted_changes,
 )
 from round_fixtures import commit, git
@@ -384,6 +387,72 @@ def test_the_filtered_paths_are_those_that_select_a_filter_which_never_runs(
     # The plant is live: `git add` runs the program.
     git(root, "add", "é one.md")
     assert clean_ran.exists()
+
+
+def test_a_committed_file_with_converted_line_endings_is_stored_as_committed(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text(
+        "*.bat text eol=crlf\n*.md filter=planted\n", encoding="utf-8"
+    )
+    names = ("é one.bat", "edited.bat", "mode.bat", "linked.bat", "sub/behind.bat")
+    (root / "sub").mkdir()
+    for name in names:
+        (root / name).write_bytes(b"one\r\ntwo\r\n")
+    commit(root, [root / ".gitattributes", *(root / name for name in names)], "two")
+    assert committed_bytes(root, "é one.bat") == b"one\ntwo\n"
+    clean, clean_ran = _marker_script(tmp_path, "clean")
+    git(root, "config", "filter.planted.clean", f"'{clean}'")
+    (root / "edited.bat").write_bytes(b"one\r\nchanged\r\n")
+    (root / "mode.bat").chmod(0o755)
+    (root / "linked.bat").rename(tmp_path / "target.bat")
+    (root / "linked.bat").symlink_to(tmp_path / "target.bat")
+    (root / "sub").rename(tmp_path / "moved")
+    (root / "sub").symlink_to(tmp_path / "moved")
+    (root / "untracked.bat").write_bytes(b"one\r\ntwo\r\n")
+    assert "é one.bat" in uncommitted_changes(root)
+    rels = ("absent.bat", "docs/index.md", "untracked.bat", *names)
+    assert stored_as_committed(root, rels) == {"é one.bat"}
+    assert stored_as_committed(root, ("untracked.bat",)) == frozenset()
+    assert stored_as_committed(root, ()) == frozenset()
+    assert not clean_ran.exists()
+
+
+@pytest.mark.parametrize("name", ['"quoted".bat', "new\nline.bat", "return.bat\r"])
+def test_a_name_hash_object_cannot_take_is_not_stored_as_committed(
+    tmp_path: Path, name: str
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / name).write_bytes(b"one\n")
+    commit(root, [root / name], "two")
+    assert stored_as_committed(root, (name, "docs/index.md")) == {"docs/index.md"}
+
+
+@pytest.mark.parametrize("driver", ["unspecified", "unset"])
+@pytest.mark.parametrize("setting", ["clean", "process"])
+def test_a_driver_named_as_check_attr_prints_no_driver_never_runs(
+    tmp_path: Path, driver: str, setting: str
+) -> None:
+    root = tmp_path / "repo"
+    _repo(root)
+    (root / ".gitattributes").write_text(f"*.md filter={driver}\n", encoding="utf-8")
+    program, ran = _marker_script(tmp_path, "driver")
+    git(root, "config", f"filter.{driver}.{setting}", f"'{program}'")
+    git(root, "config", f"filter.{driver}.required", "true")
+    assert stored_as_committed(root, ("docs/index.md",)) == {"docs/index.md"}
+    assert not ran.exists()
+    # The plant is live: the same command without the emptied driver runs the program.
+    subprocess.run(
+        ["git", "-C", str(root), "hash-object", "docs/index.md"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        check=False,
+        timeout=60,
+    )
+    assert ran.exists()
 
 
 def test_a_missing_object_of_a_partial_clone_is_never_fetched(tmp_path: Path) -> None:

@@ -16,7 +16,7 @@ The rest of the diff raised nothing new. The step is reached from `_drive`, and 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Stop committing a line-ending-converted file a person has already committed _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Stop committing a line-ending-converted file a person has already committed _(layer: devscene-flow-host)_
 
 ---
 

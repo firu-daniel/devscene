@@ -42,3 +42,10 @@ In the last two cases the wrapper stored CRLF. That is its existing rule for eve
 - [ ] Tests:
   - `tests/test_git_tracked.py`: with `*.bat text eol=crlf`, a committed CRLF file is in `uncommitted_changes` and in `stored_as_committed`. The same file with an uncommitted edit, one with a changed executable bit, an untracked file and a path with a filter driver are not in `stored_as_committed`. Assert that the configured filter program never ran.
   - `tests/test_end_of_run_step.py`: with `data.md text eol=crlf`, the step parks on a check its fix cannot repair, the owner corrects and commits the file, and the answered step is `passed` with the record cleared, `run.calls()` equal to `0` and `run.fix_commits()` equal to `0`. Write the file with `write_bytes`, so its CRLF endings are explicit.
+
+**Deviations from plan:**
+
+- `stored_as_committed` also leaves out a path that ends with a carriage return: `--stdin-paths` drops that character, so git would hash another path.
+- `check-attr` prints a driver named `unspecified` or `unset` exactly as it prints no driver, so `filtered_paths` does not return its paths and `hash-object` would run its program outside the sandbox. The `hash-object` call therefore empties both drivers with `-c filter.<name>.clean=`, `process=` and `required=false`. `test_a_driver_named_as_check_attr_prints_no_driver_never_runs` holds this.
+- `uncommitted_changes` now reads `HEAD` through `_head_entries`, and `_on_disk` reads the mode through `_disk_mode`, both shared with `stored_as_committed`. Their behaviour is unchanged.
+- One test beyond the list: a converted file the owner leaves uncommitted is still committed.
