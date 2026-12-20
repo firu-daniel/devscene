@@ -171,6 +171,7 @@ This list is closed for plugin files: no plugin file outside it points at the mo
 
 This list is for the heading `## Dispatch blocks` and the three under it: `### The writer's dispatch blocks`, `### The business-parity gate's dispatch block` and `### The architecture gate's dispatch block`. It is not closed, and a new citer still joins it. Pointers from the file's own sections are not entries.
 
+- `plugin/instructions/user_review_fixes_instructions_autonomous.md` — the bullet **(a) Fix-plan convergence gates**, which reads the two gates' findings folders from the `findings_folder:` lines of their blocks
 - `cli/templates/scripts/flows/user_review_fix_planning.graph.json` and its copy `scripts/flows/user_review_fix_planning.graph.json` — the `promptSource` of `fix_plan_writer`, `business_parity_review` and `architecture_review`, one heading each
 - `devscene-flow-host/tests/test_core_agreement.py` — the fix-planning cases, which name the two gates' headings and plant changed copies of the core; the checks are `devscene-flow-host/tests/core_agreement.py`'s
 - `devscene-flow-host/tests/test_fix_plan_dispatch.py` — the case of a missing block, which names the writer's and the business-parity gate's headings

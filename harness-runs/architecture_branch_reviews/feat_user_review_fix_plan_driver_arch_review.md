@@ -6,7 +6,7 @@ Branch `feat_user_review_fix_plan_driver`, reviewed 2026-12-20 against `origin/d
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — List the fix-implementation fork as a citer of the core's dispatch blocks _(layer: general)_
+1. [x] **Finding 1** — List the fix-implementation fork as a citer of the core's dispatch blocks _(layer: general)_
 2. [ ] **Finding 2** — Move the fix-planning park's prose blocks into its template directory _(layer: devscene-flow-host)_
 
 ## Must Fix
