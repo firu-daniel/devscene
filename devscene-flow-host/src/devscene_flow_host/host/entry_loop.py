@@ -36,7 +36,10 @@ The rule:
   `Failed("agent", "check_review_limit at '<node>': row <row> has no review limit")`.
 - `commit_entry` runs `commit_unit` with the row's unit kind, the rendered index, the entry's
   `id`, the rendered findings folder when the row has one, and `require_work` from
-  `UnitNotes.require_work`. A `CommitNoWorkError` (exit 5: nothing ticked) is
+  `UnitNotes.require_work`. On a row whose `severity_prefix` is `True` it first reads the entry's
+  severity with `read_fix_severity`, and for `should` alone passes `prefix`: the detail file's
+  `read_commit_type`, or `chore` when the file states none. Any other severity, or none, passes no
+  `prefix`, which the wrapper would refuse there. A `CommitNoWorkError` (exit 5: nothing ticked) is
   `Completed(NO_WORK_OUTCOME, <its message>)`: it does not mark the guard's commit, discards the
   drained notes and narrates `<unit label> not committed: no work file in the tree — redoing the
   unit from pick`. Any call that reached a commit or exit 3 marks the guard's commit. Its result
@@ -45,8 +48,9 @@ The rule:
   `unit_loop_core.md` → `## The unit loop` step 6's line, `<unit label> committed: <sha>
   <subject>`, `<sha>` `not reported` when the call printed none, with each of an
   `already-[x]` `plan_flipped:` report, a `staged:` line, an `index_sync:` line and every
-  `UnitNotes.drain()` clause appended verbatim after `; `, in that order. A `committed` outcome
-  first calls the `on_committed` callback with the unit's `park_unit`, a no-op by default.
+  `UnitNotes.drain()` clause appended verbatim after `; `, in that order, then `commit type not
+  stated: chore` when the prefix was that default. A `committed` outcome first calls the
+  `on_committed` callback with the unit's `park_unit`, a no-op by default.
 - `flip_row_entry` is checked before the index's first `[ ]` entry is taken: a row whose
   `ledger_entry` is `None` is `Failed("agent", "flip_row_entry at '<node>': row <row> owns no
   ledger entry")`, and an index keeping a `[ ]` entry `Failed("agent", "flip_row_entry at
@@ -146,6 +150,7 @@ from devscene_flow_host.host.push_points import PushPointError, push_branch
 from devscene_flow_host.host.time_budget import CALL_SECONDS, DISPATCH_SECONDS
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.fix_severity import read_commit_type, read_fix_severity
 from devscene_flow_host.records.ledger import RESOLVED_VALUES, read_ledger_entries
 from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 
@@ -193,6 +198,8 @@ FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
 )
 _CLAUSE_SEPARATOR: Final = "; "
 _NOT_REPORTED: Final = "not reported"
+_DEFAULT_COMMIT_TYPE: Final = "chore"
+_COMMIT_TYPE_NOT_STATED: Final = f"commit type not stated: {_DEFAULT_COMMIT_TYPE}"
 _NO_WORK_LINE: Final = (
     "{label} not committed: no work file in the tree — redoing the unit from pick"
 )
@@ -241,7 +248,8 @@ class LoopRow:
     ledger entry the row owns, `None` when it owns none. `generator` is the reviewer writing the
     index, `None` when the index exists before the loop. `park_label` is the template, over `{k}`
     and `{n}`, of the unit's name in a park and in its answer's delivery, `""` meaning
-    `unit_label`."""
+    `unit_label`. `severity_prefix` is `True` when the index groups its findings by severity and a
+    Should Fix is committed under its own commit type."""
 
     row: str
     index: str
@@ -256,6 +264,7 @@ class LoopRow:
     ledger_entry: str | None = None
     generator: ReviewGenerator | None = None
     park_label: str = ""
+    severity_prefix: bool = False
 
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:
@@ -436,6 +445,7 @@ class EntryLoopFunctions:
                 n=str(entry.position),
             )
         )
+        prefix, type_stated = self._commit_prefix(entry)
         try:
             result = await commit_unit(
                 self._wrapper,
@@ -444,6 +454,7 @@ class EntryLoopFunctions:
                 plan=self._index(),
                 unit_id=entry.id,
                 findings=findings,
+                prefix=prefix,
                 require_work=self._notes.require_work,
             )
         except CommitNoWorkError as error:
@@ -466,10 +477,31 @@ class EntryLoopFunctions:
             if result.index_sync is not None:
                 clauses.append(f"{INDEX_SYNC_KEY}: {result.index_sync}")
             clauses.extend(self._notes.drain())
+            if not type_stated:
+                clauses.append(_COMMIT_TYPE_NOT_STATED)
             sha = result.commit_sha or _NOT_REPORTED
             line = f"{unit_label(row, entry)} committed: {sha} {result.subject or ''}".rstrip()
             self._narrate(_CLAUSE_SEPARATOR.join([line, *clauses]))
         return outcome
+
+    def _commit_prefix(self, entry: ReadinessEntry) -> tuple[str | None, bool]:
+        """The second value is `False` only when the prefix is the default for an unstated type."""
+        row = self._row
+        if not row.severity_prefix:
+            return None, True
+        if read_fix_severity(self._repo_root / self._index(), entry.id) != "should":
+            return None, True
+        detail = loop_path(
+            row.detail_file,
+            state_dir=self._state_dir,
+            branch=self._branch,
+            k=entry.id,
+            n=str(entry.position),
+        )
+        stated = read_commit_type(self._repo_root / detail)
+        if stated is None:
+            return _DEFAULT_COMMIT_TYPE, False
+        return stated, True
 
     async def _flip_row_entry(self, call: Call) -> NodeResult:
         row = self._row

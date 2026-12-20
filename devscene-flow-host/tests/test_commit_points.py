@@ -11,18 +11,19 @@ the last stdout `error: ` line's cause or `no message`; and leaves no child behi
 the caller's check finds the commit landed, which is `None`, and raises the second refusal;
 `landed_wrong_reason` names each way a commit can land other than asked, and nothing for a clean
 landing or an exit-`3` result; `commit_unit` runs the wrapper's `--unit` form with `--findings`
-only when given, `--require-work` last and only when asked, and never `--push`, maps its exits as
-`commit_artifact` does and exit `5` to a `CommitNoWorkError`, reads `staged:` and
-`index_sync:`, and refuses an unknown unit before any child runs; `unit_landed_wrong_reason` names
-a missing `commit_sha:` and an untick, and nothing for a ticked or already-ticked entry;
+only when given, then `--prefix` only when given, `--require-work` last and only when asked, and
+never `--push`, maps its exits as `commit_artifact` does and exit `5` to a `CommitNoWorkError`,
+reads `staged:` and `index_sync:`, and refuses an unknown unit before any child runs;
+`unit_landed_wrong_reason` names a missing `commit_sha:` and an untick, and nothing for a ticked or
+already-ticked entry;
 `commit_review_file` runs the wrapper's `--unit review_plan_file` form with `--plan`, then
 `--extra` only when given, then `--flip` only when given, never `--push` or `--id`, and maps exits
 `0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
 line, a loop row's `A`, a review entry, each skeptic review entry, the code-review entry `C`, the
 docs entry `Dd`, the branch-statistics entry `Ds`, the improvement-observations entry `Do`, the
-clarification-digest entry `Dc` and the run-complete entry `D` as well as a planning entry, leaves
-a resolved one byte-identical, and refuses an unknown entry, the QA entry `E` included, a missing
-ledger and a missing line with their exact messages.
+clarification-digest entry `Dc`, the run-complete entry `D` and the fix-implementation entry `R3`
+as well as a planning entry, leaves a resolved one byte-identical, and refuses an unknown entry, the
+QA entry `E` included, a missing ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -471,6 +472,7 @@ def _unit(
     *,
     unit_id: str = "3",
     findings: str | None = None,
+    prefix: str | None = None,
     require_work: bool = False,
 ) -> CommitResult:
     return asyncio.run(
@@ -481,6 +483,7 @@ def _unit(
             plan=_PLAN,
             unit_id=unit_id,
             findings=findings,
+            prefix=prefix,
             require_work=require_work,
         )
     )
@@ -511,6 +514,24 @@ def test_require_work_is_passed_last_after_findings(tmp_path: Path) -> None:
     assert _calls(wrapper) == [
         f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
         "\t--findings\tr/item_2\t--require-work"
+    ]
+
+
+def test_a_prefix_is_passed_after_findings_and_before_require_work(tmp_path: Path) -> None:
+    wrapper = _plant_wrapper(tmp_path)
+    worktree = _worktree(tmp_path)
+    _unit(
+        wrapper,
+        worktree,
+        "review_item",
+        unit_id="2",
+        findings="r/item_2",
+        prefix="refactor",
+        require_work=True,
+    )
+    assert _calls(wrapper) == [
+        f"--repo\t{worktree}\t--unit\treview_item\t--plan\t{_PLAN}\t--id\t2"
+        "\t--findings\tr/item_2\t--prefix\trefactor\t--require-work"
     ]
 
 
@@ -754,7 +775,7 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc or D, not 'P4'"
+        " C, G, Dd, Ds, Do, Dc, D or R3, not 'P4'"
     )
 
 
@@ -764,7 +785,7 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc or D, not 'B'"
+        " C, G, Dd, Ds, Do, Dc, D or R3, not 'B'"
     )
 
 
@@ -902,6 +923,16 @@ def test_the_closing_entry_is_flipped(tmp_path: Path) -> None:
     )
 
 
+def test_the_fix_implementation_entry_is_flipped_and_its_neighbours_left_open(
+    tmp_path: Path,
+) -> None:
+    ledger = _plant_ledger(tmp_path, "- [x] R2. r\n- [ ] R3. All implemented\n- [ ] RU. u\n")
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "R3") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        "- [x] R2. r\n- [x] R3. All implemented\n- [ ] RU. u\n"
+    )
+
+
 def test_the_qa_entry_is_still_refused(tmp_path: Path) -> None:
     text = "- [ ] E. QA resolved\n- [ ] D. Run complete\n"
     ledger = _plant_ledger(tmp_path, text)
@@ -909,7 +940,7 @@ def test_the_qa_entry_is_still_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "E")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc or D, not 'E'"
+        " C, G, Dd, Ds, Do, Dc, D or R3, not 'E'"
     )
     assert ledger.read_bytes() == text.encode("utf-8")
 

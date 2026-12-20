@@ -32,9 +32,10 @@ The rule:
   after a second it raises a `CommitPointError` with that refusal's one-line cause.
 - `commit_unit` is `plugin/instructions/unit_loop_core.md` → `## The unit loop` step 5's call less
   its push: `bash <wrapper> --repo <worktree> --unit <unit> --plan <plan> --id <unit_id>
-  [--findings <findings>] [--require-work]`, `--require-work` only when `require_work` is true,
-  never `--push`, `unit` `task` or `review_item` or a `ValueError` before any child runs. It
-  shares `commit_artifact`'s child, return-block read and exit mapping, the messages naming
+  [--findings <findings>] [--prefix <prefix>] [--require-work]`, `--prefix` only when `prefix` is
+  given, `--require-work` only when `require_work` is true, never `--push`,
+  `unit` `task` or `review_item` or a `ValueError` before any child runs. It shares
+  `commit_artifact`'s child, return-block read and exit mapping, the messages naming
   `--unit <unit>` in place of `--artifact <kind>`. `staged` and `index_sync` are read from the
   return block like every other key, `None` when absent.
 - `landed_wrong_reason` is `None` for an exit-`3` result and for a commit that landed as asked;
@@ -57,10 +58,11 @@ The rule:
   code-review fix entry (`CODE_REVIEW_ENTRY`), the Run gates entry (`RUN_GATES_ENTRY`), the docs
   entry `Dd` (`DOCS_ENTRY`), the branch-statistics entry `Ds` (`STATISTICS_ENTRY`), the
   improvement-observations entry `Do` (`OBSERVATIONS_ENTRY`), the clarification-digest
-  entry `Dc` (`CLARIFICATION_DIGEST_ENTRY`) or the run-complete entry `D` (`RUN_COMPLETE_ENTRY`),
-  any other a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
-  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves
-  the file untouched and returns `False`. The file is replaced atomically, through a temporary file
+  entry `Dc` (`CLARIFICATION_DIGEST_ENTRY`), the run-complete entry `D` (`RUN_COMPLETE_ENTRY`) or
+  the user-review engine's fix-implementation entry `R3` (`FIX_IMPLEMENTATION_ENTRY`), any other
+  a `ValueError`. The first line opening an entry's mark decides; `- [ ] <id>.` becomes
+  `- [x] <id>.` with the rest of the line kept and returns `True`; `[x]` or `[-]` leaves the file
+  untouched and returns `False`. The file is replaced atomically, through a temporary file
   in its own directory and `os.replace`, with mode `0o644`. It writes the file only; the
   `ledger-flip` commit is the caller's next `commit_artifact` call.
 
@@ -95,6 +97,7 @@ from devscene_flow_host.records.ledger import (
     CODE_REVIEW_ENTRY,
     DOCS_ENTRY,
     DONE_MARK,
+    FIX_IMPLEMENTATION_ENTRY,
     IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_MARK,
@@ -152,6 +155,7 @@ _FLIPPABLE_ENTRIES: Final = (
     OBSERVATIONS_ENTRY,
     CLARIFICATION_DIGEST_ENTRY,
     RUN_COMPLETE_ENTRY,
+    FIX_IMPLEMENTATION_ENTRY,
 )
 REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
@@ -268,6 +272,7 @@ async def commit_unit(
     plan: str,
     unit_id: str,
     findings: str | None = None,
+    prefix: str | None = None,
     require_work: bool = False,
 ) -> CommitResult:
     if unit not in UNIT_KINDS:
@@ -284,6 +289,7 @@ async def commit_unit(
         "--id",
         unit_id,
         *(["--findings", findings] if findings is not None else []),
+        *(["--prefix", prefix] if prefix is not None else []),
         *(["--require-work"] if require_work else []),
     ]
     return await _run_wrapper(argv, worktree, f"--unit {unit}")
@@ -400,7 +406,7 @@ def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) 
     if entry not in _FLIPPABLE_ENTRIES:
         raise ValueError(
             "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-            f" C, G, Dd, Ds, Do, Dc or D, not '{entry}'"
+            f" C, G, Dd, Ds, Do, Dc, D or R3, not '{entry}'"
         )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()

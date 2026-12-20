@@ -60,6 +60,8 @@ PLANNING_ENTRIES: Final = ("P1", "P2", "P3")
 # The fix-planning entries' ids in the user-review template
 # (`host/ledger_templates/user_review.md`): the converged plan, then its commit.
 FIX_PLANNING_ENTRIES: Final = ("R1", "R2")
+# The fix-implementation entry's id in the same template.
+FIX_IMPLEMENTATION_ENTRY: Final = "R3"
 IMPLEMENTATION_ENTRY: Final = "A"
 # Phase A1.5's and Phase A2's ids in `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, each the generating entry then the fix entry.

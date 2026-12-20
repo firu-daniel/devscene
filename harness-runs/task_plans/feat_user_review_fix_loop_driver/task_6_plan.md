@@ -28,3 +28,7 @@ The commit wrapper works out the type from the finding's severity: `fix` for a M
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_severity.py`, and the same for `tests/test_commit_points.py` and `tests/test_entry_loop.py`, pass.
 - No path passes `--prefix` for a Must Fix or a Nice to Have, since the wrapper refuses it there.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/README.md` is not a listed target; its `records` row in `## The layers` lists every reader, so the two new readers were added there.

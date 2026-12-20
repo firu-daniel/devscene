@@ -9,14 +9,17 @@ no open entry and on the callable's `RecordError`; `commit_entry` runs the wrapp
 and narrates `<unit label> committed: <sha>
 <subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
 saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
-`no_work` without tripping `pick`'s guard; `flip_row_entry` fails a row owning no ledger entry
-and an index keeping a `[ ]` entry without running the wrapper, and otherwise ticks the row's
-ledger entry and always makes one unpushed `ledger-flip` commit, mapped as every commit is; on a
-row with a review generator an absent index is the readiness error whatever the generating entry's
-mark, an index with no entry has no open unit, `commit_review` commits the index with the
-generating tick, with or without a finding in it, and refuses a row with no generator and an
-absent index, and `PARITY_ROW`'s `commit_review` passes no `--extra`; on a generator
-with a meta-review `commit_review` also passes the meta-review's folder as `--extra`,
+`no_work` without tripping `pick`'s guard; on a row with `severity_prefix` it passes `--prefix` for
+a Should Fix alone, the finding file's commit type, or `chore` with the line then ending `commit
+type not stated: chore`, and fails before the wrapper runs when that file is absent;
+`flip_row_entry` fails a row owning no ledger entry and an index keeping a `[ ]` entry without
+running the wrapper, and otherwise ticks the row's ledger entry and always makes one
+unpushed `ledger-flip` commit, mapped as every commit is; on a row with a review generator an absent
+index is the readiness error whatever the generating entry's mark, an index with no entry has no
+open unit, `commit_review` commits the index with the generating tick, with or without a
+finding in it, and refuses a row with no generator and an absent index, and `PARITY_ROW`'s
+`commit_review` passes no `--extra`; on a generator with a meta-review `commit_review` also passes
+the meta-review's folder as `--extra`,
 `commit_questions` commits the index with that `--extra` and no `--flip`, exit 3 included, and
 refuses a row with no question park and an absent index, and `flip_meta_entry` refuses a row
 with no meta-review and a generating entry still `[ ]`, and otherwise ticks the meta entry;
@@ -48,6 +51,7 @@ from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
+import pytest
 from graphscene import Call, Completed, Dispatch, Failed, NodeResult
 
 from devscene_flow_host.host.entry_loop import (
@@ -439,6 +443,77 @@ def test_a_commit_with_no_pick_in_this_drive_requires_work(tmp_path: Path) -> No
     assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
         f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
     ]
+
+
+# --- commit_entry's severity prefix -------------------------------------------------------------
+
+_SEVERITY_ROW = replace(_FINDING_ROW, severity_prefix=True)
+_SEVERITY_SECTIONS = (
+    "## Must Fix\n\n### 1. a\n\n## Should Fix\n\n### 2. b\n\n## Nice to Have\n\n### 3. c\n\n"
+)
+
+
+def _plant_finding(tmp_path: Path, finding_id: str, detail: str | None) -> tuple[Path, Path]:
+    root, wrapper = _plant(
+        tmp_path,
+        _SEVERITY_SECTIONS + _index(f"1. [ ] **Finding {finding_id}** — t _(layer: cli)_"),
+        subject="s",
+    )
+    if detail is not None:
+        path = root / "state" / "reviews" / f"finding_{finding_id}.md"
+        path.parent.mkdir()
+        path.write_text(detail, encoding="utf-8")
+    return root, wrapper
+
+
+@pytest.mark.parametrize(
+    ("finding_id", "detail", "prefix", "clause"),
+    [
+        ("1", "**Commit type:** refactor\n", "", ""),
+        ("2", "**Commit type:** refactor\n", " --prefix refactor", ""),
+        ("2", "**Commit type:** chore\n", " --prefix chore", ""),
+        ("2", "### 2. b\n", " --prefix chore", "; commit type not stated: chore"),
+        ("3", "**Commit type:** chore\n", "", ""),
+    ],
+)
+def test_a_severity_row_passes_a_prefix_for_a_should_fix_alone(
+    tmp_path: Path, finding_id: str, detail: str, prefix: str, clause: str
+) -> None:
+    root, wrapper = _plant_finding(tmp_path, finding_id, detail)
+    narrated: list[str] = []
+    notes = UnitNotes()
+    notes.add("a flag")
+    functions = _functions(_SEVERITY_ROW, root, wrapper, narrated=narrated, notes=notes)
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_item --plan {_INDEX_REL} --id {finding_id}"
+        f" --findings state/fixes/item_1/{prefix} --require-work"
+    ]
+    assert narrated == [f"Item 1 committed: {_SHA} s; a flag{clause}"]
+
+
+def test_a_row_without_severity_prefix_passes_no_prefix_for_a_should_fix(tmp_path: Path) -> None:
+    root, wrapper = _plant_finding(tmp_path, "2", "**Commit type:** refactor\n")
+    narrated: list[str] = []
+    functions = _functions(_FINDING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_item --plan {_INDEX_REL} --id 2"
+        " --findings state/fixes/item_1/ --require-work"
+    ]
+    assert narrated == [f"Item 1 committed: {_SHA} s"]
+
+
+def test_a_should_fix_with_no_finding_file_fails_before_the_wrapper_runs(tmp_path: Path) -> None:
+    root, wrapper = _plant_finding(tmp_path, "2", None)
+    functions = _functions(_SEVERITY_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit", "commit_entry")) == Failed(
+        "agent", f"the finding file '{root}/state/reviews/finding_2.md' does not exist"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
 
 
 # --- flip_row_entry -----------------------------------------------------------------------------

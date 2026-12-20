@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_loop_dr
 3. [x] **Task 3** — Hold the assumption line aligned with the layer reviewer _(layer: cli)_ _(points: 5)_
 4. [x] **Task 4** — Add the graph the run driver walks to implement a round's fixes _(layer: cli)_ _(points: 15)_
 5. [x] **Task 5** — Give the per-entry loop a review limit step _(layer: devscene-flow-host)_ _(points: 20)_
-6. [ ] **Task 6** — Commit a user-review fix under its severity's commit type _(layer: devscene-flow-host)_ _(points: 15)_
+6. [x] **Task 6** — Commit a user-review fix under its severity's commit type _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Count a fix's failed reviews from its review files _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Send each layer's failed review back to its implementer _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Declare the fix row and match answers to one fix of one round _(layer: devscene-flow-host)_ _(points: 20)_
