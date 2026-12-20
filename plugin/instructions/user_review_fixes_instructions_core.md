@@ -60,7 +60,7 @@ The fork you were dispatched via binds each name below. **An unbound binding is 
    | `<per_item_findings_root>` | `<state_dir>/user_review_fix_plan_point_reviews/<branch>_fix_plan/` | — |
    | `<ui_test_index>` | `<state_dir>/ui_test_plans/<branch>_ui_test_plan.md` | The UI-test plan **index**. Its absence does **not** skip `## Phase QA`. |
    | `<ui_test_files_dir>` | `<state_dir>/ui_test_plans/<branch>/` | The per-test detail folder (`ui_test_<N>.md`). |
-   | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review_<round>/` | Each qa-tester dispatch writes its index `qa_review_<iteration>_t<T>.md` and its `finding_t<T>_<N>.md` files here; you assemble the merged round index `qa_review_<iteration>.md` here from them. QA.0 resolves `<round>` to the **next free** slot. |
+   | `<qa_review_findings_dir>` | `<state_dir>/qa_reviews/<branch>_qa_review_<round>/` | Each qa-tester dispatch writes its index `qa_review_<iteration>_t<T>.md` and its `finding_t<T>_<N>.md` files here; you assemble the merged round index `qa_review_<iteration>.md` here from them. QA.1+ resolves `<round>` to the **next free** slot. |
    | `<qa_review_path>` | **do NOT pre-compute as a literal** | Bind it at runtime to `<qa_review_findings_dir>qa_review_<iteration>.md`, the merged round index of the cited Phase E's E.2. |
    | `<qa_fix_findings_root>` | `<state_dir>/qa_review_point_reviews/<branch>_qa_review_<round>/` | The QA-fix per-item reviewer findings root (`item_<N>/`), mirroring the same `<round>` suffix. |
    | `<gate_key>` | `review_<n>` | `<n>` is the round `<fix_plan_path>` carries: the unsuffixed `<branch>_fix_plan.md` is `1`, `<branch>_fix_plan_<N>.md` is `N`. |
@@ -124,33 +124,43 @@ Row `UR-A`'s readiness index is the **fix-plan index** (`<fix_plan_path>`), so P
 
 ## Phase QA — UI-test augment + QA loop
 
-**Skip this phase unless `phases.qa` is `true` in `devscene.config.json`.** Where this flow keeps a flow-progress ledger, read that gate from the `phases:` line of its `## Run mode` block, never from the live configuration. Skip it too when the ledger seeded this phase's entry, `R4`, with the skipped-phase marker, on the gate or on the execution-environment ground `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.3` records, and when QA.0's writer returns an `outcome` of `no_ui` — never because `<ui_test_index>` is absent. On any of these, skip the rest of the phase — no dev server, no browser, no `qa-tester` dispatch — note which one fired, and go to **Phase G**; do not fail.
+**Skip this phase unless `phases.qa` is `true` in `devscene.config.json`.** Where this flow keeps a flow-progress ledger, read that gate from the `phases:` line of its `## Run mode` block, never from the live configuration. When it fires, skip both halves below, note it, and go to **Phase G**; do not fail.
 
-After Phase A, augment the UI-test plan (QA.0), then run the orchestration core's Phase E over it (QA.1+).
+After Phase A, update the UI-test plan (QA.0), then run the orchestration core's Phase E over it (QA.1+). QA.1+ has further gates of its own; QA.0 has none.
 
-### QA.0 Resolve the round suffix, then augment the UI-test plan
+### QA.0 Update the UI-test plan
 
-1. **Resolve `<round>` to the next free slot.** Run `ls -d <state_dir>/qa_reviews/<branch>_qa_review <state_dir>/qa_reviews/<branch>_qa_review_* 2>/dev/null` and pick the **next free** suffix; never reuse an existing folder. If no folder exists, `<round> = 1` and `<qa_review_findings_dir> = <state_dir>/qa_reviews/<branch>_qa_review/` (unsuffixed); otherwise `<round>` = one past the highest existing suffix and `<qa_review_findings_dir> = <state_dir>/qa_reviews/<branch>_qa_review_<round>/`. The QA-fix reviewer root `<qa_fix_findings_root>` takes the same suffix (`<state_dir>/qa_review_point_reviews/<branch>_qa_review[_<round>]/`).
-2. **Augment (or, if absent, write) the UI-test plan.** Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt; heartbeat e.g. `[QA · ui-test-augment · iter 0] → ui-tests-plan-writer  (#N)`), then dispatch `ui-tests-plan-writer` with this prompt **in every case**, whether or not `<ui_test_index>` already exists on disk:
+Run this step in a headless round too, and when `R4` is `[-]`. Start no dev server and no browser for it.
 
-   ```
-   Augment the UI-test plan. Branch: <branch>. Additional input: user-review fix plan <fix_plan_path> (+ its finding_<K>.md files under <fix_finding_dir>). Index: <ui_test_index>. Per-test files: <ui_test_files_dir>.
-   ```
+**Augment (or, if absent, write) the UI-test plan.** Apply the **safety contract** (STOP check → increment counter → heartbeat → compose the prompt; heartbeat e.g. `[QA · ui-test-augment · iter 0] → ui-tests-plan-writer  (#N)`), then dispatch `ui-tests-plan-writer` with this prompt **in every case**, whether or not `<ui_test_index>` already exists on disk:
 
-   Do not dispatch `ui-tests-plan-reviewer` on the augmented plan.
+```
+Augment the UI-test plan. Branch: <branch>. Additional input: user-review fix plan <fix_plan_path> (+ its finding_<K>.md files under <fix_finding_dir>). Index: <ui_test_index>. Per-test files: <ui_test_files_dir>.
+```
 
-   Read the writer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
+Do not dispatch `ui-tests-plan-reviewer` on the augmented plan.
 
-   - An `outcome` of `returned` → bind `<ui_test_index>` to `` `ui-tests-plan-writer.ui_test_index` `` and `<ui_test_files_dir>` to `` `ui-tests-plan-writer.ui_test_files_dir` ``, and continue to QA.1+.
-   - An `outcome` of `no_ui` (nothing to test) → **skip the QA loop (QA.1+) entirely**, do **not** start the dev server, and record "QA skipped — no UI to test (writer returned `no_ui`)" for the Done summary.
-   - An `outcome` of `questions` (e.g., a fix introduced behaviour with no test-attribute locator to assert on) → **stop and route each `` `ui-tests-plan-writer.questions` `` item through `<ask>`** — do not proceed to the QA loop with an incomplete plan.
-   - An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, quoting `` `ui-tests-plan-writer.blocker` `` or naming the check that failed.
+**Where this flow keeps no ledger**, run `git status --short -- <ui_test_index> <ui_test_files_dir>` right after the writer returns and before any commit, and keep the result for `### D.2 Done summary`: any line means the plan was updated, no line means there was nothing to add.
+
+Read the writer's return as `${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## Reading a return` states:
+
+- An `outcome` of `returned` → bind `<ui_test_index>` to `` `ui-tests-plan-writer.ui_test_index` `` and `<ui_test_files_dir>` to `` `ui-tests-plan-writer.ui_test_files_dir` ``, and continue to QA.1+, which applies its own gates.
+- An `outcome` of `no_ui` (nothing to test) → **skip QA.1+**, and record "QA skipped — no UI to test (writer returned `no_ui`)" for the Done summary.
+- An `outcome` of `questions` (e.g., a fix introduced behaviour with no test-attribute locator to assert on) → **stop and route each `` `ui-tests-plan-writer.questions` `` item through `<ask>`** — do not proceed to the QA loop with an incomplete plan.
+- An `outcome` of `blocker`, or the third consecutive return that fails the check (`${CLAUDE_PLUGIN_ROOT}/instructions/agent_return_contract.md` → `## A return that fails the check`) → `<escalate>`, quoting `` `ui-tests-plan-writer.blocker` `` or naming the check that failed.
 
 ### QA.1+ Run the QA loop (Phase E, E.0–E.4)
 
+**Skip this step when any of these holds** — no dev server, no browser, no `qa-tester` dispatch. Note which one fired, and go to **Phase G**; do not fail:
+
+- The ledger seeded the QA run's entry, `R4`, `[-]`, on the gate or on the execution-environment ground `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.3` records.
+- QA.0's writer returned an `outcome` of `no_ui`. A session that did not run QA.0 itself reads `no_ui` from `RU` `[x]` with no `<ui_test_index>` on disk.
+
+**Resolve `<round>` to the next free slot.** Run `ls -d <state_dir>/qa_reviews/<branch>_qa_review <state_dir>/qa_reviews/<branch>_qa_review_* 2>/dev/null` and pick the **next free** suffix; never reuse an existing folder. If no folder exists, `<round> = 1` and `<qa_review_findings_dir> = <state_dir>/qa_reviews/<branch>_qa_review/` (unsuffixed); otherwise `<round>` = one past the highest existing suffix and `<qa_review_findings_dir> = <state_dir>/qa_reviews/<branch>_qa_review_<round>/`. The QA-fix reviewer root `<qa_fix_findings_root>` takes the same suffix (`<state_dir>/qa_review_point_reviews/<branch>_qa_review[_<round>]/`).
+
 Now run **Phase E (E.0–E.4) of `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase E — QA testing` verbatim**, with these substitutions only:
 
-- `<qa_review_findings_dir>` and `<qa_fix_findings_root>` start from QA.0's `<round>`, and so does the round; each re-test (E.4) takes the next free one.
+- `<qa_review_findings_dir>` and `<qa_fix_findings_root>` start from the `<round>` resolved above, and so does the round; each re-test (E.4) takes the next free one.
 - `MAX_QA_ROUNDS = 3` counts the rounds of this phase, not the folder suffix: a phase that starts at `<round> = 4` still gets 3 rounds.
 - This file's `## Safety contract` governs every dispatch, and its `MAX_TOTAL_DISPATCHES` counts them.
 - Heartbeats carry the `QA` phase tag, e.g. `[QA · qa · test 3 · iter 0] → qa-tester  (#N)` and `[QA · Finding 2 · presentation · iter 0] → layer-implementer  (#N)`.
@@ -161,7 +171,7 @@ When the round verdict is PASS (no `[ ]` entry remains in `<ui_test_index>` afte
 
 ## Phase G — Run gates
 
-Run this phase after Phase QA — or after Phase QA was skipped, by whichever of its gates — and before Phase D. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` (G.0–G.5) **verbatim**; it is the only step of this flow that runs `<test_cmd>`, and the only one that runs `<typecheck_cmd>` over the whole tree on the flow's behalf, both through its one wrapper call. These substitutions only:
+Run this phase after Phase QA — or after all or part of Phase QA was skipped, by whichever of its gates — and before Phase D. Run `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Phase G — Run gates` (G.0–G.5) **verbatim**; it is the only step of this flow that runs `<test_cmd>`, and the only one that runs `<typecheck_cmd>` over the whole tree on the flow's behalf, both through its one wrapper call. These substitutions only:
 
 - Its path placeholders resolve from this file's `## Setup` step 2, so the wrapper label is `review_<n>_round_<gate_round>` and row `G.4` walks this round's test fix plan.
 - Its heartbeats keep the `G` phase tag.
@@ -203,6 +213,7 @@ List the per-item review files that carry a **Should Fix** or **Nice to Have** o
 Emit the Done summary — a short summary. **Every figure in it is computed here by a named command, taken from an agent's contract return, or counted off an artifact this session itself walked; a number of any other provenance is not stated.** Where a figure's source is unreachable to this session — it re-entered after a pause and did not itself walk the phase — say **that** and name what is missing, never omit the bullet and never state a remembered number. Never report one arm in another's words. No bullet is a gate. The bullets:
 
 - Number of fix items committed in Phase A (the count of `[x]` entries in the fix plan's `## Phase 2 Readiness — Ordered Fix List` section).
+- **UI-test plan (QA.0): updated for this round's fixes, `<tests_count>` tests in the plan** — `<tests_count>` being `` `ui-tests-plan-writer.tests_count` `` — or "nothing to add for this round's fixes", or "no plan — branch renders no UI (the writer returned `no_ui`)", or "phase not enabled", with the authority the QA bullet below names for that arm. Where this flow keeps no ledger, QA.0's `git status` result tells updated from nothing to add. Where it keeps one, an earlier session of the round may have committed the update: use the driving fork's rule instead.
 - **QA (Phase QA): passed on round N, with X findings fixed across the rounds** — or "skipped — branch renders no UI (the QA.0 UI-test writer returned `no_ui`)" if there was nothing to test, or "phase not enabled (authority: the `phases:` line the run's ledger recorded from `devscene.config.json`, or `devscene.config.json` `phases.qa` itself where this flow keeps no ledger)" if the configuration gate skipped it, or "skipped — seeded `[-]` at ledger creation (authority: `<state_dir>/flow_progress/<branch>_progress.md`)" if its entry is `[-]` and neither the recorded `phases:` line nor its `remote-skipped:` line explains it, or "already complete (every UI test was already `[x]`)" if the E.1 all-`[x]` short-circuit fired. Where the round's recorded block carries the execution-environment skip (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.3`), this bullet is replaced by the driving fork's wording for it, and none of the arms above is used. Where E.0 step 3 reached its cannot-run arm — neither the `ps -p` probe nor the step-2 log was available — append `liveness unverified` and the one-clause reason to the **passed** arm, e.g. "passed on round 2, with 3 findings fixed across the rounds — liveness unverified: the probe was refused and the dev-server log unreadable". Where the passing round carried `blocked` returns (E.2), append `; N test(s) blocked — Test <T> — <cause>[, …]` to the **passed** arm, one `Test <T> — <cause>` per blocked test, taken from the `qa-tester.blocked_tests.test_id` and `qa-tester.blocked_tests.cause` items; omit the clause entirely when N is 0. A session that did not itself walk the passing round takes `N` and the ids off the tree instead — the `**Test <T>**` entries still `[ ]` in `<ui_test_index>` (`grep -E '^[0-9]+\. \[ \]' <ui_test_index>`), which after a Round PASS are exactly that round's blocked tests — and writes each cause as `cause unreachable (session re-entered after the QA phase)`; it never omits the clause. Confirm the Phase QA dev server has been torn down (it is only started when the QA loop actually runs).
 - **Run gates (Phase G): passed on round N, covering <gates_covered>, with X test fixes landed across the rounds** — `<gates_covered>` is taken from configuration, never from the log: "type check and tests", or, where `commands.typecheck` is `<none>`, "tests; type check not run (`commands.typecheck` is `<none>`)". `N` and `X` are both counted off the tree, so a resumed session states the same figures a straight-through one does: `N` is `### G.0 Resolve the round`'s derivation re-run here (1 + this `<gate_key>`'s complete test fix plan indices), `X` the count of `[x]` entries across those indices' `## Phase 2 Readiness — Ordered Fix List` sections (`grep -cE '^[0-9]+\. \[x\]'` per index). Where either cannot be counted — a listing or a count refused — say **that** and name the command, never a remembered number. Then report the gate runs this session saw go uncollected exactly as `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `### D.2 Done summary`'s Run gates bullet defines it — the same suffix, entry shape, event names and none-observed and re-entry rules.
 - **Branch statistics: `success_rate` (`post-user-review`), written to `<statistics_file>`** — the `success_rate` and path from D.1 (omit this bullet if D.1 took its `not_written` route).
@@ -233,7 +244,7 @@ Then stop. Do not push, do not open a PR, do not run a final test command unless
 - **Any escalation point of the cited `## Phase G — Run gates`** — `<escalate>`, at the points and with the report that phase names; `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md` → `## Stop conditions` lists them.
 - **Phase-D completion check fails.** Where this flow keeps this round's phase-progress record as a ledger, the check that runs before the terminal statistics entry is flipped finds an entry of the active round still `[ ]` — a phase that neither ran nor was authorised to be skipped — **or** the ledger's recorded `phases:` line disagreeing with the live `devscene.config.json` (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.8` owns both fail arms). Leave that terminal entry unflipped, emit no Done summary — `<escalate>`, naming every unresolved entry id. A round that keeps no such ledger runs no such check.
 
-On any Phase QA halt, **tear down the background dev server** before stopping.
+On any halt of the QA run (QA.1+), **tear down the background dev server** before stopping.
 
 ---
 
