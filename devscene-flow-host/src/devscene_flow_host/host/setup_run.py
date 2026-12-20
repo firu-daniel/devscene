@@ -26,6 +26,7 @@ The rule:
   - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
     set before a dispatch.
+- `interrupted_paths` reaches `SetupFunctions` as given, for `check_tree` to leave out.
 - The run: `FileRunSignals`, a `FileDispatchCounter` never reset, but created at `0` when its
   file is absent, since on a new run copy nothing creates it before `run_planning`'s reset (the
   screen's dispatches are bounded by the files to screen), `planning_limits()`,
@@ -206,7 +207,8 @@ SetupKind: TypeAlias = Literal["passed", "park", "pause", "undelivered", "stop"]
 @dataclass(frozen=True)
 class SetupRequest:
     """`EngineRequest`'s fields a setup row needs, with its own `graph` and `narrate`; `restart`
-    is set while the round's ledger is not written yet."""
+    is set while the round's ledger is not written yet, and `interrupted_paths` is what an
+    interrupted drive of the round may have left modified."""
 
     branch: str
     worktree: Path
@@ -229,6 +231,7 @@ class SetupRequest:
     remote_skipped: tuple[str, ...] = ()
     run_reports: RunReportsTarget | None = None
     restart: bool = False
+    interrupted_paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -305,6 +308,7 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
             screen_state=screen_state,
             graph_files=request.graph_files,
             remote_skipped=request.remote_skipped,
+            interrupted_paths=request.interrupted_paths,
         )
         executor = _executor(request, sessions, screen_state)
         if continuing:

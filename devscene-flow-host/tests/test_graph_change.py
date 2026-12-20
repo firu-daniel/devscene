@@ -7,6 +7,7 @@ committed), `stop` (nothing written) or another word (a new park), a leading `Q<
 word's decoration skipped first; retries a ref lock alone up to three attempts, and turns every
 other commit failure into one commit park, never an exception, whose answer re-runs the
 record-and-commit step alone.
+`discard_walk` removes the named flows' walks and no other flow's, and needs none to exist.
 `write_graph_hash` replaces the section's last line, inserts one before the next `## ` heading,
 and refuses a ledger with no `## Run mode` heading with its exact message.
 
@@ -30,7 +31,12 @@ from typing import Final
 
 import pytest
 
-from devscene_flow_host.host.graph_change import GraphGate, check_graphs, write_graph_hash
+from devscene_flow_host.host.graph_change import (
+    GraphGate,
+    check_graphs,
+    discard_walk,
+    write_graph_hash,
+)
 from devscene_flow_host.host.printed_reads import printed_reads_path
 from devscene_flow_host.host.refusals import refusals_path
 from devscene_flow_host.host.revision_findings import revision_findings_path
@@ -308,6 +314,17 @@ def test_continue_discards_every_hashed_flows_walk_and_the_old_layout_walk(
     assert gate == GraphGate("accepted", digest, (1,), None)
     assert [path.exists() for path in walks] == [False, False, False]
     assert walks[2] == worktree / "devscene" / ".flow_walker_state" / "feat_x.json"
+
+
+def test_discard_walk_leaves_the_walk_of_a_flow_it_is_not_given(tmp_path: Path) -> None:
+    named = walk_state_path(tmp_path, _STATE_DIR, _BRANCH, "user_review_fix_planning")
+    other = walk_state_path(tmp_path, _STATE_DIR, _BRANCH, "user_review_setup")
+    for path in (named, other):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}", encoding="utf-8")
+    for _ in range(2):
+        discard_walk(tmp_path, _STATE_DIR, _BRANCH, ["user_review_fix_planning"])
+        assert (named.exists(), other.exists()) == (False, True)
 
 
 def test_stop_returns_stop_with_its_detail_and_writes_nothing(

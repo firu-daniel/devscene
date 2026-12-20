@@ -348,7 +348,10 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     root = tmp_path / "repo"
     _plant_repo(root)
     (root / _LEDGER).write_text(
-        _FINISHED_ROUND.format(digest=run_digest(_FLOWS, ("user_review_setup",))), encoding="utf-8"
+        _FINISHED_ROUND.format(
+            digest=run_digest(_FLOWS, ("user_review_setup", "user_review_fix_planning"))
+        ),
+        encoding="utf-8",
     )
     review = root / "state" / "user_reviews" / "feat_x_review.md"
     review.parent.mkdir()
@@ -368,6 +371,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     assert _main(argv) == (0, "consumed:\nnext: done\n", "")
     assert log.read_text(encoding="utf-8").splitlines() == [
         _SETUP_PASSED,
+        "[run-drive] phase user_review_fix_planning: resolved",
         "[run-drive] hand-off: next done",
     ]
     assert not ran.exists()

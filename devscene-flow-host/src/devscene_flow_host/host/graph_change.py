@@ -28,6 +28,8 @@ retry). A last ref lock, any other
 `CommitPointError` or a commit that landed wrong fails it: the gate writes one commit park, whose
 any answer re-runs this step alone (the same lessons section, the failed deterministic step), and
 returns `parked`. No `CommitPointError` escapes; a landed commit is never reverted.
+`discard_walk` is that discard over the flows it is given; `host/engine_run.py` discards an older
+round's walks with it.
 `write_graph_hash` replaces the section's last `GRAPH_HASH_PREFIX` line, or inserts one after its
 last non-blank line, and replaces the ledger atomically with mode `0o644`; a ledger with no
 `## Run mode` heading is a `RecordError`. Graph files are quoted relative to the worktree where
@@ -224,7 +226,7 @@ async def check_graphs(
 
     word = _answer_word(read_pair_text(worktree, change.answer))
     if word == CONTINUE_ANSWER:
-        _discard_walk(worktree, state_dir, branch, [flow for flow, _ in graphs])
+        discard_walk(worktree, state_dir, branch, [flow for flow, _ in graphs])
         if (failed := await record()) is not None:
             return failed
         narrate(CONTINUED_NARRATION)
@@ -280,7 +282,7 @@ def _quoted_path(worktree: Path, path: Path) -> str:
         return path.as_posix()
 
 
-def _discard_walk(worktree: Path, state_dir: str, branch: str, flows: Sequence[str]) -> None:
+def discard_walk(worktree: Path, state_dir: str, branch: str, flows: Sequence[str]) -> None:
     refusals = RefusalStore(worktree, state_dir, branch)
     with refusals.lock():
         refusals.clear()

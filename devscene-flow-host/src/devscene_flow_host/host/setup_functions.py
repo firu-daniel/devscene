@@ -26,7 +26,8 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `records/git_tracked.py` → `modified_tracked_files` names any file, else
   `Completed(UNMODIFIED_OUTCOME)`. It leaves out the branch's improvement observations file and its
   run reports record: the drive commits both when it ends, and the screen's reviewer session is
-  noted in the first before this check runs. It has no effect.
+  noted in the first before this check runs. It also leaves out every path equal to one of
+  `interrupted_paths` or under one, which an interrupted drive left modified. It has no effect.
 - Around `write_ledger`, `commit_ledger` and `check_tree`: `CommitRefLockError` (wrapper exit 4) is
   `Failed("infra", <message>)` and is caught first; any other `CommitPointError`, or a
   `RecordError`, is `Failed("agent", <message>)`.
@@ -41,10 +42,10 @@ Deliberately not covered:
   `host/setup_run.py`'s.
 - The graph nodes routing `write_ledger` and `commit_ledger`, and the drive passing `graph_files`
   and `remote_skipped` in.
-- The ledger commit's push, which is not this node's. On the `task` engine it is the planning row's
-  drive-start publish, so a drive whose setup row parks leaves the commit local until a later push.
-  The `user_review` engine has no planning row: the next commit call with `--push` sends it, the
-  drive-end observations commit's among them.
+- The ledger commit's push, which is not this node's: it is the drive-start publish of the `task`
+  engine's planning row or the `user_review` engine's fix-planning row, so a drive whose setup row
+  parks leaves the commit local until a later push.
+- Which paths an interrupted drive may have left: `host/fix_plan_entry.py` → `interrupted_paths`.
 """
 
 import asyncio
@@ -119,6 +120,7 @@ class SetupFunctions:
         screen_state: ScreenState | None = None,
         graph_files: Sequence[tuple[str, Path]] = (),
         remote_skipped: Sequence[str] = (),
+        interrupted_paths: Sequence[str] = (),
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -127,6 +129,7 @@ class SetupFunctions:
         self._engine = engine
         self._graph_files = tuple(graph_files)
         self._remote_skipped = tuple(remote_skipped)
+        self._interrupted_paths = tuple(interrupted_paths)
         self._screen = ScreenFunctions(
             repo_root=repo_root,
             main_repo=main_repo,
@@ -212,11 +215,17 @@ class SetupFunctions:
         modified = [
             rel
             for rel in modified_tracked_files(self._repo_root)
-            if rel not in committed_by_the_drive
+            if rel not in committed_by_the_drive and not self._left_by_an_interrupted_drive(rel)
         ]
         if modified:
             return Completed(MODIFIED_OUTCOME, "\n".join(modified))
         return Completed(UNMODIFIED_OUTCOME)
+
+    def _left_by_an_interrupted_drive(self, rel: str) -> bool:
+        return any(
+            rel == path or rel.startswith(path.rstrip("/") + "/")
+            for path in self._interrupted_paths
+        )
 
     async def _commit_ledger(self) -> NodeResult:
         result = await commit_artifact(

@@ -29,3 +29,7 @@
 - A modified plan file, or a modified `<state_dir>/lessons.md`, left by an interrupted drive does not park, with the saved walk present, missing or unreadable. Nor does one left by a writer that failed or returned a `blocker`: the launch after the answer goes on to the writer. The same file modified while the round waits on the writer's questions, or at the limit, does park, and the edit is still on disk; a modified source file always does.
 - An answered Phase A pair is in `held` on a park and is never in `consumed`.
 - Every `task` engine case passes with no change to what it expects.
+
+**Deviations from plan:**
+
+- **Assumption:** `interrupted_paths` is read before the graph-change gate, not only before the setup row. The gate's `continue` discards the saved walk, and a missing walk names every path, so a later read would let a person's edit made while questions wait pass the working-tree check. Reversible: it is one call's place in `_drive`.

@@ -17,6 +17,9 @@ cannot go on parks before any fix work, and resumes once its question is answere
 - A newer round's review starts again at the graph's start, whether the round before it handed off
   or parked, and asks no graph question though the older ledger recorded another hash.
 
+The engine's phase table is patched empty where `run_driver` reads it, so every drive here ends at
+the round's start and hands off at `R1`, which the fix-planning row owns in a real drive.
+
 Each case runs `main` over the checkout's own `cli/templates/scripts/flows` and `plugin/`, both
 read-only, on a run copy and a main checkout planted under `tmp_path`. The main checkout's screen
 script hands every call to the real `cli/templates/scripts/prompt-injection-screen.sh`, so the
@@ -30,6 +33,7 @@ Deliberately not covered:
 - The graph gate within a round, the pairs a park holds, STOP and the kill switch:
   `tests/test_engine_run.py`.
 - The real commit wrapper's refusals and its push: the `cli` suite's.
+- Fix planning, and what its interrupted drive leaves modified: `tests/test_engine_run.py`.
 """
 
 import hashlib
@@ -45,7 +49,9 @@ from typing import Final
 
 import pytest
 
+from devscene_flow_host.commands import run_driver
 from devscene_flow_host.commands.run_driver import main
+from devscene_flow_host.host.phases import PHASE_TABLES
 from drive_scripts import plant_drive_scripts, return_block, run_digest
 from fake_claude import plant
 from round_fixtures import commit, git
@@ -145,6 +151,11 @@ _RECORDER: Final = (
 def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+@pytest.fixture(autouse=True)
+def _the_start_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run_driver, "PHASE_TABLES", {**PHASE_TABLES, "user_review": ()})
 
 
 @dataclass(frozen=True)

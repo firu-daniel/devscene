@@ -11,8 +11,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   file follows the same `<flows>/<flow>.graph.json` rule.
 
 Deliberately not covered:
-- The ledger ids with no row, which the engine session runs: the task engine's `E`, and every one
-  of the user-review engine's, whose table is empty.
+- The ledger ids with no row, which the engine session runs: the task engine's `E`, and the
+  user-review engine's from `R3` on.
 """
 
 from collections.abc import Mapping, Sequence
@@ -21,6 +21,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Final
 
+from devscene_flow_host.host.fix_plan_graph import FIX_PLANNING_FLOW
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
     BRANCH_REVIEW_FLOW,
@@ -34,6 +35,7 @@ from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
     DOCS_ENTRY,
+    FIX_PLANNING_ENTRIES,
     IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
     OPEN_VALUE,
@@ -92,6 +94,9 @@ CLARIFICATION_DIGEST_PHASE: Final = Phase(
 
 RUN_COMPLETE_PHASE: Final = Phase("task_run_complete", (RUN_COMPLETE_ENTRY,), "[complete-drive] ")
 
+# No hyphen before `-drive`: the watcher's log window colours only `[<letters>-drive]`.
+FIX_PLANNING_PHASE: Final = Phase(FIX_PLANNING_FLOW, FIX_PLANNING_ENTRIES, "[fixplan-drive] ")
+
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
     {
         TASK_ENGINE: (
@@ -108,7 +113,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             CLARIFICATION_DIGEST_PHASE,
             RUN_COMPLETE_PHASE,
         ),
-        USER_REVIEW_ENGINE: (),
+        USER_REVIEW_ENGINE: (FIX_PLANNING_PHASE,),
     }
 )
 ENGINES: Final = tuple(PHASE_TABLES)
