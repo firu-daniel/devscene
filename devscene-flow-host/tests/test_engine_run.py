@@ -81,11 +81,15 @@ parks holding that pair and consuming nothing; on a round with an open finding, 
 is held and not consumed, while one naming a finding already closed is consumed and not held; an
 index with an open entry and no readiness heading parks at `pick` with no session; on a `run`
 tree, an answered pair raised by `task_run_gates write` is not held. On the `user_review` engine,
-whose table is the fix-planning row then the fix row, a task run's ledger and an older round's, each
-with another graph hash, park on no graph question: the setup row, handed `restart`, replaces the
-ledger, the fix-planning row runs, then the fix row over the active round's `fix_item_row`, and the
-drive hands off `RU`; the fix row is told whether the fix-planning row ran in the same drive; the
-active round's own ledger with another hash parks before the setup row,
+whose table is the fix-planning row, the fix row then the UI-test plan row, a task run's ledger and
+an older round's, each with another graph hash, park on no graph question: the setup row, handed
+`restart`, replaces the ledger, the fix-planning row runs, then the fix row over the active round's
+`fix_item_row`, then the UI-test plan row, and the drive hands off the next open entry, `R4`, or
+`RG` with `R4` `[-]`; the fix row is told whether the fix-planning row ran in the same drive, and
+the UI-test plan row whether any row did. `RU` `[-]` runs no update, and `RU` ticked with a walk
+saved at `commit_update`, as a call or as its park, runs the row. A plan file an unfinished update
+left modified does not park; the same file with no record of an update does, as does a source file
+with or without one. The active round's own ledger with another hash parks before the setup row,
 with its own hash and `R1` and `R2` resolved it leads to the fix row with no planning agent, unless
 the fix-planning walk is saved at a call or at its park, and with `R3` resolved too it is left byte
 for byte, handing off its first open entry or `done` with no agent started. With a fix unfinished, a
@@ -106,23 +110,25 @@ The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
 `task_run_complete.graph.json`, `user_review_setup.graph.json`,
-`user_review_fix_planning.graph.json` and `user_review_fixes.graph.json`, read-only.
-The Run gates, docs-survey, statistics, observations, clarification-digest, run-complete and
-fix-planning rows' runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` →
-`run_gates_row`, `run_docs_survey_row`, `run_statistics_row`, `run_observations_row`,
-`run_clarification_digest_row`, `run_run_complete_row` and, but for the failed writer's cases,
-`run_fix_planning_row`, the fix row's on `run_entry_loop` and `act_on_loop_exit`, the setup row's
-on `run_setup` in the cases that read its request, and
-`commit_row_reports` in the row-bracket cases, its comparison rule being
+`user_review_fix_planning.graph.json`, `user_review_fixes.graph.json` and
+`user_review_ui_test_plan.graph.json`, read-only.
+The Run gates, docs-survey, statistics, observations, clarification-digest, run-complete, UI-test
+plan and fix-planning rows' runners are replaced with `pytest`'s `monkeypatch` on
+`host/engine_run.py` → `run_gates_row`, `run_docs_survey_row`, `run_statistics_row`,
+`run_observations_row`, `run_clarification_digest_row`, `run_run_complete_row`,
+`run_ui_test_plan_row` and, but for the failed writer's cases, `run_fix_planning_row`, the fix row's
+on `run_entry_loop` and `act_on_loop_exit`, the setup row's on `run_setup` in the cases that read
+its request, and `commit_row_reports` in the row-bracket cases, its comparison rule being
 `tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
 `tests/test_docs_survey_run.py`'s,
 `tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
 `tests/test_clarification_digest_run.py`'s, `tests/test_run_complete_run.py`'s,
-`tests/test_fix_plan_run.py`'s and `tests/test_setup_run.py`'s. The configuration,
-the ledger, the task prompt and the clarification pairs are planted under
-`tmp_path`, in a git repository on the run branch (`drive_scripts.py` → `plant_run_branch`),
-and the recorded `- graph-hash:` line is `drive_scripts.py` → `run_digest`'s, computed from the
-rule `records/graph_hash.py` states. The commit wrapper is a planted bash script logging its argv
+`tests/test_fix_plan_run.py`'s, `tests/test_ui_test_plan_run.py`'s and
+`tests/test_setup_run.py`'s. The configuration, the ledger, the task prompt
+and the clarification pairs are planted under `tmp_path`, in a git repository on the run branch
+(`drive_scripts.py` → `plant_run_branch`), and the recorded `- graph-hash:` line is
+`drive_scripts.py` → `run_digest`'s, computed from the rule `records/graph_hash.py` states.
+The commit wrapper is a planted bash script logging its argv
 and committing the ledger under the real wrapper's subject for its kind; the push and restore
 scripts are `drive_scripts.py`'s fakes, whose record is the marker that either ran; for a `--unit`
 commit the wrapper ticks the `--id` entry in the `--plan` index and commits it as
@@ -169,6 +175,7 @@ from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
 from devscene_flow_host.host.open_fix import OpenFixStore
+from devscene_flow_host.host.open_ui_test_update import UiTestUpdateStore
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
     PHASE_TABLES,
@@ -2453,13 +2460,25 @@ _FIX_NARRATED: Final = "[fixplan-drive] fake fix planning ran"
 _FIX_RESOLVED: Final = "[run-drive] phase user_review_fix_planning: resolved"
 _FIXES_FLOW: Final = "user_review_fixes"
 _FIXES_RESOLVED: Final = "[run-drive] phase user_review_fixes: resolved"
+_UPDATE_FLOW: Final = "user_review_ui_test_plan"
+_UPDATE_RESOLVED: Final = "[run-drive] phase user_review_ui_test_plan: resolved"
 # The table starts again after a row that ran.
+_UPDATE_RAN: Final = (
+    "[uitests-drive] fake update ran",
+    _FIX_RESOLVED,
+    _FIXES_RESOLVED,
+    _UPDATE_RESOLVED,
+)
+_HANDOFF_R4: Final = "[run-drive] hand-off: next R4"
 _FIXES_RAN: Final = (
     "[fixes-drive] fake fixes ran",
     _FIX_RESOLVED,
     _FIXES_RESOLVED,
-    "[run-drive] hand-off: next RU",
+    *_UPDATE_RAN,
+    _HANDOFF_R4,
 )
+_UI_TEST_INDEX: Final = "state/ui_test_plans/feat_x_ui_test_plan.md"
+_UI_TEST_FILE: Final = "state/ui_test_plans/feat_x/test_1.md"
 _NO_FIXES: Final = "# Fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n"
 _ONE_FIX: Final = _NO_FIXES + "\n1. [{mark}] **Finding 1** — The finding\n"
 _FIX_WALK: Final = f"state/.flow_walker_state/{_FIX_FLOW}/feat_x.json"
@@ -2485,7 +2504,7 @@ _TASK_LEDGER: Final = _LEDGER_TEMPLATE.replace(
 
 
 def _round_digest() -> str:
-    return run_digest(_FLOWS, (_ROUND_FLOW, _FIX_FLOW, _FIXES_FLOW))
+    return run_digest(_FLOWS, (_ROUND_FLOW, _FIX_FLOW, _FIXES_FLOW, _UPDATE_FLOW))
 
 
 def _round_ledger(number: int, digest: str, *, resolved: int) -> str:
@@ -2532,7 +2551,7 @@ def _round_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
         setup=setup,
         graphs={
             flow: load_graph_file(_FLOWS / (flow + ".graph.json"))
-            for flow in (_ROUND_FLOW, _FIX_FLOW, _FIXES_FLOW)
+            for flow in (_ROUND_FLOW, _FIX_FLOW, _FIXES_FLOW, _UPDATE_FLOW)
         },
         graph_files=table_graph_files(_FLOWS, setup + table),
     )
@@ -2587,6 +2606,36 @@ def _fake_fixes(
     monkeypatch.setattr(engine_run, "run_entry_loop", fake)
     monkeypatch.setattr(engine_run, "act_on_loop_exit", act)
     return calls
+
+
+def _fake_update(
+    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome | None = None
+) -> list[tuple[RowRequest, bool]]:
+    """Replaces the UI-test plan row's runner, recording each request with its
+    `worked_in_this_drive`: with no `outcome` it ticks `RU` and hands off."""
+    calls: list[tuple[RowRequest, bool]] = []
+
+    async def fake(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+        calls.append((request, worked_in_this_drive))
+        request.narrate("fake update ran")
+        if outcome is not None:
+            return outcome
+        path = request.worktree / _LEDGER
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace("- [ ] RU. ", "- [x] RU. "), encoding="utf-8")
+        return RowOutcome("handed_off")
+
+    monkeypatch.setattr(engine_run, "run_ui_test_plan_row", fake)
+    return calls
+
+
+def _plant_fixed_round(tmp_path: Path, ledger: str) -> Path:
+    """A round over `ledger` whose committed fix plan has no finding."""
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
+    index = root / _PLAN_INDEX
+    index.write_text(_NO_FIXES, encoding="utf-8")
+    commit(root, [index], "fixture: the fix plan")
+    return root
 
 
 def _plant_started_fix(root: Path, *, mark: str) -> None:
@@ -2658,7 +2707,7 @@ def _edit_tracked(root: Path, relative: str) -> None:
     ],
     ids=["no-ledger", "task-ledger", "older-round"],
 )
-def test_a_new_round_replaces_the_ledger_plans_then_fixes_with_no_graph_question(
+def test_a_new_round_replaces_the_ledger_and_runs_its_three_rows_with_no_graph_question(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     ledger: str | None,
@@ -2668,10 +2717,14 @@ def test_a_new_round_replaces_the_ledger_plans_then_fixes_with_no_graph_question
     root = _plant_round(tmp_path, ledger, *reviews)
     calls = _fake_fix_planning(monkeypatch)
     fixes = _fake_fixes(monkeypatch)
+    updates = _fake_update(monkeypatch)
     log: list[str] = []
     request = _round_request(tmp_path, root, log)
-    assert _run(request) == EngineOutcome("handed_off", next_entry="RU")
+    assert _run(request) == EngineOutcome("handed_off", next_entry="R4")
     assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, *_FIXES_RAN]
+    assert [(call.graph.flow, call.command, worked) for call, worked in updates] == [
+        (_UPDATE_FLOW, ("false",), True)
+    ]
     assert [(call.graph.flow, call.row, call.command) for call in fixes] == [
         (_FIXES_FLOW, fix_item_row(number), ("false",))
     ]
@@ -2791,9 +2844,10 @@ def test_a_file_an_interrupted_drive_left_does_not_park(
     _edit_tracked(root, relative)
     calls = _fake_fix_planning(monkeypatch)
     _fake_fixes(monkeypatch)
+    _fake_update(monkeypatch)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="RU")
+    assert outcome == EngineOutcome("handed_off", next_entry="R4")
     assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, *_FIXES_RAN]
     assert len(calls) == 1
     assert _questions(root) == []
@@ -2891,26 +2945,32 @@ def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
     root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
     planning = _fake_fix_planning(monkeypatch)
     fixes = _fake_fixes(monkeypatch)
+    updates = _fake_update(monkeypatch)
     log: list[str] = []
-    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off", next_entry="RU")
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off", next_entry="R4")
     assert log == [_SETUP_PASSED, _FIX_RESOLVED, *_FIXES_RAN]
     assert planning == []
+    assert [worked for _, worked in updates] == [True]
     assert [call.fix_items for call in fixes] == [
         FixItems(unfinished=False, planned_in_this_drive=False)
     ]
 
 
-@pytest.mark.parametrize(("resolved", "next_entry"), [(4, "RU"), (8, "done")])
-def test_a_fixed_round_keeps_its_ledger_and_hands_off_its_first_open_entry_with_no_agent(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: int, next_entry: str
+@pytest.mark.parametrize(
+    ("resolved", "update", "next_entry"),
+    [(4, "-", "R4"), (5, "x", "R4"), (8, "x", "done")],
+    ids=["update-off", "updated", "finished"],
+)
+def test_an_updated_round_keeps_its_ledger_and_hands_off_its_first_open_entry_with_no_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: int, update: str, next_entry: str
 ) -> None:
-    ledger = _round_ledger(1, _round_digest(), resolved=resolved)
-    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
-    index = root / _PLAN_INDEX
-    index.write_text(_NO_FIXES, encoding="utf-8")
-    commit(root, [index], "fixture: the fix plan")
+    ledger = _round_ledger(1, _round_digest(), resolved=resolved).replace(
+        "- [ ] RU. ", f"- [{update}] RU. "
+    )
+    root = _plant_fixed_round(tmp_path, ledger)
     planning = _fake_fix_planning(monkeypatch)
     fixes = _fake_fixes(monkeypatch)
+    updates = _fake_update(monkeypatch)
     log: list[str] = []
     # Another launch setting, which the recorded `- remote-skipped: none` must outlive.
     request = replace(_round_request(tmp_path, root, log), remote_skipped=("qa",))
@@ -2919,10 +2979,105 @@ def test_a_fixed_round_keeps_its_ledger_and_hands_off_its_first_open_entry_with_
         _SETUP_PASSED,
         _FIX_RESOLVED,
         _FIXES_RESOLVED,
+        _UPDATE_RESOLVED,
         f"[run-drive] hand-off: next {next_entry}",
     ]
-    assert (planning, fixes) == ([], [])
+    assert (planning, fixes, updates) == ([], [], [])
     assert (root / _LEDGER).read_text(encoding="utf-8") == ledger
+
+
+@pytest.mark.parametrize(("qa", "next_entry"), [(" ", "R4"), ("-", "RG")])
+def test_a_fixed_round_starts_its_drive_with_the_update(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, qa: str, next_entry: str
+) -> None:
+    ledger = _round_ledger(1, _round_digest(), resolved=4).replace("- [ ] R4. ", f"- [{qa}] R4. ")
+    root = _plant_fixed_round(tmp_path, ledger)
+    fixes = _fake_fixes(monkeypatch)
+    updates = _fake_update(monkeypatch)
+    log: list[str] = []
+    outcome = _run(_round_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry=next_entry)
+    assert log == [
+        _SETUP_PASSED,
+        _FIX_RESOLVED,
+        _FIXES_RESOLVED,
+        *_UPDATE_RAN,
+        f"[run-drive] hand-off: next {next_entry}",
+    ]
+    assert fixes == []
+    assert [worked for _, worked in updates] == [False]
+
+
+@pytest.mark.parametrize("outcomes", [("returned",), ("returned", "error")], ids=["call", "park"])
+def test_the_update_ticked_with_a_walk_saved_at_its_commit_runs_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, outcomes: tuple[str, ...]
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=5))
+    graph = load_graph_file(_FLOWS / (_UPDATE_FLOW + ".graph.json"))
+    walker = open_walker(root, _BRANCH, bind_review_round(graph, 1))
+    walker.start()
+    for outcome in outcomes:
+        walker.next(outcome)
+    updates = _fake_update(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert len(updates) == 1
+
+
+@pytest.mark.parametrize("relative", [_UI_TEST_INDEX, _UI_TEST_FILE])
+def test_a_plan_file_an_unfinished_update_left_does_not_park(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=4))
+    UiTestUpdateStore(root, "state", _BRANCH).write(1, None)
+    _edit_tracked(root, relative)
+    updates = _fake_update(monkeypatch)
+    outcome = _run(_round_request(tmp_path, root, []))
+    assert outcome == EngineOutcome("handed_off", next_entry="R4")
+    assert len(updates) == 1
+    assert _questions(root) == []
+
+
+@pytest.mark.parametrize(
+    ("started", "relative"),
+    [(False, _UI_TEST_INDEX), (False, _UI_TEST_FILE), (False, "src/a.txt"), (True, "src/a.txt")],
+    ids=["index", "test-file", "source", "source-while-updating"],
+)
+def test_an_edit_the_update_did_not_make_parks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, started: bool, relative: str
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=4))
+    if started:
+        UiTestUpdateStore(root, "state", _BRANCH).write(1, None)
+    _edit_tracked(root, relative)
+    updates = _fake_update(monkeypatch)
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert updates == []
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
+    assert f"\n```text\n{relative}\n```\n" in question
+
+
+def test_a_parked_update_holds_the_answers_it_has_not_used(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=4))
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    raisers = (
+        "layer-implementer (Phase A)",
+        f"{_UPDATE_FLOW} ui_tests_writer (script-driven planning)",
+        f"{_UPDATE_FLOW} commit_update (script-driven planning)",
+    )
+    for index, raiser in enumerate(raisers, 1):
+        (pairs / f"question_{index}.md").write_text(
+            f"# Q\n\nRaised by: {raiser}\n\n"
+            "UI-test plan update: user-review round 1\n\n## Q1 — Which?\n",
+            encoding="utf-8",
+        )
+        (pairs / f"answer_{index}.md").write_text("the first\n", encoding="utf-8")
+    _fake_update(monkeypatch, RowOutcome("park", (3,)))
+    outcome = _run(_round_request(tmp_path, root, []))
+    assert outcome == EngineOutcome("park", consumed=(3,), held=(1, 2))
 
 
 def test_an_unfinished_fix_does_not_park_on_a_modified_source_file(

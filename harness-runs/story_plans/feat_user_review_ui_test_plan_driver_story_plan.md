@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_ui_test_pla
 6. [x] **Task 6** — Act on a stopped update: parks, pauses and stops _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Run one drive of the update _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Hold the update's graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 10)_
-9. [ ] **Task 9** — Give the user-review engine its UI-test plan row _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Give the user-review engine its UI-test plan row _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Prove the update through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Prove that an interrupted update is done again _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Document the update in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_

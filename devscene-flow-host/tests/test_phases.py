@@ -8,8 +8,8 @@ owning `Bg`, `Bm` and `C`, the skeptic-review row, owning `C2g`, `C2m` and `C2f`
 row, owning `G` alone, the docs-survey row, owning `Dd` alone, the statistics row, owning `Ds`
 alone, the observations row, owning `Do` alone, the clarification-digest row, owning `Dc` alone,
 then the run-complete row, owning `D` alone, so `E` alone has no row.
-The user-review engine's table is the fix-planning row, owning `R1` and `R2`, then the fix row,
-owning `R3` alone.
+The user-review engine's table is the fix-planning row, owning `R1` and `R2`, the fix row, owning
+`R3` alone, then the UI-test plan row, owning `RU` alone.
 `SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
 being `task_setup` and the user-review engine's `user_review_setup`, and a setup row's
 graph file is listed ahead of the table's when the two are joined.
@@ -99,11 +99,12 @@ def test_the_task_engines_setup_row_is_task_setup() -> None:
     assert SETUP_TABLES["task"] == (Phase("task_setup", (), "[setup-drive] "),)
 
 
-def test_the_user_review_engine_has_one_setup_row_then_fix_planning_and_the_fixes() -> None:
+def test_the_user_review_engine_has_one_setup_row_then_its_three_rows_in_order() -> None:
     assert ENGINES == ("task", "user_review")
     assert PHASE_TABLES["user_review"] == (
         Phase("user_review_fix_planning", ("R1", "R2"), "[fixplan-drive] "),
         Phase("user_review_fixes", ("R3",), "[fixes-drive] "),
+        Phase("user_review_ui_test_plan", ("RU",), "[uitests-drive] "),
     )
     assert SETUP_TABLES["user_review"] == (Phase("user_review_setup", (), "[setup-drive] "),)
 

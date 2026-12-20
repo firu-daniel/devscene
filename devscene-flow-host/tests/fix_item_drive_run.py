@@ -42,7 +42,12 @@ from drive_scripts import RESTORE_SCRIPT, run_digest
 from fix_plan_drive_run import LEDGER, PAIRS, Cut, Drive, FixPlanRun, Session
 
 _SCRIPTS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts"
-_ROUND_FLOWS: Final = ("user_review_setup", "user_review_fix_planning", "user_review_fixes")
+_ROUND_FLOWS: Final = (
+    "user_review_setup",
+    "user_review_fix_planning",
+    "user_review_fixes",
+    "user_review_ui_test_plan",
+)
 
 IMPLEMENTER: Final = "layer-implementer"
 LAYER_REVIEWER: Final = "layer-reviewer"

@@ -12,7 +12,7 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
 
 Deliberately not covered:
 - The ledger ids with no row, which the engine session runs: the task engine's `E`, and the
-  user-review engine's from `RU` on.
+  user-review engine's from `R4` on.
 """
 
 from collections.abc import Mapping, Sequence
@@ -30,6 +30,7 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
+from devscene_flow_host.host.ui_test_plan_dispatch import UI_TEST_PLAN_FLOW
 from devscene_flow_host.records.ledger import (
     ARCHITECTURE_REVIEW_ENTRIES,
     BRANCH_REVIEW_ENTRIES,
@@ -48,6 +49,7 @@ from devscene_flow_host.records.ledger import (
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
     TASK_ENGINE,
+    UI_TEST_PLAN_ENTRY,
     USER_REVIEW_ENGINE,
     LedgerEntry,
 )
@@ -101,6 +103,8 @@ FIX_PLANNING_PHASE: Final = Phase(FIX_PLANNING_FLOW, FIX_PLANNING_ENTRIES, "[fix
 
 FIX_ITEMS_PHASE: Final = Phase(FIX_ITEMS_FLOW, (FIX_IMPLEMENTATION_ENTRY,), "[fixes-drive] ")
 
+UI_TEST_PLAN_PHASE: Final = Phase(UI_TEST_PLAN_FLOW, (UI_TEST_PLAN_ENTRY,), "[uitests-drive] ")
+
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
     {
         TASK_ENGINE: (
@@ -117,7 +121,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             CLARIFICATION_DIGEST_PHASE,
             RUN_COMPLETE_PHASE,
         ),
-        USER_REVIEW_ENGINE: (FIX_PLANNING_PHASE, FIX_ITEMS_PHASE),
+        USER_REVIEW_ENGINE: (FIX_PLANNING_PHASE, FIX_ITEMS_PHASE, UI_TEST_PLAN_PHASE),
     }
 )
 ENGINES: Final = tuple(PHASE_TABLES)

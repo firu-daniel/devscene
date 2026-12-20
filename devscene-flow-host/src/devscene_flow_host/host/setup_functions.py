@@ -47,7 +47,8 @@ Deliberately not covered:
   engine's planning row or the `user_review` engine's fix-planning row, so a drive whose setup row
   parks leaves the commit local until a later push.
 - Which paths an interrupted drive may have left: `host/fix_plan_entry.py` → `interrupted_paths`
-  while a round is planned, and `host/fix_item_entry.py` → `unfinished_fix` once it is.
+  while a round is planned, then `host/fix_item_entry.py` → `unfinished_fix`, and with no fix
+  unfinished `host/open_ui_test_update.py` → `unfinished_update_paths`.
 """
 
 import asyncio

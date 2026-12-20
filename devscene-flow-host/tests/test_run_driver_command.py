@@ -351,7 +351,13 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     (root / _LEDGER).write_text(
         _FINISHED_ROUND.format(
             digest=run_digest(
-                _FLOWS, ("user_review_setup", "user_review_fix_planning", "user_review_fixes")
+                _FLOWS,
+                (
+                    "user_review_setup",
+                    "user_review_fix_planning",
+                    "user_review_fixes",
+                    "user_review_ui_test_plan",
+                ),
             )
         ),
         encoding="utf-8",
@@ -379,6 +385,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
         _SETUP_PASSED,
         "[run-drive] phase user_review_fix_planning: resolved",
         "[run-drive] phase user_review_fixes: resolved",
+        "[run-drive] phase user_review_ui_test_plan: resolved",
         "[run-drive] hand-off: next done",
     ]
     assert not ran.exists()

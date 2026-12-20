@@ -28,3 +28,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes, and so do `tests/test_phases.py`, `tests/test_run_driver_command.py`, `tests/test_user_review_setup_drive.py` and `tests/test_core_agreement.py`, each run the same way.
 - The `task` engine's table and its cases are unchanged.
+
+**Deviations from plan:**
+
+- `tests/test_user_review_setup_drive.py` needed no edit: it patches the round's phase table empty, and its digest covers the setup graph alone. Its run is deferred to the Run gates phase, since this unit did not edit it.
+- `commands/run_driver.py`'s module docstring, not a listed target, names the new row's `[uitests-drive] ` prefix, because it lists every row's prefix.
+- The suites that import the edited `tests/fix_item_drive_run.py` (`tests/test_user_review_fixes_drive.py`, `tests/test_user_review_fixes_interruptions.py`) were not run, since this unit did not edit them. That the new digest fits them rests on reading; their run is deferred to the Run gates phase.
