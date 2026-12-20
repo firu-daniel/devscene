@@ -510,6 +510,9 @@ _NOT_DONE_TAIL: Final = (
     "## Q1 — How should fix planning continue?\n"
     "\n"
     "Remove the cause, then answer. The writer's next run reads your answer.\n"
+    "\n"
+    "Commit any edit you make to the fix plan or to `lessons.md` before you answer: "
+    "an uncommitted one is dropped.\n"
 )
 
 

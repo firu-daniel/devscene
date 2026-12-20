@@ -14,7 +14,7 @@ The accompanying tests the touched layers require are present. This review ran n
 **This section is the single source of truth for the per-item fix loop.** The orchestrator walks the `[ ]` entries top to bottom, and only the committing role flips one to `[x]`. Each entry resolves to `harness-runs/code_reviews/feat_user_review_fix_plan_driver_code_review/finding_<K>.md`.
 
 1. [x] **Finding 4** — Restore two missing spaces in the agreement checks' docstring _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Tell a person to commit a plan edit before answering an agent-failure park _(layer: devscene-flow-host, general)_
+2. [x] **Finding 1** — Tell a person to commit a plan edit before answering an agent-failure park _(layer: devscene-flow-host, general)_
 3. [ ] **Finding 2** — Refuse a function node's skip into a review loop's round _(layer: graphscene)_
 
 ## Must Fix
