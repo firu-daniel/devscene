@@ -752,6 +752,9 @@ ucl_artifact() {
     rescreened-input)
       UCL_SUBJECT="chore: Commit re-screened input edit for $branch"
       ;;
+    end-of-run-fixes)
+      UCL_SUBJECT="chore: Apply end-of-run fixes for $branch"
+      ;;
     *) ucl_fail "'$kind' is not an artifact kind"; return 2 ;;
   esac
   return 0

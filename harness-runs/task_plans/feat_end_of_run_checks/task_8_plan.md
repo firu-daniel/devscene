@@ -37,3 +37,9 @@
 - `git diff --no-index` between each template and its copy under `scripts/` shows no content difference, and `git diff --summary` shows no mode change.
 - `bash -n` accepts each of the four scripts.
 - The story index's `## Scope register` derivation entries B, C and E, run again, reach no site that the register does not list.
+
+**Deviations from plan:**
+
+- The run's permissions refused `cp`, so each template's changes were applied to its copy with the edit tool. `git diff --no-index --stat` between each template and its copy then reported 0 insertions and 0 deletions, and `git diff --summary` reported no mode change.
+- Evidence downgrade: `bash -n` on each of the four scripts was refused by the run's permissions. The claim that they parse rests on `scripts/typecheck.sh`, whose `check-shell-parse` step answered `133 files checked with /bin/bash (bash 3.2.57(1)-release), 0 failed`.
+- `docs/watcher.md` also says that an end-of-run checks park can be the source of `stopped: park` and that the pairs which answered one are among those the driver names as consumed, because both lists would otherwise leave the new park out.
