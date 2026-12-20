@@ -31,7 +31,9 @@
  * and the watcher's raised-by suffix is its
  * `RAISED_BY_SUFFIX`, byte for byte; and a `user_review` round takes the same sequence with
  * `--engine user_review` at every launch and resume, whatever its ledger holds, its engine session's
- * prompt carrying `THE RUN DRIVER STARTED THIS ROUND`, the pause clause and no resume clause, while
+ * prompt carrying `THE RUN DRIVER STARTED THIS ROUND`, which sends it to the command's step 7, the
+ * pause clause and no resume clause; its `stopped: budget` pauses as a task's does, and the next job
+ * calls the driver again; while
  * a clean stop over a finished round is never reported as end-of-run checks owed.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
@@ -69,6 +71,7 @@ const HEADLESS_QA_CLAUSE = /This run is a headless launch by the watcher, locall
 const ROUND_STARTED = 'THE RUN DRIVER STARTED THIS ROUND';
 const ROUND_COMMAND = 'commands/branch-start-user-review-fix-autonomous.md';
 const ROUND_SCREEN = 'instructions/prompt_injection_screen.md';
+const ROUND_CORE = 'instructions/user_review_fix_plan_writing_instructions_core.md';
 const PLUGIN_NAME = 'devscene';
 const CORE = 'task_plan_writing_instructions_core.md';
 const ORCHESTRATION_CORE = 'plan_orchestration_instructions_core.md';
@@ -90,7 +93,7 @@ const CLAR = `${STATE_DIR}/clarifications/${BRANCH}`;
 const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const WORK_INTERVALS = `${STATE_DIR}/autonomous_logs/${BRANCH}.work-intervals.jsonl`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
-const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start dispatches undelivered — ';
+const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start and fix planning dispatches undelivered — ';
 const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
 const PAUSE_TS = '2026-12-05T00:00:00Z';
 /** The driver's budget stop, with the pause record its `write_pause` leaves. */
@@ -302,7 +305,7 @@ async function pilotFixture(
   if (pluginJson) await copyFile(join(source, '.claude-plugin', 'plugin.json'), join(plugin, '.claude-plugin', 'plugin.json'));
   if (engine === 'user_review') {
     await mkdir(join(plugin, 'commands'));
-    for (const file of [ROUND_SCREEN, ROUND_COMMAND]) await copyFile(join(source, file), join(plugin, file));
+    for (const file of [ROUND_SCREEN, ROUND_CORE, ROUND_COMMAND]) await copyFile(join(source, file), join(plugin, file));
   } else {
     await copyFile(join(source, 'instructions', CORE), join(plugin, 'instructions', CORE));
     await copyFile(join(source, 'instructions', ORCHESTRATION_CORE), join(plugin, 'instructions', ORCHESTRATION_CORE));
@@ -372,14 +375,14 @@ async function pilotFixture(
       return result;
     },
     /**
-     * One `job <branch> <engine> none` run in job mode, every job input a runner would set pinned empty
+     * One `job <branch> <engine> <resume>` run in job mode, `resume` `none` by default and `pause` for a continuation, every job input a runner would set pinned empty
      * (as `watcher-remote-job.test.mjs` pins them), `RUNNER_TEMP` a fixture directory and `gh` a stub
      * answering `[]`, or `STUB_RUN_LIST` to a `run list`; `env` overrides any of them.
      */
-    async job(env = {}) {
+    async job(env = {}, resume = 'none') {
       const result = await runBash(
         f.dir,
-        [f.watcherPath, 'job', BRANCH, engine, 'none'],
+        [f.watcherPath, 'job', BRANCH, engine, resume],
         f.watcherEnv(
           sessionEnv({
             HARNESS_JOB_MODE: '1',
@@ -1418,7 +1421,18 @@ test('a job whose user pause lands before the driver stops on the job budget: pa
 });
 
 const ROUND = { engine: 'user_review' };
-const ROUND_HANDOFF = { status: 0, stdout: 'consumed:\nnext: R1' };
+const ROUND_HANDOFF = { status: 0, stdout: 'consumed:\nnext: R3' };
+const ROUND_HANDOFF_CLAUSE =
+  `${ROUND_STARTED}: its review file check, ledger, prompt-injection screen, working tree check and fix plan are done. ` +
+  "Go to the command's step 7 and repeat none of them. ";
+/** {@link BUDGET_STOP} on a round, whose pause record names the round's entry. */
+const ROUND_BUDGET_STOP = {
+  ...BUDGET_STOP,
+  files: {
+    ...BUDGET_STOP.files,
+    [`${STATE_DIR}/PAUSE_PROGRESS.md`]: `\n## ${PAUSE_TS} — ${BRANCH} paused (script-driven planning)\n- phase: R1\n- next step: R1\n`,
+  },
+};
 const RESUME_CLAUSE = 'This is a RESUME: every question file of this park has been answered.';
 const PAUSE_CLAUSE = 'This is a RESUME from a PAUSE: ';
 
@@ -1448,8 +1462,7 @@ test('a local round: one driver call with --engine user_review and --remote-skip
   const [uv, engine] = calls;
   assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { engineKind: 'user_review', remoteSkipped: true }), show(f));
   assert.deepEqual(uv.env, expectedUvEnv(f));
-  assert.ok(engine.prompt.includes(`${ROUND_STARTED}: `), engine.prompt);
-  assert.ok(engine.prompt.includes("Go to the command's step 6 and repeat none of them. "), engine.prompt);
+  assert.ok(engine.prompt.includes(ROUND_HANDOFF_CLAUSE), engine.prompt);
   assert.ok(engine.prompt.includes(PAUSE_CLAUSE), engine.prompt);
   assert.match(engine.prompt, HEADLESS_QA_CLAUSE);
   assert.equal(f.record().status, 'completed', show(f));
@@ -1471,7 +1484,7 @@ test('a job round: one driver call with --engine user_review and --remote-skippe
     expectedUvArgv(f, engine, { engineKind: 'user_review', pluginDirAdded: true, remoteSkipped: true }),
     detail,
   );
-  assert.ok(engine.prompt.includes(`${ROUND_STARTED}: `), engine.prompt);
+  assert.ok(engine.prompt.includes(ROUND_HANDOFF_CLAUSE), engine.prompt);
   assert.equal(engine.prompt.includes(PAUSE_CLAUSE), false, engine.prompt);
 });
 
@@ -1485,7 +1498,7 @@ test('a round handed off at next: done launches no engine session', async (t) =>
   assert.equal(f.record().status, 'completed', show(f));
 });
 
-test('a round whose driver stops undelivered: the run pauses and its one paused notification names the round start', async (t) => {
+test('a round whose driver stops undelivered: the run pauses and its one paused notification names the round start and fix planning', async (t) => {
   const f = await pilotFixture(t, ROUND);
   if (f === null) return;
   await f.setDriver({ status: 3, stdout: 'stopped: undelivered', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
@@ -1496,6 +1509,43 @@ test('a round whose driver stops undelivered: the run pauses and its one paused 
   const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
   assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
   assert.ok(paused[0].detail.startsWith(ROUND_UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
+});
+
+test('a round whose driver stops on the job budget: the local run pauses and its one paused notification names the remaining time', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await f.setDriver(ROUND_BUDGET_STOP);
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+  assert.ok(paused[0].detail.startsWith(BUDGET_DETAIL), `${paused[0].detail}\n${show(f)}`);
+});
+
+test('a job round whose driver stops on the job budget: paused / deadline / continue, and the next job calls the driver again and completes', async (t) => {
+  const f = await jobPilotFixture(t, ROUND);
+  if (f === null) return;
+  await f.setDriver(ROUND_BUDGET_STOP);
+  const stopped = await f.job();
+  const detail = `${stopped.stdout}\n${show(f)}`;
+  assert.equal(stopped.status, 0, detail);
+  assert.equal(stopped.stdout.trimEnd().split('\n').at(-1), 'job: paused continue', detail);
+  assert.equal(remoteStatus(f).pause_reason, 'deadline', detail);
+  assert.equal(remoteStatus(f).decision, 'continue', detail);
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], detail);
+
+  await f.setDriver(ROUND_HANDOFF);
+  const continued = await f.job({}, 'pause');
+  const after = `${continued.stdout}\n${show(f)}`;
+  assert.equal(continued.status, 0, after);
+  assert.equal(continued.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', after);
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv', 'engine'], after);
+  assert.deepEqual(values(calls[1].argv, '--engine'), ['user_review'], after);
+  assert.ok(calls[2].prompt.includes(ROUND_HANDOFF_CLAUSE), calls[2].prompt);
+  assert.ok(calls[2].prompt.includes(PAUSE_CLAUSE), calls[2].prompt);
 });
 
 test('a round whose driver parks holding pair 1: no session, and pair 1 stays at the top level', async (t) => {
@@ -1566,7 +1616,7 @@ test('a clean stop over a finished round with an end-of-run check configured: co
   assert.equal(f.notifications().some((n) => n.detail.includes('end-of-run checks')), false, JSON.stringify(f.notifications()));
 });
 
-for (const file of [ROUND_SCREEN, ROUND_COMMAND]) {
+for (const file of [ROUND_SCREEN, ROUND_CORE, ROUND_COMMAND]) {
   test(`a round whose plugin has no ${file}: one engine session, and the off line naming it`, async (t) => {
     const f = await pilotFixture(t, ROUND);
     if (f === null) return;
