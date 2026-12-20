@@ -1,0 +1,12 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy`, the fixed-form subject list. Task 1 adds the artifact kind `end-of-run-fixes`, whose subject the list does not carry. The restatement adds the line `chore: Apply end-of-run fixes for <branch>`. Route: a supervised `/devscene:analyze general` re-run or a hand edit.",
+        "stale-rule: .claude/context/conventions.md, the fixed-form subject list. Task 1 adds the subject `chore: Apply end-of-run fixes for <branch>`, which the list does not carry. The restatement would add that line to the list. Follow-up: a supervised `/devscene:analyze conventions` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md, `## Shared code and constants`, the rule that a drive narrates each row's lines under its phase prefix and the driver's own under `DRIVE_NARRATION`. Task 6 narrates the end-of-run step, which is not a row, under `[checks-drive] `. The restatement would name that prefix as the end-of-run step's own. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}
