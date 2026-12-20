@@ -26,8 +26,9 @@ The rule:
   open entry is still that entry, it is `Failed("agent", "<unit label> is still [ ] after its
   commit: the entry never ticked")`. An entry with no layer tag, or naming a layer
   `HarnessConfig.layers` lacks, is `Failed("agent", …)` naming it. Otherwise it remembers the
-  entry, calls `UnitNotes.begin_unit` and answers `NEXT_OUTCOME`. The memory is the instance's,
-  one drive long.
+  entry, calls `UnitNotes.begin_unit`, then the `on_picked` callback with the unit's `park_unit`,
+  a no-op by default, and answers `NEXT_OUTCOME`. No other answer calls it. The memory is the
+  instance's, one drive long.
 - `advance_layer` answers `MORE_LAYERS_OUTCOME` when `counters[LAYER_COUNTER] + 1` is below the
   entry's layer count, else `LAST_LAYER_OUTCOME`.
 - `check_review_limit` asks the `review_limit` callable about the open entry and
@@ -344,6 +345,7 @@ class EntryLoopFunctions:
         narrate: Callable[[str], None],
         notes: UnitNotes,
         on_committed: Callable[[str], None] = lambda _label: None,
+        on_picked: Callable[[str], None] = lambda _label: None,
         review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
     ) -> None:
         self._row = row
@@ -356,6 +358,7 @@ class EntryLoopFunctions:
         self._narrate = narrate
         self._notes = notes
         self._on_committed = on_committed
+        self._on_picked = on_picked
         self._review_limit = review_limit
         self._picked: tuple[str, str] | None = None
         self._committed_since_pick = False
@@ -419,6 +422,7 @@ class EntryLoopFunctions:
         self._picked = (entry.word, entry.id)
         self._committed_since_pick = False
         self._notes.begin_unit()
+        self._on_picked(park_unit(self._row, entry))
         return Completed(NEXT_OUTCOME)
 
     def _check_review_limit(self, call: Call, entry: ReadinessEntry) -> NodeResult:

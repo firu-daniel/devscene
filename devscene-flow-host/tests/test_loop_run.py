@@ -21,10 +21,19 @@ is as committed and otherwise restoring it, narrated, first, and that dispatch's
 the ` Park answer: <q> + <a>.` clause; a meta `PASS` leaves its saved file, and the pair is
 `consumed` once the drive's `commit_review` lands; and a `branch-reviewer` return carrying
 questions ends at the `<review_ask>` interrupt with `review_questions` holding them verbatim.
+A user-review round's row restores the run copy only after an unfinished fix: an answered park at
+`pick`, `commit`, `push`, `close` or `close_push` re-runs its call over the files as they are, and
+with nothing unfinished a person's files stay. A two-layer fix parked at `limit` or `advance` on
+its second layer implements both layers again before its one commit, whether or not the first
+layer's edits were still in the tree and whether or not it was relaunched before its answer. The
+review limit is the graph's `iteration` cap over the reviews no answer settled; the started fix is
+on disk from before its first agent until it lands; and `consumed` is a landed fix's answer and a
+re-run call's, never that of a call the walk still waits at.
 
 The graph is `entry_loop_graph(review=False, already_passing_closes=False)`, or for the review
-row the shipped `task_architecture_review.graph.json`, or for the meta-reviewed row
-`entry_loop_graph(…, generator=…, meta_review=…)` naming the core's B.1 and B.2 blocks, and the
+row the shipped `task_architecture_review.graph.json`, or for the user-review row the shipped
+`user_review_fixes.graph.json`, some cases with another `iteration` cap, or for the meta-reviewed
+row `entry_loop_graph(…, generator=…, meta_review=…)` naming the core's B.1 and B.2 blocks, and the
 plugin directory is this checkout's `plugin/`, all read-only. A case that needs git tracking runs
 in a `git init` checkout with `git` isolated from the user's configuration. Every node session is
 `fake_planning_agent.py`, the fake `claude` session that records each call's environment; the
@@ -34,22 +43,27 @@ graph, never taken from the code under test.
 
 Deliberately not covered:
 - Acting on the exit: `act_on_loop_exit`'s suite.
-- A per-unit review and a resumed function-node park: the graph's and `decide_loop_entry`'s own
-  suites.
+- A resumed function-node park of any other row: `decide_loop_entry`'s own suite.
+- Whether a fix is unfinished: `tests/test_fix_item_entry.py`.
 """
 
 import asyncio
+import json
 import os
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from graphscene import End, FlowGraph, Halt, Interrupt, Stop, load_graph_file
+from graphscene import End, FlowGraph, Halt, Interrupt, Stop, load_graph, load_graph_file
 
 from devscene_flow_host.host.entry_loop import LoopRow, MetaReview, ReviewGenerator
+from devscene_flow_host.host.fix_item_row import fix_item_row
+from devscene_flow_host.host.layer_reviews import FailedReview
 from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
-from devscene_flow_host.host.loop_run import LoopOutcome, LoopRequest, run_entry_loop
+from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest, run_entry_loop
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.open_fix import OpenFixStore, open_fix_path
+from devscene_flow_host.host.walking import open_walker
 from drive_scripts import CLEAN_REVIEW_INDEX, drive_record
 from entry_loop_graph import entry_loop_graph
 from fake_planning_agent import plant, read_calls
@@ -183,6 +197,8 @@ def test_one_implemented_task_ends_ticked_with_one_push_after_its_commit(tmp_pat
     assert drive_record(records(root)) == [_push(root), _restore(root), _push(root)]
     assert outcome.sessions is not None
     assert outcome.consumed == ()
+    assert outcome.failed_review is None
+    assert not open_fix_path(root, "state", BRANCH).parent.exists()
 
 
 def test_an_answered_implement_escalation_is_delivered_and_reported_consumed(
@@ -877,3 +893,444 @@ def test_a_reviewer_return_carrying_questions_ends_at_the_review_ask(tmp_path: P
     assert outcome.review_questions == ("Keep finding 1 as a Must Fix?", "Is `x` in scope?")
     assert [call["agent"] for call in _agent_calls(tmp_path)] == ["branch-reviewer"]
     assert outcome.consumed == ()
+
+
+# --- A user-review round's fixes ----------------------------------------------------------------
+
+_FIX_GRAPH_FILE = _ARCH_GRAPH.with_name("user_review_fixes.graph.json")
+_FIX_INDEX = "state/user_reviews/feat_x_fix_plan.md"
+_FIX_DETAIL = "state/user_reviews/feat_x_fix_plan/finding_1.md"
+_FIX_REVIEWS = "state/user_review_fix_plan_point_reviews/feat_x_fix_plan/item_1"
+_FIX_UNIT = "Finding 1 of user-review round 1"
+_FIX_COMMIT = (
+    f"--unit review_item --plan {_FIX_INDEX} --id 1 --findings {_FIX_REVIEWS}/ --require-work"
+)
+_FIX_AGENTS = ["layer-implementer", "layer-reviewer"] * 2
+_RESTORED_STATE = "restored 1 file(s) an interrupted fix left under state"
+_TO_SECOND_LIMIT = (
+    ("next", "pick"),
+    ("within", "limit"),
+    ("implemented", "implement"),
+    ("PASS", "review"),
+    ("more_layers", "advance"),
+)
+_TO_SECOND_ADVANCE = (
+    *_TO_SECOND_LIMIT,
+    ("within", "limit"),
+    ("implemented", "implement"),
+    ("PASS", "review"),
+)
+_TO_COMMIT = (*_TO_SECOND_ADVANCE, ("last_layer", "advance"))
+_STEPS_TO = {
+    "pick": (),
+    "limit": _TO_SECOND_LIMIT,
+    "advance": _TO_SECOND_ADVANCE,
+    "commit": _TO_COMMIT,
+    "push": (*_TO_COMMIT, ("committed", "commit")),
+    "close": (("done", "pick"),),
+    "close_push": (("done", "pick"), ("committed", "close")),
+}
+
+
+@pytest.fixture
+def _fix_env(monkeypatch: pytest.MonkeyPatch, _isolated_git: None) -> None:
+    monkeypatch.setenv("PD_BACKOFF_SECS", "0")
+
+
+def _write(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _plant_fix_repo(root: Path, *, mark: str = " ") -> None:
+    """One two-layer fix, committed. The commit wrapper refuses a tree with nothing new under
+    `src/`, else records what is new there and commits it; the restore script empties `src/`."""
+    root.mkdir(parents=True)
+    git(root, "init", "-q", "-b", BRANCH)
+    files = {
+        "devscene.config.json": (
+            '{"defaultBranch": "main", "stateDir": "state", "scriptsDir": "bin", "layers": ['
+            '{"name": "cli", "path": "src", "conventions": "c.md"}, '
+            '{"name": "general", "path": ".", "conventions": "g.md"}]}\n'
+        ),
+        _FIX_INDEX: (
+            "# Plan\n\n## Must Fix\n\n### 1. f1\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+            f"1. [{mark}] **Finding 1** — f1 _(layer: cli, general)_\n"
+        ),
+        _FIX_DETAIL: "### 1. f1\n",
+        _LEDGER: "# Progress\n\n- [x] R2. Plan committed\n- [ ] R3. Fixes\n",
+    }
+    commit(root, [_write(root, rel, text) for rel, text in files.items()], "plan")
+    wrapper = plant_review_wrapper(root, _LEDGER)
+    tick = wrapper.read_text(encoding="utf-8")
+    wrapper.with_name("tick-fix.sh").write_text(tick, encoding="utf-8")
+    wrapper.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'if [ "$4" != review_item ]; then exec bash "$here/tick-fix.sh" "$@"; fi\n'
+        'work="$(git -C "$2" status --porcelain -uall -- src)"\n'
+        'if [ -z "$work" ]; then\n'
+        '  echo "error: --require-work: no work file in the stage set"\n'
+        "  exit 5\n"
+        "fi\n"
+        'printf \'%s\\n\' "$work" >>"$here/landed.log"\n'
+        'bash "$here/tick-fix.sh" "$@"\n'
+        'git -C "$2" add -A -- src state/user_reviews\n'
+        'git -C "$2" -c user.name=r -c user.email=r@r -c commit.gpgsign=false '
+        "commit -q -m fix >&2\n",
+        encoding="utf-8",
+    )
+    restore = wrapper.with_name("restore-run-copy.sh")
+    restore.with_name("record-restore.sh").write_text(
+        restore.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    restore.write_text(
+        "#!/usr/bin/env bash\n"
+        'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
+        'bash "$here/record-restore.sh" "$@" >/dev/null\n'
+        'left="$(git -C "$1" ls-files --others -- src | wc -l | tr -d " ")"\n'
+        'if [ "$left" = 0 ]; then echo "restored: none"; exit 0; fi\n'
+        'git -C "$1" clean -fdq -- src\n'
+        'echo "restored: 0 tracked, $left untracked"\n',
+        encoding="utf-8",
+    )
+
+
+def _landed(root: Path) -> list[str]:
+    log = root / "bin" / "landed.log"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+def _layer_work(layer: str) -> dict[str, object]:
+    return {"return": {"outcome": "implemented"}, "writes": {f"src/{layer}.txt": f"{layer}\n"}}
+
+
+def _fix_request(
+    tmp_path: Path,
+    root: Path,
+    narrated: list[str],
+    *,
+    unfinished: bool,
+    implementer: list[dict[str, object]] | None = None,
+    reviewer: list[dict[str, object]] | None = None,
+    graph: FlowGraph | None = None,
+) -> LoopRequest:
+    request = _request(
+        tmp_path,
+        root,
+        returns={
+            "layer-implementer": implementer or [_layer_work("cli"), _layer_work("general")],
+            "layer-reviewer": reviewer or [],
+        },
+        graph=graph or load_graph_file(_FIX_GRAPH_FILE),
+        row=fix_item_row(1),
+    )
+    return replace(request, narrate=narrated.append, fix_items=FixItems(unfinished=unfinished))
+
+
+def _save_park(root: Path, node: str) -> None:
+    walker = open_walker(root, BRANCH, load_graph_file(_FIX_GRAPH_FILE))
+    walker.start("pick")
+    for outcome, at in _STEPS_TO[node]:
+        walker.next(outcome, at)
+    parked = walker.next("error", node)
+    assert isinstance(parked, Interrupt), parked
+    assert (parked.node, parked.resume) == (node, node)
+    _write(
+        root,
+        _QUESTION,
+        f"# Parked\n\nRaised by: user_review_fixes {node} (script-driven planning)\n\n"
+        f"The function at `{node}` failed.\n\n## Q1 — Re-run `{node}`?\n",
+    )
+
+
+def _escalate(root: Path, node: str, reason: str, rest: str = "") -> None:
+    _write(
+        root,
+        _QUESTION,
+        f"# Parked\n\nRaised by: user_review_fixes {node} (script-driven planning)\n\n"
+        f"The A loop escalated at `{node}`, reason `{reason}`, on {_FIX_UNIT}.\n{rest}",
+    )
+    _answer(root)
+
+
+def _answer(root: Path) -> None:
+    _write(root, _ANSWER, "Go on.\n")
+
+
+def _open_fix(root: Path) -> str | None:
+    return OpenFixStore(root, "state", BRANCH).read()
+
+
+def _agents(tmp_path: Path) -> list[object]:
+    return [call["agent"] for call in _agent_calls(tmp_path)]
+
+
+def _failed_reviews(root: Path, count: int) -> None:
+    for number in range(count):
+        _write(
+            root,
+            f"{_FIX_REVIEWS}/review_{number}.md",
+            f"# cli review — 1. f1 — iteration {number}\n\n## Must Fix\n\n1. **f**\n",
+        )
+
+
+@pytest.mark.usefixtures("_fix_env")
+@pytest.mark.parametrize("node", ["pick", "commit", "push", "close", "close_push"])
+def test_an_answered_fix_park_reruns_its_call_over_the_files_as_they_are(
+    tmp_path: Path, node: str
+) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root, mark=" " if node in ("pick", "commit") else "x")
+    _save_park(root, node)
+    _answer(root)
+    if node == "commit":
+        _write(root, "src/cli.txt", "first\n")
+        _write(root, "src/general.txt", "second\n")
+    _write(root, "src/person.txt", "mine\n")
+    _write(root, _FIX_DETAIL, "### 1. f1\n\nA person's note.\n")
+    narrated: list[str] = []
+
+    outcome = _run(_fix_request(tmp_path, root, narrated, unfinished=True))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _agents(tmp_path) == (_FIX_AGENTS if node == "pick" else [])
+    assert _restore(root) not in drive_record(records(root))
+    assert drive_record(records(root))[0] == _push(root)
+    assert (root / "src/person.txt").read_text(encoding="utf-8") == "mine\n"
+    assert (root / _FIX_DETAIL).read_text(encoding="utf-8") == "### 1. f1\n\nA person's note.\n"
+    assert not [line for line in narrated if line.startswith("restore")]
+    assert outcome.consumed == (1,)
+    if node == "commit":
+        assert (root / "src/cli.txt").read_text(encoding="utf-8") == "first\n"
+        assert _landed(root) == ["?? src/cli.txt", "?? src/general.txt", "?? src/person.txt"]
+
+
+@pytest.mark.usefixtures("_fix_env")
+@pytest.mark.parametrize("edited", [True, False])
+def test_an_unfinished_fix_is_undone_before_the_fix_runs_again(
+    tmp_path: Path, edited: bool
+) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _write(root, "src/leftover.txt", "half\n")
+    if edited:
+        _write(root, _FIX_DETAIL, "### 1. f1\n\nhalf\n")
+    narrated: list[str] = []
+
+    outcome = _run(_fix_request(tmp_path, root, narrated, unfinished=True))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert drive_record(records(root))[:2] == [_push(root), _restore(root)]
+    assert "restored: 0 tracked, 1 untracked" in narrated
+    assert (_RESTORED_STATE in narrated) is edited
+    assert (root / _FIX_DETAIL).read_text(encoding="utf-8") == "### 1. f1\n"
+    assert _landed(root) == ["?? src/cli.txt", "?? src/general.txt"]
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_with_no_unfinished_fix_a_persons_files_are_left_alone(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _write(root, "src/person.txt", "mine\n")
+    _write(root, _FIX_DETAIL, "### 1. f1\n\nA person's note.\n")
+    narrated: list[str] = []
+
+    outcome = _run(_fix_request(tmp_path, root, narrated, unfinished=False))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _restore(root) not in drive_record(records(root))
+    assert not [line for line in narrated if line.startswith("restore")]
+    assert (root / "src/person.txt").read_text(encoding="utf-8") == "mine\n"
+    assert (root / _FIX_DETAIL).read_text(encoding="utf-8") == "### 1. f1\n\nA person's note.\n"
+
+
+@pytest.mark.usefixtures("_fix_env")
+@pytest.mark.parametrize("node", ["limit", "advance"])
+@pytest.mark.parametrize("edits_kept", [True, False])
+@pytest.mark.parametrize("relaunched", [True, False])
+def test_a_fix_parked_on_its_second_layer_runs_again_whole(
+    tmp_path: Path, node: str, edits_kept: bool, relaunched: bool
+) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _save_park(root, node)
+    OpenFixStore(root, "state", BRANCH).write(_FIX_UNIT)
+    _write(root, f"{_FIX_REVIEWS}/review_0.md", "verdict: PASS\n")
+    if edits_kept:
+        _write(root, "src/cli.txt", "stale\n")
+    seen = tmp_path / "seen.txt"
+    implementer = [
+        {**_layer_work("cli"), "captures": {"src/cli.txt": str(seen)}},
+        _layer_work("general"),
+    ]
+
+    def drive() -> LoopOutcome:
+        return _run(_fix_request(tmp_path, root, [], unfinished=True, implementer=implementer))
+
+    if relaunched:
+        assert drive() == LoopOutcome("parked", pending_nodes=(node,))
+        assert _agents(tmp_path) == []
+        assert _open_fix(root) == _FIX_UNIT
+    _answer(root)
+    outcome = drive()
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _agents(tmp_path) == _FIX_AGENTS
+    prompts = [str(call["prompt"]) for call in _agent_calls(tmp_path)]
+    assert ["layer: cli\n" in prompt for prompt in prompts] == [True, True, False, False]
+    assert not seen.exists()
+    assert wrapper_calls(root) == [_FIX_COMMIT]
+    assert _landed(root) == ["?? src/cli.txt", "?? src/general.txt"]
+    assert (root / "src/cli.txt").read_text(encoding="utf-8") == "cli\n"
+    assert outcome.consumed == (1,)
+    assert _open_fix(root) is None
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_a_commit_park_answered_over_an_emptied_tree_redoes_the_whole_fix(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _save_park(root, "commit")
+    _answer(root)
+
+    outcome = _run(_fix_request(tmp_path, root, [], unfinished=True))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _agents(tmp_path) == _FIX_AGENTS
+    assert _landed(root) == ["?? src/cli.txt", "?? src/general.txt"]
+
+
+def _capped_graph(cap: int) -> FlowGraph:
+    document = json.loads(_FIX_GRAPH_FILE.read_text(encoding="utf-8"))
+    document["counters"]["iteration"]["cap"] = cap
+    return load_graph(document)
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_the_review_limit_is_the_graphs_iteration_cap(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _failed_reviews(root, 2)
+
+    spent = _run(_fix_request(tmp_path, root, [], unfinished=False, graph=_capped_graph(2)))
+
+    assert isinstance(spent.exit, Stop), spent.exit
+    assert (spent.exit.node, spent.exit.reason) == ("limit", "cap")
+    assert spent.failed_review == FailedReview(_FIX_UNIT, "cli", f"{_FIX_REVIEWS}/review_1.md")
+    assert _agents(tmp_path) == []
+
+    within = _run(_fix_request(tmp_path, root, [], unfinished=False, graph=_capped_graph(3)))
+
+    assert isinstance(within.exit, End), within.exit
+    assert within.failed_review is None
+    assert f"{_FIX_REVIEWS}/review_1.md" in str(_agent_calls(tmp_path)[0]["prompt"])
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_an_answered_limit_is_delivered_and_frees_the_reviews_it_settled(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _failed_reviews(root, 2)
+    _escalate(root, "limit", "cap", f"\nReview limit: cli — {_FIX_REVIEWS}/review_1.md\n")
+
+    outcome = _run(_fix_request(tmp_path, root, [], unfinished=False, graph=_capped_graph(2)))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert f"context_notes: answered escalation of {_FIX_UNIT}" in str(
+        _agent_calls(tmp_path)[0]["prompt"]
+    )
+    assert outcome.consumed == (1,)
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_the_started_fix_is_on_disk_at_its_first_agent_and_gone_once_it_landed(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    seen = tmp_path / "seen.json"
+    record = str(open_fix_path(root, "state", BRANCH))
+    first = {**_layer_work("cli"), "captures": {record: str(seen)}}
+
+    outcome = _run(
+        _fix_request(
+            tmp_path, root, [], unfinished=False, implementer=[first, _layer_work("general")]
+        )
+    )
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert json.loads(seen.read_text(encoding="utf-8")) == {"version": 1, "unit": _FIX_UNIT}
+    assert _open_fix(root) is None
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_a_stopped_fix_keeps_its_record_and_names_its_failed_review(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _escalate(root, "implement", "blocker")
+
+    outcome = _run(
+        _fix_request(
+            tmp_path,
+            root,
+            [],
+            unfinished=False,
+            implementer=[
+                _layer_work("cli"),
+                {"return": {"outcome": "blocker", "blocker": "a gap"}},
+            ],
+            reviewer=[{"return": {"outcome": "FAIL", "must_fix_count": 1}}],
+        )
+    )
+
+    assert isinstance(outcome.exit, Stop), outcome.exit
+    assert outcome.exit.reason == "blocker"
+    assert _open_fix(root) == _FIX_UNIT
+    assert outcome.failed_review == FailedReview(_FIX_UNIT, "cli", f"{_FIX_REVIEWS}/review_0.md")
+    assert outcome.consumed == ()
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_a_fix_whose_commit_finds_no_work_keeps_its_record(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    idle: list[dict[str, object]] = [{"return": {"outcome": "implemented"}}] * 8
+
+    outcome = _run(_fix_request(tmp_path, root, [], unfinished=False, implementer=idle))
+
+    assert isinstance(outcome.exit, Stop), outcome.exit
+    assert (outcome.exit.node, outcome.exit.reason) == ("commit", "no_work")
+    assert _open_fix(root) == _FIX_UNIT
+    assert wrapper_calls(root) == []
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_a_landed_fix_consumes_its_answer(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _escalate(root, "implement", "blocker")
+
+    outcome = _run(_fix_request(tmp_path, root, [], unfinished=False))
+
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert outcome.consumed == (1,)
+
+
+@pytest.mark.usefixtures("_fix_env")
+def test_a_halt_before_the_failed_call_ran_again_consumes_nothing(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    _plant_fix_repo(root)
+    _save_park(root, "pick")
+    _answer(root)
+    _write(root, "state/PAUSE", "")
+
+    outcome = _run(_fix_request(tmp_path, root, [], unfinished=False))
+
+    assert isinstance(outcome.exit, Halt), outcome.exit
+    assert outcome.pending_nodes == ("pick",)
+    assert outcome.consumed == ()
+    assert _agents(tmp_path) == []
+    assert _open_fix(root) is None

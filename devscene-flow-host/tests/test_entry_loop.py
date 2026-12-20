@@ -1,11 +1,12 @@
 """The rule this file exists to enforce: the loop's unit is the readiness index's first `[ ]`
 entry, re-read on every call — `first_open_unit` gives it, or `None` when every entry is `[x]`;
 `pick_entry` answers `next` for it and `done` once none is open, fails a unit still `[ ]` after
-its commit and a layer `devscene.config.json` does not configure, and does not fail an entry that
-ticked; `advance_layer` answers `more_layers` until the `layer` counter reaches the entry's last
-layer; `check_review_limit` asks its callable about the open entry and the `layer` counter,
-answers `within` on `None` and `spent` with the detail otherwise, and fails with no callable, with
-no open entry and on the callable's `RecordError`; `commit_entry` runs the wrapper's `--unit` call
+its commit and a layer `devscene.config.json` does not configure, does not fail an entry that
+ticked, and calls `on_picked` with the unit's park name on `next` alone; `advance_layer` answers
+`more_layers` until the `layer` counter reaches the entry's last layer;
+`check_review_limit` asks its callable about the open entry and the `layer` counter, answers
+`within` on `None` and `spent` with the detail otherwise, and fails with no callable, with no open
+entry and on the callable's `RecordError`; `commit_entry` runs the wrapper's `--unit` call
 and narrates `<unit label> committed: <sha>
 <subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
 saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
@@ -189,6 +190,7 @@ def _functions(
     narrated: list[str],
     notes: UnitNotes,
     committed: list[str] | None = None,
+    picked: list[str] | None = None,
     review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
 ) -> EntryLoopFunctions:
     return EntryLoopFunctions(
@@ -202,6 +204,7 @@ def _functions(
         narrate=narrated.append,
         notes=notes,
         on_committed=(committed if committed is not None else []).append,
+        on_picked=(picked if picked is not None else []).append,
         review_limit=review_limit,
     )
 
@@ -289,6 +292,45 @@ def test_pick_fails_a_layer_the_configuration_lacks(tmp_path: Path) -> None:
         "Task 1 in state/story_plans/feat_x_story_plan.md names layer 'web', which "
         "devscene.config.json's layers lack",
     )
+
+
+_NAMED_ROW = replace(_FINDING_ROW, park_label="Finding {k} of round 7")
+
+
+def test_on_picked_is_called_on_next_with_the_park_name_and_never_on_done(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 4** — t _(layer: cli)_"))
+    picked: list[str] = []
+    functions = _functions(_NAMED_ROW, root, wrapper, narrated=[], notes=UnitNotes(), picked=picked)
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert picked == ["Finding 4 of round 7"]
+    assert _run(functions, _call("advance", "advance_layer", {"layer": 0})) == Completed(
+        "last_layer"
+    )
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("done")
+    assert picked == ["Finding 4 of round 7"]
+
+
+@pytest.mark.parametrize("tag", ["", " _(layer: web)_"])
+def test_on_picked_is_not_called_for_an_entry_pick_fails(tmp_path: Path, tag: str) -> None:
+    root, wrapper = _plant(tmp_path, _index(f"1. [ ] **Finding 4** — t{tag}"))
+    picked: list[str] = []
+    functions = _functions(_NAMED_ROW, root, wrapper, narrated=[], notes=UnitNotes(), picked=picked)
+
+    assert isinstance(_run(functions, _call("pick", "pick_entry")), Failed)
+    assert picked == []
+
+
+def test_on_picked_is_not_called_again_for_a_unit_its_commit_never_ticked(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 4** — t _(layer: cli)_"), status=3)
+    picked: list[str] = []
+    functions = _functions(_NAMED_ROW, root, wrapper, narrated=[], notes=UnitNotes(), picked=picked)
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert isinstance(_run(functions, _call("pick", "pick_entry")), Failed)
+    assert picked == ["Finding 4 of round 7"]
 
 
 # --- advance_layer ------------------------------------------------------------------------------
