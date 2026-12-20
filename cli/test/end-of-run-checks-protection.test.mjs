@@ -105,6 +105,19 @@ test('a linked script has its target protected too, and a dangling link adds onl
   assert.ok(!protectedIn(dir, config).includes(missing), `${missing} is protected`);
 });
 
+test('a script reached through a linked directory has the real file protected too', async (t) => {
+  const dir = await wiredFixture(t);
+  const target = join(dir, 'shared', 'check-machine-paths.sh');
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, '#!/usr/bin/env bash\n', 'utf8');
+  await symlink('shared', join(dir, 'tools'));
+  await configure(dir, [MACHINE_PATHS]);
+  await init(dir, ['--force']);
+
+  assertDenied(dir, join(dir, CHECK));
+  assertDenied(dir, target);
+});
+
 test('an absent key and an empty list render the same profile, naming no end-of-run check', async (t) => {
   const dir = await wiredFixture(t);
   const profiles = [];

@@ -20,7 +20,7 @@ Every layer the diff touched has a finding.
 2. [x] **Finding 4** — Stop saying `doctor` checks that an `endOfRunChecks` script exists _(layer: cli)_
 3. [x] **Finding 2** — Drop the extra leading slash when the fix rewrites a `//` path _(layer: cli, general)_
 4. [x] **Finding 3** — Keep a sibling directory's path intact when its name extends the checkout's _(layer: cli, general)_
-5. [ ] **Finding 1** — Protect the real file of a script reached through a linked directory _(layer: cli, general)_
+5. [x] **Finding 1** — Protect the real file of a script reached through a linked directory _(layer: cli, general)_
 
 ---
 

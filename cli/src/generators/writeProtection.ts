@@ -23,8 +23,8 @@
  * environment is provisioned; a run copy's is not, since no unsandboxed step builds from it) and,
  * where a package or a workspace root file there is a symbolic link (the harness's own repository),
  * the directory or file it resolves to, every script `endOfRunChecks` names (the main checkout's copy
- * alone: a run copy's is never run outside the sandbox) and, where one is a symbolic link, the file it
- * resolves to, the
+ * alone: a run copy's is never run outside the sandbox) and, where one is reached through a symbolic
+ * link, the file it resolves to, the
  * hooks directories, the MCP wiring, the profile, its local additions file (the main checkout's copy alone: a run loads no
  * other) and the settings files, the plugin roots, the main checkout's whole `.git`, its
  * configuration file and run registry, a `.git` at each scripts-directory level, and, under the
@@ -272,12 +272,22 @@ function linkTarget(path: string): string | undefined {
   }
 }
 
+/** The file `script` resolves to in `repoRoot` when it, or a directory on its path, is a symbolic link; `undefined` when none is, or it does not resolve. */
+function resolvedElsewhere(repoRoot: string, script: string): string | undefined {
+  try {
+    const resolved = realpathSync(join(repoRoot, script));
+    return resolved === join(realpathSync(repoRoot), script) ? undefined : resolved;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The write-protected set, in a fixed order: the main checkout's copy of every top-level outer-loop
  * script (the unsandboxed wrappers first) and the wrappers' library, the flows directory whose graphs
  * the run driver walks and hashes, the shipped Python packages' directory, the main checkout's copy of
- * every script the configured end-of-run checks name, with the file a linked one resolves to, the hooks
- * directories, the MCP launch surface, the profile, its local additions file and the project settings files, the plugin roots,
+ * every script the configured end-of-run checks name, with the file one reached through a symbolic link
+ * resolves to, the hooks directories, the MCP launch surface, the profile, its local additions file and the project settings files, the plugin roots,
  * the main checkout's whole `.git`, the {@link COPY_GIT_PATHS} rows under the sibling-run-copy glob,
  * the main checkout's configuration file, the run registry by its exact path, and a `.git` at each
  * level of the scripts directory. The configuration file and the `.git` levels are protected because the wrappers place
@@ -374,9 +384,9 @@ export function protectedPaths({
   for (const { path: script, name } of endOfRunCheckScripts(config)) {
     const path = join(repoRoot, script);
     addFile(path, `the end-of-run check ${name} runs the main checkout's copy of it outside the sandbox`);
-    const target = linkTarget(path);
+    const target = resolvedElsewhere(repoRoot, script);
     if (target !== undefined) {
-      addFile(target, `the end-of-run check ${name} runs it outside the sandbox through the main checkout's ${script}, which links to it`);
+      addFile(target, `the end-of-run check ${name} runs it outside the sandbox through the main checkout's ${script}, which resolves to it`);
     }
   }
 
