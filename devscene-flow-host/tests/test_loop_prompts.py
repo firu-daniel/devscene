@@ -23,8 +23,9 @@ With `reviews` given, a fix iteration with nothing in `FindingsMemory` names the
 failed review from the files, and is still a `ValueError` with neither; an iteration-0 implement
 prompt carries one more line after the extras naming that review. A reviewer `PASS` or `FAIL` then
 counts only when it names a file directly in the unit's findings folder, and is an `infra` failure
-otherwise; a `FAIL` that counts is recorded in both memories. Without `reviews`, a task row's
-prompts and results ignore the review files.
+otherwise; a `FAIL` that counts is recorded in both memories, and a `PASS` that counts, alone,
+settles the work an `implemented` layer owed. Without `reviews`, a task row's prompts and results
+ignore the review files, and a `PASS` settles nothing.
 
 A row with a review generator takes its `generate` prompt from the core's dispatch block, its
 `<default_branch>` and generator path tokens filled and `finding_<N>.md` literal, with an answered
@@ -689,7 +690,11 @@ def _reviews_builder(root: Path, findings: FindingsMemory) -> LoopPromptBuilder:
 
 
 def _review_verdict(
-    root: Path, result: Completed, reviews: LayerReviews | None, findings: FindingsMemory
+    root: Path,
+    result: Completed,
+    reviews: LayerReviews | None,
+    findings: FindingsMemory,
+    notes: UnitNotes | None = None,
 ) -> NodeResult:
     executor = EntryLoopExecutor(
         _Inner(result),
@@ -697,7 +702,7 @@ def _review_verdict(
         repo_root=root,
         state_dir=_STATE_DIR,
         branch=_BRANCH,
-        notes=UnitNotes(),
+        notes=notes or UnitNotes(),
         findings=findings,
         documents=lambda _node: None,
         narrate=lambda _line: None,
@@ -812,6 +817,29 @@ def test_a_pass_with_its_review_file_passes_through_and_records_nothing(review_r
     assert result == Completed("PASS", detail)
     assert findings.last("cli") is None
     assert reviews.last_failed is None
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reviewed", "owed"),
+    [("PASS", True, False), ("FAIL", True, True), ("PASS", False, True)],
+    ids=["pass", "fail", "pass-without-reviews"],
+)
+def test_only_a_pass_that_counts_settles_the_work_an_implemented_layer_owed(
+    review_root: Path, outcome: str, reviewed: bool, owed: bool
+) -> None:
+    text = _PASSED_REVIEW if outcome == "PASS" else _FAILED_REVIEW
+    detail = str(plant_review(review_root / _TASK_FOLDER, 0, text))
+    reviews = _layer_reviews(review_root) if reviewed else None
+    notes = UnitNotes()
+    notes.begin_unit()
+    notes.report_implemented()
+
+    result = _review_verdict(
+        review_root, Completed(outcome, detail), reviews, FindingsMemory(), notes
+    )
+
+    assert result == Completed(outcome, detail)
+    assert notes.require_work is owed
 
 
 @pytest.mark.parametrize("outcome", ["PASS", "FAIL"])

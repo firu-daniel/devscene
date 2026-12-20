@@ -18,7 +18,7 @@ Four test files were run, each passing: `test_user_review_fixes_interruptions.py
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Stop telling the implementer that a layer's last review failed when a later one passed _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Close a reviewed fix whose change is already on the branch _(layer: devscene-flow-host, general)_
+2. [x] **Finding 1** — Close a reviewed fix whose change is already on the branch _(layer: devscene-flow-host, general)_
 
 ---
 

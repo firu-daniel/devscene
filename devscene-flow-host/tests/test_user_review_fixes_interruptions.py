@@ -3,8 +3,7 @@ commits. The next `devscene-run-driver --engine user_review` drive starts at the
 holds open and runs it whole, every fix already committed stays, and nothing the interrupted fix
 left in the working tree reaches a commit or parks the launch.
 
-- A STOP, a PAUSE, three undelivered runs and a kill at an agent or at the fix's commit all do so.
-  A PAUSE waits for the fix's commit, so it interrupts only a fix whose commit finds no work.
+- A STOP, three undelivered runs and a kill at an agent or at the fix's commit all do so.
 - A tick that is on disk alone counts for nothing: a fix so ticked is run, and `R3` gets its own
   commit, which is the first to carry its tick.
 - The limit of five failed reviews counts those an earlier drive made. Only an answer starts it
@@ -128,18 +127,6 @@ def _stopped(run: FixItemRun) -> Drive:
     return drive
 
 
-def _paused(run: FixItemRun) -> Drive:
-    finding = _FINDING.format(k=2)
-    text = f"{run.read(finding)}\n{_HALF}\n"
-    drive = run.drive(
-        implementer=[_BUTTON_WORK, {"writes": {finding: text, "state/PAUSE": ""}}],
-    )
-    assert drive.answer == _PAUSED
-    assert run.read(finding) == text
-    run.remove("state/PAUSE")
-    return drive
-
-
 def _undelivered(run: FixItemRun) -> Drive:
     drive = run.drive(implementer=[_BUTTON_WORK, *[_OVERLOADED] * 3])
     assert drive.answer == (3, "stopped: undelivered\n", "")
@@ -174,7 +161,6 @@ class _Interruption:
     "interruption",
     [
         pytest.param(_Interruption(_stopped, [IMPLEMENTER]), id="stop"),
-        pytest.param(_Interruption(_paused, [IMPLEMENTER, LAYER_REVIEWER], 1), id="pause-no-work"),
         pytest.param(_Interruption(_undelivered, [IMPLEMENTER] * 3), id="undelivered"),
         pytest.param(_Interruption(_killed_in_the_implementer), id="kill-implementer"),
         pytest.param(_Interruption(_killed_in_the_reviewer, [IMPLEMENTER]), id="kill-reviewer"),

@@ -27,7 +27,8 @@ with nothing unfinished a person's files stay. A two-layer fix parked at `limit`
 its second layer implements both layers again before its one commit, whether or not the first
 layer's edits were still in the tree and whether or not it was relaunched before its answer. The
 review limit is the graph's `iteration` cap over the reviews no answer settled; the started fix is
-on disk from before its first agent until it lands; and `consumed` is a landed fix's answer and a
+on disk from before its first agent until it lands, also when its implementers changed nothing and
+its reviews passed; and `consumed` is a landed fix's answer and a
 re-run call's, never that of a call the walk still waits at.
 
 The graph is `entry_loop_graph(review=False, already_passing_closes=False)`, or for the review
@@ -902,9 +903,7 @@ _FIX_INDEX = "state/user_reviews/feat_x_fix_plan.md"
 _FIX_DETAIL = "state/user_reviews/feat_x_fix_plan/finding_1.md"
 _FIX_REVIEWS = "state/user_review_fix_plan_point_reviews/feat_x_fix_plan/item_1"
 _FIX_UNIT = "Finding 1 of user-review round 1"
-_FIX_COMMIT = (
-    f"--unit review_item --plan {_FIX_INDEX} --id 1 --findings {_FIX_REVIEWS}/ --require-work"
-)
+_FIX_COMMIT = f"--unit review_item --plan {_FIX_INDEX} --id 1 --findings {_FIX_REVIEWS}/"
 _FIX_AGENTS = ["layer-implementer", "layer-reviewer"] * 2
 _RESTORED_STATE = "restored 1 file(s) an interrupted fix left under state"
 _TO_SECOND_LIMIT = (
@@ -945,8 +944,9 @@ def _write(root: Path, rel: str, text: str) -> Path:
 
 
 def _plant_fix_repo(root: Path, *, mark: str = " ") -> None:
-    """One two-layer fix, committed. The commit wrapper refuses a tree with nothing new under
-    `src/`, else records what is new there and commits it; the restore script empties `src/`."""
+    """One two-layer fix, committed. The commit wrapper, given `--require-work`, refuses a tree with
+    nothing new under `src/`; otherwise it records what is new there and commits it with the tick.
+    The restore script empties `src/`."""
     root.mkdir(parents=True)
     git(root, "init", "-q", "-b", BRANCH)
     files = {
@@ -971,13 +971,15 @@ def _plant_fix_repo(root: Path, *, mark: str = " ") -> None:
         'here="$(cd "$(dirname "$0")" && pwd -P)"\n'
         'if [ "$4" != review_item ]; then exec bash "$here/tick-fix.sh" "$@"; fi\n'
         'work="$(git -C "$2" status --porcelain -uall -- src)"\n'
-        'if [ -z "$work" ]; then\n'
+        'if [ -n "$work" ]; then\n'
+        '  printf \'%s\\n\' "$work" >>"$here/landed.log"\n'
+        '  git -C "$2" add -A -- src\n'
+        'elif [[ " $* " == *" --require-work "* ]]; then\n'
         '  echo "error: --require-work: no work file in the stage set"\n'
         "  exit 5\n"
         "fi\n"
-        'printf \'%s\\n\' "$work" >>"$here/landed.log"\n'
         'bash "$here/tick-fix.sh" "$@"\n'
-        'git -C "$2" add -A -- src state/user_reviews\n'
+        'git -C "$2" add -A -- state/user_reviews\n'
         'git -C "$2" -c user.name=r -c user.email=r@r -c commit.gpgsign=false '
         "commit -q -m fix >&2\n",
         encoding="utf-8",
@@ -1294,17 +1296,18 @@ def test_a_stopped_fix_keeps_its_record_and_names_its_failed_review(tmp_path: Pa
 
 
 @pytest.mark.usefixtures("_fix_env")
-def test_a_fix_whose_commit_finds_no_work_keeps_its_record(tmp_path: Path) -> None:
+def test_a_reviewed_fix_that_changed_nothing_closes_and_drops_its_record(tmp_path: Path) -> None:
     root = tmp_path / "repo"
     _plant_fix_repo(root)
     idle: list[dict[str, object]] = [{"return": {"outcome": "implemented"}}] * 8
 
     outcome = _run(_fix_request(tmp_path, root, [], unfinished=False, implementer=idle))
 
-    assert isinstance(outcome.exit, Stop), outcome.exit
-    assert (outcome.exit.node, outcome.exit.reason) == ("commit", "no_work")
-    assert _open_fix(root) == _FIX_UNIT
-    assert wrapper_calls(root) == []
+    assert isinstance(outcome.exit, End), outcome.exit
+    assert _agents(tmp_path) == _FIX_AGENTS
+    assert wrapper_calls(root) == [_FIX_COMMIT]
+    assert _landed(root) == []
+    assert _open_fix(root) is None
 
 
 @pytest.mark.usefixtures("_fix_env")

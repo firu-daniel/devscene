@@ -91,10 +91,11 @@ The rule:
   derives from `--plan`.
 - `push_branch` runs `push_points.push_branch` mapped by `planning_functions.push_outcome`; a
   refused push's `PushPointError` propagates, as `PlanningFunctions`' does.
-- `UnitNotes.require_work` is true unless `begin_unit` was called and `report_implemented` was not
-  since: a fresh instance — a drive entered past `pick` — requires work, and only a unit every
-  layer of which closed `prohibited`, `already_passing` or `park_point_landed` in this drive
-  commits without it.
+- `UnitNotes.require_work` is true on a fresh instance — a drive entered past `pick` — and after
+  `report_implemented`, and false after `begin_unit` and after `report_reviewed`. So a unit
+  commits without it only when each of its layers, in this drive, closed `prohibited`,
+  `already_passing` or `park_point_landed`, or was implemented and its review then passed, as
+  `report_reviewed` reports.
   `begin_unit` also clears the clauses and advances `generation`.
 - `UnitBoundary.seconds` is `None` unless the pending set is exactly one `Call` at `PICK_NODE`, so
   PAUSE and the time check wait for the unit's commit. At `pick` it is the first open entry's
@@ -324,6 +325,9 @@ class UnitNotes:
 
     def report_implemented(self) -> None:
         self._without_work = False
+
+    def report_reviewed(self) -> None:
+        self._without_work = True
 
     def add(self, clause: str) -> None:
         self._clauses.append(clause)

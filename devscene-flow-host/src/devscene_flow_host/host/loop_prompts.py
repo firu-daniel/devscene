@@ -113,7 +113,10 @@ The rule:
   unit: the first park-point layer's.
 - A `layer-implementer` `Completed("implemented")` calls `UnitNotes.report_implemented`, whether
   or not the return carries a document; no other outcome does, so a unit closed by
-  `park_point_landed` commits without `--require-work`. The one-clause memory is dropped when
+  `park_point_landed` commits without `--require-work`. With `reviews` given, a `layer-reviewer`
+  `PASS` that counts calls `UnitNotes.report_reviewed`, so a reviewed fix whose change is already
+  on the branch commits without it too; a later layer's `implemented` owes work again until that
+  layer's own review passes. The one-clause memory is dropped when
   `UnitNotes.generation` moved since it was recorded, so a redo of the same unit starts clean.
 
 Deliberately not covered:
@@ -566,6 +569,8 @@ class EntryLoopExecutor:
             file = (Path(folder) / path.name).as_posix()
             self._findings.record(layer, file)
             reviews.record(entry, layer, file)
+        elif outcome == PASS_OUTCOME:
+            self._notes.report_reviewed()
         return result
 
     async def _generate(self, dispatch: Dispatch, generator: ReviewGenerator) -> NodeResult:

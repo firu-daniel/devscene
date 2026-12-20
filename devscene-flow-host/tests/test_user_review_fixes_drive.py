@@ -6,8 +6,9 @@ over a committed fix plan leaves each fix on the branch as one reviewed commit o
   review files, under the commit type its severity gives.
 - Each layer is reviewed before the commit. A failed review sends that layer's implementer that
   review's file; a Should Fix in a passing one holds nothing.
-- `prohibited` and `park_point_landed` close a fix with no review. A plan with no fix ticks `R3`
-  with no agent started.
+- `prohibited` and `park_point_landed` close a fix with no review. A fix `implemented` with no edit,
+  its change already on the branch, lands once reviewed, with its tick and review file alone. A
+  plan with no fix ticks `R3` with no agent started.
 - A later round implements its own plan and leaves the earlier round's files byte-identical.
 - Five failed reviews of one layer ask one question, whose answer reaches that fix alone and starts
   the limit again. A `blocker` of either agent parks with its reason.
@@ -287,6 +288,27 @@ def test_a_fix_closed_without_work_lands_with_no_review(
     assert _fix_commits(drive) == [("fix: User review finding 2 — Centre the button.", files)]
     assert _ticks(run, "HEAD") == ["x2"]
     assert run.marks("HEAD")["R3"] == "x"
+
+
+def test_a_fix_an_earlier_fix_already_made_lands_with_its_review_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = FixItemRun(tmp_path, monkeypatch, _BUTTON, _COLOUR)
+
+    drive = run.drive(implementer=[_writes("button", "src/a.py"), {}])
+
+    assert drive.answer == _HANDED_OFF
+    assert drive.agents() == [IMPLEMENTER, LAYER_REVIEWER] * 2
+    assert _fix_commits(drive) == [
+        (
+            "fix: User review finding 2 — Centre the button.",
+            ("src/a.py", _review_file(2, 0), _INDEX),
+        ),
+        ("chore: User review finding 3 — Soften the colour.", (_review_file(3, 0), _INDEX)),
+    ]
+    assert _ticks(run, "HEAD") == ["x2", "x3"]
+    assert run.marks("HEAD")["R3"] == "x"
+    assert run.questions() == []
 
 
 def test_a_plan_with_no_fix_ticks_the_entry_with_no_agent(

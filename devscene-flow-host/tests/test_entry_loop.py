@@ -8,8 +8,8 @@ ticked, and calls `on_picked` with the unit's park name on `next` alone; `advanc
 `within` on `None` and `spent` with the detail otherwise, and fails with no callable, with no open
 entry and on the callable's `RecordError`; `commit_entry` runs the wrapper's `--unit` call
 and narrates `<unit label> committed: <sha>
-<subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
-saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
+<subject>` with every drained note appended after `; `, passes `--require-work` when
+`UnitNotes.require_work` is true, and answers a wrapper's exit 5 with
 `no_work` without tripping `pick`'s guard; on a row with `severity_prefix` it passes `--prefix` for
 a Should Fix alone, the finding file's commit type, or `chore` with the line then ending `commit
 type not stated: chore`, and fails before the wrapper runs when that file is absent;
@@ -25,7 +25,8 @@ the meta-review's folder as `--extra`,
 refuses a row with no question park and an absent index, and `flip_meta_entry` refuses a row
 with no meta-review and a generating entry still `[ ]`, and otherwise ticks the meta entry;
 `UnitNotes.require_work` is true on a fresh instance,
-false after `begin_unit` and true again after `report_implemented`; `UnitBoundary` answers only
+false after `begin_unit`, true again after each `report_implemented` and false after the
+`report_reviewed` that follows it; `UnitBoundary` answers only
 at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
 the call allowance alone when nothing is open, and at `generate` with one dispatch and one call,
 or at `generate` and `answer` with two dispatches and one call on a generator with a meta-review.
@@ -993,6 +994,17 @@ def test_begin_unit_drops_the_requirement_and_an_implemented_layer_restores_it()
     assert notes.require_work is True
     notes.begin_unit()
     assert notes.require_work is False
+
+
+def test_a_passed_review_settles_the_work_until_another_layer_is_implemented() -> None:
+    notes = UnitNotes()
+    notes.begin_unit()
+    notes.report_implemented()
+
+    notes.report_reviewed()
+    assert notes.require_work is False
+    notes.report_implemented()
+    assert notes.require_work is True
 
 
 # --- UnitBoundary -------------------------------------------------------------------------------
