@@ -32,3 +32,5 @@ The decisions to record, each with its reason:
 
 - Re-run the story index's derivation entries A and C. Every file they print is a row of the register, and none still says that a driven round's engine session updates the UI-test plan, except inside a dated record that a later one supersedes.
 - The new section gives no measured time and no count of tests.
+
+- **Deviations from plan:** Beyond the hand-off at `RU`, the new `flow-graph-walker.md` section also records that it supersedes, in `### The boundary time check and the per-entry loop`, the first-stopping-point exemption for this row, as the fixes record does for its own row: the writer's exemption decision overrides that bullet. In `watcher.md` → **When a launch takes it.**, a round's required plugin files now also name `instructions/user_review_fixes_instructions_core.md`, which Task 14 added to `planning_driver_ready`; the plan did not list that paragraph, and leaving it would have misstated when a launch takes the driver. Step 1 of the round sequence and **Where it runs, by execution mode.** were updated for the same reason.
