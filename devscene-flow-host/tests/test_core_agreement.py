@@ -2,7 +2,8 @@
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
 `cli/templates/scripts/flows/task_setup.graph.json`, its user-review setup graph,
 `cli/templates/scripts/flows/user_review_setup.graph.json`, its fix-planning graph,
-`cli/templates/scripts/flows/user_review_fix_planning.graph.json`, its unit-loop graph,
+`cli/templates/scripts/flows/user_review_fix_planning.graph.json`, its user-review fixes graph,
+`cli/templates/scripts/flows/user_review_fixes.graph.json`, its unit-loop graph,
 `cli/templates/scripts/flows/task_implementation.graph.json`, its two review graphs,
 `cli/templates/scripts/flows/task_parity_review.graph.json` and
 `cli/templates/scripts/flows/task_architecture_review.graph.json`, its branch review graph,
@@ -40,10 +41,14 @@ check 14 requiring the question commit's and meta flip's `landed_wrong`, and `qu
 the `arch` node's heading, `### G.2.1 Architecture gate over the test fix plan`, check 14 requiring
 `commit_plan`'s `landed_wrong`, check 16 in check 10's place on the fix loop's `implement` node
 alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
-`round_cap`; for the docs-survey, branch-statistics, improvement-observations,
-clarification-digest and run-complete graphs check 14 requiring `tick`'s `landed_wrong` and none
-of `commit`, nor of the docs survey's `land`, `save`, `close` and `finish` — and refuses
-to pass when an owner document, section or phrase yields nothing; and
+`round_cap`; for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
+into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
+`fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
+`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`; for the docs-survey,
+branch-statistics, improvement-observations, clarification-digest and run-complete graphs check 14
+requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's `land`, `save`,
+`close` and `finish` — and refuses to pass when an owner document, section or phrase yields
+nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
 
@@ -86,6 +91,7 @@ _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
 _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
+_FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
 _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
@@ -105,6 +111,7 @@ _GENERATOR_CORE = "plugin/instructions/plan_orchestration_instructions_core.md"
 _LOOP_CORE = CORE_FOR_FLOW["task_implementation"]
 _CORE = CORE_FOR_FLOW["task_plan_writing"]
 _FIX_PLANNING_CORE = "plugin/instructions/user_review_fix_plan_writing_instructions_core.md"
+_FIXES_CORE = "plugin/instructions/user_review_fixes_instructions_core.md"
 _SOURCE_PREFIX = "instructions/task_plan_writing_instructions_core.md → "
 _SCREEN_DOC = "plugin/instructions/prompt_injection_screen.md"
 _SCREEN_SOURCE = (
@@ -142,6 +149,11 @@ def _review_setup_json() -> dict[str, Any]:
 
 def _fix_planning_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_FIX_PLANNING_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _fixes_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_FIXES_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -222,6 +234,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_setup": _real_setup_graph(),
         "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
+        "user_review_fixes": load_graph_file(_FIXES_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -1809,6 +1822,235 @@ def test_a_fix_planning_commit_with_no_landed_wrong_edge_is_found(node: str) -> 
     ]
 
 
+def test_the_real_user_review_fixes_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_FIXES_GRAPH), _REPO_ROOT) == []
+
+
+def test_unchanged_planted_documents_yield_no_user_review_fixes_finding(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+
+    assert core_agreement_violations(load_graph_file(_FIXES_GRAPH), tmp_path) == []
+
+
+def test_a_fixes_cap_the_review_step_does_not_state_is_found() -> None:
+    graph = _fixes_json()
+    graph["counters"]["iteration"]["cap"] = 4
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "counters.iteration.cap",
+            "cap-matches-core: graph cap 4, core states 5 at ### Per-unit review step"
+            " `iteration >= <N>`",
+        )
+    ]
+
+
+def test_a_fixes_graph_with_no_limit_node_is_found() -> None:
+    graph = _fixes_json()
+    nodes = graph["nodes"]
+    nodes["count"] = nodes.pop("limit")
+    nodes["count"]["outcomes"]["error"]["resume"] = "count"
+    nodes["pick"]["outcomes"]["next"]["to"] = "count"
+    nodes["review"]["outcomes"]["FAIL"]["to"] = "count"
+    nodes["advance"]["outcomes"]["more_layers"]["to"] = "count"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes",
+            "limit-guards-implement: flow 'user_review_fixes' has no 'limit' function node",
+        )
+    ]
+
+
+def test_a_limit_node_running_another_function_is_found() -> None:
+    graph = _fixes_json()
+    graph["nodes"]["limit"]["function"] = "advance_layer"
+    del graph["vocabulary"]["functions"]["check_review_limit"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.limit.function",
+            "limit-guards-implement: node 'limit' runs 'advance_layer', not 'check_review_limit'",
+        )
+    ]
+
+
+def test_a_limit_node_with_no_within_edge_is_found() -> None:
+    graph = _fixes_json()
+    outcomes = graph["nodes"]["limit"]["outcomes"]
+    outcomes["next"] = outcomes.pop("within")
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.limit.outcomes",
+            "limit-guards-implement: function node 'limit' declares no 'within' outcome",
+        )
+    ]
+
+
+def test_a_limit_node_with_no_spent_edge_is_found() -> None:
+    graph = _fixes_json()
+    del graph["nodes"]["limit"]["outcomes"]["spent"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.limit.outcomes",
+            "limit-guards-implement: function node 'limit' declares no 'spent' outcome",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("edge", "problem"),
+    [
+        ({"to": "implement"}, "routes 'spent' to a node, not to a stop binding"),
+        (
+            {"binding": "<ask>", "resume": "limit"},
+            "binds 'spent' to '<ask>', which is not a stop binding",
+        ),
+        (
+            {"binding": "<escalate>", "reason": "error"},
+            "stops 'spent' with reason 'error', not 'cap'",
+        ),
+    ],
+)
+def test_a_spent_limit_that_does_not_stop_at_the_cap_is_found(
+    edge: dict[str, str], problem: str
+) -> None:
+    graph = _fixes_json()
+    graph["nodes"]["limit"]["outcomes"]["spent"] = edge
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation("nodes.limit.outcomes.spent", f"limit-guards-implement: node 'limit' {problem}")
+    ]
+
+
+def test_a_fixes_graph_with_no_implement_dispatch_is_found() -> None:
+    graph = _fixes_json()
+    nodes = graph["nodes"]
+    nodes["fix"] = nodes.pop("implement")
+    nodes["limit"]["outcomes"]["within"]["to"] = "fix"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes",
+            "limit-guards-implement: flow 'user_review_fixes' has no 'implement' dispatch node",
+        )
+    ]
+
+
+@pytest.mark.parametrize(("node", "outcome"), [("review", "FAIL"), ("advance", "more_layers")])
+def test_a_route_to_implement_past_the_limit_is_found(node: str, outcome: str) -> None:
+    graph = _fixes_json()
+    graph["nodes"][node]["outcomes"][outcome]["to"] = "implement"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            f"nodes.{node}.outcomes.{outcome}",
+            f"limit-guards-implement: node '{node}' leads to 'implement' without 'limit'",
+        )
+    ]
+
+
+def test_a_resume_at_implement_past_the_limit_is_found() -> None:
+    graph = _fixes_json()
+    graph["nodes"]["review"]["outcomes"]["blocker"] = {"binding": "<ask>", "resume": "implement"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.review.outcomes.blocker",
+            "limit-guards-implement: node 'review' leads to 'implement' without 'limit'",
+        )
+    ]
+
+
+def test_a_skip_to_implement_past_the_limit_is_found() -> None:
+    graph = _fixes_json()
+    graph["vocabulary"]["predicates"]["entry_open"] = {"records": "ledger", "inRoundCounts": False}
+    graph["nodes"]["pick"]["skip"] = [{"when": "entry_open", "to": "implement"}]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.pick.skip[0].to",
+            "limit-guards-implement: node 'pick' leads to 'implement' without 'limit'",
+        )
+    ]
+
+
+def test_a_fix_findings_folder_the_setup_table_does_not_give_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+    _replace(
+        tmp_path,
+        _FIXES_CORE,
+        "`<state_dir>/user_review_fix_plan_point_reviews/<branch>_fix_plan/`",
+        "`<state_dir>/fix_reviews/<branch>/`",
+    )
+
+    assert core_agreement_violations(load_graph_file(_FIXES_GRAPH), tmp_path) == [
+        Violation(
+            "rows.user_review_fixes.findings_folder",
+            "fix-row-in-core: findings folder is"
+            " '<state_dir>/user_review_fix_plan_point_reviews/<branch>_fix_plan/item_<K>/',"
+            " plugin/instructions/user_review_fixes_instructions_core.md ## Setup step 2 table"
+            " gives '<state_dir>/fix_reviews/<branch>/item_<K>/'",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("2. **Establish file paths.**", "2. **Paths, elsewhere.**"),
+        ("| `<per_item_findings_root>` |", "| `<findings_root>` |"),
+    ],
+)
+def test_a_setup_table_with_no_findings_root_refuses_to_pass(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+    _replace(tmp_path, _FIXES_CORE, old, new)
+
+    assert core_agreement_violations(load_graph_file(_FIXES_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "fix-row-in-core: `<per_item_findings_root>` yields no path in"
+            " plugin/instructions/user_review_fixes_instructions_core.md ## Setup step 2 table;"
+            " refusing to pass without it",
+        )
+    ]
+
+
+def test_a_review_first_line_the_fix_row_does_not_state_is_found(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+    _replace(
+        tmp_path,
+        _LOOP_CORE,
+        "| none | `Review the in-progress task.` |",
+        "| none | `Review the in-progress fix.` |",
+    )
+
+    assert core_agreement_violations(load_graph_file(_FIXES_GRAPH), tmp_path) == [
+        Violation(
+            "rows.user_review_fixes.review_first_line",
+            "fix-row-in-core: review first line 'Review the in-progress task.' is not in row"
+            " `UR-A` of plugin/instructions/unit_loop_core.md ## Substitution table",
+        )
+    ]
+
+
+def test_a_substitution_table_with_no_fix_row_refuses_to_pass(tmp_path: Path) -> None:
+    _plant(tmp_path, _LOOP_CORE, _FIXES_CORE)
+    _replace(tmp_path, _LOOP_CORE, "| `UR-A` |", "| `UR-B` |")
+
+    assert core_agreement_violations(load_graph_file(_FIXES_GRAPH), tmp_path) == [
+        Violation(
+            "",
+            "fix-row-in-core: plugin/instructions/unit_loop_core.md ## Substitution table yields"
+            " no row `UR-A`; refusing to pass without it",
+        )
+    ]
+
+
 def test_the_real_phase_table_agrees_with_the_real_template_and_graph() -> None:
     assert phase_table_violations(_REPO_ROOT, _real_graphs()) == []
 
@@ -1979,6 +2221,9 @@ def test_a_row_with_no_graph_is_found() -> None:
             "tables.user_review[0]",
             "phase-table: flow 'user_review_fix_planning' has no graph to check",
         ),
+        Violation(
+            "tables.user_review[1]", "phase-table: flow 'user_review_fixes' has no graph to check"
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
         Violation(
             "setup.user_review[0]", "phase-table: flow 'user_review_setup' has no graph to check"
@@ -2025,6 +2270,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "task_clarification_digest": load_graph_file(_DIGEST_GRAPH),
             "task_run_complete": load_graph_file(_COMPLETE_GRAPH),
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
+            "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -2053,6 +2299,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "task_clarification_digest": load_graph_file(_DIGEST_GRAPH),
             "task_run_complete": load_graph_file(_COMPLETE_GRAPH),
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
+            "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "task_setup": load_graph(graph),
             "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         },

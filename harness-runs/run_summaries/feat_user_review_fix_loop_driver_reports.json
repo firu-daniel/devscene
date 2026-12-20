@@ -1,0 +1,21 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md. `## Records, and which one is the truth` says nothing passes between phases in memory, but the engine now reads whether a fix is unfinished before the graph-change gate and hands that answer to the fix row (`host/engine_run.py` → `EngineRequest.fix_unfinished`). In the same document, the `A new engine row` entry of `## What accompanies a new unit here` lists the resolved checks as `planning_resolved`, `loop_resolved` or `_function_row_resolved`, and the fix row adds `fixes_resolved`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 2
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md. `## Records, and which one is the truth` says nothing passes between phases in memory, but Task 14 has the engine read whether a fix is unfinished before the graph-change gate and hand that answer to the fix row. The restatement would name that value as read by the engine before any row runs. The same document's `A new engine row` entry lists the resolved checks as `planning_resolved`, `loop_resolved` or `_function_row_resolved`, and the restatement would add `fixes_resolved`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md → `## What accompanies a new unit here`, row `A new engine row`: it says a row's resolved check in step 6 is `planning_resolved`, `loop_resolved` or `_function_row_resolved`. Task 14 gives the fix row a fourth check, `host/fix_item_entry.py` → `fixes_resolved`, which also reads `R3` from the ledger in `HEAD`. The restated row would add that check. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 4
+    }
+  }
+}

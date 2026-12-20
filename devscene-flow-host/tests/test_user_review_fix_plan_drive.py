@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine user_review` drive
-takes a round to its committed fix plan and hands it off at `R3`, or parks with a question that
-says what is needed.
+takes a round to its committed fix plan, ticks `R3` in a commit of its own since the plan lists no
+fix, and hands the round off at `RG`, or parks with a question that says what is needed.
 
 - The passing round's commit ticks `R1` and the fix plan's ticks `R2`, carrying the review file
   when git did not track it yet. Every review round is committed, a failed one before the writer
@@ -22,6 +22,7 @@ Deliberately not covered:
 - Interrupted drives, time limits and lost walks.
 - The round's start: `tests/test_user_review_setup_drive.py`.
 - A failed commit or push, and a park's full text: `tests/test_fix_plan_exits.py`.
+- A plan that lists a fix.
 """
 
 from pathlib import Path
@@ -55,8 +56,9 @@ _LESSONS_COMMIT: Final = "chore: Record lessons for feat_x"
 _DRAFT_COMMIT: Final = "chore: Fix plan 1 round {k} partial for feat_x"
 _ROUND_COMMIT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_COMMIT: Final = "chore: Add user-review fix plan for feat_x"
+_FIXES_COMMIT: Final = "chore: Flow progress R3 for feat_x"
 
-_HANDED_OFF: Final = (0, "consumed:\nnext: R3\n", "")
+_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _WRITE: Final = (
     "Write the user-review fix plan. Branch: feat_x. "
@@ -114,8 +116,8 @@ def _pair_text(run: FixPlanRun, n: int) -> str:
 
 
 def _planning_commits(drive: Drive) -> list[tuple[str, list[str]]]:
-    """The subject and files of each commit but the start's and the observations'."""
-    others = (_LEDGER_COMMIT, _SCREEN_COMMIT, _OBSERVATIONS_COMMIT)
+    """The subject and files of each commit but the start's, the fixes' and the observations'."""
+    others = (_LEDGER_COMMIT, _SCREEN_COMMIT, _FIXES_COMMIT, _OBSERVATIONS_COMMIT)
     return [
         (commit.subject, list(commit.files))
         for commit in drive.commits
@@ -127,7 +129,7 @@ def _planning_commits(drive: Drive) -> list[tuple[str, list[str]]]:
 
 
 @pytest.mark.parametrize("tracked", [False, True], ids=["untracked-review", "tracked-review"])
-def test_a_first_pass_commits_the_plan_and_hands_off_r3(
+def test_a_first_pass_commits_the_plan_then_the_fixes_tick_and_hands_off_rg(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, tracked: bool
 ) -> None:
     run = FixPlanRun(tmp_path, monkeypatch)
@@ -145,8 +147,10 @@ def test_a_first_pass_commits_the_plan_and_hands_off_r3(
         _DRAFT_COMMIT.format(k=0),
         _ROUND_COMMIT.format(k=0),
         _PLAN_COMMIT,
+        _FIXES_COMMIT,
         _OBSERVATIONS_COMMIT,
     ]
+    assert drive.commits[6].files == (LEDGER,)
     assert _planning_commits(drive) == [
         (_DRAFT_COMMIT.format(k=0), [_INDEX, _FINDING]),
         (_ROUND_COMMIT.format(k=0), [_ARCH_FILE.format(k=0), LEDGER]),
@@ -198,7 +202,9 @@ def test_a_failed_round_is_committed_before_the_writer_and_the_third_is_convergi
     revisions = [
         {
             "captures": {".git/refs/heads/feat_x": str(tip)},
-            "writes": {_INDEX: f"# Revised {k}\n"},
+            "writes": {
+                _INDEX: f"# Revised {k}\n\n## Phase 2 Readiness — Ordered Fix List\n",
+            },
         }
         for k, tip in enumerate(tips, start=1)
     ]
@@ -331,7 +337,7 @@ def test_questions_before_any_plan_park_after_the_lessons_and_the_answer_starts_
     run.answer(1, "The settings screen\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R3\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     assert resumed.prompts(WRITER) == [_WRITE + _pair_text(run, 1)]
     assert _planning_commits(resumed)[0] == (
@@ -354,7 +360,7 @@ def test_questions_during_a_revision_are_answered_by_a_revision_that_is_reviewed
     run.answer(1, "The settings screen\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R3\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
     assert resumed.agents() == [WRITER, ARCHITECTURE]
     assert resumed.prompts(WRITER) == [_ANSWERED.format(k=1) + _pair_text(run, 1)]
     assert resumed.prompts(ARCHITECTURE) == [_arch_prompt(1, "full")]
@@ -479,7 +485,7 @@ def test_a_phase_a_answer_is_held_at_a_park_and_not_sent_with_the_parks_own(
     run.answer(2, "The settings screen\n")
     resumed = run.drive()
 
-    assert resumed.answer == (0, "consumed: 2\nnext: R3\n", "")
+    assert resumed.answer == (0, "consumed: 2\nnext: RG\n", "")
     assert resumed.prompts(WRITER) == [_WRITE + _pair_text(run, 2)]
     assert resumed.prompts(ARCHITECTURE) == [_arch_prompt(0, "full")]
     files = run.files(PAIRS)

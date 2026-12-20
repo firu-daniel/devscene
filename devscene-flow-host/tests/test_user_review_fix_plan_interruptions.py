@@ -11,6 +11,8 @@ commit, and the limit of five failed rounds counts the rounds already made.
 - The limit starts again only at an applied answer, which its writer is sent once.
 - An answer archived before its plan was committed never makes the writer write the plan again.
 - A job out of time leaves everything the next one needs in the pushed branch.
+- An `R3` tick that a killed or refused commit left on disk alone reaches no other commit: the next
+  drive makes `R3`'s own.
 
 Each case runs `fix_plan_drive_run.py`'s planted run. A drive is cut off at an agent's session or a
 commit, never after a time. Every expected value is a literal written from the task plan,
@@ -28,7 +30,16 @@ from typing import Final
 
 import pytest
 
-from fix_plan_drive_run import ARCHITECTURE, PARITY, REVIEW, WRITER, Cut, Drive, FixPlanRun
+from fix_plan_drive_run import (
+    ARCHITECTURE,
+    LEDGER,
+    PARITY,
+    REVIEW,
+    WRITER,
+    Cut,
+    Drive,
+    FixPlanRun,
+)
 from round_fixtures import git
 
 _INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
@@ -41,8 +52,9 @@ _LESSONS_COMMIT: Final = "chore: Record lessons for feat_x"
 _DRAFT_COMMIT: Final = "chore: Fix plan 1 round {k} partial for feat_x"
 _ROUND_COMMIT: Final = "chore: Fix plan 1 round {k} for feat_x"
 _PLAN_COMMIT: Final = "chore: Add user-review fix plan for feat_x"
+_FIXES_COMMIT: Final = "chore: Flow progress R3 for feat_x"
 
-_HANDED_OFF: Final = (0, "consumed:\nnext: R3\n", "")
+_HANDED_OFF: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _WRITE: Final = (
     "Write the user-review fix plan. Branch: feat_x. "
@@ -405,7 +417,7 @@ def test_an_answer_whose_plan_is_committed_is_consumed_and_not_sent_again(
 
     resumed = run.drive(architecture=[_FAIL])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R3\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
     assert resumed.agents() == [ARCHITECTURE, WRITER, ARCHITECTURE]
     assert [each for each in resumed.sessions if "The settings screen" in each.prompt] == []
     _assert_kept(run, killed)
@@ -433,6 +445,58 @@ def test_an_answer_archived_before_it_was_applied_never_writes_the_plan_again(
     assert resumed.answer == _PARKED
     assert resumed.agents() == []
     assert run.question(1) == question
+    _assert_kept(run, parked)
+
+
+# --- The fixes' tick -----------------------------------------------------------------------------
+
+
+def _assert_ticked_on_disk_alone(run: FixPlanRun) -> None:
+    assert "\n- [x] R3. " in run.read(LEDGER)
+    assert run.marks("HEAD")["R3"] == " "
+
+
+def _assert_one_commit_ticks(run: FixPlanRun, earlier: Drive, resumed: Drive) -> None:
+    """`R3`'s own commit, in `resumed`, is the first that carries its tick."""
+    (tick,) = [each for each in resumed.commits if each.subject == _FIXES_COMMIT]
+    assert tick.files == (LEDGER,)
+    assert run.marks(tick.sha)["R3"] == "x"
+    before = [*earlier.commits, *resumed.commits[: resumed.commits.index(tick)]]
+    assert {run.marks(each.sha)["R3"] for each in before} == {" "}
+
+
+def test_a_kill_at_the_fixes_tick_makes_its_commit_in_the_next_drive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = FixPlanRun(tmp_path, monkeypatch)
+    killed = run.killed_drive("ledger-flip R3")
+    assert _subjects(killed)[-1] == _PLAN_COMMIT
+    _assert_ticked_on_disk_alone(run)
+
+    resumed = run.drive()
+
+    assert resumed.answer == _HANDED_OFF
+    assert resumed.agents() == []
+    _assert_one_commit_ticks(run, killed, resumed)
+    _assert_kept(run, killed)
+
+
+def test_a_refused_fixes_tick_parks_and_makes_its_commit_once_answered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = FixPlanRun(tmp_path, monkeypatch)
+    parked = run.drive(refusing="ledger-flip R3")
+    assert parked.answer == _PARKED
+    assert run.questions() == ["question_1.md"]
+    assert "\nRaised by: user_review_fixes close (" in run.question(1)
+    run.answer(1, "Try again\n")
+    _assert_ticked_on_disk_alone(run)
+
+    resumed = run.drive()
+
+    assert resumed.answer == (0, "consumed: 1\nnext: RG\n", "")
+    assert resumed.agents() == []
+    _assert_one_commit_ticks(run, parked, resumed)
     _assert_kept(run, parked)
 
 

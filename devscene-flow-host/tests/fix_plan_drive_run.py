@@ -9,11 +9,14 @@ committed configuration and source file and an untracked first user review; and 
 script that hands every call to the real `prompt-injection-screen.sh`.
 - `drive` runs one drive and returns its `Drive`. Each of its arguments scripts one agent, as
   `fake_planning_agent.py`'s entries, for that drive alone; an agent with no entry left gives its
-  default answer. `prompt-injection-reviewer` is `fake_claude.py`'s and finds every file safe.
+  default answer. `prompt-injection-reviewer` is `fake_claude.py`'s and finds every file safe. The
+  commit `refusing` names is refused once, with exit 1.
 - `killed_drive` runs one drive as a process of its own and ends it with `SIGKILL` where `at` says:
   at a `Cut`, the `call`-th session of an agent, which first writes `leaving` and never answers, so
-  it is in no `Drive.sessions`; or at the first commit of an artifact kind, before anything is
-  staged. A drive that ends otherwise fails the case.
+  it is in no `Drive.sessions`; or at a named commit. A drive that ends otherwise fails the case.
+- A commit is named by its artifact kind alone, the first of that kind, or by its kind and the
+  call's `--entry`, as `ledger-flip R3`: every drive's setup row calls the wrapper with
+  `ledger-flip --entry R0` first. It is killed or refused before anything is staged.
 - `lose_walk` removes every saved walk. `publish_for_real` makes each push, a commit's `--push`
   included, reach a bare repository, and `clone_afresh` makes `copy` a new clone of it.
 - `Drive.sessions` holds the fix-planning agents alone, never the screening ones. Reviewers sent
@@ -67,9 +70,6 @@ _WRAPPER: Final = (
     f". {shlex.quote(str(_SCRIPTS / 'lib' / 'unit-commit-lib.sh'))}\n"
     'refuse() { echo "error: $1"; exit 1; }\n'
     'repo="$2"; kind="$4"; shift 4\n'
-    'if [ -f "$kill_at" ] && [ "$(cat "$kill_at")" = "$kind" ]; then\n'
-    '  rm "$kill_at"; kill -9 "$PPID"; exit 1\n'
-    "fi\n"
     'round=""; iteration=""; entry=""; flip=""; pushed=no; given=()\n'
     'while [ "$#" -gt 0 ]; do\n'
     '  case "$1" in\n'
@@ -83,6 +83,10 @@ _WRAPPER: Final = (
     "  esac\n"
     "  shift 2\n"
     "done\n"
+    'named() { [ -f "$1" ] || return 1; case "$(cat "$1")" in "$kind" | "$kind $entry") ;;'
+    " *) return 1 ;; esac; }\n"
+    'if named "$kill_at"; then rm "$kill_at"; kill -9 "$PPID"; exit 1; fi\n'
+    'if named "$refuse_at"; then rm "$refuse_at"; refuse "this commit is refused"; fi\n'
     'cd "$repo" || exit 1\n'
     'ucl_artifact "$kind" state feat_x "$round" "$iteration" "$entry" || refuse "no artifact"\n'
     'paths=(${UCL_PATHS[@]+"${UCL_PATHS[@]}"} ${given[@]+"${given[@]}"})\n'
@@ -168,6 +172,7 @@ class FixPlanRun:
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
         monkeypatch.setenv("PD_BACKOFF_SECS", "0")
         monkeypatch.delenv("HARNESS_JOB_DEADLINE_EPOCH", raising=False)
+        monkeypatch.delenv("HARNESS_JOB_MODE", raising=False)
         self.copy = tmp_path / "copy"
         self._main = tmp_path / "main"
         self._remote = tmp_path / "remote.git"
@@ -190,6 +195,7 @@ class FixPlanRun:
         records = tmp_path / "records"
         self._commits_log = records / "commits.log"
         self._kill_at = records / "kill-at"
+        self._refuse_at = records / "refuse-at"
         bin_dir = self._main / "bin"
         plant_drive_scripts(bin_dir, records, branch="feat_x")
         screen = shlex.quote(str(_SCRIPTS / "prompt-injection-screen.sh"))
@@ -198,6 +204,7 @@ class FixPlanRun:
             bin_dir / "commit-on-branch.sh",
             f"commits_log={shlex.quote(str(self._commits_log))}\n"
             f"kill_at={shlex.quote(str(self._kill_at))}\n"
+            f"refuse_at={shlex.quote(str(self._refuse_at))}\n"
             f"remote={shlex.quote(str(self._remote))}\n" + _WRAPPER,
         )
         git(self.copy, "init", "-q", "-b", "feat_x")
@@ -270,7 +277,10 @@ class FixPlanRun:
         writer: Sequence[Mapping[str, object]] = (),
         architecture: Sequence[Mapping[str, object]] = (),
         parity: Sequence[Mapping[str, object]] = (),
+        refusing: str | None = None,
     ) -> Drive:
+        if refusing is not None:
+            self._refuse_at.write_text(refusing, encoding="utf-8")
         argv, calls_log = self._planted(writer, architecture, parity)
         before = git(self.copy, "rev-parse", "HEAD").strip()
         out, err = io.StringIO(), io.StringIO()

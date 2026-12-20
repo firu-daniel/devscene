@@ -203,7 +203,7 @@ This section is the **one** authoritative definition of the async file-based cla
 
 - **Low-stakes / reversible ambiguity:** make a reasonable **documented assumption** and proceed. Do NOT park. Record the assumption in the plan (a `> Assumption:` note in the per-task file of the task it binds, or in the story index `## Context` only when it binds every task) and surface it in the convergence summary so the user can correct it at review.
 - **Park-and-ask only for:** high-stakes / irreversible / security choices, or — when `phases.parity` is `true` — business-logic parity the writer cannot resolve from the `<parity_vocabulary>` source. These go through the headless clarification reroute above.
-- **`layer-implementer` applies this policy to its own unit** (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**), recording each assumption as an `**Assumption:** ` line under that unit's per-task file's `**Deviations from plan:**`, never in the story index, where the branch reviewers judge it against the diff; its `blocker` is this policy's *ask*.
+- **`layer-implementer` applies this policy to its own unit** (`${CLAUDE_PLUGIN_ROOT}/agents/layer-implementer.md` → **Ask or assume.**), recording each assumption as an `**Assumption:** ` line under that unit's per-task file's `**Deviations from plan:**`, never in the story index; its `blocker` is this policy's *ask*.
 
 Every assumption a plan writer makes is recorded in the story plan and rolled up in the Done summary.
 

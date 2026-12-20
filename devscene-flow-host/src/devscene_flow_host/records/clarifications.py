@@ -7,6 +7,7 @@ file, in ascending numeric `<n>`; no subdirectory is read. Each question's origi
 `pd_raised_by` reads it (`cli/templates/scripts/lib/planning-driver-lib.sh`): the text after
 `Raised by: ` on the first such line before the first `## ` line, a trailing CR stripped, else
 `None`. `read_answered_pairs` opens no answer file: an origin is told from the question alone.
+`read_archived_pairs` reads the `answered/` archive under that directory in the same way.
 `read_open_questions` reads the same directory for its complement: every top-level
 `question_<n>.md`, `<n>` all digits, with no sibling `answer_<n>.md` regular file, in ascending
 numeric `<n>`, each origin read as `read_answered_pairs` reads one; no subdirectory is read.
@@ -61,7 +62,16 @@ class AnsweredPair:
 
 
 def read_answered_pairs(repo_root: Path, state_dir: str, branch: str) -> tuple[AnsweredPair, ...]:
-    rel_dir = PurePosixPath(state_dir, CLARIFICATIONS_DIRECTORY, branch)
+    return _pairs_in(repo_root, PurePosixPath(state_dir, CLARIFICATIONS_DIRECTORY, branch))
+
+
+def read_archived_pairs(repo_root: Path, state_dir: str, branch: str) -> tuple[AnsweredPair, ...]:
+    return _pairs_in(
+        repo_root, PurePosixPath(state_dir, CLARIFICATIONS_DIRECTORY, branch, ANSWERED_DIRECTORY)
+    )
+
+
+def _pairs_in(repo_root: Path, rel_dir: PurePosixPath) -> tuple[AnsweredPair, ...]:
     directory = repo_root / rel_dir
     try:
         names = [entry.name for entry in directory.iterdir()]

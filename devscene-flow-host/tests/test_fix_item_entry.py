@@ -1,0 +1,276 @@
+"""The rule this file exists to enforce: what is finished is read from `HEAD`.
+- `unfinished_fix` holds for a started fix `HEAD`'s index still has open, whatever the saved walk
+  says, for a record that cannot be decoded, and, with no matching record, for an uncommitted review
+  file of the first open fix or a tick on disk alone; a person's edit by itself is never one.
+- `reopen_uncommitted_tick` reopens an `R3` mark no commit holds and changes no other byte.
+- `restore_fix_files` returns the state directory's modified tracked files to `HEAD`, less the
+  branch's observations file and run reports record, and removes no file `HEAD` lacks.
+- `fixes_resolved` needs the `R3` tick committed and no fix open.
+
+Every repository is planted under `tmp_path`; the graph is the real
+`cli/templates/scripts/flows/user_review_fixes.graph.json`, read only. Every expected value is a
+literal written from the task plan, never taken from the code under test.
+
+Deliberately not covered:
+- Parks and the other branches of `loop_resolved`: `test_loop_entry.py`'s.
+- The record's unreadable shapes one by one: `test_open_fix.py`'s.
+"""
+
+import os
+from pathlib import Path
+from typing import Final
+
+import pytest
+from graphscene import Call, Dispatch, Walker, load_graph_file
+
+from devscene_flow_host.host.fix_item_entry import (
+    fixes_resolved,
+    reopen_uncommitted_tick,
+    restore_fix_files,
+    unfinished_fix,
+)
+from devscene_flow_host.host.fix_item_row import fix_item_row
+from devscene_flow_host.host.open_fix import OpenFixStore, open_fix_path
+from devscene_flow_host.host.walking import open_walker
+from round_fixtures import commit, git, init_repo, plant_review
+
+_GRAPH: Final = load_graph_file(
+    Path(__file__).resolve().parents[2]
+    / "cli"
+    / "templates"
+    / "scripts"
+    / "flows"
+    / "user_review_fixes.graph.json"
+)
+_BRANCH: Final = "feat_x"
+_ROW: Final = fix_item_row(1)
+_INDEX: Final = "state/user_reviews/feat_x_fix_plan.md"
+_FINDING_1: Final = "state/user_reviews/feat_x_fix_plan/finding_1.md"
+_FINDING_2: Final = "state/user_reviews/feat_x_fix_plan/finding_2.md"
+_REVIEWS: Final = "state/user_review_fix_plan_point_reviews/feat_x_fix_plan"
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+_OBSERVATIONS: Final = "state/improvement_observations/feat_x.md"
+_REPORTS: Final = "state/run_summaries/feat_x_reports.json"
+_SOURCE: Final = "src/app.py"
+_HASH_LINE: Final = "- graph-hash: sha256:" + "0a" * 32 + "\n"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+
+
+def _index(marks: str) -> str:
+    """`marks` is one character per finding, from Finding 1 on: a space is open, `x` ticked."""
+    return "# Plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n" + "".join(
+        f"{k}. [{mark}] **Finding {k}** — f{k} _(layer: general)_\n"
+        for k, mark in enumerate(marks, 1)
+    )
+
+
+def _ledger(mark: str, *, run_mode: str = "") -> str:
+    return (
+        "# Flow progress — feat_x   (engine: user_review, round 1)\n\n"
+        f"## Run mode\n- phases: qa=false\n{run_mode}\n"
+        f"## Fixes\n- [x] R2. Plan committed\n- [{mark}] R3. Fixes\n- [ ] RU. UI tests\n"
+    )
+
+
+def _write(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _read(root: Path, rel: str) -> str:
+    return (root / rel).read_text(encoding="utf-8")
+
+
+def _repo(tmp_path: Path, marks: str = "  ", ledger_mark: str = " ") -> Path:
+    root = tmp_path / "repo"
+    init_repo(root)
+    files = {
+        "devscene.config.json": (
+            '{"defaultBranch": "main", "stateDir": "state", "layers": '
+            '[{"name": "general", "path": ".", "conventions": "g.md"}]}'
+        ),
+        _INDEX: _index(marks),
+        _FINDING_1: "one\n",
+        _FINDING_2: "two\n",
+        _LEDGER: _ledger(ledger_mark),
+        _OBSERVATIONS: "observed\n",
+        _REPORTS: '{"reports": {}}\n',
+        _SOURCE: "old\n",
+    }
+    commit(root, [_write(root, rel, text) for rel, text in files.items()], "one")
+    return root
+
+
+def _start(root: Path, unit: str) -> None:
+    OpenFixStore(root, "state", _BRANCH).write(unit)
+
+
+def _unfinished(root: Path) -> bool:
+    return unfinished_fix(root, "state", _BRANCH, _ROW)
+
+
+def _walker(root: Path) -> Walker:
+    return open_walker(root, _BRANCH, _GRAPH)
+
+
+# --- unfinished_fix ----------------------------------------------------------------------------
+
+
+def test_a_started_fix_is_unfinished_when_no_work_led_the_walk_back_to_pick(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path)
+    walker = _walker(root)
+    assert isinstance(walker.start("pick"), Call)
+    assert isinstance(walker.next("next", "pick"), Call)
+    assert isinstance(walker.next("within", "limit"), Dispatch)
+    assert isinstance(walker.next("prohibited"), Call)
+    assert isinstance(walker.next("last_layer", "advance"), Call)
+    back = walker.next("no_work", "commit")
+    assert isinstance(back, Call)
+    assert back.node == "pick"
+    _start(root, "Finding 1 of user-review round 1")
+    _write(root, _FINDING_1, "one\n\n## Disposition\n")
+    assert _unfinished(root) is True
+
+
+def test_a_started_fix_is_unfinished_with_only_a_source_edit(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _start(root, "Finding 2 of user-review round 1")
+    _write(root, _SOURCE, "half\n")
+    assert _unfinished(root) is True
+
+
+@pytest.mark.parametrize(
+    "unit", ["Finding 1 of user-review round 1", "Finding 2 of user-review round 2"]
+)
+def test_a_record_of_a_landed_fix_or_another_round_is_no_started_fix(
+    tmp_path: Path, unit: str
+) -> None:
+    root = _repo(tmp_path, "x ")
+    _start(root, unit)
+    _write(root, _SOURCE, "mine\n")
+    assert _unfinished(root) is False
+
+
+def test_a_record_that_cannot_be_decoded_counts_as_a_started_fix(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    path = open_fix_path(root, "state", _BRANCH)
+    path.parent.mkdir(parents=True)
+    path.write_text("{", encoding="utf-8")
+    assert _unfinished(root) is True
+
+
+def test_an_uncommitted_review_of_the_first_open_fix_is_evidence(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "x  ")
+    plant_review(root / _REVIEWS / "item_1", 0, "x\n")
+    plant_review(root / _REVIEWS / "item_3", 0, "x\n")
+    assert _unfinished(root) is False
+    review = plant_review(root / _REVIEWS / "item_2", 0, "x\n")
+    assert _unfinished(root) is True
+    commit(root, [review], "two")
+    assert _unfinished(root) is False
+
+
+def test_an_index_tick_only_the_disk_holds_is_evidence(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "x ")
+    assert _unfinished(root) is False
+    _write(root, _INDEX, _index("xx"))
+    assert _unfinished(root) is True
+
+
+def test_a_persons_edit_with_no_fix_started_is_not_an_unfinished_fix(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _write(root, _SOURCE, "mine\n")
+    _write(root, _FINDING_1, "mine\n")
+    assert _unfinished(root) is False
+    (root / _INDEX).unlink()
+    assert _unfinished(root) is False
+
+
+def test_nothing_is_unfinished_with_no_open_fix_in_head(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "xx")
+    _start(root, "Finding 2 of user-review round 1")
+    _write(root, _INDEX, _index("x "))
+    assert _unfinished(root) is False
+    git(root, "rm", "-q", "--cached", "--", _INDEX)
+    git(root, "commit", "-q", "-m", "two")
+    assert _unfinished(root) is False
+
+
+# --- reopen_uncommitted_tick and fixes_resolved ------------------------------------------------
+
+
+@pytest.mark.parametrize("mark", ["x", "-"])
+def test_a_tick_on_disk_alone_is_not_resolved_and_is_reopened_in_place(
+    tmp_path: Path, mark: str
+) -> None:
+    root = _repo(tmp_path, "xx")
+    ledger = root / _LEDGER
+    ledger.write_bytes(_ledger(mark, run_mode=_HASH_LINE).replace("\n", "\r\n").encode())
+    assert fixes_resolved(_walker(root), root, "state", _BRANCH, _ROW) is False
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is True
+    reopened = _ledger(" ", run_mode=_HASH_LINE).replace("\n", "\r\n").encode()
+    assert ledger.read_bytes() == reopened
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
+    assert ledger.read_bytes() == reopened
+
+
+def test_a_committed_tick_is_resolved_and_left_alone(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "xx", "x")
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
+    assert _read(root, _LEDGER) == _ledger("x")
+    assert fixes_resolved(_walker(root), root, "state", _BRANCH, _ROW) is True
+
+
+def test_a_ledger_head_does_not_hold_is_left_alone(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    git(root, "rm", "-q", "--cached", "--", _LEDGER)
+    git(root, "commit", "-q", "-m", "two")
+    _write(root, _LEDGER, _ledger("x"))
+    assert reopen_uncommitted_tick(root, "state", _BRANCH) is False
+    assert _read(root, _LEDGER) == _ledger("x")
+
+
+def test_a_committed_tick_with_a_fix_open_is_not_resolved(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "x ", "x")
+    assert fixes_resolved(_walker(root), root, "state", _BRANCH, _ROW) is False
+
+
+# --- restore_fix_files -------------------------------------------------------------------------
+
+
+def test_a_restore_keeps_the_two_records_and_every_file_head_lacks(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _write(root, _INDEX, _index("x "))
+    _write(root, _FINDING_1, "one\n\n**Deviations from plan:** some\n")
+    (root / _FINDING_2).unlink()
+    _write(root, _LEDGER, _ledger("x"))
+    _write(root, _OBSERVATIONS, "observed\nmore\n")
+    _write(root, _REPORTS, '{"reports": {"a": 1}}\n')
+    _write(root, _SOURCE, "half\n")
+    untracked = plant_review(root / _REVIEWS / "item_1", 0, "first\n")
+    # What a commit killed between its staging and its commit leaves.
+    staged = plant_review(root / _REVIEWS / "item_1", 1, "second\n")
+    git(root, "add", "--", str(staged), _INDEX)
+
+    assert restore_fix_files(root, "state", _BRANCH) == (_LEDGER, _INDEX, _FINDING_1, _FINDING_2)
+
+    assert _read(root, _INDEX) == _index("  ")
+    assert _read(root, _FINDING_1) == "one\n"
+    assert _read(root, _FINDING_2) == "two\n"
+    assert _read(root, _LEDGER) == _ledger(" ")
+    assert _read(root, _OBSERVATIONS) == "observed\nmore\n"
+    assert _read(root, _REPORTS) == '{"reports": {"a": 1}}\n'
+    assert _read(root, _SOURCE) == "half\n"
+    assert untracked.read_text(encoding="utf-8") == "first\n"
+    assert staged.read_text(encoding="utf-8") == "second\n"
+    assert restore_fix_files(root, "state", _BRANCH) == ()
+    assert _unfinished(root) is True

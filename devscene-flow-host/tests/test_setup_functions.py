@@ -10,8 +10,8 @@ review file, else `missing` with round 1's path; `write_ledger` for the `user_re
 the round's ledger or replaces an older one as `written`, leaves this round's alone as `present`,
 and is `Failed("agent")` with no graph files or no review file; `check_tree` is `modified`, naming
 each modified tracked file but the branch's observations file, its run reports record and every path
-equal to or under one of `interrupted_paths`, else `unmodified`, and `Failed("agent")`
-where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
+equal to or under one of `interrupted_paths`, `WHOLE_TREE` covering them all, else `unmodified`,
+and `Failed("agent")` where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
 `check_review_file`, `write_ledger`, `commit_ledger`, `check_tree` and the seven screen functions,
 and `SetupFunctions` provides exactly those, delegates each screen function to its
 `ScreenFunctions` — over the `main_repo` it is given — and raises `LookupError` for any other
@@ -41,7 +41,7 @@ import pytest
 from graphscene import Call, Completed, Failed, NodeResult
 
 from devscene_flow_host.host.screen_functions import ScreenState, ScreenTarget
-from devscene_flow_host.host.setup_functions import SETUP_FUNCTIONS, SetupFunctions
+from devscene_flow_host.host.setup_functions import SETUP_FUNCTIONS, WHOLE_TREE, SetupFunctions
 from drive_scripts import plant_screen_script, run_digest, screen_record
 from round_fixtures import commit, git
 
@@ -479,6 +479,24 @@ def test_what_an_interrupted_drive_left_is_not_modified(
     assert _run(host, "check_tree") == Completed(
         "modified", "state/lessons.md.old\nstate/plan.md\nstate/planned/c.md"
     )
+
+
+def test_the_whole_tree_leaves_out_every_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _plant_repository(tmp_path, monkeypatch)
+    commit(tmp_path, [_plant(tmp_path, "top.txt", "committed\n")], "two")
+    for rel in ("top.txt", "src/app.py"):
+        _plant(tmp_path, rel, "changed\n")
+    host = SetupFunctions(
+        repo_root=tmp_path,
+        main_repo=tmp_path,
+        state_dir="state",
+        branch="feat_x",
+        interrupted_paths=(WHOLE_TREE,),
+    )
+
+    assert _run(host, "check_tree") == Completed("unmodified")
 
 
 def test_check_tree_where_git_fails_is_an_agent_failure(tmp_path: Path) -> None:

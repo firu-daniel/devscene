@@ -20,11 +20,16 @@ readiness section (`test_a_reviewer_error_names_the_review_while_its_index_is_on
 whose generator has a `questions_origin`, a `<review_ask>` interrupt writes one question file under
 that origin carrying the `Review park:` line and every captured question verbatim, or a
 not-captured sentence; a `Stop` at `meta` names the review; and a PAUSE pending `answer` names the
-reviewer's dispatch. The same interrupt on a row with no question park is a `ValueError`.
+reviewer's dispatch. The same interrupt on a row with no question park is a `ValueError`. On the
+fix row every escalation park carries the row's note before its question, and a `cap` stop at
+`limit` or `review` with a `failed_review` also carries the `Review limit:` line, which
+`parse_review_limit` reads back; a `cap` stop at `advance` does not, and a task row's parks carry
+neither.
 
 The graph is `entry_loop_graph(review=True, already_passing_closes=False)`, flow `entry_loop`, and
 for the generator rows the shipped `task_architecture_review.graph.json` and
-`task_branch_review.graph.json`, read-only, the latter's row planted here; the checkout is
+`task_branch_review.graph.json`, read-only, the latter's row planted here, and for the fix row the
+shipped `user_review_fixes.graph.json`; the checkout is
 `loop_plants.plant_loop_repo`'s under `tmp_path`, with no commit wrapper planted, so an arm that
 called one would fail; the sessions are a `NodeSessions` fed by hand; `Observations` and the
 narration are recording stand-ins. Every expected value is a literal written from the task plan's
@@ -59,6 +64,8 @@ from graphscene import (
 from devscene_flow_host.host.call_failures import origin_node
 from devscene_flow_host.host.claude_executor import SessionUsage
 from devscene_flow_host.host.entry_loop import LoopRow, ReviewGenerator
+from devscene_flow_host.host.fix_item_row import fix_item_row
+from devscene_flow_host.host.layer_reviews import FailedReview
 from devscene_flow_host.host.loop_answers import escalation_unit
 from devscene_flow_host.host.loop_exits import act_on_loop_exit
 from devscene_flow_host.host.loop_rows import ARCHITECTURE_ROW
@@ -68,6 +75,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.records.clarifications import RAISED_BY_PREFIX
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.review_limit import parse_review_limit
 from drive_scripts import CLEAN_REVIEW_INDEX
 from entry_loop_graph import entry_loop_graph
 from loop_plants import BRANCH, INDEX, TASK_ROW, plant_loop_repo
@@ -209,6 +217,7 @@ class _Run:
         pending_nodes: tuple[str, ...] = (),
         time_stop: str | None = None,
         review_questions: tuple[str, ...] = (),
+        failed_review: FailedReview | None = None,
     ) -> StopKind:
         outcome = LoopOutcome(
             kind,
@@ -217,6 +226,7 @@ class _Run:
             pending_nodes=pending_nodes,
             time_stop=time_stop,
             review_questions=review_questions,
+            failed_review=failed_review,
         )
         kind_ = asyncio.run(
             act_on_loop_exit(
@@ -608,6 +618,101 @@ def test_a_refused_step_parks_raised_by_pick(tmp_path: Path) -> None:
     assert run.observations.added == [
         ("silent-failure", "The A loop walk refused a step", reason, "the walk stopped; parked")
     ]
+
+
+# --- The fix row's parks -----------------------------------------------------------------------
+
+
+_FIX_UNIT = "Finding 3 of user-review round 2"
+_FIX_REVIEW = "state/user_review_fix_plan_point_reviews/feat_x_fix_plan/item_3/review_4.md"
+_FAILED_REVIEW = FailedReview(_FIX_UNIT, "cli", _FIX_REVIEW)
+_LIMIT_TEXT = (
+    "\n"
+    "Review limit: cli — "
+    "state/user_review_fix_plan_point_reviews/feat_x_fix_plan/item_3/review_4.md\n"
+    "\n"
+    "The reviews of layer `cli` failed as often as the limit allows, and the file above holds the "
+    "latest one. An answer starts the limit again for this layer.\n"
+)
+_FIX_NOTE = (
+    "\n"
+    "The fix starts again from its first layer once this is answered, and its uncommitted edits "
+    "are undone. Commit any change of your own, to the fix plan too, before you answer.\n"
+)
+
+
+def _fix_run(tmp_path: Path) -> _Run:
+    run = _Run(
+        tmp_path,
+        row=fix_item_row(2),
+        graph_file=_ARCH_GRAPH.with_name("user_review_fixes.graph.json"),
+    )
+    run.plant_index(
+        "state/user_reviews/feat_x_fix_plan_2.md",
+        "## Phase 2 Readiness — Ordered Fix List\n\n"
+        "1. [ ] **Finding 3** — Fix x _(layers: cli, general)_\n",
+    )
+    return run
+
+
+def _fix_park(node: str, reason: str, middle: str) -> str:
+    return (
+        f"# A loop escalated at {node} ({reason})\n"
+        "\n"
+        f"Raised by: user_review_fixes {node} (script-driven planning)\n"
+        "\n"
+        f"The A loop escalated at `{node}`, reason `{reason}`, on Finding 3 of user-review "
+        "round 2.\n" + middle + _FIX_NOTE + _CONTINUE
+    )
+
+
+@pytest.mark.parametrize(
+    ("node", "summary"),
+    [
+        ("limit", "the layer's review limit is spent"),
+        ("review", "5 layer-review iterations did not converge"),
+    ],
+)
+def test_a_spent_limit_parks_naming_the_layer_and_the_review_file(
+    tmp_path: Path, node: str, summary: str
+) -> None:
+    run = _fix_run(tmp_path)
+    assert run.act(_stop(node, "cap", summary), failed_review=_FAILED_REVIEW) == "park"
+    question = run.question(1)
+    assert question == _fix_park(node, "cap", f"\nsummary: {summary}\n" + _LIMIT_TEXT)
+    assert escalation_unit(question, "A") == _FIX_UNIT
+    assert parse_review_limit(question) == ("cli", 4)
+    assert run.origin(1) == node
+
+
+def test_a_spent_layer_count_names_no_review(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+    stop = _stop("advance", "cap", "the unit names more layers than the 20-layer cap")
+    assert run.act(stop, failed_review=_FAILED_REVIEW) == "park"
+    assert run.question(1) == _fix_park(
+        "advance", "cap", "\nsummary: the unit names more layers than the 20-layer cap\n"
+    )
+    assert parse_review_limit(run.question(1)) is None
+
+
+@pytest.mark.parametrize("node", ["implement", "review"])
+def test_a_fixs_blocker_parks_with_its_reason_and_the_note(tmp_path: Path, node: str) -> None:
+    run = _fix_run(tmp_path)
+    run.session(node, Completed("blocker"), {"outcome": "blocker", "blocker": "a gap"})
+    assert run.act(_stop(node, "blocker"), failed_review=_FAILED_REVIEW) == "park"
+    assert run.question(1) == _fix_park(
+        node, "blocker", f"\n`{node}` returned `blocker`:\n\n~~~~text\na gap\n~~~~\n"
+    )
+
+
+@pytest.mark.parametrize("node", ["implement", "review"])
+def test_a_fixs_agent_failure_parks_with_its_reason_and_the_note(tmp_path: Path, node: str) -> None:
+    run = _fix_run(tmp_path)
+    run.session(node, Failed("agent", "no return document"))
+    assert run.act(_stop(node, "error"), failed_review=_FAILED_REVIEW) == "park"
+    assert run.question(1) == _fix_park(
+        node, "error", f"\n`{node}` failed:\n\n~~~~text\nno return document\n~~~~\n"
+    )
 
 
 # --- A review row before its index exists ------------------------------------------------------

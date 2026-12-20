@@ -7,10 +7,11 @@ The rule:
   (`cli/templates/scripts/lib/planning-driver-lib.sh`, retired and readable in that file's
   history). `pause_requested(pending)` answers, in order: `False` when its `BoundaryRule` returns
   `None` for the set (default `EverySet(MAX_CONCURRENT_DISPATCHES)`); `True` when PAUSE exists;
-  `True` when a `TimeBudget` is given, this is not the first stopping point it has answered, and
-  the set's seconds do not fit; otherwise `False`. The first stopping point is consumed whatever
-  the answer, so a row's first set always goes out. `halted_by` (`"pause"` or `"budget"`) and
-  `time_stop` (`TimeBudget.detail`, a budget stop only) are `None` until a `True` answer.
+  `True` when a `TimeBudget` is given, the set is not exempt, and its seconds do not fit;
+  otherwise `False`. The first stopping point it answers is exempt, and consumed whatever the
+  answer, so a row's first set always goes out; with `first_exempt=False` none is exempt.
+  `halted_by` (`"pause"` or `"budget"`) and `time_stop` (`TimeBudget.detail`, a budget stop only)
+  are `None` until a `True` answer.
 - `kill_switch_present` is `<stateDir>/AUTONOMOUS_STOP` existing in the **main** checkout, its
   `stateDir` read from that checkout's `devscene.config.json`, as `pd_main` read
   `hr_state_path "$PD_MAIN_REPO" AUTONOMOUS_STOP`.
@@ -77,12 +78,14 @@ class FileRunSignals:
         *,
         budget: TimeBudget | None = None,
         boundary: BoundaryRule | None = None,
+        first_exempt: bool = True,
     ) -> None:
         self._state = repo_root / state_dir
         self._budget = budget
         self._boundary: BoundaryRule = (
             EverySet(MAX_CONCURRENT_DISPATCHES) if boundary is None else boundary
         )
+        self._first_exempt = first_exempt
         self._answered_a_stopping_point = False
         self._halted_by: HaltedBy | None = None
         self._time_stop: str | None = None
@@ -102,7 +105,7 @@ class FileRunSignals:
         seconds = self._boundary.seconds(pending)
         if seconds is None:
             return False
-        first = not self._answered_a_stopping_point
+        first = self._first_exempt and not self._answered_a_stopping_point
         self._answered_a_stopping_point = True
         if (self._state / PAUSE_FILE).exists():
             self._halted_by = "pause"

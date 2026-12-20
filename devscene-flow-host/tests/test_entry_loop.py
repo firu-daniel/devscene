@@ -1,24 +1,32 @@
 """The rule this file exists to enforce: the loop's unit is the readiness index's first `[ ]`
 entry, re-read on every call — `first_open_unit` gives it, or `None` when every entry is `[x]`;
 `pick_entry` answers `next` for it and `done` once none is open, fails a unit still `[ ]` after
-its commit and a layer `devscene.config.json` does not configure, and does not fail an entry that
-ticked; `advance_layer` answers `more_layers` until the `layer` counter reaches the entry's last
-layer; `commit_entry` runs the wrapper's `--unit` call and narrates `<unit label> committed: <sha>
-<subject>` with every drained note appended after `; `, passes `--require-work` unless `UnitNotes`
-saw the unit begin with no layer reporting `implemented`, and answers a wrapper's exit 5 with
-`no_work` without tripping `pick`'s guard; `flip_row_entry` fails a row owning no ledger entry
-and an index keeping a `[ ]` entry without running the wrapper, and otherwise ticks the row's
-ledger entry and always makes one unpushed `ledger-flip` commit, mapped as every commit is; on a
-row with a review generator an absent index is the readiness error whatever the generating entry's
-mark, an index with no entry has no open unit, `commit_review` commits the index with the
-generating tick, with or without a finding in it, and refuses a row with no generator and an
-absent index, and `PARITY_ROW`'s `commit_review` passes no `--extra`; on a generator
-with a meta-review `commit_review` also passes the meta-review's folder as `--extra`,
+its commit and a layer `devscene.config.json` does not configure, does not fail an entry that
+ticked, and calls `on_picked` with the unit's park name on `next` alone; `advance_layer` answers
+`more_layers` until the `layer` counter reaches the entry's last layer;
+`check_review_limit` asks its callable about the open entry and the `layer` counter, answers
+`within` on `None` and `spent` with the detail otherwise, and fails with no callable, with no open
+entry and on the callable's `RecordError`; `commit_entry` runs the wrapper's `--unit` call
+and narrates `<unit label> committed: <sha>
+<subject>` with every drained note appended after `; `, passes `--require-work` when
+`UnitNotes.require_work` is true, and answers a wrapper's exit 5 with
+`no_work` without tripping `pick`'s guard; on a row with `severity_prefix` it passes `--prefix` for
+a Should Fix alone, the finding file's commit type, or `chore` with the line then ending `commit
+type not stated: chore`, and fails before the wrapper runs when that file is absent;
+`flip_row_entry` fails a row owning no ledger entry and an index keeping a `[ ]` entry without
+running the wrapper, and otherwise ticks the row's ledger entry and always makes one
+unpushed `ledger-flip` commit, mapped as every commit is; on a row with a review generator an absent
+index is the readiness error whatever the generating entry's mark, an index with no entry has no
+open unit, `commit_review` commits the index with the generating tick, with or without a
+finding in it, and refuses a row with no generator and an absent index, and `PARITY_ROW`'s
+`commit_review` passes no `--extra`; on a generator with a meta-review `commit_review` also passes
+the meta-review's folder as `--extra`,
 `commit_questions` commits the index with that `--extra` and no `--flip`, exit 3 included, and
 refuses a row with no question park and an absent index, and `flip_meta_entry` refuses a row
 with no meta-review and a generating entry still `[ ]`, and otherwise ticks the meta entry;
 `UnitNotes.require_work` is true on a fresh instance,
-false after `begin_unit` and true again after `report_implemented`; `UnitBoundary` answers only
+false after `begin_unit`, true again after each `report_implemented` and false after the
+`report_reviewed` that follows it; `UnitBoundary` answers only
 at `pick`, with the unit's layer count times the dispatch estimate plus one call allowance, and
 the call allowance alone when nothing is open, and at `generate` with one dispatch and one call,
 or at `generate` and `answer` with two dispatches and one call on a generator with a meta-review.
@@ -40,11 +48,12 @@ Deliberately not covered:
 
 import asyncio
 import sys
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
 
+import pytest
 from graphscene import Call, Completed, Dispatch, Failed, NodeResult
 
 from devscene_flow_host.host.entry_loop import (
@@ -59,6 +68,7 @@ from devscene_flow_host.host.entry_loop import (
 )
 from devscene_flow_host.host.loop_rows import PARITY_ROW
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.readiness import ReadinessEntry
 
 _BRANCH = "feat_x"
@@ -181,6 +191,8 @@ def _functions(
     narrated: list[str],
     notes: UnitNotes,
     committed: list[str] | None = None,
+    picked: list[str] | None = None,
+    review_limit: Callable[[ReadinessEntry, int], str | None] | None = None,
 ) -> EntryLoopFunctions:
     return EntryLoopFunctions(
         row,
@@ -193,6 +205,8 @@ def _functions(
         narrate=narrated.append,
         notes=notes,
         on_committed=(committed if committed is not None else []).append,
+        on_picked=(picked if picked is not None else []).append,
+        review_limit=review_limit,
     )
 
 
@@ -281,6 +295,45 @@ def test_pick_fails_a_layer_the_configuration_lacks(tmp_path: Path) -> None:
     )
 
 
+_NAMED_ROW = replace(_FINDING_ROW, park_label="Finding {k} of round 7")
+
+
+def test_on_picked_is_called_on_next_with_the_park_name_and_never_on_done(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 4** — t _(layer: cli)_"))
+    picked: list[str] = []
+    functions = _functions(_NAMED_ROW, root, wrapper, narrated=[], notes=UnitNotes(), picked=picked)
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert picked == ["Finding 4 of round 7"]
+    assert _run(functions, _call("advance", "advance_layer", {"layer": 0})) == Completed(
+        "last_layer"
+    )
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("done")
+    assert picked == ["Finding 4 of round 7"]
+
+
+@pytest.mark.parametrize("tag", ["", " _(layer: web)_"])
+def test_on_picked_is_not_called_for_an_entry_pick_fails(tmp_path: Path, tag: str) -> None:
+    root, wrapper = _plant(tmp_path, _index(f"1. [ ] **Finding 4** — t{tag}"))
+    picked: list[str] = []
+    functions = _functions(_NAMED_ROW, root, wrapper, narrated=[], notes=UnitNotes(), picked=picked)
+
+    assert isinstance(_run(functions, _call("pick", "pick_entry")), Failed)
+    assert picked == []
+
+
+def test_on_picked_is_not_called_again_for_a_unit_its_commit_never_ticked(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 4** — t _(layer: cli)_"), status=3)
+    picked: list[str] = []
+    functions = _functions(_NAMED_ROW, root, wrapper, narrated=[], notes=UnitNotes(), picked=picked)
+
+    assert _run(functions, _call("pick", "pick_entry")) == Completed("next")
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert isinstance(_run(functions, _call("pick", "pick_entry")), Failed)
+    assert picked == ["Finding 4 of round 7"]
+
+
 # --- advance_layer ------------------------------------------------------------------------------
 
 
@@ -299,6 +352,90 @@ def test_advance_layer_answers_more_layers_then_last_layer_over_two_layers(tmp_p
     )
     assert _run(functions, _call("advance", "advance_layer", {"layer": 1})) == Completed(
         "last_layer"
+    )
+
+
+# --- check_review_limit -------------------------------------------------------------------------
+
+
+def test_check_review_limit_is_within_while_the_limit_has_room(tmp_path: Path) -> None:
+    root, wrapper = _plant(
+        tmp_path,
+        _index(
+            "1. [x] **Finding 1** — a _(layer: cli)_",
+            "2. [ ] **Finding 2** — b _(layer: cli, plugin)_",
+        ),
+    )
+    asked: list[tuple[str, int]] = []
+
+    def room(entry: ReadinessEntry, layer: int) -> str | None:
+        asked.append((entry.id, layer))
+        return None
+
+    functions = _functions(
+        _FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes(), review_limit=room
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 1})) == Completed(
+        "within"
+    )
+    assert asked == [("2", 1)]
+
+
+def test_check_review_limit_is_spent_with_the_callables_detail(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — a _(layer: cli)_"))
+    functions = _functions(
+        _FINDING_ROW,
+        root,
+        wrapper,
+        narrated=[],
+        notes=UnitNotes(),
+        review_limit=lambda _entry, _layer: "5 failed reviews of layer cli",
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Completed(
+        "spent", "5 failed reviews of layer cli"
+    )
+
+
+def test_check_review_limit_fails_a_row_with_no_review_limit(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — a _(layer: cli)_"))
+    functions = _functions(_FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Failed(
+        "agent", "check_review_limit at 'limit': row C has no review limit"
+    )
+
+
+def test_check_review_limit_fails_with_no_open_entry(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [x] **Finding 1** — a _(layer: cli)_"))
+    functions = _functions(
+        _FINDING_ROW,
+        root,
+        wrapper,
+        narrated=[],
+        notes=UnitNotes(),
+        review_limit=lambda _entry, _layer: None,
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Failed(
+        "agent",
+        "check_review_limit at 'limit': state/story_plans/feat_x_story_plan.md has no [ ] entry",
+    )
+
+
+def test_check_review_limit_maps_the_callables_record_error(tmp_path: Path) -> None:
+    root, wrapper = _plant(tmp_path, _index("1. [ ] **Finding 1** — a _(layer: cli)_"))
+
+    def unreadable(entry: ReadinessEntry, layer: int) -> str | None:
+        raise RecordError("the review count cannot be read")
+
+    functions = _functions(
+        _FINDING_ROW, root, wrapper, narrated=[], notes=UnitNotes(), review_limit=unreadable
+    )
+
+    assert _run(functions, _call("limit", "check_review_limit", {"layer": 0})) == Failed(
+        "agent", "the review count cannot be read"
     )
 
 
@@ -349,6 +486,77 @@ def test_a_commit_with_no_pick_in_this_drive_requires_work(tmp_path: Path) -> No
     assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
         f"bash {wrapper} --repo {root} --unit task --plan {_INDEX_REL} --id 1 --require-work"
     ]
+
+
+# --- commit_entry's severity prefix -------------------------------------------------------------
+
+_SEVERITY_ROW = replace(_FINDING_ROW, severity_prefix=True)
+_SEVERITY_SECTIONS = (
+    "## Must Fix\n\n### 1. a\n\n## Should Fix\n\n### 2. b\n\n## Nice to Have\n\n### 3. c\n\n"
+)
+
+
+def _plant_finding(tmp_path: Path, finding_id: str, detail: str | None) -> tuple[Path, Path]:
+    root, wrapper = _plant(
+        tmp_path,
+        _SEVERITY_SECTIONS + _index(f"1. [ ] **Finding {finding_id}** — t _(layer: cli)_"),
+        subject="s",
+    )
+    if detail is not None:
+        path = root / "state" / "reviews" / f"finding_{finding_id}.md"
+        path.parent.mkdir()
+        path.write_text(detail, encoding="utf-8")
+    return root, wrapper
+
+
+@pytest.mark.parametrize(
+    ("finding_id", "detail", "prefix", "clause"),
+    [
+        ("1", "**Commit type:** refactor\n", "", ""),
+        ("2", "**Commit type:** refactor\n", " --prefix refactor", ""),
+        ("2", "**Commit type:** chore\n", " --prefix chore", ""),
+        ("2", "### 2. b\n", " --prefix chore", "; commit type not stated: chore"),
+        ("3", "**Commit type:** chore\n", "", ""),
+    ],
+)
+def test_a_severity_row_passes_a_prefix_for_a_should_fix_alone(
+    tmp_path: Path, finding_id: str, detail: str, prefix: str, clause: str
+) -> None:
+    root, wrapper = _plant_finding(tmp_path, finding_id, detail)
+    narrated: list[str] = []
+    notes = UnitNotes()
+    notes.add("a flag")
+    functions = _functions(_SEVERITY_ROW, root, wrapper, narrated=narrated, notes=notes)
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_item --plan {_INDEX_REL} --id {finding_id}"
+        f" --findings state/fixes/item_1/{prefix} --require-work"
+    ]
+    assert narrated == [f"Item 1 committed: {_SHA} s; a flag{clause}"]
+
+
+def test_a_row_without_severity_prefix_passes_no_prefix_for_a_should_fix(tmp_path: Path) -> None:
+    root, wrapper = _plant_finding(tmp_path, "2", "**Commit type:** refactor\n")
+    narrated: list[str] = []
+    functions = _functions(_FINDING_ROW, root, wrapper, narrated=narrated, notes=UnitNotes())
+
+    assert _run(functions, _call("commit", "commit_entry")) == Completed("committed")
+    assert (wrapper.parent / "calls.log").read_text(encoding="utf-8").splitlines() == [
+        f"bash {wrapper} --repo {root} --unit review_item --plan {_INDEX_REL} --id 2"
+        " --findings state/fixes/item_1/ --require-work"
+    ]
+    assert narrated == [f"Item 1 committed: {_SHA} s"]
+
+
+def test_a_should_fix_with_no_finding_file_fails_before_the_wrapper_runs(tmp_path: Path) -> None:
+    root, wrapper = _plant_finding(tmp_path, "2", None)
+    functions = _functions(_SEVERITY_ROW, root, wrapper, narrated=[], notes=UnitNotes())
+
+    assert _run(functions, _call("commit", "commit_entry")) == Failed(
+        "agent", f"the finding file '{root}/state/reviews/finding_2.md' does not exist"
+    )
+    assert not (wrapper.parent / "calls.log").exists()
 
 
 # --- flip_row_entry -----------------------------------------------------------------------------
@@ -786,6 +994,17 @@ def test_begin_unit_drops_the_requirement_and_an_implemented_layer_restores_it()
     assert notes.require_work is True
     notes.begin_unit()
     assert notes.require_work is False
+
+
+def test_a_passed_review_settles_the_work_until_another_layer_is_implemented() -> None:
+    notes = UnitNotes()
+    notes.begin_unit()
+    notes.report_implemented()
+
+    notes.report_reviewed()
+    assert notes.require_work is False
+    notes.report_implemented()
+    assert notes.require_work is True
 
 
 # --- UnitBoundary -------------------------------------------------------------------------------

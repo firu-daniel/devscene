@@ -7,7 +7,8 @@ The rule: in `run_planning`'s order —
    `<stateDir>/STOP` present is `kind="stop_file"`, each before anything is written;
 2. then the dispatch counter is reset and the walker opened (`host/walking.py` → `open_walker`);
 3. then the drive start, `host/drive_start.py` → `prepare_drive`, over the main checkout's
-   `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`;
+   `push_script_path` and `restore_script_path`, `keep_walk` being `answered_function_park`; with
+   `fix_items` set, one of the three starts below instead;
 4. then `decide_loop_entry` is asked: `LoopDone` is `kind="done"`; `LoopStillParked` is
    `kind="parked"` with the node as `pending_nodes`; `StartLoop` runs `start_run` from its
    `entry` node and `ContinueLoop` runs `continue_run` with its outcome, each with
@@ -26,8 +27,9 @@ builder's `FindingsMemory`, one `UnitNotes` and `NodeSessions.return_document`. 
 the stream, usage, launch and call sink, closed once the run returns or raises. The function host
 is `EntryLoopFunctions` over the main checkout's commit wrapper and push script, sharing that
 `UnitNotes`. The signals carry a `TimeBudget` over `read_deadline(request.environ)` and a
-`UnitBoundary`, so the first unit of a drive always runs. A `Halt` exit carries the pending nodes
-of `walker.current()`; a `Halt("pause")` the budget raised carries `signals.time_stop` as
+`UnitBoundary`, so the first unit of a drive always runs, unless `FixItems.planned_in_this_drive`:
+then the first fix too runs only when it fits. A `Halt` exit carries the pending nodes of
+`walker.current()`; a `Halt("pause")` the budget raised carries `signals.time_stop` as
 `time_stop`, any other exit `None`.
 The builder's `notes` is `UnitAnswers.notes_for` (`host/loop_answers.py`), over
 `read_answered_pairs`, built once after `decide_loop_entry` answers `StartLoop` or `ContinueLoop`.
@@ -42,10 +44,34 @@ of every unit that committed in this drive, then the review pairs a landed revie
 without duplicates, whatever the exit. Every other kind's `consumed` and `review_questions` are
 `()`.
 
+With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
+- An untracked file may be a person's, so the run copy is restored only after an interrupted fix.
+  The three starts are:
+  - an `answered_park` at any node but `limit` and `advance`: `publish_landed` alone, every file
+    left as it is, since the call runs again over them;
+  - otherwise, with `unfinished` or an `answered_park` at `limit` or `advance`: `prepare_drive`
+    with `keep_walk=False`, then `host/fix_item_entry.py` → `restore_fix_files`, narrated when it
+    changed a file. In a GitHub job, where `HARNESS_JOB_MODE` is `1`, it passes
+    `job_checkout=True`, since the checkout to restore there is the main one;
+  - otherwise `publish_landed` alone.
+  A start that only publishes calls `Observations.note_restore(None)`.
+- A `ContinueLoop` for a park at `limit` or `advance` runs `StartLoop(PICK_NODE)` instead, which
+  discards the saved walk: an earlier layer's edits were only in the working tree, so resuming
+  there could commit the fix without them. A park at `commit` is continued: over an emptied tree
+  the commit answers `no_work`, which leads back to `pick`.
+- One `FixItemAnswers` takes the place of `UnitAnswers`, and one `LayerReviews`, its `cap` the
+  graph's `iteration` cap, goes to the builder, the executor and, as `review_limit`, the functions.
+- `on_picked` writes the fix to `OpenFixStore`, and `on_committed` also clears it, each under
+  `RefusalStore`'s lock. Nothing else clears it: a park, a restore and a commit that answers
+  `no_work` keep it.
+- The `run` outcome's `consumed` is `FixItemAnswers.consumed` of its `pending_nodes`, and its
+  `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
+
 Deliberately not covered:
 - Acting on the exit, the review-question park from `review_questions` included:
   `act_on_loop_exit`.
 - Running the row inside a drive: `host/engine_run.py`'s row adapter.
+- Whether an earlier drive left a fix unfinished: the caller's, in `FixItems.unfinished`.
 - Archiving the consumed pairs: the watcher's, from the command's `consumed:` line.
 """
 
@@ -53,7 +79,7 @@ import asyncio
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, TypeAlias
+from typing import Final, Literal, TypeAlias
 
 from graphscene import (
     Call,
@@ -72,16 +98,27 @@ from devscene_flow_host.host.agent_flags import agent_args, session_args, sessio
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
 from devscene_flow_host.host.commit_points import commit_wrapper_path
-from devscene_flow_host.host.drive_start import prepare_drive, restore_script_path
+from devscene_flow_host.host.drive_start import (
+    prepare_drive,
+    publish_landed,
+    restore_script_path,
+)
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
     GENERATE_NODE,
+    ITERATION_COUNTER,
+    LIMIT_NODE,
+    PICK_NODE,
     EntryLoopFunctions,
     LoopRow,
     UnitBoundary,
     UnitNotes,
     loop_path,
 )
+from devscene_flow_host.host.fix_item_answers import FixItemAnswers
+from devscene_flow_host.host.fix_item_entry import restore_fix_files
+from devscene_flow_host.host.fix_loop import ADVANCE_NODE
+from devscene_flow_host.host.layer_reviews import FailedReview, LayerReviews
 from devscene_flow_host.host.loop_answers import ReviewAnswers, UnitAnswers
 from devscene_flow_host.host.loop_entry import (
     ContinueLoop,
@@ -98,9 +135,11 @@ from devscene_flow_host.host.loop_prompts import (
 )
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.planning_entry import answered_function_park
+from devscene_flow_host.host.open_fix import OpenFixStore
+from devscene_flow_host.host.planning_entry import answered_function_park, answered_park
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
+from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
@@ -118,6 +157,19 @@ from devscene_flow_host.records.plugin_contracts import read_plugin_name
 from devscene_flow_host.records.review_park import ReviewParkPair, pending_review_answers
 
 LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run"]
+
+RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
+JOB_MODE_ENV: Final = "HARNESS_JOB_MODE"
+_RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
+
+
+@dataclass(frozen=True)
+class FixItems:
+    """`unfinished` is whether an earlier drive started a fix that has not landed;
+    `planned_in_this_drive` is whether this drive ran the round's fix planning."""
+
+    unfinished: bool
+    planned_in_this_drive: bool = False
 
 
 @dataclass(frozen=True)
@@ -142,6 +194,7 @@ class LoopRequest:
     narrate: Callable[[str], None]
     row: LoopRow
     run_reports: RunReportsTarget | None = None
+    fix_items: FixItems | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +206,7 @@ class LoopOutcome:
     time_stop: str | None = None
     consumed: tuple[int, ...] = ()
     review_questions: tuple[str, ...] = ()
+    failed_review: FailedReview | None = None
 
 
 async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
@@ -167,6 +221,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         state_dir,
         budget=TimeBudget(read_deadline(request.environ)),
         boundary=UnitBoundary(row, repo_root=worktree, state_dir=state_dir, branch=branch),
+        first_exempt=request.fix_items is None or not request.fix_items.planned_in_this_drive,
     )
     if signals.stop_requested():
         return LoopOutcome("stop_file")
@@ -176,15 +231,21 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     graph = request.graph
     walker = open_walker(worktree, branch, graph)
     push_script = push_script_path(request.main_repo)
-    await prepare_drive(
-        push_script=push_script,
-        restore_script=restore_script_path(request.main_repo),
-        worktree=worktree,
-        keep_walk=answered_function_park(walker, worktree, state_dir, branch),
-        narrate=request.narrate,
-        observations=request.observations,
-    )
+    rerun_whole = False
+    if request.fix_items is None:
+        await prepare_drive(
+            push_script=push_script,
+            restore_script=restore_script_path(request.main_repo),
+            worktree=worktree,
+            keep_walk=answered_function_park(walker, worktree, state_dir, branch),
+            narrate=request.narrate,
+            observations=request.observations,
+        )
+    else:
+        rerun_whole = await _start_fix_items(request, request.fix_items, walker, state_dir)
     entry = decide_loop_entry(walker, worktree, state_dir, branch, row)
+    if rerun_whole and isinstance(entry, ContinueLoop):
+        entry = StartLoop(PICK_NODE)
     if isinstance(entry, LoopDone):
         return LoopOutcome("done")
     if isinstance(entry, LoopStillParked):
@@ -202,9 +263,24 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     plugin_dir = request.plugin_dir
     findings = FindingsMemory()
     notes = UnitNotes()
-    answers = UnitAnswers(
-        read_answered_pairs(worktree, state_dir, branch), graph, row.row, repo_root=worktree
-    )
+    answers: UnitAnswers | FixItemAnswers
+    reviews: LayerReviews | None = None
+    if request.fix_items is None:
+        answers = UnitAnswers(
+            read_answered_pairs(worktree, state_dir, branch), graph, row.row, repo_root=worktree
+        )
+    else:
+        answers = FixItemAnswers(graph, row, repo_root=worktree, state_dir=state_dir, branch=branch)
+        reviews = LayerReviews(
+            row,
+            repo_root=worktree,
+            state_dir=state_dir,
+            branch=branch,
+            cap=graph.counters[ITERATION_COUNTER].cap,
+            answered_after=answers.answered_after,
+        )
+    open_fix = OpenFixStore(worktree, state_dir, branch)
+    refusals = RefusalStore(worktree, state_dir, branch)
     review = ReviewMemory() if generator is not None else None
     review_answers: ReviewAnswers | None = None
     answer_pairs: Callable[[], Sequence[ReviewParkPair]] = _no_pairs
@@ -215,10 +291,18 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         )
         answer_pairs = review_answers.deliver
 
+    def on_picked(label: str) -> None:
+        if request.fix_items is not None:
+            with refusals.lock():
+                open_fix.write(label)
+
     def on_committed(label: str) -> None:
         answers.unit_committed(label)
         if review_answers is not None:
             review_answers.review_committed(label)
+        if request.fix_items is not None:
+            with refusals.lock():
+                open_fix.clear()
 
     builder = LoopPromptBuilder(
         row,
@@ -231,6 +315,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         plugin_dir=plugin_dir,
         review=review,
         answer_pairs=answer_pairs,
+        reviews=reviews,
     )
     contracts = graph_contracts(graph, plugin_dir)
     limits = planning_limits()
@@ -270,6 +355,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         documents=sessions.return_document,
         narrate=request.narrate,
         review=review,
+        reviews=reviews,
     )
     functions = EntryLoopFunctions(
         row,
@@ -282,6 +368,8 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         narrate=request.narrate,
         notes=notes,
         on_committed=on_committed,
+        on_picked=on_picked,
+        review_limit=None if reviews is None else reviews.spent,
     )
 
     exit_: RunExit
@@ -323,16 +411,48 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         pending_nodes = await _pending_nodes(walker)
         if exit_.reason == "pause" and signals.halted_by == "budget":
             time_stop = signals.time_stop
-    review_consumed = review_answers.consumed() if review_answers is not None else ()
+    if isinstance(answers, FixItemAnswers):
+        consumed = answers.consumed(pending_nodes)
+    else:
+        review_consumed = review_answers.consumed() if review_answers is not None else ()
+        consumed = tuple(dict.fromkeys((*answers.consumed(), *review_consumed)))
     return LoopOutcome(
         "run",
         exit=exit_,
         sessions=sessions,
         pending_nodes=pending_nodes,
         time_stop=time_stop,
-        consumed=tuple(dict.fromkeys((*answers.consumed(), *review_consumed))),
+        consumed=consumed,
         review_questions=review.questions() if review is not None else (),
+        failed_review=None if reviews is None else reviews.last_failed,
     )
+
+
+async def _start_fix_items(
+    request: LoopRequest, fix_items: FixItems, walker: Walker, state_dir: str
+) -> bool:
+    """`True` when the saved walk is an answered park whose fix must run again whole."""
+    worktree = request.worktree
+    push_script = push_script_path(request.main_repo)
+    parked = answered_park(walker, worktree, state_dir, request.branch)
+    rerun_whole = parked is not None and parked.node in _RERUN_WHOLE_NODES
+    if rerun_whole or (parked is None and fix_items.unfinished):
+        await prepare_drive(
+            push_script=push_script,
+            restore_script=restore_script_path(request.main_repo),
+            worktree=worktree,
+            keep_walk=False,
+            narrate=request.narrate,
+            observations=request.observations,
+            job_checkout=request.environ.get(JOB_MODE_ENV) == "1",
+        )
+        restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, request.branch)
+        if restored:
+            request.narrate(RESTORED_FIX_FILES.format(count=len(restored), state_dir=state_dir))
+    else:
+        await publish_landed(push_script, worktree, request.narrate, request.observations)
+        request.observations.note_restore(None)
+    return rerun_whole
 
 
 def _no_pairs() -> tuple[ReviewParkPair, ...]:

@@ -34,9 +34,9 @@ Either field is set only when the script left it out and the branch of
 `<--plugin-dir>/schemas/<agent>.return.json` for the outcome declares it.
 
 A `user-review-fix-plan-writer` with no scripted `return` also writes the plan index its prompt
-names, `finding_1.md` in the folder beside it and, when the prompt has a `Revision note: ` line,
-that note, each less the paths the entry's `writes` names, and returns `returned` with one valid
-Must Fix.
+names, whose readiness section has no entry so that no fix runs, `finding_1.md` in the folder
+beside it and, when the prompt has a `Revision note: ` line, that note, each less the
+paths the entry's `writes` names, and returns `returned` with one valid Must Fix.
 
 `plant` writes a script under a directory and returns the command prefix that runs it.
 """
@@ -81,7 +81,7 @@ _FIX_PLAN_PATH: Final = re.compile(
 _REVISION_NOTE: Final = "Revision note: "
 _FIX_PLAN_INDEX: Final = (
     "# User-review fix plan\n\n## Must Fix\n\n### 1. The finding\n\n"
-    "## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Finding 1** — The finding\n"
+    "## Phase 2 Readiness — Ordered Fix List\n"
 )
 WAIT_DEADLINE_SECONDS: Final = 60.0
 _WAIT_POLL_SECONDS: Final = 0.02

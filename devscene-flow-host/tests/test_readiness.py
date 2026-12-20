@@ -4,22 +4,35 @@ equal to `## Phase 2 Readiness — Ordered Fix List` and the next line opening `
 `. [ ] **<word> <id>** — ` or `. [x] **<word> <id>** — `; each entry's title has its
 `_(layer: …)_` and `_(points: …)_` tags removed as `ucl_short_title` removes them, its layers are
 the first layer tag's comma-split value, its points the first points tag's digits or `None`, and
-an unreadable index is a `RecordError` with one exact message.
+an unreadable index is a `RecordError` with one exact message. `read_committed_readiness` reads the
+index `HEAD` holds by the same rules, whatever the disk holds, and is `()` when `HEAD` holds none.
 
 Every index is planted under `tmp_path`; every expected value is written from the rules in the task
-plan, never taken from `read_readiness`'s output.
+plan, never taken from the output of the code under test.
 
 Deliberately not covered:
 - An `OSError` other than a missing file, which propagates unwrapped: no portable way to plant one
   under `tmp_path`.
 """
 
+import os
 from pathlib import Path
 
 import pytest
 
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
+from devscene_flow_host.records.readiness import (
+    ReadinessEntry,
+    read_committed_readiness,
+    read_readiness,
+)
+from round_fixtures import commit, git, init_repo
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def _plant(root: Path, text: str) -> Path:
@@ -86,6 +99,45 @@ def test_an_entry_with_no_numeric_points_tag_reads_no_points(tmp_path: Path, tag
         tmp_path, f"## Phase 2 Readiness — Ordered Fix List\n1. [ ] **Task 1** — Add it{tag}\n"
     )
     assert [entry.points for entry in read_readiness(path)] == [None]
+
+
+def test_the_committed_entries_are_heads_whatever_the_disk_holds(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    heading = "## Phase 2 Readiness — Ordered Fix List\n"
+    path = _plant(tmp_path, heading + "1. [ ] **Finding 1** — Fix it _(layer: cli)_\n")
+    commit(tmp_path, [path], "one")
+    _plant(tmp_path, heading + "1. [x] **Finding 1** — Fix it _(layer: cli)_\n")
+    expected = (ReadinessEntry("Finding", "1", True, "Fix it", ("cli",), 1),)
+    assert read_committed_readiness(tmp_path, "index.md") == expected
+    path.unlink()
+    assert read_committed_readiness(tmp_path, "index.md") == expected
+
+
+def test_an_index_head_does_not_hold_has_no_committed_entries(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "one")
+    _plant(tmp_path, "## Phase 2 Readiness — Ordered Fix List\n1. [ ] **Finding 1** — Fix it\n")
+    assert read_committed_readiness(tmp_path, "index.md") == ()
+
+
+@pytest.mark.parametrize(
+    ("data", "cause"),
+    [
+        (b"## Phase 2 Readiness \xff\n", "not UTF-8 text"),
+        (b"# Plan\n", "no '## Phase 2 Readiness — Ordered Fix List' section"),
+    ],
+)
+def test_an_unreadable_committed_index_is_a_record_error(
+    tmp_path: Path, data: bytes, cause: str
+) -> None:
+    init_repo(tmp_path)
+    path = tmp_path / "index.md"
+    path.write_bytes(data)
+    commit(tmp_path, [path], "one")
+    _plant(tmp_path, "## Phase 2 Readiness — Ordered Fix List\n")
+    with pytest.raises(RecordError) as error:
+        read_committed_readiness(tmp_path, "index.md")
+    assert str(error.value) == f"{tmp_path}/index.md: {cause}"
 
 
 def test_a_missing_index_is_a_record_error(tmp_path: Path) -> None:

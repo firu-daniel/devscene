@@ -4,22 +4,26 @@
 # differs from the tip is restored to it, in the index and the working tree,
 # and every untracked, non-ignored file there is removed.
 #
-# Usage: restore-run-copy.sh <run-copy-dir>
+# Usage: restore-run-copy.sh [--job] <run-copy-dir>
+#   --job  ask for a job's own checkout, where the main checkout and the run
+#          copy are one directory, to be restored too. It changes nothing for a
+#          clone or a linked worktree.
 #
 # OUTCOMES. Stdout carries exactly one result line, and only on exit 0:
 #   0  `restored: none` — nothing outside `<stateDir>/` differed;
 #      `restored: <t> tracked, <u> untracked` — <t> tracked paths restored,
 #      <u> untracked files removed;
-#      `restored: not a run copy` — the target is the main checkout this file
-#      sits in, a linked worktree of it, or a job's checkout (where the main
-#      checkout and the run copy are one directory); nothing is touched.
+#      `restored: not a run copy` — the target is a linked worktree of the main
+#      checkout this file sits in, or, without `--job`, that main checkout
+#      itself; nothing is touched.
 #   1  one stderr line `restore-run-copy.sh: refusing to restore: <cause>` —
 #      a usage error, a main checkout this file cannot be placed in, an
 #      unreadable configuration or `stateDir`, a target that is neither of the
-#      above nor a clone the run registry records, a clone the library's run-copy
-#      check or its sync-in refuses, a clone with no branch tip, or a path to
-#      restore whose attributes select a filter driver. Nothing is written,
-#      except what the sync-in itself heals (`hr_copy_sync_in_var`).
+#      above nor a clone the run registry records, `--job` on a main checkout
+#      with no `running` registry record naming it, a target the library's
+#      run-copy check or its sync-in refuses, a target with no branch tip, or a
+#      path to restore whose attributes select a filter driver. Nothing is
+#      written, except what the sync-in itself heals (`hr_copy_sync_in_var`).
 #   3  one stderr line `restore-run-copy.sh: restore failed: <cause>` — a git
 #      call, or a file removal, failed after every check passed; the copy may be
 #      partly restored, and a second call resumes from what is left.
@@ -39,13 +43,19 @@
 # checkout is placed from this file's own location (`hr_wrapper_main_of`),
 # never from the argument; `stateDir` is that checkout's; the target is judged
 # by `hr_wrapper_target_check_var`, and a clone then by `hr_run_copy_check_var`,
-# which syncs its branch in before anything is written. Every git call goes
-# through the library's run-copy runners (`hr_run_copy_git`, or
-# `hr_copy_git_at` on a temporary index), as `hr_run_reset_var` does: objects,
-# refs and configuration come from the main checkout's `.git`, no hook runs and
-# no fsmonitor starts. The tip is read through a fresh index, never the copy's
-# own, whose skip-worktree and assume-unchanged bits a session can set; the
-# restore ignores those bits, and a second comparison after it is the proof.
+# which syncs its branch in before anything is written. The main checkout is
+# accepted only on the run registry's record: the record of the branch it has
+# out is `running` and its `worktree` is that checkout. Neither `--job` nor an
+# environment variable permits it. In a job the watcher writes that record
+# before every launch; on a person's machine it refuses to launch a run whose
+# copy is not a clone, so no running record names the main checkout there.
+# Every git call goes through the library's run-copy runners
+# (`hr_run_copy_git`, or `hr_copy_git_at` on a temporary index), as
+# `hr_run_reset_var` does: objects, refs and configuration come from the main
+# checkout's `.git`, no hook runs and no fsmonitor starts. The tip is read
+# through a fresh index, never the copy's own, whose skip-worktree and
+# assume-unchanged bits a session can set; the restore ignores those bits, and a
+# second comparison after it is the proof.
 #
 # NO FILTER DRIVER RUNS ON A WRITE. A tracked path to restore whose attributes
 # select a `filter` — read as data, from the working tree, the copy's index and
@@ -60,12 +70,17 @@
 # copy is checked to be a real directory, so a parent swapped for a symbolic
 # link is not followed out of the copy. Emptied directories are left in place.
 #
-# WHY NO DENY-LIST ENTRY IS NEEDED. Only the main checkout's copy aimed at a
-# run copy acts. A session's own copy places its own checkout as the main one,
-# so any target it can name is that checkout or a worktree of it, and meets the
-# not-a-run-copy line. From a run copy the script-allowlist guard does not vouch
-# for the main checkout's copy, and `agentInvocable: false` gives it no
-# permission-profile entry, so no session reaches it.
+# WHY NO DENY-LIST ENTRY IS NEEDED. Only the main checkout's copy acts: aimed at
+# a run copy, or with `--job` at a job's own checkout. In a local run, a
+# session's own copy of this file places the run copy as the main checkout, so
+# any target it can name is that checkout or a worktree of it, and meets the
+# not-a-run-copy line or, with `--job`, the registry refusal. From a run copy
+# the script-allowlist guard does not vouch for the main checkout's copy, and
+# `agentInvocable: false` gives it no permission-profile entry. In a job the
+# session's own checkout is the main one and its record is running, so a session
+# there can restore it with `--job`. That call is not an excluded command, so it
+# stays in the session's sandbox and reaches only the checkout the session
+# already works in.
 #
 # REPRO — each outcome, by hand, on a throwaway main checkout and clone:
 #
@@ -98,6 +113,12 @@
 #                     -> exit 1, "refusing to restore: 'notes.txt' selects a
 #                     filter driver", no "$r.smudge", notes.txt still `y`
 #   not a checkout    $R "$r"                          -> exit 1, a refusal
+#   --job, no record  printf 'x\n' > "$m/notes.txt"; $R --job "$m"
+#                     -> exit 1, a refusal, and notes.txt still holds `x`
+#   --job, running    g="$m/devscene/autonomous_logs/registry.json"
+#                     jq --arg w "$m" '.runs.trunk = {status: "running", worktree: $w}' "$g" > "$r/g"
+#                     cp "$r/g" "$g"; $R --job "$m"
+#                     -> `restored: 1 tracked, 0 untracked`, and notes.txt holds `a`
 
 set -uo pipefail
 
@@ -112,7 +133,16 @@ hr_lib="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/harness-run-lib.sh"
 . "$hr_lib"
 hr_git_env_drop
 
-[ "$#" -eq 1 ] && [ -n "$1" ] || refuse "usage: restore-run-copy.sh <run-copy-dir>"
+usage="usage: restore-run-copy.sh [--job] <run-copy-dir>"
+job=0
+if [ "${1-}" = --job ]; then
+  job=1
+  shift
+fi
+[ "$#" -eq 1 ] || refuse "$usage"
+case "$1" in
+  '' | -*) refuse "$usage" ;;
+esac
 target_arg="$1"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -128,13 +158,47 @@ esac
 
 top="$(hr_checkout_top_nogit "$target_arg")" || refuse "'$target_arg' is not inside a checkout"
 hr_wrapper_target_check_var "$main" "$top" || refuse "$HR_TARGET_REFUSAL"
-if [ "$HR_TARGET_KIND" != clone ]; then
-  printf 'restored: not a run copy\n'
-  exit 0
-fi
+kind="$HR_TARGET_KIND"
+
+# job_checkout_check — refuse unless the run registry records a running run of
+# the branch the main checkout has out, in the main checkout itself; sets
+# `job_branch`. Not `hr_registry_foreign_copy_var`: that answers 0 for an absent
+# registry and for one with no live run, which is a person's idle checkout.
+job_branch=""
+job_checkout_check() {
+  local registry status worktree worktree_c main_c
+  hr_wrapper_branch_var "$main" "$HR_TARGET_GITDIR" || refuse "cannot read the branch '$main' has out"
+  job_branch="$HR_WRAPPER_BRANCH"
+  case "$job_branch" in
+    -*) refuse "the branch '$job_branch' starts with '-'" ;;
+  esac
+  registry="$(hr_state_path "$main" autonomous_logs/registry.json)" \
+    || refuse "cannot locate the run registry of '$main'"
+  status="$(hr_registry_peek "$registry" "$job_branch" status)" \
+    || refuse "the run registry holds no readable record of '$job_branch'"
+  worktree="$(hr_registry_peek "$registry" "$job_branch" worktree)" \
+    || refuse "the run registry holds no readable record of '$job_branch'"
+  [ "$status" = running ] || refuse "the run registry does not record '$job_branch' as running"
+  main_c="$(hr_canonical_path_nogit "$main")" || refuse "'$main' has no canonical path"
+  worktree_c="$(hr_canonical_path_nogit "$worktree")" || worktree_c=""
+  [ -n "$worktree_c" ] && [ "$worktree_c" = "$main_c" ] \
+    || refuse "the run registry does not record '$job_branch' as running in '$main'"
+}
+
+case "$kind:$job" in
+  clone:*) ;;
+  main:1) job_checkout_check ;;
+  *)
+    printf 'restored: not a run copy\n'
+    exit 0
+    ;;
+esac
 
 hr_run_copy_check_var "$main" "$top" || refuse "$HR_RUN_REFUSAL"
-[ "$HR_RUN_COPY_KIND" = clone ] || refuse "'$top' is no longer a clone of $main"
+[ "$HR_RUN_COPY_KIND" = "$kind" ] || refuse "'$top' is no longer a $kind checkout of $main"
+if [ "$kind" = main ] && [ "$HR_RUN_COPY_BRANCH" != "$job_branch" ]; then
+  refuse "'$top' no longer has '$job_branch' out"
+fi
 [ -n "$HR_RUN_COPY_TIP" ] || refuse "'$top' has no branch tip to restore to"
 tip="$HR_RUN_COPY_TIP"
 copy="$HR_RUN_COPY_TOP"

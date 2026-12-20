@@ -13,6 +13,14 @@ The rule:
   `pushed` to the terminal, `push_held` and `error` to `<ask>` resuming at `close_push`, and
   `branch_gone` to `<escalate>` reason `branch_gone`. A shipped graph whose row closes is this
   variant with its own `flow` and `description`.
+- With `limited=True`, valid only with `review` and `closes_row` (a `ValueError` otherwise),
+  outcomes `within` then `spent` follow `FAIL`, function `check_review_limit` follows
+  `flip_row_entry`, and node `limit` follows `pick`: `limit` (`check_review_limit`) routes
+  `within` to `implement`, `spent` to `<escalate>` reason `cap`, and `error` to `<ask>` resuming
+  at itself. `pick`'s `next`, `advance`'s `more_layers` and `review`'s `FAIL` go to `limit` in
+  place of `implement`, their counters unchanged, so `iteration`'s cap stays a second stop inside
+  one drive. A shipped graph whose review limit outlives a drive is this variant with its own
+  `flow` and `description`.
 - With `generator=(agent, heartbeat, promptSource)`, valid only with `closes_row` (a `ValueError`
   otherwise), the document starts at `generate`, `entries` `generate` then `pick`; outcomes `PASS`
   and `FAIL` follow `blocker`, and function `commit_review` follows `flip_row_entry`. Nodes
@@ -83,6 +91,7 @@ from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
 from devscene_flow_host.host.entry_loop import (
     ADVANCE_LAYER,
     ANSWER_NODE,
+    CHECK_REVIEW_LIMIT,
     COMMIT_ENTRY,
     COMMIT_QUESTIONS,
     COMMIT_REVIEW,
@@ -93,6 +102,7 @@ from devscene_flow_host.host.entry_loop import (
     ITERATION_COUNTER,
     LAST_LAYER_OUTCOME,
     LAYER_COUNTER,
+    LIMIT_NODE,
     META_FLIP_NODE,
     META_NODE,
     MORE_LAYERS_OUTCOME,
@@ -105,6 +115,8 @@ from devscene_flow_host.host.entry_loop import (
     RETURNED_OUTCOME,
     REVIEW_ASK_BINDING,
     REVISE_NODE,
+    SPENT_OUTCOME,
+    WITHIN_OUTCOME,
 )
 from devscene_flow_host.host.loop_prompts import (
     ALREADY_PASSING_OUTCOME,
@@ -327,6 +339,7 @@ def entry_loop_document(
     meta_review: tuple[str, str, str] | None = None,
     verdicts: bool = False,
     meta_cap_summary: str | None = None,
+    limited: bool = False,
 ) -> dict[str, object]:
     if generator is not None and not closes_row:
         raise ValueError("generator needs closes_row: the PASS route ends at close")
@@ -338,6 +351,11 @@ def entry_loop_document(
         raise ValueError("verdicts needs meta_review: the verdicts route into the meta-review")
     if meta_cap_summary is not None and meta_review is None:
         raise ValueError("meta_cap_summary needs meta_review: it is the meta node's cap summary")
+    if limited and not review:
+        raise ValueError("limited needs review: the limit counts a layer's failed reviews")
+    if limited and not closes_row:
+        raise ValueError("limited needs closes_row: only a closing row's graph carries the limit")
+    into_layer = LIMIT_NODE if limited else IMPLEMENT_NODE
     outcomes: dict[str, object] = {
         NEXT_OUTCOME: {},
         DONE_OUTCOME: {},
@@ -359,6 +377,9 @@ def entry_loop_document(
     if review or generator is not None:
         outcomes[PASS_OUTCOME] = {"verdict": "pass"}
         outcomes[FAIL_OUTCOME] = {"verdict": "fail"}
+    if limited:
+        outcomes[WITHIN_OUTCOME] = {}
+        outcomes[SPENT_OUTCOME] = {}
     if meta_review is not None:
         if not verdicts:
             outcomes[RETURNED_OUTCOME] = {}
@@ -380,23 +401,37 @@ def entry_loop_document(
             "kind": "function",
             "function": PICK_ENTRY,
             "outcomes": {
-                NEXT_OUTCOME: {"to": IMPLEMENT_NODE, "reset": LAYER_COUNTER},
+                NEXT_OUTCOME: {"to": into_layer, "reset": LAYER_COUNTER},
                 DONE_OUTCOME: {"to": CLOSE_NODE if closes_row else END_NODE},
                 FAILURE_OUTCOME: _ask(PICK_NODE),
             },
         },
-        IMPLEMENT_NODE: {
-            "kind": "dispatch",
-            "agent": IMPLEMENTER_AGENT,
-            "heartbeat": f"[entry-loop · iter {{iteration}}] → {IMPLEMENTER_AGENT}",
+    }
+    if limited:
+        nodes[LIMIT_NODE] = {
+            "kind": "function",
+            "function": CHECK_REVIEW_LIMIT,
             "outcomes": {
-                IMPLEMENTED_OUTCOME: {"to": REVIEW_NODE} if review else _into_advance(),
-                PROHIBITED_OUTCOME: _into_advance(),
-                ALREADY_PASSING_OUTCOME: already_passing,
-                PARK_POINT_LANDED_OUTCOME: _into_advance(),
-                BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
-                FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
+                WITHIN_OUTCOME: {"to": IMPLEMENT_NODE},
+                SPENT_OUTCOME: {
+                    "binding": ESCALATE,
+                    "reason": CAP_REASON,
+                    "summary": "the layer's review limit is spent",
+                },
+                FAILURE_OUTCOME: _ask(LIMIT_NODE),
             },
+        }
+    nodes[IMPLEMENT_NODE] = {
+        "kind": "dispatch",
+        "agent": IMPLEMENTER_AGENT,
+        "heartbeat": f"[entry-loop · iter {{iteration}}] → {IMPLEMENTER_AGENT}",
+        "outcomes": {
+            IMPLEMENTED_OUTCOME: {"to": REVIEW_NODE} if review else _into_advance(),
+            PROHIBITED_OUTCOME: _into_advance(),
+            ALREADY_PASSING_OUTCOME: already_passing,
+            PARK_POINT_LANDED_OUTCOME: _into_advance(),
+            BLOCKER_OUTCOME: _escalate(BLOCKER_OUTCOME),
+            FAILURE_OUTCOME: _escalate(FAILURE_OUTCOME),
         },
     }
     if review:
@@ -407,7 +442,7 @@ def entry_loop_document(
             "outcomes": {
                 PASS_OUTCOME: _into_advance(),
                 FAIL_OUTCOME: {
-                    "to": IMPLEMENT_NODE,
+                    "to": into_layer,
                     "increment": ITERATION_COUNTER,
                     "onCap": {
                         "binding": ESCALATE,
@@ -424,7 +459,7 @@ def entry_loop_document(
         "function": ADVANCE_LAYER,
         "outcomes": {
             MORE_LAYERS_OUTCOME: {
-                "to": IMPLEMENT_NODE,
+                "to": into_layer,
                 "increment": LAYER_COUNTER,
                 "onCap": {
                     "binding": ESCALATE,
@@ -494,6 +529,8 @@ def entry_loop_document(
     }
     if closes_row:
         functions[FLIP_ROW_ENTRY] = {}
+    if limited:
+        functions[CHECK_REVIEW_LIMIT] = {}
     if generator is not None:
         functions[COMMIT_REVIEW] = {}
     if meta_review is not None:
@@ -557,6 +594,7 @@ def entry_loop_graph(
     meta_review: tuple[str, str, str] | None = None,
     verdicts: bool = False,
     meta_cap_summary: str | None = None,
+    limited: bool = False,
 ) -> FlowGraph:
     return load_graph(
         entry_loop_document(
@@ -567,5 +605,6 @@ def entry_loop_graph(
             meta_review=meta_review,
             verdicts=verdicts,
             meta_cap_summary=meta_cap_summary,
+            limited=limited,
         )
     )

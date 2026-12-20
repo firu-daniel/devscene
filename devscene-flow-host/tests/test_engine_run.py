@@ -81,32 +81,38 @@ parks holding that pair and consuming nothing; on a round with an open finding, 
 is held and not consumed, while one naming a finding already closed is consumed and not held; an
 index with an open entry and no readiness heading parks at `pick` with no session; on a `run`
 tree, an answered pair raised by `task_run_gates write` is not held. On the `user_review` engine,
-whose table is the fix-planning row, a task run's ledger and an older round's, each with another
-graph hash, park on no graph question: the setup row, handed `restart`, replaces the ledger, the
-fix-planning row runs and the drive hands off `R3`; the active round's own ledger with another hash
-parks before the setup row, and with its own hash and `R1` and `R2` resolved is left byte for byte,
-handing off its first open entry or `done` with no agent started, unless the fix-planning walk is
-saved at a call or at its park; the kill switch and a STOP narrate under the fix-planning row's
-prefix, the STOP naming the round's command; and a park holds every answered pair but the consumed
-ones and those the screen, the graph gate or a setup node raised. A ledger that is not the active
-round's has the fix-planning walk discarded before the setup row, on every launch, and the setup
-row's walk kept. A plan file or the lessons file an interrupted drive left modified does not park
-the next launch, whether the walk is saved, missing or unreadable, while `R1` or `R2` is open; the
-same file does while the walk waits on the writer's questions or at the limit, and a source file
-always does. After a writer that failed or returned `blocker`, the answered launch runs the writer.
+whose table is the fix-planning row then the fix row, a task run's ledger and an older round's, each
+with another graph hash, park on no graph question: the setup row, handed `restart`, replaces the
+ledger, the fix-planning row runs, then the fix row over the active round's `fix_item_row`, and the
+drive hands off `RU`; the fix row is told whether the fix-planning row ran in the same drive; the
+active round's own ledger with another hash parks before the setup row,
+with its own hash and `R1` and `R2` resolved it leads to the fix row with no planning agent, unless
+the fix-planning walk is saved at a call or at its park, and with `R3` resolved too it is left byte
+for byte, handing off its first open entry or `done` with no agent started. With a fix unfinished, a
+modified source file does not park and the fix row is told, a graph question answered `continue`
+included; with the fix landed it parks. An `R3` tick on disk alone is in no graph-hash commit. The
+kill switch and a STOP narrate under the fix-planning row's prefix, the STOP naming the
+round's command; and a park holds every answered pair but the consumed ones and those the screen,
+the graph gate or a setup node raised. A ledger that is not the active round's has
+the fix-planning walk discarded before the setup row, on every launch, and the setup row's
+walk kept. A plan file or the lessons file an interrupted drive left modified does not park the next
+launch, whether the walk is saved, missing or unreadable, while `R1` or `R2` is open; the same file
+does while the walk waits on the writer's questions or at the limit, and a source file always does.
+After a writer that failed or returned `blocker`, the answered launch runs the writer.
 
 The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
-`task_run_complete.graph.json`, `user_review_setup.graph.json` and
-`user_review_fix_planning.graph.json`, read-only.
+`task_run_complete.graph.json`, `user_review_setup.graph.json`,
+`user_review_fix_planning.graph.json` and `user_review_fixes.graph.json`, read-only.
 The Run gates, docs-survey, statistics, observations, clarification-digest, run-complete and
 fix-planning rows' runners are replaced with `pytest`'s `monkeypatch` on `host/engine_run.py` →
 `run_gates_row`, `run_docs_survey_row`, `run_statistics_row`, `run_observations_row`,
 `run_clarification_digest_row`, `run_run_complete_row` and, but for the failed writer's cases,
-`run_fix_planning_row`, the setup row's on `run_setup` in the cases that read its request, and
+`run_fix_planning_row`, the fix row's on `run_entry_loop` and `act_on_loop_exit`, the setup row's
+on `run_setup` in the cases that read its request, and
 `commit_row_reports` in the row-bracket cases, its comparison rule being
 `tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
 `tests/test_docs_survey_run.py`'s,
@@ -150,6 +156,7 @@ from graphscene import GateRecord, RoundResume, Walker, load_graph_file
 
 from devscene_flow_host.host import engine_run
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
+from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
 from devscene_flow_host.host.loop_rows import (
     ARCHITECTURE_REVIEW_FLOW,
@@ -158,8 +165,10 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
+from devscene_flow_host.host.loop_run import FixItems, LoopOutcome, LoopRequest
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations, ObservationsTarget
+from devscene_flow_host.host.open_fix import OpenFixStore
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
     PHASE_TABLES,
@@ -169,6 +178,7 @@ from devscene_flow_host.host.phases import (
     Phase,
     table_graph_files,
 )
+from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_gates_run import RunGatesOutcome, RunGatesRequest
 from devscene_flow_host.host.setup_run import SetupOutcome, SetupRequest
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
@@ -2441,6 +2451,17 @@ _ROUND_FLOW: Final = "user_review_setup"
 _FIX_FLOW: Final = "user_review_fix_planning"
 _FIX_NARRATED: Final = "[fixplan-drive] fake fix planning ran"
 _FIX_RESOLVED: Final = "[run-drive] phase user_review_fix_planning: resolved"
+_FIXES_FLOW: Final = "user_review_fixes"
+_FIXES_RESOLVED: Final = "[run-drive] phase user_review_fixes: resolved"
+# The table starts again after a row that ran.
+_FIXES_RAN: Final = (
+    "[fixes-drive] fake fixes ran",
+    _FIX_RESOLVED,
+    _FIXES_RESOLVED,
+    "[run-drive] hand-off: next RU",
+)
+_NO_FIXES: Final = "# Fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n"
+_ONE_FIX: Final = _NO_FIXES + "\n1. [{mark}] **Finding 1** — The finding\n"
 _FIX_WALK: Final = f"state/.flow_walker_state/{_FIX_FLOW}/feat_x.json"
 _ROUND_WALK: Final = f"state/.flow_walker_state/{_ROUND_FLOW}/feat_x.json"
 _FIX_WRITER: Final = "user-review-fix-plan-writer"
@@ -2464,7 +2485,7 @@ _TASK_LEDGER: Final = _LEDGER_TEMPLATE.replace(
 
 
 def _round_digest() -> str:
-    return run_digest(_FLOWS, (_ROUND_FLOW, _FIX_FLOW))
+    return run_digest(_FLOWS, (_ROUND_FLOW, _FIX_FLOW, _FIXES_FLOW))
 
 
 def _round_ledger(number: int, digest: str, *, resolved: int) -> str:
@@ -2511,7 +2532,7 @@ def _round_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
         setup=setup,
         graphs={
             flow: load_graph_file(_FLOWS / (flow + ".graph.json"))
-            for flow in (_ROUND_FLOW, _FIX_FLOW)
+            for flow in (_ROUND_FLOW, _FIX_FLOW, _FIXES_FLOW)
         },
         graph_files=table_graph_files(_FLOWS, setup + table),
     )
@@ -2539,6 +2560,48 @@ def _fake_fix_planning(
 
     monkeypatch.setattr(engine_run, "run_fix_planning_row", fake)
     return calls
+
+
+def _fake_fixes(
+    monkeypatch: pytest.MonkeyPatch, kind: StopKind = "handed_off"
+) -> list[LoopRequest]:
+    """Replaces what the fix row runs: on `handed_off` it writes the round's plan index with no
+    entry, ticks `R3` and commits both."""
+    calls: list[LoopRequest] = []
+
+    async def fake(request: LoopRequest) -> LoopOutcome:
+        calls.append(request)
+        request.narrate("fake fixes ran")
+        if kind == "handed_off":
+            index = request.worktree / request.row.index.format(state_dir="state", branch=_BRANCH)
+            index.write_text(_NO_FIXES, encoding="utf-8")
+            ledger = request.worktree / _LEDGER
+            text = ledger.read_text(encoding="utf-8")
+            ledger.write_text(text.replace("- [ ] R3. ", "- [x] R3. "), encoding="utf-8")
+            commit(request.worktree, [index, ledger], "fixture: the fixes")
+        return LoopOutcome("done")
+
+    async def act(outcome: LoopOutcome, **_: object) -> StopKind:
+        return kind
+
+    monkeypatch.setattr(engine_run, "run_entry_loop", fake)
+    monkeypatch.setattr(engine_run, "act_on_loop_exit", act)
+    return calls
+
+
+def _plant_started_fix(root: Path, *, mark: str) -> None:
+    """Commits a plan of one fix marked `mark`, recorded as started."""
+    index = root / _PLAN_INDEX
+    index.write_text(_ONE_FIX.format(mark=mark), encoding="utf-8")
+    commit(root, [index], "fixture: the fix plan")
+    OpenFixStore(root, "state", _BRANCH).write("Finding 1 of user-review round 1")
+
+
+def _answer_graph_change(root: Path) -> None:
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(_CHANGE_QUESTION, encoding="utf-8")
+    (pairs / "answer_1.md").write_text("continue\n", encoding="utf-8")
 
 
 def _fake_round_setup(
@@ -2595,7 +2658,7 @@ def _edit_tracked(root: Path, relative: str) -> None:
     ],
     ids=["no-ledger", "task-ledger", "older-round"],
 )
-def test_a_new_round_replaces_the_ledger_plans_and_hands_off_r3_with_no_graph_question(
+def test_a_new_round_replaces_the_ledger_plans_then_fixes_with_no_graph_question(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     ledger: str | None,
@@ -2604,10 +2667,17 @@ def test_a_new_round_replaces_the_ledger_plans_and_hands_off_r3_with_no_graph_qu
 ) -> None:
     root = _plant_round(tmp_path, ledger, *reviews)
     calls = _fake_fix_planning(monkeypatch)
+    fixes = _fake_fixes(monkeypatch)
     log: list[str] = []
     request = _round_request(tmp_path, root, log)
-    assert _run(request) == EngineOutcome("handed_off", next_entry="R3")
-    assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, "[run-drive] hand-off: next R3"]
+    assert _run(request) == EngineOutcome("handed_off", next_entry="RU")
+    assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, *_FIXES_RAN]
+    assert [(call.graph.flow, call.row, call.command) for call in fixes] == [
+        (_FIXES_FLOW, fix_item_row(number), ("false",))
+    ]
+    assert [call.fix_items for call in fixes] == [
+        FixItems(unfinished=False, planned_in_this_drive=True)
+    ]
     assert [(call.graph.flow, call.command) for call in calls] == [(_FIX_FLOW, ("false",))]
     assert _questions(root) == []
     lines = _ledger_lines(root)
@@ -2693,14 +2763,12 @@ def test_accepting_new_graphs_still_parks_on_an_edit_made_while_questions_wait(
     root = _plant_round(tmp_path, _round_ledger(1, _OLD, resolved=1), _FIRST_REVIEW)
     _save_fix_walk(root, "fix_plan_writer", "questions", "committed", "pushed")
     _edit_tracked(root, _PLAN_INDEX)
-    pairs = root / _CLARIFICATIONS
-    pairs.mkdir(parents=True)
-    (pairs / "question_1.md").write_text(_CHANGE_QUESTION, encoding="utf-8")
-    (pairs / "answer_1.md").write_text("continue\n", encoding="utf-8")
+    _answer_graph_change(root)
     calls = _fake_fix_planning(monkeypatch)
     assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park", consumed=(1,))
     assert calls == []
-    assert (pairs / "question_2.md").read_text(encoding="utf-8").startswith(_TREE_TITLE)
+    question = (root / _CLARIFICATIONS / "question_2.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
 
 
 @pytest.mark.parametrize("relative", [_PLAN_INDEX, _LESSONS])
@@ -2722,8 +2790,11 @@ def test_a_file_an_interrupted_drive_left_does_not_park(
     save(root)
     _edit_tracked(root, relative)
     calls = _fake_fix_planning(monkeypatch)
-    outcome = _run(_round_request(tmp_path, root, []))
-    assert outcome == EngineOutcome("handed_off", next_entry="R3")
+    _fake_fixes(monkeypatch)
+    log: list[str] = []
+    outcome = _run(_round_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="RU")
+    assert log == [_SETUP_PASSED, _FIX_NARRATED, _FIX_RESOLVED, *_FIXES_RAN]
     assert len(calls) == 1
     assert _questions(root) == []
 
@@ -2813,20 +2884,97 @@ def test_a_graph_change_within_the_round_parks_before_the_setup_row_runs(tmp_pat
     assert _wrapper_calls(root) == []
 
 
-@pytest.mark.parametrize(("resolved", "next_entry"), [(3, "R3"), (8, "done")])
-def test_a_planned_round_keeps_its_ledger_and_hands_off_its_first_open_entry_with_no_agent(
+def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = _round_ledger(1, _round_digest(), resolved=3)
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
+    planning = _fake_fix_planning(monkeypatch)
+    fixes = _fake_fixes(monkeypatch)
+    log: list[str] = []
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("handed_off", next_entry="RU")
+    assert log == [_SETUP_PASSED, _FIX_RESOLVED, *_FIXES_RAN]
+    assert planning == []
+    assert [call.fix_items for call in fixes] == [
+        FixItems(unfinished=False, planned_in_this_drive=False)
+    ]
+
+
+@pytest.mark.parametrize(("resolved", "next_entry"), [(4, "RU"), (8, "done")])
+def test_a_fixed_round_keeps_its_ledger_and_hands_off_its_first_open_entry_with_no_agent(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: int, next_entry: str
 ) -> None:
     ledger = _round_ledger(1, _round_digest(), resolved=resolved)
     root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
-    calls = _fake_fix_planning(monkeypatch)
+    index = root / _PLAN_INDEX
+    index.write_text(_NO_FIXES, encoding="utf-8")
+    commit(root, [index], "fixture: the fix plan")
+    planning = _fake_fix_planning(monkeypatch)
+    fixes = _fake_fixes(monkeypatch)
     log: list[str] = []
     # Another launch setting, which the recorded `- remote-skipped: none` must outlive.
     request = replace(_round_request(tmp_path, root, log), remote_skipped=("qa",))
     assert _run(request) == EngineOutcome("handed_off", next_entry=next_entry)
-    assert log == [_SETUP_PASSED, _FIX_RESOLVED, f"[run-drive] hand-off: next {next_entry}"]
-    assert calls == []
+    assert log == [
+        _SETUP_PASSED,
+        _FIX_RESOLVED,
+        _FIXES_RESOLVED,
+        f"[run-drive] hand-off: next {next_entry}",
+    ]
+    assert (planning, fixes) == ([], [])
     assert (root / _LEDGER).read_text(encoding="utf-8") == ledger
+
+
+def test_an_unfinished_fix_does_not_park_on_a_modified_source_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = _round_ledger(1, _round_digest(), resolved=3)
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
+    _plant_started_fix(root, mark=" ")
+    _edit_tracked(root, "src/a.txt")
+    fixes = _fake_fixes(monkeypatch, "pause")
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert [call.fix_items for call in fixes] == [FixItems(unfinished=True)]
+    assert _questions(root) == []
+
+
+def test_a_finished_fix_parks_on_a_modified_source_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger = _round_ledger(1, _round_digest(), resolved=3)
+    root = _plant_round(tmp_path, ledger, _FIRST_REVIEW)
+    _plant_started_fix(root, mark="x")
+    _edit_tracked(root, "src/a.txt")
+    fixes = _fake_fixes(monkeypatch)
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert fixes == []
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
+    assert "\n```text\nsrc/a.txt\n```\n" in question
+
+
+def test_accepting_new_graphs_still_treats_the_fix_as_unfinished(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_round(tmp_path, _round_ledger(1, _OLD, resolved=3), _FIRST_REVIEW)
+    _plant_started_fix(root, mark=" ")
+    _edit_tracked(root, "src/a.txt")
+    _answer_graph_change(root)
+    fixes = _fake_fixes(monkeypatch, "pause")
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause", consumed=(1,))
+    assert [call.fix_items for call in fixes] == [FixItems(unfinished=True)]
+
+
+def test_accepting_new_graphs_commits_no_tick_a_killed_drive_left(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_round(tmp_path, _round_ledger(1, _OLD, resolved=3), _FIRST_REVIEW)
+    (root / _LEDGER).write_text(_round_ledger(1, _OLD, resolved=4), encoding="utf-8")
+    _answer_graph_change(root)
+    _fake_fixes(monkeypatch, "pause")
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause", consumed=(1,))
+    committed = git(root, "show", f"HEAD:{_LEDGER}")
+    assert committed == _round_ledger(1, _round_digest(), resolved=3)
 
 
 def test_a_rounds_kill_switch_is_narrated_under_the_fix_planning_row(tmp_path: Path) -> None:

@@ -1,0 +1,16 @@
+# Architecture review — round 2
+
+verdict: FAIL
+review_mode: converging
+
+## Must Fix
+1. **The two new `HEAD` readers land with no test of their own, their `RecordError` cases included** — `harness-runs/task_plans/feat_user_review_fix_loop_driver/task_10_plan.md`. Rule source: `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here`, row *A record reader*: "a `RecordError` case per unreadable shape asserting the exact message".
+   This round's revision adds the reader `read_committed_readiness` to `records/readiness.py`, beside `read_committed_ledger_entries` in `records/ledger.py`, and adds `test_readiness.py` to the targets. The Tests bullet lists cases for the started-fix record, `unfinished_fix`, the `R3` tick and the restore. It lists none for either reader. Each shares its on-disk reader's parser, so each has unreadable shapes: a committed ledger that is not UTF-8, a committed index that is not UTF-8, and a committed index with no `## Phase 2 Readiness — Ordered Fix List` heading. The `()` answer for a file `HEAD` does not hold, which differs from the on-disk readers' `RecordError`, has no named case either. The on-disk readers carry the matching cases in `test_readiness.py` and `test_ledger.py`.
+   **Raised against:** "Each shares its on-disk reader's parser and gives `()` when `HEAD` holds no such file."
+   **Must hold:** Task 10 calls for a test of every unreadable shape of `read_committed_ledger_entries` and `read_committed_readiness`, each asserting the exact `RecordError` message, and of the `()` each gives when `HEAD` holds no such file.
+   **Class:** Broken contract
+   **Failure:** If the implementer writes the tests Task 10's Tests bullet lists, then `test_readiness.py` and `test_ledger.py` have no case asserting the `RecordError` of a committed index or ledger that cannot be read, which the layer's conventions document requires to land with each reader.
+   **Fix:** In Task 10's Tests bullet, add a sub-bullet for the two readers. In `test_ledger.py`: a committed ledger read while the disk holds other marks, `()` when `HEAD` holds none, and one that is not UTF-8. In `test_readiness.py`: a committed index read while the disk holds other marks, `()` when `HEAD` holds none, one that is not UTF-8, and one with no readiness heading. Each unreadable shape asserts the whole one-line `RecordError` message, which names the file and the cause.
+
+## Should Fix
+1. **Task 14 still carries an answer to the fix row in memory, and the reason for it is gone** — `task_14_plan.md`: "Keep the answer for the fix row". `.claude/context/devscene-flow-host.md` → `## Records, and which one is the truth` says the records are re-read on every arrival and nothing passes between phases in memory; `host/engine_run.py`'s docstring says the same. Until this round the answer had to be kept, because the gate's `continue` discards the walk it was read from. `unfinished_fix` now reads no walk, and Task 10 states that `discard_walk` does not touch its record. Have the fix row's runner ask `unfinished_fix` again instead. If the value is kept, have the task name it in the `engine_run.py` docstring beside `interrupted_paths`, as read before any row runs.

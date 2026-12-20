@@ -203,7 +203,7 @@
 #     the fresh-launch prompt. A round's keeps the pause clause and adds the
 #     literal `THE RUN DRIVER STARTED THIS ROUND`, on which
 #     plugin/commands/branch-start-user-review-fix-autonomous.md goes straight
-#     to its step 7, implementing the fixes: a rename is an edit to both.
+#     to its step 7, at the ledger's first open entry: a rename is an edit to both.
 #     A hand-off of `done` launches no engine session, and
 #     classify_run_exit reads the finished ledger. On the hand-off and on a clean
 #     stop the watcher archives exactly the answered pairs the driver appended
@@ -3660,7 +3660,8 @@ ${state_rel}/clarifications/${branch}/, resume from the park point rather than r
 ${GLOBAL_STOP}. End at 'branch ready for review' — never merge, never push to a protected branch, never open a PR."
     launch_prompt="${review_prompt_head}${resume_clause}${review_prompt_tail}"
     handoff_prompt="${review_prompt_head}THE RUN DRIVER STARTED THIS ROUND: its review file check, ledger, \
-prompt-injection screen, working tree check and fix plan are done. Go to the command's step 7 and repeat none of them. \
+prompt-injection screen, working tree check, fix plan and fixes are done. Go to the command's step 7, start at the \
+ledger's first open entry and repeat none of them. \
 ${review_prompt_tail}"
   elif [ "$engine" = "docs" ]; then
     # Docs engine: it has NO clarification channel (a docs-writer that cannot
@@ -4163,7 +4164,7 @@ planning_driver_run() {
   PLANNING_DRIVER_PAUSE_DETAIL=""
   PLANNING_DRIVER_STOP_KIND=""
   local drive_work="planning"
-  if [ "$engine" = "user_review" ]; then drive_work="round start and fix planning"; fi
+  if [ "$engine" = "user_review" ]; then drive_work="round start, fix planning and fixes"; fi
 
   driver_args=(--engine "$engine" --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"

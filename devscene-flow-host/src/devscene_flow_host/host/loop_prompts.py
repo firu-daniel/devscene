@@ -9,16 +9,20 @@ The rule:
   that name. The text is a `loop_templates/` file beside this module, read through
   `importlib.resources` less its one trailing newline: `layer-reviewer` takes `review.md`;
   `layer-implementer` takes `implement.md` at iteration 0 and `fix.md` above it, with
-  `<findings_file>` the `FindingsMemory` entry for that layer. `act_on_loop_exit`'s two park
-  bodies are `escalation_park.md` and `refused_park.md`, and `host/loop_answers.py`'s notes are
+  `<findings_file>` the `FindingsMemory` entry for that layer, or with none
+  `LayerReviews.latest`'s, when `reviews` is given. `act_on_loop_exit`'s two park
+  bodies are `escalation_park.md`, with `review_limit.md` and a row's `park_note` file inside it,
+  and `refused_park.md`, and `host/loop_answers.py`'s notes are
   `answered_escalation.md`, each rendered the same way. A fix iteration
-  with no recorded findings file, a reviewer dispatch on a row with no findings folder, no open
+  with neither findings file, a reviewer dispatch on a row with no findings folder, no open
   entry, a layer counter past the entry's layers, a layer the configuration lacks, and any other
   agent are each a `ValueError`; a `RecordError` propagates.
 - `<heading>` is `loop_unit`'s read through `records/unit_heading.py` → `read_unit_heading`: the
   detail file's first `### ` line, or with `heading_in_index` the index's `### <id>. ` line,
   without its `### `. An absent or unreadable heading is a `RecordError`. `<extras>` is `""`, or a
-  newline and the row's `implementer_extras` rendered through `loop_path`. `<context_notes>`, on
+  newline and the row's `implementer_extras` rendered through `loop_path`; with `reviews` given
+  and a `latest` review for the layer, a newline and `earlier_review.md` follow, since an
+  iteration-0 dispatch over a failed review means its edits were undone. `<context_notes>`, on
   an iteration-0 `layer-implementer` dispatch alone, is `""`, or a newline and what the builder's
   `notes` returns for the unit's `park_unit`; `notes` defaults to always `""`. `<review_index>` is
   `records/round_files.py` → `next_review_index` over the rendered findings folder. The tokens
@@ -94,6 +98,11 @@ The rule:
   `layer-reviewer` `Completed("FAIL")` records its `detail` for the layer, repo-relative when it
   sits under `repo_root`; one with a blank or absent `detail` becomes
   `Failed("infra", "FAIL carries no findings_file")`, as `host/planning_executor.py` treats it.
+- With `reviews` given, a `layer-reviewer` `PASS` or `FAIL` counts only with its review file: a
+  blank or absent `detail` is `Failed("infra", "<outcome> carries no findings_file")`, and one that
+  is not a file directly in the unit's rendered findings folder is
+  `Failed("infra", "<outcome> named <path> but wrote no review file there")`, so the review runs
+  again. A `FAIL` that passes is recorded in `FindingsMemory` and `LayerReviews` alike.
 - After a `layer-implementer` `Completed`, each string item of the return's `flags` is added to
   `UnitNotes`; a `prohibited` outcome adds `dispositioned: <cause>` and an `already_passing` one
   `already passing: <cause>`. One clause per unit, `plugin/instructions/unit_loop_core.md` →
@@ -104,7 +113,10 @@ The rule:
   unit: the first park-point layer's.
 - A `layer-implementer` `Completed("implemented")` calls `UnitNotes.report_implemented`, whether
   or not the return carries a document; no other outcome does, so a unit closed by
-  `park_point_landed` commits without `--require-work`. The one-clause memory is dropped when
+  `park_point_landed` commits without `--require-work`. With `reviews` given, a `layer-reviewer`
+  `PASS` that counts calls `UnitNotes.report_reviewed`, so a reviewed fix whose change is already
+  on the branch commits without it too; a later layer's `implemented` owes work again until that
+  layer's own review passes. The one-clause memory is dropped when
   `UnitNotes.generation` moved since it was recorded, so a redo of the same unit starts clean.
 
 Deliberately not covered:
@@ -146,6 +158,7 @@ from devscene_flow_host.host.entry_loop import (
     review_findings_dir,
     unit_label,
 )
+from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.records.config import LayerConfig, read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
@@ -157,12 +170,15 @@ from devscene_flow_host.records.unit_heading import HEADING_PREFIX, read_unit_he
 LOOP_TEMPLATE_DIRECTORY: Final = "loop_templates"
 IMPLEMENT_TEMPLATE: Final = "implement.md"
 FIX_TEMPLATE: Final = "fix.md"
+EARLIER_REVIEW_TEMPLATE: Final = "earlier_review.md"
 REVIEW_TEMPLATE: Final = "review.md"
 REVIEW_REVISION_TEMPLATE: Final = "review_revision.md"
 REVIEW_ANSWERS_TEMPLATE: Final = "review_answers.md"
 ESCALATION_PARK_TEMPLATE: Final = "escalation_park.md"
 ANSWERED_ESCALATION_TEMPLATE: Final = "answered_escalation.md"
 REFUSED_PARK_TEMPLATE: Final = "refused_park.md"
+REVIEW_LIMIT_TEMPLATE: Final = "review_limit.md"
+FIX_ITEM_NOTE_TEMPLATE: Final = "fix_item_note.md"
 IMPLEMENTER_AGENT: Final = "layer-implementer"
 REVIEWER_AGENT: Final = "layer-reviewer"
 FAIL_OUTCOME: Final = "FAIL"
@@ -275,6 +291,7 @@ class LoopPromptBuilder:
         plugin_dir: Path | None = None,
         review: ReviewMemory | None = None,
         answer_pairs: Callable[[], Sequence[ReviewParkPair]] = lambda: (),
+        reviews: LayerReviews | None = None,
     ) -> None:
         self._row = row
         self._repo_root = repo_root
@@ -284,6 +301,7 @@ class LoopPromptBuilder:
         self._notes = notes
         self._review = review
         self._answer_pairs = answer_pairs
+        self._reviews = reviews
         self._generate_block: str | None = None
         self._meta_block: str | None = None
         if row.generator is not None:
@@ -324,10 +342,17 @@ class LoopPromptBuilder:
         if dispatch.counters.get(ITERATION_COUNTER, 0) == 0:
             extras = row.implementer_extras
             values["extras"] = "\n" + self._path(extras, k, n) if extras else ""
+            earlier = self._latest_review(entry, layer.name)
+            if earlier is not None:
+                values["extras"] += "\n" + render_loop_template(
+                    loop_template(EARLIER_REVIEW_TEMPLATE), {"findings_file": earlier}
+                )
             notes = self._notes(park_unit(row, entry))
             values["context_notes"] = "\n" + notes if notes else ""
             return render_loop_template(loop_template(IMPLEMENT_TEMPLATE), values)
         findings = self._findings.last(layer.name)
+        if findings is None:
+            findings = self._latest_review(entry, layer.name)
         if findings is None:
             raise ValueError(
                 f"{unit_label(row, entry)} fix iteration on layer '{layer.name}' has no "
@@ -335,6 +360,9 @@ class LoopPromptBuilder:
             )
         values["findings_file"] = findings
         return render_loop_template(loop_template(FIX_TEMPLATE), values)
+
+    def _latest_review(self, entry: ReadinessEntry, layer: str) -> str | None:
+        return None if self._reviews is None else self._reviews.latest(entry, layer)
 
     def _generator_prompt(self, dispatch: Dispatch, generator: ReviewGenerator) -> str | None:
         writer = dispatch.agent == generator.agent
@@ -449,6 +477,7 @@ class EntryLoopExecutor:
         documents: Callable[[str], Mapping[str, object] | None],
         narrate: Callable[[str], None],
         review: ReviewMemory | None = None,
+        reviews: LayerReviews | None = None,
     ) -> None:
         self._inner = inner
         self._row = row
@@ -460,6 +489,7 @@ class EntryLoopExecutor:
         self._documents = documents
         self._narrate = narrate
         self._review = review
+        self._reviews = reviews
         self._clause_unit: tuple[str, str, int] | None = None
         self._clause: tuple[str, str] | None = None
         self._park_clause_unit: tuple[str, str, int] | None = None
@@ -499,6 +529,12 @@ class EntryLoopExecutor:
         result = await self._inner.run(dispatch)
         if not isinstance(result, Completed):
             return result
+        if (
+            self._reviews is not None
+            and dispatch.agent == REVIEWER_AGENT
+            and result.outcome in VERDICT_OUTCOMES
+        ):
+            return self._checked_review(self._reviews, entry, layer.name, result)
         if dispatch.agent == REVIEWER_AGENT and result.outcome == FAIL_OUTCOME:
             detail = result.detail
             if detail is None or not detail.strip():
@@ -508,6 +544,33 @@ class EntryLoopExecutor:
             if result.outcome == IMPLEMENTED_OUTCOME:
                 self._notes.report_implemented()
             self._note(entry, result.outcome, self._documents(dispatch.node))
+        return result
+
+    def _checked_review(
+        self, reviews: LayerReviews, entry: ReadinessEntry, layer: str, result: Completed
+    ) -> NodeResult:
+        outcome, detail = result.outcome, result.detail
+        if detail is None or not detail.strip():
+            return Failed("infra", f"{outcome} carries no {FINDINGS_FILE_FIELD}")
+        folder = loop_path(
+            self._row.findings_folder or "",
+            state_dir=self._state_dir,
+            branch=self._branch,
+            k=entry.id,
+            n=str(entry.position),
+        )
+        path = self._repo_root / detail
+        # Resolved, so a root reached through a symlink still matches.
+        in_folder = path.parent.resolve() == (self._repo_root / folder).resolve()
+        if not in_folder or not path.is_file():
+            named = self._repo_relative(detail)
+            return Failed("infra", f"{outcome} named {named} but wrote no review file there")
+        if outcome == FAIL_OUTCOME:
+            file = (Path(folder) / path.name).as_posix()
+            self._findings.record(layer, file)
+            reviews.record(entry, layer, file)
+        elif outcome == PASS_OUTCOME:
+            self._notes.report_reviewed()
         return result
 
     async def _generate(self, dispatch: Dispatch, generator: ReviewGenerator) -> NodeResult:

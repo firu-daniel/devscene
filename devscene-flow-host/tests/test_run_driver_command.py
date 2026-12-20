@@ -62,6 +62,7 @@ from drive_scripts import (
     return_block,
     run_digest,
 )
+from round_fixtures import commit
 
 _CHECKOUT: Final = Path(__file__).resolve().parents[2]
 _FLOWS: Final = _CHECKOUT / "cli" / "templates" / "scripts" / "flows"
@@ -349,13 +350,18 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     _plant_repo(root)
     (root / _LEDGER).write_text(
         _FINISHED_ROUND.format(
-            digest=run_digest(_FLOWS, ("user_review_setup", "user_review_fix_planning"))
+            digest=run_digest(
+                _FLOWS, ("user_review_setup", "user_review_fix_planning", "user_review_fixes")
+            )
         ),
         encoding="utf-8",
     )
     review = root / "state" / "user_reviews" / "feat_x_review.md"
     review.parent.mkdir()
     review.write_text("1. An observation\n", encoding="utf-8")
+    index = review.with_name("feat_x_fix_plan.md")
+    index.write_text("# Fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n", encoding="utf-8")
+    commit(root, [root / _LEDGER, index], "fixture: the finished round")
     ran = tmp_path / "check-ran"
     for name in ("check.sh", "fix.sh"):
         script = root / "bin" / name
@@ -372,6 +378,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     assert log.read_text(encoding="utf-8").splitlines() == [
         _SETUP_PASSED,
         "[run-drive] phase user_review_fix_planning: resolved",
+        "[run-drive] phase user_review_fixes: resolved",
         "[run-drive] hand-off: next done",
     ]
     assert not ran.exists()

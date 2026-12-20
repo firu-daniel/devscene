@@ -3,8 +3,9 @@
 `restored: none` and `restored: not a run copy` keep the walk, `restored: <t> tracked,
 <u> untracked` discards it, and exits 1 and 3 raise `RestoreError`. `gone` and `refused` raise
 `PushPointError` before any restore; `held` and `failed` continue to it; `keep_walk=True` never
-runs the restore script, and neither does `publish_landed`, the publish alone. Only the first start
-of a drive can record its restore as redone work.
+runs the restore script, and neither does `publish_landed`, the publish alone. `--job` precedes the
+worktree only with `job_checkout=True`. Only the first start of a drive can record its restore as
+redone work.
 
 Both scripts are fakes planted under `tmp_path`, each appending its name and argv to one shared
 log, so the order of the calls is read from it. Every expected value is a literal written from
@@ -152,6 +153,33 @@ def test_keep_walk_never_runs_the_restore(tmp_path: Path) -> None:
     assert _calls(tmp_path) == f"push-branch.sh\t--hold-workflows\t{tmp_path / 'worktree'}\n"
     assert start == DriveStart(discard_walk=False)
     assert narrated == ["publish: pushed", "restore: kept for an answered function-node park"]
+
+
+@pytest.mark.parametrize(("job_checkout", "flag"), [(False, ""), (True, "--job\t")])
+def test_only_a_job_checkout_is_asked_for_with_the_job_flag(
+    tmp_path: Path, job_checkout: bool, flag: str
+) -> None:
+    push = _plant(tmp_path, "push-branch.sh", stdout=_PUSHED)
+    restore = _plant(tmp_path, "restore-run-copy.sh", stdout="restored: none\n")
+    worktree = _worktree(tmp_path)
+    narrated: list[str] = []
+    asyncio.run(restore_run_copy(restore, worktree, job_checkout=job_checkout))
+    asyncio.run(
+        prepare_drive(
+            push_script=push,
+            restore_script=restore,
+            worktree=worktree,
+            keep_walk=False,
+            narrate=narrated.append,
+            observations=_RecordingObservations(),
+            job_checkout=job_checkout,
+        )
+    )
+    assert _calls(tmp_path) == (
+        f"restore-run-copy.sh\t{flag}{worktree}\n"
+        f"push-branch.sh\t--hold-workflows\t{worktree}\n"
+        f"restore-run-copy.sh\t{flag}{worktree}\n"
+    )
 
 
 @pytest.mark.parametrize("line", ["restored: none", "restored: not a run copy"])

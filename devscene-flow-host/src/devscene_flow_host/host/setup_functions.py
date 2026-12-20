@@ -27,7 +27,8 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
   `Completed(UNMODIFIED_OUTCOME)`. It leaves out the branch's improvement observations file and its
   run reports record: the drive commits both when it ends, and the screen's reviewer session is
   noted in the first before this check runs. It also leaves out every path equal to one of
-  `interrupted_paths` or under one, which an interrupted drive left modified. It has no effect.
+  `interrupted_paths` or under one, which an interrupted drive left modified; `WHOLE_TREE` among
+  them leaves out every path. It has no effect.
 - Around `write_ledger`, `commit_ledger` and `check_tree`: `CommitRefLockError` (wrapper exit 4) is
   `Failed("infra", <message>)` and is caught first; any other `CommitPointError`, or a
   `RecordError`, is `Failed("agent", <message>)`.
@@ -45,7 +46,8 @@ Deliberately not covered:
 - The ledger commit's push, which is not this node's: it is the drive-start publish of the `task`
   engine's planning row or the `user_review` engine's fix-planning row, so a drive whose setup row
   parks leaves the commit local until a later push.
-- Which paths an interrupted drive may have left: `host/fix_plan_entry.py` → `interrupted_paths`.
+- Which paths an interrupted drive may have left: `host/fix_plan_entry.py` → `interrupted_paths`
+  while a round is planned, and `host/fix_item_entry.py` → `unfinished_fix` once it is.
 """
 
 import asyncio
@@ -90,6 +92,8 @@ MISSING_OUTCOME: Final = "missing"
 WRITTEN_OUTCOME: Final = "written"
 UNMODIFIED_OUTCOME: Final = "unmodified"
 MODIFIED_OUTCOME: Final = "modified"
+# The repository root as an interrupted path.
+WHOLE_TREE: Final = "."
 SETUP_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
     {
         CHECK_TASK_PROMPT: PRESENT_OUTCOME,
@@ -223,7 +227,7 @@ class SetupFunctions:
 
     def _left_by_an_interrupted_drive(self, rel: str) -> bool:
         return any(
-            rel == path or rel.startswith(path.rstrip("/") + "/")
+            path in (WHOLE_TREE, rel) or rel.startswith(path.rstrip("/") + "/")
             for path in self._interrupted_paths
         )
 

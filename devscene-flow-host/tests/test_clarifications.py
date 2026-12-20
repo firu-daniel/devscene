@@ -1,6 +1,7 @@
 """The rule this file exists to enforce: `read_answered_pairs` returns a branch's top-level
 answered clarification pairs as `hr_top_level_answered_pairs` selects and orders them, each with the
 `Raised by: ` origin `pd_raised_by` reads off its question, and never opens an answer file;
+`read_archived_pairs` returns the pairs under `answered/` in the same way;
 `read_open_questions` returns the top-level questions with no answer, in numeric order, each with
 the same origin; `read_pair_text` returns one pair file's text unchanged; `max_question_index`
 returns the highest question number at the top level and under `answered/` together, as
@@ -30,6 +31,7 @@ from devscene_flow_host.records.clarifications import (
     max_question_index,
     pairs_naming,
     read_answered_pairs,
+    read_archived_pairs,
     read_open_questions,
     read_pair_text,
     read_question_files,
@@ -114,6 +116,45 @@ def test_an_answer_with_unreadable_bytes_still_yields_its_pair(tmp_path: Path) -
     _plant(tmp_path, "question_1.md", b"Raised by: Phase G\n")
     _plant(tmp_path, "answer_1.md", b"\xff\xfe\xfd\n")
     assert read_answered_pairs(tmp_path, _STATE, _BRANCH) == (_pair(1, "Phase G"),)
+
+
+def test_archived_pairs_are_the_answered_ones_under_answered_in_numeric_order(
+    tmp_path: Path,
+) -> None:
+    for n in ("10", "2"):
+        _plant(tmp_path, f"answered/question_{n}.md", f"Raised by: Phase {n}\n".encode())
+        _plant(tmp_path, f"answered/answer_{n}.md", b"\xff\n")
+    _plant(tmp_path, "answered/question_3.md", b"Raised by: Phase A\n")
+    _plant(tmp_path, "question_4.md", b"Raised by: Phase B\n")
+    _plant(tmp_path, "answer_4.md", b"yes\n")
+    assert read_archived_pairs(tmp_path, _STATE, _BRANCH) == (
+        AnsweredPair(
+            index=2,
+            question="harness-runs/clarifications/feat_x/answered/question_2.md",
+            answer="harness-runs/clarifications/feat_x/answered/answer_2.md",
+            raised_by="Phase 2",
+        ),
+        AnsweredPair(
+            index=10,
+            question="harness-runs/clarifications/feat_x/answered/question_10.md",
+            answer="harness-runs/clarifications/feat_x/answered/answer_10.md",
+            raised_by="Phase 10",
+        ),
+    )
+
+
+def test_a_branch_with_no_archive_gives_no_archived_pairs(tmp_path: Path) -> None:
+    _plant(tmp_path, "question_1.md", b"Raised by: Phase A\n")
+    _plant(tmp_path, "answer_1.md", b"yes\n")
+    assert read_archived_pairs(tmp_path, _STATE, _BRANCH) == ()
+
+
+def test_an_archived_question_that_is_not_utf8_raises(tmp_path: Path) -> None:
+    question = _plant(tmp_path, "answered/question_1.md", b"Raised by: \xff\xfe\n")
+    _plant(tmp_path, "answered/answer_1.md", b"yes\n")
+    with pytest.raises(RecordError) as caught:
+        read_archived_pairs(tmp_path, _STATE, _BRANCH)
+    assert str(caught.value) == f"{question}: not UTF-8 text"
 
 
 def _open(index: int, raised_by: str | None) -> OpenQuestion:

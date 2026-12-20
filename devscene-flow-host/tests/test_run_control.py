@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: STOP and PAUSE are answered from `<stateDir>/STOP` and
 `<stateDir>/PAUSE` and re-read on every call; `pause_requested` answers only at a set its
 `BoundaryRule` calls a stopping point, PAUSE before the time check, and never stops on time at the
-first stopping point it answers, recording which of the two said yes; the kill switch is
+first stopping point it answers unless `first_exempt` is `False`, recording which of the two said
+yes; the kill switch is
 `AUTONOMOUS_STOP` under the main checkout's configured `stateDir`; the dispatch counter resets to
 `0\\n`, writes each increment whole as one decimal line and refuses a corrupt file with a
 `RecordError` naming it; and `planning_limits` fixes every limit, at 5 concurrent dispatches and
@@ -120,6 +121,23 @@ def test_a_budget_that_does_not_fit_stops_at_the_second_stopping_point_only(
     assert signals.pause_requested([]) is True
     assert signals.halted_by == "budget"
     assert signals.time_stop == "960s needed, 100s left before HARNESS_JOB_DEADLINE_EPOCH"
+
+
+def test_without_the_exemption_the_first_stopping_point_is_weighed_too(tmp_path: Path) -> None:
+    _state(tmp_path)
+    over = FileRunSignals(
+        tmp_path, "state", budget=_over_budget(), boundary=_Boundary(960.0), first_exempt=False
+    )
+    assert over.pause_requested([]) is True
+    assert over.halted_by == "budget"
+    assert over.time_stop == "960s needed, 100s left before HARNESS_JOB_DEADLINE_EPOCH"
+
+    fits = FileRunSignals(
+        tmp_path, "state", budget=_over_budget(), boundary=_Boundary(100.0), first_exempt=False
+    )
+    assert fits.pause_requested([]) is False
+    assert fits.halted_by is None
+    assert fits.time_stop is None
 
 
 def test_a_set_that_is_no_stopping_point_does_not_consume_the_exemption(
