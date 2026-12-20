@@ -157,6 +157,7 @@ from devscene_flow_host.records.readiness import ReadinessEntry, read_readiness
 
 PICK_NODE: Final = "pick"
 LIMIT_NODE: Final = "limit"
+REVIEW_NODE: Final = "review"
 GENERATE_NODE: Final = "generate"
 ANSWER_NODE: Final = "answer"
 REVISE_NODE: Final = "revise"
@@ -250,7 +251,8 @@ class LoopRow:
     index, `None` when the index exists before the loop. `park_label` is the template, over `{k}`
     and `{n}`, of the unit's name in a park and in its answer's delivery, `""` meaning
     `unit_label`. `severity_prefix` is `True` when the index groups its findings by severity and a
-    Should Fix is committed under its own commit type."""
+    Should Fix is committed under its own commit type. `park_note` names the `loop_templates/`
+    file whose text every escalation park of the row carries, `""` meaning none."""
 
     row: str
     index: str
@@ -266,6 +268,7 @@ class LoopRow:
     generator: ReviewGenerator | None = None
     park_label: str = ""
     severity_prefix: bool = False
+    park_note: str = ""
 
 
 def loop_path(template: str, *, state_dir: str, branch: str, k: str = "", n: str = "") -> str:

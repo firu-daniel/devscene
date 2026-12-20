@@ -25,3 +25,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_loop_exits.py`, and the same for `tests/test_fix_item_row.py`, pass.
 - Both texts are template files, and neither is held as a string in code.
+
+**Deviations from plan:**
+
+- Two files outside the target list changed: `host/loop_templates/escalation_park.md` gains the `<limit><note>` slots on its second line, its first line unchanged, and `host/loop_prompts.py` holds the two new template names beside the others.
+- **Assumption:** the fix note also goes on a `branch_gone` park at `push` or `close_push`, because the task says every escalation park of the row carries it. There the fix has already landed, so "starts again" does not describe it. Reversible: it is one condition in `host/loop_exits.py` → `_note_text`.

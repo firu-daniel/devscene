@@ -10,6 +10,7 @@ The rule:
   `<per_item_findings_root>`, which has none.
 - `park_label` carries the round, because every round has a Finding 1 and one clarification folder
   serves them all.
+- `park_note` is `loop_templates/fix_item_note.md`.
 - `names_fix(unit)` holds for a `park_label` text of any round and for nothing else, such as the
   text a park carries when no entry is open.
 
@@ -22,6 +23,7 @@ import re
 from typing import Final
 
 from devscene_flow_host.host.entry_loop import LoopRow
+from devscene_flow_host.host.loop_prompts import FIX_ITEM_NOTE_TEMPLATE
 from devscene_flow_host.records.ledger import FIX_IMPLEMENTATION_ENTRY
 from devscene_flow_host.records.review_rounds import REVIEWS_DIRECTORY, round_suffix
 
@@ -50,6 +52,7 @@ def fix_item_row(number: int) -> LoopRow:
         ledger_entry=FIX_IMPLEMENTATION_ENTRY,
         park_label=f"{_PARK_LABEL}{number}",
         severity_prefix=True,
+        park_note=FIX_ITEM_NOTE_TEMPLATE,
     )
 
 

@@ -34,7 +34,10 @@ status:
   `entry_loop.open_unit`'s entry by its
   `park_unit` — quoting the stopped node's return-document `blocker` for `blocker`, its `cause`
   for `already_passing` and its launch reason for `error`, and ending on the `## Q1` section of
-  `loop_templates/escalation_park.md`; it is `park`.
+  `loop_templates/escalation_park.md`; it is `park`. Before that section, a `cap` stop at
+  `LIMIT_NODE` or `REVIEW_NODE` on an outcome with a `failed_review` carries
+  `loop_templates/review_limit.md`, whose `records/review_limit.py` line the next drive counts
+  from, then a row with a `park_note` carries that template's text.
 - A `Refused` parks raised by `PICK_NODE`, quoting the reason, observes `SILENT_FAILURE`, and is
   `park`.
 - Every park is raised by `<flow> <node>`, the graph's `flow` then a node id of the loop graph, so
@@ -74,9 +77,11 @@ from devscene_flow_host.host.call_failures import FAILURE_OUTCOME, function_fail
 from devscene_flow_host.host.entry_loop import (
     ANSWER_NODE,
     GENERATE_NODE,
+    LIMIT_NODE,
     META_NODE,
     PICK_NODE,
     REVIEW_ASK_BINDING,
+    REVIEW_NODE,
     REVISE_NODE,
     LoopRow,
     ReviewGenerator,
@@ -89,6 +94,7 @@ from devscene_flow_host.host.loop_prompts import (
     CAUSE_FIELD,
     ESCALATION_PARK_TEMPLATE,
     REFUSED_PARK_TEMPLATE,
+    REVIEW_LIMIT_TEMPLATE,
     loop_template,
     render_loop_template,
 )
@@ -99,6 +105,7 @@ from devscene_flow_host.host.run_control import KILL_SWITCH_FILE, STOP_FILE
 from devscene_flow_host.host.run_exits import (
     ASK_EVIDENCE,
     CALL_FAILURE_EVIDENCE,
+    CAP_REASON,
     ESCALATE_EVIDENCE,
     FLOW_EFFICIENCY,
     KILL_SWITCH_LINE,
@@ -122,6 +129,7 @@ from devscene_flow_host.host.run_records import write_park, write_pause
 from devscene_flow_host.records.clarifications import CLARIFICATIONS_DIRECTORY
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.readiness import read_readiness
+from devscene_flow_host.records.review_limit import review_limit_line
 from devscene_flow_host.records.review_park import REVIEW_PARK_PREFIX
 
 BLOCKER_REASON: Final = "blocker"
@@ -174,6 +182,7 @@ LOOP_REVIEW_QUESTIONS_NOT_CAPTURED: Final = (
 )
 ESCALATE_BINDING: Final = "<escalate>"
 GENERATOR_NODES: Final = (GENERATE_NODE, ANSWER_NODE, REVISE_NODE, META_NODE)
+REVIEW_LIMIT_NODES: Final = (LIMIT_NODE, REVIEW_NODE)
 LOOP_PAUSE_EVIDENCE: Final = "before {nodes}"
 LOOP_BUDGET_EVIDENCE: Final = "before {nodes}: {detail}"
 
@@ -460,6 +469,8 @@ class _Actor:
                     "unit": unit,
                     "summary": summary,
                     "quote": quote,
+                    "limit": self._limit_text(stop),
+                    "note": self._note_text(),
                 },
             )
             + "\n"
@@ -476,6 +487,21 @@ class _Actor:
             PARKED_COST,
         )
         return "park"
+
+    def _limit_text(self, stop: Stop) -> str:
+        failed = self._outcome.failed_review
+        if failed is None or stop.reason != CAP_REASON or stop.node not in REVIEW_LIMIT_NODES:
+            return ""
+        text = render_loop_template(
+            loop_template(REVIEW_LIMIT_TEMPLATE),
+            {"limit_line": review_limit_line(failed.layer, failed.file), "layer": failed.layer},
+        )
+        return f"\n{text}\n"
+
+    def _note_text(self) -> str:
+        if not self._row.park_note:
+            return ""
+        return f"\n{loop_template(self._row.park_note)}\n"
 
     def _quote(self, stop: Stop) -> tuple[str, str | None] | None:
         sessions = self._outcome.sessions

@@ -47,6 +47,7 @@ def test_the_row_of_round_1() -> None:
         ledger_entry="R3",
         park_label="Finding {k} of user-review round 1",
         severity_prefix=True,
+        park_note="fix_item_note.md",
     )
 
 
