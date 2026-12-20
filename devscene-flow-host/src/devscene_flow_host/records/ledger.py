@@ -25,8 +25,10 @@ holding `(engine: user_review, round <n>)` has its all-digit round, and any othe
 `read_screened_lines` returns every line that is exactly `  - screened: <path> sha256=<64 lowercase
 hex>`, whatever section holds it, in file order, a repeated line once: the form
 `prompt-injection-screen.sh plan` reads back, so a line with a trailing CR is not one.
+`read_committed_ledger_entries` is `read_ledger_entries` over the ledger `HEAD` holds, whatever is
+on disk, and `()` when `HEAD` holds none; it has no bash reader.
 `require_ledger` is the existence check a caller makes before acting on the ledger. It and every
-reader that needs the ledger report a missing ledger with the one `_missing` message.
+on-disk reader that needs the ledger report a missing ledger with the one `_missing` message.
 
 Deliberately not covered:
 - The ledger's other blocks.
@@ -40,6 +42,7 @@ from types import MappingProxyType
 from typing import Final, Literal, TypeAlias
 
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import committed_text
 
 LEDGER_DIRECTORY: Final = "flow_progress"
 RUN_MODE_HEADING: Final = "## Run mode"
@@ -237,8 +240,20 @@ def read_recorded_graph_hash(repo_root: Path, state_dir: str, branch: str) -> st
 def read_ledger_entries(repo_root: Path, state_dir: str, branch: str) -> tuple[LedgerEntry, ...]:
     """Deliberately not covered: the legacy rule that `G` comes before `D`, which no phase-table
     row owns yet."""
+    return _entries(_ledger_text(ledger_path(repo_root, state_dir, branch)))
+
+
+def read_committed_ledger_entries(
+    repo_root: Path, state_dir: str, branch: str
+) -> tuple[LedgerEntry, ...]:
+    rel = ledger_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
+    text = committed_text(repo_root, rel)
+    return () if text is None else _entries(text)
+
+
+def _entries(text: str) -> tuple[LedgerEntry, ...]:
     marks: dict[str, LedgerMark] = {}
-    for raw_line in _ledger_text(ledger_path(repo_root, state_dir, branch)).split("\n"):
+    for raw_line in text.split("\n"):
         match = _LEDGER_ENTRY.match(raw_line.removesuffix("\r"))
         if match:
             marks[match.group(2)] = _LEDGER_MARKS[match.group(1)]

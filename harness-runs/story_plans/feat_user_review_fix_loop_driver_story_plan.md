@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_fix_loop_dr
 7. [x] **Task 7** — Count a fix's failed reviews from its review files _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Send each layer's failed review back to its implementer _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Declare the fix row and match answers to one fix of one round _(layer: devscene-flow-host)_ _(points: 20)_
-10. [ ] **Task 10** — Find and undo what an interrupted fix left behind _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Find and undo what an interrupted fix left behind _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Run one drive of a round's fixes _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Ask about a spent review limit by fix, layer and review file _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Hold the fix graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 10)_

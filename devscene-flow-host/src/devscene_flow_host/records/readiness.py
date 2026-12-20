@@ -8,8 +8,10 @@ It reads as `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_entry_find` 
 the first `** — `, every `_(layer: …)_` and `_(points: …)_` tag replaced by a space as
 `ucl_strip_tag` replaces it, then spaces trimmed from both ends as `ucl_trim` trims them. `points`
 is the first `_(points: N)_` tag's value when it is all digits once trimmed, else `None`. An absent
-file, text that is not UTF-8 and a file with no readiness heading are each a `RecordError`. It
-returns the entries and decides nothing with them.
+file, text that is not UTF-8 and a file with no readiness heading are each a `RecordError`.
+`read_committed_readiness` reads the repo-relative index as `HEAD` holds it, whatever is on disk,
+with the same entries and errors, except that an index `HEAD` does not hold is `()`. Each returns
+the entries and decides nothing with them.
 
 Deliberately not checked:
 - Which entry is the loop's unit: no entry is chosen here; that is `host/entry_loop.py` →
@@ -25,6 +27,7 @@ from pathlib import Path
 from typing import Final
 
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.git_tracked import committed_text
 
 # The same literal as `unit-commit-lib.sh` → `UCL_READINESS_HEADING`.
 READINESS_HEADING: Final = "## Phase 2 Readiness — Ordered Fix List"
@@ -66,6 +69,15 @@ def read_readiness(path: Path) -> tuple[ReadinessEntry, ...]:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise RecordError(f"{path}: not UTF-8 text") from None
+    return _entries(text, path)
+
+
+def read_committed_readiness(repo_root: Path, index: str) -> tuple[ReadinessEntry, ...]:
+    text = committed_text(repo_root, index)
+    return () if text is None else _entries(text, repo_root / index)
+
+
+def _entries(text: str, path: Path) -> tuple[ReadinessEntry, ...]:
     lines = text.split("\n")
     try:
         start = lines.index(READINESS_HEADING)

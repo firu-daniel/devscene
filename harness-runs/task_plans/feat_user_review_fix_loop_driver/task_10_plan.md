@@ -42,3 +42,10 @@ The saved walk cannot say whether a fix was started. A commit with no work leads
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_item_entry.py`, and the same for `tests/test_open_fix.py`, `tests/test_ledger.py` and `tests/test_readiness.py`, pass.
 - The docstring of `fix_item_entry.py` says what cannot be told apart: while a started fix has not landed, a person's uncommitted edit is dropped with the fix's own.
+
+**Deviations from plan:**
+
+- `OpenFixStore.write` goes through `records/atomic_file.py` → `replace_file`, the shared whole-file writer, instead of copying `RevisionFindingsStore`'s own temporary-file code.
+- **Assumption:** `restore_fix_files` leaves alone a staged file that `HEAD` does not hold, although `modified_tracked_files` lists it. `restore_to_head` would delete it, and a commit killed after staging leaves the fix's review files in that state, so the review count would be lost. Reversible: one filter in one function.
+- **Assumption:** in `unfinished_fix`, an index on disk that is missing or unreadable counts as having no tick, so with no record and no review file the change parks as a person's edit instead of raising. Reversible: one `except` in one helper.
+- **Assumption:** the evidence in step 3 is also read when a record exists but names a landed fix or another round, since such a record says nothing about the fix now open. Reversible: one condition.

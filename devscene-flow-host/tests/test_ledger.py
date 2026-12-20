@@ -15,7 +15,8 @@ comment, `{}` and `()` without a line, and a malformed value is a `RecordError` 
 message; `read_ledger_entry_texts` maps each entry id to its last line's trimmed text;
 `read_ledger_header` reads the first line's engine and round, `None` for any other first line; and
 `read_screened_lines` returns the lines of exactly the screening record's form, wherever they sit,
-in file order, a repeated line once.
+in file order, a repeated line once; and `read_committed_ledger_entries` reads the entries of the
+ledger `HEAD` holds, whatever the disk holds, `()` when it holds none.
 
 Every ledger is planted under `tmp_path`; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -25,6 +26,7 @@ Deliberately not covered:
   one under `tmp_path`.
 """
 
+import os
 from pathlib import Path
 from typing import Final
 
@@ -46,6 +48,7 @@ from devscene_flow_host.records.ledger import (
     PlanningMarks,
     RecordedRunMode,
     ledger_path,
+    read_committed_ledger_entries,
     read_ledger_entries,
     read_ledger_entry_texts,
     read_ledger_header,
@@ -55,6 +58,7 @@ from devscene_flow_host.records.ledger import (
     read_screened_lines,
     require_ledger,
 )
+from round_fixtures import commit, git, init_repo
 
 _HASH: Final = "sha256:" + "0123456789abcdef" * 4
 _OTHER_HASH: Final = "sha256:" + "fedcba9876543210" * 4
@@ -96,6 +100,12 @@ Source: state/task_prompts/feat_x_task_prompt.md → `### Run mode`
 - [ ] Dc.     Clarification digest resolved (committed & pushed, nothing to digest, or failed)
 - [ ] D.      Run complete (completion check passed; the Done summary follows)
 """
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def _plant(root: Path, data: bytes) -> Path:
@@ -513,6 +523,34 @@ def test_a_missing_ledger_raises_for_the_screened_lines(tmp_path: Path) -> None:
     with pytest.raises(RecordError) as raised:
         read_screened_lines(tmp_path, "state", "feat_x")
     assert str(raised.value) == f"the flow-progress ledger '{path}' does not exist"
+
+
+def test_the_committed_entries_are_heads_whatever_the_disk_holds(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    path = _plant(tmp_path, b"- [x] R2. Plan committed\n- [ ] R3. Fixes\n")
+    commit(tmp_path, [path], "one")
+    path.write_bytes(b"- [x] R2. Plan committed\n- [x] R3. Fixes\n- [-] RU. UI\n")
+    expected = (LedgerEntry(id="R2", mark="x"), LedgerEntry(id="R3", mark=" "))
+    assert read_committed_ledger_entries(tmp_path, "state", "feat_x") == expected
+    path.unlink()
+    assert read_committed_ledger_entries(tmp_path, "state", "feat_x") == expected
+
+
+def test_a_ledger_head_does_not_hold_has_no_committed_entries(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    git(tmp_path, "commit", "-q", "--allow-empty", "-m", "one")
+    _plant(tmp_path, b"- [x] R3. Fixes\n")
+    assert read_committed_ledger_entries(tmp_path, "state", "feat_x") == ()
+
+
+def test_a_committed_ledger_that_is_not_utf8_raises(tmp_path: Path) -> None:
+    init_repo(tmp_path)
+    path = _plant(tmp_path, b"- [x] R3. \xff\n")
+    commit(tmp_path, [path], "one")
+    path.write_bytes(b"- [x] R3. Fixes\n")
+    with pytest.raises(RecordError) as raised:
+        read_committed_ledger_entries(tmp_path, "state", "feat_x")
+    assert str(raised.value) == f"{tmp_path}/state/flow_progress/feat_x_progress.md: not UTF-8 text"
 
 
 def test_each_entry_maps_to_its_last_lines_trimmed_text(tmp_path: Path) -> None:
