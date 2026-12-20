@@ -24,3 +24,8 @@ The fact for both descriptions: in a user-review round the driver also has the U
 - `cmp` finds no difference between each of the two copies and its template.
 - `package.json` and the schema parse as JSON, and the path `package.json` gained names a file that exists. Running the validation is left to the Run gates phase.
 - The schema and `docs/config.md` agree on what the driver does in a round and on where the engine session starts.
+
+**Deviations from plan:**
+
+- `cp` was refused in this session, so the copies were not made with it. `scripts/autonomous-watcher.sh` took the template's four drift hunks through Edit, and `scripts/flows/user_review_ui_test_plan.graph.json` was written from the template's content. `cmp` against each template exits 0 with no output.
+- **Assumption:** "keeping each file's mode" means the mode each copy already has in the index. `scripts/autonomous-watcher.sh` stays `100755`, while its template is `100644`. The new graph is `-rw-r--r--`, the same as its template and its sibling graphs under `scripts/flows/`. This is reversible with one `chmod`.
