@@ -33,3 +33,8 @@ The decisions to record, each with its reason:
 
 - Re-run the story index's derivation entry A. Every file it prints is a row of the register, and none still says that a driven round's engine session implements the fixes, except inside a dated record that a later one supersedes.
 - The new section gives no measured time and no count of tests.
+
+**Deviations from plan:**
+
+- `instruction-files.md`: no citer list changed. Tasks 2 and 19 added no pointer to a module `## 1. Who cites each shared module` lists: their new citations name `layer-reviewer.md` and `branch-start-user-review-fix-autonomous.md`. The text on a driven round went into `### The fixes loop`.
+- `flow-graph-walker.md`: the new section also supersedes the Phase A record's statement that an assumption is judged once, at branch level, which Task 2 made false.
