@@ -13,13 +13,16 @@ The rule:
     answer"); with none open it is continued with its `resume_outcome`;
   - a saved `Interrupt` at a `FunctionNode` of the graph, resuming at that node, with an answered
     pair whose `host/call_failures.py` → `setup_origin` is `(graph.flow, node)`, is continued with
-    its `resume_outcome`, which re-runs the check;
+    its `resume_outcome`, which re-runs the check; on the `user_review` engine, at a node of
+    `AFTER_SCREEN_NODES`, it is `start_run` from the graph's start instead, so that the answer and
+    any edit made meanwhile are screened;
   - such an `Interrupt` with no answered pair naming it is `park`, narrated as above. On the
     `user_review` engine it is `park` only while any top-level question is open; with none open it
     is `start_run` from the graph's start: the question was answered, and a launch that could not
     use the driver archived the pair, so no later launch would see it. Starting again is safe
     because every node checks before it acts;
-  - a saved `Call` is continued with `outcome=None`;
+  - a saved `Call` is continued with `outcome=None`; on the `user_review` engine, at a node of
+    `AFTER_SCREEN_NODES`, it is `start_run` from the graph's start, for the same reason;
   - anything else, no walk, a saved `Dispatch` and a saved `End` included, is `start_run` from the
     graph's start: a setup row runs on every launch, and the screen's in-memory target is always
     set before a dispatch.
@@ -150,6 +153,8 @@ from devscene_flow_host.records.text import encodable_line
 
 ASK_BINDING: Final = "<ask>"
 SCREEN_PARK_BINDING: Final = "<screen_park>"
+# The user-review graph's nodes after the screen's last `plan` call.
+AFTER_SCREEN_NODES: Final = frozenset({"mark_screened", "commit_marked", "check_tree"})
 SETUP_PASSED_NARRATION: Final = "setup: passed"
 ALREADY_PARKED_NARRATION: Final = (
     "setup: the park raised by {node} is still unanswered; not written again"
@@ -265,13 +270,14 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
         and saved.resume == saved.node
     ):
         if any(setup_origin(pair) == (graph.flow, saved.node) for pair in pairs):
-            outcome, continuing = saved.resume_outcome, True
+            if not _starts_over(request, saved.node):
+                outcome, continuing = saved.resume_outcome, True
         elif request.engine != USER_REVIEW_ENGINE or read_open_questions(
             worktree, state_dir, branch
         ):
             return _still_parked(request, saved)
     elif isinstance(saved, Call):
-        continuing = True
+        continuing = not _starts_over(request, saved.node)
 
     limits = planning_limits()
     sessions = NodeSessions(
@@ -333,6 +339,10 @@ async def run_setup(request: SetupRequest) -> SetupOutcome:
 
     kind = await _act(request, walker, sessions, exit_)
     return SetupOutcome(kind, consumed)
+
+
+def _starts_over(request: SetupRequest, node: str) -> bool:
+    return request.engine == USER_REVIEW_ENGINE and node in AFTER_SCREEN_NODES
 
 
 def _still_parked(request: SetupRequest, saved: Interrupt) -> SetupOutcome:

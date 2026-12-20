@@ -20,10 +20,11 @@ fail-closed halt raised by the screen's origin, never a second while it stands. 
 stays in the setup flow's own store.
 
 On the `user_review` engine it parks a missing review and a modified tree, the second listing at
-most 20 paths, and re-runs each check on its answer. A saved check whose answered pair was archived
-starts again once no question is open, where the `task` engine still parks. With `restart` set a
-saved walk is ignored, save that a saved interrupt parks while any question is open. The STOP line
-names the user-review command.
+most 20 paths, and re-runs each check on its answer. A walk saved past the screen, its park
+answered or its call pending, starts again, so the screen runs again. A saved check whose answered
+pair was archived starts again once no question is open, where the `task` engine still parks. With
+`restart` set a saved walk is ignored, save that a saved interrupt parks while any question is open.
+The STOP line names the user-review command.
 
 The graphs are the real `cli/templates/scripts/flows/task_setup.graph.json` and
 `user_review_setup.graph.json` beside it, and the plugin the real `plugin/`, all read only.
@@ -839,8 +840,26 @@ def test_an_answered_modified_tree_runs_the_check_again(tmp_path: Path) -> None:
     _write(root / _TRACKED, "committed\n")
 
     assert _run_round(tmp_path, root, []) == SetupOutcome("passed", consumed=(1, 2))
-    # The walk continued at `check_tree`, so the screen did not run again.
-    assert screen_record(_records(tmp_path)) == screened
+    assert len(screen_record(_records(tmp_path))) > len(screened)
+
+
+def test_a_saved_call_at_the_tree_check_runs_the_screen_again(tmp_path: Path) -> None:
+    root = _plant_round(tmp_path)
+    wrapper = root / "bin" / "commit-on-branch.sh"
+    committed = wrapper.read_text(encoding="utf-8")
+    # The PAUSE lands during `commit_marked`'s commit, so the saved call is `check_tree`'s.
+    pause = 'if [ "$4" = ledger-flip ]; then touch "$2/state/PAUSE"; fi\n'
+    wrapper.write_text(committed.removesuffix("exit 0\n") + pause + "exit 0\n", encoding="utf-8")
+    assert _run_round(tmp_path, root, []) == SetupOutcome("pause")
+    progress = (root / "state" / "PAUSE_PROGRESS.md").read_text(encoding="utf-8")
+    assert "- next step: call check_tree\n" in progress
+    wrapper.write_text(committed, encoding="utf-8")
+    (root / "state" / "PAUSE").unlink()
+    screened = screen_record(_records(tmp_path))
+
+    assert _run_round(tmp_path, root, []) == SetupOutcome("passed")
+    again = screen_record(_records(tmp_path))[len(screened) :]
+    assert "prompt-injection-screen.sh plan --branch feat_x --engine user_review" in again
 
 
 def test_an_archived_tree_answer_with_a_clean_tree_starts_again_and_passes(

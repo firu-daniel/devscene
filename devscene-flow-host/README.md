@@ -58,6 +58,7 @@ Imports point down only, and `records` never imports `graphscene`. The contracts
 - `check_tree` runs last, after `commit_marked`: a modified tracked file (`records/git_tracked.py` → `modified_tracked_files`) parks with a question listing the files, because a fix's commit would take them in. An untracked file never parks, an edit the screen passed is committed before the check, and the branch's observations file and run reports record are left out, since the drive commits both when it ends.
 - Until the ledger is the active round's own (`holds_active_round`), a saved walk belongs to an earlier start: the row runs with `SetupRequest.restart` set and starts at the graph's start, unless the walk is parked and a question is still open.
 - A walk parked at a function node, with no open question and no answered pair naming the node, starts again from the graph's start rather than staying parked.
+- A walk saved at `mark_screened`, `commit_marked` or `check_tree` starts again from the graph's start, once its park is answered or after a killed drive, so the screen covers the answer and any file edited meanwhile.
 
 A round runs no end-of-run step, and its observations file gets no closing label.
 

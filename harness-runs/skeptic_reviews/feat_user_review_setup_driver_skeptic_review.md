@@ -14,7 +14,7 @@ One net-new finding, a Must Fix: a round that parks after the screen, at the wor
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Screen again when a round resumes after the screen _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Screen again when a round resumes after the screen _(layer: devscene-flow-host)_
 
 ---
 

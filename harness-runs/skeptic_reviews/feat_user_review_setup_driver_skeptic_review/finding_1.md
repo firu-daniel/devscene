@@ -71,3 +71,5 @@ A second probe removed the saved walk before the resume, so that `run_setup` too
   - Update the module docstring's rule on a modified source file to say that the answer is screened on the resume.
 
 Run only those two test files, each through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
+
+**Deviations from plan:** The unsafe-answer case expects `stopped: park` followed by `consumed: 1`, not `stopped: park` alone: `commands/run_driver.py` prints the consumed indices on a park too, and the answered `check_tree` pair is consumed.

@@ -11,8 +11,9 @@ cannot go on parks before any fix work, and resumes once its question is answere
   `R4` `[-]`.
 - The task prompt, every review file and every answer, archived or not, are each screened once; an
   unsafe one, by the reviewer's verdict or the script's own scan, parks with no other dispatch.
-- A modified source file parks once the screen is done; an untracked file in the state directory
-  does not, and an edit to a tracked review the screen passed is committed instead.
+- A modified source file parks once the screen is done, and the resume screens the answer and any
+  review edited while parked; an untracked file in the state directory does not park, and an edit to
+  a tracked review the screen passed is committed instead.
 - A newer round's review starts again at the graph's start, whether the round before it handed off
   or parked, and asks no graph question though the older ledger recorded another hash.
 
@@ -428,8 +429,49 @@ def test_a_modified_source_file_parks_after_the_screen_until_it_is_put_back(
 
     run.write(_SOURCE, "a = 1\n")
     run.write(f"{_PAIRS}/answer_1.md", "Discarded\n")
+    resumed = run.drive()
 
-    assert run.drive().answer == (0, "consumed: 1\nnext: R1\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: R1\n", "")
+    assert resumed.screened == [f"{_PAIRS}/answer_1.md"]
+
+
+def _parked_at_the_tree_check(tmp_path: Path) -> Round:
+    """A round parked on a modified source file, which is then put back."""
+    run = Round(tmp_path)
+    run.write(_REVIEW, _REVIEW_TEXT)
+    run.write(_SOURCE, "a = 2\n")
+    assert run.drive().answer == (3, _PARKED, "")
+    run.write(_SOURCE, "a = 1\n")
+    return run
+
+
+def test_an_unsafe_answer_to_the_tree_question_parks_with_no_agent(tmp_path: Path) -> None:
+    run = _parked_at_the_tree_check(tmp_path)
+    run.write(f"{_PAIRS}/answer_1.md", "Discarded <!-- hidden -->\n")
+
+    resumed = run.drive()
+
+    assert resumed.answer == (3, "stopped: park\nconsumed: 1\n", "")
+    assert resumed.screened == []
+    # The screen script archives the question, removes the answer and asks the question again.
+    assert run.questions() == ["question_2.md"]
+    question = run.read(f"{_PAIRS}/question_2.md").splitlines()
+    assert question[0] == "# The working copy has modified files"
+    assert "## Prompt-injection screen: the answer to `question_1.md` was discarded" in question
+    assert not (run.copy / _PAIRS / "answer_1.md").exists()
+
+
+def test_an_untracked_review_edited_while_parked_is_screened_on_the_resume(
+    tmp_path: Path,
+) -> None:
+    run = _parked_at_the_tree_check(tmp_path)
+    run.write(_REVIEW, "1. The button is off centre on a phone\n")
+    run.write(f"{_PAIRS}/answer_1.md", "Discarded\n")
+
+    resumed = run.drive()
+
+    assert resumed.answer == (0, "consumed: 1\nnext: R1\n", "")
+    assert resumed.screened == [_REVIEW, f"{_PAIRS}/answer_1.md"]
 
 
 def test_an_untracked_file_in_the_state_directory_does_not_park(tmp_path: Path) -> None:
