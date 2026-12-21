@@ -9,4 +9,4 @@ Round <gate_round>'s test fix plan holds no fix: its `## Not fixable on this bra
 - The cause was cleared outside the branch — the environment or a tool changed — so no code changes: the writer returns `fixable` `0`, and the next round's gates run.
 
 Stopping the run is not an answer: a park left unanswered runs nothing, and a run is stopped through `<state_dir>/STOP` or the kill switch.
-Going on to Phase D with the gate failing is not a route: `G` ticks only on `pass`, and Phase D halts while any entry is `[ ]`.
+Going on to Phase D with the gate failing is not a route: `<run_gates_entry>` ticks only on `pass`, and Phase D halts while any entry is `[ ]`.

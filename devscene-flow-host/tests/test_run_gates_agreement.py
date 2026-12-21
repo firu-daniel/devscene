@@ -19,8 +19,9 @@ the run driver's copies of the core's literals stay equal to
    their placeholders substituted, are `records/test_fix_plans.py` → `test_fix_findings_dir` and
    `test_fix_review_folder` for the same values.
 8. Each of the two bullet lines and the two sentences after them under **The `fixable: 0` park's
-   routes.** occurs, byte for byte, in `host/gates_templates/not_fixable_park.md`, read through
-   `host/gates_parks.py` → `gates_template`.
+   routes.** occurs, byte for byte, in the body `host/gates_parks.py` → `gates_park` renders from
+   `host/gates_templates/not_fixable_park.md` for the task run's `not_fixable` park at
+   `unfixable_push`, its `stateDir` given as `<state_dir>`, so the core's `G` is held.
 9. The graph's `pick`, `implement`, `advance`, `commit` and `fix_push` are the canonical loop's
    (`tests/entry_loop_graph.py` → `entry_loop_document(review=False,
    already_passing_closes=True)`), its `push` renamed `fix_push` and `pick`'s `done` going to
@@ -59,8 +60,17 @@ from devscene_flow_host.host.entry_loop import loop_path
 from devscene_flow_host.host.fix_loop import FIX_LOOP_NODES, gate_fix_row
 from devscene_flow_host.host.gate_round import GATES_HEARTBEAT, GATES_VERDICT
 from devscene_flow_host.host.gate_rounds import MAX_GATE_ROUNDS, TASK_GATE_KEY
-from devscene_flow_host.host.gates_dispatch import ARCH_NODE, REVISE_NODE, WRITE_NODE
-from devscene_flow_host.host.gates_parks import NOT_FIXABLE_TEMPLATE, gates_template
+from devscene_flow_host.host.gates_dispatch import (
+    ARCH_NODE,
+    NOT_FIXABLE_OUTCOME,
+    REVISE_NODE,
+    WRITE_NODE,
+)
+from devscene_flow_host.host.gates_parks import (
+    NOT_FIXABLE_TEMPLATE,
+    UNFIXABLE_PUSH_NODE,
+    gates_park,
+)
 from devscene_flow_host.records.test_fix_plans import (
     test_fix_findings_dir as fix_findings_dir,
 )
@@ -274,12 +284,24 @@ def _park_line_mismatches(core: Path) -> list[str]:
     found = _park_lines(core.read_text(encoding="utf-8").splitlines())
     if len(found) != 4:
         return [f"{_CORE_RELATIVE} {_ROUTES_LEAD} yields {len(found)} line(s), not 4"]
-    template = gates_template(NOT_FIXABLE_TEMPLATE).splitlines()
+    body = gates_park(
+        NOT_FIXABLE_OUTCOME,
+        node=UNFIXABLE_PUSH_NODE,
+        gate_round=1,
+        index_path="<index_path>",
+        under_clause=False,
+        questions=(),
+        blocker=None,
+        findings_file=None,
+        cap=MAX_GATE_ROUNDS,
+        state_dir="<state_dir>",
+        failure=None,
+    ).body.splitlines()
     return [
         f"{_CORE_RELATIVE} {_ROUTES_LEAD} route {line!r} is not a line of"
         f" host/gates_templates/{NOT_FIXABLE_TEMPLATE}"
         for line in found
-        if line not in template
+        if line not in body
     ]
 
 
