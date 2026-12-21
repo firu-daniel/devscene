@@ -32,7 +32,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_statistics_
 5. [x] **Task 5** — Make the user-review core's Phase D readable by the driver, and its statistics bullet three-armed _(layer: plugin)_ _(points: 15)_
 6. [x] **Task 6** — Tick each closing step's own entry in the autonomous user-review fork _(layer: plugin)_ _(points: 20)_
 7. [x] **Task 7** — State the round's entries in the observations and digest modules, the command and the flow document _(layer: plugin)_ _(points: 20)_
-8. [ ] **Task 8** — Create a round's closing entries in the flow host's ledger, and name the one it owns _(layer: devscene-flow-host)_ _(points: 15)_
+8. [x] **Task 8** — Create a round's closing entries in the flow host's ledger, and name the one it owns _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Let `StatisticsFunctions` serve a round's entry and artifact _(layer: devscene-flow-host)_ _(points: 15)_
 10. [ ] **Task 10** — Add `run_review_statistics_row`, with its re-entry rule and the paths it leaves _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Hold the round's statistics graph to the user-review core _(layer: devscene-flow-host)_ _(points: 10)_

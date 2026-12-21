@@ -34,6 +34,8 @@
   - `test_ledger_creation.py`: the all-off round ledger carries the five closing lines with `R5d` `[-]`. One new case renders a round with `docs` `true` and finds `R5d`, `R5s`, `R5o`, `R5c` and `R5` in that order, each `[ ]`. The round's mark-order assertion becomes `R0, R1, R2, R3, RU, R4, RG, R5d, R5s, R5o, R5c, R5`. The test that holds the round template file to the §1.3 block passes.
   - `test_ledger.py`: the planted user-review ledger and its expected entries carry the five ids, and the constant is asserted.
   - `test_commit_points.py`: the two refusal texts, and one case that flips `R5s` and leaves `R5` open.
+    - **Deviations from plan:** The file holds three refusal-text assertions, not two: `test_an_unknown_entry_is_refused`, `test_an_unknown_review_entry_is_refused` and `test_the_qa_entry_is_still_refused`. All three now end `… RU, RG or R5s, not '<entry>'`.
+    - **Deviations from plan:** In `test_ledger_creation.py` → `test_the_qa_switches_seed_a_round_ledger`, each case's expected `[-]` list gains `R5d`: the cases render with `docs` `false`, which now seeds `R5d`.
 - [ ] **The setup drive's ledger.** In `test_user_review_setup_drive.py`, the case asserting the written ledger's entry lines gains the five closing lines, `R5d`'s mark being the one the fixture's `phases.docs` seeds. Compare each line's mark and whole id, for example `line[:9]` or the id read up to its `.`, so `R5d` and `R5` are told apart.
 
 **Verification:**

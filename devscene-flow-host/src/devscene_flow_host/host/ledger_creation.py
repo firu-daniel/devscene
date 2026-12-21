@@ -11,8 +11,9 @@ The rule:
 - `SEEDED_BY_PHASE` and `SEEDED_BY_REMOTE` are §1.3's *"Which switch reaches which entry"* items 1–4
   per engine: `phases.parity` reaches `A1.5g` and `A1.5f`, `phases.qa` reaches `P2` and `E`,
   `phases.docs` reaches `Dd`, and a remote-skipped `qa` reaches `E` only, never `P2`. In the
-  user-review engine `phases.qa` reaches `RU` and `R4`, and a remote-skipped `qa` reaches `R4` only,
-  never `RU`. `REMOTE_SKIPPABLE` is the phase ids the `- remote-skipped:` line may carry.
+  user-review engine `phases.qa` reaches `RU` and `R4`, `phases.docs` reaches `R5d`, and a
+  remote-skipped `qa` reaches `R4` only, never `RU`. `REMOTE_SKIPPABLE` is the phase ids the
+  `- remote-skipped:` line may carry.
 - `render_ledger` substitutes `<branch>`, every `records/config.py` → `PHASES` name's
   `<name>=<true|false>` by name, and the remote-skipped placeholder (`none` when empty, else the ids
   joined by `,`); inserts `GRAPH_HASH_PREFIX` + the digest as the line after `- remote-skipped:`;
@@ -77,7 +78,7 @@ SEEDED_BY_PHASE: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = MappingPro
         TASK_ENGINE: MappingProxyType(
             {"parity": ("A1.5g", "A1.5f"), "qa": ("P2", "E"), "docs": ("Dd",)}
         ),
-        USER_REVIEW_ENGINE: MappingProxyType({"qa": ("RU", "R4")}),
+        USER_REVIEW_ENGINE: MappingProxyType({"qa": ("RU", "R4"), "docs": ("R5d",)}),
     }
 )
 SEEDED_BY_REMOTE: Final[Mapping[str, Mapping[str, tuple[str, ...]]]] = MappingProxyType(
