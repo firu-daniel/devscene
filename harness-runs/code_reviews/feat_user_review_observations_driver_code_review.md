@@ -18,7 +18,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Name the round statistics and round observations rows in the README's resolved-check list _(layer: devscene-flow-host)_
-2. [ ] **Finding 1** — Say that a failed write lands the `R5o` tick in the observations commit, and only a refused commit reaches `tick` _(layer: devscene-flow-host, general)_
+2. [x] **Finding 1** — Say that a failed write lands the `R5o` tick in the observations commit, and only a refused commit reaches `tick` _(layer: devscene-flow-host, general)_
 
 ---
 
