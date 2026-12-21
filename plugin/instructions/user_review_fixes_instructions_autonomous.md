@@ -136,7 +136,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
   Never flip an `RU` or an `R4` seeded `[-]`, in either direction.
 - `RG` — once the cited Phase G's wrapper prints `pass`. A Phase G escalation leaves it `[ ]`, and a resume re-enters Phase G at its `### G.0`.
 - **Phase D's five closing entries, in this order.**
-  - `R5d` — alone, when **Override H**'s docs phase ends, whichever way it ended, its skip included. Never flip an `R5d` seeded `[-]`.
+  - `R5d` — alone, when **Override H**'s docs phase ends, whichever way it ended, the end where nothing needed a survey included. Never flip an `R5d` seeded `[-]`.
   - `R5s` — as **Override D** states.
   - `R5o` — as **Override I** states.
   - `R5c` — as **Override J** states.
