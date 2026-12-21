@@ -10,7 +10,7 @@
   - screened: harness-runs/task_prompts/feat_user_review_statistics_driver_task_prompt.md sha256=677c98f87f5c64e49fce90115edf9a79808b38c9817749d3498cf38e986febe1
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
-- [ ] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
+- [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
 - [ ] A.      Tasks implemented (story-index readiness all [x])
