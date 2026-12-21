@@ -9,6 +9,12 @@ findings and no other round's.
   inner rule.
 - With no open finding, `prompt` raises and the executor fails, dispatching nothing.
 - `open_fix_units` is `None`, not an error, for an index with no readiness heading.
+- `review_gate_fix_row(number, j)` renders the user-review round's index, finding files and
+  per-item findings folder, and names its fixes `Finding <K> of gate round <j> of user-review round
+  <number>`; `names_review_gate_fix(number)` accepts that label alone.
+- A loop keyed by a user-review round's gate key spends its review limit at its factory's count,
+  names the earlier failed review in an iteration-0 prompt, and its boundary waits at `limit` and
+  `review` too.
 
 Every repository is planted under `tmp_path` with `git init`, with the machine's `git` configuration
 shut out. The graph is the shipped `task_run_gates.graph.json`, read-only. Every expected value is a
@@ -29,18 +35,22 @@ from types import MappingProxyType
 import pytest
 from graphscene import Call, Completed, Dispatch, Failed, NodeResult, load_graph_file
 
+from devscene_flow_host.host.entry_loop import LoopRow
 from devscene_flow_host.host.fix_loop import (
     FIX_LOOP_NODES,
     GateFixBoundary,
     GateFixLoop,
     fix_answers,
     gate_fix_row,
+    names_review_gate_fix,
     open_fix_units,
+    review_gate_fix_row,
 )
 from devscene_flow_host.host.gate_rounds import GateRound
+from devscene_flow_host.host.layer_reviews import FailedReview, LayerReviews
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.clarifications import read_answered_pairs
-from round_fixtures import commit, git
+from round_fixtures import commit, git, plant_review
 
 _GRAPH = load_graph_file(
     Path(__file__).resolve().parents[2]
@@ -54,6 +64,10 @@ _INDEX_1 = "state/test_fix_plans/feat_x_task_round_1.md"
 _INDEX_2 = "state/test_fix_plans/feat_x_task_round_2.md"
 _DETAIL_1 = "state/test_fix_plans/feat_x_task_round_1/"
 _DETAIL_2 = "state/test_fix_plans/feat_x_task_round_2/"
+_REVIEW_INDEX_1 = "state/test_fix_plans/feat_x_review_2_round_1.md"
+_REVIEW_DETAIL_1 = "state/test_fix_plans/feat_x_review_2_round_1/"
+_REVIEW_FOLDER_1 = "state/test_fix_point_reviews/feat_x_review_2_round_1/item_1"
+_FAILED_REVIEW = "# cli review — Finding 1 — iteration {n}\n\n## Must Fix\n\n1. **f**\n"
 _IMPLEMENT = Dispatch(
     "implement",
     "layer-implementer",
@@ -141,8 +155,8 @@ class _InnerRule:
         return 7.0
 
 
-def _call(node: str, function: str) -> Call:
-    return Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
+def _call(node: str, function: str, counters: dict[str, int] | None = None) -> Call:
+    return Call(node, function, MappingProxyType({}), MappingProxyType(counters or {}), (), ())
 
 
 def _boundary(root: Path) -> GateFixBoundary:
@@ -327,3 +341,126 @@ def test_pick_over_an_unreadable_round_needs_one_calls_seconds(tmp_path: Path) -
     _index(root, _INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
     (root / _INDEX_1).write_bytes(b"\xff")
     assert _boundary(root).seconds([_call("pick", "pick_entry")]) == 60.0
+
+
+# --- A user-review round's row ------------------------------------------------------------------
+
+
+def _review_row(j: int) -> LoopRow:
+    return review_gate_fix_row(2, j)
+
+
+def _review_loop(root: Path) -> GateFixLoop:
+    def reviews(row: LoopRow) -> LayerReviews:
+        return LayerReviews(
+            row,
+            repo_root=root,
+            state_dir="state",
+            branch="feat_x",
+            cap=2,
+            answered_after=lambda _unit, _layer: -1,
+        )
+
+    return GateFixLoop(
+        repo_root=root,
+        main_repo=root,
+        state_dir="state",
+        branch="feat_x",
+        observations=Observations(),
+        narrate=lambda _line: None,
+        answers=fix_answers(read_answered_pairs(root, "state", "feat_x"), _GRAPH, repo_root=root),
+        gate_key="review_2",
+        row=_review_row,
+        reviews=reviews,
+    )
+
+
+def test_a_review_rounds_row_renders_its_paths_and_park_label() -> None:
+    row = review_gate_fix_row(2, 3)
+    assert row.index.format(state_dir="harness-runs", branch="feat_x") == (
+        "harness-runs/test_fix_plans/feat_x_review_2_round_3.md"
+    )
+    assert row.detail_file.format(state_dir="harness-runs", branch="feat_x", k="7", n="1") == (
+        "harness-runs/test_fix_plans/feat_x_review_2_round_3/finding_7.md"
+    )
+    assert row.findings_folder is not None
+    assert row.findings_folder.format(state_dir="harness-runs", branch="feat_x", k="7", n="1") == (
+        "harness-runs/test_fix_point_reviews/feat_x_review_2_round_3/item_1/"
+    )
+    assert row.park_label.format(k="7", n="1") == (
+        "Finding 7 of gate round 3 of user-review round 2"
+    )
+
+
+def test_names_review_gate_fix_accepts_its_own_rounds_labels_alone() -> None:
+    names = names_review_gate_fix(2)
+    assert names("Finding 1 of gate round 1 of user-review round 2")
+    assert names("Finding 1.2 of gate round 14 of user-review round 2")
+    assert not names("Finding 1 of gate round 1")
+    assert not names("Finding 1 of user-review round 2")
+    assert not names("Finding 1 of gate round 1 of user-review round 3")
+    assert not names("Finding 1 of gate round 1 of user-review round 22")
+
+
+def test_a_review_rounds_limit_is_spent_at_the_factorys_count(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    loop = _review_loop(root)
+    limit = _call("limit", "check_review_limit", {"layer": 0})
+    plant_review(root / _REVIEW_FOLDER_1, 0, _FAILED_REVIEW.format(n=0))
+
+    assert asyncio.run(loop.functions(1).run(limit)) == Completed("within")
+    assert loop.last_failed is None
+
+    plant_review(root / _REVIEW_FOLDER_1, 1, _FAILED_REVIEW.format(n=1))
+    assert asyncio.run(loop.functions(1).run(limit)) == Completed(
+        "spent",
+        "Finding 1 of gate round 1 of user-review round 2: 2 failed reviews of layer cli, "
+        f"the latest {_REVIEW_FOLDER_1}/review_1.md",
+    )
+    assert loop.last_failed == FailedReview(
+        "Finding 1 of gate round 1 of user-review round 2", "cli", f"{_REVIEW_FOLDER_1}/review_1.md"
+    )
+
+
+def test_a_review_rounds_first_prompt_names_the_earlier_failed_review(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    plant_review(root / _REVIEW_FOLDER_1, 0, _FAILED_REVIEW.format(n=0))
+    assert _review_loop(root).prompt(_IMPLEMENT) == (
+        f"Implement 1. a from {_REVIEW_DETAIL_1}finding_1.md.\n"
+        "An earlier review of this layer failed, and all of this layer's edits have since been "
+        f"undone: {_REVIEW_FOLDER_1}/review_0.md. Implement the whole fix, and resolve that "
+        "review's Must Fix items.\n"
+        "layer: cli\n"
+        "layers[].path: cli\n"
+        "layers[].conventions: c.md"
+    )
+
+
+def test_a_review_rounds_boundary_waits_at_limit_and_review(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _index(root, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: cli)_")
+    boundary = GateFixBoundary(
+        _InnerRule(),
+        repo_root=root,
+        state_dir="state",
+        branch="feat_x",
+        gate_key="review_2",
+        row=_review_row,
+    )
+    review = Dispatch(
+        "review",
+        "layer-reviewer",
+        None,
+        MappingProxyType({"layer": 0, "iteration": 0}),
+        None,
+        None,
+        (),
+        (),
+    )
+
+    assert boundary.seconds([_call("limit", "check_review_limit", {"layer": 0})]) is None
+    assert boundary.seconds([review]) is None
+    # One layer's implement and review at 960s each plus the 60s call allowance.
+    assert boundary.seconds([_call("pick", "pick_entry")]) == 1980.0

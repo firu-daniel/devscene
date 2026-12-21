@@ -35,3 +35,6 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_fix_loop.py` passes.
 - `grep -n "FIX_LOOP_NODES" devscene-flow-host/src/devscene_flow_host/host/fix_loop.py` shows `FIX_LOOP_NODES` still built from the same five node names.
+
+**Deviations from plan:** The plan's case "its `pick_entry` raises a planted review-limit park only after the factory's count" is tested at the function that answers the review limit, `check_review_limit` at the `limit` node: `pick_entry` never consults `review_limit` (`host/entry_loop.py` → `EntryLoopFunctions._pick`). The case plants failed reviews under the round's findings folder with `cap=2`. It asserts `within` and `last_failed is None` after one review, then `spent` with `LayerReviews.spent`'s detail and the matching `last_failed` after two.
+- **Assumption:** `GateFixLoop.last_failed` follows the round `functions(j)` was last called with, or the round `_open_round` last resolved for `prompt` or the executor. Changing the rule touches only that property and its two setters, so it is reversible.
