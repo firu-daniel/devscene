@@ -23,3 +23,6 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_run_gates_drive.py` passes.
 - No case asserts a duration; its only waits are bounded waits on a file.
+- **Deviations from plan:**
+  - **Assumption:** "`RU` resolved" is planted as `RU` `[-]` with `phases.qa` off, as `tests/fix_item_drive_run.py` seeds it, so the UI-test plan row resolves without a writer. This can be undone: a `qa=True` plant with `RU` `[x]` changes only the support module.
+  - **Assumption:** the driver never archives a pair itself; the watcher archives one from the command's `consumed:` line (`host/review_gates_run.py` → *"Deliberately not covered"*). So "archives it only after the revision's commit" is shown by `consumed: 1` in the drive whose revision commit landed with the pair still on disk (`Commit.questions == 1`). An added case also shows `held: 1` and no `consumed:` when the answer-mode writer asks instead. This can be undone: it is tests only.
