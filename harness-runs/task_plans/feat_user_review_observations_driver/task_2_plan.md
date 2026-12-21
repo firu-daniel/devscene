@@ -28,3 +28,5 @@
 - `git grep -n "user_review_improvement_observations" -- cli/README.md cli/templates/scripts/README.md` prints one line per file.
 - `git grep -n -e "improvement-observations entry, .R5o., after the driver's statistics" -e "no closing label after them" -- cli/templates/state-dir` prints nothing.
 - `git diff -- cli/src/config/model.ts` touches the doc comment only: no code line changes.
+
+**Deviations from plan:** The plan changed the graph count only in `cli/templates/scripts/README.md`. `cli/README.md` states the same count (*"seven graphs only the run driver walks"*), which would have been wrong once the eighth graph was listed, so it now reads *"eight graphs"* as well.
