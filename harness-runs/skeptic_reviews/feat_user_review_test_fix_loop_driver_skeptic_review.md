@@ -36,7 +36,7 @@ The diff covers:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Carry a round's test-fix review folders in the GitHub job state bundle _(layer: cli, general)_
+1. [x] **Finding 1** — Carry a round's test-fix review folders in the GitHub job state bundle _(layer: cli, general)_
 
 ## Must Fix
 
