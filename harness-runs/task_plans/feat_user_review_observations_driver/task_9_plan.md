@@ -30,3 +30,13 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_round_closing_observations.py` passes.
 - `git diff -- devscene-flow-host/src/devscene_flow_host/host/closing_observations.py` is the rename and its call sites only: no derivation of the task run changes.
+
+**Deviations from plan:**
+
+- The rename lengthened three call lines past ruff's 100-column limit, so `ruff format` wraps them over several lines. The diff is still the rename and its call sites only.
+- **Assumption:** `_FIX_PLAN_GATE_FOLDERS` holds the graph's `{review_round}` placeholder (`host/fix_plan_graph.py` → `REVIEW_ROUND_PLACEHOLDER`), and a folder is bound to a round by replacing it before `loop_path`. This is reversible: one private mapping.
+- **Assumption:** "the fixes' layer review" reads the round files of `item_<id>/` for each fix-plan entry, and a gate round's layer review reads `item_<position>/` for each entry of that test fix plan. Neither reads the whole findings root. This is reversible: one helper each.
+- **Assumption:** in "the fixes", "all exist" means every fix-plan entry has at least one round `User review finding <id>` commit. This is reversible: one predicate.
+- **Assumption:** in `ROUNDS_PROBLEM`, each gate round's "the test fix plan of gate round <j>" item comes just before that round's "Finding <id> of gate round <j>" items. This is reversible: item order only.
+- **Assumption:** `ROUNDS_PROBLEM` and `NO_CHANGE_PROBLEM` read the round's commits only when the fix-plan index lists an entry. `INDEX_ONLY_PROBLEM` and `NO_FIX_PROBLEM` always read them. So the no-commit test plants an entry and expects four log lines. This is reversible: these reads are lazy.
+- **Assumption:** each condition's cost text is restated as a literal. The task run's costs are inline literals in `closing_observations.py`, and a rename-only diff there cannot hoist them. This is reversible.

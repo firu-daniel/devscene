@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_observation
 6. [x] **Task 6** — Name the round's observations entry and let the driver flip it _(layer: devscene-flow-host)_ _(points: 10)_
 7. [x] **Task 7** — Read a round's commits, its unit commits and its review file's path _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Hold a round's closing block in `Observations`, out of every commit but the step's own _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Derive a round's closing observations and its label from committed files _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — Derive a round's closing observations and its label from committed files _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Let `ObservationsFunctions` serve a round's entry and closing block _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Add `run_review_observations_row`, with its re-entry rule _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Keep the round statistics drive suites on their subject once the observations row exists _(layer: devscene-flow-host)_ _(points: 10)_

@@ -174,7 +174,9 @@ def _review_rounds(run: _Run) -> ClosingEntry | None:
         rounds.append((name, must_fix_count(run.files(folder))))
     rounds.append(("the Run gates phase", len(fix_plans)))
     reached = [f"{name}: {count} rounds" for name, count in rounds if count >= ROUNDS_THRESHOLD]
-    return _entry("optimization", ROUNDS_PROBLEM, reached, "unit(s) with three or more rounds")
+    return closing_entry(
+        "optimization", ROUNDS_PROBLEM, reached, "unit(s) with three or more rounds"
+    )
 
 
 def _no_change(run: _Run) -> ClosingEntry | None:
@@ -194,7 +196,7 @@ def _no_change(run: _Run) -> ClosingEntry | None:
             files = run.files(run.path(row.generator.meta.folder))
             if review_numbers(files) and must_fix_count(files) == 0:
                 names.append(f"the meta-review of {row.generator.label}")
-    return _entry(
+    return closing_entry(
         "optimization", NO_CHANGE_PROBLEM, names, "phase(s) or reviewer(s) that changed nothing"
     )
 
@@ -213,7 +215,9 @@ def _index_only(run: _Run) -> ClosingEntry | None:
         for commit in _own_commits(run)
         if commit.index_only is not None
     ]
-    return _entry("optimization", INDEX_ONLY_PROBLEM, recorded, "commit(s) with no work file")
+    return closing_entry(
+        "optimization", INDEX_ONLY_PROBLEM, recorded, "commit(s) with no work file"
+    )
 
 
 def _no_fix(run: _Run) -> ClosingEntry | None:
@@ -222,7 +226,7 @@ def _no_fix(run: _Run) -> ClosingEntry | None:
         for commit in _own_commits(run)
         if commit.disposition is not None
     ]
-    return _entry("agent-contract", NO_FIX_PROBLEM, recorded, "unit(s) closed without a fix")
+    return closing_entry("agent-contract", NO_FIX_PROBLEM, recorded, "unit(s) closed without a fix")
 
 
 def _own_commits(run: _Run) -> list[UnitCommit]:
@@ -233,7 +237,9 @@ def _own_commits(run: _Run) -> list[UnitCommit]:
     return [commit for commit in run.commits() if commit.label in labels]
 
 
-def _entry(category: str, problem: str, items: Sequence[str], counted: str) -> ClosingEntry | None:
+def closing_entry(
+    category: str, problem: str, items: Sequence[str], counted: str
+) -> ClosingEntry | None:
     if not items:
         return None
     return ClosingEntry(category, problem, "; ".join(items), f"{len(items)} {counted}")
