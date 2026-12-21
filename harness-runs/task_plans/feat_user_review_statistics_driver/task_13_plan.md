@@ -6,7 +6,7 @@
 
 - Task 1, the graph file `user_review_branch_statistics.graph.json`.
 - Task 8, `records/ledger.py` → `REVIEW_STATISTICS_ENTRY` (`"R5s"`). A round's closing entries are, in order, `R5d`, `R5s`, `R5o`, `R5c`, `R5`, and `phases.docs` `false` seeds `R5d` `[-]`.
-- Task 10, `host/review_statistics_run.py`: `REVIEW_STATISTICS_FLOW` (`"user_review_branch_statistics"`); `run_review_statistics_row(RowRequest) -> RowOutcome(kind, consumed, …)`, whose request is built by `engine_run.py` → `_single_row_request`; and `unfinished_statistics_paths(repo_root, state_dir, branch)`, `(statistics path,)` while `HEAD`'s ledger has `RG` resolved and `R5s` open.
+- Task 10, `host/review_statistics_flow.py` → `REVIEW_STATISTICS_FLOW` (`"user_review_branch_statistics"`), a leaf module importing nothing from `devscene_flow_host`; and `host/review_statistics_run.py`: `run_review_statistics_row(RowRequest) -> RowOutcome(kind, consumed, …)`, whose request is built by `engine_run.py` → `_single_row_request`; and `unfinished_statistics_paths(repo_root, state_dir, branch)`, `(statistics path,)` while `HEAD`'s ledger has `RG` resolved and `R5s` open.
 - Task 11, which gave the flow its core and function table in `tests/core_agreement.py`.
 - Task 12, after which the round drive harnesses read their flows from the tables and plant `R5d` open, so their drives still hand off `next: R5d` once this row exists.
 
@@ -24,7 +24,7 @@
 
 **Work:**
 
-- [ ] **The row.** `REVIEW_STATISTICS_PHASE: Final = Phase(REVIEW_STATISTICS_FLOW, (REVIEW_STATISTICS_ENTRY,), "[roundstats-drive] ")`, last in `PHASE_TABLES["user_review"]`, after `REVIEW_RUN_GATES_PHASE`. The prefix has no hyphen before `-drive`, because the watcher's log window colours only `[<letters>-drive]`. The docstring's list of ids with no row becomes: the task engine's `E`, and the user-review engine's `R4`, `R5d`, `R5o`, `R5c` and `R5`. `commands/run_driver.py`'s docstring names the new prefix beside `[roundgates-drive] `.
+- [ ] **The row.** `REVIEW_STATISTICS_PHASE: Final = Phase(REVIEW_STATISTICS_FLOW, (REVIEW_STATISTICS_ENTRY,), "[roundstats-drive] ")`, last in `PHASE_TABLES["user_review"]`, after `REVIEW_RUN_GATES_PHASE`. `host/phases.py` imports `REVIEW_STATISTICS_FLOW` from `host/review_statistics_flow.py` and nothing from `host/review_statistics_run.py`: the runner reaches `host/phases.py` back through `host/single_row.py` → `host/call_failures.py`, so importing it here is the cycle `phases → review_statistics_run → single_row → call_failures → phases`. Only `engine_run.py` imports the runner module. The prefix has no hyphen before `-drive`, because the watcher's log window colours only `[<letters>-drive]`. The docstring's list of ids with no row becomes: the task engine's `E`, and the user-review engine's `R4`, `R5d`, `R5o`, `R5c` and `R5`. `commands/run_driver.py`'s docstring names the new prefix beside `[roundgates-drive] `.
 - [ ] **The runner, the resolved check and the left paths**, in `engine_run.py`.
   - `_run_review_statistics_row`, registered in `_ROW_RUNNERS`, returns the outcome's kind and consumed pairs with no `next_entry`. A `handed_off` therefore restarts the table, and the hand-off entry is read from the committed ledger.
   - `_resolved` answers the row with `_function_row_resolved(…, REVIEW_STATISTICS_ENTRY, call_is_open=True)`, as the task statistics row does.
@@ -49,3 +49,4 @@
 - Each of the four edited test files passes on its own.
 - The task-engine cases in `test_engine_run.py` pass with their expectations unedited.
 - `git grep -n "REVIEW_STATISTICS_PHASE" -- devscene-flow-host/src` shows the definition, the table and `engine_run.py`'s two uses.
+- `host/phases.py`'s imports, followed transitively, never reach `host/call_failures.py` or `host/single_row.py`: `git grep -n "^from devscene_flow_host" -- devscene-flow-host/src/devscene_flow_host/host/phases.py` names, beside the modules it imported before this task, only `host/review_statistics_flow.py`, and `git grep -n "review_statistics_run" -- devscene-flow-host/src/devscene_flow_host/host/phases.py` prints nothing.
