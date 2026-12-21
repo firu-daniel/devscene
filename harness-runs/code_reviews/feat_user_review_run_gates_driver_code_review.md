@@ -33,7 +33,7 @@ Every module, engine row and flow graph brings what `.claude/context/devscene-fl
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 3** — Make `launch_failure` private again and drop it from the module rule _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Say `flip` ticks `RG` in the round's Run gates graph description _(layer: cli, general)_
+2. [x] **Finding 2** — Say `flip` ticks `RG` in the round's Run gates graph description _(layer: cli, general)_
 3. [ ] **Finding 1** — Stop the round's hand-off prompt claiming its Run gates ran _(layer: cli, general)_
 
 ## Should Fix
