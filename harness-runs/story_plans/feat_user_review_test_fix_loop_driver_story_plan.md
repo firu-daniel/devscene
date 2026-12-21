@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_test_fix_lo
 8. [x] **Task 8** — Give the round's Run gates graph the reviewed fix loop _(layer: cli)_ _(points: 10)_
 9. [x] **Task 9** — Make and review a round's test fixes in its Run gates drive _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Hand the round's Run gates row an unfinished test fix _(layer: devscene-flow-host)_ _(points: 15)_
-11. [ ] **Task 11** — Hold the round's fix loop to the canonical loop and the documents _(layer: devscene-flow-host)_ _(points: 20)_
+11. [x] **Task 11** — Hold the round's fix loop to the canonical loop and the documents _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Prove a round's test fixes through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Prove that an interrupted test fix of a round loses nothing _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Document the round's test fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_

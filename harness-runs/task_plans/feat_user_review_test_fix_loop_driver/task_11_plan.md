@@ -34,3 +34,10 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_review_gates_agreement.py` passes, and so do `tests/test_core_agreement.py` and `tests/test_entry_loop_graph.py`, run the same way.
+
+**Deviations from plan:**
+
+- Check 10 `prompt-source-in-core` flagged the shipped round graph's `implement` and `review` for having no `promptSource`, so the real graph did not pass. The cause is the checker, which still treated every dispatch node of `user_review_run_gates` as needing a source. The graph is correct: loop prompts come from `host/loop_templates/`. In `core_agreement.py`, `_FIX_LOOP_DISPATCHES` now lists each Run gates flow's fix-loop dispatch nodes. Check 10 skips those nodes, and check 16 `loop-dispatch` holds each to its agent: `implement` → `layer-implementer`, and for the round graph also `review` → `layer-reviewer`. The module docstring entries for checks 10 and 16 are updated. `test_core_agreement.py` adds one case for `review` dispatching another agent.
+- A planted copy with `resolve`'s `fix` moved off `pick` does not load: GraphScene's `reachable-from-start` refuses the loop nodes it leaves unreachable. Each such case also routes `gates`'s `interrupted` to `pick`, a route no check reads, as the replaced case did. Both test headers state this.
+- `test_entry_loop_graph.py` already had a `limited`-without-`review` case. The `limited`-without-`closes_row` case was dropped rather than turned into a second copy. The remaining case now omits `closes_row`, so it shows `review` alone is the condition.
+- `test_review_gates_agreement.py`: its "Deliberately not covered" line said the engine session makes the round's fixes. That is no longer true, so it now points at `tests/test_fix_loop.py` and `tests/test_run_gates.py`.
