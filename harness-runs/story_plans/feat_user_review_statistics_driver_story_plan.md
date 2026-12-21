@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_statistics_
 2. [x] **Task 2** — Count a round's five closing entries in `hr_ledger_phases` _(layer: cli)_ _(points: 15)_
 3. [x] **Task 3** — Name the round's statistics graph in the CLI's descriptions _(layer: cli)_ _(points: 8)_
 4. [x] **Task 4** — Give a round five closing entries in the canonical ledger document _(layer: plugin)_ _(points: 20)_
-5. [ ] **Task 5** — Make the user-review core's Phase D readable by the driver, and its statistics bullet three-armed _(layer: plugin)_ _(points: 15)_
+5. [x] **Task 5** — Make the user-review core's Phase D readable by the driver, and its statistics bullet three-armed _(layer: plugin)_ _(points: 15)_
 6. [ ] **Task 6** — Tick each closing step's own entry in the autonomous user-review fork _(layer: plugin)_ _(points: 20)_
 7. [ ] **Task 7** — State the round's entries in the observations and digest modules, the command and the flow document _(layer: plugin)_ _(points: 20)_
 8. [ ] **Task 8** — Create a round's closing entries in the flow host's ledger, and name the one it owns _(layer: devscene-flow-host)_ _(points: 15)_
