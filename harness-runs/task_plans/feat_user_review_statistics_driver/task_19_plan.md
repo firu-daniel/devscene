@@ -30,3 +30,9 @@
 
 - `git diff docs/flow-graph-walker.md` adds lines only, with no earlier paragraph edited.
 - Every id, graph name, prefix and suite name in the new paragraphs matches the one Tasks 4, 13, 14 and 15 define.
+
+**Deviations from plan:**
+
+- Added a `This supersedes` list naming the Run gates decision's *"`R5` on a new round"* hand-off, as the neighbouring decisions carry one; lines added only, no earlier paragraph edited.
+- Each decision bullet carries a **Reason:** (and one **Cost:**), drawn from the story index's `## Context` and top risks, and from the plugin's D.1 and fork text, to match the neighbouring decisions' schema.
+- **Assumption:** the new decision sits under its own `### A user-review round's closing entries` heading, as each earlier user-review driver decision does. It is reversible by moving the heading.
