@@ -29,3 +29,14 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_observations_drive.py` passes, every expected answer, line, subject and file text a literal.
 - No case reads an expected value from the code under test.
+
+**Deviations from plan:**
+
+- The harness creates a local `main` at the branch's first commit. `records/unit_commits.py` → `read_branch_commits` reads `origin/main..HEAD` or `main..HEAD`, and `FixPlanRun`'s repository has neither. Without `main`, each of round 2's conditions is one `NOT_DERIVED_LINE` and no entry.
+- `ReviewObservationsRun` skips the two round plantings its parents make in their constructors (`FixItemRun.__init__` and `ReviewStatisticsRun.__init__` both call `plant_round`). That way the task run's observations file and its `Test fix 1` commit land before round 1, in the order the plan gives.
+- **Assumption:** the planted home directory is `tmp_path/home`, set as `HOME` through `monkeypatch`, because `FixPlanRun` plants none. This is reversible: it is test-only.
+- Every drive's section holds `## Agent sessions of this drive`, because the setup row's screening session runs on every drive. The cases assert that heading alone and not the session row, whose duration varies.
+- "one `--artifact observations --flip R5o --push` call": the drive also makes `Observations.finish`'s `--artifact observations --push` call at its end. That call finds nothing to commit after a landed closing commit. The hand-off case asserts both calls in order, and one `chore: Log improvement observations for feat_x` commit.
+- `Commit.files` is in path order, so the closing commit's files are asserted as `(LEDGER, OBSERVATIONS)`.
+- The round's label ends `Centre the button.`, with the period. The planted index writes `Centre the button. _(layer: app)_`, and `records/readiness.py` keeps the text before the tag.
+- On the write failure, the line is `[run-drive] observations: cannot write '<rel>': …` (the drive's own narration). `R5o` is ticked by the closing `chore: Log improvement observations for feat_x` commit, which holds only the ledger, since the file is as `HEAD` holds it. No separate `R5o` tick is made.
