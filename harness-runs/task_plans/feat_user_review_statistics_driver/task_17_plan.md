@@ -28,3 +28,8 @@
 - `jq -r '.scripts["validate:graphscene-schema"]' package.json` shows one `-d cli/templates/scripts/flows/user_review_branch_statistics.graph.json`, directly after the `user_review_run_gates.graph.json` one.
 - `jq empty schemas/devscene.config.schema.json` exits zero, and `git diff schemas/devscene.config.schema.json` shows only `scriptDrivenPlanning`'s description changed. The schema validation itself is gate legs `3a`, `3b` and `3g`, left to the Run gates phase.
 - The `docs/config.md` row and the schema description name the same round steps in the same order.
+
+**Deviations from plan:**
+
+- The key's description says the driver updates the round's branch statistics after a passing gate round *unless the round's docs entry is open*: Task 13's driver hands off at `R5d` before any statistics while that entry is open, so a description saying the statistics always follow the gates would be wrong for a `phases.docs` round.
+- Schema validation (gate legs `3a`, `3b`, `3g`) was not run here: deferred to the Run gates phase, which runs `commands.test`. This unit ran `jq empty schemas/devscene.config.schema.json` (exit 0) and `jq -r '.scripts["validate:graphscene-schema"]' package.json` (one `user_review_branch_statistics.graph.json` entry, directly after `user_review_run_gates.graph.json`).
