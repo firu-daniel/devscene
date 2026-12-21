@@ -23,3 +23,10 @@
 - `git grep -n "user_review_branch_statistics" -- cli/README.md cli/templates/scripts/README.md cli/src/config/model.ts` shows one line in each file.
 - The count word in `cli/templates/scripts/README.md` equals the number of graph files that sentence names.
 - `git diff cli/src/config/model.ts` shows only comment lines changed.
+
+**Deviations from plan:**
+
+- The first `**Verification:**` bullet expects a `user_review_branch_statistics` line in `cli/src/config/model.ts`. The `scriptDrivenPlanning` doc comment names no graph file, and the Work item asks for none, so the comment describes the step in prose and the grep finds nothing there. It shows one line in each README.
+- `cli/README.md` says *"six graphs only the run driver walks"* in the same sentence. It now says *"seven"*, so the count still matches the graphs it lists (the Work item asked for this count change only in `cli/templates/scripts/README.md`).
+- In both READMEs, the `and` in front of `user_review_run_gates.graph.json` moved to the new last item of the list.
+- `bash scripts/typecheck.sh` was run from the root of the checkout and printed `PASS: typecheck`. No test file was written, and `commands.test` is left to the Run gates phase.
