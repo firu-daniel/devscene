@@ -21,3 +21,9 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_observations.py` passes.
 - `git diff -- devscene-flow-host/tests/test_observations.py` removes or changes no existing assertion.
+
+**Deviations from plan:**
+
+- **Assumption:** when `finish` drops an uncommitted held entry and the rewrite without it fails, `finish` commits nothing, since the file on disk may still hold the block; the record keeps the drive's own entries for the next drive, whose `start` drops the block. Reversible: one condition in `finish`.
+- **Assumption:** the `add_closing` refusal reads `'<label>' is not a round label`; the plan names the `ValueError` but not its text. Reversible: one string.
+- **Assumption:** the `HEAD` read failure's log line reads `observations: cannot read '<rel>' at HEAD: <cause>`; the plan fixes only its `observations: ` prefix. Reversible: one string. No case plants that failure; the plan's test list names none.
