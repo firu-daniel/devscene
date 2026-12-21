@@ -8,6 +8,9 @@ call with neither `--flip` nor `--push`; an untracked file keeps its text.
 `tick_observations` ticks `Do` and always makes the pushed `ledger-flip --entry Do` commit, a
 refusal a `Failed`. A push that did not land is logged and changes no outcome.
 `OBSERVATIONS_FUNCTIONS` binds exactly the shipped graph's functions.
+For a user-review round, `write_closing_observations` puts the round's label and its derived
+entries after the drive's section, once, whatever an earlier block of another label holds, and the
+commit and the tick flip `R5o` in place of `Do`.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -18,7 +21,9 @@ code under test.
 
 Deliberately not covered:
 - The real wrapper's `observations` and `ledger-flip` kinds: its own suite's.
-- Which conditions are derived: `tests/test_closing_observations.py`.
+- Which conditions are derived: `tests/test_closing_observations.py` and
+  `tests/test_round_closing_observations.py`.
+- Which round is active: the round's row runner's suite's.
 - The walk over the graph and its exits: the row runner's suite's.
 """
 
@@ -41,7 +46,7 @@ from devscene_flow_host.host.observations_step import (
     ObservationsFunctions,
 )
 from devscene_flow_host.host.run_control import BACKOFF_ENV
-from round_fixtures import FAIL_BODY, commit, git, plant_review
+from round_fixtures import FAIL_BODY, PASS_BODY, commit, git, plant_review
 
 _GRAPH = load_graph_file(
     Path(__file__).resolve().parents[2]
@@ -77,6 +82,35 @@ _NOTHING: Final = (3, "error: nothing to commit\n")
 _REFUSED: Final = (1, "error: refused\n")
 _LOCKED: Final = (4, "error: a ref lock is held\n")
 _COMMITTED_TEXT: Final = "# Improvement observations\n"
+_ROUND_LEDGER: Final = (
+    "# Flow progress\n\n- [x] R5s. Statistics\n- [ ] R5o. Improvement observations resolved\n"
+)
+_ROUND_DONE_LEDGER: Final = (
+    "# Flow progress\n\n- [x] R5s. Statistics\n- [x] R5o. Improvement observations resolved\n"
+)
+_ROUND_LABEL: Final = "# User-review fix round 2 — Fix 7\n\n"
+_ROUND_ENTRIES: Final = (
+    "## A unit needed three or more review rounds\n"
+    "- **category:** optimization\n"
+    "- **evidence:** the fix plan: 3 rounds\n"
+    "- **cost this run:** 1 unit(s) with three or more rounds\n\n"
+    "## A phase or reviewer changed nothing\n"
+    "- **category:** optimization\n"
+    "- **evidence:** the fix plan's business parity review\n"
+    "- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing\n\n"
+)
+_TASK_RUN_BLOCK: Final = (
+    "# Task run (Phase D)\n\n"
+    "## A phase or reviewer changed nothing\n"
+    "- **category:** optimization\n"
+    "- **evidence:** the architecture review\n"
+    "- **cost this run:** 1 phase(s) or reviewer(s) that changed nothing\n\n"
+)
+_ROUND_TICKED_LINE: Final = (
+    "D: ledger entry R5o ticked: 1234567 chore: Flow progress R5o for feat_x"
+)
+_ROUND_COMMIT_CALL: Final = "--artifact observations --flip R5o --push"
+_ROUND_TICK_CALL: Final = "--artifact ledger-flip --entry R5o --push"
 
 
 def _commit_return(
@@ -119,9 +153,12 @@ class _Run:
         ledger: str | None = _OPEN_LEDGER,
         branch: str = "feat_x",
         tracked: str | None = None,
+        entry: str = "Do",
+        review_round: int | None = None,
     ) -> None:
         """`calls` is one `(exit code, stdout)` per wrapper call, in order; `tracked` is the
-        observations file's text committed before the drive starts."""
+        observations file's text committed before the drive starts. With `review_round` the file
+        ends on no closing label, as a user-review drive's does."""
         self.main = tmp_path / "main"
         self.worktree = tmp_path / "copy"
         self.lines: list[str] = []
@@ -173,6 +210,7 @@ class _Run:
                 home=str(tmp_path / "home"),
                 now=datetime(2026, 11, 27, 10, 0, 0, tzinfo=UTC),
                 log=self.lines.append,
+                closing_label="# Task run (Phase D)" if review_round is None else "",
             )
         )
         self.observations.start()
@@ -183,7 +221,32 @@ class _Run:
             branch=branch,
             narrate=self.lines.append,
             observations=self.observations,
+            entry=entry,
+            review_round=review_round,
         )
+
+    def plant_round_conditions(self) -> None:
+        """Rounds 1 and 2 opened; round 2's fix plan lists Finding 7, its architecture gate holds
+        three review numbers and its business parity gate passed with no `FAIL`."""
+        for rel in ("state/user_reviews/feat_x_review.md", "state/user_reviews/feat_x_review_2.md"):
+            opened = self.worktree / rel
+            opened.parent.mkdir(parents=True, exist_ok=True)
+            opened.write_text("# Review\n", encoding="utf-8")
+            commit(self.worktree, [opened], "chore: Plant review")
+        index = self.worktree / "state/user_reviews/feat_x_fix_plan_2.md"
+        index.write_text(
+            "# Index\n\n## Phase 2 Readiness — Ordered Fix List\n\n1. [x] **Finding 7** — Fix 7\n",
+            encoding="utf-8",
+        )
+        arch = self.worktree / "state/architecture_user_review_reviews/feat_x/user_review_2"
+        parity = self.worktree / "state/business_parity_user_review_reviews/feat_x/user_review_2"
+        reviews = [
+            plant_review(arch, 0, FAIL_BODY),
+            plant_review(arch, 1, FAIL_BODY),
+            plant_review(arch, 2, PASS_BODY),
+            plant_review(parity, 0, PASS_BODY),
+        ]
+        commit(self.worktree, [index, *reviews], "chore: Plant")
 
     def plant_closing_conditions(self) -> None:
         reviews = [
@@ -428,3 +491,111 @@ def test_a_failed_push_after_the_tick_is_logged_and_observed(tmp_path: Path) -> 
     assert run.tick() == Completed("committed")
     assert run.lines == [_TICKED_LINE, "D: the push did not land: failed"]
     assert run.text == _HEADING + _PUSH_ENTRY + _LABEL
+
+
+# --- a user-review round ------------------------------------------------------------------------
+
+
+def _round(
+    tmp_path: Path,
+    calls: Sequence[tuple[int, str]] = (),
+    *,
+    tracked: str | None = None,
+    branch: str = "feat_x",
+) -> _Run:
+    return _Run(
+        tmp_path,
+        calls,
+        ledger=_ROUND_LEDGER,
+        branch=branch,
+        tracked=tracked,
+        entry="R5o",
+        review_round=2,
+    )
+
+
+def _round_commit_return(*, pushed: str = "yes") -> tuple[int, str]:
+    return _commit_return(flipped="- [x] R5o. Improvement observations resolved", pushed=pushed)
+
+
+def _round_tick_return() -> tuple[int, str]:
+    return 0, (
+        "commit_sha: 1234567\n"
+        "subject: chore: Flow progress R5o for feat_x\n"
+        "files_committed: 1\n"
+        "plan_flipped: none\n"
+        "ledger_flipped: none\n"
+        "pushed: yes\n"
+    )
+
+
+def test_a_rounds_entries_are_written_last_under_its_label_and_only_once(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant_round_conditions()
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _ROUND_LABEL + _ROUND_ENTRIES
+    assert run.write() == Completed("written")
+    assert run.text == _HEADING + _ROUND_LABEL + _ROUND_ENTRIES
+    assert run.lines == []
+    assert run.wrapper_calls == []
+
+
+def test_an_earlier_task_run_block_with_the_same_heading_does_not_stop_a_round(
+    tmp_path: Path,
+) -> None:
+    run = _round(tmp_path, tracked=_TASK_RUN_BLOCK)
+    run.plant_round_conditions()
+    assert run.write() == Completed("written")
+    assert run.text == _TASK_RUN_BLOCK + _ROUND_LABEL + _ROUND_ENTRIES
+    assert run.lines == []
+
+
+def test_a_round_derivation_that_raises_is_logged_and_still_written(tmp_path: Path) -> None:
+    # No path given to git can hold a NUL, so `subprocess` raises a `ValueError`.
+    run = _round(tmp_path, branch="feat\0x")
+    assert run.write() == Completed("written")
+    assert run.lines == ["D: closing observations not written: embedded null byte"]
+    assert run.text == _HEADING
+
+
+def test_a_rounds_commit_flips_r5o_in_one_pushed_call(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_commit_return()])
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [f"--repo {run.worktree} {_ROUND_COMMIT_CALL}"]
+    assert run.lines == [_COMMITTED_LINE]
+
+
+def test_a_rounds_commit_that_flipped_do_landed_wrong(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_commit_return()])
+    assert run.commit() == Completed("not_committed")
+    assert run.lines == [
+        "D: the improvement observations were not committed: commit_sha: 1234567 — "
+        "ledger_flipped: - [x] Do.     Observations, not R5o"
+    ]
+
+
+def test_a_rounds_refused_commit_puts_the_file_back_to_head(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_REFUSED], tracked=_COMMITTED_TEXT)
+    run.observations.add("convention", "p", "e", "c")
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [f"--repo {run.worktree} {_ROUND_COMMIT_CALL}"]
+    assert run.lines == [
+        "D: the improvement observations were not committed: "
+        "commit-on-branch.sh --artifact observations exited 1: refused"
+    ]
+    assert run.text == _COMMITTED_TEXT
+
+
+def test_a_rounds_failed_push_is_observed(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_commit_return(pushed="failed")])
+    assert run.commit() == Completed("committed")
+    assert run.lines == [_COMMITTED_LINE, "D: the push did not land: failed"]
+    assert run.text == _HEADING + _PUSH_ENTRY
+
+
+def test_a_rounds_tick_ticks_r5o(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_tick_return()])
+    assert run.tick() == Completed("committed")
+    assert run.ledger.read_text(encoding="utf-8") == _ROUND_DONE_LEDGER
+    assert run.wrapper_calls == [f"--repo {run.worktree} {_ROUND_TICK_CALL}"]
+    assert run.lines == [_ROUND_TICKED_LINE]

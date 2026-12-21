@@ -26,3 +26,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_observations_step.py` passes.
 - `git grep -n "OBSERVATIONS_ENTRY" -- devscene-flow-host/src/devscene_flow_host/host/observations_step.py` shows it only as the default of `entry` and in its import.
+
+**Deviations from plan:**
+
+- `host/entry_ticks.py` → `PUSH_PROBLEMS` had no `R5o` key, so a round commit or tick whose push returned `pushed: failed` would have raised `KeyError` out of `report_push`. Added `REVIEW_OBSERVATIONS_ENTRY` with the `Do` entry's problem text (`An improvement-observations commit could not be pushed`), inside this layer's path but outside the plan's Targets; held by `test_observations_step.py` → `test_a_rounds_failed_push_is_observed`.
+- **Assumption:** the round cases bind the `ObservationsTarget` with `closing_label=""`, the user-review engine's `CLOSING_LABELS` value, so the round's block is the file's last; `_Run` sets it from `review_round`. Reversible: one keyword in the test's `_Run`.

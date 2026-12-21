@@ -1,28 +1,34 @@
 """The `task_improvement_observations` graph's function nodes as one GraphScene `FunctionHost`,
-`ObservationsFunctions`, with `OBSERVATIONS_FUNCTIONS`, the table of their step-mode outcomes.
+`ObservationsFunctions`, with `OBSERVATIONS_FUNCTIONS`, the table of their step-mode outcomes. The
+same table serves a user-review round's observations graph, whose function names are the same.
 
 The rule: the step is best-effort, so observations that could not be written or committed are logged
 and walked past, never parked; only a ledger entry nobody could tick parks, since an open entry
 would repeat the step.
-- `write_closing_observations` adds each of `closing_entries`' items with `add_once`, so a second
-  run adds nothing, and answers only `Completed(WRITTEN_OUTCOME)`. Any `Exception` is one
-  `NOT_WRITTEN_LINE`.
+- `entry` is the ledger entry every commit flips and the tick ticks: `Do` by default, a task run's,
+  and `R5o` for a round.
+- `write_closing_observations`, with no `review_round`, adds each of `closing_entries`' items with
+  `add_once`, so a second run adds nothing. With `review_round`, one `asyncio.to_thread` call takes
+  `round_closing_label` and `round_closing_entries` for that round, and each entry is added under
+  that label with `add_closing`, which adds nothing the label's block already has. It answers only
+  `Completed(WRITTEN_OUTCOME)`. Any `Exception` is one `NOT_WRITTEN_LINE`.
 - `commit_observations` answers only `Completed`. One `Observations.commit` carries the file, the
-  `OBSERVATIONS_ENTRY` tick and the push. A commit as asked, or the wrapper's nothing-to-commit, is
+  `entry` tick and the push. A commit as asked, or the wrapper's nothing-to-commit, is
   `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or a
   `landed_wrong_reason` is `NOT_COMMITTED_LINE` and `NOT_COMMITTED_OUTCOME`, with no observation:
   the file that would hold it is what failed. The file then goes back to its bytes at `HEAD`
   through `Observations.put_back`, re-staged after a ref lock, because `refresh-branch.sh` refuses
   a dirty tracked file.
-- `tick_observations` is `host/entry_ticks.py` → `tick_entry` over `OBSERVATIONS_ENTRY`, an error
+- `tick_observations` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
   which changes no outcome.
 - Every quoted cause is flattened to one line. An unknown function raises `LookupError`.
 
 Deliberately not covered:
-- The walk, its signals, its exits and its park: the row runner's.
-- Which observations the closing step derives: `host/closing_observations.py`.
+- The walk, its signals, its exits, its park, and which round is active: the row runner's.
+- Which observations the closing step derives: `host/closing_observations.py` for a task run,
+  `host/round_closing_observations.py` for a round, which also derives the round's label.
 - An observation added after the commit, a failed push's included: `Observations.finish` commits it.
 """
 
@@ -34,7 +40,7 @@ from typing import Final
 
 from graphscene import Call, Completed, NodeResult
 
-from devscene_flow_host.host.closing_observations import closing_entries
+from devscene_flow_host.host.closing_observations import ClosingEntry, closing_entries
 from devscene_flow_host.host.commit_points import (
     CommitPointError,
     CommitRefLockError,
@@ -48,6 +54,10 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.host.round_closing_observations import (
+    round_closing_entries,
+    round_closing_label,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import OBSERVATIONS_ENTRY
 from devscene_flow_host.records.text import one_line
@@ -78,6 +88,8 @@ class ObservationsFunctions:
         branch: str,
         narrate: Callable[[str], None],
         observations: Observations,
+        entry: str = OBSERVATIONS_ENTRY,
+        review_round: int | None = None,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -85,6 +97,8 @@ class ObservationsFunctions:
         self._branch = branch
         self._narrate = narrate
         self._observations = observations
+        self._entry = entry
+        self._review_round = review_round
 
     def provides(self, function: str) -> bool:
         return function in OBSERVATIONS_FUNCTIONS
@@ -97,7 +111,7 @@ class ObservationsFunctions:
         if call.function == TICK_OBSERVATIONS:
             try:
                 return await tick_entry(
-                    OBSERVATIONS_ENTRY,
+                    self._entry,
                     repo_root=self._repo_root,
                     main_repo=self._main_repo,
                     state_dir=self._state_dir,
@@ -111,31 +125,49 @@ class ObservationsFunctions:
 
     async def _write(self) -> Completed:
         try:
-            entries = await asyncio.to_thread(
-                closing_entries, self._repo_root, self._state_dir, self._branch, self._narrate
-            )
-            for entry in entries:
-                self._observations.add_once(
-                    entry.category, entry.problem, entry.evidence, entry.cost
-                )
+            if self._review_round is None:
+                await self._write_task_run()
+            else:
+                await self._write_round(self._review_round)
         except Exception as error:
             self._narrate(NOT_WRITTEN_LINE.format(cause=one_line(str(error))))
         return Completed(WRITTEN_OUTCOME)
 
+    async def _write_task_run(self) -> None:
+        entries = await asyncio.to_thread(
+            closing_entries, self._repo_root, self._state_dir, self._branch, self._narrate
+        )
+        for entry in entries:
+            self._observations.add_once(entry.category, entry.problem, entry.evidence, entry.cost)
+
+    async def _write_round(self, number: int) -> None:
+        def derive() -> tuple[str, tuple[ClosingEntry, ...]]:
+            label = round_closing_label(self._repo_root, self._state_dir, self._branch, number)
+            entries = round_closing_entries(
+                self._repo_root, self._state_dir, self._branch, number, self._narrate
+            )
+            return label, entries
+
+        label, entries = await asyncio.to_thread(derive)
+        for entry in entries:
+            self._observations.add_closing(
+                label, entry.category, entry.problem, entry.evidence, entry.cost
+            )
+
     async def _commit(self) -> Completed:
         try:
-            result = await self._observations.commit(flip=OBSERVATIONS_ENTRY)
+            result = await self._observations.commit(flip=self._entry)
         except (CommitPointError, RecordError, OSError) as error:
             return await self._not_committed(
                 str(error), left_staged=isinstance(error, CommitRefLockError)
             )
-        wrong = landed_wrong_reason(result, flip=OBSERVATIONS_ENTRY)
+        wrong = landed_wrong_reason(result, flip=self._entry)
         if wrong is not None:
             outcome = await self._not_committed(wrong)
         else:
-            log_landed(OBSERVATIONS_COMMITTED_LINE, OBSERVATIONS_ENTRY, result, self._narrate)
+            log_landed(OBSERVATIONS_COMMITTED_LINE, self._entry, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME)
-        report_push(OBSERVATIONS_ENTRY, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations)
         return outcome
 
     async def _not_committed(self, cause: str, *, left_staged: bool = False) -> Completed:
