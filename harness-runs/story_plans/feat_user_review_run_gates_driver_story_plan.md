@@ -27,7 +27,7 @@ Constraints that bind the whole story:
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_gates_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Add the graph the run driver walks for a round's Run gates _(layer: cli)_ _(points: 10)_
-2. [ ] **Task 2** — Name the round's Run gates entry and gate key, and undo an uncommitted `RG` tick _(layer: devscene-flow-host)_ _(points: 15)_
+2. [x] **Task 2** — Name the round's Run gates entry and gate key, and undo an uncommitted `RG` tick _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Read the parks of one round's Run gates _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Key the Run gates functions and prompts by gate key and ledger entry _(layer: devscene-flow-host)_ _(points: 20)_
 5. [ ] **Task 5** — Name the round's ledger entry in the not-fixable park _(layer: devscene-flow-host)_ _(points: 10)_

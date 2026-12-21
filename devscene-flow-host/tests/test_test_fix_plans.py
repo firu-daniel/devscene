@@ -4,7 +4,8 @@
 branch, in numeric round order, and nothing else in the directory; `has_open_entry`,
 `has_any_entry` and `has_park_answer_consumed` answer `### G.0 Resolve the round`'s three
 `grep -c` counts over the text given, and `done_entry_count` counts its `[x]` entries, each matching
-the entry form only, never a bare `[ ]` or `[x]` in prose.
+the entry form only, never a bare `[ ]` or `[x]` in prose; `review_gate_key` is `review_<n>`, and a
+round below 1 a `ValueError`.
 Each unreadable index raises `RecordError` with one exact line.
 
 Every index is planted under `tmp_path`. Every expected value is a literal written from the task
@@ -28,6 +29,7 @@ from devscene_flow_host.records.test_fix_plans import (
     has_park_answer_consumed,
     list_fix_plan_indices,
     read_index_text,
+    review_gate_key,
 )
 from devscene_flow_host.records.test_fix_plans import (
     test_fix_findings_dir as fix_findings_dir,
@@ -47,6 +49,16 @@ def _plant(repo_root: Path, rel: str, data: bytes) -> None:
     path = repo_root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+
+
+def test_the_review_gate_key_is_review_and_the_round() -> None:
+    assert review_gate_key(1) == "review_1"
+    assert review_gate_key(11) == "review_11"
+
+
+def test_a_review_gate_key_below_round_1_raises() -> None:
+    with pytest.raises(ValueError, match="^review_gate_key takes a round of at least 1, not 0$"):
+        review_gate_key(0)
 
 
 def test_the_path_is_the_setup_rows_spelling() -> None:
