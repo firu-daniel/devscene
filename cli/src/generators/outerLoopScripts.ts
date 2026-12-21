@@ -239,6 +239,9 @@ export const OUTER_LOOP_SCRIPTS: ReadonlyArray<OuterLoopScript> = Object.freeze(
   // The user-review UI-test plan update graph the watcher's `--flows` directory carries for the run
   // driver `devscene-run-driver`; no session walks it.
   Object.freeze({ file: 'user_review_ui_test_plan.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
+  // The user-review Run gates graph the watcher's `--flows` directory carries for the run driver
+  // `devscene-run-driver`; no session walks it.
+  Object.freeze({ file: 'user_review_run_gates.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
   // The implementation graph the watcher's `--flows` directory carries for the run driver
   // `devscene-run-driver`; no session walks it.
   Object.freeze({ file: 'task_implementation.graph.json', subdir: 'flows', mode: 0o644, agentInvocable: false }),
