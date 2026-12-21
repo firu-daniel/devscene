@@ -16,7 +16,7 @@ One Should Fix: the flow host's conventions document lists which rows receive th
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — List the round statistics row as a `row_ran` recipient in the flow host's conventions document _(layer: general)_
+1. [x] **Finding 1** — List the round statistics row as a `row_ran` recipient in the flow host's conventions document _(layer: general)_
 
 ## Should Fix
 
