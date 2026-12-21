@@ -28,3 +28,8 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_review_gates_exits.py` passes.
 - Every written question in the new cases has `Run gates: user-review round <n>` as a line, so `records/round_parks.py` → `read_open_round_parks` returns it for that round alone.
+
+**Deviations from plan:**
+
+- **Assumption:** the shipped `user_review_run_gates.graph.json` has no `implement`, `review`, `limit`, `advance` or `commit` node until Task 8, so the new cases build their `Stop` by hand at those node ids over the real graph as it stands; `act_on_loop_exit` reads only the graph's `flow` for a `Stop`, so nothing changes once Task 8 lands the nodes.
+- **Assumption:** `resolve_gate_round` runs through `asyncio.to_thread`, as `_Parks.write` runs `write_park`, since it reads git; the value passed on is the plan's.

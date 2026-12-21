@@ -3,13 +3,16 @@
 the flow and its node, its body opening with `Run gates: user-review round <n>` for its own round,
 so `records/round_parks.py` finds it for that round and for no other; a not-fixable park names
 `RG`; a round-cap park lists each round's log that exists; an earlier round's open park beside it
-changes nothing written; a halt names the user-review command; an `End` hands off with `RG` only
-while `RG` is open; any other exit is a `ValueError`.
+changes nothing written; a stop in the fix loop parks as the loop does, naming the finding by its
+gate round and user-review round and, on a spent review limit, the latest review; a halt names the
+user-review command; an `End` hands off with `RG` only while `RG` is open; any other exit is a
+`ValueError`.
 
 Every record is planted under `tmp_path`, the worktree a `git init` repository. The graph is the
 real `cli/templates/scripts/flows/user_review_run_gates.graph.json`, read only, and every exit but
-a `Halt` is one the real `Walker` emitted. Every expected value is a literal written from the task
-plan and the templates, never taken from the code under test.
+a `Halt` and a fix-loop `Stop`, built by hand at a loop node id, is one the real `Walker` emitted.
+Every expected value is a literal written from the task plan and the templates, never taken from
+the code under test.
 
 Deliberately not covered:
 - A `branch_gone` stop's park: `tests/test_run_exits.py`.
@@ -20,24 +23,30 @@ Deliberately not covered:
 import asyncio
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
 
 import pytest
 from graphscene import (
     CallRun,
+    Completed,
     End,
     Failed,
     FlowGraph,
     Halt,
     Interrupt,
+    Launch,
+    NodeResult,
     RunExit,
     Step,
     Stop,
     load_graph_file,
 )
 
+from devscene_flow_host.host.claude_executor import SessionUsage
 from devscene_flow_host.host.gates_dispatch import GatesMemory
+from devscene_flow_host.host.layer_reviews import FailedReview
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit
@@ -112,7 +121,13 @@ class _Run:
             step = self.walker.next(outcome)
         return step
 
-    def act(self, exit_: RunExit | Step) -> tuple[StopKind, str | None]:
+    def session(self, node: str, result: NodeResult, document: dict[str, object]) -> None:
+        self.sessions.record(_usage(node, result, document))
+        self.sessions.record(Launch(1, node, f"{node}-agent", 1, 3, result))
+
+    def act(
+        self, exit_: RunExit | Step, *, failed_review: FailedReview | None = None
+    ) -> tuple[StopKind, str | None]:
         assert isinstance(exit_, (End, Halt, Interrupt, Stop)), exit_
         return asyncio.run(
             act_on_review_gates_exit(
@@ -130,6 +145,7 @@ class _Run:
                 review_round=self.number,
                 observations=Observations(),
                 narrate=self.narrated.append,
+                failed_review=failed_review,
             )
         )
 
@@ -149,6 +165,33 @@ class _Run:
     def index(self, j: int, text: str) -> None:
         rel = f"state/test_fix_plans/feat_x_review_{self.number}_round_{j}.md"
         commit(self.root, [_write(self.root / rel, text)], f"plant round {j}")
+
+
+def _usage(node: str, result: NodeResult, document: dict[str, object]) -> SessionUsage:
+    return SessionUsage(
+        node=node,
+        agent=f"{node}-agent",
+        agent_prompt="",
+        session_id=None,
+        started_at=datetime(2026, 1, 1, tzinfo=UTC),
+        duration_seconds=1.0,
+        stalled=False,
+        total_cost_usd=None,
+        cache_creation_input_tokens=None,
+        cache_read_input_tokens=None,
+        model_usage={},
+        permission_denials=0,
+        withheld_tools=(),
+        stream="",
+        stderr_tail="",
+        returncode=0,
+        return_document=document,
+        result=result,
+    )
+
+
+def _stop(node: str, reason: str, summary: str | None = None) -> Stop:
+    return Stop("<escalate>", node, None, reason, summary, None, (), (), (), ())
 
 
 def _body(question: str) -> list[str]:
@@ -292,6 +335,114 @@ def test_a_failed_call_is_raised_by_the_flow_and_its_node(tmp_path: Path) -> Non
     )
     assert _body(run.question())[0] == "Run gates: user-review round 1"
     assert run.open_parks(1) == [(1, "user_review_run_gates resolve (script-driven planning)")]
+    assert run.narrated == [_PARKED_LINE]
+
+
+# --- The fix loop's parks -------------------------------------------------------------------------
+
+_FIX: Final = "Finding 1 of gate round 1 of user-review round 2"
+_OPEN_INDEX: Final = (
+    "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n1. [ ] **Finding 1** — a\n"
+)
+_CONTINUE: Final = (
+    "\n"
+    "## Q1 — How should the G loop continue?\n"
+    "\n"
+    "The walker ended this walk at the escalation above and routes nowhere past it.\n"
+)
+_REVIEW_FILE: Final = "state/test_fix_point_reviews/feat_x_review_2_round_1/item_1/review_3.md"
+
+
+def _fix_run(tmp_path: Path) -> _Run:
+    run = _Run(tmp_path, number=2)
+    run.index(1, _OPEN_INDEX)
+    return run
+
+
+def test_an_implementer_blocker_parks_naming_the_fix_and_its_round(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+    run.session(
+        "implement",
+        Completed("blocker"),
+        {"outcome": "blocker", "blocker": "the symbol read_index is missing"},
+    )
+
+    assert run.act(_stop("implement", "blocker")) == ("park", None)
+    assert run.questions() == ["question_1.md"]
+    assert run.question() == (
+        "# G loop escalated at implement (blocker)\n"
+        "\n"
+        "Raised by: user_review_run_gates implement (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        f"The G loop escalated at `implement`, reason `blocker`, on {_FIX}.\n"
+        "\n"
+        "`implement` returned `blocker`:\n"
+        "\n"
+        "~~~~text\n"
+        "the symbol read_index is missing\n"
+        "~~~~\n" + _CONTINUE
+    )
+    assert run.open_parks(2) == [(1, "user_review_run_gates implement (script-driven planning)")]
+    assert run.open_parks(1) == []
+    assert run.narrated == [_PARKED_LINE]
+
+
+def test_a_spent_review_limit_parks_naming_the_latest_review(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+    failed = FailedReview(_FIX, "cli", _REVIEW_FILE)
+    stop = _stop("limit", "cap", "the layer's review limit is spent")
+
+    assert run.act(stop, failed_review=failed) == ("park", None)
+    assert run.question() == (
+        "# G loop escalated at limit (cap)\n"
+        "\n"
+        "Raised by: user_review_run_gates limit (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        f"The G loop escalated at `limit`, reason `cap`, on {_FIX}.\n"
+        "\n"
+        "summary: the layer's review limit is spent\n"
+        "\n"
+        f"Review limit: cli — {_REVIEW_FILE}\n"
+        "\n"
+        "The reviews of layer `cli` failed as often as the limit allows, and the file above holds "
+        "the latest one. An answer starts the limit again for this layer.\n" + _CONTINUE
+    )
+    assert run.open_parks(2) == [(1, "user_review_run_gates limit (script-driven planning)")]
+
+
+def test_a_commit_with_no_work_parks_naming_the_fix(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+
+    assert run.act(_stop("commit", "no_work")) == ("park", None)
+    assert run.question() == (
+        "# G loop escalated at commit (no_work)\n"
+        "\n"
+        "Raised by: user_review_run_gates commit (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        f"The G loop escalated at `commit`, reason `no_work`, on {_FIX}.\n" + _CONTINUE
+    )
+    assert run.open_parks(2) == [(1, "user_review_run_gates commit (script-driven planning)")]
+
+
+def test_an_earlier_rounds_open_park_leaves_a_fix_park_written(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+    _write(
+        run.root / "state/clarifications/feat_x/question_1.md",
+        "# Asked\n\nRaised by: user_review_run_gates implement (script-driven planning)\n\n"
+        "Run gates: user-review round 1\n\n## Q1 — Why?\n",
+    )
+
+    assert run.act(_stop("commit", "no_work")) == ("park", None)
+    assert run.questions() == ["question_1.md", "question_2.md"]
+    assert _body(run.question(2))[0] == "Run gates: user-review round 2"
+    assert run.open_parks(2) == [(2, "user_review_run_gates commit (script-driven planning)")]
+    assert run.open_parks(1) == [(1, "user_review_run_gates implement (script-driven planning)")]
     assert run.narrated == [_PARKED_LINE]
 
 
