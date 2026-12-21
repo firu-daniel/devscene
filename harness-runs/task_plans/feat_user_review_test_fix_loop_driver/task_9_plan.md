@@ -48,4 +48,4 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_review_gates_run.py` passes, and so do `tests/test_run_gates.py` and `tests/test_gates_dispatch.py`, run the same way.
-- `git grep -n "SESSION_FIX_LINE\|fix_line" -- devscene-flow-host` finds nothing.
+- `git grep -nw "SESSION_FIX_LINE" -- devscene-flow-host` finds nothing, and `git grep -nw "fix_line" -- devscene-flow-host/src devscene-flow-host/tests/test_run_gates.py` finds nothing. Other `fix_line` names in the package's tests (`tests/test_engine_run.py`'s review-row field, `tests/test_item_reviews.py`'s test name) are not this task's and stay as they are.

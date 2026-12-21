@@ -15,7 +15,7 @@ Constraints that bind the whole story:
 
 **Ship order.** The order leaves the configured layer order in three places. The graph change is the eighth task, not the first: once it lands, the round's walk enters the fix loop, so it comes after the pieces the loop needs and just before the task that wires them in. Between it and the agreement and drive-test tasks, the round's existing agreement and drive suites are expected to fail. The plugin's and the CLI's text come after the driver because they say what the driver already does.
 
-**Top risks:** a round's test-fix park or answer could reach another round, another gate round or the task run, because one clarification folder serves them all. Task 3 names each fix with its gate round and its user-review round, Task 2 reads answers by the round's line, and Tasks 4 and 5 write every park with that line. A stopped or killed fix could be committed half-made, made twice, or park the next launch on its own edits; Tasks 6, 7 and 10 restore and rerun it whole and keep its review files, and Task 13 proves it. The review limit could reset on a stop or fail to reset on an answer; Task 9 counts it from the files and Tasks 12 and 13 prove both.
+**Top risks:** a round's test-fix park or answer could reach another round, another gate round or the task run, because one clarification folder serves them all; Task 3 names each fix with its gate round and its user-review round, Task 2 reads answers by the round's line, and Tasks 4 and 5 write every park with that line. A stopped or killed fix could be committed half-made, made twice, or park the next launch on its own edits; Tasks 6, 7 and 10 restore and rerun it whole and keep its review files, and Task 13 proves it. The review limit could reset on a stop or fail to reset on an answer; Task 9 counts it from the files and Tasks 12 and 13 prove both.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_test_fix_lo
 12. [ ] **Task 12** — Prove a round's test fixes through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Prove that an interrupted test fix of a round loses nothing _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Document the round's test fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-15. [ ] **Task 15** — Say in the plugin's flow document that the driver makes a round's test fixes _(layer: plugin)_ _(points: 5)_
+15. [ ] **Task 15** — Say in the plugin's flow document that the driver makes a round's test fixes, and roll up their assumptions _(layer: plugin)_ _(points: 10)_
 16. [ ] **Task 16** — Update the text an adopter receives about a round's test fixes _(layer: cli)_ _(points: 10)_
 17. [ ] **Task 17** — Update the setting's documentation and this repository's graph copy _(layer: general)_ _(points: 10)_
 18. [ ] **Task 18** — Document the driven test fixes of a round in the developer documents _(layer: general)_ _(points: 20)_
@@ -61,7 +61,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_test_fix_lo
 | 1 | `plugin/docs/AUTONOMOUS_FLOW.md` → the hands-on-review entry point row | — | A, B, C | `change` | Task 15 |
 | 2 | `plugin/commands/branch-start-user-review-fix-autonomous.md` → **A round the run driver started — after step 3.** | — | B | `no-change` | "where `RG` is `[ ]`, run Phase G from its G.0" stays true of the one hand-off left, the launcher's `in-session` answer |
 | 3 | `plugin/instructions/autonomous_pause_and_ledger.md` → §1.4 **A round the run driver started** | — | B | `no-change` | `RG` is `[x]` after a pass in the driver's drive and otherwise `[ ]` for the session's Phase G, which stays true |
-| 4 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` → **On resume**, the Done summary rules | — | B, C | `no-change` | a pair raised by `user_review_run_gates` is still appended to no session dispatch, and the Done summary still counts this round's indices off the tree by `<gate_key>` |
+| 4 | `plugin/instructions/user_review_fixes_instructions_autonomous.md` → `## Per-run statistics / Done summary`, the assumption roll-up ("take their assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`"); **On resume** and the Done summary's counts by `<gate_key>` stay as written | — | B, C | `change` | Task 15 — the roll-up also reads the test fix findings files under `<test_fix_findings_dir>` of every gate round of this round's `<gate_key>`; a pair raised by `user_review_run_gates` is still appended to no session dispatch, and the counts by `<gate_key>` stay true |
 | 5 | `plugin/instructions/plan_orchestration_instructions_core.md` → `## Phase G`, row `G.4` | — | C | `no-change` | G.0–G.4 as written; the driver keys row `G.4` per round, held by Task 11 |
 | 6 | `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` step 2 | — | C | `no-change` | its `<test_fix_findings_root>` row is the folder the driver keys by, held by Task 11 |
 | 7 | `plugin/instructions/user_review_fix_plan_writing_instructions_autonomous.md` → Override 2 (a) | — | C | `no-change` | the origins it excludes from the writer's prompt are unchanged |
