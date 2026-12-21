@@ -2,7 +2,7 @@
 
 This is research only. **Nothing outside `docs/security-research/` changes, and no agent commits.** Each research agent writes exactly one file in `docs/security-research/`, named for its fork below. A synthesis, `docs/security-research/README.md`, is written after the forks have been reviewed and revised.
 
-The working copy is the sibling checkout `/Users/daniel/Work/devscene-chore_security_research`, on branch `chore_security_research`, cut from `dev` at `d8c1848e` (`chore: Rerender after the user review Run gates driver (#699)`). Read and write only there. Never read the main checkout `/Users/daniel/Work/devscene`, which may be on another branch. The layout follows `docs/tracescene-research/`: read its `_brief.md` and its `README.md` → `## How this was researched` for the shape, not for the content.
+The working copy is the sibling checkout `~/Work/devscene-chore_security_research`, on branch `chore_security_research`, cut from `dev` at `d8c1848e` (`chore: Rerender after the user review Run gates driver (#699)`). Read and write only there. Never read the main checkout `~/Work/devscene`, which may be on another branch. The layout follows `docs/tracescene-research/`: read its `_brief.md` and its `README.md` → `## How this was researched` for the shape, not for the content.
 
 ## The question
 

@@ -2914,7 +2914,9 @@ hr_ledger_all_settled() {
 # the run began). An id absent from the file is NOT settled, so a malformed
 # ledger reads as `pending`, never as `done`. Phase 3 groups every end-of-branch
 # review with its fixes, QA and the run gates, and a user-review round's UI-test
-# plan update. The task engine's phase 4 groups the closing phase's five entries.
+# plan update. Phase 4 groups each engine's closing entries; a user-review
+# ledger written before a closing entry existed has no fallback and reads as
+# `pending`.
 #
 # The one exception is the screening entry, `P0` (task) or `R0` (user review):
 # it is tested only when the file carries an entry line for it, in any box. A
@@ -2970,7 +2972,7 @@ hr_ledger_phases() {
     p1="R1 R2"
     p2="R3"
     p3="RU R4 RG"
-    p4="R5"
+    p4="R5d R5s R5o R5c R5"
   fi
   case "$seen" in
     *" $optional "*) p1="$optional $p1" ;;

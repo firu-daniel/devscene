@@ -9,8 +9,9 @@ with the message every reader gives; and the `## Run mode` section's other lines
 pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reader's answer; and
 `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
 `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY` and `CLARIFICATION_DIGEST_ENTRY` name the task-engine
-template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`, and `UI_TEST_PLAN_ENTRY`
-and `USER_REVIEW_RUN_GATES_ENTRY` the user-review template's `RU` and `RG`;
+template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`, and `UI_TEST_PLAN_ENTRY`,
+`USER_REVIEW_RUN_GATES_ENTRY` and `REVIEW_STATISTICS_ENTRY` the user-review template's `RU`, `RG`
+and `R5s`;
 `read_recorded_run_mode` reads the last `- phases:` and `- remote-skipped:` lines of `## Run mode`,
 each value up to its comment, `{}` and `()` without a line, and a malformed value is a
 `RecordError` with one exact message; `read_ledger_entry_texts` maps each entry id to its last
@@ -40,6 +41,7 @@ from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
     OBSERVATIONS_ENTRY,
+    REVIEW_STATISTICS_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
@@ -387,21 +389,36 @@ def test_the_clarification_digest_entry_is_the_templates_dc_line(tmp_path: Path)
 
 
 def test_the_ui_test_plan_entry_is_the_user_review_templates_ru_line(tmp_path: Path) -> None:
-    # `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates`, verbatim; the
-    # `RG` line is `host/ledger_templates/user_review.md`'s, verbatim.
+    # `plugin/instructions/autonomous_pause_and_ledger.md` → `### 1.3 Templates` → the user-review
+    # engine's lines from `RU` on, verbatim.
     _plant(
         tmp_path,
         b"- [ ] RU. UI-test plan updated for the fixes (augment committed, nothing to add, or "
         b"no_ui)\n"
         b"- [ ] RG. Run gates passed (the Run gates wrapper printed pass: test passed, typecheck "
-        b"passed or not run for <none>)\n",
+        b"passed or not run for <none>)\n"
+        b"- [ ] R5d. Docs phase resolved (docs committed, nothing to write, or failed with the "
+        b"cause logged)\n"
+        b"- [ ] R5s. Post-user-review statistics resolved (committed & pushed, or none written "
+        b"with the cause logged)\n"
+        b"- [ ] R5o. Improvement observations resolved (committed & pushed, none to write, or "
+        b"failed with the cause logged)\n"
+        b"- [ ] R5c. Clarification digest resolved (committed & pushed, nothing to digest, or "
+        b"failed with the cause logged)\n"
+        b"- [ ] R5. Round complete (completion check passed; the Done summary follows)\n",
     )
     assert read_ledger_entries(tmp_path, "state", "feat_x") == (
         LedgerEntry(id="RU", mark=" "),
         LedgerEntry(id="RG", mark=" "),
+        LedgerEntry(id="R5d", mark=" "),
+        LedgerEntry(id="R5s", mark=" "),
+        LedgerEntry(id="R5o", mark=" "),
+        LedgerEntry(id="R5c", mark=" "),
+        LedgerEntry(id="R5", mark=" "),
     )
     assert UI_TEST_PLAN_ENTRY == "RU"
     assert USER_REVIEW_RUN_GATES_ENTRY == "RG"
+    assert REVIEW_STATISTICS_ENTRY == "R5s"
 
 
 def test_the_recorded_run_mode_is_read_from_a_rendered_template_line(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 # GuardScene research — review brief
 
-You review ONE research file in `docs/security-research/`, written under [`_brief.md`](_brief.md). Read the brief first. You may write only your own output file, `docs/security-research/reviews/<same file name>`; everything else is read-only. Do not commit. Do not run tests, drivers, wrappers or scanners. Never print a secret, a token or a credential file's content. The working copy is `/Users/daniel/Work/devscene-chore_security_research`. Never read the main checkout.
+You review ONE research file in `docs/security-research/`, written under [`_brief.md`](_brief.md). Read the brief first. You may write only your own output file, `docs/security-research/reviews/<same file name>`; everything else is read-only. Do not commit. Do not run tests, drivers, wrappers or scanners. Never print a secret, a token or a credential file's content. The working copy is `~/Work/devscene-chore_security_research`. Never read the main checkout.
 
 ## Check, in this order
 

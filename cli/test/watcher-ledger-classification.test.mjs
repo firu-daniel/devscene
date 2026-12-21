@@ -39,7 +39,7 @@ const STATE_DIR = 'devscene';
 const RESUME_COMMAND = '/devscene:branch-resume feat_x';
 
 const TASK_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
-const REVIEW_IDS = ['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'];
+const REVIEW_IDS = ['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5'];
 
 /** A shell single-quoted literal, so a fixture path is one word whatever it contains. */
 function shellQuote(value) {

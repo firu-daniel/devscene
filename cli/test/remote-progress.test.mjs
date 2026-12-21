@@ -48,7 +48,7 @@ if (args[0] === 'pr' && args[1] === 'list') {
 `;
 
 const TASK_IDS = ['P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
-const REVIEW_IDS = ['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'];
+const REVIEW_IDS = ['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5'];
 
 /** A ledger in the template's shape: every id in `done` is `[x]`, every other listed id `[ ]`. */
 function ledger(header, ids, done = []) {
@@ -234,6 +234,23 @@ test("a round ledger with only the task run's comment listed posts a new comment
   assert.match(round.body, /^- Fix plan: done$/m);
   assert.match(round.body, /^- Fix implementation: in progress$/m);
   assert.ok(round.body.trimEnd().endsWith('<!-- devscene event=progress branch=feat_x round=2 -->'), round.body);
+});
+
+test("a round's Done line stays in progress until R5 is done after its four other closing entries", async (t) => {
+  const f = await progressFixture(t);
+  const doneLine = (body) => body.split('\n').filter((line) => line.startsWith('- ')).at(-1);
+  f.writeLedger(ledger(reviewHeader(2), REVIEW_IDS, REVIEW_IDS.filter((id) => id !== 'R5')));
+  const open = await f.progress();
+  assert.equal(open.status, 0, open.stderr);
+  const [post] = posts(f.calls());
+  assert.match(post.body, /^Progress of user-review round 2 on `feat_x`:\n/);
+  assert.equal(doneLine(post.body), '- Done: in progress');
+  f.clearLog();
+  f.writeLedger(ledger(reviewHeader(2), REVIEW_IDS, REVIEW_IDS));
+  const done = await f.progress({ STUB_COMMENTS: JSON.stringify([{ id: 777, login: BOT, body: post.body }]) });
+  assert.equal(done.status, 0, done.stderr);
+  const [patch] = patches(f.calls());
+  assert.equal(doneLine(patch.body), '- Done: done');
 });
 
 test('execution.progressComments false calls no gh at all', async (t) => {

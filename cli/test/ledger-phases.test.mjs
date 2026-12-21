@@ -26,7 +26,9 @@
  * - any one of `Dd`, `Ds`, `Do`, `Dc`, `D` dropped from the task engine's phase 4 set → that id's
  *   left-open case, and for `Ds` the no-`Ds`-line case too;
  * - `RU` dropped from the user-review engine's phase 3 set → the open-`RU` and the no-`RU`-line cases;
- * - `[-]` no longer settling an entry → the skipped-`Dd` case.
+ * - any one of `R5d`, `R5s`, `R5o`, `R5c`, `R5` dropped from the user-review engine's phase 4 set →
+ *   that id's left-open case, and for `R5s` the no-`R5s`-line case too;
+ * - `[-]` no longer settling an entry → the skipped-`Dd` and the skipped-`R5d` cases.
  *
  * The library is sourced out of an `init`-wired fixture, as `cli/test/branch-naming.test.mjs`
  * does, so the copy under test is the one an adopter receives. Every ledger is written into the
@@ -44,7 +46,7 @@ import { createFixture, INIT_SCRIPTS_DIR, runBash, runCli } from './helpers/fixt
 const LIB_PATH = `${INIT_SCRIPTS_DIR}/lib/harness-run-lib.sh`;
 
 const TASK_IDS = ['P0', 'P1', 'P2', 'P3', 'A', 'A1.5g', 'A1.5f', 'A2g', 'A2f', 'Bg', 'Bm', 'C', 'C2g', 'C2m', 'C2f', 'E', 'G', 'Dd', 'Ds', 'Do', 'Dc', 'D'];
-const REVIEW_IDS = ['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'];
+const REVIEW_IDS = ['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5'];
 
 let fixture;
 let dir = '';
@@ -138,6 +140,12 @@ test('hr_ledger_phases counts a round with no RU line as phase 3 pending', async
   const r = await phases(ledger(reviewHeader(2), REVIEW_IDS, allExcept(REVIEW_IDS, ['RU']), ['RU']));
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, 'user_review 2 done done pending done\n');
+});
+
+test('hr_ledger_phases counts a round ledger with R5 [x] and no R5s line as phase 4 pending', async () => {
+  const r = await phases(ledger(reviewHeader(2), REVIEW_IDS, allExcept(REVIEW_IDS, ['R5s']), ['R5s']));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'user_review 2 done done done pending\n');
 });
 
 test('hr_ledger_phases counts a missing entry as not settled', async () => {
@@ -300,6 +308,28 @@ test('hr_run_ledger_state', async (t) => {
     const r = await runState(stateTree({ [TASK_LEDGER]: ledger(reviewHeader(1), REVIEW_IDS, allExcept(REVIEW_IDS, ['RU'])) }), 'user_review');
     assert.equal(r.status, 1, r.stderr);
     assert.equal(r.stdout, 'unfinished user_review 1 done done pending done\n');
+  });
+
+  for (const id of ['R5d', 'R5s', 'R5o', 'R5c', 'R5']) {
+    await t.test(`a review ledger of the active round with only ${id} left open is unfinished, carrying the phases line`, async () => {
+      const root = stateTree({
+        [TASK_LEDGER]: ledger(reviewHeader(1), REVIEW_IDS, allExcept(REVIEW_IDS, [id])),
+        [`user_reviews/${BRANCH}_review.md`]: '# review\n',
+      });
+      const r = await runState(root, 'user_review');
+      assert.equal(r.status, 1, r.stderr);
+      assert.equal(r.stdout, 'unfinished user_review 1 done done done pending\n');
+    });
+  }
+
+  await t.test('a review ledger with R5d skipped and the other closing entries done is finished', async () => {
+    const root = stateTree({
+      [TASK_LEDGER]: ledger(reviewHeader(1), REVIEW_IDS, { ...allExcept(REVIEW_IDS, []), R5d: '-' }),
+      [`user_reviews/${BRANCH}_review.md`]: '# review\n',
+    });
+    const r = await runState(root, 'user_review');
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, 'finished user_review 1 done done done done\n');
   });
 
   for (const { name, marks } of [

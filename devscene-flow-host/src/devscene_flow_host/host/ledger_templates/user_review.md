@@ -13,4 +13,8 @@
 - [ ] RU. UI-test plan updated for the fixes (augment committed, nothing to add, or no_ui)
 - [ ] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] RG. Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
-- [ ] R5. Post-user-review statistics committed
+- [ ] R5d. Docs phase resolved (docs committed, nothing to write, or failed with the cause logged)
+- [ ] R5s. Post-user-review statistics resolved (committed & pushed, or none written with the cause logged)
+- [ ] R5o. Improvement observations resolved (committed & pushed, none to write, or failed with the cause logged)
+- [ ] R5c. Clarification digest resolved (committed & pushed, nothing to digest, or failed with the cause logged)
+- [ ] R5. Round complete (completion check passed; the Done summary follows)

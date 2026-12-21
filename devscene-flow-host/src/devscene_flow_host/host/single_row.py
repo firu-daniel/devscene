@@ -3,7 +3,9 @@ GraphScene's `start_run` / `continue_run` to its `RunExit`, and acted on.
 
 The rule:
 - The caller gives what is the row's own: its `functions`; `executor`, which builds its executor
-  over the drive's `NodeSessions`; `pause_phase`; and `already_parked`, a template over `{node}`.
+  over the drive's `NodeSessions`; `pause_phase`; `already_parked`, a template over `{node}`;
+  `reentry_command`, the command the STOP line names, `REENTRY_COMMANDS[TASK_ENGINE]` when not
+  given; and `worked_in_this_drive`, false when not given.
 - The entry, from the row's saved walk, a walk the store cannot read (its `ValueError`) counting
   as none, decided in this order:
   - any node of the graph in `host/row_walk.py` → `open_park_nodes` is `park`: `run_exits.
@@ -14,19 +16,19 @@ The rule:
     this graph's own answered pairs; otherwise it is `park` as above;
   - a saved `Call` is continued with `outcome=None`, so no node before it runs again;
   - anything else is `start_run` from the graph's start.
-- The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES)` as its boundary and a
-  `TimeBudget` over `read_deadline(environ)`, wrapped in `KillSwitchSignals` over the main
-  checkout; a `FileDispatchCounter` never reset, created at `0` when its file is absent;
-  `planning_limits()`; `call_failures.FAILURE_OUTCOME`; one `NodeSessions` as launch, call, usage
-  and stream sink, closed in a `finally`; and `executor` called at the first dispatch, so a drive
-  that dispatches nothing never builds one.
+- The run: `FileRunSignals` with `EverySet(MAX_CONCURRENT_DISPATCHES)` as its boundary, a
+  `TimeBudget` over `read_deadline(environ)` and `first_exempt=not worked_in_this_drive`, wrapped
+  in `KillSwitchSignals` over the main checkout; a `FileDispatchCounter` never reset, created at
+  `0` when its file is absent; `planning_limits()`; `call_failures.FAILURE_OUTCOME`; one
+  `NodeSessions` as launch, call, usage and stream sink, closed in a `finally`; and `executor`
+  called at the first dispatch, so a drive that dispatches nothing never builds one.
 - Acting on the exit:
   - `End` is `handed_off`;
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`, its title and body
     `call_failures.function_failure_park`'s over the node's `launch_result`, written through
     `park_once`, raised by `<flow> <N>`;
   - `Halt("stop")`, `Halt("pause")` and `Halt("undelivered")` are `host/row_walk.py` →
-    `act_on_halt`'s, with phase `pause_phase`;
+    `act_on_halt`'s, with phase `pause_phase` and `reentry_command`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`.
 - A graph's own answered pairs are those raised by exactly `<flow> <node>` +
   `run_records.RAISED_BY_SUFFIX`: graphs share node ids, so a bare or foreign origin is never this
@@ -89,11 +91,12 @@ from devscene_flow_host.host.run_control import (
     FileRunSignals,
     planning_limits,
 )
-from devscene_flow_host.host.run_exits import STILL_PARKED_LINE, StopKind
+from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, STILL_PARKED_LINE, StopKind
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
+from devscene_flow_host.records.ledger import TASK_ENGINE
 
 NO_AGENT: Final = "the {row} row dispatches no agent, and node '{node}' asked for one"
 
@@ -146,6 +149,8 @@ async def run_single_row(
     executor: Callable[[NodeSessions], Executor],
     pause_phase: str,
     already_parked: str,
+    reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
+    worked_in_this_drive: bool = False,
 ) -> RowOutcome:
     graph = request.graph
     worktree = request.worktree
@@ -195,6 +200,7 @@ async def run_single_row(
             state_dir,
             budget=TimeBudget(read_deadline(request.environ)),
             boundary=EverySet(MAX_CONCURRENT_DISPATCHES),
+            first_exempt=not worked_in_this_drive,
         ),
         request.main_repo,
     )
@@ -242,6 +248,7 @@ async def run_single_row(
         exit_,
         pause_phase=pause_phase,
         already_parked=already_parked,
+        reentry_command=reentry_command,
     )
     return RowOutcome(kind, tuple(pair.index for pair in pairs))
 
@@ -255,6 +262,7 @@ async def _act(
     *,
     pause_phase: str,
     already_parked: str,
+    reentry_command: str,
 ) -> StopKind:
     graph = request.graph
     branch = request.branch
@@ -290,6 +298,7 @@ async def _act(
             branch=branch,
             observations=request.observations,
             narrate=request.narrate,
+            reentry_command=reentry_command,
         )
     node_id = exit_.node if isinstance(exit_, (Interrupt, Stop)) else NO_NODE
     raise ValueError(

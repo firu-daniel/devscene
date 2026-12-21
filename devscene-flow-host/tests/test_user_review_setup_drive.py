@@ -4,7 +4,8 @@ person wrote, checks the working copy and hands the engine session off at `R1` â
 cannot go on parks before any fix work, and resumes once its question is answered.
 
 - A first round over a finished task run replaces the task's ledger, keeps its screening records
-  and dispatches the reviewer only for a file no record holds or whose hash changed.
+  and dispatches the reviewer only for a file no record holds or whose hash changed; with
+  `phases.docs` off, its ledger closes on `R5d` `[-]`, then `R5s`, `R5o`, `R5c` and `R5` open.
 - No review file is one question naming it, with no ledger and no agent; answered with the file in
   place, the drive hands off `R1`.
 - A headless start with `phases.qa` on records `remote-skipped: qa`, leaves `RU` open and marks
@@ -325,15 +326,20 @@ def test_a_first_round_replaces_a_finished_tasks_ledger_and_screens_only_what_ch
     assert f"- graph-hash: {run_digest(_FLOWS, ('user_review_setup',))}" in lines
     entry = lines.index(_SCREENED_ENTRY)
     assert lines[entry + 1 : entry + 6] == [*kept, review, changed]
-    assert [line[:8] for line in lines if line.startswith("- [")] == [
-        "- [x] R0",
-        "- [ ] R1",
-        "- [ ] R2",
-        "- [ ] R3",
-        "- [-] RU",
-        "- [-] R4",
-        "- [ ] RG",
-        "- [ ] R5",
+    # Nine characters hold a mark and a whole id up to its `.`, so `R5d` and `R5` differ.
+    assert [line[:9] for line in lines if line.startswith("- [")] == [
+        "- [x] R0.",
+        "- [ ] R1.",
+        "- [ ] R2.",
+        "- [ ] R3.",
+        "- [-] RU.",
+        "- [-] R4.",
+        "- [ ] RG.",
+        "- [-] R5d",
+        "- [ ] R5s",
+        "- [ ] R5o",
+        "- [ ] R5c",
+        "- [ ] R5.",
     ]
     assert run.questions() == []
 

@@ -6,11 +6,15 @@ retries a ref lock alone up to three attempts, and answers `not_committed`, neve
 missing file and for every refused or wrongly landed commit. `tick_statistics` ticks `Ds` and always
 makes the pushed `ledger-flip --entry Ds` commit, a refusal a `Failed`. A push that did not land is
 logged and changes no outcome. `STATISTICS_FUNCTIONS` binds exactly the shipped graph's functions.
+Over a round's `R5s` and `statistics-update` with `require_change`, a file `HEAD` already holds is
+`not_committed` with no wrapper call while `R5s` is open in `HEAD`, and is committed when `R5s` is
+`[x]` there.
 
 The worktree and the main checkout are planted under `tmp_path`; only the main checkout carries a
 configuration and a commit wrapper, a bash script that logs its argv, prints a planted return block
-and exits with a planted code per call. Every expected value is a literal written from the task
-plan's rules, never taken from the output of the code under test.
+and exits with a planted code per call. The `require_change` cases make the worktree a git
+repository holding the planted ledger and file. Every expected value is a literal written from the
+task plan's rules, never taken from the output of the code under test.
 
 Deliberately not covered:
 - The real wrapper's `statistics` and `ledger-flip` kinds: its own suite's.
@@ -41,6 +45,7 @@ from devscene_flow_host.host.statistics_step import (
     StatisticsExecutor,
     StatisticsFunctions,
 )
+from round_fixtures import commit, git
 
 _GRAPH = load_graph_file(
     Path(__file__).resolve().parents[2]
@@ -56,6 +61,8 @@ _FILE: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
 _LEDGER_REL: Final = "harness-runs/flow_progress/feat_x_progress.md"
 _OPEN_LEDGER: Final = "# Flow progress\n\n- [x] G.      Gates\n- [ ] Ds.     Statistics\n"
 _DONE_LEDGER: Final = "# Flow progress\n\n- [x] G.      Gates\n- [x] Ds.     Statistics\n"
+_ROUND_OPEN_LEDGER: Final = "# Flow progress\n\n- [x] R5.     Gates\n- [ ] R5s.    Statistics\n"
+_ROUND_DONE_LEDGER: Final = "# Flow progress\n\n- [x] R5.     Gates\n- [x] R5s.    Statistics\n"
 _HEARTBEAT: Final = "[D · statistics · iter 0] → statistics-plan-writer"
 _LOCKED: Final = (4, "error: a ref lock is held\n")
 _NOTHING: Final = (3, "error: nothing to commit\n")
@@ -216,8 +223,13 @@ class _Run:
         file: bool = True,
         ledger: str | None = _OPEN_LEDGER,
         config: bool = True,
+        entry: str = "Ds",
+        artifact: str = "statistics",
+        require_change: bool = False,
+        committed: bool = False,
     ) -> None:
-        """`calls` is one `(exit code, stdout)` per wrapper call, in order."""
+        """`calls` is one `(exit code, stdout)` per wrapper call, in order. `committed` makes the
+        worktree a git repository whose `HEAD` holds the planted ledger and file."""
         self.main = tmp_path / "main"
         self.worktree = tmp_path / "copy"
         self.lines: list[str] = []
@@ -251,6 +263,9 @@ class _Run:
             statistics = self.worktree / _FILE
             statistics.parent.mkdir(parents=True)
             statistics.write_text("# Statistics\n", encoding="utf-8")
+        if committed:
+            git(self.worktree, "init", "-q", "-b", _BRANCH)
+            commit(self.worktree, [self.worktree / _STATE], "plant")
         self.functions = StatisticsFunctions(
             repo_root=self.worktree,
             main_repo=self.main,
@@ -258,6 +273,9 @@ class _Run:
             branch=_BRANCH,
             narrate=self.lines.append,
             observations=self.observations,
+            entry=entry,
+            artifact=artifact,
+            require_change=require_change,
         )
 
     def run(self, node: str, function: str) -> NodeResult:
@@ -466,3 +484,99 @@ def test_a_failed_push_after_the_tick_is_logged_and_observed(tmp_path: Path) -> 
     assert run.tick() == Completed("committed")
     assert run.lines == [_TICKED_LINE, "D: the push did not land: failed"]
     assert run.observations.added == [_PUSH_OBSERVATION]
+
+
+# --- a round's entry and artifact ---------------------------------------------------------------
+
+
+def _round(tmp_path: Path, calls: Sequence[tuple[int, str]], *, ledger: str) -> _Run:
+    return _Run(
+        tmp_path,
+        calls,
+        ledger=ledger,
+        entry="R5s",
+        artifact="statistics-update",
+        require_change=True,
+        committed=True,
+    )
+
+
+def _update_return() -> tuple[int, str]:
+    return 0, (
+        "commit_sha: 1234567\n"
+        "subject: chore: Update branch statistics for feat_x\n"
+        "files_committed: 2\n"
+        "plan_flipped: none\n"
+        "ledger_flipped: - [x] R5s.    Statistics\n"
+        "pushed: yes\n"
+    )
+
+
+def test_a_changed_round_file_is_one_update_commit(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_update_return()], ledger=_ROUND_OPEN_LEDGER)
+    (run.worktree / _FILE).write_text("# Statistics\n\nRound 5\n", encoding="utf-8")
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls() == [
+        f"--repo {run.worktree} --artifact statistics-update --flip R5s --push"
+    ]
+    assert run.lines == [
+        "D: branch statistics committed: 1234567 chore: Update branch statistics for feat_x"
+    ]
+    assert run.observations.added == []
+
+
+def test_a_round_file_as_head_holds_it_is_not_committed_before_any_effect(
+    tmp_path: Path,
+) -> None:
+    run = _round(tmp_path, [], ledger=_ROUND_OPEN_LEDGER)
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls() == []
+    assert run.ledger.read_text(encoding="utf-8") == _ROUND_OPEN_LEDGER
+    assert run.lines == [
+        "D: the branch statistics were not committed: "
+        "the writer returned written and left "
+        "harness-runs/branch_statistics/feat_x/statistics.md as HEAD holds it"
+    ]
+    assert run.observations.added == [
+        (
+            "silent-failure",
+            "The statistics writer reported an update it did not make",
+            "the writer returned written and left "
+            "harness-runs/branch_statistics/feat_x/statistics.md as HEAD holds it",
+            "the branch statistics stay as HEAD holds them",
+        )
+    ]
+
+
+def test_a_round_file_as_head_holds_it_with_r5s_ticked_in_head_is_committed(
+    tmp_path: Path,
+) -> None:
+    run = _round(tmp_path, [_NOTHING], ledger=_ROUND_DONE_LEDGER)
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls() == [
+        f"--repo {run.worktree} --artifact statistics-update --flip R5s --push"
+    ]
+    assert run.lines == ["D: branch statistics committed: not reported"]
+    assert run.observations.added == []
+
+
+def test_the_round_tick_flips_r5s_and_commits_it(tmp_path: Path) -> None:
+    tick = (
+        0,
+        (
+            "commit_sha: 1234567\n"
+            "subject: chore: Flow progress R5s for feat_x\n"
+            "files_committed: 1\n"
+            "plan_flipped: none\n"
+            "ledger_flipped: none\n"
+            "pushed: yes\n"
+        ),
+    )
+    run = _round(tmp_path, [tick], ledger=_ROUND_OPEN_LEDGER)
+    assert run.tick() == Completed("committed")
+    assert run.ledger.read_text(encoding="utf-8") == _ROUND_DONE_LEDGER
+    assert run.wrapper_calls() == [
+        f"--repo {run.worktree} --artifact ledger-flip --entry R5s --push"
+    ]
+    assert run.lines == ["D: ledger entry R5s ticked: 1234567 chore: Flow progress R5s for feat_x"]
+    assert run.observations.added == []

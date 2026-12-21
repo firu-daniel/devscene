@@ -14,15 +14,21 @@ would repeat the step.
   - a `Failed` other than `undelivered` is `WRITER_FAILED_LINE`, once per attempt, and no
     observation, which `NodeSessions` records.
   A node that is not a `DispatchNode` is a `ValueError`.
+- `StatisticsFunctions` takes, none defaulted, `entry`, the ledger entry it ticks, `artifact`, the
+  commit's artifact kind, and `require_change`. The log lines and observation texts are the same
+  for every `entry` and `artifact`.
 - `commit_statistics` answers only `Completed`. With no `statistics_path` file it is
   `Completed(NOT_COMMITTED_OUTCOME)` with one `silent-failure` observation, and the wrapper is not
-  called. Otherwise one `statistics` commit carries the file, the `STATISTICS_ENTRY` tick and the
+  called. With `require_change` true and `entry` open, or with no line, in the ledger `HEAD` holds,
+  a file whose bytes are `HEAD`'s is the same outcome over `UNCHANGED_CAUSE`, before any effect;
+  with `entry` resolved in `HEAD` the wrapper is called, so a commit that already landed answers
+  nothing-to-commit. Otherwise one `artifact` commit carries the file, the `entry` tick and the
   push, a ref lock retried by
   `host/commit_points.py` → `commit_artifact_retrying`. A commit as asked, or the wrapper's
   nothing-to-commit, is `COMMITTED_OUTCOME`; a last ref lock, another `CommitPointError`, a
   `RecordError` or a `landed_wrong_reason` is `NOT_COMMITTED_OUTCOME` with one `silent-failure`
   observation.
-- `tick_statistics` is `host/entry_ticks.py` → `tick_entry` over `STATISTICS_ENTRY`, an error
+- `tick_statistics` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
   which changes no outcome.
@@ -74,7 +80,8 @@ from devscene_flow_host.records.branch_artifacts import (
     STATISTICS_FILENAME as STATISTICS_FILENAME,
 )
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import STATISTICS_ENTRY
+from devscene_flow_host.records.git_tracked import committed_text
+from devscene_flow_host.records.ledger import RESOLVED_VALUES, read_committed_ledger_entries
 from devscene_flow_host.records.text import one_line
 
 COMMIT_STATISTICS: Final = "commit_statistics"
@@ -85,10 +92,12 @@ STATISTICS_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
 NOT_WRITTEN_OUTCOME: Final = "not_written"
 CAUSE_FIELD: Final = "cause"
 STATISTICS_ARTIFACT: Final = "statistics"
+STATISTICS_UPDATE_ARTIFACT: Final = "statistics-update"
 NOT_WRITTEN_LINE: Final = "D: no branch statistics: {cause}"
 WRITER_FAILED_LINE: Final = "D: the statistics writer failed: {reason}"
 NOT_COMMITTED_LINE: Final = "D: the branch statistics were not committed: {cause}"
 NO_FILE_CAUSE: Final = "the writer returned written and wrote no {path}"
+UNCHANGED_CAUSE: Final = "the writer returned written and left {path} as HEAD holds it"
 STATISTICS_COMMITTED_LINE: Final = "D: branch statistics committed: {sha} {subject}"
 _NOT_REPORTED: Final = "not reported"
 
@@ -149,6 +158,9 @@ class StatisticsFunctions:
         branch: str,
         narrate: Callable[[str], None],
         observations: Observations,
+        entry: str,
+        artifact: str,
+        require_change: bool,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -156,6 +168,9 @@ class StatisticsFunctions:
         self._branch = branch
         self._narrate = narrate
         self._observations = observations
+        self._entry = entry
+        self._artifact = artifact
+        self._require_change = require_change
 
     def provides(self, function: str) -> bool:
         return function in STATISTICS_FUNCTIONS
@@ -166,7 +181,7 @@ class StatisticsFunctions:
         if call.function == TICK_STATISTICS:
             try:
                 return await tick_entry(
-                    STATISTICS_ENTRY,
+                    self._entry,
                     repo_root=self._repo_root,
                     main_repo=self._main_repo,
                     state_dir=self._state_dir,
@@ -191,24 +206,48 @@ class StatisticsFunctions:
             )
             return Completed(NOT_COMMITTED_OUTCOME)
         try:
+            unchanged = self._require_change and self._unchanged(path)
+        except RecordError as error:
+            return self._not_committed(str(error))
+        if unchanged:
+            cause = UNCHANGED_CAUSE.format(path=path)
+            self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
+            self._observations.add(
+                "silent-failure",
+                "The statistics writer reported an update it did not make",
+                cause,
+                "the branch statistics stay as HEAD holds them",
+            )
+            return Completed(NOT_COMMITTED_OUTCOME)
+        try:
             result = await self._commit_file()
         except (CommitPointError, RecordError) as error:
             return self._not_committed(str(error))
-        wrong = landed_wrong_reason(result, flip=STATISTICS_ENTRY)
+        wrong = landed_wrong_reason(result, flip=self._entry)
         if wrong is not None:
             outcome = self._not_committed(wrong)
         else:
-            log_landed(STATISTICS_COMMITTED_LINE, STATISTICS_ENTRY, result, self._narrate)
+            log_landed(STATISTICS_COMMITTED_LINE, self._entry, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME)
-        report_push(STATISTICS_ENTRY, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations)
         return outcome
+
+    def _unchanged(self, path: str) -> bool:
+        """Whether `entry` is unresolved in `HEAD`'s ledger and the file's bytes are `HEAD`'s."""
+        entries = read_committed_ledger_entries(self._repo_root, self._state_dir, self._branch)
+        if any(e.id == self._entry and e.mark in RESOLVED_VALUES for e in entries):
+            return False
+        committed = committed_text(self._repo_root, path)
+        return committed is not None and (self._repo_root / path).read_bytes() == committed.encode(
+            "utf-8"
+        )
 
     async def _commit_file(self) -> CommitResult:
         return await commit_artifact_retrying(
             commit_wrapper_path(self._main_repo),
             self._repo_root,
-            STATISTICS_ARTIFACT,
-            flip=STATISTICS_ENTRY,
+            self._artifact,
+            flip=self._entry,
             push=True,
         )
 

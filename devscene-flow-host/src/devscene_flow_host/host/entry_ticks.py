@@ -38,6 +38,7 @@ from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     DOCS_ENTRY,
     OBSERVATIONS_ENTRY,
+    REVIEW_STATISTICS_ENTRY,
     RUN_COMPLETE_ENTRY,
     STATISTICS_ENTRY,
     UI_TEST_PLAN_ENTRY,
@@ -51,6 +52,7 @@ PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
     {
         DOCS_ENTRY: "A docs-phase commit could not be pushed",
         STATISTICS_ENTRY: "A branch-statistics commit could not be pushed",
+        REVIEW_STATISTICS_ENTRY: "A branch-statistics commit could not be pushed",
         OBSERVATIONS_ENTRY: "An improvement-observations commit could not be pushed",
         CLARIFICATION_DIGEST_ENTRY: "A clarification-digest commit could not be pushed",
         RUN_COMPLETE_ENTRY: "A run-summary commit could not be pushed",

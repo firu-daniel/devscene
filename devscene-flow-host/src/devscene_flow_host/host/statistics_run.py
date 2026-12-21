@@ -3,11 +3,12 @@
 commits its file at `commit` or ticks the ledger entry alone at `tick`.
 
 The rule:
-- The entry, the run and the exits are `run_single_row`'s, with `StatisticsFunctions`, the phase
+- The entry, the run and the exits are `run_single_row`'s, with `StatisticsFunctions` over
+  `STATISTICS_ENTRY` and `STATISTICS_ARTIFACT` with `require_change` false, the phase
   `STATISTICS_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at `commit` or
   `tick` is continued there, so it never dispatches the writer again.
-- The executor is a `ClaudeExecutor` with `CorePromptBuilder` inside `StatisticsExecutor`, built at
-  the first dispatch, so a resumed commit reads no plugin file.
+- The executor is `statistics_executor`'s: a `ClaudeExecutor` with `CorePromptBuilder` inside
+  `StatisticsExecutor`, built at the first dispatch, so a resumed commit reads no plugin file.
 - That PAUSE and the budget never stop the drive between `write` and `commit`, while STOP does, is
   the graph's `atomicWithPredecessor`.
 
@@ -26,7 +27,12 @@ from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECOND
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
-from devscene_flow_host.host.statistics_step import StatisticsExecutor, StatisticsFunctions
+from devscene_flow_host.host.statistics_step import (
+    STATISTICS_ARTIFACT,
+    StatisticsExecutor,
+    StatisticsFunctions,
+)
+from devscene_flow_host.records.ledger import STATISTICS_ENTRY
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 
@@ -39,7 +45,7 @@ StatisticsRequest: TypeAlias = RowRequest
 StatisticsOutcome: TypeAlias = RowOutcome
 
 
-def _executor(request: StatisticsRequest, sessions: NodeSessions) -> Executor:
+def statistics_executor(request: StatisticsRequest, sessions: NodeSessions) -> Executor:
     graph = request.graph
     worktree = request.worktree
     plugin_dir = request.plugin_dir
@@ -85,8 +91,11 @@ async def run_statistics_row(request: StatisticsRequest) -> StatisticsOutcome:
             branch=request.branch,
             narrate=request.narrate,
             observations=request.observations,
+            entry=STATISTICS_ENTRY,
+            artifact=STATISTICS_ARTIFACT,
+            require_change=False,
         ),
-        executor=lambda sessions: _executor(request, sessions),
+        executor=lambda sessions: statistics_executor(request, sessions),
         pause_phase=STATISTICS_PAUSE_PHASE,
         already_parked=ALREADY_PARKED_NARRATION,
     )

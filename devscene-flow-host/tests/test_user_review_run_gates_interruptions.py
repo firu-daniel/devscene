@@ -78,7 +78,7 @@ _PAUSE_PROGRESS: Final = "state/PAUSE_PROGRESS.md"
 _REENTRY: Final = "/devscene:branch-start-user-review-fix-autonomous"
 _ROUTE: Final = "layer: app\nlayers[].path: src\nlayers[].conventions: docs/app.md"
 
-_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
+_NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
 _NEXT_RG: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _STOPPED: Final = (3, "stopped: stop\n", "")
@@ -366,7 +366,7 @@ def test_a_signal_during_the_wait_halts_with_rg_open_and_the_next_launch_uses_th
     signal.unlink()
     resumed = run.gates_drive()
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.agents() == []
     assert resumed.launches == (_launch(run),)
     assert resumed.ledger["RG"] == "x"
@@ -408,7 +408,7 @@ def test_a_signal_during_a_fixs_review_commits_none_of_it_and_the_next_launch_ma
     signal.unlink()
     resumed = run.gates_drive(implementer=[{**_seen(tmp_path), **_writes("fixed", "src/a.py")}])
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert run.questions() == []
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "a = 1\n"
     earlier = (
@@ -452,7 +452,7 @@ def test_a_pause_inside_a_fix_is_taken_only_after_its_commit_and_push(
 
     resumed = run.gates_drive(implementer=[_writes("second", "src/b.py")])
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.prompts(IMPLEMENTER) == [_implement(2, "b")]
     assert [subject for subject, _ in _fix_commits(resumed)] == [_FIX_B]
     assert resumed.launches == (_launch(run, 2),)
@@ -491,7 +491,7 @@ def test_three_undelivered_writers_self_pause_and_the_next_launch_writes_the_pla
         test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")]
     )
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     assert resumed.launches == (_launch(run), _launch(run, 2))
     assert _PLAN_COMMIT in resumed.subjects()
@@ -521,7 +521,7 @@ def test_three_undelivered_implementers_self_pause_and_the_next_launch_makes_the
 
     resumed = run.gates_drive(implementer=[{**_seen(tmp_path), **_writes("fixed", "src/a.py")}])
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "a = 1\n"
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a")]
     assert _fix_commits(resumed) == [(_FIX_A, ("src/a.py", _INDEX_1, f"{_item(1)}review_0.md"))]
@@ -557,7 +557,7 @@ def test_a_writer_killed_in_answer_mode_is_run_again_and_gated_before_any_commit
         implementer=[_writes("fixed", "src/a.py")],
     )
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
     assert resumed.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     (prompt,) = resumed.prompts(TEST_FIX_WRITER)
     assert prompt.endswith(f" Park answer: {_QUESTION_1} + {_ANSWER_1}.")
@@ -586,7 +586,7 @@ def test_a_session_lost_in_the_implementer_is_made_again_whole_by_the_next_launc
 
     resumed = run.gates_drive(implementer=[{**_seen(tmp_path), **_writes("fixed", "src/a.py")}])
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert run.questions() == []
     assert (tmp_path / "seen").read_text(encoding="utf-8") == "a = 1\n"
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a")]
@@ -613,7 +613,7 @@ def test_a_fix_commit_killed_after_it_landed_is_published_and_never_made_again(
 
     resumed = run.gates_drive(implementer=[_writes("second", "src/b.py")])
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.prompts(IMPLEMENTER) == [_implement(2, "b")]
     assert _fix_commits(resumed) == [(_FIX_B, ("src/b.py", _INDEX_1, f"{_item(2)}review_0.md"))]
     # The drive start's publish, the second fix's `fix_push`, then `RG`'s `push`.
@@ -636,7 +636,7 @@ def test_a_flip_killed_after_its_ledger_write_is_ticked_in_its_own_commit_next(
 
     resumed = run.gates_drive()
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.agents() == []
     assert resumed.launches == ()
     assert [commit.subject for commit in resumed.commits].count(_TICK) == 1
@@ -670,7 +670,7 @@ def test_an_unreadable_walk_restarts_at_resolve_and_writes_no_committed_plan_aga
         test_fix_writer=[_PLANNED], implementer=[_writes("again", "src/a.py")]
     )
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.agents() == []
     assert resumed.launches == (_launch(run, 2),)
     assert _PLAN_COMMIT not in resumed.subjects()
@@ -716,7 +716,7 @@ def test_a_job_out_of_time_halts_before_the_writer_and_the_next_drive_writes_the
         test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")]
     )
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     assert resumed.launches == (_launch(run), _launch(run, 2))
     assert _PLAN_COMMIT in resumed.subjects()
@@ -755,7 +755,7 @@ def test_a_job_out_of_time_halts_at_pick_before_the_next_fix_after_every_earlier
         implementer=[_writes("second", "src/b.py"), _writes("second", "server/b.py")]
     )
 
-    assert resumed.answer == _NEXT_R5
+    assert resumed.answer == _NEXT_R5D
     assert resumed.agents() == [IMPLEMENTER, LAYER_REVIEWER] * 2
     assert [prompt.splitlines()[:2] for prompt in resumed.prompts(IMPLEMENTER)] == [
         [f"Implement 2. b from {_finding(2)}.", "layer: app"],
@@ -874,7 +874,7 @@ def test_a_test_fix_park_holds_across_launches_until_its_own_answer_lands_the_fi
 
     resumed = run.gates_drive(implementer=[_writes("fixed", "src/a.py")])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a") + note]
     assert _fix_commits(resumed) == [(_FIX_A, ("src/a.py", _INDEX_1, f"{_item(1)}review_0.md"))]
     assert resumed.launches == (_launch(run, 2),)

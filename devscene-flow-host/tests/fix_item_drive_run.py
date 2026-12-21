@@ -5,7 +5,10 @@ are real git commits with the tick, the severity, the subject and the stage set
 
 `FixItemRun` is `FixPlanRun` with two layers, `APP` and `SERVER`, the ignore rules `init` writes for
 a state directory, and a round planted by `plant_round`: its review, its fix plan and a ledger with
-`R0`, `R1` and `R2` ticked, all committed. `plan_files` is a round's fix plan by path, for a case
+`R0`, `R1` and `R2` ticked and the round's closing entries open, all committed. Its graph hash is
+over the flows of `host/phases.py` → `SETUP_TABLES["user_review"]` then
+`PHASE_TABLES["user_review"]`, in table order, so it is the one the drive computes and the
+graph-change gate does not park. `plan_files` is a round's fix plan by path, for a case
 whose own drive writes it.
 - `qa` turns `phases.qa` on, with the ledger a headless round then has: `RU` open and `R4` `[-]`.
 - `drive` and `killed_drive` also script `layer-implementer` and `layer-reviewer`, as
@@ -39,16 +42,13 @@ from typing import Final, Literal
 import pytest
 
 import fake_planning_agent
+from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES
 from drive_scripts import RESTORE_SCRIPT, run_digest
 from fix_plan_drive_run import LEDGER, PAIRS, Cut, Drive, FixPlanRun, Session
 
 _SCRIPTS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts"
-_ROUND_FLOWS: Final = (
-    "user_review_setup",
-    "user_review_fix_planning",
-    "user_review_fixes",
-    "user_review_ui_test_plan",
-    "user_review_run_gates",
+_ROUND_FLOWS: Final = tuple(
+    phase.flow for phase in SETUP_TABLES["user_review"] + PHASE_TABLES["user_review"]
 )
 
 IMPLEMENTER: Final = "layer-implementer"
@@ -89,7 +89,11 @@ _LEDGER_TEXT: Final = (
     "- [{update}] RU. UI-test plan updated for the fixes\n"
     "- [-] R4. QA passed\n"
     "- [ ] RG. Run gates passed\n"
-    "- [ ] R5. Post-user-review statistics committed\n"
+    "- [ ] R5d. Docs phase resolved\n"
+    "- [ ] R5s. Post-user-review statistics resolved\n"
+    "- [ ] R5o. Improvement observations resolved\n"
+    "- [ ] R5c. Clarification digest resolved\n"
+    "- [ ] R5. Round complete\n"
 )
 
 # Called as `--repo <copy> --unit review_item --plan <index> --id <K> [--findings <dir>]

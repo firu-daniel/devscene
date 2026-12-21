@@ -338,7 +338,11 @@ _FINISHED_ROUND: Final = (
     "- [-] RU. UI-test plan updated for the fixes\n"
     "- [-] R4. QA passed\n"
     "- [x] RG. Run gates passed\n"
-    "- [x] R5. Post-user-review statistics committed\n"
+    "- [x] R5d. Docs phase resolved\n"
+    "- [x] R5s. Post-user-review statistics resolved\n"
+    "- [x] R5o. Improvement observations resolved\n"
+    "- [x] R5c. Clarification digest resolved\n"
+    "- [x] R5. Round complete\n"
 )
 _LABEL: Final = "# Task run (Phase D)\n"
 
@@ -358,6 +362,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
                     "user_review_fixes",
                     "user_review_ui_test_plan",
                     "user_review_run_gates",
+                    "user_review_branch_statistics",
                 ),
             )
         ),
@@ -388,6 +393,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
         "[run-drive] phase user_review_fixes: resolved",
         "[run-drive] phase user_review_ui_test_plan: resolved",
         "[run-drive] phase user_review_run_gates: resolved",
+        "[run-drive] phase user_review_branch_statistics: resolved",
         "[run-drive] hand-off: next done",
     ]
     assert not ran.exists()

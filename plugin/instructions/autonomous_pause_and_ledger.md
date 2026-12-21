@@ -30,8 +30,9 @@ The ledger says **which phase** the run is in. The phase's detail index — the 
 Flip an entry `[x]` **only after** its phase reached an outcome the entry names, never merely because the
 phase ended:
 - **A review's `*g` entry** — its index is committed by the phase's closing commit, whatever the verdict.
-- **The task engine's Phase D entries before `D`** (`Dd`, `Ds`, `Do`, `Dc`) — the step wrote and committed its
-  artifact, had nothing to write, or failed and logged why. A failed one is resolved: it never blocks the run
+- **Each engine's closing entries before its terminal one** — `Dd`, `Ds`, `Do`, `Dc` before `D`, and `R5d`,
+  `R5s`, `R5o`, `R5c` before `R5` — the step wrote and committed its artifact, had nothing to write, or failed
+  and logged why. A failed one is resolved: it never blocks the run
   and is never retried, on a resume included.
 - **Every other entry** — its detail checklist is fully `[x]` **and** its artifact is committed where the phase
   produces one, or the phase reached another outcome the entry names, such as `no_ui`.
@@ -93,7 +94,11 @@ step writes nothing flips alone.
 - [ ] RU. UI-test plan updated for the fixes (augment committed, nothing to add, or no_ui)
 - [ ] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui)
 - [ ] RG. Run gates passed (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)
-- [ ] R5. Post-user-review statistics committed
+- [ ] R5d. Docs phase resolved (docs committed, nothing to write, or failed with the cause logged)
+- [ ] R5s. Post-user-review statistics resolved (committed & pushed, or none written with the cause logged)
+- [ ] R5o. Improvement observations resolved (committed & pushed, none to write, or failed with the cause logged)
+- [ ] R5c. Clarification digest resolved (committed & pushed, nothing to digest, or failed with the cause logged)
+- [ ] R5. Round complete (completion check passed; the Done summary follows)
 ```
 
 An existing ledger may hold lines these templates do not write; act on none of them.
@@ -109,7 +114,7 @@ entries.
 - `[-]` — **skipped before the run began**; no artifact is owed. Set it only when the ledger is created or
   re-seeded (§1.4), from a `phases.*` flag that is `false` or from the launch prompt's headless-run exclusion.
 
-Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU` and `R4` may carry `[-]`; no other entry may.
+Only `A1.5g`, `A1.5f`, `P2`, `E`, `Dd`, `RU`, `R4` and `R5d` may carry `[-]`; no other entry may.
 
 Which switch reaches which entry:
 1. `phases.parity` → `A1.5g`, `A1.5f`.
@@ -117,8 +122,7 @@ Which switch reaches which entry:
 3. `remote-skipped: qa` → `E` and `R4` only, **never `P2` or `RU`**: the UI-test plan is what a later QA run from a
    terminal executes, so a headless run still runs the `P2` loop, a headless round still updates the plan, and
    each flips its entry `[x]`.
-4. `phases.docs` → `Dd` in the task-engine template, and nothing in the user-review-engine one, whose docs
-   phase has no entry of its own.
+4. `phases.docs` → `Dd` in the task-engine template, and `R5d` in the user-review-engine one.
 
 `P1` and `R1` still flip `[x]` when `phases.parity` is `false`: a gate passed by exclusion counts as passed.
 
@@ -169,7 +173,8 @@ existing ledger's header round with the **active round** (the latest `<branch>_r
 `## Steps`): the ledger is already the active round's, and the fix plan is already written, reviewed,
 committed and implemented, so `R1`, `R2` and `R3` are `[x]`, and `RU` is `[x]`, or `[-]` with `phases.qa`
 `false`: never flip any of them. `RG` is `[x]` when the round's Run gates passed in the driver's drive;
-otherwise it is `[ ]`, and the session's own Phase G flips it. Read the ledger, create,
+otherwise it is `[ ]`, and the session's own Phase G flips it. `R5s` is `[x]` when the driver updated the
+round's statistics; otherwise it is `[ ]`, and the session's own Phase D flips it. Read the ledger, create,
 re-seed and screen nothing, and resume by §1.7.
 
 ⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
@@ -178,7 +183,8 @@ re-seed and screen nothing, and resume by §1.7.
 A create and a re-seed each write, in one write, the `## Run mode` block — the `phases:` line from
 `devscene.config.json`, the `remote-skipped:` line from **that round's** own launch prompt, never from the
 ledger being replaced — and seed the entries: `RU` and `R4` each `[-]` when `phases.qa` is `false`, `R4` also
-`[-]` when the `remote-skipped:` line names `qa`, and every other entry from `R1` on `[ ]`.
+`[-]` when the `remote-skipped:` line names `qa`, `R5d` `[-]` when `phases.docs` is `false`, and every other
+entry from `R1` on `[ ]`.
 
 **Tie-break.** Each phase's **`Skip this phase unless …`** gate re-reads the **live `devscene.config.json`** on
 every entry, while the ledger keeps the markers it was seeded with. **Changing a `phases.*` value mid-branch
@@ -208,11 +214,12 @@ The **driving fork** flips only its own entries, at the flip points its own over
 | planner | `P0`, `P1–P3` |
 | orchestrator | `A–D`, `G`, `Dd`, `Ds`, `Do` and `Dc` included |
 | fix-plan fork | `R0`, `R1–R2` |
-| fixes fork | `R3–R5`, `RU` and `RG` included |
+| fixes fork | `R3–R5`, `RU`, `RG`, `R5d`, `R5s`, `R5o` and `R5c` included |
 
 The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
 flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
-when it updated the round's UI-test plan, and flips `RG` when the round's Run gates passed in its drive. **Sub-agents
+when it updated the round's UI-test plan, flips `RG` when the round's Run gates passed in its drive, and flips
+`R5s` when it updated the round's branch statistics. **Sub-agents
 never touch the ledger.**
 
 `P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.
@@ -223,7 +230,7 @@ resolved. No fork flips a `[-]` entry, in either direction.
 **Never write `[x]` over an entry whose phase never ran** — not for a `phases.*` flag that is `false`, not for
 an execution-environment exclusion, and not for an entry found still `[ ]` at the end of a run. Leave it
 `[ ]`. An entry that should have been `[-]` and was seeded `[ ]` is corrected by fixing the **seeding**, as
-§1.8's remedy states, never by flipping it. A Phase D step that failed did run, so its `[x]` is §1.2's outcome.
+§1.8's remedy states, never by flipping it. A closing step that failed did run, so its `[x]` is §1.2's outcome.
 
 ### 1.6 How to flip / create — direct `commit-on-branch.sh`, never a bare `git commit`
 A flip takes one of two forms, chosen by §1.2:
@@ -233,9 +240,9 @@ A flip takes one of two forms, chosen by §1.2:
 - **Flip-alone** — a phase whose closing step writes nothing: **Edit the ledger file, then issue
   `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push`**.
 
-Of the task engine's Phase D steps, one that commits an artifact rides on that commit. A step that wrote
-nothing or whose commit was refused flips alone, and so does every `Dd` the orchestrator flips, because the
-docs phase's commits are its own.
+Of either engine's closing steps, one that commits an artifact rides on that commit. A step that wrote
+nothing or whose commit was refused flips alone, and so does every docs entry a fork flips (`Dd`, `R5d`),
+because the docs phase's commits are its own.
 
 For the initial creation and a re-seed, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
 
@@ -291,8 +298,8 @@ every flip, creation and artifact commit that cites this section. Halt and hand 
 1. Read `<state_dir>/flow_progress/<branch>_progress.md`.
 2. The **first `[ ]` phase entry** is the resume point. A `[-]` entry is never the resume point.
 3. **Skip every `[x]` and every `[-]` phase** — no reviewer re-dispatch, no review regeneration, no
-   re-commit. This holds step by step inside the task engine's Phase D: start at its first `[ ]` entry and run
-   no resolved step again.
+   re-commit. This holds step by step inside either engine's closing phase: start at its first `[ ]` closing
+   entry and run no resolved step again.
 4. Within the resume-point phase, resume at the first `[ ]` item of the phase's **detail index**.
    - **A review phase** resumes from its ledger mark and its index's `[ ]` entries, never from a file's
      existence: regenerate an index on disk whose `*g` is still `[ ]`, unless an answered review question is
@@ -322,7 +329,8 @@ Verify that the ledger is fully resolved **before** flipping the terminal entry:
   statistics, the phase's dispatch-additions record, the improvement-observations write, and the
   clarification-digest write) and **immediately before** the terminal entry's flip. In the task engine that is
   when `D` is the only Phase D entry still `[ ]`, and the check covers `Dd`, `Ds`, `Do` and `Dc` with every
-  other entry.
+  other entry. In the user-review engine that is when `R5` is the only closing entry still `[ ]`, and the check
+  covers `R5d`, `R5s`, `R5o` and `R5c` with every other entry of the round.
 - **What is read.** The committed ledger, whole — both checklist sections and the `## Run mode` block's
   `phases:` line — and the live `devscene.config.json`.
 - **The predicate.** Every phase entry **other than the terminal entry itself** is `[x]` or `[-]`, **and**

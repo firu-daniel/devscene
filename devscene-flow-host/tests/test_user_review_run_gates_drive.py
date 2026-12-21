@@ -3,7 +3,8 @@ a round whose fixes have landed runs the round's Run gates, makes, reviews, comm
 round's open test fixes before its next gate round, hands off where it should, parks where it
 should, and keeps every artifact the round's own.
 
-- A `pass` ticks `RG` in its own commit, pushes and hands off at `R5`, with no writer.
+- A `pass` ticks `RG` in its own commit, pushes and hands off at `R5d`, the round's first closing
+  entry, with no writer.
 - A `fail` writes the round's test fix plan, gates it and commits it with its review folder; its
   fixes are then made and the next gate round runs. A `fail` after the fixes writes the next gate
   round's plan; an `in-session` launch hands off at `RG` with no gate run.
@@ -70,7 +71,7 @@ _QUESTION_1: Final = f"{PAIRS}/question_1.md"
 _ANSWER_1: Final = f"{PAIRS}/answer_1.md"
 _QUESTION_2: Final = f"{PAIRS}/question_2.md"
 
-_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
+_NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
 _NEXT_RG: Final = (0, "consumed:\nnext: RG\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
 _TICK: Final = "chore: Flow progress RG for feat_x"
@@ -236,7 +237,7 @@ def test_a_pass_ticks_rg_in_its_own_commit_pushes_and_hands_off_at_r5(
 
     drive = run.gates_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.agents() == []
     assert drive.launches == (_launch(run, "review_1_round_1"),)
     tick = _only(drive, _TICK)
@@ -261,7 +262,7 @@ def test_a_fail_commits_the_gated_plan_then_makes_its_fix_before_the_next_gate_r
 
     drive = run.gates_drive(test_fix_writer=[_PLANNED], implementer=[_writes("fixed", "src/a.py")])
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.agents() == [TEST_FIX_WRITER, ARCHITECTURE, IMPLEMENTER, LAYER_REVIEWER]
     assert drive.prompts(TEST_FIX_WRITER) == [_WRITE_PROMPT]
     assert drive.prompts(IMPLEMENTER) == [_implement(1, "a")]
@@ -297,7 +298,7 @@ def test_two_open_fixes_are_each_reviewed_committed_and_pushed_then_the_next_rou
         implementer=[_writes("first", "src/a.py"), _writes("second", "src/b.py")]
     )
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert [session.prompt for session in drive.sessions] == [
         _implement(1, "a"),
         _review(1, "a", 0),
@@ -332,7 +333,7 @@ def test_a_failed_review_sends_the_fix_back_with_that_reviews_file(
         reviewer=[_fails(), {}],
     )
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert [session.prompt for session in drive.sessions] == [
         _implement(1, "a"),
         _review(1, "a", 0),
@@ -366,7 +367,7 @@ def test_a_fix_found_already_passing_commits_its_record_and_nothing_outside_the_
 
     drive = run.gates_drive(implementer=[closing])
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.agents() == [IMPLEMENTER]
     assert _fix_commits(drive) == [("fix: Test fix 1 — a", (_INDEX_1, _FINDING_1))]
     fix = _only(drive, "fix: Test fix 1 — a")
@@ -460,7 +461,7 @@ def test_a_not_fixable_plan_parks_naming_the_index_and_rg_and_its_answer_lands_a
     answered = f"{_NOT_FIXABLE}\nPark answer consumed: {_QUESTION_1} + {_ANSWER_1}\n"
     resumed = run.gates_drive(test_fix_writer=[returned(_INDEX_1, {_INDEX_1: answered}, fixable=0)])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
     (prompt,) = resumed.prompts(TEST_FIX_WRITER)
     assert prompt.endswith(f" Park answer: {_QUESTION_1} + {_ANSWER_1}.")
     revision = _only(resumed, _PLAN_COMMIT)
@@ -567,7 +568,7 @@ def test_a_layers_fifth_failed_review_parks_and_its_answer_reaches_that_fix_with
         implementer=[_writes("kept", "src/a.py")] * 5, reviewer=[_fails()] * 4
     )
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
     assert resumed.prompts(IMPLEMENTER) == [
         f"Implement 1. a from {_FINDING_1}.\n{earlier}\n{_ROUTE}{note}",
         *(_fix(1, "a", n) for n in range(5, 9)),
@@ -608,7 +609,7 @@ def test_an_implementer_blocker_parks_with_its_reason_and_its_answer_reaches_the
     note = _note(run, 1, _fix_unit(1), "The file is readable now\n")
     resumed = run.gates_drive(implementer=[_writes("fixed", "src/a.py")])
 
-    assert resumed.answer == (0, "consumed: 1\nnext: R5\n", "")
+    assert resumed.answer == (0, "consumed: 1\nnext: R5d\n", "")
     assert resumed.prompts(IMPLEMENTER) == [_implement(1, "a") + note]
     assert [subject for subject, _ in _fix_commits(resumed)] == ["fix: Test fix 1 — a"]
     assert resumed.ledger["RG"] == "x"
@@ -649,7 +650,7 @@ def test_a_task_runs_lane_index_and_open_park_are_neither_read_nor_changed(
 
     drive = run.gates_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.launches == (_launch(run, "review_1_round_1"),)
     assert drive.agents() == []
     after = run.files(LOGS, PLANS, PAIRS)
@@ -686,7 +687,7 @@ def test_a_task_runs_test_fix_plan_review_files_and_answered_park_reach_no_fix(
 
     drive = run.gates_drive(implementer=[_writes("fixed", "src/a.py")])
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.prompts(IMPLEMENTER) == [_implement(1, "a")]
     assert drive.prompts(LAYER_REVIEWER) == [_review(1, "a", 0)]
     assert {**run.files(PAIRS), **{path: run.read(path).encode() for path in task_paths}} == planted
@@ -717,7 +718,7 @@ def test_round_two_starts_at_gate_round_one_past_round_ones_open_park_and_plan(
 
     drive = run.gates_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.launches == (_launch(run, "review_2_round_1"),)
     assert sorted(drive.pairs) == [_QUESTION_1]
     assert run.marks(_only(drive, _TICK).sha)["RG"] == "x"
@@ -746,7 +747,7 @@ def test_round_ones_answered_fix_park_is_not_delivered_to_round_twos_finding_1(
 
     drive = run.gates_drive(implementer=[_writes("fixed", "src/a.py")])
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert drive.prompts(IMPLEMENTER) == [_implement(1, "a", number=2)]
     assert drive.launches == (_launch(run, "review_2_round_2"),)
     assert run.files(PAIRS) == pair
@@ -797,7 +798,7 @@ def test_the_done_summary_figures_count_this_rounds_gate_rounds_and_landed_fixes
         implementer=[_writes("first", "src/a.py"), _writes("second", "src/b.py")],
     )
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_R5D
     assert [subject for subject, _ in _fix_commits(drive)] == [
         "fix: Test fix 1 — a",
         "fix: Test fix 2 — b",

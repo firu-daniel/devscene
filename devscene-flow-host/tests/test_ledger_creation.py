@@ -8,12 +8,13 @@ reaches which entry"* items 1–4 reach — `phases.docs` reaching `Dd` alone, a
 unknown remote-skipped id a `ValueError` and an engine with no template a `LookupError`; and
 `create_ledger` writes a mode-`0o644` ledger and returns `True` when none exists, and returns
 `False` leaving an existing one byte-identical. `host/ledger_templates/user_review.md` is held to
-the user-review block the same way; its `phases.qa` reaches `RU` and `R4`, a remote-skipped `qa`
-`R4` and never `RU`, and a render with no round number is a `ValueError`. `holds_active_round` is
-true only for a user-review ledger of the active round; `write_round_ledger` leaves that ledger
-byte-identical, replaces a task ledger or an older round's keeping each screened line once, and
-raises a `RecordError` with its exact message, the bytes left alone, for no review file, an
-unreadable header and a ledger newer than the newest review file.
+the user-review block the same way; its `phases.qa` reaches `RU` and `R4`, its `phases.docs` `R5d`
+alone, a remote-skipped `qa` `R4` and never `RU`, and a render with no round number is a
+`ValueError`. `holds_active_round` is true only for a user-review ledger of the active round;
+`write_round_ledger` leaves that ledger byte-identical, replaces a task ledger or an older
+round's keeping each screened line once, and raises a `RecordError` with its exact message, the
+bytes left alone, for no review file, an unreadable header and a ledger newer than the newest
+review file.
 
 Every ledger is planted under `tmp_path`; every expected text is a literal written from §1.3, never
 taken from the code under test. The template is read from the checkout read-only.
@@ -137,7 +138,15 @@ _ROUND_2_LEDGER = (
     "- [-] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui)\n"
     "- [ ] RG. Run gates passed"
     " (the Run gates wrapper printed pass: test passed, typecheck passed or not run for <none>)\n"
-    "- [ ] R5. Post-user-review statistics committed\n"
+    "- [-] R5d. Docs phase resolved"
+    " (docs committed, nothing to write, or failed with the cause logged)\n"
+    "- [ ] R5s. Post-user-review statistics resolved"
+    " (committed & pushed, or none written with the cause logged)\n"
+    "- [ ] R5o. Improvement observations resolved"
+    " (committed & pushed, none to write, or failed with the cause logged)\n"
+    "- [ ] R5c. Clarification digest resolved"
+    " (committed & pushed, nothing to digest, or failed with the cause logged)\n"
+    "- [ ] R5. Round complete (completion check passed; the Done summary follows)\n"
 )
 
 # Both older ledgers hold one screened line twice.
@@ -310,10 +319,10 @@ def test_the_user_review_template_is_the_section_1_3_user_review_block() -> None
 @pytest.mark.parametrize(
     ("qa", "remote_skipped", "seeded"),
     [
-        (False, (), ["RU", "R4"]),
-        (False, ("qa",), ["RU", "R4"]),
-        (True, ("qa",), ["R4"]),
-        (True, (), []),
+        (False, (), ["RU", "R4", "R5d"]),
+        (False, ("qa",), ["RU", "R4", "R5d"]),
+        (True, ("qa",), ["R4", "R5d"]),
+        (True, (), ["R5d"]),
     ],
 )
 def test_the_qa_switches_seed_a_round_ledger(
@@ -328,8 +337,39 @@ def test_the_qa_switches_seed_a_round_ledger(
         round_number=1,
     )
     marks = _marks(rendered)
-    assert list(marks) == ["R0", "R1", "R2", "R3", "RU", "R4", "RG", "R5"]
+    assert list(marks) == [
+        "R0",
+        "R1",
+        "R2",
+        "R3",
+        "RU",
+        "R4",
+        "RG",
+        "R5d",
+        "R5s",
+        "R5o",
+        "R5c",
+        "R5",
+    ]
     assert [entry for entry, mark in marks.items() if mark == "-"] == seeded
+
+
+def test_docs_on_leaves_the_five_closing_round_entries_open_in_order() -> None:
+    rendered = render_ledger(
+        "user_review",
+        _BRANCH,
+        phases={"parity": False, "qa": False, "docs": True},
+        remote_skipped=(),
+        digest=_DIGEST,
+        round_number=1,
+    )
+    assert list(_marks(rendered).items())[-5:] == [
+        ("R5d", " "),
+        ("R5s", " "),
+        ("R5o", " "),
+        ("R5c", " "),
+        ("R5", " "),
+    ]
 
 
 def test_a_user_review_render_with_no_round_number_is_a_value_error() -> None:
