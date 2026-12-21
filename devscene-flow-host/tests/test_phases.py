@@ -9,8 +9,9 @@ row, owning `G` alone, the docs-survey row, owning `Dd` alone, the statistics ro
 alone, the observations row, owning `Do` alone, the clarification-digest row, owning `Dc` alone,
 then the run-complete row, owning `D` alone, so `E` alone has no row.
 The user-review engine's table is the fix-planning row, owning `R1` and `R2`, the fix row, owning
-`R3` alone, the UI-test plan row, owning `RU` alone, then the round's Run gates row, owning `RG`
-alone, so `R0`, `R4` and `R5` have no row.
+`R3` alone, the UI-test plan row, owning `RU` alone, the round's Run gates row, owning `RG`
+alone, then the round's statistics row, owning `R5s` alone, so `R0`, `R4`, `R5d`, `R5o`, `R5c`
+and `R5` have no row.
 `SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
 being `task_setup` and the user-review engine's `user_review_setup`, and a setup row's
 graph file is listed ahead of the table's when the two are joined.
@@ -34,6 +35,7 @@ from devscene_flow_host.host.phases import (
     PHASE_TABLES,
     PLANNING_PHASE,
     REVIEW_RUN_GATES_PHASE,
+    REVIEW_STATISTICS_PHASE,
     SETUP_FLOWS,
     SETUP_TABLES,
     SKEPTIC_REVIEW_PHASE,
@@ -101,13 +103,14 @@ def test_the_task_engines_setup_row_is_task_setup() -> None:
     assert SETUP_TABLES["task"] == (Phase("task_setup", (), "[setup-drive] "),)
 
 
-def test_the_user_review_engine_has_one_setup_row_then_its_four_rows_in_order() -> None:
+def test_the_user_review_engine_has_one_setup_row_then_its_five_rows_in_order() -> None:
     assert ENGINES == ("task", "user_review")
     assert PHASE_TABLES["user_review"] == (
         Phase("user_review_fix_planning", ("R1", "R2"), "[fixplan-drive] "),
         Phase("user_review_fixes", ("R3",), "[fixes-drive] "),
         Phase("user_review_ui_test_plan", ("RU",), "[uitests-drive] "),
         Phase("user_review_run_gates", ("RG",), "[roundgates-drive] "),
+        Phase("user_review_branch_statistics", ("R5s",), "[roundstats-drive] "),
     )
     assert SETUP_TABLES["user_review"] == (Phase("user_review_setup", (), "[setup-drive] "),)
 
@@ -117,7 +120,14 @@ def test_the_round_run_gates_row_owns_rg() -> None:
     assert owning_phase(PHASE_TABLES["user_review"], "RG") == REVIEW_RUN_GATES_PHASE
 
 
-def test_the_user_review_engines_graph_files_end_with_the_round_run_gates() -> None:
+def test_the_round_statistics_row_owns_r5s() -> None:
+    assert REVIEW_STATISTICS_PHASE == Phase(
+        "user_review_branch_statistics", ("R5s",), "[roundstats-drive] "
+    )
+    assert owning_phase(PHASE_TABLES["user_review"], "R5s") == REVIEW_STATISTICS_PHASE
+
+
+def test_the_user_review_engines_graph_files_end_with_the_round_statistics() -> None:
     assert table_graph_files(_FLOWS, PHASE_TABLES["user_review"]) == (
         (
             "user_review_fix_planning",
@@ -129,15 +139,22 @@ def test_the_user_review_engines_graph_files_end_with_the_round_run_gates() -> N
             Path("/repo/scripts/flows/user_review_ui_test_plan.graph.json"),
         ),
         ("user_review_run_gates", Path("/repo/scripts/flows/user_review_run_gates.graph.json")),
+        (
+            "user_review_branch_statistics",
+            Path("/repo/scripts/flows/user_review_branch_statistics.graph.json"),
+        ),
     )
 
 
-def test_r0_r4_and_r5_alone_are_left_to_the_engine_session() -> None:
-    template = ("R0", "R1", "R2", "R3", "RU", "R4", "RG", "R5")
+def test_r0_r4_r5d_r5o_r5c_and_r5_alone_are_left_to_the_engine_session() -> None:
+    template = ("R0", "R1", "R2", "R3", "RU", "R4", "RG", "R5d", "R5s", "R5o", "R5c", "R5")
 
     assert [i for i in template if owning_phase(PHASE_TABLES["user_review"], i) is None] == [
         "R0",
         "R4",
+        "R5d",
+        "R5o",
+        "R5c",
         "R5",
     ]
 
