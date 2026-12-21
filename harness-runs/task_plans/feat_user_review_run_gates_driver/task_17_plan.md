@@ -24,3 +24,4 @@ The fact for both descriptions: in a user-review round the driver also runs the 
 - `cmp` finds no difference between each of the two copies and its template.
 - `package.json` and the schema parse as JSON, and the path `package.json` gained names a file that exists. Running the validation is left to the Run gates phase.
 - The schema and `docs/config.md` agree on what the driver does in a round and on where the engine session starts.
+  - **Deviations from plan:** `cp` was refused by the session's permission mode, so the two copies were made with the file tools (the watcher by applying the template's four hunks, the graph by writing its content); `cmp` against each template then reported no difference, and the modes are `100755` (watcher, kept) and `100644` (new graph, its template's). `npm run validate:graphscene-schema` was not run: deferred to the Run gates phase, as the task states.
