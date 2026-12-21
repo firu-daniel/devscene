@@ -19,7 +19,7 @@
 - [-] A1.5f.  Parity findings fixed (findings index all [x], or listing none)
 - [x] A2g.    Branch architecture review resolved (index committed, with or without findings)
 - [x] A2f.    Architecture findings fixed (findings index all [x], or listing none)
-- [ ] Bg.     Branch review generated & committed
+- [x] Bg.     Branch review generated & committed
 - [ ] Bm.     Review-plan meta-review PASS (B.2)
 - [ ] C.      Code-review findings fixed
 - [ ] C2g.    Skeptic review resolved (index committed, with or without findings)
