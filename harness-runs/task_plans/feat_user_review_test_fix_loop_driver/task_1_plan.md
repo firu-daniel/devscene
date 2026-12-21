@@ -18,4 +18,4 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_test_fix_plans.py` passes.
-- `grep -n "test_fix_point_reviews" devscene-flow-host/src/devscene_flow_host/records/test_fix_plans.py` shows the constant and nothing else spelling the folder name.
+- `grep -n '"test_fix_point_reviews"' devscene-flow-host/src/devscene_flow_host/records/test_fix_plans.py` shows exactly one line, the `TEST_FIX_POINT_REVIEWS_DIRECTORY` assignment, so the folder name is a string literal only there. The docstring line naming `<state_dir>/test_fix_point_reviews/…` carries no quoted literal and is not a hit.

@@ -22,4 +22,4 @@
 
 **Verification:**
 
-- `git grep -nE "up to its test fix|stay the engine session's|make and review the open test fixes|an engine session implements its fixes" -- cli/src/config/model.ts cli/README.md cli/templates/scripts/README.md cli/templates/state-dir/test_fix_plans/README.md` finds nothing.
+- `git grep -nE "up to its test fix|the gate rounds after them|make and review the open test fixes|an engine session implements its fixes" -- cli/src/config/model.ts cli/README.md cli/templates/scripts/README.md cli/templates/state-dir/test_fix_plans/README.md` finds nothing. Each alternative matches only the old text: `the gate rounds after them` sits on one line of today's `scriptDrivenPlanningEnabled` comment, and none of the four replacements above carries it. The new sentence "The round's closing steps stay the engine session's" is expected to stay and is not searched for.
