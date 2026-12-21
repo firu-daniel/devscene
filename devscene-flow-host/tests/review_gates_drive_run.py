@@ -2,15 +2,26 @@
 to end share one planted run, `fix_item_drive_run.py`'s with the round's fixes landed, the gate
 launcher scripted and the round's test fix plan commit made as `unit-commit-lib.sh` makes it.
 
-`ReviewGatesRun` is `FixItemRun` with `phases.qa` off and a round planted by `plant_round`: its
+`ReviewGatesRun` is `FixItemRun` with `phases.qa` off, `init`'s ignore rule for the test-run log
+directory's contents, and a round planted by `plant_round`: its
 review, its fix plan with every entry `[x]`, and a ledger with `R0`–`R3` ticked, `RU` and `R4`
 `[-]`, and `RG` and `R5` open, all committed, so a drive's first row to run is the round's Run
 gates.
+- `plant_round` with `test_fixes` also commits gate round `gate_round`'s test fix plan,
+  `open_test_fix_plan`'s: Finding `K` is the `K`th title, open, Must Fix, in layer `app`, with
+  `finding_<K>.md` beside the index.
 - `gates` is the launcher's script, `fake_launcher.py`'s steps played across every drive of the
   run, in order; with none left the launcher refuses.
-- `drive` runs one drive and returns its `GatesDrive`. Each of its arguments scripts one agent, as
-  `fake_planning_agent.py`'s entries; `architecture-reviewer` with no entry left passes and saves
-  its `review_<n>.md`. `PD_GATE_POLL_SECS` and `PD_BACKOFF_SECS` are `0`.
+- `gates_drive` runs one drive and returns its `GatesDrive`. Each of its arguments scripts one
+  agent, as `fake_planning_agent.py`'s entries; `architecture-reviewer` with no entry left passes
+  and saves its `review_<n>.md`. `implementer` and `layer-reviewer` are scripted as
+  `fix_item_drive_run.py`'s round fixes script them: an implementer entry's `writes` edits a file
+  and its `return` defaults to `implemented`, so an `already_passing` or `blocker` entry names its
+  outcome and an `already_passing` one writes the finding's `## Already passing` section; a
+  reviewer saves `review_<i>.md` in the item folder its prompt names and returns `PASS` with no
+  entry left, or the entry's `FAIL`. `PD_GATE_POLL_SECS` and `PD_BACKOFF_SECS` are `0`.
+- A `review_item` commit carries the body record `commit-on-branch.sh` adds, built by
+  `ucl_record_cause` and `ucl_body_record` from the staged finding file.
 - `GatesDrive.ledger` is each entry's mark in the ledger on disk once the drive ended;
   `GatesDrive.pairs` is every file under the clarification folder, text by path;
   `GatesDrive.launches` and `GatesDrive.pushes` are the launcher's argv lines and the push
@@ -27,6 +38,7 @@ Deliberately not covered:
 - A test fix plan pending an answer in `done_summary_figures`: the summary is written after `RG`
   is ticked, when no plan is pending.
 - The wrapper's `--flip` and `--push` on `review_plan_file`: the round's plan commit passes neither.
+- The real wrapper's link check on the staged finding file before it reads the cause.
 """
 
 import hashlib
@@ -57,6 +69,9 @@ _ROUND_FLOWS: Final = (
     "user_review_run_gates",
 )
 _LANDED: Final = Fix(1, "Centre the button")
+# `init`'s contents rule for the test-run log directory (`cli/src/generators/repoRoot.ts` →
+# `CONTENTS_IGNORED_DIRS`), which `fix_item_drive_run.py`'s rules leave out.
+_LOGS_IGNORED: Final = "state/test_run_logs/*\n"
 _OPEN_ENTRY: Final = re.compile(r"^[0-9]+\. \[ \]", re.MULTILINE)
 _DONE_ENTRY: Final = re.compile(r"^[0-9]+\. \[x\]", re.MULTILINE)
 _LEDGER_TEXT: Final = (
@@ -114,6 +129,28 @@ _PLAN_WRAPPER: Final = (
     "printf 'plan_flipped: none\\nledger_flipped: none\\npushed: no\\n'\n"
 )
 
+# `fix_item_drive_run.py`'s `review_item` commit, given the body record `commit-on-branch.sh` adds:
+# each anchor, then what replaces it.
+_BODY_RECORD: Final = (
+    ('label="$UCL_LABEL"\n', 'label="$UCL_LABEL"; token="$UCL_TOKEN"\n'),
+    (
+        'g commit -q -m "$subject" >&2',
+        'disp=""; ap=""; body=""\n'
+        'if [ -f "$detail" ] && tr "\\0" "\\n" <"$UCL_STAGE_FILE"'
+        ' | grep -qxF -- "$detail"; then\n'
+        '  if ucl_record_cause "$detail" Disposition "$detail"; then disp="$UCL_OUT"\n'
+        '  elif ucl_record_cause "$detail" "Already passing" "$detail"; then\n'
+        '    ap="$UCL_OUT"\n'
+        "  fi\n"
+        "fi\n"
+        'if ucl_body_record "$token" "$disp" "$ap" "$UCL_WORK_COUNT" "$UCL_INDEX_ONLY_SET"; then\n'
+        '  body="$UCL_OUT"\n'
+        "fi\n"
+        'g commit -q -m "$subject" ${body:+-m "$body"} >&2',
+    ),
+)
+_TEST_FIX_LEAD: Final = "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+
 
 @dataclass(frozen=True)
 class GatesDrive:
@@ -143,6 +180,8 @@ class ReviewGatesRun(FixItemRun):
     ) -> None:
         monkeypatch.setenv("PD_GATE_POLL_SECS", "0")
         super().__init__(tmp_path, monkeypatch)
+        self.write(".gitignore", self.read(".gitignore") + _LOGS_IGNORED)
+        self.commit(".gitignore")
         self._test_fix_writer: Sequence[Mapping[str, object]] = ()
         self._records = self._commits_log.parent
         bin_dir = self._main / "bin"
@@ -155,6 +194,11 @@ class ReviewGatesRun(FixItemRun):
         launcher.rename(bin_dir / launcher.name)
         wrapper = bin_dir / "commit-on-branch.sh"
         units = wrapper.rename(wrapper.with_name("commit-unit.sh"))
+        unit_text = units.read_text(encoding="utf-8")
+        for anchor, added in _BODY_RECORD:
+            assert unit_text.count(anchor) == 1, f"fix_item_drive_run.py no longer has {anchor!r}"
+            unit_text = unit_text.replace(anchor, added)
+        units.write_text(unit_text, encoding="utf-8")
         wrapper.write_text(
             "#!/usr/bin/env bash\n"
             # `exec` keeps the driver the parent a kill is sent to.
@@ -165,9 +209,12 @@ class ReviewGatesRun(FixItemRun):
         )
         wrapper.chmod(0o755)
 
-    def plant_round(self, *fixes: Fix, number: int = 1) -> None:
+    def plant_round(
+        self, *fixes: Fix, number: int = 1, test_fixes: Sequence[str] = (), gate_round: int = 1
+    ) -> None:
         """Commits round `number` with its fixes landed; `fixes` is in plan order, `_LANDED`
-        when none is given."""
+        when none is given. `test_fixes` are the titles of an open test fix plan of gate round
+        `gate_round`, as `open_test_fix_plan` writes it, committed with it."""
         suffix = "" if number == 1 else f"_{number}"
         review = f"state/user_reviews/feat_x_review{suffix}.md"
         text = f"1. An observation of round {number}\n"
@@ -183,6 +230,7 @@ class ReviewGatesRun(FixItemRun):
                 review=review,
                 sha=hashlib.sha256(text.encode("utf-8")).hexdigest(),
             ),
+            **(open_test_fix_plan(*test_fixes, number=number, j=gate_round) if test_fixes else {}),
         }
         for relative, content in planted.items():
             self.write(relative, content)
@@ -196,11 +244,13 @@ class ReviewGatesRun(FixItemRun):
         *,
         test_fix_writer: Sequence[Mapping[str, object]] = (),
         architecture: Sequence[Mapping[str, object]] = (),
+        implementer: Sequence[Mapping[str, object]] = (),
+        reviewer: Sequence[Mapping[str, object]] = (),
     ) -> GatesDrive:
         self._test_fix_writer = test_fix_writer
         launched = len(self.launched())
         pushed = len(self._pushes())
-        drive = self.drive(architecture=architecture)
+        drive = self.drive(architecture=architecture, implementer=implementer, reviewer=reviewer)
         ledger = self.read(LEDGER).splitlines()
         return GatesDrive(
             answer=drive.answer,
@@ -233,6 +283,21 @@ class ReviewGatesRun(FixItemRun):
     ) -> Path:
         scripted = {**returns, TEST_FIX_WRITER: list(self._test_fix_writer)}
         return super()._plant_cli(folder, calls_log, scripted, cut)
+
+
+def open_test_fix_plan(*titles: str, number: int = 1, j: int = 1) -> dict[str, str]:
+    """Gate round `j`'s test fix plan of round `number` and its finding files by path: Finding
+    `K`, the `K`th title, open, Must Fix, in layer `app`."""
+    index = f"{PLANS}/feat_x_review_{number}_round_{j}.md"
+    entries = "".join(
+        f"{k}. [ ] **Finding {k}** — {title} _(layer: app)_\n"
+        for k, title in enumerate(titles, start=1)
+    )
+    headings = "".join(f"\n### {k}. {title}\n" for k, title in enumerate(titles, start=1))
+    files = {index: f"{_TEST_FIX_LEAD}{entries}\n## Must Fix\n{headings}"}
+    for k, title in enumerate(titles, start=1):
+        files[f"{index.removesuffix('.md')}/finding_{k}.md"] = f"### {k}. {title}\n"
+    return files
 
 
 def returned(index: str, writes: Mapping[str, str], *, fixable: int) -> dict[str, object]:
