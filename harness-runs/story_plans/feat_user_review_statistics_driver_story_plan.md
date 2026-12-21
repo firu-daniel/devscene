@@ -42,7 +42,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_statistics_
 15. [x] **Task 15** — Drive a round's statistics through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Describe the round's statistics row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 17. [x] **Task 17** — Validate the new graph, and add the round's statistics to the config descriptions _(layer: general)_ _(points: 15)_
-18. [ ] **Task 18** — Name each closing entry of a round in the watcher, remote-execution and instruction-file documents _(layer: general)_ _(points: 15)_
+18. [x] **Task 18** — Name each closing entry of a round in the watcher, remote-execution and instruction-file documents _(layer: general)_ _(points: 15)_
 19. [ ] **Task 19** — Record the round's closing-entry decision in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 10)_
 
 ## Scope register
