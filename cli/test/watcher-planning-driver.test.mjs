@@ -31,7 +31,7 @@
  * and the watcher's raised-by suffix is its
  * `RAISED_BY_SUFFIX`, byte for byte; and a `user_review` round takes the same sequence with
  * `--engine user_review` at every launch and resume, whatever its ledger holds, its engine session's
- * prompt carrying `THE RUN DRIVER STARTED THIS ROUND` and that its Run gates ran as far as its test fixes,
+ * prompt carrying `THE RUN DRIVER STARTED THIS ROUND` and that where `RG` is open it runs Phase G from G.0,
  * after a hand-off at `next: RG` or `next: R5` alike, which sends it to the command's step 7 at the
  * ledger's first open entry, the pause clause, no resume clause and, with `phases.qa` on, no ask for
  * the UI-test plan update the driver made; its `stopped: budget` pauses as a task's does, and the next job
@@ -1442,8 +1442,8 @@ const ROUND_GATES_PASSED_HANDOFF = {
   files: { [LEDGER]: roundLedger(['R5']) },
 };
 const ROUND_HANDOFF_CLAUSE =
-  `${ROUND_STARTED}: its review file check, ledger, prompt-injection screen, working tree check, fix plan, fixes and UI-test plan update are done, ` +
-  "and so are its Run gates as far as its test fixes. Go to the command's step 7, start at the ledger's first open entry and repeat none of them. ";
+  `${ROUND_STARTED}: its review file check, ledger, prompt-injection screen, working tree check, fix plan, fixes and UI-test plan update are done. ` +
+  "Go to the command's step 7, start at the ledger's first open entry and repeat none of them; where RG is open, run Phase G from G.0. ";
 /** {@link BUDGET_STOP} on a round, whose pause record names the round's entry. */
 const ROUND_BUDGET_STOP = {
   ...BUDGET_STOP,

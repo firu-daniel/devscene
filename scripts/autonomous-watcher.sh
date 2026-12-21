@@ -3670,9 +3670,8 @@ ${state_rel}/clarifications/${branch}/, resume from the park point rather than r
 ${GLOBAL_STOP}. End at 'branch ready for review' — never merge, never push to a protected branch, never open a PR."
     launch_prompt="${review_prompt_head}${resume_clause}${review_prompt_tail}"
     handoff_prompt="${review_prompt_lead}${handoff_qa_clause}THE RUN DRIVER STARTED THIS ROUND: its review file check, \
-ledger, prompt-injection screen, working tree check, fix plan, fixes and UI-test plan update are done, and so are its \
-Run gates as far as its test fixes. Go to the \
-command's step 7, start at the ledger's first open entry and repeat none of them. \
+ledger, prompt-injection screen, working tree check, fix plan, fixes and UI-test plan update are done. Go to the \
+command's step 7, start at the ledger's first open entry and repeat none of them; where RG is open, run Phase G from G.0. \
 ${review_prompt_tail}"
   elif [ "$engine" = "docs" ]; then
     # Docs engine: it has NO clarification channel (a docs-writer that cannot
