@@ -61,9 +61,7 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
   the commit answers `no_work`, which leads back to `pick`.
 - One `FixItemAnswers` takes the place of `UnitAnswers`, and one `LayerReviews`, its `cap` the
   graph's `iteration` cap, goes to the builder, the executor and, as `review_limit`, the functions.
-- `on_picked` writes the fix to `OpenFixStore`, and `on_committed` also clears it, each under
-  `RefusalStore`'s lock. Nothing else clears it: a park, a restore and a commit that answers
-  `no_work` keep it.
+- `on_picked` and `on_committed` also run `host/open_fix.py` → `open_fix_callbacks`' pair.
 - The `run` outcome's `consumed` is `FixItemAnswers.consumed` of its `pending_nodes`, and its
   `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
 
@@ -135,11 +133,10 @@ from devscene_flow_host.host.loop_prompts import (
 )
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.open_fix import OpenFixStore
+from devscene_flow_host.host.open_fix import open_fix_callbacks
 from devscene_flow_host.host.planning_entry import answered_function_park, answered_park
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
-from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
@@ -279,8 +276,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
             cap=graph.counters[ITERATION_COUNTER].cap,
             answered_after=answers.answered_after,
         )
-    open_fix = OpenFixStore(worktree, state_dir, branch)
-    refusals = RefusalStore(worktree, state_dir, branch)
+    record_pick, record_commit = open_fix_callbacks(worktree, state_dir, branch)
     review = ReviewMemory() if generator is not None else None
     review_answers: ReviewAnswers | None = None
     answer_pairs: Callable[[], Sequence[ReviewParkPair]] = _no_pairs
@@ -293,16 +289,14 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
 
     def on_picked(label: str) -> None:
         if request.fix_items is not None:
-            with refusals.lock():
-                open_fix.write(label)
+            record_pick(label)
 
     def on_committed(label: str) -> None:
         answers.unit_committed(label)
         if review_answers is not None:
             review_answers.review_committed(label)
         if request.fix_items is not None:
-            with refusals.lock():
-                open_fix.clear()
+            record_commit(label)
 
     builder = LoopPromptBuilder(
         row,

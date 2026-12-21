@@ -41,9 +41,8 @@ The rule:
   of the round, the round line and `REVIEWED_FIX_LOOP_NODES`, `k` the highest-numbered test fix
   plan index of the gate key or, with none, the drive-start gate round; one `GateFixLoop` over it
   with that gate key, `row` `review_gate_fix_row(number, j)`, and per round a `LayerReviews` capped
-  at the graph's `iteration` cap whose `answered_after` is the answers'. Its `on_picked` writes the
-  fix to `OpenFixStore` and its `on_committed` clears it, each under `RefusalStore`'s lock, as
-  `host/loop_run.py` does.
+  at the graph's `iteration` cap whose `answered_after` is the answers'. Its `on_picked` and
+  `on_committed` are `host/open_fix.py` → `open_fix_callbacks`'.
 - One `ReviewAnswers` over the drive-start `resolve_gate_round(…).pairs`, labelled
   `GATES_ANSWER_LABEL`, is the writer's `Park answer:` clause and is consumed by
   `on_plan_committed`.
@@ -109,9 +108,8 @@ from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.host.loop_answers import ReviewAnswers
 from devscene_flow_host.host.loop_run import pending_nodes
 from devscene_flow_host.host.node_sessions import NodeSessions
-from devscene_flow_host.host.open_fix import OpenFixStore
+from devscene_flow_host.host.open_fix import open_fix_callbacks
 from devscene_flow_host.host.planning_run import graph_contracts
-from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.review_gate_fixes import start_round_fixes
 from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit
 from devscene_flow_host.host.row_walk import FirstDispatchExecutor, KillSwitchSignals
@@ -234,16 +232,7 @@ async def run_review_gates_row(
         round_line=line,
         nodes=REVIEWED_FIX_LOOP_NODES,
     )
-    open_fix = OpenFixStore(worktree, state_dir, branch)
-    refusals = RefusalStore(worktree, state_dir, branch)
-
-    def on_picked(label: str) -> None:
-        with refusals.lock():
-            open_fix.write(label)
-
-    def on_committed(label: str) -> None:
-        with refusals.lock():
-            open_fix.clear()
+    on_picked, on_committed = open_fix_callbacks(worktree, state_dir, branch)
 
     def reviews(loop_row: LoopRow) -> LayerReviews:
         return LayerReviews(

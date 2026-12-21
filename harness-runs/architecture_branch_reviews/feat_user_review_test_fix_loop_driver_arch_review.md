@@ -8,7 +8,7 @@ Branch `feat_user_review_test_fix_loop_driver`, reviewed 2026-12-21 against `ori
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — The round's open-fix record callbacks are copied from the fix row _(layer: devscene-flow-host)_
+1. [x] **Finding 2** — The round's open-fix record callbacks are copied from the fix row _(layer: devscene-flow-host)_
 2. [ ] **Finding 1** — The round's drive-start restore is a second copy of the fix row's _(layer: devscene-flow-host)_
 
 ## Should Fix
