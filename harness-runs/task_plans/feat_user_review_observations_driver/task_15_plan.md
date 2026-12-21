@@ -27,3 +27,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_user_review_observations_interruptions.py` passes, every expected answer, log line, commit subject and file text a literal.
 - In every case, every committed version of the observations file either lacks the round label or holds the whole block, each heading once.
+
+**Deviations from plan:**
+
+- Plan specified the PAUSE raised "by the push script on the statistics commit's push". In `fix_plan_drive_run.py` the fake commit wrapper pushes a `--push` commit itself with `git push` and never calls `push-branch.sh`, so a plant there would never fire on the statistics commit (the first run answered `(0, 'consumed:\nnext: R5c\n', '')`). Implemented as: the logging commit wrapper `main/bin/commit-on-branch.sh` creates the copy's PAUSE, once, when its arguments after `--repo <copy>` are `--artifact statistics-update --flip R5s --push`, the call that commits and pushes the statistics. The answer the plan states for this case, `stopped: pause`, is unchanged.

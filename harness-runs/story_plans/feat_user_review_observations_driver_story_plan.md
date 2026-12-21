@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_observation
 12. [x] **Task 12** — Keep the round statistics drive suites on their subject once the observations row exists _(layer: devscene-flow-host)_ _(points: 10)_
 13. [x] **Task 13** — Add the round's observations row to the user-review phase table, and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Drive a round's closing observations end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
-15. [ ] **Task 15** — Drive a round's closing observations through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
+15. [x] **Task 15** — Drive a round's closing observations through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
 16. [ ] **Task 16** — Describe the round's observations row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 17. [ ] **Task 17** — Validate the new graph, and add the round's observations to the config descriptions _(layer: general)_ _(points: 15)_
 18. [ ] **Task 18** — Say in the watcher, remote-execution and instruction-file documents that the driver writes a round's observations _(layer: general)_ _(points: 15)_
