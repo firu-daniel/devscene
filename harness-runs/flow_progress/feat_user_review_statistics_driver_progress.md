@@ -6,7 +6,7 @@
 - graph-hash: sha256:6146c3354fe7bf750bec05a24fb01b5b145c9f131bcf549701824a53f8493fde
 
 ## Planning
-- [ ] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
+- [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/feat_user_review_statistics_driver_task_prompt.md sha256=677c98f87f5c64e49fce90115edf9a79808b38c9817749d3498cf38e986febe1
 - [ ] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
