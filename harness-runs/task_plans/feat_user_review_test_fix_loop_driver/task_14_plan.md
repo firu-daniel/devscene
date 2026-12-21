@@ -27,3 +27,9 @@
 
 - `grep -n "as far as its test fixes\|SESSION_FIX_LINE" devscene-flow-host/README.md` finds nothing.
 - Every module and symbol the two paragraphs name exists: `git grep -n "def unfinished_gate_fix\|def start_round_fixes\|def review_gate_fix_row" -- devscene-flow-host/src` finds each.
+
+**Deviations from plan:**
+
+- The phrase "as far as its test fixes" was not in the README at `HEAD`. The paragraph instead said the walk handed off at `RG` on the `fix` arm and that the engine session fixes the round's findings. That text is what was replaced.
+- Two more README sentences said the same thing, and both were corrected: **A user-review round's start.** ("QA, the round's test fixes and every step after `RG` are the engine session's") and **The phase table.** ("`RG` on the `fix` arm and on `in-session`"). Both are in this task's one target file.
+- The **A user-review round's Run gates.** lead no longer calls the task run's fix loop "unchanged", since the round now reuses `GateFixLoop`. It now says the task run's loop stays unreviewed (`gate_fix_row`).

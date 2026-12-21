@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_test_fix_lo
 11. [x] **Task 11** — Hold the round's fix loop to the canonical loop and the documents _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Prove a round's test fixes through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 13** — Prove that an interrupted test fix of a round loses nothing _(layer: devscene-flow-host)_ _(points: 20)_
-14. [ ] **Task 14** — Document the round's test fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
+14. [x] **Task 14** — Document the round's test fixes in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 15. [ ] **Task 15** — Say in the plugin's flow document that the driver makes a round's test fixes, and roll up their assumptions _(layer: plugin)_ _(points: 10)_
 16. [ ] **Task 16** — Update the text an adopter receives about a round's test fixes _(layer: cli)_ _(points: 10)_
 17. [ ] **Task 17** — Update the setting's documentation and this repository's graph copy _(layer: general)_ _(points: 10)_
