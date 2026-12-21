@@ -22,6 +22,8 @@
   - A `names` predicate accepting only `Finding 1 of gate round 1 of user-review round 2` gives that unit's answer to `notes_for` of that label, and to no `Finding 1 of gate round 1 of user-review round 1` label.
   - `answered_after` reads a review-limit line from a question naming the accepted unit.
   - The existing cases stay unchanged and pass.
+  - **Deviations from plan:** The `nodes` case drops a pair raised at `commit` instead of at `gates`. The suite's graph is `user_review_fixes.graph.json`, which has no `gates` node, and the run-gates graph gets `implement` and `limit` only in Task 8. A pair at a node the graph lacks is already dropped by `_raised_by_graph`, so a `gates` pair would not show that `nodes` filters anything. `commit` is a function node `UnitAnswers` keeps with `function_parks=True`, so dropping it shows the `nodes` filter at work.
+    - **Assumption:** Without `round_line`, the pairs are read exactly as before, with top-level and archived pairs each filtered by `_raised_by_graph` before they are merged. With `round_line`, the top-level indices that decide `archived` are every top-level answered pair, unfiltered, as the plan states. This is reversible: it is one branch of the constructor.
 
 **Verification:**
 

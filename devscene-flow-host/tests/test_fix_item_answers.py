@@ -5,6 +5,8 @@ session raised.
 - `consumed` is ascending top-level indices alone: a fix that landed in this drive, a fix not open
   in this round's plan, and a question naming no fix unless the walk still waits at its node. A plan
   that cannot be read closes no fix.
+- A round line keeps only the questions carrying it, `nodes` only those raised at one of them, and
+  `names` decides which unit is a fix.
 
 The graph is the real `cli/templates/scripts/flows/user_review_fixes.graph.json`, read only; the
 questions and the plan are planted under `tmp_path`. Every expected value is a literal written from
@@ -14,6 +16,7 @@ Deliberately not covered:
 - The rendering of the notes beyond its first line and the answer: `tests/test_loop_prompts.py`.
 """
 
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Final
 
@@ -21,7 +24,7 @@ from graphscene import Failed, FunctionNode, load_graph_file
 
 from devscene_flow_host.host.call_failures import function_failure_park
 from devscene_flow_host.host.fix_item_answers import FixItemAnswers
-from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW, fix_item_row
+from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW, fix_item_row, names_fix
 
 _GRAPH: Final = load_graph_file(
     Path(__file__).resolve().parents[2]
@@ -226,6 +229,88 @@ def test_a_plan_that_cannot_be_read_closes_no_fix(tmp_path: Path) -> None:
     _plant(tmp_path, 1, "user_review_fixes implement", _escalation(_ROUND_1))
     _plant(tmp_path, 2, "user_review_fixes pick", _failed_call("pick"))
     assert _answers(tmp_path).consumed(()) == (2,)
+
+
+# --- A round's test fixes ----------------------------------------------------------------------
+
+
+_GATE_1: Final = "Finding 1 of gate round 1 of user-review round 1"
+_GATE_2: Final = "Finding 1 of gate round 1 of user-review round 2"
+
+
+def _round_answers(
+    root: Path,
+    *,
+    names: Callable[[str], bool] = names_fix,
+    round_line: str | None = None,
+    nodes: Collection[str] | None = None,
+) -> FixItemAnswers:
+    return FixItemAnswers(
+        _GRAPH,
+        fix_item_row(2),
+        repo_root=root,
+        state_dir="state",
+        branch="feat_x",
+        names=names,
+        round_line=round_line,
+        nodes=nodes,
+    )
+
+
+def test_a_round_line_keeps_only_that_rounds_pairs(tmp_path: Path) -> None:
+    _plan(tmp_path, " ", suffix="_2")
+    line_2 = "\nRun gates: user-review round 2\n"
+    line_1 = "\nRun gates: user-review round 1\n"
+    _plant(tmp_path, 1, "user_review_fixes implement", _escalation(_ROUND_2) + line_2)
+    _plant(tmp_path, 2, "user_review_fixes implement", _escalation(_ROUND_2) + line_1)
+    body = _escalation(_ROUND_2) + line_2
+    _plant(tmp_path, 3, "user_review_fixes implement", body, archived=True)
+    answers = _round_answers(tmp_path, round_line="Run gates: user-review round 2")
+
+    notes = answers.notes_for(_ROUND_2)
+
+    assert "Ruling 1." in notes
+    assert "Ruling 2." not in notes
+    assert "Ruling 3." in notes
+    answers.unit_committed(_ROUND_2)
+    assert answers.consumed(()) == (1,)
+
+
+def test_nodes_drop_a_pair_raised_at_another_node(tmp_path: Path) -> None:
+    _plan(tmp_path, "x", suffix="_2")
+    _plant(tmp_path, 1, "user_review_fixes implement", _escalation(_ROUND_2))
+    _plant(tmp_path, 2, "user_review_fixes limit", _limit(_ROUND_2, "cli", 4))
+    body = _escalation(_ROUND_2, node="commit", reason="no_work")
+    _plant(tmp_path, 3, "user_review_fixes commit", body)
+    answers = _round_answers(tmp_path, nodes={"implement", "limit"})
+
+    notes = answers.notes_for(_ROUND_2)
+
+    assert "Ruling 1." in notes
+    assert "Ruling 2." in notes
+    assert "Ruling 3." not in notes
+    assert answers.consumed(()) == (1, 2)
+
+
+def test_a_names_predicate_decides_which_unit_is_a_fix(tmp_path: Path) -> None:
+    _plant(tmp_path, 1, "user_review_fixes implement", _escalation(_GATE_2))
+    _plant(tmp_path, 2, "user_review_fixes implement", _escalation(_GATE_1))
+    answers = _round_answers(tmp_path, names=lambda unit: unit == _GATE_2)
+
+    assert "Ruling 1." in answers.notes_for(_GATE_2)
+    assert "Ruling 1." not in answers.notes_for(_GATE_1)
+    # No plan is planted, so only a landing closes a named fix; `_GATE_1` names none.
+    assert answers.consumed(()) == (2,)
+    answers.unit_committed(_GATE_2)
+    assert answers.consumed(()) == (1, 2)
+
+
+def test_a_limit_answer_counts_for_the_accepted_unit(tmp_path: Path) -> None:
+    _plant(tmp_path, 1, "user_review_fixes limit", _limit(_GATE_2, "cli", 3))
+    _plant(tmp_path, 2, "user_review_fixes limit", _limit(_GATE_1, "cli", 5))
+    answers = _round_answers(tmp_path, names=lambda unit: unit == _GATE_2)
+    assert answers.answered_after(_GATE_2, "cli") == 3
+    assert answers.answered_after(_GATE_1, "cli") == -1
 
 
 def test_with_no_clarification_folder_there_is_nothing(tmp_path: Path) -> None:

@@ -24,7 +24,7 @@ Constraints that bind the whole story:
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_test_fix_loop_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Name the folder a round's test-fix reviews go in _(layer: devscene-flow-host)_ _(points: 10)_
-2. [ ] **Task 2** — Read one round's test-fix answers by its round line _(layer: devscene-flow-host)_ _(points: 15)_
+2. [x] **Task 2** — Read one round's test-fix answers by its round line _(layer: devscene-flow-host)_ _(points: 15)_
 3. [ ] **Task 3** — Key the Run gates fix loop by gate key and give a round its reviewed row _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Let a loop park open with a round's line _(layer: devscene-flow-host)_ _(points: 10)_
 5. [ ] **Task 5** — Park a round's stopped test fix with its round's line _(layer: devscene-flow-host)_ _(points: 15)_
