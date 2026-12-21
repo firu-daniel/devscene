@@ -5,7 +5,7 @@ review_mode: full
 
 ## Must Fix
 1. **Index structure — the `Top risks:` paragraph is longer than step 7 (a) allows (`feat_user_review_observations_driver_story_plan.md`)**
-   `/Users/daniel/Work/devscene/plugin/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet, requires the `Top risks:` paragraph to be "2–3 sentences, never a list". The index's paragraph has five sentences: one sentence per risk plus one sentence per risk naming the task that guards it. The Context's word count (475, by the bullet's `awk` command) is within the cap. That is the only criterion it meets here.
+   `~/Work/devscene/plugin/agents/task-plan-writer.md` → `## Process` → step 7 (a), the **story-level background only.** bullet, requires the `Top risks:` paragraph to be "2–3 sentences, never a list". The index's paragraph has five sentences: one sentence per risk plus one sentence per risk naming the task that guards it. The Context's word count (475, by the bullet's `awk` command) is within the cap. That is the only criterion it meets here.
    **Raised against:** "**Top risks:** The likeliest failure is a closing block that counts the task run's or an earlier round's units, because their labels and folders repeat. Task 9 scopes every condition by the round's commits, … The third is the existing round statistics suites breaking once the new row exists, which Task 12 prevents before Task 13 adds it."
    **Must hold:** The `Top risks:` paragraph of the story index's `## Context` is two or three sentences. Together they name the plan's likeliest failure modes and the task that guards each.
    **Class:** Broken contract
