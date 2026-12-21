@@ -25,3 +25,8 @@
 - `tests/test_user_review_run_gates_drive.py` and `tests/test_user_review_run_gates_interruptions.py` each pass on their own.
 - `git grep -n "next: R5\\\\n" -- devscene-flow-host/tests/test_user_review_run_gates_drive.py devscene-flow-host/tests/test_user_review_run_gates_interruptions.py` prints nothing.
 - Neither harness module spells a user-review flow name in `_ROUND_FLOWS`.
+
+**Deviations from plan:**
+- `test_user_review_run_gates_interruptions.py`'s header names no hand-off entry, so it gained no line: only its constant and its `next: R5d` literals changed. The drive suite's header line now says it hands off at `R5d`.
+- The other suites built on the edited harness modules — `test_user_review_fixes_drive.py`, `test_user_review_fixes_interruptions.py`, `test_user_review_ui_test_plan_drive.py`, `test_user_review_ui_test_plan_interruptions.py` (through `ui_test_plan_drive_run.py`) — were not run: they are test files this unit did not edit (`unit_loop_core.md` → `## The test-run rule` point 1); deferred to the Run gates phase.
+- Tree guard `test/no-container-home-paths.test.mjs` (covers `**/*.md`) was selected only by the untracked `harness-runs/improvement_observations/feat_user_review_statistics_driver.md`, which this unit did not write; skipped: neither `.claude/context/devscene-flow-host.md` nor `.claude/context/conventions.md` states a single-file command for a `cli/test/*.mjs` file.

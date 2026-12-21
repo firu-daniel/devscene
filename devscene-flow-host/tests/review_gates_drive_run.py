@@ -5,8 +5,10 @@ launcher scripted and the round's test fix plan commit made as `unit-commit-lib.
 `ReviewGatesRun` is `FixItemRun` with `phases.qa` off, `init`'s ignore rule for the test-run log
 directory's contents, and a round planted by `plant_round`: its
 review, its fix plan with every entry `[x]`, and a ledger with `R0`–`R3` ticked, `RU` and `R4`
-`[-]`, and `RG` and `R5` open, all committed, so a drive's first row to run is the round's Run
-gates.
+`[-]`, and `RG` and the round's closing entries open, `R5d` as `docs_mark` gives it, all
+committed, so a drive's first row to run is the round's Run gates. Its graph hash is over the
+flows of `host/phases.py` → `SETUP_TABLES["user_review"]` then `PHASE_TABLES["user_review"]`, in
+table order, so it is the one the drive computes and the graph-change gate does not park.
 - `plant_round` with `test_fixes` also commits gate round `gate_round`'s test fix plan,
   `open_test_fix_plan`'s: Finding `K` is the `K`th title, open, Must Fix, in layer `app`, with
   `finding_<K>.md` beside the index.
@@ -52,6 +54,7 @@ from typing import Final
 import pytest
 
 import fake_launcher
+from devscene_flow_host.host.phases import PHASE_TABLES, SETUP_TABLES
 from drive_scripts import drive_record, run_digest
 from fake_launcher import LauncherStep
 from fix_item_drive_run import Fix, FixItemRun, plan_files
@@ -61,12 +64,8 @@ TEST_FIX_WRITER: Final = "test-fix-plan-writer"
 PLANS: Final = "state/test_fix_plans"
 LOGS: Final = "state/test_run_logs/feat_x"
 _SCRIPTS: Final = Path(__file__).resolve().parents[2] / "cli" / "templates" / "scripts"
-_ROUND_FLOWS: Final = (
-    "user_review_setup",
-    "user_review_fix_planning",
-    "user_review_fixes",
-    "user_review_ui_test_plan",
-    "user_review_run_gates",
+_ROUND_FLOWS: Final = tuple(
+    phase.flow for phase in SETUP_TABLES["user_review"] + PHASE_TABLES["user_review"]
 )
 _LANDED: Final = Fix(1, "Centre the button")
 # `init`'s contents rule for the test-run log directory (`cli/src/generators/repoRoot.ts` →
@@ -92,7 +91,11 @@ _LEDGER_TEXT: Final = (
     "- [-] RU. UI-test plan updated for the fixes\n"
     "- [-] R4. QA passed\n"
     "- [ ] RG. Run gates passed\n"
-    "- [ ] R5. Post-user-review statistics committed\n"
+    "- [{docs}] R5d. Docs phase resolved\n"
+    "- [ ] R5s. Post-user-review statistics resolved\n"
+    "- [ ] R5o. Improvement observations resolved\n"
+    "- [ ] R5c. Clarification digest resolved\n"
+    "- [ ] R5. Round complete\n"
 )
 
 # Called as `--repo <copy> --unit review_plan_file --plan <index> [--extra <dir>]`.
@@ -210,11 +213,17 @@ class ReviewGatesRun(FixItemRun):
         wrapper.chmod(0o755)
 
     def plant_round(
-        self, *fixes: Fix, number: int = 1, test_fixes: Sequence[str] = (), gate_round: int = 1
+        self,
+        *fixes: Fix,
+        number: int = 1,
+        test_fixes: Sequence[str] = (),
+        gate_round: int = 1,
+        docs_mark: str = " ",
     ) -> None:
         """Commits round `number` with its fixes landed; `fixes` is in plan order, `_LANDED`
         when none is given. `test_fixes` are the titles of an open test fix plan of gate round
-        `gate_round`, as `open_test_fix_plan` writes it, committed with it."""
+        `gate_round`, as `open_test_fix_plan` writes it, committed with it. `docs_mark` is
+        `R5d`'s mark."""
         suffix = "" if number == 1 else f"_{number}"
         review = f"state/user_reviews/feat_x_review{suffix}.md"
         text = f"1. An observation of round {number}\n"
@@ -226,6 +235,7 @@ class ReviewGatesRun(FixItemRun):
             },
             LEDGER: _LEDGER_TEXT.format(
                 number=number,
+                docs=docs_mark,
                 digest=run_digest(_SCRIPTS / "flows", _ROUND_FLOWS),
                 review=review,
                 sha=hashlib.sha256(text.encode("utf-8")).hexdigest(),

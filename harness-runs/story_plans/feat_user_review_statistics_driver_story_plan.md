@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_statistics_
 9. [x] **Task 9** — Let `StatisticsFunctions` serve a round's entry and artifact _(layer: devscene-flow-host)_ _(points: 15)_
 10. [x] **Task 10** — Add `run_review_statistics_row`, with its re-entry rule and the paths it leaves _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Hold the round's statistics graph to the user-review core _(layer: devscene-flow-host)_ _(points: 10)_
-12. [ ] **Task 12** — Plant the closing entries in the round drive harnesses, and derive their flows from the tables _(layer: devscene-flow-host)_ _(points: 15)_
+12. [x] **Task 12** — Plant the closing entries in the round drive harnesses, and derive their flows from the tables _(layer: devscene-flow-host)_ _(points: 15)_
 13. [ ] **Task 13** — Add the round's statistics row to the user-review phase table _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Drive a round's statistics end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Drive a round's statistics through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
