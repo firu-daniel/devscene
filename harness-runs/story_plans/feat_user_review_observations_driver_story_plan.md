@@ -25,7 +25,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_observation
 
 1. [x] **Task 1** — Ship the `user_review_improvement_observations` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Say in the CLI's descriptions that the driver writes a round's closing observations _(layer: cli)_ _(points: 10)_
-3. [ ] **Task 3** — State the driver's round label in the observations module's script-driven path _(layer: plugin)_ _(points: 10)_
+3. [x] **Task 3** — State the driver's round label in the observations module's script-driven path _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Skip the round's observations step when `R5o` is resolved, and report the driver's observations in the Done summary _(layer: plugin)_ _(points: 15)_
 5. [ ] **Task 5** — State the driver's `R5o` flip in the ledger document and the flow document _(layer: plugin)_ _(points: 10)_
 6. [ ] **Task 6** — Name the round's observations entry and let the driver flip it _(layer: devscene-flow-host)_ _(points: 10)_
