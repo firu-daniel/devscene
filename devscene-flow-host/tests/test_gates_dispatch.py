@@ -3,10 +3,12 @@ prompts from their G.2 headings and fills them from the tree at each dispatch â€
 the earlier logs present or `none`, the round's plan, findings and review paths, the review
 folder's next free index at `arch` and the recorded findings at `revise` â€” sending the `Park
 answer:` clause only on the `answer` arm, its pairs joined by `; `, and refusing a block count
-other than 1, an unknown dispatch node and a `revise` with no findings recorded. `GatesExecutor`
-narrates the graph's own heartbeat and maps the writer's and the gate's returns: a gate `PASS` or
-`FAIL` needs its saved file, and only a `FAIL`'s is recorded as findings. Both pass an `implement`
-dispatch to what was injected for it, and refuse it when nothing was.
+other than 1, an unknown dispatch node and a `revise` with no findings recorded; with a review
+`gate_key` every path is that key's and a `task` index pending an answer delivers no pair.
+`GatesExecutor` narrates the graph's own heartbeat and maps the writer's and the gate's returns: a
+gate `PASS` or `FAIL` needs its saved file, and only a `FAIL`'s is recorded as findings; a writer's
+index is checked at its `gate_key`. Both pass an `implement` dispatch to what was injected for it,
+and refuse it when nothing was.
 
 The graph is a copy of this checkout's `cli/templates/scripts/flows/task_run_gates.graph.json` and
 the core a minimal one carrying the three headings, both planted under `tmp_path`, so no case
@@ -245,6 +247,53 @@ def test_the_arch_prompt_takes_the_review_folders_next_free_index(tmp_path: Path
     )
 
 
+def test_a_review_gate_key_names_the_rounds_paths_and_ignores_a_pending_task_index(
+    tmp_path: Path,
+) -> None:
+    root = _repo(tmp_path)
+    _answer_arm(root)
+    commit(
+        root,
+        [_write(root, "harness-runs/test_fix_plans/feat_x_review_2_round_1.md", _DONE)],
+        "plant the round's first index",
+    )
+    _write(root, "harness-runs/test_run_logs/feat_x/review_2_round_1.log", "fail\n")
+    _write(root, "harness-runs/test_fix_plan_reviews/feat_x_review_2_round_2/review_0.md", "x\n")
+    memory = GatesMemory()
+    memory.record_findings("harness-runs/test_fix_plan_reviews/feat_x_review_2_round_2/review_0.md")
+    pairs = _Pairs()
+    builder = GatesPromptBuilder(
+        load_graph_file(_graph(tmp_path)),
+        plugin_dir=_plugin(tmp_path),
+        repo_root=root,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        memory=memory,
+        answer_pairs=pairs,
+        fix_prompt=_fix_prompt,
+        gate_key="review_2",
+    )
+    assert builder(_dispatch("write", "test-fix-plan-writer", 0)) == (
+        "Write the test fix plan. Branch: feat_x. "
+        "Test log: harness-runs/test_run_logs/feat_x/review_2_round_2.log. "
+        "Earlier logs: harness-runs/test_run_logs/feat_x/review_2_round_1.log. "
+        "Output: harness-runs/test_fix_plans/feat_x_review_2_round_2.md."
+    )
+    assert builder(_dispatch("revise", "test-fix-plan-writer", 1)) == (
+        "Revise the test fix plan at harness-runs/test_fix_plans/feat_x_review_2_round_2.md per "
+        "architecture findings: "
+        "harness-runs/test_fix_plan_reviews/feat_x_review_2_round_2/review_0.md."
+    )
+    assert builder(_dispatch("arch", "architecture-reviewer", 0)) == (
+        "story_path: harness-runs/test_fix_plans/feat_x_review_2_round_2.md\n"
+        "task_files_dir: harness-runs/test_fix_plans/feat_x_review_2_round_2/\n"
+        "prompt_path: harness-runs/test_run_logs/feat_x/review_2_round_2.log\n"
+        "findings_folder: harness-runs/test_fix_plan_reviews/feat_x_review_2_round_2/\n"
+        "iteration: 1"
+    )
+    assert pairs.calls == 0
+
+
 def test_a_heading_with_two_blocks_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError) as raised:
         GatesPromptBuilder(
@@ -430,6 +479,29 @@ def test_a_returned_writer_that_wrote_no_index_fails(tmp_path: Path) -> None:
         "agent",
         "test-fix-plan-writer returned and wrote no harness-runs/test_fix_plans/"
         "feat_x_task_round_1.md",
+    )
+
+
+def test_a_review_gate_keys_writer_is_checked_against_the_rounds_index(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    _write(root, _INDEX_1, _NOT_FIXABLE)
+    lines: list[str] = []
+    executor = GatesExecutor(
+        _Stub(Completed("returned")),
+        graph=load_graph_file(_graph(tmp_path)),
+        repo_root=root,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        memory=GatesMemory(),
+        documents=lambda node: {"outcome": "returned", "fixable": 0},
+        narrate=lines.append,
+        gate_key="review_2",
+    )
+    result = asyncio.run(executor.run(_dispatch("write", "test-fix-plan-writer")))
+    assert result == Failed(
+        "agent",
+        "test-fix-plan-writer returned and wrote no harness-runs/test_fix_plans/"
+        "feat_x_review_2_round_1.md",
     )
 
 

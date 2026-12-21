@@ -14,10 +14,12 @@ plan` and `### G.2.2 Revise the test fix plan`, read from each node's `promptSou
   `records/prompt_blocks.py`. A node other than the three and `IMPLEMENT_NODE`, one of the three
   with no `promptSource`, a block count other than 1, or a `write` or `revise` block not ending in
   `PARK_ANSWER_SUFFIX` is a `ValueError` naming the node and heading; a `RecordError` propagates.
-- Each of their calls reads `resolve_gate_round` for `TASK_GATE_KEY` and fills the block in one
-  pass, so a substituted value is never rescanned: `<branch>`; `<log>`, the round's `gate_log_path`;
-  `<paths or none>`, each earlier round's log present under `repo_root`, joined by `, `, or `none`;
-  `<test_fix_plan_path>`, `<test_fix_findings_dir>`, `<test_fix_review_folder>` at the round;
+- Each of their calls reads `resolve_gate_round` for the constructor's `gate_key` — `TASK_GATE_KEY`,
+  its default, for the task engine, `review_gate_key(<n>)` for user-review round `<n>` — and every
+  path below is that key's. It fills the block in one pass, so a substituted value is never
+  rescanned: `<branch>`; `<log>`, the round's `gate_log_path`; `<paths or none>`, each earlier
+  round's log present under `repo_root`, joined by `, `, or `none`; `<test_fix_plan_path>`,
+  `<test_fix_findings_dir>`, `<test_fix_review_folder>` at the round;
   at `arch`, `<test_fix_review_index>`, the review folder's `next_review_index`, never the counter;
   at `revise`, `<findings_file>`, `GatesMemory.findings()`, its absence a `ValueError`. Every other
   `<…>` stays literal.
@@ -159,8 +161,10 @@ class GatesPromptBuilder:
         memory: GatesMemory,
         answer_pairs: Callable[[], Sequence[ReviewParkPair]],
         fix_prompt: Callable[[Dispatch], str] | None = None,
+        gate_key: str = TASK_GATE_KEY,
     ) -> None:
         self._repo_root = repo_root
+        self._gate_key = gate_key
         self._state_dir = state_dir
         self._branch = branch
         self._memory = memory
@@ -202,20 +206,20 @@ class GatesPromptBuilder:
         block = self._blocks.get(dispatch.node)
         if block is None:
             raise ValueError(f"graph has no dispatch node '{dispatch.node}'")
-        state_dir, branch = self._state_dir, self._branch
-        gate_round = resolve_gate_round(self._repo_root, state_dir, branch, TASK_GATE_KEY)
+        state_dir, branch, key = self._state_dir, self._branch, self._gate_key
+        gate_round = resolve_gate_round(self._repo_root, state_dir, branch, key)
         if self._last is not None and self._last[:2] == (dispatch, gate_round):
             return self._last[2]
         j = gate_round.number
-        logs = [gate_log_path(state_dir, branch, TASK_GATE_KEY, k) for k in range(1, j)]
+        logs = [gate_log_path(state_dir, branch, key, k) for k in range(1, j)]
         earlier = [log for log in logs if (self._repo_root / log).is_file()]
-        review_folder = test_fix_review_folder(state_dir, branch, TASK_GATE_KEY, j)
+        review_folder = test_fix_review_folder(state_dir, branch, key, j)
         values = {
             BRANCH_TOKEN: branch,
-            LOG_TOKEN: gate_log_path(state_dir, branch, TASK_GATE_KEY, j),
+            LOG_TOKEN: gate_log_path(state_dir, branch, key, j),
             EARLIER_LOGS_TOKEN: ", ".join(earlier) or NO_EARLIER_LOGS,
-            PLAN_PATH_TOKEN: test_fix_plan_path(state_dir, branch, TASK_GATE_KEY, j),
-            FINDINGS_DIR_TOKEN: test_fix_findings_dir(state_dir, branch, TASK_GATE_KEY, j),
+            PLAN_PATH_TOKEN: test_fix_plan_path(state_dir, branch, key, j),
+            FINDINGS_DIR_TOKEN: test_fix_findings_dir(state_dir, branch, key, j),
             REVIEW_FOLDER_TOKEN: review_folder,
         }
         if dispatch.node == ARCH_NODE:
@@ -254,8 +258,10 @@ class GatesExecutor:
         documents: Callable[[str], Mapping[str, object] | None],
         narrate: Callable[[str], None],
         fix: Executor | None = None,
+        gate_key: str = TASK_GATE_KEY,
     ) -> None:
         self._inner = inner
+        self._gate_key = gate_key
         self._graph = graph
         self._repo_root = repo_root
         self._state_dir = state_dir
@@ -302,9 +308,9 @@ class GatesExecutor:
         if not isinstance(fixable, int) or isinstance(fixable, bool):
             return Failed("infra", f"{RETURNED_OUTCOME} carries no {FIXABLE_FIELD}")
         gate_round = await asyncio.to_thread(
-            resolve_gate_round, self._repo_root, self._state_dir, self._branch, TASK_GATE_KEY
+            resolve_gate_round, self._repo_root, self._state_dir, self._branch, self._gate_key
         )
-        plan = test_fix_plan_path(self._state_dir, self._branch, TASK_GATE_KEY, gate_round.number)
+        plan = test_fix_plan_path(self._state_dir, self._branch, self._gate_key, gate_round.number)
         if not await asyncio.to_thread((self._repo_root / plan).is_file):
             return Failed("agent", f"{WRITER_AGENT} {RETURNED_OUTCOME} and wrote no {plan}")
         if fixable == 0:

@@ -26,3 +26,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_run_gates.py` passes, and so does `tests/test_gates_dispatch.py`, run the same way.
 - Every task-run case in both suites passes unchanged.
+
+**Deviations from plan:**
+- `test_gates_dispatch.py` also gained `test_a_review_gate_keys_writer_is_checked_against_the_rounds_index`: `GatesExecutor` takes `gate_key` too, and no prompt case reaches its `_writer` index check.
+- `run_gates.py`'s docstring no longer says the `fix` arm "sends the walk into the fix loop": with a user-review round's `fix_loop=None` graph, the arm ends the walk.
