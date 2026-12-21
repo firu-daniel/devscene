@@ -27,3 +27,6 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_review_gates_agreement.py` passes.
 - With the round graph's `resolve` → `fix` edge pointed at `write` in a planted copy, the new check reports it.
+  - **Deviations from plan:**
+    - **Assumption:** check 22 holds each hand-off edge to *a* `TerminalNode` of the graph instead of naming one terminal id. The graph has one terminal node, `gates_end`, and no host constant names it. A binding (a stop included) or a route to any non-terminal node is a finding. To name a single terminal later, change one comparison in `_hand_off_violations`.
+    - Added one case the plan did not list, `test_a_gate_key_the_host_does_not_derive_is_reported`. It plants the core with the `<gate_key>` cell changed, so the cell check cannot pass vacuously. This follows the pattern of the sibling file `test_run_gates_agreement.py`.

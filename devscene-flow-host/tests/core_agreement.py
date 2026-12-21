@@ -1,10 +1,10 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
 planning graph, the two setup graphs, the fix-planning graph, the user-review fixes graph, the
 user-review UI-test plan graph, the unit-loop graph, the two review graphs, the branch review
-graph, the skeptic review graph, the Run gates graph, the docs-survey graph, the branch-statistics
-graph, the improvement-observations graph, the clarification-digest graph and the run-complete
-graph — agrees with the plugin documents it duplicates, and its flow's function table binds its
-functions.
+graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
+docs-survey graph, the branch-statistics graph, the improvement-observations graph, the
+clarification-digest graph and the run-complete graph — agrees with the plugin documents it
+duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
@@ -31,11 +31,12 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `` `>= <N>` `` under the `### ` heading `META_NODE`'s `promptSource` names, in the document it
   names, up to the next `### ` — never the flow core; the finding names that heading. A meta
   node with no parseable `promptSource` yields no value, a finding naming the node. For
-  `task_run_gates` the cap equals every `` `>= <N>` `` under the `### ` heading
-  `host/gates_dispatch.py` → `ARCH_NODE`'s `promptSource` names, read the same way, and the
-  core's safety phrase, which states the planning loop's cap, is not read; an `ARCH_NODE` with no
-  parseable `promptSource`, or a heading yielding no value, is a finding naming the node or the
-  heading. For `user_review_fix_planning` the cap equals every number in the core's
+  `task_run_gates` and `user_review_run_gates` the cap equals every `` `>= <N>` `` under the
+  `### ` heading `host/gates_dispatch.py` → `ARCH_NODE`'s `promptSource` names, read the same
+  way, and the core's safety phrase, which states the planning loop's cap, is not read; an
+  `ARCH_NODE` with no parseable `promptSource`, or a heading yielding no value, is a finding
+  naming the node or the heading. For `user_review_fix_planning` the cap equals every number in
+  the core's
   `` `fix_round − cap_base` has reached <n> ``, and the `convergingFrom` of every review loop's
   round node equals every number in its `` `full` while `fix_round − cap_base < <n>` ``, reported
   at `nodes.<id>.convergingFrom`. Not run for `user_review_ui_test_plan`: its core states no cap
@@ -76,7 +77,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `user_review_fix_planning`, `host/ui_test_plan_step.py` → `UI_TEST_PLAN_FUNCTIONS` for
   `user_review_ui_test_plan`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
-  `RUN_GATES_FUNCTIONS` for `task_run_gates`, `host/docs_survey_step.py` →
+  `RUN_GATES_FUNCTIONS` for `task_run_gates` and `user_review_run_gates`,
+  `host/docs_survey_step.py` →
   `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
   `STATISTICS_FUNCTIONS` for `task_branch_statistics`, `host/observations_step.py` →
   `OBSERVATIONS_FUNCTIONS` for `task_improvement_observations`,
@@ -125,11 +127,11 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `nodes.questions_push.outcomes` when the edge is missing, and at `nodes` when the function
   node is; with `verdicts`, that one park covers the questions of both verdicts. The
   `FAILURE_OUTCOME` edge is check 12's alone, so a misrouted failure is reported once.
-- 18 `gate-stops`, for `task_run_gates` only: the `gates` function node's `host/run_gates.py` →
-  `ROUND_CAP_OUTCOME` edge is a binding edge to a stop binding with the reason `round_cap`,
-  reported at `nodes.gates.outcomes.round_cap` when it routes to a node, binds elsewhere or
-  carries another reason, at `nodes.gates.outcomes` when the edge is missing, and at `nodes` when
-  the function node is.
+- 18 `gate-stops`, for `task_run_gates` and `user_review_run_gates` only: the `gates` function
+  node's `host/run_gates.py` → `ROUND_CAP_OUTCOME` edge is a binding edge to a stop binding with
+  the reason `round_cap`, reported at `nodes.gates.outcomes.round_cap` when it routes to a node,
+  binds elsewhere or carries another reason, at `nodes.gates.outcomes` when the edge is missing,
+  and at `nodes` when the function node is.
 - 19 `limit-guards-implement`, for `user_review_fixes` only: `host/entry_loop.py` → `LIMIT_NODE`
   is a function node whose `function` is `CHECK_REVIEW_LIMIT`, reported at
   `nodes.limit.function`; it declares `WITHIN_OUTCOME` and `SPENT_OUTCOME`, reported at
@@ -152,6 +154,12 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   its `onCap` is a stop binding with the reason `host/ui_test_plan_exits.py` →
   `PLAN_CHANGED_REASON`, reported at `nodes.commit_update.outcomes.redo.onCap`. That counter's
   `cap` is 2, reported at `counters.redo.cap`, or at `counters` when the counter is missing.
+- 22 `round-hand-off`, for `user_review_run_gates` only: the `resolve` function node's
+  `host/run_gates.py` → `FIX_OUTCOME` edge and the `gates` function node's `IN_SESSION_OUTCOME`
+  edge each route to a terminal node, reported at `nodes.<id>.outcomes.<outcome>` for a binding or
+  a route to any other node, at `nodes.<id>.outcomes` when the edge is missing, and at `nodes`
+  when the function node is; and no node is named in `host/fix_loop.py` → `FIX_LOOP_NODES`,
+  reported at `nodes.<id>`.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
@@ -195,6 +203,7 @@ from graphscene import (
     RoundNode,
     RouteEdge,
     StopBinding,
+    TerminalNode,
     Violation,
 )
 
@@ -225,7 +234,7 @@ from devscene_flow_host.host.entry_loop import (
     ReviewGenerator,
 )
 from devscene_flow_host.host.fix_item_row import FIX_ITEMS_FLOW, fix_item_row
-from devscene_flow_host.host.fix_loop import IMPLEMENT_NODE
+from devscene_flow_host.host.fix_loop import FIX_LOOP_NODES, IMPLEMENT_NODE
 from devscene_flow_host.host.fix_plan_functions import (
     COMMIT_FIX_PLAN,
     COMMIT_FIX_PLAN_DRAFT,
@@ -272,6 +281,8 @@ from devscene_flow_host.host.planning_functions import (
 from devscene_flow_host.host.run_complete_step import RUN_COMPLETE_FUNCTIONS, TICK_RUN_COMPLETE
 from devscene_flow_host.host.run_gates import (
     COMMIT_TEST_FIX_PLAN,
+    FIX_OUTCOME,
+    IN_SESSION_OUTCOME,
     ROUND_CAP_OUTCOME,
     RUN_GATES_FUNCTIONS,
 )
@@ -307,6 +318,7 @@ from entry_loop_graph import QUESTIONS_PUSH_NODE
 
 LEDGER_DOC: Final = "plugin/instructions/autonomous_pause_and_ledger.md"
 RUN_GATES_FLOW: Final = "task_run_gates"
+REVIEW_RUN_GATES_FLOW: Final = "user_review_run_gates"
 DOCS_SURVEY_FLOW: Final = "task_docs_survey"
 STATISTICS_FLOW: Final = "task_branch_statistics"
 OBSERVATIONS_FLOW: Final = "task_improvement_observations"
@@ -328,6 +340,8 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         SKEPTIC_REVIEW_FLOW: "plugin/instructions/unit_loop_core.md",
         RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        # The user-review core runs this core's Phase G verbatim.
+        REVIEW_RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         DOCS_SURVEY_FLOW: "plugin/instructions/docs_phase_instructions.md",
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
@@ -376,6 +390,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         BRANCH_REVIEW_FLOW: entry_loop.FUNCTIONS,
         SKEPTIC_REVIEW_FLOW: entry_loop.FUNCTIONS,
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
+        REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,
         STATISTICS_FLOW: STATISTICS_FUNCTIONS,
         OBSERVATIONS_FLOW: OBSERVATIONS_FUNCTIONS,
@@ -411,6 +426,12 @@ _META_CAP: Final = re.compile(r"`>= [0-9]+`")
 _BACKTICKED: Final = re.compile(r"`[^`]*`")
 _COUNTER: Final = "iteration"
 _GATES_NODE: Final = "gates"
+_RESOLVE_NODE: Final = "resolve"
+# The round's hand-offs to the engine session: node, then the outcome that ends the walk.
+_HAND_OFFS: Final[tuple[tuple[str, str], ...]] = (
+    (_RESOLVE_NODE, FIX_OUTCOME),
+    (_GATES_NODE, IN_SESSION_OUTCOME),
+)
 _ROUND_CAP_REASON: Final = "round_cap"
 _SPENT_REASON: Final = "cap"
 _FINDINGS_ROOT_TOKEN: Final = "per_item_findings_root"
@@ -737,7 +758,7 @@ def _cap_violations(
     counter = graph.counters.get(_COUNTER)
     if counter is None:
         return [Violation("counters", "cap-matches-core: graph has no counters.iteration")]
-    if graph.flow == RUN_GATES_FLOW:
+    if graph.flow in (RUN_GATES_FLOW, REVIEW_RUN_GATES_FLOW):
         return _heading_cap_violations(graph, ARCH_NODE, counter.cap, repo_root)
     if graph.flow == FIX_PLANNING_FLOW:
         return _fix_plan_cap_violations(graph, core, core_lines, counter.cap)
@@ -1340,6 +1361,41 @@ def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
     return _stop_violations("gate-stops", graph, node, ROUND_CAP_OUTCOME, _ROUND_CAP_REASON)
 
 
+def _hand_off_violations(graph: FlowGraph) -> list[Violation]:
+    check = "round-hand-off"
+    found: list[Violation] = []
+    for node_id, outcome in _HAND_OFFS:
+        node = graph.nodes.get(node_id)
+        if not isinstance(node, FunctionNode):
+            found.append(
+                Violation("nodes", f"{check}: flow '{graph.flow}' has no '{node_id}' function node")
+            )
+            continue
+        edge = node.outcomes.get(outcome)
+        if edge is None:
+            found.append(_undeclared_outcome(check, node, outcome))
+            continue
+        if isinstance(edge, BindingEdge):
+            problem = f"binds '{outcome}' to '{edge.binding}', not to a terminal node"
+        elif not isinstance(graph.nodes.get(edge.to), TerminalNode):
+            problem = f"routes '{outcome}' to '{edge.to}', not to a terminal node"
+        else:
+            continue
+        found.append(
+            Violation(f"nodes.{node_id}.outcomes.{outcome}", f"{check}: node '{node_id}' {problem}")
+        )
+    found.extend(
+        Violation(
+            f"nodes.{node_id}",
+            f"{check}: node '{node_id}' is a fix-loop node; a round's fixes are the engine"
+            " session's",
+        )
+        for node_id in graph.nodes
+        if node_id in FIX_LOOP_NODES
+    )
+    return found
+
+
 def _ways_into(graph: FlowGraph, target: str) -> list[tuple[str, str]]:
     """The source node and the path of each route, resume and skip to `target`."""
     found: list[tuple[str, str]] = []
@@ -1593,9 +1649,14 @@ def core_agreement_violations(
         + _function_bound_violations(graph)
         + _function_failure_violations(graph)
         + _function_park_violations(graph, generator)
-        + (_gate_stop_violations(graph) if graph.flow == RUN_GATES_FLOW else [])
+        + (
+            _gate_stop_violations(graph)
+            if graph.flow in (RUN_GATES_FLOW, REVIEW_RUN_GATES_FLOW)
+            else []
+        )
         + fix_findings
         + (_update_tick_violations(graph) if graph.flow == UI_TEST_PLAN_FLOW else [])
+        + (_hand_off_violations(graph) if graph.flow == REVIEW_RUN_GATES_FLOW else [])
     )
 
 
