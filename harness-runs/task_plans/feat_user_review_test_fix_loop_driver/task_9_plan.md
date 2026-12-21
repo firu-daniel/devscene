@@ -44,6 +44,10 @@
     - an answered commit park continues at `commit`;
     - `consumed` keeps an answered fix park until that fix's commit lands;
     - a task-run pair is never read.
+  - **Deviations from plan:** `tests/test_review_gates_run.py` held no case expecting a hand-off at `RG` on the `fix` arm, so none was changed. `test_the_fix_arm_makes_reviews_and_commits_the_fix_then_runs_the_next_round` is new and covers that arm. The cases that do expect `next: RG` on the `fix` arm are in `tests/test_user_review_run_gates_interruptions.py` (`test_an_unreadable_walk_restarts_at_resolve_and_writes_no_committed_plan_again`, and the `_NEXT_RG` answers after a plan commit) and the drive suite `tests/test_user_review_run_gates_drive.py`. Tasks 12 and 13 own those files, so this task neither edited nor ran them, and they may fail until those tasks land.
+  - **Deviations from plan:** `docs/flow-graph-walker.md` still says the round's `RunGatesFunctions` take `SESSION_FIX_LINE` and no fix loop. That file is outside this layer's path (`devscene-flow-host`) and was left as it is.
+  - **Assumption:** `k`, the round whose index `FixItemAnswers` reads, is taken after `start_round_fixes` runs. That restore leaves the committed test fix plan indices alone, so moving the read before it changes nothing, and moving it is reversible.
+  - **Assumption:** the stub commit wrapper in `tests/test_review_gates_run.py` stages every change outside the state directory plus the plan and the `--findings` folder. It stands in for `unit-commit-lib.sh`'s stage set, which the `cli` suite owns, and can be swapped for Task 12's shared drive run.
 
 **Verification:**
 

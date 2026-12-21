@@ -10,11 +10,12 @@ landed commit; `flip_run_gates` refuses a round with no `pass` verdict before to
 and otherwise ticks `G` and makes one unpushed `--artifact ledger-flip --entry G` commit;
 `pick_entry`, `advance_layer` and `commit_entry` run over the open round's index through the given
 fix loop, fail without one, and with no open finding answer `done`, a failure and `no_work`; a
-`pick_entry` that finds no readiness entry on the `fix` arm fails instead of answering `done`; and
-`RUN_GATES_FUNCTIONS` binds exactly the graph's eight function names. With a user-review round's
-`gate_key`, `entry` and `fix_line`, every round, label, plan and review folder is that key's, the
-flip ticks and commits that entry, `fix` narrates the given line, and a `task` index or lane beside
-them is neither read nor changed.
+`pick_entry` that finds no readiness entry on the `fix` arm fails instead of answering `done`;
+`check_review_limit` answers through a reviewed fix loop on the `fix` arm and fails on any other;
+and `RUN_GATES_FUNCTIONS` binds exactly the nine function names the two Run gates graphs use. With
+a user-review round's `gate_key` and `entry`, every round, label, plan and review folder is that
+key's, the flip ticks and commits that entry, `fix` narrates `FIX_LINE`, and a `task` index or lane
+beside them is neither read nor changed.
 
 The worktree is a `git init` repository under `tmp_path`, the main checkout's launcher is planted
 through `fake_launcher.plant_launcher` and its commit wrapper is a stub logging its argv, with
@@ -40,13 +41,14 @@ import pytest
 from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
 
 import fake_launcher
-from devscene_flow_host.host.fix_loop import GateFixLoop, fix_answers
+from devscene_flow_host.host.entry_loop import LoopRow
+from devscene_flow_host.host.fix_loop import GateFixLoop, fix_answers, review_gate_fix_row
 from devscene_flow_host.host.gate_round import GateRoundRequest, ProcessTable
+from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_gates import (
     RUN_GATES_EXEMPT,
     RUN_GATES_FUNCTIONS,
-    SESSION_FIX_LINE,
     RunGatesFunctions,
 )
 from devscene_flow_host.records.gate_lane import gate_lane_dir
@@ -185,7 +187,7 @@ def _wrapper_calls(main: Path) -> list[str]:
 # --- the tables ---------------------------------------------------------------------------------
 
 
-def test_the_table_binds_exactly_the_graphs_eight_functions() -> None:
+def test_the_table_binds_exactly_the_graphs_nine_functions() -> None:
     assert dict(RUN_GATES_FUNCTIONS) == {
         "resolve_gate_round": "run",
         "run_gate_round": "passed",
@@ -195,6 +197,7 @@ def test_the_table_binds_exactly_the_graphs_eight_functions() -> None:
         "pick_entry": "next",
         "advance_layer": "last_layer",
         "commit_entry": "committed",
+        "check_review_limit": "within",
     }
     assert RUN_GATES_EXEMPT == frozenset({"run_gate_round"})
 
@@ -495,6 +498,7 @@ def test_a_loop_function_with_no_open_finding(
     ("node", "function", "message"),
     [
         ("pick", "pick_entry", "pick_entry at 'pick': no fix loop was given"),
+        ("limit", "check_review_limit", "check_review_limit at 'limit': no fix loop was given"),
         ("advance", "advance_layer", "advance_layer at 'advance': no fix loop was given"),
         ("commit", "commit_entry", "commit_entry at 'commit': no fix loop was given"),
     ],
@@ -553,10 +557,38 @@ _REVIEW_INDEX_1 = "harness-runs/test_fix_plans/feat_x_review_2_round_1.md"
 _REVIEW_REVIEWS_1 = "harness-runs/test_fix_plan_reviews/feat_x_review_2_round_1/"
 
 
+def _review_row(j: int) -> LoopRow:
+    return review_gate_fix_row(2, j)
+
+
 def _run_review(
-    main: Path, worktree: Path, node: str, function: str
+    main: Path, worktree: Path, node: str, function: str, *, with_fix_loop: bool = False
 ) -> tuple[NodeResult, list[str]]:
     lines: list[str] = []
+    observations = Observations()
+
+    def reviews(row: LoopRow) -> LayerReviews:
+        return LayerReviews(
+            row,
+            repo_root=worktree,
+            state_dir=_STATE,
+            branch=_BRANCH,
+            cap=5,
+            answered_after=lambda _unit, _layer: -1,
+        )
+
+    fix_loop = GateFixLoop(
+        repo_root=worktree,
+        main_repo=main,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        observations=observations,
+        narrate=lines.append,
+        answers=fix_answers((), _GRAPH, repo_root=worktree),
+        gate_key="review_2",
+        row=_review_row,
+        reviews=reviews,
+    )
     functions = RunGatesFunctions(
         repo_root=worktree,
         main_repo=main,
@@ -564,17 +596,17 @@ def _run_review(
         branch=_BRANCH,
         narrate=lines.append,
         environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
-        observations=Observations(),
+        observations=observations,
         read_process_table=_empty_process_table,
+        fix_loop=fix_loop if with_fix_loop else None,
         gate_key="review_2",
         entry="RG",
-        fix_line=SESSION_FIX_LINE,
     )
     call = Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
     return asyncio.run(functions.run(call)), lines
 
 
-def test_a_review_round_resolves_its_own_index_and_narrates_the_session_fix_line(
+def test_a_review_round_resolves_its_own_index_and_narrates_the_driver_fix_line(
     tmp_path: Path,
 ) -> None:
     main, worktree, _ = _setup(tmp_path)
@@ -585,7 +617,25 @@ def test_a_review_round_resolves_its_own_index_and_narrates_the_session_fix_line
     )
     result, lines = _run_review(main, worktree, "resolve", "resolve_gate_round")
     assert result == Completed("fix")
-    assert lines == ["G: round 1's test fix plan has open findings; the engine session fixes them"]
+    assert lines == ["G: round 1's test fix plan has open findings; the driver fixes them"]
+
+
+def test_a_review_rounds_limit_answers_through_its_fix_loop_on_the_fix_arm(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _REVIEW_INDEX_1, "1. [ ] **Finding 1** — a _(layer: general)_")
+    result, lines = _run_review(main, worktree, "limit", "check_review_limit", with_fix_loop=True)
+    assert result == Completed("within")
+    assert lines == []
+    assert _wrapper_calls(main) == []
+
+
+def test_a_review_rounds_limit_with_no_open_finding_fails(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    _plant_findings(worktree, _REVIEW_INDEX_1, "1. [x] **Finding 1** — a _(layer: general)_")
+    result, lines = _run_review(main, worktree, "limit", "check_review_limit", with_fix_loop=True)
+    assert result == Failed("agent", "check_review_limit at 'limit': round 2 has no open finding")
+    assert lines == []
+    assert _wrapper_calls(main) == []
 
 
 def test_a_review_round_launches_its_own_label(tmp_path: Path) -> None:
