@@ -1,0 +1,10 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md → ## Records, and which one is the truth: the rule names `row_ran` as the fact 'handed the UI-test plan row as `worked_in_this_drive`'; after this branch `run_engine` also hands it to the user-review Run gates row (`host/review_gates_run.py` → `run_review_gates_row`). The restatement would say `row_ran` is handed to the UI-test plan row and the Run gates row of the `user_review` engine as `worked_in_this_drive`. Route: a supervised `/devscene:analyze .claude/context/devscene-flow-host.md` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
