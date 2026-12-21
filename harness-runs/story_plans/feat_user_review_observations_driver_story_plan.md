@@ -23,7 +23,7 @@ Tasks ship in the configured layer order, with the catch-all layer last. Between
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_observations_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Ship the `user_review_improvement_observations` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Ship the `user_review_improvement_observations` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Say in the CLI's descriptions that the driver writes a round's closing observations _(layer: cli)_ _(points: 10)_
 3. [ ] **Task 3** — State the driver's round label in the observations module's script-driven path _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Skip the round's observations step when `R5o` is resolved, and report the driver's observations in the Done summary _(layer: plugin)_ _(points: 15)_
