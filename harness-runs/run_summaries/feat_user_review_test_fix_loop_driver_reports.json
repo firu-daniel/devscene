@@ -6,6 +6,10 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 2
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/devscene-flow-host.md → ## Records, and which one is the truth, the rule on the facts run_engine sets on EngineRequest: it states that `fix_unfinished` is handed the fix row, but after Task 10 it is also true when a user-review round's test fix was left unfinished (host/open_review_gates.py → unfinished_gate_fix) and is handed to the round's Run gates row as `fix_unfinished` (host/review_gates_run.py → run_review_gates_row). The restatement: `fix_unfinished`, read before the graph-change gate and before any row runs, is handed to the fix row and to the user-review Run gates row. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
