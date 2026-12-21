@@ -1,0 +1,9 @@
+# Architecture review — feat_user_review_observations_driver
+
+## Context
+
+Branch `feat_user_review_observations_driver`, reviewed 2026-12-21 against `origin/dev` (`git diff origin/dev...HEAD`): 60 files across the `cli`, `plugin`, `devscene-flow-host` and `general` layers, which move a user-review round's closing improvement observations onto the run driver through a new `user_review_improvement_observations` graph and row. 28 run-artifact files excluded from the reviewed diff. Headline: the change keeps the layering every configured conventions document states. In `devscene-flow-host`, the new reads (`records/unit_commits.py` → `commits_from`, `round_unit_commits`; `records/review_rounds.py` → `round_review_path`; `records/ledger.py` → `REVIEW_OBSERVATIONS_ENTRY`) sit in `records`, import only `records` and the standard library, and decide nothing. The harness rules over them (`host/round_closing_observations.py`, `host/review_observations_run.py`, `host/review_observations_flow.py`, `host/observations.py` → `add_closing`, `host/single_row.py` → `uncommitted_call`) sit in `host`, and imports point only downward. `ROUND_LABEL_PREFIX` is a `Final` in the module that writes the record, and other modules import it from there. The new engine row has its `PHASE_TABLES` row, its `_ROW_RUNNERS` runner and its `_function_row_resolved` check. The new graph under `cli/templates/scripts/flows/` has its `CORE_FOR_FLOW` row, its `_FUNCTION_TABLES` entry, its loads in `devscene-flow-host/tests/test_core_agreement.py`, its `OUTER_LOOP_SCRIPTS` row with the matching `cli/test/outer-loop-scripts.test.mjs` entry, and its `validate:graphscene-schema` listing. Each new test file and test-support module opens with its rule. The `plugin` edits are prose and reach nothing in `cli/src` at run time.
+
+## Phase 2 Readiness — Ordered Fix List
+
+No findings.
