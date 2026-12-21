@@ -27,6 +27,8 @@
   - `STATISTICS_UPDATE_ARTIFACT` is a kind in `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact` whose subject is `chore: Update branch statistics for $branch`;
   - the `cause` field the executor reads is declared by the `not_written` variant of `plugin/schemas/statistics-plan-writer.return.json`.
 - [ ] **No tree guard.** The new test reads fixed files only, so it owes no `treeGuards` entry.
+  - **Deviations from plan:** The plan writes the heartbeat suffix as ` (#<total_dispatches>)` with one space; D.1 in `plugin/instructions/user_review_fixes_instructions_core.md` carries two (`statistics-plan-writer  (#<total_dispatches>)`), as `tests/test_statistics_agreement.py` → `_DISPATCH_SUFFIX` does. Implemented with two.
+  - **Deviations from plan:** `tests/test_core_agreement.py` imports the edited `tests/core_agreement.py`. This unit did not create or edit that test file, so it did not run it (`unit_loop_core.md` → `## The test-run rule` point 1): deferred to the Run gates phase. The new test's real-graph case runs `core_agreement_violations` over the new graph and passes.
 
 **Verification:**
 

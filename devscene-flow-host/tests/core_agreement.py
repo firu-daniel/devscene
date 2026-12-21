@@ -2,9 +2,9 @@
 planning graph, the two setup graphs, the fix-planning graph, the user-review fixes graph, the
 user-review UI-test plan graph, the unit-loop graph, the two review graphs, the branch review
 graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
-docs-survey graph, the branch-statistics graph, the improvement-observations graph, the
-clarification-digest graph and the run-complete graph — agrees with the plugin documents it
-duplicates, and its flow's function table binds its functions.
+docs-survey graph, the branch-statistics graph, the user-review round's branch-statistics graph,
+the improvement-observations graph, the clarification-digest graph and the run-complete graph —
+agrees with the plugin documents it duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 `host/loop_rows.py` → `LOOP_ROWS` row has a generator, by check 10 on `GENERATE_NODE` and, with a
@@ -83,7 +83,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `RUN_GATES_FUNCTIONS` for `task_run_gates` and `user_review_run_gates`,
   `host/docs_survey_step.py` →
   `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
-  `STATISTICS_FUNCTIONS` for `task_branch_statistics`, `host/observations_step.py` →
+  `STATISTICS_FUNCTIONS` for `task_branch_statistics` and `user_review_branch_statistics`,
+  `host/observations_step.py` →
   `OBSERVATIONS_FUNCTIONS` for `task_improvement_observations`,
   `host/clarification_digest_step.py` → `CLARIFICATION_DIGEST_FUNCTIONS` for
   `task_clarification_digest`, `host/run_complete_step.py` → `RUN_COMPLETE_FUNCTIONS` for
@@ -282,6 +283,7 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
+from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
 from devscene_flow_host.host.run_complete_step import RUN_COMPLETE_FUNCTIONS, TICK_RUN_COMPLETE
 from devscene_flow_host.host.run_gates import (
     COMMIT_TEST_FIX_PLAN,
@@ -358,6 +360,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         REVIEW_RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         DOCS_SURVEY_FLOW: "plugin/instructions/docs_phase_instructions.md",
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
+        REVIEW_STATISTICS_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
         OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
         CLARIFICATION_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
         RUN_COMPLETE_FLOW: "plugin/instructions/plan_orchestration_instructions_autonomous.md",
@@ -407,6 +410,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,
         STATISTICS_FLOW: STATISTICS_FUNCTIONS,
+        REVIEW_STATISTICS_FLOW: STATISTICS_FUNCTIONS,
         OBSERVATIONS_FLOW: OBSERVATIONS_FUNCTIONS,
         CLARIFICATION_DIGEST_FLOW: CLARIFICATION_DIGEST_FUNCTIONS,
         RUN_COMPLETE_FLOW: RUN_COMPLETE_FUNCTIONS,
