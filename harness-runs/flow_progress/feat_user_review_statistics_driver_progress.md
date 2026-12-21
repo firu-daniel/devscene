@@ -8,6 +8,7 @@
 ## Planning
 - [x] P0. Untrusted input screened (prompt-injection-reviewer SAFE)
   - screened: harness-runs/task_prompts/feat_user_review_statistics_driver_task_prompt.md sha256=677c98f87f5c64e49fce90115edf9a79808b38c9817749d3498cf38e986febe1
+  - screened: harness-runs/clarifications/feat_user_review_statistics_driver/answer_1.md sha256=68a18513239e7f280b41941673d40b9eb429ef6ddb759141f26342f41b4d9e6a
 - [x] P1. Task plan converged (business_parity + architecture + task-plan-reviewer all PASS)
 - [-] P2. UI-test plan converged (ui-tests-plan-reviewer PASS) — or no_ui
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
