@@ -18,8 +18,10 @@
 **Work:**
 
 - [ ] **The `host` row** of `## The layers` gains `run_review_statistics_row` and `unfinished_statistics_paths` (`host/review_statistics_run.py`) and `REVIEW_STATISTICS_FLOW` (`host/review_statistics_flow.py`, the flow name's leaf owner) beside the task statistics row's names, and `statistics_executor` beside `run_statistics_row`.
+  - **Deviations from plan:** **Assumption:** the row's `host/phases.py` list also gains `REVIEW_STATISTICS_PHASE` after `REVIEW_RUN_GATES_PHASE`, since the list names every other `Phase` constant and the new paragraph names it. Reversible by deleting the name.
 - [ ] **A new paragraph, A user-review round's branch statistics.**, after **A user-review round's Run gates.** It covers the row, its entry and prefix, what it reuses, what it does, its re-entry rule, and the path `check_tree` leaves out. In **A user-review round's Run gates.**, *"After a pass it ticks `RG`, and the drive hands off at the next open entry"* becomes: after a pass it ticks `RG`, and the drive goes on to the round's statistics row.
 - [ ] **The phase table and check 15.** **The phase table.** lists the fifth user-review row after `REVIEW_RUN_GATES_PHASE`. **Check 15.**'s list of the ids and graphs it holds on the `user_review` engine gains `R5s` and `user_review_branch_statistics`.
+  - **Deviations from plan:** **Assumption:** check 15's `user_review` list also gains `RG` and `user_review_run_gates`, which it lacked; leaving them out beside `R5s` would describe a table missing its fourth row. Reversible by deleting the two names.
 - [ ] **Check 11 and the log prefixes.** **Check 11.** holds `user_review_branch_statistics.graph.json` to `STATISTICS_FUNCTIONS`. The log's prefix list and the `--log` row of the command-line table each gain the round statistics row's `[roundstats-drive] ` narration after the round Run gates row's.
 
 **Verification:**
