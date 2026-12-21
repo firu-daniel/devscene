@@ -107,6 +107,7 @@ _REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
 _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
 _UPDATE_GRAPH = _FLOWS / "user_review_ui_test_plan.graph.json"
+_REVIEW_GATES_GRAPH = _FLOWS / "user_review_run_gates.graph.json"
 _LOOP_GRAPH = _FLOWS / "task_implementation.graph.json"
 _PARITY_GRAPH = _FLOWS / "task_parity_review.graph.json"
 _ARCH_GRAPH = _FLOWS / "task_architecture_review.graph.json"
@@ -256,6 +257,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
         "user_review_fixes": load_graph_file(_FIXES_GRAPH),
         "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
+        "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -2479,6 +2481,10 @@ def test_a_row_with_no_graph_is_found() -> None:
             "tables.user_review[2]",
             "phase-table: flow 'user_review_ui_test_plan' has no graph to check",
         ),
+        Violation(
+            "tables.user_review[3]",
+            "phase-table: flow 'user_review_run_gates' has no graph to check",
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
         Violation(
             "setup.user_review[0]", "phase-table: flow 'user_review_setup' has no graph to check"
@@ -2527,6 +2533,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
+            "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -2557,6 +2564,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
+            "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
             "task_setup": load_graph(graph),
             "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         },

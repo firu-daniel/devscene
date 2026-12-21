@@ -48,7 +48,8 @@ Deliberately not covered:
   parks leaves the commit local until a later push.
 - Which paths an interrupted drive may have left: `host/fix_plan_entry.py` → `interrupted_paths`
   while a round is planned, then `host/fix_item_entry.py` → `unfinished_fix`, and with no fix
-  unfinished `host/open_ui_test_update.py` → `unfinished_update_paths`.
+  unfinished `host/open_ui_test_update.py` → `unfinished_update_paths`, and where it names none
+  `host/open_review_gates.py` → `unfinished_gate_paths`.
 """
 
 import asyncio

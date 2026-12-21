@@ -35,7 +35,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_gates_d
 7. [x] **Task 7** — Run one drive of a round's Run gates _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Name the files an unfinished Run gates step of a round left _(layer: devscene-flow-host)_ _(points: 15)_
 9. [x] **Task 9** — Hold the round's Run gates graph to the documents it duplicates _(layer: devscene-flow-host)_ _(points: 15)_
-10. [ ] **Task 10** — Give the user-review engine its Run gates row _(layer: devscene-flow-host)_ _(points: 20)_
+10. [x] **Task 10** — Give the user-review engine its Run gates row _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Prove a round's Run gates through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Prove that an interrupted Run gates drive of a round loses nothing _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Document the round's Run gates row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
