@@ -55,6 +55,9 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
     `job_checkout=True`, since the checkout to restore there is the main one;
   - otherwise `publish_landed` alone.
   A start that only publishes calls `Observations.note_restore(None)`.
+  These three starts are `start_fix_drive`'s, the one home of a fix drive's start for this row
+  and for the user-review Run gates row (`host/review_gate_fixes.py`); it answers `True` when it
+  restored and `False` when it only published.
 - A `ContinueLoop` for a park at `limit` or `advance` runs `StartLoop(PICK_NODE)` instead, which
   discards the saved walk: an earlier layer's edits were only in the working tree, so resuming
   there could commit the fix without them. A park at `commit` is continued: over an emptied tree
@@ -157,7 +160,7 @@ LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
 JOB_MODE_ENV: Final = "HARNESS_JOB_MODE"
-RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
+_RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
 @dataclass(frozen=True)
@@ -426,27 +429,54 @@ async def _start_fix_items(
     request: LoopRequest, fix_items: FixItems, walker: Walker, state_dir: str
 ) -> bool:
     """`True` when the saved walk is an answered park whose fix must run again whole."""
-    worktree = request.worktree
-    push_script = push_script_path(request.main_repo)
-    parked = answered_park(walker, worktree, state_dir, request.branch)
-    rerun_whole = parked is not None and parked.node in RERUN_WHOLE_NODES
-    if rerun_whole or (parked is None and fix_items.unfinished):
+    parked = answered_park(walker, request.worktree, state_dir, request.branch)
+    parked_node = parked.node if parked is not None else None
+    await start_fix_drive(
+        parked_node=parked_node,
+        unfinished=fix_items.unfinished,
+        worktree=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        branch=request.branch,
+        environ=request.environ,
+        narrate=request.narrate,
+        observations=request.observations,
+    )
+    return parked_node in _RERUN_WHOLE_NODES
+
+
+async def start_fix_drive(
+    *,
+    parked_node: str | None,
+    unfinished: bool,
+    worktree: Path,
+    main_repo: Path,
+    state_dir: str,
+    branch: str,
+    environ: Mapping[str, str],
+    narrate: Callable[[str], None],
+    observations: Observations,
+) -> bool:
+    """`parked_node` is the answered park's node, `None` when there is none."""
+    push_script = push_script_path(main_repo)
+    rerun_whole = parked_node in _RERUN_WHOLE_NODES
+    if rerun_whole or (parked_node is None and unfinished):
         await prepare_drive(
             push_script=push_script,
-            restore_script=restore_script_path(request.main_repo),
+            restore_script=restore_script_path(main_repo),
             worktree=worktree,
             keep_walk=False,
-            narrate=request.narrate,
-            observations=request.observations,
-            job_checkout=request.environ.get(JOB_MODE_ENV) == "1",
+            narrate=narrate,
+            observations=observations,
+            job_checkout=environ.get(JOB_MODE_ENV) == "1",
         )
-        restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, request.branch)
+        restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, branch)
         if restored:
-            request.narrate(RESTORED_FIX_FILES.format(count=len(restored), state_dir=state_dir))
-    else:
-        await publish_landed(push_script, worktree, request.narrate, request.observations)
-        request.observations.note_restore(None)
-    return rerun_whole
+            narrate(RESTORED_FIX_FILES.format(count=len(restored), state_dir=state_dir))
+        return True
+    await publish_landed(push_script, worktree, narrate, observations)
+    observations.note_restore(None)
+    return False
 
 
 def _no_pairs() -> tuple[ReviewParkPair, ...]:
