@@ -29,3 +29,5 @@
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_review_gates_exits.py` passes.
 - Every park case asserts that the body's first line is `RUN_GATES_PARK_LINE` for its own round, so Task 3's readers find it for that round and for no other.
 - The names it reuses — `GATES_PARK_REASONS`, `ESCALATE_BINDING`, `ROUND_CAP_OUTCOME` — are imported from `host/run_gates_run.py` and `host/run_gates.py`, never retyped.
+
+**Deviations from plan:** `act_on_review_gates_exit` also takes a required keyword `home: str | None`, after `main_repo`, as `host/ui_test_plan_exits.py` → `act_on_ui_test_plan_exit` does: `machine_path_cleaner` needs it to rewrite the home directory in a park body, and the plan's signature leaves no other source for it. Task 7 passes it as the UI-test plan row passes its own.
