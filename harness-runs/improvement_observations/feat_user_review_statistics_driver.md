@@ -15,4 +15,26 @@
 - **evidence:** binding <escalate> at implement, reason blocker
 - **cost this run:** planning parked
 
+# Run driver — 2026-12-21T14:38:36Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 23 screen_review prompt-injection-reviewer 1/3 SAFE 7s 0.135152; 24 implement layer-implementer 1/3 implemented 568s 3.1542998000000004; 25 implement layer-implementer 1/3 implemented 148s 1.3499770000000002; 26 implement layer-implementer 1/3 implemented 66s 0.5946102; 27 implement layer-implementer 1/3 implemented 155s 1.2916696000000003; 28 implement layer-implementer 1/3 implemented 101s 0.9271423999999999; 29 generate architecture-reviewer 1/3 FAIL 134s 2.3603322; 30 implement layer-implementer 1/3 implemented 37s 0.37711560000000005; 31 generate branch-reviewer 1/3 returned 432s 5.385550000000001; 32 meta review-plan-reviewer 1/3 PASS 120s 1.9482325999999999; 33 implement layer-implementer 1/3 implemented 56s 0.542135; 34 implement layer-implementer 1/3 implemented 45s 0.45984780000000003; 35 implement layer-implementer 1/3 implemented 56s 0.5074928000000001; 36 implement layer-implementer 1/3 implemented 273s 0.4040114; 37 generate skeptic-reviewer 1/3 FAIL 432s 4.396455600000001; 38 meta review-plan-reviewer 1/3 PASS 102s 0.9381508000000001; 39 implement layer-implementer 1/3 implemented 48s 0.5014533999999999; 40 implement layer-implementer 1/3 implemented 47s 0.50448; 41 implement layer-implementer 1/3 implemented 61s 0.5447025999999999; 42 write statistics-plan-writer 1/3 written 45s 0.41085660000000007
+- **cost this run:** 20 agent session(s)
+
+## Work was redone after a resume
+- **category:** flow-efficiency
+- **evidence:** restored: 0 tracked, 1 untracked
+- **cost this run:** the uncommitted work is done again
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 1 call(s) in 1 session(s); branch-reviewer: 3 call(s) in 1 session(s); layer-implementer: 9 call(s) in 7 session(s); review-plan-reviewer: 2 call(s) in 2 session(s); skeptic-reviewer: 1 call(s) in 1 session(s)
+- **cost this run:** 16 refused tool call(s)
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the meta-review of the code review; the meta-review of the skeptic review
+- **cost this run:** 2 phase(s) or reviewer(s) that changed nothing
+
 # Task run (Phase D)
