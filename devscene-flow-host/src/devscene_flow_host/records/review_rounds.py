@@ -4,7 +4,8 @@ The rule: `active_review_round` reads `<state_dir>/user_reviews/` as `hr_run_led
 (`cli/templates/scripts/lib/harness-run-lib.sh`): `<branch>_review.md` is round 1, and
 `<branch>_review_<n>.md` with an all-digit `<n>`, read base 10, is round `n`. It returns the
 highest, `None` when no file names a round of 1 or more, a missing directory included.
-`review_path` is the repo-relative path of round 1's file. `round_suffix` is the suffix a round's
+`review_path` is the repo-relative path of round 1's file, and `round_review_path` that of round
+`n`'s. `round_suffix` is the suffix a round's
 file names carry, as `ucl_artifact` derives it (`cli/templates/scripts/lib/unit-commit-lib.sh`):
 empty for round 1, `_<n>` for round `n` above it; a number below 1 is a `ValueError`. The module
 returns values and decides nothing with them.
@@ -24,6 +25,10 @@ _ROUND_SUFFIX: Final = re.compile(r"_([0-9]+)\.md")
 
 def review_path(state_dir: str, branch: str) -> str:
     return f"{state_dir}/{REVIEWS_DIRECTORY}/{branch}_review.md"
+
+
+def round_review_path(state_dir: str, branch: str, number: int) -> str:
+    return f"{state_dir}/{REVIEWS_DIRECTORY}/{branch}_review{round_suffix(number)}.md"
 
 
 def round_suffix(number: int) -> str:
