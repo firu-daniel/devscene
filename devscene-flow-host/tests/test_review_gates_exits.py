@@ -468,7 +468,7 @@ def test_an_end_with_rg_open_hands_off_at_rg(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     _ledger(run, " ")
 
-    assert run.act(run.walk("fix")) == ("handed_off", "RG")
+    assert run.act(run.walk("run", "in_session")) == ("handed_off", "RG")
     assert run.narrated == ["G: the engine session runs this round's Run gates from here"]
     assert run.questions() == []
 

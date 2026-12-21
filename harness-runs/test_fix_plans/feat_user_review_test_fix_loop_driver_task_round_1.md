@@ -12,7 +12,7 @@ The log also has gate `6a no machine paths`, which is report-only and never fail
 
 This list is the **single source of truth** for the fix loop. `[ ]` markers anywhere else, including the sub-step bullets in the per-finding files, are informational only.
 
-1. [ ] **Finding 1** — Walk the hand-off test to `gates_end` through `in_session`, not the rerouted `fix` arm. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Walk the hand-off test to `gates_end` through `in_session`, not the rerouted `fix` arm. _(layer: devscene-flow-host)_
 
 ## Must Fix
 

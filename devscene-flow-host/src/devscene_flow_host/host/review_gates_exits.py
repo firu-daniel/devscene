@@ -4,8 +4,8 @@ hand-off entry.
 
 The rule:
 - An `End` reads the ledger's `USER_REVIEW_RUN_GATES_ENTRY` (`RG`) mark: resolved is
-  `("handed_off", None)`; open, which only the `fix` arm and the launcher's `in-session` answer
-  reach, narrates `HAND_OFF_LINE` and is `("handed_off", RG)`.
+  `("handed_off", None)`; open, which only the launcher's `in-session` answer reaches, narrates
+  `HAND_OFF_LINE` and is `("handed_off", RG)`.
 - A `Stop` bound `ESCALATE_BINDING` at a node of `ROUND_FIX_STOP_NODES`,
   `run_gates_run.LOOP_STOP_NODES` with `REVIEW_NODE` and `LIMIT_NODE`, is tested before the
   round-cap and `GATES_PARK_REASONS` tests, which share `blocker`, `error` and `cap` with it. It
