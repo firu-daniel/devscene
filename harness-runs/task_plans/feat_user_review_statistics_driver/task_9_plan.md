@@ -35,3 +35,10 @@
 - `tests/test_statistics_step.py` passes, every expected log line and wrapper argument a literal.
 - No path through `commit_statistics` returns a `Failed`, whatever `require_change` is.
 - `git diff` of `statistics_run.py` shows `run_statistics_row`'s behaviour unchanged: the same graph, functions table, pause phase and narration, and `require_change=False`.
+
+**Deviations from plan:**
+
+- Added `REVIEW_STATISTICS_ENTRY` to `host/entry_ticks.py` → `PUSH_PROBLEMS` (problem text the same as `STATISTICS_ENTRY`'s), a file outside this task's targets: `report_push` indexes `PUSH_PROBLEMS[entry]`, so a `pushed: failed` on an `R5s` commit raised `KeyError` out of `commit_statistics`, against the verification bullet that no path through it fails.
+- **Assumption:** the unchanged-file observation's cost text is `the branch statistics stay as HEAD holds them`; the plan names only its problem text. Reversible: one literal in `statistics_step.py` and its test.
+- **Assumption:** `require_change`'s `HEAD` reads (`read_committed_ledger_entries`, `committed_text`) raising `RecordError` take the existing `_not_committed` route, so `commit_statistics` still answers only `Completed`. Reversible: one `except` in `_commit`.
+- **Assumption:** "identical bytes" compares the file's raw bytes with `committed_text`'s result encoded as UTF-8. Reversible: `_unchanged` in `statistics_step.py`.
