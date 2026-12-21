@@ -15,6 +15,7 @@
 **Work:**
 
 - [ ] `loop_run.py`: rename `_RERUN_WHOLE_NODES` to `RERUN_WHOLE_NODES` and `_pending_nodes` to `pending_nodes`, updating their uses in the module, so the round's Run gates row imports them instead of copying them.
+  - **Deviations from plan:** `run_entry_loop`'s local `pending_nodes` would shadow the renamed function (an `UnboundLocalError`), so the local is renamed `pending`; `LoopOutcome.pending_nodes` is unchanged.
 - [ ] `review_gate_fixes.py`: `async def start_round_fixes(*, parked_node: str | None, fix_unfinished: bool, worktree: Path, main_repo: Path, state_dir: str, branch: str, environ: Mapping[str, str], narrate: Callable[[str], None], observations: Observations) -> bool`. `parked_node` is the node of the answered park the drive goes on from, `None` when there is none. It returns whether it restored:
   - `parked_node` not `None` and not in `RERUN_WHOLE_NODES`: `publish_landed` alone and `observations.note_restore(None)`; `False`.
   - `fix_unfinished`, or `parked_node` in `RERUN_WHOLE_NODES`: `prepare_drive(push_script=push_script_path(main_repo), restore_script=restore_script_path(main_repo), worktree=worktree, keep_walk=False, narrate=narrate, observations=observations, job_checkout=environ.get(JOB_MODE_ENV) == "1")`, then `restore_fix_files(worktree, state_dir, branch)`, narrating `loop_run.RESTORED_FIX_FILES` when it changed a file; `True`.

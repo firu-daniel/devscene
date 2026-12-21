@@ -28,7 +28,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_test_fix_lo
 3. [x] **Task 3** — Key the Run gates fix loop by gate key and give a round its reviewed row _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Let a loop park open with a round's line _(layer: devscene-flow-host)_ _(points: 10)_
 5. [x] **Task 5** — Park a round's stopped test fix with its round's line _(layer: devscene-flow-host)_ _(points: 15)_
-6. [ ] **Task 6** — Start a drive of a round's test fixes as the round's fixes start _(layer: devscene-flow-host)_ _(points: 15)_
+6. [x] **Task 6** — Start a drive of a round's test fixes as the round's fixes start _(layer: devscene-flow-host)_ _(points: 15)_
 7. [ ] **Task 7** — Tell whether an earlier drive left a round's test fix unfinished _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Give the round's Run gates graph the reviewed fix loop _(layer: cli)_ _(points: 10)_
 9. [ ] **Task 9** — Make and review a round's test fixes in its Run gates drive _(layer: devscene-flow-host)_ _(points: 20)_

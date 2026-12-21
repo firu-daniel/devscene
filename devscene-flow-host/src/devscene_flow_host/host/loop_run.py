@@ -160,7 +160,7 @@ LoopKind: TypeAlias = Literal["done", "kill_switch", "stop_file", "parked", "run
 
 RESTORED_FIX_FILES: Final = "restored {count} file(s) an interrupted fix left under {state_dir}"
 JOB_MODE_ENV: Final = "HARNESS_JOB_MODE"
-_RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
+RERUN_WHOLE_NODES: Final = frozenset({LIMIT_NODE, ADVANCE_NODE})
 
 
 @dataclass(frozen=True)
@@ -405,14 +405,14 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     finally:
         sessions.close()
 
-    pending_nodes: tuple[str, ...] = ()
+    pending: tuple[str, ...] = ()
     time_stop: str | None = None
     if isinstance(exit_, Halt):
-        pending_nodes = await _pending_nodes(walker)
+        pending = await pending_nodes(walker)
         if exit_.reason == "pause" and signals.halted_by == "budget":
             time_stop = signals.time_stop
     if isinstance(answers, FixItemAnswers):
-        consumed = answers.consumed(pending_nodes)
+        consumed = answers.consumed(pending)
     else:
         review_consumed = review_answers.consumed() if review_answers is not None else ()
         consumed = tuple(dict.fromkeys((*answers.consumed(), *review_consumed)))
@@ -420,7 +420,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         "run",
         exit=exit_,
         sessions=sessions,
-        pending_nodes=pending_nodes,
+        pending_nodes=pending,
         time_stop=time_stop,
         consumed=consumed,
         review_questions=review.questions() if review is not None else (),
@@ -435,7 +435,7 @@ async def _start_fix_items(
     worktree = request.worktree
     push_script = push_script_path(request.main_repo)
     parked = answered_park(walker, worktree, state_dir, request.branch)
-    rerun_whole = parked is not None and parked.node in _RERUN_WHOLE_NODES
+    rerun_whole = parked is not None and parked.node in RERUN_WHOLE_NODES
     if rerun_whole or (parked is None and fix_items.unfinished):
         await prepare_drive(
             push_script=push_script,
@@ -459,7 +459,7 @@ def _no_pairs() -> tuple[ReviewParkPair, ...]:
     return ()
 
 
-async def _pending_nodes(walker: Walker) -> tuple[str, ...]:
+async def pending_nodes(walker: Walker) -> tuple[str, ...]:
     step = await asyncio.to_thread(walker.current)
     if isinstance(step, Dispatch | Call):
         return (step.node,)
