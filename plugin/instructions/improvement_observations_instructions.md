@@ -31,7 +31,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On a task run or a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them. The driver runs this step for no round.
+On a task run or a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them.
 
 In the engine session, the ledger entry the activating Override names — `Do` in the task flow — decides what you do:
 

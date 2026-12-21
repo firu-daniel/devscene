@@ -28,7 +28,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On a task run the run driver started, the driver can run this step itself and resolve the ledger entry `Dc`. It writes no digest for a user-review-fix round.
+On a task run the run driver started, the driver can run this step itself and resolve the ledger entry `Dc`.
 
 In the engine session, the ledger entry the activating Override names — `Dc` in the task flow — decides what you do:
 

@@ -32,7 +32,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Drop the two "the driver does not run this step for a round" sentences from the observations and digest modules _(layer: plugin)_
+1. [x] **Finding 1** — Drop the two "the driver does not run this step for a round" sentences from the observations and digest modules _(layer: plugin)_
 2. [ ] **Finding 2** — Drop the Phase D case walk from the start command's driver-started-round paragraph _(layer: plugin)_
 3. [ ] **Finding 3** — Word the `R5d` flip's skip arm as its `Dd` precedent words it _(layer: plugin)_
 
