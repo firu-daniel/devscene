@@ -10,6 +10,10 @@ user-review engine's `review_<n>` (`plugin/instructions/user_review_fixes_instru
 `test_fix_review_folder` are the same step's `<test_fix_findings_dir>` and
 `<test_fix_review_folder>` rows, `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<j>/` and
 `<state_dir>/test_fix_plan_reviews/<branch>_<gate_key>_round_<j>/`, each with its trailing `/`.
+`test_fix_findings_root` is the `<test_fix_findings_root>` row of
+`plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` step 2 and
+`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` step 2,
+`<state_dir>/test_fix_point_reviews/<branch>_<gate_key>_round_<gate_round>/`, with its trailing `/`.
 `list_fix_plan_indices` lists the
 directory holding round 1's path and keeps each file whose name fully matches round 1's with the
 round number as all digits, sorted by number; a missing directory yields `()`. `read_index_text`
@@ -39,6 +43,7 @@ TASK_GATE_KEY: Final = "task"
 _REVIEW_GATE_KEY: Final = "review_{number}"
 TEST_FIX_PLANS_DIRECTORY: Final = "test_fix_plans"
 TEST_FIX_PLAN_REVIEWS_DIRECTORY: Final = "test_fix_plan_reviews"
+TEST_FIX_POINT_REVIEWS_DIRECTORY: Final = "test_fix_point_reviews"
 PARK_ANSWER_CONSUMED_PREFIX: Final = "Park answer consumed:"
 _OPEN_ENTRY: Final = re.compile(r"^[0-9]+\. \[ \]", re.MULTILINE)
 _ANY_ENTRY: Final = re.compile(r"^[0-9]+\. \[[ x]\]", re.MULTILINE)
@@ -79,6 +84,15 @@ def test_fix_review_folder(state_dir: str, branch: str, gate_key: str, j: int) -
     return (
         PurePosixPath(
             state_dir, TEST_FIX_PLAN_REVIEWS_DIRECTORY, f"{branch}_{gate_key}_round_{j}"
+        ).as_posix()
+        + "/"
+    )
+
+
+def test_fix_findings_root(state_dir: str, branch: str, gate_key: str, j: int) -> str:
+    return (
+        PurePosixPath(
+            state_dir, TEST_FIX_POINT_REVIEWS_DIRECTORY, f"{branch}_{gate_key}_round_{j}"
         ).as_posix()
         + "/"
     )
