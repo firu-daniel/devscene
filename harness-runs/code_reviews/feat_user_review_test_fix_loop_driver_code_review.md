@@ -15,7 +15,7 @@
 **Headline.**
 - **Tests.** Every new module and behaviour has its accompanying suite: `tests/test_review_gate_fixes.py` for the new module, new cases in `test_fix_loop.py`, `test_fix_item_answers.py`, `test_open_fix.py`, `test_open_review_gates.py`, `test_loop_exits.py`, `test_review_gates_run.py`, `test_review_gates_exits.py` and `test_engine_run.py`, and whole-drive cases in `test_user_review_run_gates_drive.py` and `test_user_review_run_gates_interruptions.py`. Between them, those cases cover every "Done when" bullet of the task prompt. Whether they pass is for the Run gates phase to establish; this review ran no suite.
 - **Tree guards.** No new test reads a tree of files as text, so no `treeGuards` entry is owed.
-- **Pass 0.** `bash /Users/daniel/Work/devscene/scripts/review-sweep.sh --repo /Users/daniel/Work/devscene-feat_user_review_test_fix_loop_driver` exited `0`, with 0 hits, so 0 findings. Every new exported symbol has a caller outside its defining module:
+- **Pass 0.** `bash ~/Work/devscene/scripts/review-sweep.sh --repo .` exited `0`, with 0 hits, so 0 findings. Every new exported symbol has a caller outside its defining module:
   - `REVIEWED_FIX_LOOP_NODES`, `review_gate_fix_row`, `names_review_gate_fix`, `pending_nodes`, `open_fix_callbacks` and `start_round_fixes` from `host/review_gates_run.py`;
   - `start_fix_drive` from `host/review_gate_fixes.py`;
   - `unfinished_gate_fix` from `host/engine_run.py`;
