@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_observation
 15. [x] **Task 15** — Drive a round's closing observations through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Describe the round's observations row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
 17. [x] **Task 17** — Validate the new graph, and add the round's observations to the config descriptions _(layer: general)_ _(points: 15)_
-18. [ ] **Task 18** — Say in the watcher, remote-execution and instruction-file documents that the driver writes a round's observations _(layer: general)_ _(points: 15)_
+18. [x] **Task 18** — Say in the watcher, remote-execution and instruction-file documents that the driver writes a round's observations _(layer: general)_ _(points: 15)_
 19. [ ] **Task 19** — Record the round's closing-observations decision in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 10)_
 
 ## Scope register

@@ -29,3 +29,8 @@
 - `git grep -n "user_review_improvement_observations" -- docs/watcher.md docs/remote-execution.md` prints the flows-table row, the new step and the walker-state list.
 - `git grep -n "R5o. after the driver's statistics" -- docs/watcher.md` prints nothing.
 - The steps of **The sequence for a user-review round.** run 1 to 9 with no gap.
+
+**Deviations from plan:**
+
+- `docs/instruction-files.md`: the bullet's old third sentence, *"The engine session runs every other closing step from the ledger's first open entry."*, is replaced by the new *"… runs the round's closing steps from `R5c`"* clause. The kept `promptSource` sentence now names *"the statistics graph"* and drops its *"therefore"*, so that it cannot be read as pointing at the observations graph.
+- **Assumption:** `docs/watcher.md` step 7 spells out the four counted conditions and the round's label (`# User-review fix round <n>`, then ` — ` and the fix plan's titles) as the Depends-on line for Task 9 states them. That way the step says what *"the conditions"* and *"the round's label"* are. This is reversible: removing that clause changes no other step.
