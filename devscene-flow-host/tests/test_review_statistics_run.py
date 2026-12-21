@@ -151,7 +151,7 @@ class _Row:
             venv=None,
             scratch=self._tmp_path / "scratch",
         )
-        return asyncio.run(run_review_statistics_row(request))
+        return asyncio.run(run_review_statistics_row(request, worked_in_this_drive=False))
 
     def save_call(self, outcome: str) -> str:
         """Saves the walk at the call `outcome` leads `write` to, and returns its node."""

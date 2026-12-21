@@ -253,7 +253,7 @@ class EngineRequest:
     prefix. `run_engine` alone sets `fix_unfinished`, whether an earlier drive started a fix or a
     test fix that has not landed, handed the fix row and the round Run gates row, `fixes_planned`,
     whether this drive ran the fix-planning row, and `row_ran`, whether it ran any row of the
-    table."""
+    table, handed the UI-test plan, round Run gates and round statistics rows."""
 
     branch: str
     worktree: Path
@@ -804,7 +804,9 @@ async def _run_review_gates_row(request: EngineRequest, phase: Phase, state_dir:
 async def _run_review_statistics_row(
     request: EngineRequest, phase: Phase, state_dir: str
 ) -> _RowResult:
-    outcome = await run_review_statistics_row(_single_row_request(request, phase, state_dir))
+    outcome = await run_review_statistics_row(
+        _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
+    )
     return _RowResult(outcome.kind, outcome.consumed)
 
 

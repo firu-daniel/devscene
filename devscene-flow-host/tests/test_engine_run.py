@@ -3305,9 +3305,24 @@ def test_a_test_fix_with_no_record_or_rg_ticked_parks_on_a_modified_source_file(
 
 
 def _fake_round_statistics(
-    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome, *, tick: bool = False
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: RowOutcome,
+    *,
+    tick: bool = False,
+    worked: list[bool] | None = None,
 ) -> list[RowRequest]:
-    return _fake_single_row(monkeypatch, "run_review_statistics_row", "R5s", outcome, tick)
+    """`_fake_single_row` taking `worked_in_this_drive`, appended to `worked` when given."""
+    calls = _fake_single_row(monkeypatch, "run_review_statistics_row", "R5s", outcome, tick)
+    single = vars(engine_run)["run_review_statistics_row"]
+
+    async def fake(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+        if worked is not None:
+            worked.append(worked_in_this_drive)
+        outcome: RowOutcome = await single(request)
+        return outcome
+
+    monkeypatch.setattr(engine_run, "run_review_statistics_row", fake)
+    return calls
 
 
 def _plant_gated_round(tmp_path: Path, *, resolved: int, r5d: str = " ") -> Path:
@@ -3322,10 +3337,15 @@ def test_the_round_statistics_row_runs_after_the_round_gates_and_its_tick_hands_
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gated_round(tmp_path, resolved=7, r5d="-")
-    statistics = _fake_round_statistics(monkeypatch, RowOutcome("handed_off", (3,)), tick=True)
+    worked: list[bool] = []
+    statistics = _fake_round_statistics(
+        monkeypatch, RowOutcome("handed_off", (3,)), tick=True, worked=worked
+    )
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
     assert outcome == EngineOutcome("handed_off", consumed=(3,), next_entry="R5o")
+    # `RG` is resolved, so no row ran before the statistics row in this drive.
+    assert worked == [False]
     assert log == [
         _SETUP_PASSED,
         _FIX_RESOLVED,

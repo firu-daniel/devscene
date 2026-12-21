@@ -5,7 +5,9 @@ stopped drive of that row may leave modified.
 The rule:
 - The run is `run_single_row`'s, with `StatisticsFunctions` over `REVIEW_STATISTICS_ENTRY` and
   `STATISTICS_UPDATE_ARTIFACT` with `require_change` true, the executor `statistics_executor`, the
-  phase `STATISTICS_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`.
+  phase `STATISTICS_PAUSE_PHASE`, the text `ALREADY_PARKED_NARRATION`, the STOP line's
+  `REENTRY_COMMANDS[USER_REVIEW_ENGINE]` and `worked_in_this_drive`, so `write` goes out whatever
+  the time left only when no row ran before it in this drive.
 - Before it, the re-entry rule: a saved walk that is a `Call` at `commit`, while
   `REVIEW_STATISTICS_ENTRY` is open or has no line in the ledger `HEAD` holds, is discarded for
   this flow alone and `REWRITE_LINE` narrated, so the walk starts again at `write`; the file such a
@@ -32,6 +34,7 @@ from graphscene import Call
 from devscene_flow_host.host.graph_change import discard_walk
 from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
+from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
 from devscene_flow_host.host.statistics_run import (
     ALREADY_PARKED_NARRATION,
@@ -48,6 +51,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     RESOLVED_VALUES,
     REVIEW_STATISTICS_ENTRY,
+    USER_REVIEW_ENGINE,
     USER_REVIEW_RUN_GATES_ENTRY,
     read_committed_ledger_entries,
 )
@@ -59,7 +63,9 @@ REWRITE_LINE: Final = (
 )
 
 
-async def run_review_statistics_row(request: RowRequest) -> RowOutcome:
+async def run_review_statistics_row(
+    request: RowRequest, *, worked_in_this_drive: bool
+) -> RowOutcome:
     if await asyncio.to_thread(_uncommitted_write, request):
         await asyncio.to_thread(
             discard_walk,
@@ -85,6 +91,8 @@ async def run_review_statistics_row(request: RowRequest) -> RowOutcome:
         executor=lambda sessions: statistics_executor(request, sessions),
         pause_phase=STATISTICS_PAUSE_PHASE,
         already_parked=ALREADY_PARKED_NARRATION,
+        reentry_command=REENTRY_COMMANDS[USER_REVIEW_ENGINE],
+        worked_in_this_drive=worked_in_this_drive,
     )
 
 
