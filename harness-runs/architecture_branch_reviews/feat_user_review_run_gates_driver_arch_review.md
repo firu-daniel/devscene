@@ -15,7 +15,7 @@ Headline: every new file sits in its correct layer. Imports point down only (`co
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Give the Run gates park assembly one owner instead of a copy per engine _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Give the Run gates park assembly one owner instead of a copy per engine _(layer: devscene-flow-host)_
 
 ## Should Fix
 
