@@ -20,3 +20,5 @@ const ROUND_GATES_PASSED_HANDOFF = {
 Rename the test that uses it from `'a round handed off at next: R5 over a ticked RG: one session told the round and its Run gates have run'` to `'a round handed off at next: R5o over a ticked R5s: one session told the round and its Run gates have run'`. Leave its body unchanged.
 
 This fix edits that one test file, so it is the only test the fix runs. Run it from the repository root as one plain foreground command: `npm test --workspace cli -- test/watcher-planning-driver.test.mjs`.
+
+**Deviations from plan:** The suite's header doc comment also named the stale hand-off (*"after a hand-off at `next: RG` or `next: R5` alike"*); changed it to `next: R5o` so the header matches the renamed case. No other line changed.
