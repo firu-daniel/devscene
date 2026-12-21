@@ -74,9 +74,9 @@ The rule:
     still pending an answer because an answered question names it, so the arm is `answer` and the
     round is `resolved.number`. Every other reason names `resolved.number`, under the clause when
     the arm is `answer`, since its index is absent, untracked or still pending;
-  - `round_cap_exit_park`, `gates_exit_park` and `launch_failure` are the one place a Run gates
-    park's round, logs, index and failure text are assembled, for any gate key and ledger entry;
-    they write nothing. This row passes `TASK_GATE_KEY` and `RUN_GATES_ENTRY`;
+  - `round_cap_exit_park` and `gates_exit_park` are the one place a Run gates park's round, logs,
+    index and failure text are assembled, for any gate key and ledger entry; they write nothing.
+    This row passes `TASK_GATE_KEY` and `RUN_GATES_ENTRY`;
   - each park above but the fix loop's, which `act_on_loop_exit` writes, is written through
     `host/row_walk.py` → `park_once`, raised by `task_run_gates <N>`, with
     `ALREADY_PARKED_NARRATION` as its already-parked text;
@@ -575,7 +575,7 @@ async def round_cap_exit_park(
     )
 
 
-def launch_failure(sessions: NodeSessions, node: str) -> str | None:
+def _launch_failure(sessions: NodeSessions, node: str) -> str | None:
     result = sessions.launch_result(node)
     lines: list[str] = []
     if isinstance(result, Failed) and result.reason:
@@ -633,7 +633,7 @@ async def gates_exit_park(
         findings_file=memory.findings(),
         cap=cap,
         state_dir=state_dir,
-        failure=launch_failure(sessions, exit_.node) if exit_.reason == ERROR_REASON else None,
+        failure=_launch_failure(sessions, exit_.node) if exit_.reason == ERROR_REASON else None,
         commit_path=str(worktree / gate_commit_path(state_dir, branch, gate_key, j)),
         entry=entry,
     )
