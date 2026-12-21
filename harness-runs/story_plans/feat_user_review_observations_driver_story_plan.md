@@ -15,7 +15,7 @@ Constraints that bind every task:
 
 Tasks ship in the configured layer order, with the catch-all layer last. Between the graph's commit and the phase table's, nothing walks the graph.
 
-**Top risks:** The likeliest failure is a closing block that counts the task run's or an earlier round's units, because their labels and folders repeat. Task 9 scopes every condition by the round's commits, with a firing, a silent and a foreign-round case for each. The second is a stop or kill between the write and the commit that lands a half-written block in the drive-end commit or duplicates it on the next launch. Task 8 keeps the block out of every other commit, Task 11 writes it again, and Task 15 proves both. The third is the existing round statistics suites breaking once the new row exists, which Task 12 prevents before Task 13 adds it.
+**Top risks:** The likeliest failure is a closing block that counts the task run's or an earlier round's units, whose labels and folders repeat, which Task 9 guards by scoping every condition by the round's commits with a firing, a silent and a foreign-round case for each. The second is a stop or kill between the write and the commit that lands a half-written block in the drive-end commit or duplicates it on the next launch, which Task 8 keeps out of every other commit, Task 11 writes again and Task 15 proves. The third is the existing round statistics suites breaking once the new row exists, which Task 12 prevents before Task 13 adds it.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -112,7 +112,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_observation
 | 46 | same file → Override J, **D.2 Done summary.** | — | D3 | `no-change` | the clarification digest is not this branch's work |
 | 47 | `plugin/instructions/plan_orchestration_instructions_autonomous.md` → Override I's opening, *"Skip this override whole when the ledger's `Do` is already resolved"* | — | D3 | `no-change` | the task run's step does not change; Task 4 copies its form |
 | 48 | same file → Override J's opening | — | D3 | `no-change` | the clarification digest is not this branch's work |
-| 49 | `plugin/instructions/improvement_observations_instructions.md` → `## The script-driven path — what the run driver writes`, its first paragraph (*"on a task run, the closing label"*) | — | D2 | `change` | Task 3 |
+| 49 | `plugin/instructions/improvement_observations_instructions.md` → `## The script-driven path — what the run driver writes`, its first paragraph (*"on a task run, the closing label"*) | — | D2 | `no-change` | a session reads this file on a round only while `R5o` is open, when the current round has no driver block; earlier rounds' blocks are row 52's |
 | 50 | same section → the seam sentence (*"`Do` in the task flow"*) | — | D2 | `change` | Task 3 |
 | 51 | same file → `## Where it is written`, **The user-review-fix flow labels every write** | — | D2 | `no-change` | binds an engine session that runs the step, which keeps its own label |
 | 52 | same file → `## Where it is written`, **Leave every earlier block as it is** | — | D2 | `change` | Task 3 |
