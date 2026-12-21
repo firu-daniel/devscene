@@ -27,3 +27,7 @@ The facts to state: with `execution.scriptDrivenPlanning` on, the driver runs a 
 
 - `grep -rnE "UI-test plan update, (at|is) Run gates|continues at Run gates" cli/README.md cli/src cli/templates --include=*.md --include=*.ts` finds nothing that still says a driven round's engine session starts at Run gates.
 - `model.ts` changes in comments only.
+
+**Deviations from plan:**
+
+- **Assumption:** `flow_progress/README.md`'s writer paragraph listed the driver's round entries as the screening entry, `R1`, `R2` and `R3` only; I added `RU`, and `RG` on a pass, so that list agrees with the new continuation sentence (`plugin/instructions/autonomous_pause_and_ledger.md` states both flips). This is prose only and reversible.
