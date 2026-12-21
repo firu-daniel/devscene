@@ -33,7 +33,7 @@
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Restore the space before `-d` after the new graph in `validate:graphscene-schema` _(layer: general)_
-2. [ ] **Finding 3** — Drop the run-driver aside from Override D's trigger _(layer: plugin)_
+2. [x] **Finding 3** — Drop the run-driver aside from Override D's trigger _(layer: plugin)_
 3. [ ] **Finding 2** — Drop the `R5o` restatement from Override G's resume rule _(layer: plugin)_
 4. [ ] **Finding 4** — Make the watcher's gates-passed round hand-off `next: R5o` _(layer: cli)_
 

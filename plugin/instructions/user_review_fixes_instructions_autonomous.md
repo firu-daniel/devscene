@@ -93,7 +93,7 @@ In the Done summary, also roll up every assumption made under the ask-vs-assume 
 
 ### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)
 
-**Trigger / ordering.** Commit once, **after** the D.1 `statistics-plan-writer` dispatch returns and **before** the D.2 Done summary. Where `R5s` is already resolved — as it is after the run driver updated the file — skip D.1, this commit and the flip.
+**Trigger / ordering.** Commit once, **after** the D.1 `statistics-plan-writer` dispatch returns and **before** the D.2 Done summary. Where `R5s` is already resolved, skip D.1, this commit and the flip.
 
 **`not_written` gate (skip on failed write).** If D.1 took its `not_written` route (the core's `### D.1`), **skip this commit entirely**, log the cause and flip `R5s` alone, in Override G's flip-alone form.
 
