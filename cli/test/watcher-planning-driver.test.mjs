@@ -186,7 +186,7 @@ if (!existsSync(join(cwd, '${LEDGER}'))) {
     '- remote-skipped: ' + remote,
     '',
     '- [x] R0. label for R0',
-    ...['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'].map(
+    ...['R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5'].map(
       (id) => (id === 'R4' && remote.split(',').includes('qa') ? '- [-] ' : '- [ ] ') + id + '. label for ' + id,
     ),
     '',
@@ -1433,13 +1433,13 @@ const ROUND = { engine: 'user_review' };
 const ROUND_HANDOFF = {
   status: 0,
   stdout: 'consumed:\nnext: RG',
-  files: { [LEDGER]: roundLedger(['R4', 'RG', 'R5']) },
+  files: { [LEDGER]: roundLedger(['R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5']) },
 };
-/** The hand-off after the driver's Run gates passed: `R0` to `RG` ticked, `R5` the first entry the session runs. */
+/** The hand-off after the driver's Run gates passed: `R0` to `RG` ticked, the closing entries `R5d` to `R5` open. */
 const ROUND_GATES_PASSED_HANDOFF = {
   status: 0,
   stdout: 'consumed:\nnext: R5',
-  files: { [LEDGER]: roundLedger(['R5']) },
+  files: { [LEDGER]: roundLedger(['R5d', 'R5s', 'R5o', 'R5c', 'R5']) },
 };
 const ROUND_HANDOFF_CLAUSE =
   `${ROUND_STARTED}: its review file check, ledger, prompt-injection screen, working tree check, fix plan, fixes and UI-test plan update are done. ` +
@@ -1460,7 +1460,7 @@ function roundLedger(open = []) {
   return [
     `# Flow progress — ${BRANCH}   (engine: user_review, round 1)`,
     '',
-    ...['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5'].map((id) => `- [${open.includes(id) ? ' ' : 'x'}] ${id}. label for ${id}`),
+    ...['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5'].map((id) => `- [${open.includes(id) ? ' ' : 'x'}] ${id}. label for ${id}`),
     '',
   ].join('\n');
 }
@@ -1613,7 +1613,7 @@ test('a round whose driver parks holding pair 1: no session, and pair 1 stays at
 test('a started round resumed on the engine session\'s own answered park: the driver is called again, and the session gets the pair and no resume clause', async (t) => {
   const f = await pilotFixture(t, ROUND);
   if (f === null) return;
-  await writeRoundLedger(f, ['RG', 'R5']);
+  await writeRoundLedger(f, ['RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5']);
   await f.writeQuestion(1, PHASE_G_QUESTION);
   await f.writeAnswer(1, 'The typecheck gate.\n');
   await f.seedRecord({ status: 'parked', ...ROUND });

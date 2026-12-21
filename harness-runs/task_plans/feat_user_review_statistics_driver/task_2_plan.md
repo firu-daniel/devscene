@@ -34,3 +34,8 @@
 - Each of the four edited suites passes when run on its own: `ledger-phases`, `remote-progress`, `watcher-ledger-classification` and `watcher-planning-driver`.
 - `git grep -n "'RG', 'R5'\]" -- cli/test` reaches no id constant.
 - The task-engine cases in `ledger-phases.test.mjs` pass with their expectations unedited.
+
+**Deviations from plan:**
+
+- **Evidence note — the header's run-red claim for the new `ledger-phases.test.mjs` cases.** The mutations were run through a scratch probe (`bash scripts/scratch-run.sh harness-runs/scratch/r5_mutations.mjs <repo_root>`) that sources a mutated copy of `cli/templates/scripts/lib/harness-run-lib.sh` and calls `hr_ledger_phases` on the same ledger shapes the new cases write, not by rerunning the suite against a mutated `init` output. Result: each of `R5d`, `R5s`, `R5o`, `R5c`, `R5` dropped from `p4` turns that id's left-open ledger from `user_review 1 done done done pending` to `… done done done done`; `R5s` dropped turns the no-`R5s`-line ledger the same way; `[-]` no longer settling turns the skipped-`R5d` ledger from `… done` to `… pending`. The tracked template was never mutated.
+- **Assumption:** `watcher-planning-driver.test.mjs` → `ROUND_GATES_PASSED_HANDOFF` keeps its driver stdout `next: R5`; only its ledger's open list gained the four new ids, since the driver's hand-off line is outside this task's targets and the watcher does not key on it here. Reversible by editing that one literal.
