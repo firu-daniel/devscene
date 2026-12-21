@@ -38,3 +38,9 @@
 - `git grep -nE "as far as its test fixes|up to G\.3" -- docs/watcher.md docs/remote-execution.md docs/instruction-files.md` finds nothing.
 - `grep -n "### A user-review round's test fixes" docs/flow-graph-walker.md` finds the new record once, after `### A user-review round's Run gates`.
 - Every symbol the new text cites exists: `git grep -n "def unfinished_gate_fix\|def start_round_fixes\|def review_gate_fix_row\|class GateFixLoop" -- devscene-flow-host/src` finds each.
+
+**Deviations from plan:**
+
+- The new record carries one bullet more than the six the plan lists: **PAUSE and the job's time check wait for a fix's commit** (`host/fix_loop.py` → `GateFixBoundary`). Without it, the `docs/remote-execution.md` sentence the plan asks for would cite a record that does not state the behaviour.
+- `docs/watcher.md`: besides the table row and step 5, step 6 (the engine session no longer enters `RG` on open test fixes), step 1 (the tree check leaves out every file when a test fix was interrupted, `host/engine_run.py` → `_left_by_an_earlier_drive`) and the closing citation list (adds the new record) were edited, because each contradicted the new step 5 or left out the new record.
+- **Assumption:** step 5 of `docs/watcher.md` names a test fix layer's fifth failed review as a park, says an answer about a test fix reaches that fix of that gate round and round alone, and says to commit your own edit before resuming an interrupted test fix. This mirrors step 3's wording for the round's fixes, and it is reversible as a prose edit.
