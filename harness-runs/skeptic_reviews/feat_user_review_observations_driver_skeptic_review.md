@@ -18,7 +18,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Test the ledger's `R5o` before step 1 only on a round the run driver started _(layer: plugin)_
+1. [x] **Finding 1** — Test the ledger's `R5o` before step 1 only on a round the run driver started _(layer: plugin)_
 
 ## Must Fix
 
