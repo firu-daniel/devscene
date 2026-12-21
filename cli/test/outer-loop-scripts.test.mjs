@@ -1198,6 +1198,68 @@ test('the remote state bundle carries an unfinished user-review fix\'s review fi
   assert.ok(!existsSync(join(mirror, STATE_DIR, folder)), 'the mirror restore placed a review file');
 });
 
+test('the remote state bundle carries only the branch\'s round test-fix review folders into the next job, and into no mirror', async (t) => {
+  const source = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(source);
+  const registry = join(source, REMOTE.registry);
+  const set = await libCall(source, 'hr_registry_set "$@"', [registry, REMOTE_BRANCH, 'status', 'paused']);
+  assert.equal(set.status, 0, `hr_registry_set exited ${set.status}: ${set.stderr}`);
+
+  const review = `test_fix_point_reviews/${REMOTE_BRANCH}_review_1_round_2/item_1/review_0.md`;
+  plant(source, `${STATE_DIR}/${review}`, 'round review\n');
+  for (const other of [
+    `${REMOTE_BRANCH}_task_round_1`,
+    'other_review_1_round_1',
+    `${REMOTE_BRANCH}_review_x_round_1`,
+    'feat/y_review_1_round_1',
+  ]) {
+    plant(source, `${STATE_DIR}/test_fix_point_reviews/${other}/item_1/review_0.md`, 'not carried\n');
+  }
+
+  const bundle = join(source, 'bundle-out');
+  const written = await libCall(source, 'hr_remote_bundle_write "$@"', [source, REMOTE_BRANCH, registry, bundle]);
+  assert.equal(written.status, 0, `hr_remote_bundle_write exited ${written.status}: ${written.stderr}`);
+  const carried = Object.keys(await snapshotTree(bundle)).filter(
+    (key) => key.startsWith('planning/') && statSync(join(bundle, key)).isFile(),
+  );
+  assert.deepEqual(
+    carried,
+    ['planning/test_fix_point_reviews/feat/x_review_1_round_2/item_1/review_0.md'],
+    'the bundle does not carry exactly the branch\'s round review file',
+  );
+
+  const restore = (dir, mode) =>
+    libCall(
+      dir,
+      'hr_remote_bundle_restore "$@" || exit $?; printf "%s %s %s\\n" "$HR_REMOTE_PLANNING_PLACED" "$HR_REMOTE_PLANNING_KEPT" "$HR_REMOTE_PLANNING_WITHHELD"',
+      [bundle, dir, REMOTE_BRANCH, mode],
+    );
+
+  const fresh = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(fresh);
+  const intoFresh = await restore(fresh, 'job');
+  assert.equal(intoFresh.status, 0, `the fresh job restore exited ${intoFresh.status}: ${intoFresh.stderr}`);
+  assert.equal(intoFresh.stdout, '1 0 0\n', 'the fresh job restore did not place the round review file alone');
+  assert.equal(text(fresh, `${STATE_DIR}/${review}`), 'round review\n');
+
+  const committed = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(committed);
+  plant(committed, `${STATE_DIR}/${review}`, 'committed\n');
+  await runGit(committed, ['add', '--force', `${STATE_DIR}/${review}`]);
+  await runGit(committed, ['commit', '--quiet', '--no-verify', '-m', 'committed fix']);
+  const intoCommitted = await restore(committed, 'job');
+  assert.equal(intoCommitted.status, 0, `the committed job restore exited ${intoCommitted.status}: ${intoCommitted.stderr}`);
+  assert.equal(intoCommitted.stdout, '0 1 0\n', 'the committed job restore did not keep the committed review file');
+  assert.equal(text(committed, `${STATE_DIR}/${review}`), 'committed\n', 'the job restore overwrote a committed review file');
+
+  const mirror = await fixtureFor(t, { files: nodeProjectFiles() });
+  await initOk(mirror);
+  const intoMirror = await restore(mirror, 'mirror');
+  assert.equal(intoMirror.status, 0, `the mirror restore exited ${intoMirror.status}: ${intoMirror.stderr}`);
+  assert.equal(intoMirror.stdout, '0 0 0\n', 'the mirror restore counted a review file');
+  assert.ok(!existsSync(join(mirror, STATE_DIR, review)), 'the mirror restore placed a review file');
+});
+
 test('a bundle whose status.json carries an unrecognised schema restores nothing and exits 2', async (t) => {
   const bundle = await fixtureFor(t, {
     git: false,

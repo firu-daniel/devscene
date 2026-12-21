@@ -55,15 +55,16 @@ With `LoopRequest.fix_items` set, the row is a user-review round's fixes:
     `job_checkout=True`, since the checkout to restore there is the main one;
   - otherwise `publish_landed` alone.
   A start that only publishes calls `Observations.note_restore(None)`.
+  These three starts are `start_fix_drive`'s, the one home of a fix drive's start for this row
+  and for the user-review Run gates row (`host/review_gate_fixes.py`); it answers `True` when it
+  restored and `False` when it only published.
 - A `ContinueLoop` for a park at `limit` or `advance` runs `StartLoop(PICK_NODE)` instead, which
   discards the saved walk: an earlier layer's edits were only in the working tree, so resuming
   there could commit the fix without them. A park at `commit` is continued: over an emptied tree
   the commit answers `no_work`, which leads back to `pick`.
 - One `FixItemAnswers` takes the place of `UnitAnswers`, and one `LayerReviews`, its `cap` the
   graph's `iteration` cap, goes to the builder, the executor and, as `review_limit`, the functions.
-- `on_picked` writes the fix to `OpenFixStore`, and `on_committed` also clears it, each under
-  `RefusalStore`'s lock. Nothing else clears it: a park, a restore and a commit that answers
-  `no_work` keep it.
+- `on_picked` and `on_committed` also run `host/open_fix.py` → `open_fix_callbacks`' pair.
 - The `run` outcome's `consumed` is `FixItemAnswers.consumed` of its `pending_nodes`, and its
   `failed_review` is `LayerReviews.last_failed`, `None` for every other row and kind.
 
@@ -135,11 +136,10 @@ from devscene_flow_host.host.loop_prompts import (
 )
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
-from devscene_flow_host.host.open_fix import OpenFixStore
+from devscene_flow_host.host.open_fix import open_fix_callbacks
 from devscene_flow_host.host.planning_entry import answered_function_park, answered_park
 from devscene_flow_host.host.planning_run import graph_contracts
 from devscene_flow_host.host.push_points import push_script_path
-from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.run_control import (
     UNDELIVERED_LIMIT,
     FileDispatchCounter,
@@ -279,8 +279,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
             cap=graph.counters[ITERATION_COUNTER].cap,
             answered_after=answers.answered_after,
         )
-    open_fix = OpenFixStore(worktree, state_dir, branch)
-    refusals = RefusalStore(worktree, state_dir, branch)
+    record_pick, record_commit = open_fix_callbacks(worktree, state_dir, branch)
     review = ReviewMemory() if generator is not None else None
     review_answers: ReviewAnswers | None = None
     answer_pairs: Callable[[], Sequence[ReviewParkPair]] = _no_pairs
@@ -293,16 +292,14 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
 
     def on_picked(label: str) -> None:
         if request.fix_items is not None:
-            with refusals.lock():
-                open_fix.write(label)
+            record_pick(label)
 
     def on_committed(label: str) -> None:
         answers.unit_committed(label)
         if review_answers is not None:
             review_answers.review_committed(label)
         if request.fix_items is not None:
-            with refusals.lock():
-                open_fix.clear()
+            record_commit(label)
 
     builder = LoopPromptBuilder(
         row,
@@ -405,14 +402,14 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
     finally:
         sessions.close()
 
-    pending_nodes: tuple[str, ...] = ()
+    pending: tuple[str, ...] = ()
     time_stop: str | None = None
     if isinstance(exit_, Halt):
-        pending_nodes = await _pending_nodes(walker)
+        pending = await pending_nodes(walker)
         if exit_.reason == "pause" and signals.halted_by == "budget":
             time_stop = signals.time_stop
     if isinstance(answers, FixItemAnswers):
-        consumed = answers.consumed(pending_nodes)
+        consumed = answers.consumed(pending)
     else:
         review_consumed = review_answers.consumed() if review_answers is not None else ()
         consumed = tuple(dict.fromkeys((*answers.consumed(), *review_consumed)))
@@ -420,7 +417,7 @@ async def run_entry_loop(request: LoopRequest) -> LoopOutcome:
         "run",
         exit=exit_,
         sessions=sessions,
-        pending_nodes=pending_nodes,
+        pending_nodes=pending,
         time_stop=time_stop,
         consumed=consumed,
         review_questions=review.questions() if review is not None else (),
@@ -432,34 +429,61 @@ async def _start_fix_items(
     request: LoopRequest, fix_items: FixItems, walker: Walker, state_dir: str
 ) -> bool:
     """`True` when the saved walk is an answered park whose fix must run again whole."""
-    worktree = request.worktree
-    push_script = push_script_path(request.main_repo)
-    parked = answered_park(walker, worktree, state_dir, request.branch)
-    rerun_whole = parked is not None and parked.node in _RERUN_WHOLE_NODES
-    if rerun_whole or (parked is None and fix_items.unfinished):
+    parked = answered_park(walker, request.worktree, state_dir, request.branch)
+    parked_node = parked.node if parked is not None else None
+    await start_fix_drive(
+        parked_node=parked_node,
+        unfinished=fix_items.unfinished,
+        worktree=request.worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        branch=request.branch,
+        environ=request.environ,
+        narrate=request.narrate,
+        observations=request.observations,
+    )
+    return parked_node in _RERUN_WHOLE_NODES
+
+
+async def start_fix_drive(
+    *,
+    parked_node: str | None,
+    unfinished: bool,
+    worktree: Path,
+    main_repo: Path,
+    state_dir: str,
+    branch: str,
+    environ: Mapping[str, str],
+    narrate: Callable[[str], None],
+    observations: Observations,
+) -> bool:
+    """`parked_node` is the answered park's node, `None` when there is none."""
+    push_script = push_script_path(main_repo)
+    rerun_whole = parked_node in _RERUN_WHOLE_NODES
+    if rerun_whole or (parked_node is None and unfinished):
         await prepare_drive(
             push_script=push_script,
-            restore_script=restore_script_path(request.main_repo),
+            restore_script=restore_script_path(main_repo),
             worktree=worktree,
             keep_walk=False,
-            narrate=request.narrate,
-            observations=request.observations,
-            job_checkout=request.environ.get(JOB_MODE_ENV) == "1",
+            narrate=narrate,
+            observations=observations,
+            job_checkout=environ.get(JOB_MODE_ENV) == "1",
         )
-        restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, request.branch)
+        restored = await asyncio.to_thread(restore_fix_files, worktree, state_dir, branch)
         if restored:
-            request.narrate(RESTORED_FIX_FILES.format(count=len(restored), state_dir=state_dir))
-    else:
-        await publish_landed(push_script, worktree, request.narrate, request.observations)
-        request.observations.note_restore(None)
-    return rerun_whole
+            narrate(RESTORED_FIX_FILES.format(count=len(restored), state_dir=state_dir))
+        return True
+    await publish_landed(push_script, worktree, narrate, observations)
+    observations.note_restore(None)
+    return False
 
 
 def _no_pairs() -> tuple[ReviewParkPair, ...]:
     return ()
 
 
-async def _pending_nodes(walker: Walker) -> tuple[str, ...]:
+async def pending_nodes(walker: Walker) -> tuple[str, ...]:
     step = await asyncio.to_thread(walker.current)
     if isinstance(step, Dispatch | Call):
         return (step.node,)

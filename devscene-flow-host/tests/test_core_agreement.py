@@ -42,7 +42,10 @@ check 14 requiring the question commit's and meta flip's `landed_wrong`, and `qu
 the `arch` node's heading, `### G.2.1 Architecture gate over the test fix plan`, check 14 requiring
 `commit_plan`'s `landed_wrong`, check 16 in check 10's place on the fix loop's `implement` node
 alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the reason
-`round_cap`; for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
+`round_cap`; for the user-review round's Run gates graph,
+`cli/templates/scripts/flows/user_review_run_gates.graph.json`, check 22 `round-hand-off`,
+requiring `resolve`'s `fix` to route to `pick` and `gates`' `in_session` to the terminal node;
+for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
 into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
 `fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`; for the user-review
@@ -62,7 +65,8 @@ every library check; a document-side case plants every changed copy under `tmp_p
 phase-table case passes a substitute table through the `tables` or `setup_tables` keyword; a
 check-17 case passes a substitute row through the `rows` keyword. A case moving
 `questions_push`'s `pushed` also routes `generate`'s `questions` to `answer`, so `answer` stays
-reachable and the mutant loads. The two `redo` `onCap` shapes `load_graph` refuses are planted on
+reachable and the mutant loads; a case moving `resolve`'s `fix` likewise routes `gates`'
+`interrupted` to `pick`. The two `redo` `onCap` shapes `load_graph` refuses are planted on
 the loaded graph instead. Every
 expected path and reason is a literal written from the contract, never taken from the checker's
 output.
@@ -200,6 +204,11 @@ def _skeptic_json() -> dict[str, Any]:
 
 def _gates_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_GATES_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _review_gates_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_REVIEW_GATES_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -1537,6 +1546,48 @@ def test_a_run_gates_graph_with_no_gates_node_is_found() -> None:
 
     assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
         Violation("nodes", "gate-stops: flow 'task_run_gates' has no 'gates' function node")
+    ]
+
+
+def test_the_real_review_run_gates_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_REVIEW_GATES_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_round_fix_arm_sent_to_the_end_is_found() -> None:
+    graph = _review_gates_json()
+    graph["nodes"]["resolve"]["outcomes"]["fix"] = {"to": "gates_end"}
+    graph["nodes"]["gates"]["outcomes"]["interrupted"] = {"to": "pick"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.resolve.outcomes.fix",
+            "round-hand-off: node 'resolve' routes 'fix' to 'gates_end', not to 'pick'",
+        )
+    ]
+
+
+def test_a_round_fix_review_dispatching_another_agent_is_found() -> None:
+    graph = _review_gates_json()
+    graph["nodes"]["review"]["agent"] = "layer-implementer"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.review.agent",
+            "loop-dispatch: dispatch node 'review' dispatches 'layer-implementer', not the fix"
+            " loop's 'layer-reviewer'",
+        )
+    ]
+
+
+def test_a_round_with_no_in_session_edge_is_found() -> None:
+    graph = _review_gates_json()
+    del graph["nodes"]["gates"]["outcomes"]["in_session"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.gates.outcomes",
+            "round-hand-off: function node 'gates' declares no 'in_session' outcome",
+        )
     ]
 
 

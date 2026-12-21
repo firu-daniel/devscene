@@ -4,8 +4,15 @@ hand-off entry.
 
 The rule:
 - An `End` reads the ledger's `USER_REVIEW_RUN_GATES_ENTRY` (`RG`) mark: resolved is
-  `("handed_off", None)`; open, which only the `fix` arm and the launcher's `in-session` answer
-  reach, narrates `HAND_OFF_LINE` and is `("handed_off", RG)`.
+  `("handed_off", None)`; open, which only the launcher's `in-session` answer reaches, narrates
+  `HAND_OFF_LINE` and is `("handed_off", RG)`.
+- A `Stop` bound `ESCALATE_BINDING` at a node of `ROUND_FIX_STOP_NODES`,
+  `run_gates_run.LOOP_STOP_NODES` with `REVIEW_NODE` and `LIMIT_NODE`, is tested before the
+  round-cap and `GATES_PARK_REASONS` tests, which share `blocker`, `error` and `cap` with it. It
+  re-resolves the gate round from the tree under `review_gate_key(review_round)` and is
+  `loop_exits.act_on_loop_exit` over a `run` `LoopOutcome` carrying `failed_review`, with row
+  `review_gate_fix_row(review_round, <gate round>)` and `round_line` `RUN_GATES_PARK_LINE` of
+  `review_round`; the stop kind it returns comes with no entry.
 - Each park's text:
   - `<ask>` at a function node is `call_failures.function_failure_park`'s title and text over the
     node's `launch_result`;
@@ -26,9 +33,8 @@ The rule:
 Deliberately not covered:
 - A still-open park of the round before a walk, running the walk, and the `consumed` pairs: the
   caller's.
-- The task run's Run gates exits, and the fix loop's parks, which this graph has no node for:
-  `host/run_gates_run.py`.
-- The park texts: `host/gates_parks.py` and `host/call_failures.py`.
+- The task run's Run gates exits: `host/run_gates_run.py`.
+- The park texts: `host/gates_parks.py`, `host/call_failures.py` and `host/loop_exits.py`.
 """
 
 import asyncio
@@ -50,8 +56,13 @@ from graphscene import (
 
 from devscene_flow_host.host.call_failures import function_failure_park
 from devscene_flow_host.host.commit_points import commit_wrapper_path
-from devscene_flow_host.host.entry_loop import ITERATION_COUNTER
+from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, LIMIT_NODE, REVIEW_NODE
+from devscene_flow_host.host.fix_loop import review_gate_fix_row
+from devscene_flow_host.host.gate_rounds import resolve_gate_round
 from devscene_flow_host.host.gates_dispatch import GatesMemory
+from devscene_flow_host.host.layer_reviews import FailedReview
+from devscene_flow_host.host.loop_exits import act_on_loop_exit
+from devscene_flow_host.host.loop_run import LoopOutcome
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_run import PlanningOutcome
@@ -67,6 +78,7 @@ from devscene_flow_host.host.run_gates import ROUND_CAP_OUTCOME
 from devscene_flow_host.host.run_gates_run import (
     ESCALATE_BINDING,
     GATES_PARK_REASONS,
+    LOOP_STOP_NODES,
     RUN_GATES_PAUSE_PHASE,
     gates_exit_park,
     round_cap_exit_park,
@@ -84,6 +96,7 @@ from devscene_flow_host.records.round_parks import RUN_GATES_PARK_LINE
 from devscene_flow_host.records.test_fix_plans import review_gate_key
 
 HAND_OFF_LINE: Final = "G: the engine session runs this round's Run gates from here"
+ROUND_FIX_STOP_NODES: Final = (*LOOP_STOP_NODES, REVIEW_NODE, LIMIT_NODE)
 
 
 async def act_on_review_gates_exit(
@@ -102,6 +115,7 @@ async def act_on_review_gates_exit(
     review_round: int,
     observations: Observations,
     narrate: Callable[[str], None],
+    failed_review: FailedReview | None = None,
 ) -> tuple[StopKind, str | None]:
     reentry_command = REENTRY_COMMANDS[USER_REVIEW_ENGINE]
     if isinstance(exit_, End):
@@ -147,6 +161,24 @@ async def act_on_review_gates_exit(
             await parks.write(node.id, park.title, park.body)
             return "park", None
     if isinstance(exit_, Stop) and exit_.binding == ESCALATE_BINDING:
+        if exit_.node in ROUND_FIX_STOP_NODES:
+            resolved = await asyncio.to_thread(
+                resolve_gate_round, repo_root, state_dir, branch, review_gate_key(review_round)
+            )
+            kind = await act_on_loop_exit(
+                LoopOutcome("run", exit=exit_, sessions=sessions, failed_review=failed_review),
+                row=review_gate_fix_row(review_round, resolved.number),
+                graph=graph,
+                repo_root=repo_root,
+                main_repo=main_repo,
+                state_dir=state_dir,
+                branch=branch,
+                observations=observations,
+                narrate=narrate,
+                now=datetime.now(UTC),
+                round_line=RUN_GATES_PARK_LINE.format(number=review_round),
+            )
+            return kind, None
         if exit_.reason == ROUND_CAP_OUTCOME:
             await parks.round_cap(exit_)
             return "park", None

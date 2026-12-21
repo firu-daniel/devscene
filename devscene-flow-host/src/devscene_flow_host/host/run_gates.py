@@ -6,16 +6,15 @@ The rule: each function runs one effect, checks before it acts, and is safe to r
 is derived from the tree by `host/gate_rounds.py` → `resolve_gate_round` with the constructor's
 `gate_key` on every call, never carried in memory (G.0); every gate label, test fix plan path and
 review folder is that key's.
-- The constructor's `gate_key`, `entry` and `fix_line` are `TASK_GATE_KEY`, `RUN_GATES_ENTRY` and
-  `FIX_LINE` for the task engine, their defaults; for a user-review round `<n>` they are
-  `review_gate_key(<n>)`, `USER_REVIEW_RUN_GATES_ENTRY` and `SESSION_FIX_LINE`, with `fix_loop`
-  `None`. Every narrated line keeps its `G:` prefix for a round, since the user-review core keeps
-  the `G` phase tag (`plugin/instructions/user_review_fixes_instructions_core.md` → `## Phase G —
-  Run gates`).
+- The constructor's `gate_key` and `entry` are `TASK_GATE_KEY` and `RUN_GATES_ENTRY` for the task
+  engine, their defaults; a user-review round `<n>` passes `review_gate_key(<n>)`,
+  `USER_REVIEW_RUN_GATES_ENTRY` and a `fix_loop`. Every narrated line keeps its `G:` prefix for a
+  round, since the user-review core keeps the `G` phase tag
+  (`plugin/instructions/user_review_fixes_instructions_core.md` → `## Phase G — Run gates`).
 - `resolve_gate_round` has no effect. Arm `run` narrates `G: round <j> runs its gates` and answers
   `Completed(RUN_OUTCOME)`; `answer` narrates `G: round <j> is pending an answer; the driver writes
   its test fix plan in answer mode` and answers `Completed(ANSWER_OUTCOME)`; `fix` narrates
-  `fix_line` and answers `Completed(FIX_OUTCOME)`.
+  `FIX_LINE`, for every gate key, and answers `Completed(FIX_OUTCOME)`.
 - `run_gate_round` answers `Completed(INTERRUPTED_OUTCOME)` without launching on an arm other than
   `run`, so `resolve` re-decides. Otherwise it runs `host/gate_round.py` → `run_gate_round` with
   label `gate_label(gate_key, j)` and the constructor's `read_process_table` (by default
@@ -24,13 +23,13 @@ review folder is that key's.
   `INTERRUPTED_OUTCOME`, except that a `fail` at round `MAX_GATE_ROUNDS` or later narrates `G:
   round <j> failed at the round cap of <cap>; the run parks` and answers
   `Completed(ROUND_CAP_OUTCOME)`.
-- `pick_entry`, `advance_layer` and `commit_entry` on the `fix` arm run through the constructor's
-  `fix_loop`, as `GateFixLoop.functions(j).run(call)`; without one each is `Failed("agent",
-  "<function> at '<node>': no fix loop was given")`, before any effect. On any other arm the round
-  has no open finding: `pick_entry` is `Completed(DONE_OUTCOME)`, which ends the loop;
-  `commit_entry` is `Completed(NO_WORK_OUTCOME)`, so an answered commit park whose commit had
-  already ticked the last finding goes on through `pick`; `advance_layer` is `Failed("agent",
-  "advance_layer at '<node>': round <j> has no open finding")`.
+- `pick_entry`, `check_review_limit`, `advance_layer` and `commit_entry` on the `fix` arm run
+  through the constructor's `fix_loop`, as `GateFixLoop.functions(j).run(call)`; without one each
+  is `Failed("agent", "<function> at '<node>': no fix loop was given")`, before any effect. On any
+  other arm the round has no open finding: `pick_entry` is `Completed(DONE_OUTCOME)`, which ends
+  the loop; `commit_entry` is `Completed(NO_WORK_OUTCOME)`, so an answered commit park whose commit
+  had already ticked the last finding goes on through `pick`; `check_review_limit` and
+  `advance_layer` are `Failed("agent", "<function> at '<node>': round <j> has no open finding")`.
 - A `pick_entry` the loop would answer `done` on the `fix` arm is `Failed("agent", "pick_entry at
   '<node>': <index> has an open entry its readiness list does not hold")`: the arm matches an open
   entry by `has_open_entry`, the loop by the stricter `read_readiness`, and `done` would send the
@@ -92,6 +91,7 @@ from devscene_flow_host.host.commit_points import (
 )
 from devscene_flow_host.host.entry_loop import (
     ADVANCE_LAYER,
+    CHECK_REVIEW_LIMIT,
     COMMIT_ENTRY,
     DONE_OUTCOME,
     NO_WORK_OUTCOME,
@@ -160,6 +160,7 @@ RUN_GATES_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         PICK_ENTRY: LOOP_FUNCTIONS[PICK_ENTRY],
         ADVANCE_LAYER: LOOP_FUNCTIONS[ADVANCE_LAYER],
         COMMIT_ENTRY: LOOP_FUNCTIONS[COMMIT_ENTRY],
+        CHECK_REVIEW_LIMIT: LOOP_FUNCTIONS[CHECK_REVIEW_LIMIT],
     }
 )
 RUN_GATES_EXEMPT: Final = frozenset({RUN_GATE_ROUND})
@@ -168,9 +169,6 @@ ANSWER_LINE: Final = (
     "G: round {j} is pending an answer; the driver writes its test fix plan in answer mode"
 )
 FIX_LINE: Final = "G: round {j}'s test fix plan has open findings; the driver fixes them"
-SESSION_FIX_LINE: Final = (
-    "G: round {j}'s test fix plan has open findings; the engine session fixes them"
-)
 ROUND_CAP_LINE: Final = "G: round {j} failed at the round cap of {cap}; the run parks"
 TICKED_LINE: Final = "G: ledger entry {entry} ticked: {sha} {subject}"
 COMMITTED_PLAN_LINE: Final = "G: round {j}'s test fix plan committed: {sha} {subject}"
@@ -184,7 +182,9 @@ UNLISTED_ENTRY_ERROR: Final = (
 NOT_LANDED_REASON: Final = (
     "{path}: the wrapper reported nothing to commit, but the index is not committed"
 )
-_FIX_LOOP_FUNCTIONS: Final = frozenset({PICK_ENTRY, ADVANCE_LAYER, COMMIT_ENTRY})
+_FIX_LOOP_FUNCTIONS: Final = frozenset(
+    {PICK_ENTRY, CHECK_REVIEW_LIMIT, ADVANCE_LAYER, COMMIT_ENTRY}
+)
 _LEDGER_FLIP_ARTIFACT: Final = "ledger-flip"
 _NOT_REPORTED: Final = "not reported"
 _ROUND_OUTCOMES: Final[Mapping[GateRoundKind, str]] = MappingProxyType(
@@ -213,7 +213,6 @@ class RunGatesFunctions:
         fix_loop: GateFixLoop | None = None,
         gate_key: str = TASK_GATE_KEY,
         entry: str = RUN_GATES_ENTRY,
-        fix_line: str = FIX_LINE,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -227,7 +226,6 @@ class RunGatesFunctions:
         self._fix_loop = fix_loop
         self._gate_key = gate_key
         self._entry = entry
-        self._fix_line = fix_line
 
     def provides(self, function: str) -> bool:
         return function in RUN_GATES_FUNCTIONS
@@ -269,7 +267,7 @@ class RunGatesFunctions:
         if gate_round.arm == "answer":
             self._narrate(ANSWER_LINE.format(j=j))
             return Completed(ANSWER_OUTCOME)
-        self._narrate(self._fix_line.format(j=j))
+        self._narrate(FIX_LINE.format(j=j))
         return Completed(FIX_OUTCOME)
 
     async def _fix(self, call: Call, gate_round: GateRound) -> NodeResult:

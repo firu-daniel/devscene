@@ -1,5 +1,5 @@
-"""`FixItemAnswers`: each answered question of a user-review round's fix loop, handed to the one fix
-of the one round it names, and the pairs a drive is finished with.
+"""`FixItemAnswers`: each answered question of a user-review round's fix loop, or of its test-fix
+loop, handed to the one fix of the one round it names, and the pairs a drive is finished with.
 
 The rule:
 - It takes the branch's top-level and archived answered pairs whose `Raised by: ` line opens with
@@ -7,15 +7,20 @@ The rule:
   read. A stopped run's watcher archives an answered pair whose fix has not landed, so an archived
   pair is delivered like a top-level one. Where an index sits in both places the top-level pair is
   taken.
-- `notes_for` and `unit_committed` are `host/loop_answers.py` → `UnitAnswers`' over both, with
-  `function_parks=True`.
+- With `round_line`, the pairs are `records/round_parks.py` → `read_round_pairs` for that line, and
+  a pair is archived when its index is not a top-level answered pair's. With `nodes`, a pair is
+  kept only when `call_failures.origin_node` reads one of them from its origin.
+- A question names a fix when `names` holds for its escalation unit.
+- The defaults — `names_fix`, no `round_line`, no `nodes` — are the fixes row's.
+- `notes_for` and `unit_committed` are `host/loop_answers.py` → `UnitAnswers`' over the kept pairs,
+  with `function_parks=True`.
 - `answered_after(unit, layer)` is the highest review number `records/review_limit.py` →
-  `parse_review_limit` reads, for that layer, from a question naming that unit; `-1` with none.
-- `consumed(pending_nodes)` is top-level indices only, ascending: a pair naming a fix
-  (`host/fix_item_row.py` → `names_fix`) that landed in this drive or is not open in the row's
-  index, an earlier round's fix included; and a pair naming no fix, unless its node is in
-  `pending_nodes`, the nodes the walk still waits at. The index is read on each call. One that
-  cannot be read closes no fix, so the drive still reports its exit.
+  `parse_review_limit` reads, for that layer, from a question naming that fix; `-1` with none.
+- `consumed(pending_nodes)` is top-level indices only, ascending: a pair naming a fix that landed
+  in this drive or is not open in the row's index, an earlier round's fix included; and a pair
+  naming no fix, unless its node is in `pending_nodes`, the nodes the walk still waits at. The
+  index is read on each call. One that cannot be read closes no fix, so the drive still reports
+  its exit.
 - A `RecordError` from reading a pair propagates.
 
 Deliberately not covered:
@@ -23,7 +28,7 @@ Deliberately not covered:
 - Archiving a consumed pair: the watcher's, from the command's `consumed:` line.
 """
 
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -42,6 +47,7 @@ from devscene_flow_host.records.clarifications import (
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.readiness import read_readiness
 from devscene_flow_host.records.review_limit import parse_review_limit
+from devscene_flow_host.records.round_parks import read_round_pairs
 
 
 @dataclass(frozen=True)
@@ -57,23 +63,46 @@ class _Question:
 
 class FixItemAnswers:
     def __init__(
-        self, graph: FlowGraph, row: LoopRow, *, repo_root: Path, state_dir: str, branch: str
+        self,
+        graph: FlowGraph,
+        row: LoopRow,
+        *,
+        repo_root: Path,
+        state_dir: str,
+        branch: str,
+        names: Callable[[str], bool] = names_fix,
+        round_line: str | None = None,
+        nodes: Collection[str] | None = None,
     ) -> None:
         self._row = row
         self._repo_root = repo_root
         self._state_dir = state_dir
         self._branch = branch
-        top_level = {
-            pair.index: pair
-            for pair in read_answered_pairs(repo_root, state_dir, branch)
-            if _raised_by_graph(graph, pair)
-        }
-        archived = {
-            pair.index: pair
-            for pair in read_archived_pairs(repo_root, state_dir, branch)
-            if _raised_by_graph(graph, pair)
-        }
-        pairs = [pair for _, pair in sorted({**archived, **top_level}.items())]
+        self._names = names
+        if round_line is None:
+            top_level = {
+                pair.index: pair
+                for pair in read_answered_pairs(repo_root, state_dir, branch)
+                if _raised_by_graph(graph, pair)
+            }
+            archived = {
+                pair.index: pair
+                for pair in read_archived_pairs(repo_root, state_dir, branch)
+                if _raised_by_graph(graph, pair)
+            }
+            read = [pair for _, pair in sorted({**archived, **top_level}.items())]
+        else:
+            top_level = {
+                pair.index: pair for pair in read_answered_pairs(repo_root, state_dir, branch)
+            }
+            read = [
+                pair
+                for pair in read_round_pairs(repo_root, state_dir, branch, graph.flow, round_line)
+                if _raised_by_graph(graph, pair)
+            ]
+        pairs = [
+            pair for pair in read if nodes is None or origin_node(graph, pair.raised_by) in nodes
+        ]
         self._units = UnitAnswers(pairs, graph, row.row, repo_root=repo_root, function_parks=True)
         self._questions = [
             self._question(graph, pair, archived=pair.index not in top_level) for pair in pairs
@@ -120,7 +149,7 @@ class FixItemAnswers:
         return _Question(
             index=pair.index,
             node=origin_node(graph, pair.raised_by),
-            fix=unit if unit is not None and names_fix(unit) else None,
+            fix=unit if unit is not None and self._names(unit) else None,
             limit=parse_review_limit(text),
             archived=archived,
         )

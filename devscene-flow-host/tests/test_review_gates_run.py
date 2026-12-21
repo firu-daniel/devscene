@@ -6,13 +6,20 @@ continues at its node; a saved `Call` at `flip` continues there; the answer arm'
 carries this round's pair and not another round's; `consumed` holds a this-round round-cap answer,
 leaves an engine-session pair and a task-run pair, and holds the answer-mode pair only once the
 plan's commit landed; a drive that has worked halts on budget before `resolve` when the deadline
-has passed.
+has passed. On the `fix` arm the drive makes the round's fix, has it reviewed and commits it with
+its review file, then runs the next gate round; a fix's implementer prompt carries this round's
+answered blocker and not an earlier round's or a task run's; an answered fix park is consumed only
+once that fix's commit lands; an answered review-limit park restores the run copy and starts
+again from `resolve`; an answered commit park continues at `commit` with nothing dispatched again.
 
 The graph is the real `cli/templates/scripts/flows/user_review_run_gates.graph.json` and the plugin
 the real `plugin/`, both read only. The worktree is a `git init` repository under `tmp_path` with
 its own `devscene.config.json`, a round's user-review file and an `RG` ledger; the main checkout's
 launcher is planted through `fake_launcher.plant_launcher`, its commit wrapper a stub that commits
-the `--plan` path when given one, its push script a stub printing nothing. `PD_GATE_POLL_SECS` and
+the `--plan` path when given one — for `--unit review_item` after ticking the finding, with every
+change outside the state directory and the `--findings` folder — and refuses once when its
+`refuse_once` file exists, its push script a stub printing nothing, and its restore script a stub
+logging its arguments and answering `restored: none`. `PD_GATE_POLL_SECS` and
 `PD_BACKOFF_SECS` are `0` in every case. Each agent is `fake_claude` behind `_SESSION`, which picks
 the agent's scenario by its `--agent` value and first writes the files its `writes.json` names. The
 process table is `_empty_process_table`. Every expected value is a literal written from the task
@@ -82,15 +89,38 @@ _SESSION: Final = (
     "os.execv(prefix[0], [*prefix, *rest])\n"
 )
 _WRAPPER: Final = """import pathlib, subprocess, sys
+here = pathlib.Path(sys.argv[0]).parent
 args = sys.argv[1:]
+refuse = here / "refuse_once"
+if refuse.exists():
+    refuse.unlink()
+    print("error: refused once")
+    sys.exit(1)
 sha = "0123456789abcdef0123456789abcdef01234567"
 subject = "chore: Flow progress RG for feat_x"
+flipped = None
 if "--plan" in args:
     repo, plan = args[args.index("--repo") + 1], args[args.index("--plan") + 1]
     git = ["git", "-C", repo, "-c", "user.name=r", "-c", "user.email=r@r"]
     git += ["-c", "commit.gpgsign=false"]
-    subject = "chore: Test fix plan for feat_x"
-    subprocess.run([*git, "add", "--", plan], check=True)
+    if args[args.index("--unit") + 1] == "review_item":
+        unit_id = args[args.index("--id") + 1]
+        index = pathlib.Path(repo) / plan
+        lines = index.read_text(encoding="utf-8").split("\\n")
+        opening = f"[ ] **Finding {unit_id}** "
+        at = next(n for n, line in enumerate(lines) if opening in line)
+        lines[at] = lines[at].replace("[ ]", "[x]", 1)
+        flipped = lines[at]
+        index.write_text("\\n".join(lines), encoding="utf-8")
+        subprocess.run([*git, "add", "-A", "--", ".", ":(exclude)state"], check=True)
+        staged = [plan]
+        if "--findings" in args:
+            staged.append(args[args.index("--findings") + 1])
+        subprocess.run([*git, "add", "--", *staged], check=True)
+        subject = f"fix: Finding {unit_id} for feat_x"
+    else:
+        subprocess.run([*git, "add", "--", plan], check=True)
+        subject = "chore: Test fix plan for feat_x"
     subprocess.run([*git, "commit", "-q", "-m", subject], check=True)
     sha = subprocess.run(
         [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
@@ -98,7 +128,24 @@ if "--plan" in args:
 print(f"commit_sha: {sha}")
 print(f"subject: {subject}")
 print("files_committed: 1")
+if flipped is not None:
+    print(f"plan_flipped: {flipped}")
 """
+_IMPLEMENTER: Final = "layer-implementer"
+_REVIEWER: Final = "layer-reviewer"
+_REVIEWER_TOOLS: Final = ("Read", "Glob", "Grep", "Bash", "Write")
+_WORK: Final = "src/fix.txt"
+_FIX_INDEX: Final = (
+    "# Test fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n\n"
+    "1. [ ] **Finding 1** — a _(layer: general)_\n\n## Must Fix\n\n### 1. a\n"
+)
+_FIX_LINE: Final = "G: round 1's test fix plan has open findings; the driver fixes them"
+_IMPLEMENTED: Final = {"outcome": "implemented"}
+_FAILED_REVIEW: Final = "# general review — iteration {n}\n\nverdict: FAIL\n\n## Must Fix\n\n1. x\n"
+_RESTORE: Final = (
+    '#!/usr/bin/env bash\nprintf \'%s\\n\' "$*" >>"$(dirname "$0")/restores.log"\n'
+    "echo 'restored: none'\n"
+)
 
 
 @pytest.fixture(autouse=True)
@@ -149,6 +196,7 @@ class _Row:
         wrapper.chmod(0o755)
         push = _write(scripts / "push-branch.sh", "#!/usr/bin/env bash\necho ''\n")
         push.chmod(0o755)
+        _write(scripts / "restore-run-copy.sh", _RESTORE).chmod(0o755)
 
     def run(self, *, worked: bool = False, deadline: str | None = None) -> RowOutcome:
         self.lines: list[str] = []
@@ -182,12 +230,17 @@ class _Row:
         )
 
     def agent(
-        self, agent: str, document: Mapping[str, object], writes: Mapping[str, str] | None = None
+        self,
+        agent: str,
+        document: Mapping[str, object],
+        writes: Mapping[str, str] | None = None,
+        tools: Sequence[str] = _WRITER_TOOLS,
     ) -> None:
         directory = self.tmp_path / "agents" / agent
         directory.mkdir(parents=True, exist_ok=True)
+        (directory / "writes.json").unlink(missing_ok=True)
         steps = [
-            {"stdout": init_event(_WRITER_TOOLS)},
+            {"stdout": init_event(tools)},
             {"stdout": result_event(return_block(document))},
         ]
         prefix = plant(directory, {"argv_file": str(directory / "argv.json"), "steps": steps})
@@ -220,6 +273,37 @@ class _Row:
     def questions(self) -> list[str]:
         folder = self.root / _CLARIFICATIONS
         return sorted(path.name for path in folder.glob("question_*.md"))
+
+    def plant_fix_round(self, index: str) -> None:
+        """Every planted file committed, with `index` a test fix plan holding one open finding."""
+        _write(self.root / index, _FIX_INDEX)
+        _write(self.root / index.removesuffix(".md") / "finding_1.md", "### 1. a\n")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "plant the fix round")
+
+    def fixer(self, document: Mapping[str, object] = _IMPLEMENTED) -> None:
+        writes = {_WORK: "fixed\n"} if document == _IMPLEMENTED else None
+        self.agent(_IMPLEMENTER, document, writes)
+
+    def reviewer(self, folder: str, n: int) -> None:
+        review = f"{folder}review_{n}.md"
+        self.agent(
+            _REVIEWER,
+            {"outcome": "PASS", "findings_file": review},
+            {review: "verdict: PASS\n"},
+            tools=_REVIEWER_TOOLS,
+        )
+
+    def dispatched(self, agent: str) -> bool:
+        return (self.tmp_path / "agents" / agent / "argv.json").is_file()
+
+    def forget_dispatches(self) -> None:
+        for argv in (self.tmp_path / "agents").glob("*/argv.json"):
+            argv.unlink()
+
+    def restores(self) -> list[str]:
+        log = self.main / fake_launcher.SCRIPTS_DIR / "restores.log"
+        return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
 def _raiser(node: str) -> str:
@@ -392,3 +476,144 @@ def test_the_answer_mode_pair_is_kept_when_the_plan_does_not_land(tmp_path: Path
     assert row.run() == RowOutcome("park", (), None)
     assert row.launches() == []
     assert row.questions() == ["question_1.md", "question_2.md"]
+
+
+# --- the fix loop ---------------------------------------------------------------------------------
+
+_ITEM_1: Final = "state/test_fix_point_reviews/feat_x_review_1_round_1/item_1/"
+_ITEM_2: Final = "state/test_fix_point_reviews/feat_x_review_2_round_1/item_1/"
+_FIX_SUBJECT: Final = "fix: Finding 1 for feat_x"
+
+
+def _escalation(node: str, reason: str, unit: str) -> str:
+    return f"The G loop escalated at `{node}`, reason `{reason}`, on {unit}."
+
+
+def _fix_unit(number: int) -> str:
+    return f"Finding 1 of gate round 1 of user-review round {number}"
+
+
+def _blocker_answered(row: _Row, n: int, number: int) -> None:
+    """Pair `n`: an answered `implement` blocker on round `number`'s Finding 1 of gate round 1."""
+    escalation = _escalation("implement", "blocker", _fix_unit(number))
+    row.question(n, _raiser("implement"), _round_line(number), escalation)
+    row.answer(n)
+
+
+def _head_files(row: _Row) -> list[str]:
+    return git(row.root, "show", "--name-only", "--format=", "HEAD").split()
+
+
+def test_the_fix_arm_makes_reviews_and_commits_the_fix_then_runs_the_next_round(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    row.plant_fix_round(_INDEX_1)
+    row.fixer()
+    row.reviewer(_ITEM_1, 0)
+
+    assert row.run() == RowOutcome("handed_off", (), None)
+    assert _FIX_LINE in row.lines
+    assert git(row.root, "log", "-1", "--format=%s") == f"{_FIX_SUBJECT}\n"
+    assert _head_files(row) == [_WORK, _INDEX_1, f"{_ITEM_1}review_0.md"]
+    assert "1. [x] **Finding 1** — a _(layer: general)_" in git(
+        row.root, "show", f"HEAD:{_INDEX_1}"
+    )
+    assert row.launches() == _launched(row, "review_1_round_2")
+    assert row.restores() == []
+    assert row.ledger() == _TICKED
+
+
+def test_a_fixs_implementer_prompt_carries_this_rounds_answer_and_not_an_earlier_rounds(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")], number=2)
+    _blocker_answered(row, 1, 2)
+    _blocker_answered(row, 2, 1)
+    row.plant_fix_round(_INDEX_2)
+    row.fixer()
+    row.reviewer(_ITEM_2, 0)
+
+    assert row.run() == RowOutcome("handed_off", (1,), None)
+    prompt = row.prompt(_IMPLEMENTER)
+    assert f"{_CLARIFICATIONS}/question_1.md" in prompt
+    assert "question_2.md" not in prompt
+    assert row.launches() == _launched(row, "review_2_round_2")
+
+
+def test_a_task_run_pair_is_never_read_or_consumed(tmp_path: Path) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    row.question(
+        1,
+        "task_run_gates implement (script-driven planning)",
+        _escalation("implement", "blocker", "Finding 1 of gate round 1"),
+    )
+    row.answer(1)
+    row.plant_fix_round(_INDEX_1)
+    row.fixer()
+    row.reviewer(_ITEM_1, 0)
+
+    assert row.run() == RowOutcome("handed_off", (), None)
+    assert "question_1.md" not in row.prompt(_IMPLEMENTER)
+    assert git(row.root, "log", "-1", "--format=%s") == f"{_FIX_SUBJECT}\n"
+
+
+def test_an_answered_fix_park_is_kept_until_that_fixs_commit_lands(tmp_path: Path) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    _blocker_answered(row, 1, 1)
+    row.plant_fix_round(_INDEX_1)
+    row.fixer({"outcome": "blocker", "blocker": "the suite needs a fixture"})
+
+    assert row.run() == RowOutcome("park", (), None)
+    assert row.questions() == ["question_1.md", "question_2.md"]
+    assert git(row.root, "log", "-1", "--format=%s") == "plant the fix round\n"
+
+    row.answer(2)
+    row.fixer()
+    row.reviewer(_ITEM_1, 0)
+    assert row.run() == RowOutcome("handed_off", (1, 2), None)
+    assert git(row.root, "log", "-1", "--format=%s") == f"{_FIX_SUBJECT}\n"
+
+
+def test_an_answered_review_limit_park_restores_and_starts_again_from_resolve(
+    tmp_path: Path,
+) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    row.plant_fix_round(_INDEX_1)
+    for n in range(5):
+        _write(row.root / f"{_ITEM_1}review_{n}.md", _FAILED_REVIEW.format(n=n))
+    row.fixer()
+    row.reviewer(_ITEM_1, 5)
+
+    assert row.run() == RowOutcome("park", (), None)
+    assert row.questions() == ["question_1.md"]
+    assert not row.dispatched(_IMPLEMENTER)
+    assert row.restores() == []
+
+    row.answer(1)
+    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert row.restores() == [str(row.root)]
+    assert _FIX_LINE in row.lines
+    assert row.dispatched(_IMPLEMENTER)
+    assert f"{_ITEM_1}review_5.md" in _head_files(row)
+
+
+def test_an_answered_commit_park_continues_at_commit(tmp_path: Path) -> None:
+    row = _Row(tmp_path, [fake_launcher.pending("pass")])
+    row.plant_fix_round(_INDEX_1)
+    row.fixer()
+    row.reviewer(_ITEM_1, 0)
+    _write(row.main / fake_launcher.SCRIPTS_DIR / "refuse_once", "")
+
+    assert row.run() == RowOutcome("park", (), None)
+    assert row.questions() == ["question_1.md"]
+    assert git(row.root, "log", "-1", "--format=%s") == "plant the fix round\n"
+
+    row.answer(1)
+    row.forget_dispatches()
+    assert row.run() == RowOutcome("handed_off", (1,), None)
+    assert _FIX_LINE not in row.lines
+    assert not row.dispatched(_IMPLEMENTER)
+    assert not row.dispatched(_REVIEWER)
+    assert row.restores() == []
+    assert _head_files(row) == [_WORK, _INDEX_1, f"{_ITEM_1}review_0.md"]

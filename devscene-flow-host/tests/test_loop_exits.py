@@ -24,7 +24,9 @@ reviewer's dispatch. The same interrupt on a row with no question park is a `Val
 fix row every escalation park carries the row's note before its question, and a `cap` stop at
 `limit` or `review` with a `failed_review` also carries the `Review limit:` line, which
 `parse_review_limit` reads back; a `cap` stop at `advance` does not, and a task row's parks carry
-neither.
+neither. Given a `round_line`, every park's body opens with that line and a blank line ahead of the
+body written without one, the escalation's review-limit and note texts included; with none, the
+same stops write the existing expectations byte for byte.
 
 The graph is `entry_loop_graph(review=True, already_passing_closes=False)`, flow `entry_loop`, and
 for the generator rows the shipped `task_architecture_review.graph.json` and
@@ -218,6 +220,7 @@ class _Run:
         time_stop: str | None = None,
         review_questions: tuple[str, ...] = (),
         failed_review: FailedReview | None = None,
+        round_line: str | None = None,
     ) -> StopKind:
         outcome = LoopOutcome(
             kind,
@@ -240,6 +243,7 @@ class _Run:
                 observations=self.observations,
                 narrate=self.narrated.append,
                 now=_NOW,
+                round_line=round_line,
             )
         )
         assert not (self.root / "bin").exists(), "no loop exit calls the commit wrapper"
@@ -935,3 +939,139 @@ def test_a_review_ask_on_a_row_with_no_question_park_is_a_value_error(tmp_path: 
     with pytest.raises(ValueError, match="has no review question park"):
         run.act(_REVIEW_ASK, review_questions=("Why?",))
     assert run.no_park()
+
+
+# --- A round's line ----------------------------------------------------------------------------
+
+
+_ROUND_LINE = "Run gates: user-review round 2"
+_TASK_BLOCKER_BODY = (
+    "The A loop escalated at `implement`, reason `blocker`, on Task 1.\n"
+    "\n"
+    "`implement` returned `blocker`:\n"
+    "\n"
+    "~~~~text\n"
+    "the symbol read_index is missing\n"
+    "~~~~\n" + _CONTINUE
+)
+_TASK_BLOCKER_HEAD = (
+    "# A loop escalated at implement (blocker)\n"
+    "\n"
+    "Raised by: entry_loop implement (script-driven planning)\n"
+    "\n"
+)
+_LIMIT_SUMMARY = "the layer's review limit is spent"
+
+
+def _body_lines(question: str) -> list[str]:
+    _head, _, body = question.partition(" (script-driven planning)\n\n")
+    return body.split("\n")
+
+
+def _task_blocker(run: _Run, round_line: str | None) -> str:
+    run.session(
+        "implement",
+        Completed("blocker"),
+        {"outcome": "blocker", "blocker": "the symbol read_index is missing"},
+    )
+    assert run.act(_stop("implement", "blocker"), round_line=round_line) == "park"
+    return run.question(1)
+
+
+def test_a_round_line_opens_the_escalation_body(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    question = _task_blocker(run, _ROUND_LINE)
+    assert _body_lines(question)[:2] == ["Run gates: user-review round 2", ""]
+    assert question == (
+        _TASK_BLOCKER_HEAD + "Run gates: user-review round 2\n\n" + _TASK_BLOCKER_BODY
+    )
+    assert run.origin(1) == "implement"
+    assert run.narrated == [_PARKED]
+    assert run.observations.added == [
+        (
+            "flow-efficiency",
+            "A walker escalation parked the A loop",
+            "binding <escalate> at implement, reason blocker",
+            "planning parked",
+        )
+    ]
+
+
+def test_a_round_line_precedes_the_review_limit_text(tmp_path: Path) -> None:
+    run = _fix_run(tmp_path)
+    stop = _stop("limit", "cap", _LIMIT_SUMMARY)
+    assert run.act(stop, failed_review=_FAILED_REVIEW, round_line=_ROUND_LINE) == "park"
+    question = run.question(1)
+    assert question == (
+        "# A loop escalated at limit (cap)\n"
+        "\n"
+        "Raised by: user_review_fixes limit (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        "The A loop escalated at `limit`, reason `cap`, on Finding 3 of user-review round 2.\n"
+        "\n"
+        "summary: the layer's review limit is spent\n" + _LIMIT_TEXT + _FIX_NOTE + _CONTINUE
+    )
+    assert parse_review_limit(question) == ("cli", 4)
+    assert escalation_unit(question, "A") == _FIX_UNIT
+    assert run.origin(1) == "limit"
+
+
+def test_without_a_round_line_the_same_stops_write_todays_bytes(tmp_path: Path) -> None:
+    assert _task_blocker(_Run(tmp_path / "task"), None) == _TASK_BLOCKER_HEAD + _TASK_BLOCKER_BODY
+    fix = _fix_run(tmp_path / "fix")
+    stop = _stop("limit", "cap", _LIMIT_SUMMARY)
+    assert fix.act(stop, failed_review=_FAILED_REVIEW) == "park"
+    assert fix.question(1) == _fix_park(
+        "limit", "cap", f"\nsummary: {_LIMIT_SUMMARY}\n" + _LIMIT_TEXT
+    )
+
+
+def test_a_round_line_opens_the_function_failure_park_body(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.sessions.record_call(
+        CallRun("commit", "commit_entry", 1, 1, Failed("agent", "the wrapper exited 2"))
+    )
+    interrupt = Interrupt("<ask>", "commit", None, "commit", "answered", ())
+    assert run.act(interrupt, round_line=_ROUND_LINE) == "park"
+    assert _body_lines(run.question(1))[:2] == ["Run gates: user-review round 2", ""]
+    assert "\n## Q1 — Re-run `commit`?\n" in run.question(1)
+    assert run.origin(1) == "commit"
+
+
+def test_a_round_line_opens_the_refused_park_body(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    reason = "the saved walk's pending action is a wait, which names no dispatch"
+    assert run.act(Refused(reason), round_line=_ROUND_LINE) == "park"
+    assert run.question(1) == (
+        "# A loop walk refused a step\n"
+        "\n"
+        "Raised by: entry_loop pick (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        "The A loop walk refused a step:\n"
+        "\n"
+        "```text\n"
+        "the saved walk's pending action is a wait, which names no dispatch\n"
+        "```\n" + _CONTINUE
+    )
+
+
+def test_a_round_line_opens_the_review_question_park_body(tmp_path: Path) -> None:
+    run = _review_run(tmp_path)
+    questions = ("Should the CLI keep the --legacy flag?",)
+    assert run.act(_REVIEW_ASK, review_questions=questions, round_line=_ROUND_LINE) == "park"
+    assert run.question(1) == (
+        "# Phase B review questions\n"
+        "\n"
+        "Raised by: task_branch_review questions_push (script-driven planning)\n"
+        "\n"
+        "Run gates: user-review round 2\n"
+        "\n"
+        "Review park: state/code_reviews/feat_x_code_review.md\n"
+        "\n"
+        "## Q1 — Should the CLI keep the --legacy flag?\n"
+        "\n"
+    )

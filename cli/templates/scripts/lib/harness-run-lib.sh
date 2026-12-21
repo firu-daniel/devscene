@@ -6360,6 +6360,7 @@ hr_send_surface_var() {
 #                                          plan_revisions/<branch>
 #                                          ui_test_plan_reviews/<branch>
 #                                          user_review_fix_plan_point_reviews/<branch>_fix_plan
+#                                          test_fix_point_reviews/<branch>_review_<n>_round_<j>
 #
 # The walker state loses its dot because `actions/upload-artifact` skips hidden
 # files by default. Its set is the branch's walk and the branch's records the
@@ -6373,7 +6374,7 @@ hr_send_surface_var() {
 # them matters only before the first round commit, and a job restore withholds
 # it once the story index is tracked (`hr_remote_bundle_restore`). The UI-test-plan
 # loop's files stay untracked until its convergence, and a user-review fix's
-# review files until that fix's own commit; for them the bundle is still the
+# or a round test fix's review files until that fix's own commit; for them the bundle is still the
 # only carrier.
 #
 # THE PLANNING PATHS ARE A MIRROR of the contracts that write and stage them:
@@ -6382,9 +6383,10 @@ hr_send_surface_var() {
 # `## Override 6 — commit each plan-review round`'s per-round staging list, and
 # `<scripts_dir>/flows/task_plan_writing.graph.json` → each node's `findingsFolder`, and
 # the folder a user-review fix's reviews go to. A path added there is an edit
-# to `hr_remote_planning_paths`. The user-review fix folder is the one per-unit
-# review folder carried: the fix driver counts an unfinished fix's failed
-# reviews from its files. `HR_REMOTE_STATE_SCHEMA` stays `'1'`: `planning/`
+# to `hr_remote_planning_paths`. The user-review fix folder and a round's
+# test-fix review folders (`hr_remote_round_review_dir`) are the per-unit
+# review folders carried: the fix driver counts an unfinished fix's failed
+# reviews from their files. `HR_REMOTE_STATE_SCHEMA` stays `'1'`: `planning/`
 # is additive, an older reader ignores it, and a newer reader of an older
 # bundle finds none.
 #
@@ -6483,6 +6485,26 @@ hr_github_resume_route() {
   fi
   printf 'or from GitHub: Run workflow on %s from the branch `%s` (Use workflow from), with action run, branch `%s`, %s and resume pause (docs/remote-execution.md, section 1)' \
     "$HR_REMOTE_WORKFLOW_RUN_FILE" "$branch" "$branch" "$eng"
+}
+
+# hr_remote_round_review_dir <branch> <name> — 0 when <name>, relative to `test_fix_point_reviews/`
+# (a `/` in it when <branch> holds one), is `<branch>_review_<n>_round_<j>`, <n> and <j> digits; else 1.
+hr_remote_round_review_dir() {
+  local branch="${1-}" name="${2-}" rest n j
+  [ -n "$branch" ] && [ -n "$name" ] || return 1
+  rest=${name#"${branch}_review_"}
+  [ "$rest" != "$name" ] || return 1
+  case "$rest" in
+    *_round_*) ;;
+    *) return 1 ;;
+  esac
+  n=${rest%%_round_*}
+  j=${rest#*_round_}
+  [ -n "$n" ] && [ -n "$j" ] || return 1
+  case "$n$j" in
+    *[!0-9]*) return 1 ;;
+  esac
+  return 0
 }
 
 # hr_remote_planning_paths <branch>
@@ -6828,7 +6850,7 @@ hr_remote_copy_tree() {
 # is published.
 hr_remote_bundle_write() {
   local root="${1-}" branch="${2-}" registry="${3-}" out="${4-}" state base rel dst rc=0
-  local enc wsrc entry
+  local enc wsrc entry dir name
   [ -n "$root" ] && [ -n "$branch" ] && [ -n "$registry" ] && [ -n "$out" ] || return 1
   hr_remote_state_dir_var "$root" || rc=$?
   case "$rc" in
@@ -6900,6 +6922,18 @@ hr_remote_bundle_write() {
   done <<EOF
 $HR_REMOTE_PLANNING_PATHS
 EOF
+  # The branch stays quoted, so its characters are literal and a `/` in it
+  # names the nested directory.
+  for dir in "$base/test_fix_point_reviews/${branch}_review_"*; do
+    [ -d "$dir" ] && [ ! -L "$dir" ] || continue
+    name=${dir#"$base/test_fix_point_reviews/"}
+    hr_remote_round_review_dir "$branch" "$name" || continue
+    rel="test_fix_point_reviews/$name"
+    hr_remote_bundle_source_ok "$root" "$state/$rel" || continue
+    dst="$out/$HR_REMOTE_PLANNING_DIR/$rel"
+    mkdir -p "${dst%/*}" 2>/dev/null || return 1
+    hr_remote_copy_tree "$base/$rel" "$dst" || return 1
+  done
   return 0
 }
 
@@ -6967,7 +7001,8 @@ hr_remote_move_aside() {
 # bundle — or a link is not restored, and the walk starts fresh.
 #
 # A PLANNING DRAFT NEVER OVERWRITES. A regular file under `planning/` whose
-# path lies in `HR_REMOTE_PLANNING_PATHS` and has no `..` segment is placed only
+# path lies in `HR_REMOTE_PLANNING_PATHS` or in a round folder
+# `hr_remote_round_review_dir` accepts and has no `..` segment is placed only
 # where nothing exists, counted in `HR_REMOTE_PLANNING_PLACED`; one whose target
 # exists is left byte-identical — the checkout's copy is the branch's committed
 # record — and counted in `HR_REMOTE_PLANNING_KEPT`. A symlink, a non-regular
@@ -6984,9 +7019,10 @@ hr_remote_move_aside() {
 # bundle carries a walker-state directory and any withheld file is missing from <root> or
 # differs from its copy there (`cmp -s`), the walker state is not placed and
 # `HR_REMOTE_WALKER_WITHHELD` is `1`, so the next session's `start` decides from
-# the committed round. The UI-test-plan paths and the user-review fix folder keep
-# the never-overwrites rule in both cases: the first stay untracked until their
-# convergence, and an unfinished fix's review files until the fix's own commit.
+# the committed round. The UI-test-plan paths, the user-review fix folder and a
+# round's test-fix review folders keep the never-overwrites rule in both cases:
+# the first stay untracked until their convergence, and an unfinished fix's
+# review files until the fix's own commit.
 # All four counters are `0` at entry and stay `0` in `mirror` mode.
 #
 # THE CLARIFICATION DIRECTORY IS REPLACED WHOLESALE, AND NOTHING IS DELETED. An
@@ -7001,7 +7037,7 @@ hr_remote_move_aside() {
 # `branch` other than <branch>) or <root>'s configuration is unresolvable.
 hr_remote_bundle_restore() {
   local bundle="${1-}" root="${2-}" branch="${3-}" mode="${4-}"
-  local state base named target tmp pdir file rel p inset tracked differs wdir enc
+  local state base named target tmp pdir file rel p inset tracked differs wdir enc name
   HR_REMOTE_PLANNING_PLACED=0
   HR_REMOTE_PLANNING_KEPT=0
   HR_REMOTE_PLANNING_WITHHELD=0
@@ -7058,6 +7094,17 @@ hr_remote_bundle_restore() {
       done <<EOF
 $HR_REMOTE_PLANNING_PATHS
 EOF
+      # The branch prefix is stripped before the first `/` is looked for, so a
+      # `/` inside the branch name never ends the round folder.
+      if [ "$inset" = 0 ]; then
+        case "$rel" in
+          "test_fix_point_reviews/${branch}_review_"*/*)
+            name=${rel#"test_fix_point_reviews/${branch}_review_"}
+            name="${branch}_review_${name%%/*}"
+            hr_remote_round_review_dir "$branch" "$name" && inset=1
+            ;;
+        esac
+      fi
       [ "$inset" = 1 ] || continue
       if [ "$tracked" = 1 ]; then
         case "$rel" in

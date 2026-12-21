@@ -89,7 +89,7 @@ The autonomous flow ends at **Phase D "branch ready for review"** and must **nev
 
 ## Per-run statistics / Done summary
 
-In the Done summary, also roll up every assumption made under the ask-vs-assume policy during this run. Where the run driver implemented the round's fixes (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` → **A round the run driver started — after step 3.**), take their assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`.
+In the Done summary, also roll up every assumption made under the ask-vs-assume policy during this run. Where the run driver implemented the round's fixes (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` → **A round the run driver started — after step 3.**), take their assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`, and from the lines opening `**Assumption:** ` in the files under `<test_fix_findings_dir>` of every gate round of this round's `<gate_key>`.
 
 ### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)
 

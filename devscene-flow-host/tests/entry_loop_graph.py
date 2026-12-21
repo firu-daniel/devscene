@@ -13,14 +13,14 @@ The rule:
   `pushed` to the terminal, `push_held` and `error` to `<ask>` resuming at `close_push`, and
   `branch_gone` to `<escalate>` reason `branch_gone`. A shipped graph whose row closes is this
   variant with its own `flow` and `description`.
-- With `limited=True`, valid only with `review` and `closes_row` (a `ValueError` otherwise),
-  outcomes `within` then `spent` follow `FAIL`, function `check_review_limit` follows
-  `flip_row_entry`, and node `limit` follows `pick`: `limit` (`check_review_limit`) routes
-  `within` to `implement`, `spent` to `<escalate>` reason `cap`, and `error` to `<ask>` resuming
-  at itself. `pick`'s `next`, `advance`'s `more_layers` and `review`'s `FAIL` go to `limit` in
-  place of `implement`, their counters unchanged, so `iteration`'s cap stays a second stop inside
-  one drive. A shipped graph whose review limit outlives a drive is this variant with its own
-  `flow` and `description`.
+- With `limited=True`, valid only with `review` (a `ValueError` otherwise), outcomes `within`
+  then `spent` follow `FAIL`, function `check_review_limit` follows `flip_row_entry`, or
+  `push_branch` without `closes_row`, and node `limit` follows `pick`: `limit`
+  (`check_review_limit`) routes `within` to `implement`, `spent` to `<escalate>` reason `cap`, and
+  `error` to `<ask>` resuming at itself. `pick`'s `next`, `advance`'s `more_layers` and `review`'s
+  `FAIL` go to `limit` in place of `implement`, their counters unchanged, so `iteration`'s cap
+  stays a second stop inside one drive. A shipped graph whose review limit outlives a drive is
+  this variant with its own `flow` and `description`.
 - With `generator=(agent, heartbeat, promptSource)`, valid only with `closes_row` (a `ValueError`
   otherwise), the document starts at `generate`, `entries` `generate` then `pick`; outcomes `PASS`
   and `FAIL` follow `blocker`, and function `commit_review` follows `flip_row_entry`. Nodes
@@ -353,8 +353,6 @@ def entry_loop_document(
         raise ValueError("meta_cap_summary needs meta_review: it is the meta node's cap summary")
     if limited and not review:
         raise ValueError("limited needs review: the limit counts a layer's failed reviews")
-    if limited and not closes_row:
-        raise ValueError("limited needs closes_row: only a closing row's graph carries the limit")
     into_layer = LIMIT_NODE if limited else IMPLEMENT_NODE
     outcomes: dict[str, object] = {
         NEXT_OUTCOME: {},

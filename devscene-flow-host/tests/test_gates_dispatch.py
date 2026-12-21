@@ -7,12 +7,13 @@ other than 1, an unknown dispatch node and a `revise` with no findings recorded;
 `gate_key` every path is that key's and a `task` index pending an answer delivers no pair.
 `GatesExecutor` narrates the graph's own heartbeat and maps the writer's and the gate's returns: a
 gate `PASS` or `FAIL` needs its saved file, and only a `FAIL`'s is recorded as findings; a writer's
-index is checked at its `gate_key`. Both pass an `implement` dispatch to what was injected for it,
-and refuse it when nothing was.
+index is checked at its `gate_key`. Both pass an `implement` or `review` dispatch to what was
+injected for it, and refuse it by its node's name when nothing was.
 
-The graph is a copy of this checkout's `cli/templates/scripts/flows/task_run_gates.graph.json` and
-the core a minimal one carrying the three headings, both planted under `tmp_path`, so no case
-depends on the shipped core's text; every repository is planted there with `git init`, the
+The graph is a copy of this checkout's `cli/templates/scripts/flows/task_run_gates.graph.json`, or
+for a `review` dispatch `user_review_run_gates.graph.json`, and the core a minimal one carrying the
+three headings, both planted under `tmp_path`, so no case depends on the shipped core's text;
+every repository is planted there with `git init`, the
 machine's `git` configuration shut out. Every expected prompt and result is a literal written from
 the task plan's rules, never taken from the output of the code under test.
 
@@ -41,6 +42,7 @@ from round_fixtures import commit, git
 
 _ROOT = Path(__file__).resolve().parents[2]
 _GRAPH = _ROOT / "cli" / "templates" / "scripts" / "flows" / "task_run_gates.graph.json"
+_REVIEW_GRAPH = _GRAPH.with_name("user_review_run_gates.graph.json")
 _STATE = "harness-runs"
 _BRANCH = "feat_x"
 _INDEX_1 = "harness-runs/test_fix_plans/feat_x_task_round_1.md"
@@ -113,11 +115,11 @@ def _plugin(tmp_path: Path, write_blocks: str = f"```\n{_WRITE}\n```\n") -> Path
     return plugin
 
 
-def _graph(tmp_path: Path, write_heartbeat: str | None = None) -> Path:
-    data = json.loads(_GRAPH.read_text(encoding="utf-8"))
+def _graph(tmp_path: Path, write_heartbeat: str | None = None, source: Path = _GRAPH) -> Path:
+    data = json.loads(source.read_text(encoding="utf-8"))
     if write_heartbeat is not None:
         data["nodes"]["write"]["heartbeat"] = write_heartbeat
-    path = tmp_path / "task_run_gates.graph.json"
+    path = tmp_path / source.name
     path.write_text(json.dumps(data), encoding="utf-8")
     return path
 
@@ -148,9 +150,10 @@ def _builder(
     memory: GatesMemory,
     pairs: _Pairs | None = None,
     fix_prompt: Callable[[Dispatch], str] | None = _fix_prompt,
+    source: Path = _GRAPH,
 ) -> GatesPromptBuilder:
     return GatesPromptBuilder(
-        load_graph_file(_graph(tmp_path)),
+        load_graph_file(_graph(tmp_path, source=source)),
         plugin_dir=_plugin(tmp_path),
         repo_root=root,
         state_dir=_STATE,
@@ -333,6 +336,22 @@ def test_a_builder_without_a_fix_prompt_refuses_an_implement_dispatch(tmp_path: 
     )
 
 
+def test_a_review_dispatch_gets_the_injected_prompt(tmp_path: Path) -> None:
+    builder = _builder(tmp_path, _repo(tmp_path), GatesMemory(), source=_REVIEW_GRAPH)
+    assert builder(_dispatch("review", "layer-reviewer", 0)) == "fix prompt for review"
+
+
+def test_a_builder_without_a_fix_prompt_refuses_a_review_dispatch(tmp_path: Path) -> None:
+    builder = _builder(
+        tmp_path, _repo(tmp_path), GatesMemory(), fix_prompt=None, source=_REVIEW_GRAPH
+    )
+    with pytest.raises(ValueError) as raised:
+        builder(_dispatch("review", "layer-reviewer", 0))
+    assert str(raised.value) == (
+        "GatesPromptBuilder: no fix_prompt was given for dispatch node 'review'"
+    )
+
+
 def test_a_fourth_unknown_dispatch_node_is_refused_by_name(tmp_path: Path) -> None:
     graph = load_graph_file(_graph(tmp_path))
     with pytest.raises(ValueError) as raised:
@@ -391,10 +410,11 @@ def _executor(
     *,
     write_heartbeat: str | None = None,
     memory: GatesMemory | None = None,
+    source: Path = _GRAPH,
 ) -> GatesExecutor:
     return GatesExecutor(
         inner,
-        graph=load_graph_file(_graph(tmp_path, write_heartbeat)),
+        graph=load_graph_file(_graph(tmp_path, write_heartbeat, source)),
         repo_root=root,
         state_dir=_STATE,
         branch=_BRANCH,
@@ -449,6 +469,31 @@ def test_an_executor_without_a_fix_refuses_an_implement_dispatch(tmp_path: Path)
         asyncio.run(executor.run(_dispatch("implement", "layer-implementer", 0)))
     assert str(raised.value) == (
         "GatesExecutor: no fix executor was given for dispatch node 'implement'"
+    )
+    assert inner.dispatched == []
+    assert lines == []
+
+
+def test_a_review_dispatch_runs_the_injected_executor_alone(tmp_path: Path) -> None:
+    inner = _Stub(Completed("returned"))
+    fix = _Stub(Completed("PASS", "review_1.md"))
+    lines: list[str] = []
+    dispatch = _dispatch("review", "layer-reviewer", 0)
+    executor = _executor(tmp_path, tmp_path, inner, fix, lines, source=_REVIEW_GRAPH)
+    assert asyncio.run(executor.run(dispatch)) == Completed("PASS", "review_1.md")
+    assert fix.dispatched == [dispatch]
+    assert inner.dispatched == []
+    assert lines == []
+
+
+def test_an_executor_without_a_fix_refuses_a_review_dispatch(tmp_path: Path) -> None:
+    inner = _Stub(Completed("PASS"))
+    lines: list[str] = []
+    executor = _executor(tmp_path, tmp_path, inner, None, lines, source=_REVIEW_GRAPH)
+    with pytest.raises(ValueError) as raised:
+        asyncio.run(executor.run(_dispatch("review", "layer-reviewer", 0)))
+    assert str(raised.value) == (
+        "GatesExecutor: no fix executor was given for dispatch node 'review'"
     )
     assert inner.dispatched == []
     assert lines == []

@@ -1,7 +1,8 @@
 """The fix a user-review round's drive has started and not landed: the host's own per-branch file.
 
 Branch `b`'s file is `<repo_root>/<stateDir>/.flow_walker_state/open_fix/<quote(b, safe="")>.json`.
-This module stores and reads; when the record is written or cleared is the caller's.
+This module stores and reads, and `open_fix_callbacks` is the one place the fix loop's writing rule
+is held; which drive passes those callbacks is the caller's.
 
 The rule:
 - The record is one text, the started fix's `host/entry_loop.py` → `park_unit`, kept as
@@ -9,8 +10,12 @@ The rule:
   file for a document of any other shape.
 - It is apart from the saved walk, which cannot say whether a fix was started: a commit with no work
   leads the walk back to `pick`. `host/graph_change.py` → `discard_walk` does not touch it.
-- Every write and clear happens while the caller holds `RefusalStore`'s lock; this module takes
-  no lock of its own. `read` takes none, because `write` replaces the file whole.
+- `open_fix_callbacks` returns the fix loop's `on_picked`, which writes the picked fix, and
+  `on_committed`, which clears it. Nothing else clears it: a park, a restore and a commit that
+  answers `no_work` keep it.
+- Every write and clear happens while `RefusalStore`'s lock is held: `open_fix_callbacks` takes it,
+  and `OpenFixStore` takes none, so a direct caller of `write` or `clear` holds it. `read` takes
+  none, because `write` replaces the file whole.
 - The store writes only its file and its temporary files, all inside `open_fix/`.
 
 Deliberately not covered:
@@ -19,10 +24,12 @@ Deliberately not covered:
 """
 
 import json
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 from urllib.parse import quote
 
+from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
 
@@ -65,6 +72,24 @@ class OpenFixStore:
 
     def clear(self) -> None:
         self._path.unlink(missing_ok=True)
+
+
+def open_fix_callbacks(
+    repo_root: Path, state_dir: str, branch: str
+) -> tuple[Callable[[str], None], Callable[[str], None]]:
+    """The fix loop's `(on_picked, on_committed)` over branch `branch`'s record."""
+    store = OpenFixStore(repo_root, state_dir, branch)
+    refusals = RefusalStore(repo_root, state_dir, branch)
+
+    def on_picked(label: str) -> None:
+        with refusals.lock():
+            store.write(label)
+
+    def on_committed(label: str) -> None:
+        with refusals.lock():
+            store.clear()
+
+    return on_picked, on_committed
 
 
 def _decode(raw: bytes) -> str:

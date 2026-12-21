@@ -1,11 +1,12 @@
-"""The rule this file exists to enforce: `test_fix_plan_path`, `test_fix_findings_dir` and
-`test_fix_review_folder` spell the core's `<test_fix_plan_path>`, `<test_fix_findings_dir>` and
-`<test_fix_review_folder>` rows; `list_fix_plan_indices` returns one gate key's indices for one
-branch, in numeric round order, and nothing else in the directory; `has_open_entry`,
-`has_any_entry` and `has_park_answer_consumed` answer `### G.0 Resolve the round`'s three
-`grep -c` counts over the text given, and `done_entry_count` counts its `[x]` entries, each matching
-the entry form only, never a bare `[ ]` or `[x]` in prose; `review_gate_key` is `review_<n>`, and a
-round below 1 a `ValueError`.
+"""The rule this file exists to enforce: `test_fix_plan_path`, `test_fix_findings_dir`,
+`test_fix_review_folder` and `test_fix_findings_root` spell the core's `<test_fix_plan_path>`,
+`<test_fix_findings_dir>`, `<test_fix_review_folder>` and `<test_fix_findings_root>` rows;
+`list_fix_plan_indices` returns one gate key's indices for one branch, in numeric round order,
+and nothing else in the directory; `has_open_entry`, `has_any_entry` and
+`has_park_answer_consumed` answer `### G.0 Resolve the round`'s three `grep -c` counts over the
+text given, and `done_entry_count` counts its `[x]` entries, each matching the entry form only,
+never a bare `[ ]` or `[x]` in prose; `review_gate_key` is `review_<n>`, and a round below 1 a
+`ValueError`.
 Each unreadable index raises `RecordError` with one exact line.
 
 Every index is planted under `tmp_path`. Every expected value is a literal written from the task
@@ -33,6 +34,9 @@ from devscene_flow_host.records.test_fix_plans import (
 )
 from devscene_flow_host.records.test_fix_plans import (
     test_fix_findings_dir as fix_findings_dir,
+)
+from devscene_flow_host.records.test_fix_plans import (
+    test_fix_findings_root as fix_findings_root,
 )
 from devscene_flow_host.records.test_fix_plans import (
     test_fix_plan_path as fix_plan_path,
@@ -88,6 +92,24 @@ def test_the_review_folder_is_the_setup_rows_spelling() -> None:
 def test_the_review_folder_of_a_branch_with_a_slash_keeps_the_slash() -> None:
     assert fix_review_folder("harness-runs", "feat/x", "task", 1) == (
         "harness-runs/test_fix_plan_reviews/feat/x_task_round_1/"
+    )
+
+
+def test_the_findings_root_is_the_setup_rows_spelling() -> None:
+    assert fix_findings_root("harness-runs", "feat_x", "review_2", 3) == (
+        "harness-runs/test_fix_point_reviews/feat_x_review_2_round_3/"
+    )
+
+
+def test_the_findings_root_of_the_task_gate_key() -> None:
+    assert fix_findings_root("harness-runs", "feat_x", "task", 3) == (
+        "harness-runs/test_fix_point_reviews/feat_x_task_round_3/"
+    )
+
+
+def test_the_findings_root_keeps_the_literal_templates() -> None:
+    assert fix_findings_root("{state_dir}", "{branch}", "review_2", 3) == (
+        "{state_dir}/test_fix_point_reviews/{branch}_review_2_round_3/"
     )
 
 

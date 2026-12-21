@@ -1,0 +1,22 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`, the bullet \"The records are the source of truth, re-read on every arrival\": it states that `fix_unfinished` and `fixes_planned` are \"both handed the fix row\", but this branch's `host/engine_run.py` → `_run_review_gates_row` also hands `fix_unfinished` to the user-review Run gates row (`run_review_gates_row(..., fix_unfinished=request.fix_unfinished)`), and `EngineRequest`'s docstring now says so. Follow-up: a supervised hand edit of that bullet, or `/devscene:analyze .claude/context/devscene-flow-host.md`."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 2
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md → ## Records, and which one is the truth, the rule on the facts run_engine sets on EngineRequest: it states that `fix_unfinished` is handed the fix row, but after Task 10 it is also true when a user-review round's test fix was left unfinished (host/open_review_gates.py → unfinished_gate_fix) and is handed to the round's Run gates row as `fix_unfinished` (host/review_gates_run.py → run_review_gates_row). The restatement: `fix_unfinished`, read before the graph-change gate and before any row runs, is handed to the fix row and to the user-review Run gates row. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`: the bullet listing the facts `run_engine` alone sets on `EngineRequest`, and the row each is handed to, says `fix_unfinished` and `fixes_planned` are both handed to the fix row. After Task 10, `fix_unfinished` is also handed to the user-review Run gates row (`fix_unfinished=request.fix_unfinished`). The restatement adds that row to `fix_unfinished`'s recipients. Route: a supervised `/devscene:analyze .claude/context/devscene-flow-host.md` re-run or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`, the rule that nothing passes between phases in memory except the facts `run_engine` alone sets on `EngineRequest`: it says `fix_unfinished` and `fixes_planned` are 'both handed the fix row', but after Task 10 `fix_unfinished` is also handed the user-review Run gates row (`run_review_gates_row(..., fix_unfinished=request.fix_unfinished)`). Restatement: `fix_unfinished` is handed the fix row and the user-review Run gates row; `fixes_planned` the fix row only. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}

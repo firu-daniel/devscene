@@ -16,34 +16,51 @@ The rule:
     its `resume_outcome` when `call_failures.answered_function_interrupt` holds over this round's
     pairs (`read_round_pairs`, archived ones included); otherwise it is `park` as above, over its
     node;
-  - a saved `Call` is continued with `outcome=None`;
+  - a saved `Call` is continued with `outcome=None`, unless its node is in
+    `fix_loop.REVIEWED_FIX_LOOP_NODES`: a live fix is never continued across drives;
   - anything else is `start_run` from `resolve`, which derives the round again from the tree.
-- The run is `host/run_gates_run.py` → `run_gates_row`'s, less the fix loop and the drive-start
-  publish and restore: `FileRunSignals` with `TimeBudget(read_deadline(environ))`, boundary
-  `EverySet(MAX_CONCURRENT_DISPATCHES, exempt=RUN_GATES_EXEMPT)` and `first_exempt=not
-  worked_in_this_drive`, wrapped in `KillSwitchSignals` over the main checkout; a
+- `parked_node` is the node of the answered function interrupt being continued, or of a saved
+  `Stop` at a node of `REVIEWED_FIX_LOOP_NODES`, which the open-park check has shown answered;
+  otherwise `None`.
+- The drive start: when the drive-start round's arm is `fix`, the saved step's node is in
+  `REVIEWED_FIX_LOOP_NODES`, or `fix_unfinished` holds, `host/review_gate_fixes.py` →
+  `start_round_fixes` runs over `parked_node` before the walk, and `True` makes the walk start from
+  `resolve`. Any other drive neither publishes nor restores.
+- The run is `host/run_gates_run.py` → `run_gates_row`'s: `FileRunSignals` with
+  `TimeBudget(read_deadline(environ))`, boundary `EverySet(MAX_CONCURRENT_DISPATCHES,
+  exempt=RUN_GATES_EXEMPT)` wrapped in `GateFixBoundary` over the round's gate key and row, and
+  `first_exempt=not worked_in_this_drive`, wrapped in `KillSwitchSignals` over the main checkout; a
   `FileDispatchCounter` never reset, created at `0` when its file is absent; `planning_limits()`;
   `call_failures.FAILURE_OUTCOME`; a `NodeSessions` as launch, call, usage and stream sink, closed
   in a `finally`; the `ClaudeExecutor` inside `GatesExecutor`, both keyed by the round's gate key,
-  built at the first dispatch; `RunGatesFunctions` with that gate key, entry
-  `USER_REVIEW_RUN_GATES_ENTRY`, `fix_line` `SESSION_FIX_LINE`, no `fix_loop`, `session_env(environ,
-  venv=…)` as its environment and the runner's `read_process_table`.
+  built at the first dispatch, the builder's `fix_prompt` the loop's `prompt` and the executor's
+  `fix` the loop's `executor` over that `ClaudeExecutor` and `NodeSessions.return_document`;
+  `RunGatesFunctions` with that gate key, entry `USER_REVIEW_RUN_GATES_ENTRY`, the `fix_loop`,
+  `session_env(environ, venv=…)` as its environment and the runner's `read_process_table`.
+- The fix loop: one `FixItemAnswers` over `review_gate_fix_row(number, k)`, `names_review_gate_fix`
+  of the round, the round line and `REVIEWED_FIX_LOOP_NODES`, `k` the highest-numbered test fix
+  plan index of the gate key or, with none, the drive-start gate round; one `GateFixLoop` over it
+  with that gate key, `row` `review_gate_fix_row(number, j)`, and per round a `LayerReviews` capped
+  at the graph's `iteration` cap whose `answered_after` is the answers'. Its `on_picked` and
+  `on_committed` are `host/open_fix.py` → `open_fix_callbacks`'.
 - One `ReviewAnswers` over the drive-start `resolve_gate_round(…).pairs`, labelled
   `GATES_ANSWER_LABEL`, is the writer's `Park answer:` clause and is consumed by
   `on_plan_committed`.
-- The exit is `host/review_gates_exits.py` → `act_on_review_gates_exit`'s; its entry is the
-  outcome's `next_entry`.
+- The exit is `host/review_gates_exits.py` → `act_on_review_gates_exit`'s, given the loop's
+  `last_failed`; its entry is the outcome's `next_entry`.
 - `consumed`, whenever a walk ran and whatever its exit, is ascending and without duplicates: the
   pairs of this round at the top level when the drive began whose `origin_node` is a node of the
-  graph and which are not among the drive-start `GateRound.pairs`, since no agent reads their
-  answer; then `ReviewAnswers.consumed()`, the delivered pairs whose plan commit landed in this
-  drive (`harness-runs/lessons.md` → "An answered park is archived only once the unit it rules on
-  has landed"). A pair the engine session raised, another round's and the task run's are never
-  consumed. It is `()` when no walk ran.
+  graph outside `REVIEWED_FIX_LOOP_NODES` and which are not among the drive-start
+  `GateRound.pairs`, since no agent reads their answer; then `ReviewAnswers.consumed()`, the
+  delivered pairs whose plan commit landed in this drive; then `FixItemAnswers.consumed` of
+  `loop_run.pending_nodes` after a `Halt` and of `()` otherwise, so an answered fix park is kept
+  until that fix's commit lands (`harness-runs/lessons.md` → "An answered park is archived only
+  once the unit it rules on has landed"). A pair the engine session raised, another round's and the
+  task run's are never consumed. It is `()` when no walk ran.
 
 Deliberately not covered:
-- Whether the row runs, and whether a row ran before it in the drive: the engine's.
-- The fix loop: the engine session fixes a round's findings, and this graph has no node for it.
+- Whether the row runs, whether a row ran before it in the drive, and whether an earlier drive
+  left a fix unfinished: the engine's.
 - What each exit writes: `host/review_gates_exits.py`'s.
 - The task run's Run gates: `host/run_gates_run.py`.
 - Archiving the consumed pairs: the watcher's, from the command's `consumed:` line.
@@ -53,12 +70,15 @@ import asyncio
 
 from graphscene import (
     Call,
+    Dispatch,
     Executor,
     FlowGraph,
     FunctionNode,
+    Halt,
     Interrupt,
     RunExit,
     Step,
+    Stop,
     continue_run,
     start_run,
 )
@@ -70,13 +90,27 @@ from devscene_flow_host.host.call_failures import (
     origin_node,
 )
 from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
+from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, LoopRow
+from devscene_flow_host.host.fix_item_answers import FixItemAnswers
+from devscene_flow_host.host.fix_loop import (
+    FIX_ARM,
+    REVIEWED_FIX_LOOP_NODES,
+    GateFixBoundary,
+    GateFixLoop,
+    names_review_gate_fix,
+    review_gate_fix_row,
+)
 from devscene_flow_host.host.fix_plan_run import NO_REVIEW
 from devscene_flow_host.host.gate_round import ProcessTableReader, read_process_table
 from devscene_flow_host.host.gate_rounds import resolve_gate_round
 from devscene_flow_host.host.gates_dispatch import GatesExecutor, GatesMemory, GatesPromptBuilder
+from devscene_flow_host.host.layer_reviews import LayerReviews
 from devscene_flow_host.host.loop_answers import ReviewAnswers
+from devscene_flow_host.host.loop_run import pending_nodes
 from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.open_fix import open_fix_callbacks
 from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.review_gate_fixes import start_round_fixes
 from devscene_flow_host.host.review_gates_exits import act_on_review_gates_exit
 from devscene_flow_host.host.row_walk import FirstDispatchExecutor, KillSwitchSignals
 from devscene_flow_host.host.run_control import (
@@ -88,7 +122,7 @@ from devscene_flow_host.host.run_control import (
     planning_limits,
 )
 from devscene_flow_host.host.run_exits import STILL_PARKED_LINE
-from devscene_flow_host.host.run_gates import RUN_GATES_EXEMPT, SESSION_FIX_LINE, RunGatesFunctions
+from devscene_flow_host.host.run_gates import RUN_GATES_EXEMPT, RunGatesFunctions
 from devscene_flow_host.host.run_gates_run import GATES_ANSWER_LABEL
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
@@ -104,13 +138,14 @@ from devscene_flow_host.records.round_parks import (
     read_open_round_parks,
     read_round_pairs,
 )
-from devscene_flow_host.records.test_fix_plans import review_gate_key
+from devscene_flow_host.records.test_fix_plans import list_fix_plan_indices, review_gate_key
 
 
 async def run_review_gates_row(
     request: RowRequest,
     *,
     worked_in_this_drive: bool,
+    fix_unfinished: bool = False,
     read_process_table: ProcessTableReader = read_process_table,
 ) -> RowOutcome:
     worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
@@ -137,7 +172,9 @@ async def run_review_gates_row(
         saved = None
     pairs = await asyncio.to_thread(read_round_pairs, worktree, state_dir, branch, graph.flow, line)
     outcome: str | None = None
-    continuing = isinstance(saved, Call)
+    continuing = False
+    parked_node: str | None = None
+    saved_node = saved.node if isinstance(saved, (Call, Dispatch, Interrupt, Stop)) else None
     if (
         isinstance(saved, Interrupt)
         and isinstance(graph.nodes.get(saved.node), FunctionNode)
@@ -146,9 +183,28 @@ async def run_review_gates_row(
         if not answered_function_interrupt(graph, saved, pairs):
             request.narrate(STILL_PARKED_LINE.format(branch=branch, nodes=saved.node))
             return RowOutcome("park")
-        outcome, continuing = saved.resume_outcome, True
+        outcome, continuing, parked_node = saved.resume_outcome, True, saved.node
+    elif isinstance(saved, Call):
+        continuing = saved.node not in REVIEWED_FIX_LOOP_NODES
+    elif isinstance(saved, Stop) and saved.node in REVIEWED_FIX_LOOP_NODES:
+        parked_node = saved.node
 
     gate_round = await asyncio.to_thread(resolve_gate_round, worktree, state_dir, branch, gate_key)
+    if gate_round.arm == FIX_ARM or saved_node in REVIEWED_FIX_LOOP_NODES or fix_unfinished:
+        restarted = await start_round_fixes(
+            parked_node=parked_node,
+            fix_unfinished=fix_unfinished,
+            worktree=worktree,
+            main_repo=request.main_repo,
+            state_dir=state_dir,
+            branch=branch,
+            environ=request.environ,
+            narrate=request.narrate,
+            observations=request.observations,
+        )
+        if restarted:
+            outcome, continuing = None, False
+
     top_level = {pair.index for pair in read_answered_pairs(worktree, state_dir, branch)}
     delivered = {pair.index for pair in gate_round.pairs}
     unread = [
@@ -156,10 +212,52 @@ async def run_review_gates_row(
         for pair in pairs
         if pair.index in top_level
         and origin_node(graph, pair.raised_by) in graph.nodes
+        and origin_node(graph, pair.raised_by) not in REVIEWED_FIX_LOOP_NODES
         and pair.index not in delivered
     ]
     memory = GatesMemory()
     answers = ReviewAnswers(gate_round.pairs, GATES_ANSWER_LABEL)
+
+    def row(j: int) -> LoopRow:
+        return review_gate_fix_row(number, j)
+
+    indices = list_fix_plan_indices(worktree, state_dir, branch, gate_key)
+    item_answers = FixItemAnswers(
+        graph,
+        row(indices[-1].number if indices else gate_round.number),
+        repo_root=worktree,
+        state_dir=state_dir,
+        branch=branch,
+        names=names_review_gate_fix(number),
+        round_line=line,
+        nodes=REVIEWED_FIX_LOOP_NODES,
+    )
+    on_picked, on_committed = open_fix_callbacks(worktree, state_dir, branch)
+
+    def reviews(loop_row: LoopRow) -> LayerReviews:
+        return LayerReviews(
+            loop_row,
+            repo_root=worktree,
+            state_dir=state_dir,
+            branch=branch,
+            cap=graph.counters[ITERATION_COUNTER].cap,
+            answered_after=item_answers.answered_after,
+        )
+
+    fix_loop = GateFixLoop(
+        repo_root=worktree,
+        main_repo=request.main_repo,
+        state_dir=state_dir,
+        branch=branch,
+        observations=request.observations,
+        narrate=request.narrate,
+        answers=item_answers,
+        gate_key=gate_key,
+        row=row,
+        reviews=reviews,
+        on_picked=on_picked,
+        on_committed=on_committed,
+    )
 
     limits = planning_limits()
     sessions = NodeSessions(
@@ -176,7 +274,14 @@ async def run_review_gates_row(
             worktree,
             state_dir,
             budget=TimeBudget(read_deadline(request.environ)),
-            boundary=EverySet(MAX_CONCURRENT_DISPATCHES, exempt=RUN_GATES_EXEMPT),
+            boundary=GateFixBoundary(
+                EverySet(MAX_CONCURRENT_DISPATCHES, exempt=RUN_GATES_EXEMPT),
+                repo_root=worktree,
+                state_dir=state_dir,
+                branch=branch,
+                gate_key=gate_key,
+                row=row,
+            ),
             first_exempt=not worked_in_this_drive,
         ),
         request.main_repo,
@@ -198,10 +303,10 @@ async def run_review_gates_row(
             on_plan_committed=lambda: answers.review_committed(GATES_ANSWER_LABEL),
             gate_key=gate_key,
             entry=USER_REVIEW_RUN_GATES_ENTRY,
-            fix_line=SESSION_FIX_LINE,
+            fix_loop=fix_loop,
         )
         executor = FirstDispatchExecutor(
-            lambda: _executor(request, graph, gate_key, sessions, memory, answers)
+            lambda: _executor(request, graph, gate_key, sessions, memory, answers, fix_loop)
         )
         if continuing:
             exit_ = await continue_run(
@@ -233,7 +338,8 @@ async def run_review_gates_row(
     finally:
         sessions.close()
 
-    consumed = tuple(sorted({*unread, *answers.consumed()}))
+    pending = await pending_nodes(walker) if isinstance(exit_, Halt) else ()
+    consumed = tuple(sorted({*unread, *answers.consumed(), *item_answers.consumed(pending)}))
     kind, next_entry = await act_on_review_gates_exit(
         exit_,
         graph=graph,
@@ -249,6 +355,7 @@ async def run_review_gates_row(
         review_round=number,
         observations=request.observations,
         narrate=request.narrate,
+        failed_review=fix_loop.last_failed,
     )
     return RowOutcome(kind, consumed, next_entry)
 
@@ -260,6 +367,7 @@ def _executor(
     sessions: NodeSessions,
     memory: GatesMemory,
     answers: ReviewAnswers,
+    fix_loop: GateFixLoop,
 ) -> Executor:
     worktree, state_dir, branch = request.worktree, request.state_dir, request.branch
     plugin_dir = request.plugin_dir
@@ -271,6 +379,7 @@ def _executor(
         branch=branch,
         memory=memory,
         answer_pairs=answers.deliver,
+        fix_prompt=fix_loop.prompt,
         gate_key=gate_key,
     )
     contracts = graph_contracts(graph, plugin_dir)
@@ -299,5 +408,6 @@ def _executor(
         memory=memory,
         documents=sessions.return_document,
         narrate=request.narrate,
+        fix=fix_loop.executor(claude, sessions.return_document),
         gate_key=gate_key,
     )

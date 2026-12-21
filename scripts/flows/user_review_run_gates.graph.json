@@ -1,7 +1,7 @@
 {
   "formatVersion": 6,
   "flow": "user_review_run_gates",
-  "description": "The Run gates of a user-review round, as far as its test fixes. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks RG and push pushes the branch. On fail below the round cap, or on G.0's pending-answer arm, write dispatches test-fix-plan-writer, arch gates the plan through architecture-reviewer (FAIL re-dispatches revise, capped at 5 iterations), then commit_plan commits the plan as G.3 does, plan_push pushes it and the walk returns to resolve. A fixable: 0 plan without the Park answer: clause is committed, pushed by unfixable_push, then parked. The walk ends at gates_end on G.0's fix arm and on a launcher answer of in-session, so the engine session makes the fixes. A fail at the round cap parks. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve. No session walks this graph; its only reader is the run driver devscene-run-driver.",
+  "description": "The Run gates of a user-review round and its test fixes. resolve derives the round as G.0 does; gates runs one gate round through the main checkout's launcher and waits for its verdict; on pass, flip ticks RG and push pushes the branch. On fail below the round cap, or on G.0's pending-answer arm, write dispatches test-fix-plan-writer, arch gates the plan through architecture-reviewer (FAIL re-dispatches revise, capped at 5 iterations), then commit_plan commits the plan as G.3 does, plan_push pushes it and the walk returns to resolve. A fixable: 0 plan without the Park answer: clause is committed, pushed by unfixable_push, then parked. On G.0's fix arm the walk runs the reviewed unit loop over the plan's first open finding — per layer one implementer dispatch and one layer-reviewer review, a failed review going back to the implementer through the review limit, a finding whose test already passes closed by its commit — then one commit and one push per finding, and returns to resolve when no finding is open. The walk ends at gates_end only on a launcher answer of in-session, so the engine session runs the round's Run gates. A fail at the round cap parks. A wait interrupted by STOP, the kill switch or a PAUSE returns to resolve. No session walks this graph; its only reader is the run driver devscene-run-driver.",
   "vocabulary": {
     "outcomes": {
       "run": {},
@@ -21,6 +21,17 @@
       "not_fixable": {},
       "questions": {},
       "unfixable": {},
+      "next": {},
+      "done": {},
+      "implemented": {},
+      "prohibited": {},
+      "already_passing": {},
+      "park_point_landed": {},
+      "more_layers": {},
+      "last_layer": {},
+      "no_work": {},
+      "within": {},
+      "spent": {},
       "error": {
         "held": true
       },
@@ -48,7 +59,8 @@
           "blocker",
           "error",
           "cap",
-          "round_cap"
+          "round_cap",
+          "no_work"
         ]
       },
       "<gates_end>": {
@@ -61,7 +73,11 @@
       "run_gate_round": {},
       "flip_run_gates": {},
       "push_branch": {},
-      "commit_test_fix_plan": {}
+      "commit_test_fix_plan": {},
+      "pick_entry": {},
+      "advance_layer": {},
+      "commit_entry": {},
+      "check_review_limit": {}
     }
   },
   "start": "resolve",
@@ -69,8 +85,14 @@
     "resolve"
   ],
   "counters": {
+    "layer": {
+      "cap": 20
+    },
     "iteration": {
       "cap": 5
+    },
+    "redo": {
+      "cap": 2
     }
   },
   "paths": {},
@@ -87,7 +109,7 @@
           "to": "write"
         },
         "fix": {
-          "to": "gates_end"
+          "to": "pick"
         },
         "error": {
           "binding": "<ask>",
@@ -241,6 +263,170 @@
         "error": {
           "binding": "<ask>",
           "resume": "plan_push"
+        }
+      }
+    },
+    "pick": {
+      "kind": "function",
+      "function": "pick_entry",
+      "outcomes": {
+        "next": {
+          "to": "limit",
+          "reset": "layer"
+        },
+        "done": {
+          "to": "resolve"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "pick"
+        }
+      }
+    },
+    "limit": {
+      "kind": "function",
+      "function": "check_review_limit",
+      "outcomes": {
+        "within": {
+          "to": "implement"
+        },
+        "spent": {
+          "binding": "<escalate>",
+          "reason": "cap",
+          "summary": "the layer's review limit is spent"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "limit"
+        }
+      }
+    },
+    "implement": {
+      "kind": "dispatch",
+      "agent": "layer-implementer",
+      "heartbeat": "[entry-loop · iter {iteration}] → layer-implementer",
+      "outcomes": {
+        "implemented": {
+          "to": "review"
+        },
+        "prohibited": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "already_passing": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "park_point_landed": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "review": {
+      "kind": "dispatch",
+      "agent": "layer-reviewer",
+      "heartbeat": "[entry-loop · iter {iteration}] → layer-reviewer",
+      "outcomes": {
+        "PASS": {
+          "to": "advance",
+          "reset": "iteration"
+        },
+        "FAIL": {
+          "to": "limit",
+          "increment": "iteration",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "{cap} layer-review iterations did not converge"
+          }
+        },
+        "blocker": {
+          "binding": "<escalate>",
+          "reason": "blocker"
+        },
+        "error": {
+          "binding": "<escalate>",
+          "reason": "error"
+        }
+      }
+    },
+    "advance": {
+      "kind": "function",
+      "function": "advance_layer",
+      "outcomes": {
+        "more_layers": {
+          "to": "limit",
+          "increment": "layer",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the unit names more layers than the {cap}-layer cap"
+          }
+        },
+        "last_layer": {
+          "to": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "advance"
+        }
+      }
+    },
+    "commit": {
+      "kind": "function",
+      "function": "commit_entry",
+      "atomicWithPredecessor": true,
+      "outcomes": {
+        "committed": {
+          "to": "fix_push"
+        },
+        "no_work": {
+          "to": "pick",
+          "increment": "redo",
+          "onCap": {
+            "binding": "<escalate>",
+            "reason": "no_work",
+            "summary": "the unit's commit found no work file {cap} times"
+          }
+        },
+        "landed_wrong": {
+          "binding": "<ask>",
+          "resume": "commit"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "commit"
+        }
+      }
+    },
+    "fix_push": {
+      "kind": "function",
+      "function": "push_branch",
+      "outcomes": {
+        "pushed": {
+          "to": "pick",
+          "reset": "redo"
+        },
+        "push_held": {
+          "binding": "<ask>",
+          "resume": "fix_push"
+        },
+        "branch_gone": {
+          "binding": "<escalate>",
+          "reason": "branch_gone"
+        },
+        "error": {
+          "binding": "<ask>",
+          "resume": "fix_push"
         }
       }
     },

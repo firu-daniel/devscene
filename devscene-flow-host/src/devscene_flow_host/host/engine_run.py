@@ -26,8 +26,11 @@ The rule: one drive, in this order —
    - with both resolved, `host/fix_item_entry.py` → `unfinished_fix`. The answer is kept for the
      fix row, and `True` makes the paths `WHOLE_TREE`;
    - with no fix unfinished either, `host/open_ui_test_update.py` → `unfinished_update_paths` of
-     the active round, and where it names none, `host/open_review_gates.py` →
-     `unfinished_gate_paths` of it.
+     the active round;
+   - where it names none, `host/open_review_gates.py` → `unfinished_gate_fix` of it, its
+     `RecordError` read as `False`. The answer is kept for the round Run gates row, and `True`
+     makes the paths `WHOLE_TREE`;
+   - with no test fix unfinished either, that module's `unfinished_gate_paths` of it.
    Where none of this holds, the paths are `()` and no fix is unfinished.
 4. On the `user_review` engine, when step 3 did not run, the table rows' saved walks are an older
    round's and are discarded first (`host/graph_change.py` → `discard_walk`), on every launch until
@@ -59,10 +62,11 @@ The rule: one drive, in this order —
    `_run_loop_row`, over `run_entry_loop` and `act_on_loop_exit`, the fix row's is
    `_run_fix_items_row`, over the same two with `LoopRequest.fix_items` set, told whether the
    fix-planning row ran in this drive, and the UI-test plan and round Run gates rows' are each
-   told whether any row ran in this drive — a flow with none being a `ValueError`. The Run gates,
-   docs-survey, statistics, observations, clarification-digest, run-complete, fix-planning,
-   UI-test plan and round Run gates rows are handed the request's agent CLI, plugin and session
-   fields as a loop row is. A `handed_off` row carrying a `next_entry` — either Run gates row
+   told whether any row ran in this drive, the round Run gates row also whether step 3 found a
+   test fix unfinished — a flow with none being a `ValueError`. The Run gates, docs-survey,
+   statistics, observations, clarification-digest, run-complete, fix-planning, UI-test plan and
+   round Run gates rows are handed the request's agent CLI, plugin and session fields as a loop
+   row is. A `handed_off` row carrying a `next_entry` — either Run gates row
    ending with its own `G` or `RG` still open, which it does only on an `in-session` gate round,
    or the docs-survey row ending with its own `Dd` still open, which it does only for a target
    list the engine session must continue or a docs phase found off — is handed off at that entry
@@ -152,7 +156,7 @@ from devscene_flow_host.host.loop_run import FixItems, LoopRequest, run_entry_lo
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.observations_run import run_observations_row
-from devscene_flow_host.host.open_review_gates import unfinished_gate_paths
+from devscene_flow_host.host.open_review_gates import unfinished_gate_fix, unfinished_gate_paths
 from devscene_flow_host.host.open_ui_test_update import unfinished_update_paths
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
@@ -236,9 +240,10 @@ _Ran = TypeVar("_Ran")
 class EngineRequest:
     """`PlanningRequest`'s fields but `graph` and `narrate`; `graphs` is keyed by flow and holds
     the setup rows' graphs with the table's, and `narrator` returns the log narrator for a
-    prefix. `run_engine` alone sets `fix_unfinished`, whether an earlier drive started a fix that
-    has not landed, `fixes_planned`, whether this drive ran the fix-planning row, and `row_ran`,
-    whether it ran any row of the table."""
+    prefix. `run_engine` alone sets `fix_unfinished`, whether an earlier drive started a fix or a
+    test fix that has not landed, handed the fix row and the round Run gates row, `fixes_planned`,
+    whether this drive ran the fix-planning row, and `row_ran`, whether it ran any row of the
+    table."""
 
     branch: str
     worktree: Path
@@ -377,6 +382,14 @@ def _left_by_an_earlier_drive(
     updates = unfinished_update_paths(worktree, state_dir, branch, number)
     if updates:
         return updates, False
+    try:
+        started = unfinished_gate_fix(worktree, state_dir, branch, number)
+    except RecordError:
+        # A committed index with no readiness section establishes no started fix; the row
+        # reads it itself.
+        started = False
+    if started:
+        return (WHOLE_TREE,), True
     return unfinished_gate_paths(worktree, state_dir, branch, number), False
 
 
@@ -768,7 +781,9 @@ async def _run_ui_test_plan_row(request: EngineRequest, phase: Phase, state_dir:
 
 async def _run_review_gates_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
     outcome = await run_review_gates_row(
-        _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
+        _single_row_request(request, phase, state_dir),
+        worked_in_this_drive=request.row_ran,
+        fix_unfinished=request.fix_unfinished,
     )
     return _RowResult(outcome.kind, outcome.consumed, outcome.next_entry)
 

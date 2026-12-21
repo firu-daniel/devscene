@@ -13,8 +13,9 @@ refused, and still equals that variant with `verdicts` and `meta_cap_summary` at
 the shipped `task_skeptic_review.graph.json` is that variant with `verdicts=True`, its writer's and
 meta-reviewer's three values and its `meta_cap_summary`, written here as literals, and `verdicts`
 or `meta_cap_summary` without `meta_review` is refused; the shipped
-`user_review_fixes.graph.json` is the `limited` variant with `review` and `closes_row`, and
-`limited` without either is refused; and, walked under GraphScene's run mode
+`user_review_fixes.graph.json` is the `limited` variant with `review` and `closes_row`, the
+`limited` variant without `closes_row` declares `check_review_limit` after `push_branch`, and
+`limited` without `review` is refused; and, walked under GraphScene's run mode
 with the real `EntryLoopFunctions`, `EntryLoopExecutor`, `FileRunSignals` and `UnitBoundary`, it
 walks every open entry and ends, runs a unit's layers bottom-up with one commit per unit, caps
 review at 5, leaks no counter across units, takes the dispositioned and already-passing routes,
@@ -699,16 +700,45 @@ def test_the_limited_variant_loads_and_parks_its_error_at_the_limit() -> None:
     assert (error.binding, error.resume) == ("<ask>", "limit")
 
 
+def test_an_unclosed_limited_variant_checks_the_limit_after_the_push() -> None:
+    document = entry_loop_document(review=True, already_passing_closes=True, limited=True)
+    nodes = document["nodes"]
+    assert isinstance(nodes, dict)
+    vocabulary = document["vocabulary"]
+    assert isinstance(vocabulary, dict)
+
+    assert list(nodes) == [
+        "pick",
+        "limit",
+        "implement",
+        "review",
+        "advance",
+        "commit",
+        "push",
+        "loop_end",
+    ]
+    assert list(vocabulary["functions"]) == [
+        "pick_entry",
+        "advance_layer",
+        "commit_entry",
+        "push_branch",
+        "check_review_limit",
+    ]
+    assert nodes["limit"]["outcomes"] == {
+        "within": {"to": "implement"},
+        "spent": {
+            "binding": "<escalate>",
+            "reason": "cap",
+            "summary": "the layer's review limit is spent",
+        },
+        "error": {"binding": "<ask>", "resume": "limit"},
+    }
+    assert nodes["pick"]["outcomes"]["done"] == {"to": "loop_end"}
+
+
 def test_limited_without_review_is_refused() -> None:
     with pytest.raises(ValueError, match="limited needs review"):
-        entry_loop_document(
-            review=False, already_passing_closes=False, closes_row=True, limited=True
-        )
-
-
-def test_limited_without_closes_row_is_refused() -> None:
-    with pytest.raises(ValueError, match="limited needs closes_row"):
-        entry_loop_document(review=True, already_passing_closes=False, limited=True)
+        entry_loop_document(review=False, already_passing_closes=False, limited=True)
 
 
 # --- run mode -----------------------------------------------------------------------------------

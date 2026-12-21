@@ -43,8 +43,9 @@ status:
 - Every park is raised by `<flow> <node>`, the graph's `flow` then a node id of the loop graph, so
   `host/loop_entry.py` → `decide_loop_entry` finds it still standing through
   `host/call_failures.py` → `origin_node`, and a park in another loop graph is never read as
-  its. `{row}` is `LoopRow.row`; `{index}` is the row's rendered index path. A `RecordError`
-  propagates.
+  its. Given a `round_line`, every park's body opens with that line and a blank line, ahead of
+  the body written without one; raiser, title, narration and observations are unchanged. `{row}`
+  is `LoopRow.row`; `{index}` is the row's rendered index path. A `RecordError` propagates.
 
 Deliberately not covered:
 - The partial commit: no loop exit makes one. A PAUSE or a time stop falls at `pick`, after a
@@ -199,6 +200,7 @@ async def act_on_loop_exit(
     observations: Observations,
     narrate: Callable[[str], None],
     now: datetime,
+    round_line: str | None = None,
 ) -> StopKind:
     actor = _Actor(
         outcome,
@@ -211,6 +213,7 @@ async def act_on_loop_exit(
         observations=observations,
         narrate=narrate,
         now=now,
+        round_line=round_line,
     )
     return await actor.act()
 
@@ -229,6 +232,7 @@ class _Actor:
         observations: Observations,
         narrate: Callable[[str], None],
         now: datetime,
+        round_line: str | None,
     ) -> None:
         self._outcome = outcome
         self._row = row
@@ -240,6 +244,7 @@ class _Actor:
         self._observations = observations
         self._narrate = narrate
         self._now = now
+        self._round_line = round_line
         self._index = loop_path(row.index, state_dir=state_dir, branch=branch)
 
     async def act(self) -> StopKind:
@@ -540,6 +545,8 @@ class _Actor:
         return f"{self._graph.flow} {node}"
 
     async def _park(self, raised_by: str, title: str, body: str) -> None:
+        if self._round_line is not None:
+            body = f"{self._round_line}\n\n{body}"
         await asyncio.to_thread(
             write_park,
             self._repo_root,
