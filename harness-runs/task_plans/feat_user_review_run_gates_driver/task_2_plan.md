@@ -20,7 +20,7 @@
 - [ ] `test_fix_plans.py`: `review_gate_key(number: int) -> str`, `review_<number>`, the user-review engine's `<gate_key>` from `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` step 2. The module docstring names it beside `TASK_GATE_KEY`. A number below 1 is a `ValueError`.
 - [ ] `commit_points.py`: `flip_ledger_entry` also takes `RG`. Its `ValueError` text names it after `RU`.
 - [ ] `fix_item_entry.py`: `_RESOLVED_MARKS` and `reopen_uncommitted_tick` cover `RG` beside `R3` and `RU`, each still judged alone. Update the module docstring's line on it.
-- [ ] The suites: `review_gate_key(1)` is `review_1` and `review_11` for 11; `flip_ledger_entry` flips an open `RG` and answers `False` on a resolved one; `reopen_uncommitted_tick` rewrites an `RG` ticked on disk and open in `HEAD`, leaves one ticked in both, and leaves every other byte of the ledger as it was.
+- [ ] The suites: in `test_ledger.py`, the test that reads the user-review template's `RU` line also asserts `USER_REVIEW_RUN_GATES_ENTRY == "RG"`, the id on that template's `RG.` line, beside `assert UI_TEST_PLAN_ENTRY == "RU"`; the module docstring's list of entry constants names `USER_REVIEW_RUN_GATES_ENTRY` as the user-review template's `RG` beside `UI_TEST_PLAN_ENTRY`; `review_gate_key(1)` is `review_1` and `review_11` for 11; `flip_ledger_entry` flips an open `RG` and answers `False` on a resolved one; `reopen_uncommitted_tick` rewrites an `RG` ticked on disk and open in `HEAD`, leaves one ticked in both, and leaves every other byte of the ledger as it was.
 
 **Verification:**
 
