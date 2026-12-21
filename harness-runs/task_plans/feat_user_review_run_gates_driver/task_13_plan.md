@@ -25,3 +25,10 @@ The facts to state:
 
 - Every symbol and path the new text names is found by `grep -rn` under `devscene-flow-host/src` or `devscene-flow-host/tests`.
 - The README still says that a task run's Run gates row and its fix loop are unchanged.
+
+**Deviations from plan:**
+
+- The README had no sentence saying a task run's Run gates row and fix loop are unchanged; the new **A user-review round's Run gates.** paragraph now says it, so the second verification bullet holds.
+- Beyond the three Work items, sentences the new row made false were corrected: the opening paragraph of `## What it is` and **The run driver.** (the user-review engine's rows, `row_ran`), **A user-review round's start.** (the hand-off, `check_tree`'s left-out paths, the discarded walks), **A user-review round's fixes.** (`reopen_uncommitted_tick` covers `RG`), **The phase table.** (resolution, the `next: RG` hand-off, the `user_review` hand-off), Checks 11 and 18 (they now cover `user_review_run_gates`, as `tests/core_agreement.py` states), and the `## The layers` table (the new modules and names).
+- `## The command line` → `--log` had no `[uitests-drive] ` entry; it was added beside `[roundgates-drive] `.
+- Check 22 is run by `tests/test_review_gates_agreement.py`, not `tests/test_core_agreement.py`; the paragraph names the file that runs it.
