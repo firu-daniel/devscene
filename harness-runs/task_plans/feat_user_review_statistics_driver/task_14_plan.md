@@ -29,3 +29,9 @@
 
 - `tests/test_user_review_statistics_drive.py` passes, every expected line, commit subject and file list a literal.
 - The writer's session count in every case is read from the fake agent's call log.
+
+**Deviations from plan:**
+
+- **After the commit:** the plan says the drive "makes no commit". A run's first drive creates `state/improvement_observations/feat_x.md` and commits it as `chore: Log improvement observations for feat_x` (`host/observations.py` → *"present only once it has an entry or when this drive created the file"*), which is documented driver behaviour and not a fault. The case asserts that this is the drive's only commit, holding only that file, and that it makes no statistics or `R5s` call. The suite header says so.
+- **Assumption:** the module plants the round again only when `docs_mark` is not `" "`. `FixItemRun.__init__` already planted it with `R5d` open, so planting it again with the same mark has nothing to commit and `git commit` refuses. This is reversible.
+- **Assumption:** the module records each wrapper call by adding one recording wrapper in front of `ReviewGatesRun`'s, which it renames to `commit-gates.sh` and runs with `exec`. A refusal plants `fix_plan_drive_run.py`'s `refuse_at` file as `statistics-update`, because `gates_drive` passes no `refusing`. Neither earlier module was edited. This is reversible.
