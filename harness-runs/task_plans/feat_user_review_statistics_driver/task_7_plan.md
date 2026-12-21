@@ -37,3 +37,8 @@
 - Read each module with the task fork's Overrides I and J: what the session does for `Do` and `Dc` is unchanged.
 - Read each module with the user-review fork's Overrides I and J as Task 6 leaves them: the step ticks `R5o` or `R5c`, on its commit or alone, and a resume that finds the entry resolved skips the step.
 - `git grep -n "user_review_branch_statistics" -- plugin` shows the fix-plan fork's bullet, the user-review fork's resume sentence and the `AUTONOMOUS_FLOW.md` row.
+
+**Deviations from plan:**
+
+- **Assumption:** to make the observations module's conditional unconditional, its bold anchor **Where the step owns a ledger entry.** was renamed **Flipping the ledger entry.**, and both in-file citers were updated. `git grep -n "Where the step owns"` outside the two modules finds no other citer. Reversible: a one-word heading edit.
+- Out of this layer's path: `docs/instruction-files.md` still carries *"Where the step owns no ledger entry, it runs before the flow's last flip."*, which is now stale. It belongs to a catch-all-layer edit.

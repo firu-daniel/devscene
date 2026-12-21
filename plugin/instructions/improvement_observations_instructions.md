@@ -17,7 +17,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 At the end of the run, record the harness, workflow and architecture problems you **met during this run** in the branch's intake file.
 
-Your fork's Override names where this step runs in Phase D and which ledger entry it owns, or the terminal entry it must precede. It also names the unit, the review roots, and the `## Setup` that binds the cap `MAX_TOTAL_DISPATCHES`.
+Your fork's Override names where this step runs in Phase D and which ledger entry it owns. It also names the unit, the review roots, and the `## Setup` that binds the cap `MAX_TOTAL_DISPATCHES`.
 
 **Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, and `$REPO_ROOT` from that flow's `<repo_root>` binding, never from the file that cites this one. If either is unresolved, read that `## Setup` first. `<fix_round>` is not the user-review-fix flow's `<round>`, which numbers its QA-review folder.
 
@@ -26,19 +26,17 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 - Run this step at **Phase D**, after the branch statistics and before the D.2 Done summary, at the point your fork's Override names.
 - **One write per run**, at that single point. This binds the engine session; when the run driver writes is `## The script-driven path — what the run driver writes`.
 - **Retained during the run, written at the end.** Note each problem in this session when it happens, with its evidence as it stands then: the exact command and its failure, the dispatch that was redone, the phase that skipped, the file. Write nothing yet. Never rebuild evidence from memory at Phase D. The trip-wire entries need no notes: they are worked out at Phase D from files on disk.
-- **Skip the whole step when this session observed nothing and the branch has no tracked intake file**: no file, no commit of one and no Done-summary bullet. Where the step owns a ledger entry, still flip it, as `## Commit mechanics` → **Where the step owns a ledger entry.** states.
+- **Skip the whole step when this session observed nothing and the branch has no tracked intake file**: no file, no commit of one and no Done-summary bullet. Still flip the step's entry, as `## Commit mechanics` → **Flipping the ledger entry.** states.
 - **When the branch's intake file is already tracked, enter the step** and append only what this session observed, which may be nothing. What the call then does is `## Commit mechanics`.
 
 ## The script-driven path — what the run driver writes
 
-On a task run the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; the closing label `# Task run (Phase D)` comes after the last of them.
+On a task run or a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them. The driver runs this step for no round.
 
-In the task flow's engine session, the ledger entry `Do` decides what you do:
+In the engine session, the ledger entry the activating Override names — `Do` in the task flow — decides what you do:
 
-- **`Do` resolved** — skip this whole step: retain, write, commit and flip nothing for it.
-- **`Do` open** — run the step as this file states. On a run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. Add no entry for an occurrence a driver section already reports.
-
-In the user-review-fix flow's session, ignore `Do` and run the step as this file states. On a round the run driver started, add no entry for an occurrence a driver section already reports.
+- **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
+- **The entry open** — run the step as this file states. On a task run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. On a run or a round the run driver started, add no entry for an occurrence a driver section already reports.
 
 ## What the orchestrator may log — rules
 
@@ -231,7 +229,7 @@ After exit 1, 2 or 4, log it, do these duties and go on; none of them stops the 
 - **The file was already tracked** — put it back to its committed content with the file tool, never with `git restore` or `git checkout`, which are refused. After exit 4, also issue the same call once more, without `--flip` and without the machine-path check: it returns exit 3 and clears the index. Report any other status.
 - **In either case** — put the exit, its `error:` line, anything left staged and the observations you could not land in the Done summary.
 
-**Where the step owns a ledger entry.** `<entry>` is the entry the activating Override names.
+**Flipping the ledger entry.** `<entry>` is the entry the activating Override names.
 
 - **The file changed** — the call above also carries `--flip <entry>`. A file changed only by the machine-path rewrite counts as changed, and so does one an interrupted session left uncommitted.
 - **The file did not change, or the whole step was skipped** — do not call the wrapper on the file; flip `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
@@ -243,9 +241,7 @@ The call pushes after exit 0 or 3. Issue no separate push. Report a `pushed:` va
 
 ## Ledger / resume
 
-**Where the step owns an entry**, `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.2 states what resolves it, and `## Commit mechanics` → **Where the step owns a ledger entry.** how it is flipped. A resume that finds it resolved skips the step and never retries it, a failed one included.
-
-**Where the step owns no entry**, add no `[ ]`/`[x]` flip for it. Still issue the `## Commit mechanics` call on an existing intake file when you added nothing. Write **before** the flow's last ledger flip, the one your fork's Override names.
+`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.2 states what resolves the step's entry, and `## Commit mechanics` → **Flipping the ledger entry.** how it is flipped. A resume that finds it resolved skips the step and never retries it, a failed one included.
 
 ## Surfacing it in the Done summary
 

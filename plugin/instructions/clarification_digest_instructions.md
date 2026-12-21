@@ -15,7 +15,7 @@ The tokens below resolve from the adopting repository's `devscene.config.json`, 
 
 Write one committed block per clarification question file of the branch to `<state_dir>/clarification_digests/<branch>.md`, unless the run driver already ran this step (`## The script-driven path — what the run driver writes`).
 
-Your fork's Override names where this step runs in Phase D and which ledger entry it owns, or the terminal entry it must precede.
+Your fork's Override names where this step runs in Phase D and which ledger entry it owns.
 
 **Placeholder resolution.** `<branch>` resolves from your flow's own entry core `## Setup`, and `$REPO_ROOT` from that flow's `<repo_root>` binding, never from the file that cites this one. If either is unresolved, read that `## Setup` first.
 
@@ -28,14 +28,12 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On a task run the run driver started, the driver can run this step itself and resolve the ledger entry `Dc`.
+On a task run the run driver started, the driver can run this step itself and resolve the ledger entry `Dc`. It writes no digest for a user-review-fix round.
 
-In the task flow's engine session, `Dc` decides what you do:
+In the engine session, the ledger entry the activating Override names — `Dc` in the task flow — decides what you do:
 
-- **`Dc` resolved** — skip this whole step: write, commit and flip nothing for it.
-- **`Dc` open** — run the step as this file states.
-
-In the user-review-fix flow's session, ignore `Dc` and run the step as this file states.
+- **The entry resolved** — skip this whole step: write, commit and flip nothing for it.
+- **The entry open** — run the step as this file states.
 
 **A driver block** is headed `## question_<n>` and nothing more, quotes the question and answer files whole between BEGIN and END markers, and has no **carries beyond this branch** line. Leave it as it stands and never add a line to it, that one included.
 
@@ -65,7 +63,7 @@ The digest is `<state_dir>/clarification_digests/<branch>.md` — **one per bran
 **Write mechanics — absolute write, repo-relative commit.** Create or append with the file tool at the absolute path `$REPO_ROOT/<state_dir>/clarification_digests/<branch>.md`: a bare `<state_dir>/…` path resolves against the main checkout and puts the file on that checkout's branch. The commit wrapper stages the repo-relative path itself. Create the directory first with a plain `mkdir -p` if it is absent.
 
 - **Append-only.** A later round or a resumed session appends only the blocks whose key the file does not already carry (`## The entry format` → **The heading is the key.**).
-- **Skipped entirely when the branch parked on nothing** — no file, no digest commit, no Done-summary bullet; an entry the step owns is still flipped alone (`## Commit mechanics`).
+- **Skipped entirely when the branch parked on nothing** — no file, no digest commit, no Done-summary bullet; the step's entry is still flipped alone (`## Commit mechanics`).
 - **Best-effort — never a gate.** Log any failure (write error, wrapper refusal, push failure) and go on to the D.2 Done summary; after a failed commit, first do the duties `## Commit mechanics` names.
 
 ## Commit mechanics
@@ -78,7 +76,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 Spell `<MAIN_REPO>` and `<repo_root>` each as the literal text it resolves to, with no `$` anywhere in the command, and issue it once, alone. The wrapper's exit codes, and the revert and re-stage duties each one carries, are `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md` → `## Commit mechanics` → **Wrapper exit status (surface the error).**; apply them to the digest file and this call.
 
-**Where the step owns a ledger entry**, the call also carries `--flip <entry>`, `<entry>` being the entry your fork's Override names. A step that changed no file, or was skipped, does not call the wrapper on the digest: it flips `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6). A digest an interrupted session left uncommitted counts as changed. After a refused call, do the revert and re-stage duties first, the re-stage call carrying no `--flip`, then flip `<entry>` alone.
+The call also carries `--flip <entry>`, `<entry>` being the entry your fork's Override names. A step that changed no file, or was skipped, does not call the wrapper on the digest: it flips `<entry>` alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6). A digest an interrupted session left uncommitted counts as changed. After a refused call, do the revert and re-stage duties first, the re-stage call carrying no `--flip`, then flip `<entry>` alone.
 
 ## Push
 
@@ -86,11 +84,9 @@ The `## Commit mechanics` call's `--push` pushes in the same call; issue no sepa
 
 ## Ledger / resume
 
-**Where the step owns an entry**, `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.2 states what resolves it. A resume that finds it resolved, by a session or by the run driver, skips the step and never retries it, a failed one included.
+`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.2 states what resolves the step's entry. A resume that finds it resolved, by a session or by the run driver, skips the step and never retries it, a failed one included.
 
-**Where the step owns no entry**, add no `[ ]`/`[x]` flip for it, and run it **before** the terminal entry your fork's Override names is flipped.
-
-A re-entry with nothing to add is normal and leaves the file unchanged. Where the step owns no entry, still issue the `## Commit mechanics` call on an existing digest: it returns **exit 3** and pushes any commit not yet pushed.
+A re-entry with nothing to add is normal and leaves the file unchanged.
 
 ## Surfacing it in the Done summary
 
