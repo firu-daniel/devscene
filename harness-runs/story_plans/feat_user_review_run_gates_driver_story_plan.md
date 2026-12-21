@@ -39,7 +39,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_gates_d
 11. [x] **Task 11** — Prove a round's Run gates through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 12. [x] **Task 12** — Prove that an interrupted Run gates drive of a round loses nothing _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 13** — Document the round's Run gates row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_
-14. [ ] **Task 14** — Tell the engine session what the driver did in a round's Run gates _(layer: plugin)_ _(points: 10)_
+14. [x] **Task 14** — Tell the engine session what the driver did in a round's Run gates _(layer: plugin)_ _(points: 10)_
 15. [ ] **Task 15** — Launch a round's engine session after the driver's Run gates _(layer: cli)_ _(points: 15)_
 16. [ ] **Task 16** — Update the text an adopter receives about a driven round's Run gates _(layer: cli)_ _(points: 10)_
 17. [ ] **Task 17** — Update the setting's documentation, the graph validation and this repository's script copies _(layer: general)_ _(points: 10)_

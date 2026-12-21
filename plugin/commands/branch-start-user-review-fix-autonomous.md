@@ -44,7 +44,7 @@ The same command serves both entry points — there is **no** separate `-watch` 
 
 3. **Determine the current git branch** with `git branch --show-current` → `<branch>`.
 
-**A round the run driver started — after step 3.** Where the launch prompt itself carries `THE RUN DRIVER STARTED THIS ROUND`, skip steps 4, 5 and 6 and the prompt-injection screen. Resolve `<fix_plan_path>` and `<fix_finding_dir>` for the active round by `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow` steps 2 and 3 alone, then go to step 7 and start it at the first `[ ]` entry of the ledger's `## Fixing` section: `R3` is `[x]`, so run no Phase A and dispatch no fix of the fix plan; `RU` is `[x]` or `[-]`, so also run no QA.0 and dispatch no `ui-tests-plan-writer`. Without that text, run every step.
+**A round the run driver started — after step 3.** Where the launch prompt itself carries `THE RUN DRIVER STARTED THIS ROUND`, skip steps 4, 5 and 6 and the prompt-injection screen. Resolve `<fix_plan_path>` and `<fix_finding_dir>` for the active round by `${CLAUDE_PLUGIN_ROOT}/instructions/user_review_fix_plan_writing_instructions_core.md` → `## Flow` steps 2 and 3 alone, then go to step 7 and start it at the first `[ ]` entry of the ledger's `## Fixing` section: `R3` is `[x]`, so run no Phase A and dispatch no fix of the fix plan; `RU` is `[x]` or `[-]`, so also run no QA.0 and dispatch no `ui-tests-plan-writer`; where `RG` is `[x]`, also run no Phase G and dispatch no `test-fix-plan-writer`; where `RG` is `[ ]`, run Phase G from its G.0. Without that text, run every step.
 
 4. **Confirm at least one user-review file exists** for the branch:
 
