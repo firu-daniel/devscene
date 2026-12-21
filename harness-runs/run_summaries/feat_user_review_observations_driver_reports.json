@@ -6,6 +6,10 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — `.claude/context/devscene-flow-host.md` → `## Records, and which one is the truth`, the bullet stating that `run_engine`'s `row_ran` fact is handed to the UI-test plan row, the user-review Run gates row and the user-review round's statistics row as `worked_in_this_drive`: Task 13 also hands it to the round's new observations row (`host/review_observations_run.py` → `run_review_observations_row`). The restatement adds that row to the list and cites `host/review_observations_run.py`. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
