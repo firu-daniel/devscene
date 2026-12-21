@@ -6,7 +6,8 @@ The rule:
 - An `End` reads the ledger's `USER_REVIEW_RUN_GATES_ENTRY` (`RG`) mark: resolved is
   `("handed_off", None)`; open, which only the `fix` arm and the launcher's `in-session` answer
   reach, narrates `HAND_OFF_LINE` and is `("handed_off", RG)`.
-- A `Stop` bound `ESCALATE_BINDING` at a node of `ROUND_FIX_STOP_NODES` is tested before the
+- A `Stop` bound `ESCALATE_BINDING` at a node of `ROUND_FIX_STOP_NODES`,
+  `run_gates_run.LOOP_STOP_NODES` with `REVIEW_NODE` and `LIMIT_NODE`, is tested before the
   round-cap and `GATES_PARK_REASONS` tests, which share `blocker`, `error` and `cap` with it. It
   re-resolves the gate round from the tree under `review_gate_key(review_round)` and is
   `loop_exits.act_on_loop_exit` over a `run` `LoopOutcome` carrying `failed_review`, with row
@@ -56,12 +57,7 @@ from graphscene import (
 from devscene_flow_host.host.call_failures import function_failure_park
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.entry_loop import ITERATION_COUNTER, LIMIT_NODE, REVIEW_NODE
-from devscene_flow_host.host.fix_loop import (
-    ADVANCE_NODE,
-    COMMIT_NODE,
-    IMPLEMENT_NODE,
-    review_gate_fix_row,
-)
+from devscene_flow_host.host.fix_loop import review_gate_fix_row
 from devscene_flow_host.host.gate_rounds import resolve_gate_round
 from devscene_flow_host.host.gates_dispatch import GatesMemory
 from devscene_flow_host.host.layer_reviews import FailedReview
@@ -82,6 +78,7 @@ from devscene_flow_host.host.run_gates import ROUND_CAP_OUTCOME
 from devscene_flow_host.host.run_gates_run import (
     ESCALATE_BINDING,
     GATES_PARK_REASONS,
+    LOOP_STOP_NODES,
     RUN_GATES_PAUSE_PHASE,
     gates_exit_park,
     round_cap_exit_park,
@@ -99,7 +96,7 @@ from devscene_flow_host.records.round_parks import RUN_GATES_PARK_LINE
 from devscene_flow_host.records.test_fix_plans import review_gate_key
 
 HAND_OFF_LINE: Final = "G: the engine session runs this round's Run gates from here"
-ROUND_FIX_STOP_NODES: Final = (IMPLEMENT_NODE, REVIEW_NODE, LIMIT_NODE, ADVANCE_NODE, COMMIT_NODE)
+ROUND_FIX_STOP_NODES: Final = (*LOOP_STOP_NODES, REVIEW_NODE, LIMIT_NODE)
 
 
 async def act_on_review_gates_exit(

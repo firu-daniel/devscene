@@ -22,3 +22,5 @@ Today the two lists agree, so no exit is misrouted yet: this is a Should Fix, no
 4. In the module docstring's bullet "A `Stop` bound `ESCALATE_BINDING` at a node of `ROUND_FIX_STOP_NODES`", add after `ROUND_FIX_STOP_NODES` the words ", `run_gates_run.LOOP_STOP_NODES` with `REVIEW_NODE` and `LIMIT_NODE`,". The bullet then names where the set comes from.
 
 No test file names `ROUND_FIX_STOP_NODES` or `LOOP_STOP_NODES`, and this fix edits no test file, so it runs no test. The full suite runs later, in the Run gates phase.
+
+- **Deviations from plan:** The tree guard `test/no-container-home-paths.test.mjs` (`covers` `**/*.md`) was selected only by the untracked run artifact `harness-runs/improvement_observations/feat_user_review_test_fix_loop_driver.md`, which this unit did not write. It was not run: neither `.claude/context/devscene-flow-host.md` nor `.claude/context/conventions.md` states a single-file command for a `cli` test. That guard's evidence rests on the Run gates phase's whole-suite run. The selected guards `tests/test_boundary.py` (9 passed) and `tests/test_layers.py` (7 passed) were run, and so was `bash scripts/typecheck.sh` (`PASS: typecheck`).

@@ -38,7 +38,7 @@
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Build the round's fix-loop stop nodes from the task run's LOOP_STOP_NODES _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Build the round's fix-loop stop nodes from the task run's LOOP_STOP_NODES _(layer: devscene-flow-host)_
 
 ---
 
