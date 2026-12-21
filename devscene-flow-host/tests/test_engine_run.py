@@ -94,7 +94,10 @@ no restart, and is handed the request's fields; `RG` `[x]` with a saved `Interru
 resuming at `push` runs the row, and with an unfinished `Call` there reads resolved. Round 1's
 gate index left modified does not park the setup row while `RG` is open in `HEAD`, and parks it
 with `RG` ticked there; with `R1` to `R3` resolved and `RG` open the setup row is handed the gate
-round's paths. `RU` `[-]` runs no update, and `RU` ticked with a walk
+round's paths. With `RG` open in `HEAD`, round 1's test fix plan committed with an open entry and
+the open-fix record naming its finding, a modified source file does not park and the round Run
+gates row is handed `fix_unfinished=True`; with no record, or with `RG` ticked in `HEAD`, it
+parks. `RU` `[-]` runs no update, and `RU` ticked with a walk
 saved at `commit_update`, as a call or as its park, runs the row. A plan file an unfinished update
 left modified does not park; the same file with no record of an update does, as does a source file
 with or without one. The active round's own ledger with another hash parks before the setup row,
@@ -2653,14 +2656,22 @@ def _fake_update(
 
 
 def _fake_round_gates(
-    monkeypatch: pytest.MonkeyPatch, outcome: RowOutcome | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: RowOutcome | None = None,
+    *,
+    unfinished: list[bool] | None = None,
 ) -> list[tuple[RowRequest, bool]]:
     """Replaces the round Run gates row's runner, recording each request with its
-    `worked_in_this_drive`: with no `outcome` it ticks `RG` and hands off."""
+    `worked_in_this_drive`, and its `fix_unfinished` in `unfinished` when given: with no
+    `outcome` it ticks `RG` and hands off."""
     calls: list[tuple[RowRequest, bool]] = []
 
-    async def fake(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+    async def fake(
+        request: RowRequest, *, worked_in_this_drive: bool, fix_unfinished: bool = False
+    ) -> RowOutcome:
         calls.append((request, worked_in_this_drive))
+        if unfinished is not None:
+            unfinished.append(fix_unfinished)
         request.narrate("fake round gates ran")
         if outcome is not None:
             return outcome
@@ -3213,6 +3224,50 @@ def test_a_round_gate_index_left_modified_with_rg_ticked_in_head_parks(
     question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     assert question.startswith(_TREE_TITLE)
     assert f"\n```text\n{_GATE_INDEX}\n```\n" in question
+
+
+def _plant_started_test_fix(tmp_path: Path, *, resolved: int, started: bool) -> Path:
+    """A fixed round over a ledger whose first `resolved` entries are `[x]`, round 1's test fix
+    plan committed with an open entry, the open-fix record naming it when `started`, and a source
+    file left modified."""
+    root = _plant_fixed_round(tmp_path, _round_ledger(1, _round_digest(), resolved=resolved))
+    index = root / _GATE_INDEX
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text(_ONE_FIX.format(mark=" "), encoding="utf-8")
+    commit(root, [index], "fixture: the test fix plan")
+    if started:
+        OpenFixStore(root, "state", _BRANCH).write(
+            "Finding 1 of gate round 1 of user-review round 1"
+        )
+    _edit_tracked(root, "src/a.txt")
+    return root
+
+
+def test_an_unfinished_test_fix_does_not_park_and_the_round_gates_row_is_told(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_started_test_fix(tmp_path, resolved=6, started=True)
+    unfinished: list[bool] = []
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("pause"), unfinished=unfinished)
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert len(round_gates) == 1
+    assert unfinished == [True]
+    assert _questions(root) == []
+
+
+@pytest.mark.parametrize(
+    ("resolved", "started"), [(6, False), (7, True)], ids=["no-record", "rg-ticked"]
+)
+def test_a_test_fix_with_no_record_or_rg_ticked_parks_on_a_modified_source_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, resolved: int, started: bool
+) -> None:
+    root = _plant_started_test_fix(tmp_path, resolved=resolved, started=started)
+    round_gates = _fake_round_gates(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert round_gates == []
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
+    assert "\n```text\nsrc/a.txt\n```\n" in question
 
 
 @pytest.mark.parametrize("outcomes", [("returned",), ("returned", "error")], ids=["call", "park"])

@@ -28,3 +28,8 @@
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_engine_run.py` passes.
+
+- **Deviations from plan:** `_left_by_an_earlier_drive` reads a `RecordError` from `unfinished_gate_fix` as `False` and falls through to `unfinished_gate_paths`. Without it the existing case `test_a_round_gate_index_left_modified_while_rg_is_open_does_not_park` failed: its committed gate index has no `## Phase 2 Readiness — Ordered Fix List` section, so `unfinished_fix` → `read_committed_readiness` raised `RecordError` before any row ran, and the plan requires the existing cases to pass unchanged.
+  - **Assumption:** an index `unfinished_fix` cannot read shows no started test fix, and the round Run gates row reads that index itself. This is reversible: if the error should propagate, remove the `try`, and change that existing case's fixture to a readiness-shaped index.
+  - `_fake_round_gates` in `test_engine_run.py` now accepts `fix_unfinished` and records it only when the caller passes an `unfinished` list. This was needed because the engine now passes the keyword. Existing callers and their assertions are unchanged.
+  - The configured `bash scripts/typecheck.sh` and the single-file test command were run through the absolute path of each wrapper, because the Bash cwd had moved to `devscene-flow-host/` and the relative form was refused.
