@@ -2,7 +2,8 @@
 park's title and body from its package-data template. The `fixable: 0` park always names the
 index by `Test fix plan: <path>` and its `## Not fixable on this branch` section, and offers the
 two routes and the two sentences `plan_orchestration_instructions_core.md` → **The `fixable: 0`
-park's routes.** states, and no third, naming the STOP file under the configured `stateDir`; a
+park's routes.** states, and no third, naming the STOP file under the configured `stateDir` and,
+in its closing sentence, the ledger's Run gates entry it is given, `G` by default; a
 writer or gate park names the index exactly when it is raised under the `Park answer:` clause; a
 writer's questions become `## Q<k>` sections, preceded by the note on when the gates run again
 exactly when the park is not raised under that clause, where a missing `.commit` path is a
@@ -76,6 +77,28 @@ def test_the_not_fixable_park_offers_the_two_routes_and_names_the_index() -> Non
             "and Phase D halts while any entry is `[ ]`."
         ),
     )
+
+
+def test_the_not_fixable_park_names_the_entry_it_is_given() -> None:
+    park = gates_park(
+        "not_fixable",
+        node="unfixable_push",
+        gate_round=2,
+        index_path=_INDEX,
+        under_clause=False,
+        questions=(),
+        blocker=None,
+        findings_file=None,
+        cap=5,
+        state_dir="harness-runs",
+        failure=None,
+        entry="RG",
+    )
+    assert park.body.endswith(
+        "Going on to Phase D with the gate failing is not a route: `RG` ticks only on `pass`, "
+        "and Phase D halts while any entry is `[ ]`."
+    )
+    assert "`G` ticks" not in park.body
 
 
 def _writer_questions(*, under_clause: bool) -> GatesPark:

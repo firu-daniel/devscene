@@ -48,6 +48,7 @@ _ROUND_FLOWS: Final = (
     "user_review_fix_planning",
     "user_review_fixes",
     "user_review_ui_test_plan",
+    "user_review_run_gates",
 )
 
 IMPLEMENTER: Final = "layer-implementer"

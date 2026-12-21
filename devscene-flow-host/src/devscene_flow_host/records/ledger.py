@@ -67,6 +67,8 @@ FIX_PLANNING_ENTRIES: Final = ("R1", "R2")
 FIX_IMPLEMENTATION_ENTRY: Final = "R3"
 # The UI-test plan update entry's id in the same template.
 UI_TEST_PLAN_ENTRY: Final = "RU"
+# The Run gates entry's id in the same template.
+USER_REVIEW_RUN_GATES_ENTRY: Final = "RG"
 IMPLEMENTATION_ENTRY: Final = "A"
 # Phase A1.5's and Phase A2's ids in `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, each the generating entry then the fix entry.

@@ -3,16 +3,22 @@
 `RUN_GATES_EXEMPT`, the functions exempt from the boundary time check.
 
 The rule: each function runs one effect, checks before it acts, and is safe to run again. The round
-is derived from the tree by `host/gate_rounds.py` → `resolve_gate_round` with `TASK_GATE_KEY` on
-every call, never carried in memory (G.0).
+is derived from the tree by `host/gate_rounds.py` → `resolve_gate_round` with the constructor's
+`gate_key` on every call, never carried in memory (G.0); every gate label, test fix plan path and
+review folder is that key's.
+- The constructor's `gate_key`, `entry` and `fix_line` are `TASK_GATE_KEY`, `RUN_GATES_ENTRY` and
+  `FIX_LINE` for the task engine, their defaults; for a user-review round `<n>` they are
+  `review_gate_key(<n>)`, `USER_REVIEW_RUN_GATES_ENTRY` and `SESSION_FIX_LINE`, with `fix_loop`
+  `None`. Every narrated line keeps its `G:` prefix for a round, since the user-review core keeps
+  the `G` phase tag (`plugin/instructions/user_review_fixes_instructions_core.md` → `## Phase G —
+  Run gates`).
 - `resolve_gate_round` has no effect. Arm `run` narrates `G: round <j> runs its gates` and answers
   `Completed(RUN_OUTCOME)`; `answer` narrates `G: round <j> is pending an answer; the driver writes
-  its test fix plan in answer mode` and answers `Completed(ANSWER_OUTCOME)`; `fix` narrates `G:
-  round <j>'s test fix plan has open findings; the driver fixes them` and answers
-  `Completed(FIX_OUTCOME)`, which sends the walk into the fix loop.
+  its test fix plan in answer mode` and answers `Completed(ANSWER_OUTCOME)`; `fix` narrates
+  `fix_line` and answers `Completed(FIX_OUTCOME)`.
 - `run_gate_round` answers `Completed(INTERRUPTED_OUTCOME)` without launching on an arm other than
   `run`, so `resolve` re-decides. Otherwise it runs `host/gate_round.py` → `run_gate_round` with
-  label `gate_label(TASK_GATE_KEY, j)` and the constructor's `read_process_table` (by default
+  label `gate_label(gate_key, j)` and the constructor's `read_process_table` (by default
   `gate_round.read_process_table`, the real `ps` read), mapping `pass` / `fail` / `in_session` /
   `interrupted` to `PASSED_OUTCOME` / `FAILED_OUTCOME` / `IN_SESSION_OUTCOME` /
   `INTERRUPTED_OUTCOME`, except that a `fail` at round `MAX_GATE_ROUNDS` or later narrates `G:
@@ -45,12 +51,12 @@ every call, never carried in memory (G.0).
   either narrates `G: round <j>'s test fix plan committed: <sha> <subject>`, `<sha>` `not
   reported` when none was printed, then calls the constructor's `on_plan_committed` once.
 - `flip_run_gates` is `Failed("agent", "flip_run_gates at '<node>': round <j> has no pass
-  verdict")` unless the round's lane reads `pass`, before any effect. Then it flips
-  `RUN_GATES_ENTRY` with `flip_ledger_entry` and always makes the unpushed `ledger-flip` commit with
-  `--entry G`, mapped by `commit_outcome` over `landed_wrong_reason` with no flip, as
-  `host/entry_loop.py` → `EntryLoopFunctions._flip` does; an entry already `[x]` reaches the commit
-  and reads `committed`. A `committed` outcome narrates `G: ledger entry G ticked: <sha>
-  <subject>`, `<sha>` `not reported` when the call printed none.
+  verdict")` unless the round's lane reads `pass`, before any effect. Then it flips `entry` with
+  `flip_ledger_entry` and always makes the unpushed `ledger-flip` commit with `--entry <entry>`,
+  mapped by `commit_outcome` over `landed_wrong_reason` with no flip, as `host/entry_loop.py` →
+  `EntryLoopFunctions._flip` does; an entry already `[x]` reaches the commit and reads
+  `committed`. A `committed` outcome narrates `G: ledger entry <entry> ticked: <sha> <subject>`,
+  `<sha>` `not reported` when the call printed none.
 - `push_branch` runs `host/push_points.py` → `push_branch` mapped by `push_outcome`; a refused
   push's `PushPointError` propagates.
 - A `GateRoundError`, another `CommitPointError` or a `RecordError` is mapped by `commit_failure`:
@@ -162,6 +168,9 @@ ANSWER_LINE: Final = (
     "G: round {j} is pending an answer; the driver writes its test fix plan in answer mode"
 )
 FIX_LINE: Final = "G: round {j}'s test fix plan has open findings; the driver fixes them"
+SESSION_FIX_LINE: Final = (
+    "G: round {j}'s test fix plan has open findings; the engine session fixes them"
+)
 ROUND_CAP_LINE: Final = "G: round {j} failed at the round cap of {cap}; the run parks"
 TICKED_LINE: Final = "G: ledger entry {entry} ticked: {sha} {subject}"
 COMMITTED_PLAN_LINE: Final = "G: round {j}'s test fix plan committed: {sha} {subject}"
@@ -202,6 +211,9 @@ class RunGatesFunctions:
         read_process_table: ProcessTableReader = read_process_table,
         on_plan_committed: Callable[[], None] = lambda: None,
         fix_loop: GateFixLoop | None = None,
+        gate_key: str = TASK_GATE_KEY,
+        entry: str = RUN_GATES_ENTRY,
+        fix_line: str = FIX_LINE,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -213,6 +225,9 @@ class RunGatesFunctions:
         self._read_process_table = read_process_table
         self._on_plan_committed = on_plan_committed
         self._fix_loop = fix_loop
+        self._gate_key = gate_key
+        self._entry = entry
+        self._fix_line = fix_line
 
     def provides(self, function: str) -> bool:
         return function in RUN_GATES_FUNCTIONS
@@ -234,7 +249,7 @@ class RunGatesFunctions:
             pushed = await push_branch(push_script_path(self._main_repo), self._repo_root)
             return push_outcome(pushed, self._observations)
         gate_round = await asyncio.to_thread(
-            resolve_gate_round, self._repo_root, self._state_dir, self._branch, TASK_GATE_KEY
+            resolve_gate_round, self._repo_root, self._state_dir, self._branch, self._gate_key
         )
         if call.function == RESOLVE_GATE_ROUND:
             return self._resolve(gate_round)
@@ -254,7 +269,7 @@ class RunGatesFunctions:
         if gate_round.arm == "answer":
             self._narrate(ANSWER_LINE.format(j=j))
             return Completed(ANSWER_OUTCOME)
-        self._narrate(FIX_LINE.format(j=j))
+        self._narrate(self._fix_line.format(j=j))
         return Completed(FIX_OUTCOME)
 
     async def _fix(self, call: Call, gate_round: GateRound) -> NodeResult:
@@ -271,7 +286,7 @@ class RunGatesFunctions:
             return Failed("agent", NO_FIX_LOOP_ERROR.format(function=call.function, node=call.node))
         result = await self._fix_loop.functions(j).run(call)
         if call.function == PICK_ENTRY and result == Completed(DONE_OUTCOME):
-            path = test_fix_plan_path(self._state_dir, self._branch, TASK_GATE_KEY, j)
+            path = test_fix_plan_path(self._state_dir, self._branch, self._gate_key, j)
             return Failed(
                 "agent",
                 UNLISTED_ENTRY_ERROR.format(function=call.function, node=call.node, path=path),
@@ -287,7 +302,7 @@ class RunGatesFunctions:
                 worktree=self._repo_root,
                 state_dir=self._state_dir,
                 branch=self._branch,
-                label=gate_label(TASK_GATE_KEY, gate_round.number),
+                label=gate_label(self._gate_key, gate_round.number),
                 gate_round=gate_round.number,
                 narrate=self._narrate,
                 environ=self._environ,
@@ -306,9 +321,9 @@ class RunGatesFunctions:
 
     async def _commit_plan(self, call: Call, gate_round: GateRound) -> NodeResult:
         j = gate_round.number
-        plan = test_fix_plan_path(self._state_dir, self._branch, TASK_GATE_KEY, j)
+        plan = test_fix_plan_path(self._state_dir, self._branch, self._gate_key, j)
         if not (self._repo_root / plan).is_file():
-            previous = test_fix_plan_path(self._state_dir, self._branch, TASK_GATE_KEY, j - 1)
+            previous = test_fix_plan_path(self._state_dir, self._branch, self._gate_key, j - 1)
             if j > 1 and await asyncio.to_thread(self._unmodified_tracked, previous):
                 return await self._landed(j - 1, previous, None, None)
             return Failed(
@@ -320,7 +335,7 @@ class RunGatesFunctions:
             self._repo_root,
             plan=plan,
             flip=None,
-            extra=test_fix_review_folder(self._state_dir, self._branch, TASK_GATE_KEY, j),
+            extra=test_fix_review_folder(self._state_dir, self._branch, self._gate_key, j),
         )
         if not result.committed and not await asyncio.to_thread(self._unmodified_tracked, plan):
             return Completed(LANDED_WRONG_OUTCOME, NOT_LANDED_REASON.format(path=plan))
@@ -342,7 +357,7 @@ class RunGatesFunctions:
             self._repo_root,
             self._state_dir,
             self._branch,
-            gate_label(TASK_GATE_KEY, gate_round.number),
+            gate_label(self._gate_key, gate_round.number),
             now=time.time(),
         )
         if lane.kind != "pass":
@@ -351,19 +366,19 @@ class RunGatesFunctions:
                 NO_PASS_ERROR.format(function=FLIP_RUN_GATES, node=call.node, j=gate_round.number),
             )
         await asyncio.to_thread(
-            flip_ledger_entry, self._repo_root, self._state_dir, self._branch, RUN_GATES_ENTRY
+            flip_ledger_entry, self._repo_root, self._state_dir, self._branch, self._entry
         )
         result = await commit_artifact(
             commit_wrapper_path(self._main_repo),
             self._repo_root,
             _LEDGER_FLIP_ARTIFACT,
-            entry=RUN_GATES_ENTRY,
+            entry=self._entry,
             push=False,
         )
         outcome = commit_outcome(landed_wrong_reason(result, flip=None))
         if outcome.outcome == COMMITTED_OUTCOME:
             line = TICKED_LINE.format(
-                entry=RUN_GATES_ENTRY,
+                entry=self._entry,
                 sha=result.commit_sha or _NOT_REPORTED,
                 subject=result.subject or "",
             )

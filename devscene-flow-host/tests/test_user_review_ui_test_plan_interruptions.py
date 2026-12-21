@@ -10,7 +10,8 @@ the interruption left, and no half-written plan reaches a commit.
 - A refused commit parks, and its answer makes that commit with no writer.
 - In a fresh clone, plan files that are only part of what the writer left are never committed.
 - A drive that landed fixes stops before a writer that does not fit the job's time. The next drive
-  runs the update first, whatever time it has left.
+  runs the update first, whatever time it has left, then stops on the budget before the round's
+  Run gates.
 - A person's edit parks the launch and stays: of the plan while no update is unfinished, of a source
   file always.
 
@@ -348,7 +349,8 @@ def test_a_job_out_of_time_after_its_fixes_updates_the_plan_first_in_the_next(
     monkeypatch.setenv("HARNESS_JOB_DEADLINE_EPOCH", "1")
     resumed = run.drive(ui_tests_writer=[returned(_NEW)])
 
-    assert resumed.answer == _HANDED_OFF
+    # The round's Run gates row, which runs after a row that worked, keeps the budget.
+    assert resumed.answer == (3, "stopped: budget\n", "")
     assert resumed.agents() == [UI_TESTS_WRITER]
     assert _landed(run) == [_LANDED]
 

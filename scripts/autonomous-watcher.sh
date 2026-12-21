@@ -250,7 +250,10 @@
 #     <root>/instructions/user_review_fix_plan_writing_instructions_core.md,
 #     which the driver cuts its fix-planning prompts from,
 #     <root>/instructions/user_review_fixes_instructions_core.md, which it
-#     cuts the UI-test plan writer's prompt from, and
+#     cuts the UI-test plan writer's prompt from,
+#     <root>/instructions/plan_orchestration_instructions_core.md, which it
+#     cuts the test fix plan writer's and the architecture gate's prompts
+#     from, and
 #     <root>/commands/branch-start-user-review-fix-autonomous.md, and is then
 #     ready at every launch and resume whatever its ledger holds, because each
 #     launch repeats the driver's checks. A `task` run needs
@@ -3668,7 +3671,7 @@ ${GLOBAL_STOP}. End at 'branch ready for review' — never merge, never push to 
     launch_prompt="${review_prompt_head}${resume_clause}${review_prompt_tail}"
     handoff_prompt="${review_prompt_lead}${handoff_qa_clause}THE RUN DRIVER STARTED THIS ROUND: its review file check, \
 ledger, prompt-injection screen, working tree check, fix plan, fixes and UI-test plan update are done. Go to the \
-command's step 7, start at the ledger's first open entry and repeat none of them. \
+command's step 7, start at the ledger's first open entry and repeat none of them; where RG is open, run Phase G from G.0. \
 ${review_prompt_tail}"
   elif [ "$engine" = "docs" ]; then
     # Docs engine: it has NO clarification channel (a docs-writer that cannot
@@ -3985,6 +3988,7 @@ planning_driver_ready() {
       plugin_files=(.claude-plugin/plugin.json instructions/prompt_injection_screen.md
         instructions/user_review_fix_plan_writing_instructions_core.md
         instructions/user_review_fixes_instructions_core.md
+        instructions/plan_orchestration_instructions_core.md
         commands/branch-start-user-review-fix-autonomous.md)
       ;;
     *)
@@ -4172,7 +4176,7 @@ planning_driver_run() {
   PLANNING_DRIVER_PAUSE_DETAIL=""
   PLANNING_DRIVER_STOP_KIND=""
   local drive_work="planning"
-  if [ "$engine" = "user_review" ]; then drive_work="round start, fix planning, fixes and UI-test plan update"; fi
+  if [ "$engine" = "user_review" ]; then drive_work="round start, fix planning, fixes, UI-test plan update and Run gates"; fi
 
   driver_args=(--engine "$engine" --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"

@@ -2,6 +2,9 @@
 
 The rule: these readers read as `plugin/instructions/plan_orchestration_instructions_core.md` →
 `### G.0 Resolve the round` steps 1-2 and its **Pending an answer.** paragraph read the indices.
+Each takes a `<gate_key>`: the task engine's `TASK_GATE_KEY`, or `review_gate_key(<n>)`, the
+user-review engine's `review_<n>` (`plugin/instructions/user_review_fixes_instructions_core.md` →
+`## Setup` step 2), `<n>` at least 1 or a `ValueError`.
 `test_fix_plan_path` is the core's `## Setup` step 2 `<test_fix_plan_path>` row,
 `<state_dir>/test_fix_plans/<branch>_<gate_key>_round_<j>.md`. `test_fix_findings_dir` and
 `test_fix_review_folder` are the same step's `<test_fix_findings_dir>` and
@@ -33,6 +36,7 @@ from devscene_flow_host.records.errors import RecordError
 
 # The task engine's `<gate_key>`, the core's `## Setup` step 2 table's value cell.
 TASK_GATE_KEY: Final = "task"
+_REVIEW_GATE_KEY: Final = "review_{number}"
 TEST_FIX_PLANS_DIRECTORY: Final = "test_fix_plans"
 TEST_FIX_PLAN_REVIEWS_DIRECTORY: Final = "test_fix_plan_reviews"
 PARK_ANSWER_CONSUMED_PREFIX: Final = "Park answer consumed:"
@@ -48,6 +52,12 @@ class FixPlanIndex:
 
     number: int
     rel: str
+
+
+def review_gate_key(number: int) -> str:
+    if number < 1:
+        raise ValueError(f"review_gate_key takes a round of at least 1, not {number}")
+    return _REVIEW_GATE_KEY.format(number=number)
 
 
 def test_fix_plan_path(state_dir: str, branch: str, gate_key: str, j: int) -> str:

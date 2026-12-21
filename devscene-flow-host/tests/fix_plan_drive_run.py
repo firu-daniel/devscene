@@ -5,8 +5,9 @@ subject, `unit-commit-lib.sh` → `ucl_artifact` gives each artifact kind.
 
 `FixPlanRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding a
 committed configuration and source file and an untracked first user review; and the main checkout
-`main`, carrying the commit wrapper below, `drive_scripts.py`'s push and restore fakes, and a screen
-script that hands every call to the real `prompt-injection-screen.sh`.
+`main`, carrying the commit wrapper below, `drive_scripts.py`'s push and restore fakes, a screen
+script that hands every call to the real `prompt-injection-screen.sh`, and `fake_launcher.py`'s
+launcher answering `in-session` to every gate round, so the round's Run gates row hands off at `RG`.
 - `drive` runs one drive and returns its `Drive`. Each of its arguments scripts one agent, as
   `fake_planning_agent.py`'s entries, for that drive alone; an agent with no entry left gives its
   default answer. `prompt-injection-reviewer` is `fake_claude.py`'s and finds every file safe. The
@@ -46,6 +47,7 @@ from typing import Final
 import pytest
 
 import fake_claude
+import fake_launcher
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
 from drive_scripts import plant_drive_scripts
@@ -64,6 +66,8 @@ LEDGER: Final = "state/flow_progress/feat_x_progress.md"
 REVIEW: Final = "state/user_reviews/feat_x_review.md"
 PAIRS: Final = "state/clarifications/feat_x"
 _KILLED_WITHIN_SECONDS: Final = 60.0
+# More `in-session` answers than any case has drives reaching the round's Run gates.
+_GATE_DRIVES: Final = 10
 
 # Called as `--repo <copy> --artifact <kind> [<flag> <value>]… [--push]`.
 _WRAPPER: Final = (
@@ -189,8 +193,11 @@ class FixPlanRun:
                 "phases": {"parity": parity, "qa": False, "docs": False},
             }
         )
+        self.copy.mkdir()
+        fake_launcher.plant_launcher(
+            self._main, self.copy, "state", "feat_x", [fake_launcher.in_session()] * _GATE_DRIVES
+        )
         for root in (self.copy, self._main):
-            root.mkdir()
             (root / "devscene.config.json").write_text(config, encoding="utf-8")
         records = tmp_path / "records"
         self._commits_log = records / "commits.log"
@@ -198,6 +205,8 @@ class FixPlanRun:
         self._refuse_at = records / "refuse-at"
         bin_dir = self._main / "bin"
         plant_drive_scripts(bin_dir, records, branch="feat_x")
+        launcher = fake_launcher.launcher_of(self._main)
+        launcher.rename(bin_dir / launcher.name)
         screen = shlex.quote(str(_SCRIPTS / "prompt-injection-screen.sh"))
         _script(bin_dir / "prompt-injection-screen.sh", f'exec bash {screen} "$@"\n')
         _script(

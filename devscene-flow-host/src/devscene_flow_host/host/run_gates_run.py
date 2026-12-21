@@ -74,6 +74,9 @@ The rule:
     still pending an answer because an answered question names it, so the arm is `answer` and the
     round is `resolved.number`. Every other reason names `resolved.number`, under the clause when
     the arm is `answer`, since its index is absent, untracked or still pending;
+  - `round_cap_exit_park` and `gates_exit_park` are the one place a Run gates park's round, logs,
+    index and failure text are assembled, for any gate key and ledger entry; they write nothing.
+    This row passes `TASK_GATE_KEY` and `RUN_GATES_ENTRY`;
   - each park above but the fix loop's, which `act_on_loop_exit` writes, is written through
     `host/row_walk.py` → `park_once`, raised by `task_run_gates <N>`, with
     `ALREADY_PARKED_NARRATION` as its already-parked text;
@@ -167,6 +170,7 @@ from devscene_flow_host.host.gates_dispatch import (
 from devscene_flow_host.host.gates_parks import (
     CAP_REASON,
     ERROR_REASON,
+    GatesPark,
     gates_park,
     round_cap_park,
 )
@@ -550,25 +554,28 @@ async def _fix_loop_park(request: RunGatesRequest, exit_: Stop, sessions: NodeSe
 
 
 async def _round_cap_park(request: RunGatesRequest, exit_: Stop) -> None:
-    worktree = request.worktree
-    state_dir = request.state_dir
-    branch = request.branch
-    resolved = await asyncio.to_thread(
-        resolve_gate_round, worktree, state_dir, branch, TASK_GATE_KEY
-    )
-    j = resolved.number
-    logs = [gate_log_path(state_dir, branch, TASK_GATE_KEY, k) for k in range(1, j + 1)]
-    park = round_cap_park(
-        gate_round=j,
-        cap=MAX_GATE_ROUNDS,
-        logs=[log for log in logs if (worktree / log).is_file()],
-        index_path=list_fix_plan_indices(worktree, state_dir, branch, TASK_GATE_KEY)[-1].rel,
-        commit_path=str(worktree / gate_commit_path(state_dir, branch, TASK_GATE_KEY, j)),
+    park = await round_cap_exit_park(
+        request.worktree, request.state_dir, request.branch, TASK_GATE_KEY
     )
     await _park(request, exit_.node, park.title, park.body)
 
 
-def _failure(sessions: NodeSessions, node: str) -> str | None:
+async def round_cap_exit_park(
+    worktree: Path, state_dir: str, branch: str, gate_key: str
+) -> GatesPark:
+    resolved = await asyncio.to_thread(resolve_gate_round, worktree, state_dir, branch, gate_key)
+    j = resolved.number
+    logs = [gate_log_path(state_dir, branch, gate_key, k) for k in range(1, j + 1)]
+    return round_cap_park(
+        gate_round=j,
+        cap=MAX_GATE_ROUNDS,
+        logs=[log for log in logs if (worktree / log).is_file()],
+        index_path=list_fix_plan_indices(worktree, state_dir, branch, gate_key)[-1].rel,
+        commit_path=str(worktree / gate_commit_path(state_dir, branch, gate_key, j)),
+    )
+
+
+def _launch_failure(sessions: NodeSessions, node: str) -> str | None:
     result = sessions.launch_result(node)
     lines: list[str] = []
     if isinstance(result, Failed) and result.reason:
@@ -584,31 +591,52 @@ def _failure(sessions: NodeSessions, node: str) -> str | None:
 async def _gates_park(
     request: RunGatesRequest, exit_: Stop, memory: GatesMemory, sessions: NodeSessions
 ) -> None:
-    state_dir = request.state_dir
-    branch = request.branch
-    resolved = await asyncio.to_thread(
-        resolve_gate_round, request.worktree, state_dir, branch, TASK_GATE_KEY
+    park = await gates_exit_park(
+        exit_,
+        request.worktree,
+        request.state_dir,
+        request.branch,
+        TASK_GATE_KEY,
+        RUN_GATES_ENTRY,
+        memory,
+        sessions,
+        request.graph.counters[ITERATION_COUNTER].cap,
     )
+    await _park(request, exit_.node, park.title, park.body)
+
+
+async def gates_exit_park(
+    exit_: Stop,
+    worktree: Path,
+    state_dir: str,
+    branch: str,
+    gate_key: str,
+    entry: str,
+    memory: GatesMemory,
+    sessions: NodeSessions,
+    cap: int,
+) -> GatesPark:
+    resolved = await asyncio.to_thread(resolve_gate_round, worktree, state_dir, branch, gate_key)
     if exit_.reason == NOT_FIXABLE_OUTCOME:
         still_pending = resolved.arm == ANSWER_ARM
         j, under_clause = resolved.number if still_pending else resolved.number - 1, False
     else:
         j, under_clause = resolved.number, resolved.arm == ANSWER_ARM
-    park = gates_park(
+    return gates_park(
         exit_.reason,
         node=exit_.node,
         gate_round=j,
-        index_path=test_fix_plan_path(state_dir, branch, TASK_GATE_KEY, j),
+        index_path=test_fix_plan_path(state_dir, branch, gate_key, j),
         under_clause=under_clause,
         questions=memory.questions(),
         blocker=memory.blocker(),
         findings_file=memory.findings(),
-        cap=request.graph.counters[ITERATION_COUNTER].cap,
+        cap=cap,
         state_dir=state_dir,
-        failure=_failure(sessions, exit_.node) if exit_.reason == ERROR_REASON else None,
-        commit_path=str(request.worktree / gate_commit_path(state_dir, branch, TASK_GATE_KEY, j)),
+        failure=_launch_failure(sessions, exit_.node) if exit_.reason == ERROR_REASON else None,
+        commit_path=str(worktree / gate_commit_path(state_dir, branch, gate_key, j)),
+        entry=entry,
     )
-    await _park(request, exit_.node, park.title, park.body)
 
 
 async def _park(request: RunGatesRequest, node: str, title: str, body: str) -> None:

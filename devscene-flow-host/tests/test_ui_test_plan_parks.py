@@ -110,6 +110,14 @@ def test_another_question_is_left_out(tmp_path: Path, origin: str, body: str) ->
     assert _parks(tmp_path) == ()
 
 
+def test_a_run_gates_round_line_is_not_the_updates(tmp_path: Path) -> None:
+    for n in (1, 2):
+        _question(tmp_path, n, "Run gates: user-review round 1")
+    _answer(tmp_path, 1)
+    assert _pairs(tmp_path) == ()
+    assert _parks(tmp_path) == ()
+
+
 def test_a_question_with_no_origin_is_left_out(tmp_path: Path) -> None:
     folder = tmp_path / _REL
     folder.mkdir(parents=True)

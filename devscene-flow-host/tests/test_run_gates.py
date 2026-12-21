@@ -11,7 +11,10 @@ and otherwise ticks `G` and makes one unpushed `--artifact ledger-flip --entry G
 `pick_entry`, `advance_layer` and `commit_entry` run over the open round's index through the given
 fix loop, fail without one, and with no open finding answer `done`, a failure and `no_work`; a
 `pick_entry` that finds no readiness entry on the `fix` arm fails instead of answering `done`; and
-`RUN_GATES_FUNCTIONS` binds exactly the graph's eight function names.
+`RUN_GATES_FUNCTIONS` binds exactly the graph's eight function names. With a user-review round's
+`gate_key`, `entry` and `fix_line`, every round, label, plan and review folder is that key's, the
+flip ticks and commits that entry, `fix` narrates the given line, and a `task` index or lane beside
+them is neither read nor changed.
 
 The worktree is a `git init` repository under `tmp_path`, the main checkout's launcher is planted
 through `fake_launcher.plant_launcher` and its commit wrapper is a stub logging its argv, with
@@ -43,6 +46,7 @@ from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.run_gates import (
     RUN_GATES_EXEMPT,
     RUN_GATES_FUNCTIONS,
+    SESSION_FIX_LINE,
     RunGatesFunctions,
 )
 from devscene_flow_host.records.gate_lane import gate_lane_dir
@@ -541,6 +545,88 @@ def test_flip_with_a_pass_ticks_g_and_commits_it(tmp_path: Path) -> None:
     )
     assert _wrapper_calls(main) == [f"--repo {worktree} --artifact ledger-flip --entry G"]
     assert lines == [f"G: ledger entry G ticked: {_SHA} chore: Flow progress G for feat_x"]
+
+
+# --- a user-review round's gate key and ledger entry --------------------------------------------
+
+_REVIEW_INDEX_1 = "harness-runs/test_fix_plans/feat_x_review_2_round_1.md"
+_REVIEW_REVIEWS_1 = "harness-runs/test_fix_plan_reviews/feat_x_review_2_round_1/"
+
+
+def _run_review(
+    main: Path, worktree: Path, node: str, function: str
+) -> tuple[NodeResult, list[str]]:
+    lines: list[str] = []
+    functions = RunGatesFunctions(
+        repo_root=worktree,
+        main_repo=main,
+        state_dir=_STATE,
+        branch=_BRANCH,
+        narrate=lines.append,
+        environ={**os.environ, "PD_GATE_POLL_SECS": "0"},
+        observations=Observations(),
+        read_process_table=_empty_process_table,
+        gate_key="review_2",
+        entry="RG",
+        fix_line=SESSION_FIX_LINE,
+    )
+    call = Call(node, function, MappingProxyType({}), MappingProxyType({}), (), ())
+    return asyncio.run(functions.run(call)), lines
+
+
+def test_a_review_round_resolves_its_own_index_and_narrates_the_session_fix_line(
+    tmp_path: Path,
+) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(
+        worktree,
+        [_write(worktree, _INDEX_1, _NOT_FIXABLE), _write(worktree, _REVIEW_INDEX_1, _OPEN)],
+        "plant indices",
+    )
+    result, lines = _run_review(main, worktree, "resolve", "resolve_gate_round")
+    assert result == Completed("fix")
+    assert lines == ["G: round 1's test fix plan has open findings; the engine session fixes them"]
+
+
+def test_a_review_round_launches_its_own_label(tmp_path: Path) -> None:
+    main, worktree, record = _setup(tmp_path, [fake_launcher.pending("pass")])
+    commit(worktree, [_write(worktree, _INDEX_1, _OPEN)], "plant the task index")
+    result, _ = _run_review(main, worktree, "gates", "run_gate_round")
+    assert result == Completed("passed")
+    assert _argv(record) == [f"{worktree} review_2_round_1"]
+    assert (worktree / _INDEX_1).read_text(encoding="utf-8") == _OPEN
+
+
+def test_a_review_round_commits_its_own_plan_and_review_folder(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    commit(worktree, [_write(worktree, _INDEX_1, _NOT_FIXABLE)], "plant the task index")
+    _write(worktree, _REVIEW_INDEX_1, _OPEN)
+    result, lines = _run_review(main, worktree, "commit_plan", "commit_test_fix_plan")
+    assert result == Completed("committed")
+    assert _wrapper_calls(main) == [
+        f"--repo {worktree} --unit review_plan_file --plan {_REVIEW_INDEX_1} "
+        f"--extra {_REVIEW_REVIEWS_1}"
+    ]
+    assert lines == [f"G: round 1's test fix plan committed: {_SHA} {_SUBJECT}"]
+    assert (worktree / _INDEX_1).read_text(encoding="utf-8") == _NOT_FIXABLE
+
+
+def test_a_review_round_flips_rg_and_leaves_g(tmp_path: Path) -> None:
+    main, worktree, _ = _setup(tmp_path)
+    ledger = "# Flow progress\n\n- [ ] G.      Run gates passed\n- [ ] RG. Round gates passed\n"
+    _write(worktree, _LEDGER_REL, ledger)
+    task_fail = "fail harness-runs/test_run_logs/feat_x/task_round_1.log\n"
+    _verdict(worktree, task_fail.rstrip("\n"))
+    lane = gate_lane_dir(worktree, _STATE, _BRANCH)
+    (lane / "review_2_round_1.verdict").write_text("pass\n", encoding="utf-8")
+    result, lines = _run_review(main, worktree, "flip", "flip_run_gates")
+    assert result == Completed("committed")
+    assert (worktree / _LEDGER_REL).read_text(encoding="utf-8") == (
+        "# Flow progress\n\n- [ ] G.      Run gates passed\n- [x] RG. Round gates passed\n"
+    )
+    assert _wrapper_calls(main) == [f"--repo {worktree} --artifact ledger-flip --entry RG"]
+    assert lines == [f"G: ledger entry RG ticked: {_SHA} {_SUBJECT}"]
+    assert (lane / "task_round_1.verdict").read_text(encoding="utf-8") == task_fail
 
 
 def test_flip_rerun_on_a_ticked_g_reads_committed(tmp_path: Path) -> None:

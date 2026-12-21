@@ -7,7 +7,9 @@ over the test fix plan`'s escalations, and **The `fixable: 0` park's routes.**
 - The body is a `gates_templates/` file beside this module, read through `importlib.resources`
   less its one trailing newline, its `<…>` tokens replaced in one pass, so a substituted value is
   never rescanned; in `not_fixable_park.md`, `<state_dir>` is replaced by the configured
-  `stateDir`, and every other `<…>` stays literal.
+  `stateDir` and `<run_gates_entry>` by `entry`, the ledger's Run gates entry — `G`
+  (`RUN_GATES_ENTRY`) for the task run, `RG` (`USER_REVIEW_RUN_GATES_ENTRY`) for a user-review
+  round — and every other `<…>` stays literal.
 - `not_fixable` at `unfixable_push` is `not_fixable_park.md`: always naming the index by
   `Test fix plan: <index_path>` and its `## Not fixable on this branch` section, offering the two
   routes and the two sentences after them as the core states them, and nothing else.
@@ -61,6 +63,7 @@ from devscene_flow_host.host.gates_dispatch import (
     REVISE_NODE,
     WRITE_NODE,
 )
+from devscene_flow_host.records.ledger import RUN_GATES_ENTRY
 
 GATES_TEMPLATE_DIRECTORY: Final = "gates_templates"
 NOT_FIXABLE_TEMPLATE: Final = "not_fixable_park.md"
@@ -181,6 +184,7 @@ def gates_park(
     state_dir: str,
     failure: str | None,
     commit_path: str | None = None,
+    entry: str = RUN_GATES_ENTRY,
 ) -> GatesPark:
     if reason not in _REASONS:
         raise ValueError(f"unknown Phase G park reason '{reason}'")
@@ -189,7 +193,12 @@ def gates_park(
     if reason == NOT_FIXABLE_OUTCOME and node == UNFIXABLE_PUSH_NODE:
         body = _render(
             gates_template(NOT_FIXABLE_TEMPLATE),
-            {"index_path": index_path, "gate_round": str(gate_round), "state_dir": state_dir},
+            {
+                "index_path": index_path,
+                "gate_round": str(gate_round),
+                "state_dir": state_dir,
+                "run_gates_entry": entry,
+            },
         )
         return GatesPark(NOT_FIXABLE_TITLE.format(gate_round=gate_round), body)
     writer = node in (WRITE_NODE, REVISE_NODE)

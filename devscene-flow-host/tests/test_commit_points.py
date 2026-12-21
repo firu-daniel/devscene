@@ -21,10 +21,10 @@ already-ticked entry;
 `0`, `3`, `4` and `5` as `commit_unit` does; `flip_ledger_entry` flips only an open entry's first
 line, a loop row's `A`, a review entry, each skeptic review entry, the code-review entry `C`, the
 docs entry `Dd`, the branch-statistics entry `Ds`, the improvement-observations entry `Do`, the
-clarification-digest entry `Dc`, the run-complete entry `D`, the fix-implementation entry `R3` and
-the UI-test plan entry `RU` as well as a planning entry, leaves a resolved one byte-identical, and
-refuses an unknown entry, the QA entry `E` included, a missing ledger and a missing line with their
-exact messages.
+clarification-digest entry `Dc`, the run-complete entry `D`, the fix-implementation entry `R3`, the
+UI-test plan entry `RU` and the user-review Run gates entry `RG` as well as a planning entry,
+leaves a resolved one byte-identical, and refuses an unknown entry, the QA entry `E` included, a
+missing ledger and a missing line with their exact messages.
 
 Every wrapper is a fake planted under `tmp_path` that logs its arguments, prints a scripted
 stdout and exits with a scripted status; every ledger is planted under `tmp_path`. Every expected
@@ -776,7 +776,7 @@ def test_an_unknown_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "P4")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc, D, R3 or RU, not 'P4'"
+        " C, G, Dd, Ds, Do, Dc, D, R3, RU or RG, not 'P4'"
     )
 
 
@@ -786,7 +786,7 @@ def test_an_unknown_review_entry_is_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "B")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc, D, R3 or RU, not 'B'"
+        " C, G, Dd, Ds, Do, Dc, D, R3, RU or RG, not 'B'"
     )
 
 
@@ -942,6 +942,26 @@ def test_the_ui_test_plan_entry_is_flipped_and_its_neighbours_left_open(tmp_path
     )
 
 
+def test_the_review_run_gates_entry_is_flipped_and_its_neighbours_left_open(
+    tmp_path: Path,
+) -> None:
+    ledger = _plant_ledger(tmp_path, "- [x] RU. u\n- [ ] RG. Run gates passed\n- [ ] D. d\n")
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "RG") is True
+    assert ledger.read_text(encoding="utf-8") == (
+        "- [x] RU. u\n- [x] RG. Run gates passed\n- [ ] D. d\n"
+    )
+
+
+@pytest.mark.parametrize("mark", ["- [x] ", "- [-] "])
+def test_a_resolved_review_run_gates_entry_is_left_byte_identical(
+    tmp_path: Path, mark: str
+) -> None:
+    text = f"- [x] RU. u\n{mark}RG. Run gates passed\n- [ ] D. d\n"
+    ledger = _plant_ledger(tmp_path, text)
+    assert flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "RG") is False
+    assert ledger.read_bytes() == text.encode("utf-8")
+
+
 def test_the_qa_entry_is_still_refused(tmp_path: Path) -> None:
     text = "- [ ] E. QA resolved\n- [ ] D. Run complete\n"
     ledger = _plant_ledger(tmp_path, text)
@@ -949,7 +969,7 @@ def test_the_qa_entry_is_still_refused(tmp_path: Path) -> None:
         flip_ledger_entry(tmp_path, _STATE_DIR, _BRANCH, "E")
     assert str(caught.value) == (
         "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-        " C, G, Dd, Ds, Do, Dc, D, R3 or RU, not 'E'"
+        " C, G, Dd, Ds, Do, Dc, D, R3, RU or RG, not 'E'"
     )
     assert ledger.read_bytes() == text.encode("utf-8")
 
