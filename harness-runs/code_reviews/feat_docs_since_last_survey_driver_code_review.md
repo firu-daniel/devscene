@@ -15,7 +15,7 @@ The driver's range, takeover and per-document commands match `plugin/instruction
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Name the since-last-survey commands and the takeover rules in `docs/instruction-files.md` _(layer: general)_
-2. [ ] **Finding 1** — Hand a committed target list that is not UTF-8 to the engine session _(layer: devscene-flow-host, general)_
+2. [x] **Finding 1** — Hand a committed target list that is not UTF-8 to the engine session _(layer: devscene-flow-host, general)_
 
 ---
 

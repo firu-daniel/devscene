@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: no failure of the docs survey or of its list's commit parks
 the run, only a tick that did not land. `check_docs_survey` sends targets `HEAD` already lists on to
 their documents, leaves the docs entry to the engine session when the docs phase is off or `HEAD`'s
-list does not parse, takes up a valid list an ended drive left on disk, writes the empty survey when
+list cannot be read, takes up a valid list an ended drive left on disk, writes the empty survey when
 no changed path needs one, and otherwise hands the range to the survey. After other runs' sections
 the range starts at the last of them, their open targets are taken over, and those sections are read
 from `HEAD` alone, so no edit left on disk loses a target or lists it open twice.
@@ -441,6 +441,21 @@ def test_an_earlier_section_that_does_not_parse_is_listed(tmp_path: Path, text: 
     ]
     assert run.observed == ""
     assert run.text == _TARGETS
+
+
+def test_a_committed_list_that_is_not_utf_8_is_listed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_EARLIER_OPEN, committed=True)
+    raw = _EARLIER_OPEN.encode("utf-8") + b"\xff\n"
+    run.list.write_bytes(raw)
+    commit(run.worktree, [run.list], "plant a list that is not UTF-8")
+    assert run.check() == Completed("listed")
+    assert run.lines == [
+        f"D: the committed docs target list does not parse: {run.list}: not UTF-8 text"
+    ]
+    assert run.observed == ""
+    assert run.list.read_bytes() == raw
 
 
 def test_an_empty_survey_after_a_section_that_does_not_parse_is_nothing(tmp_path: Path) -> None:

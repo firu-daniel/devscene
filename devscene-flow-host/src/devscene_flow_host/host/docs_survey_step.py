@@ -7,7 +7,8 @@ nobody could tick parks.
 - `check_docs_survey` answers only `Completed`, by the first of these that holds:
   1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `PHASE_OFF_LINE`
      and `LISTED_OUTCOME`, so `Dd` stays open. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
-  2. A section at `HEAD` that does not parse, this run's or one before it, is `UNREADABLE_LINE` and
+  2. A list at `HEAD` that cannot be read, one that is not UTF-8 text included, and a section at
+     `HEAD` that does not parse, this run's or one before it, are each `UNREADABLE_LINE` and
      `LISTED_OUTCOME`: the engine session continues the list. The sections before this run's are not
      read when its own is an empty survey.
   3. `HEAD`'s list has this run's section: `NOTHING_OUTCOME` for an empty survey, `OPEN_OUTCOME` for
@@ -249,20 +250,20 @@ class DocsSurveyFunctions:
             return self._not_surveyed(str(error))
 
     async def _decide(self, config: HarnessConfig, docs_root: str) -> Completed:
-        committed = await asyncio.to_thread(committed_text, self._repo_root, self._rel)
         since: str | None = None
-        if committed is not None:
-            try:
+        try:
+            committed = await asyncio.to_thread(committed_text, self._repo_root, self._rel)
+            if committed is not None:
                 survey = parse_docs_targets(committed, self._path)
                 if isinstance(survey, NothingToDocument):
                     return Completed(NOTHING_OUTCOME)
                 earlier = earlier_sections(committed, self._path)
-            except RecordError as error:
-                return self._unreadable(str(error))
-            if isinstance(survey, DocsTargets):
-                return Completed(OPEN_OUTCOME)
-            if earlier:
-                since = earlier[-1].surveyed
+                if isinstance(survey, DocsTargets):
+                    return Completed(OPEN_OUTCOME)
+                if earlier:
+                    since = earlier[-1].surveyed
+        except RecordError as error:
+            return self._unreadable(str(error))
         if committed is None or since is None:
             written = await self._written_alone()
         else:
