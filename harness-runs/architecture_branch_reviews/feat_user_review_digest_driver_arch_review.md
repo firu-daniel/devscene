@@ -18,7 +18,7 @@ What was checked and holds:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Separate the new graph's entry from the next `-d` in the schema validation script _(layer: general)_
+1. [x] **Finding 1** — Separate the new graph's entry from the next `-d` in the schema validation script _(layer: general)_
 2. [ ] **Finding 2** — Delete the committed probe file from the flow host's tests _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — List the round digest row as a `row_ran` recipient in the flow host's conventions document _(layer: general)_
 
