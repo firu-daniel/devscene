@@ -82,6 +82,12 @@ from devscene_flow_host.records.branch_artifacts import (
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import RESOLVED_VALUES, read_committed_ledger_entries
+from devscene_flow_host.records.statistics_failures import (
+    NO_FILE_PROBLEM,
+    NO_STATISTICS_PROBLEM,
+    NO_UPDATE_PROBLEM,
+    NOT_COMMITTED_PROBLEM,
+)
 from devscene_flow_host.records.text import one_line
 
 COMMIT_STATISTICS: Final = "commit_statistics"
@@ -142,7 +148,7 @@ class StatisticsExecutor:
         self._narrate(NOT_WRITTEN_LINE.format(cause=cause))
         self._observations.add(
             "silent-failure",
-            "The statistics writer wrote no branch statistics",
+            NO_STATISTICS_PROBLEM,
             cause,
             "the run closes without branch statistics",
         )
@@ -200,7 +206,7 @@ class StatisticsFunctions:
             self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
             self._observations.add(
                 "silent-failure",
-                "The statistics writer reported a file it did not write",
+                NO_FILE_PROBLEM,
                 cause,
                 "the run closes without branch statistics",
             )
@@ -214,7 +220,7 @@ class StatisticsFunctions:
             self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
             self._observations.add(
                 "silent-failure",
-                "The statistics writer reported an update it did not make",
+                NO_UPDATE_PROBLEM,
                 cause,
                 "the branch statistics stay as HEAD holds them",
             )
@@ -256,7 +262,7 @@ class StatisticsFunctions:
         self._narrate(NOT_COMMITTED_LINE.format(cause=cause))
         self._observations.add(
             "silent-failure",
-            "The branch statistics were written but not committed",
+            NOT_COMMITTED_PROBLEM,
             cause,
             "the branch statistics are missing from the branch",
         )

@@ -1,9 +1,10 @@
-"""Reads what the docs phase of a task run wrote, skipped and left open, from the documentation
+"""Reads what the docs phase of one run wrote, skipped and left open, from the documentation
 target list `<state_dir>/docs_catalog/<branch>_doc_targets.md`.
 
-The rule: `parse_docs_targets` reads the list's `## Survey — task` section alone, up to the next
-`## ` line or the end of the text. It is `NoDocsTargetList` when the text has no such section;
-otherwise the section's first `- result:` line decides:
+The rule: `parse_docs_targets` reads the list's `## Survey — <run>` section alone, up to the next
+`## ` line or the end of the text. `run` is `TASK_RUN`, the default, or a user-review round's
+`review_round_run`. It is `NoDocsTargetList` when the text has no such section; otherwise the
+section's first `- result:` line decides:
 - `none` is `NothingToDocument` with the text of the section's `- reason:` line;
 - `targets` is `DocsTargets` over its entries, the lines opening `- [`: `[x]` a written document,
   `[ ]` an open target, `[-]` a `SkippedTarget` with the text of the `cause:` line under it. An
@@ -11,7 +12,7 @@ otherwise the section's first `- result:` line decides:
   `none`.
 Anything else — no `- result:` line, another value, `targets` with no entry, a malformed entry, a
 skipped entry with no cause, `none` with no reason — is a `RecordError` naming the path and the
-problem.
+problem, and, for a round, always the heading read.
 `parse_docs_section` reads the same section entry by entry: `None` where `parse_docs_targets` is
 `NoDocsTargetList` or `NothingToDocument`, and the same `RecordError` where it raises one.
 `read_docs_targets` is `parse_docs_targets` over the list at `HEAD`, and `NoDocsTargetList` when
@@ -23,8 +24,8 @@ Every line form read here is written by `plugin/instructions/docs_phase_instruct
 values and decides no wording.
 
 Deliberately not covered:
-- A user-review round's section, which is not the task run's: only `has_survey_section` and
-  `DocsSection.follows_another` see it.
+- Any section but `run`'s: only `has_survey_section` and `DocsSection.follows_another` see it.
+- Which run or round is the branch's current one: the caller names it.
 - The `surveyed` line, an entry's `reason` and `hints` lines, and a `cause` under an entry that is
   not skipped: none is checked; `parse_docs_section` gives each as it stands, `""` when absent.
 - An entry under `result: none`, which is ignored.
@@ -41,7 +42,8 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 
 SURVEY_HEADING_PREFIX: Final = "## Survey — "
-TASK_SURVEY_HEADING: Final = f"{SURVEY_HEADING_PREFIX}task"
+TASK_RUN: Final = "task"
+TASK_SURVEY_HEADING: Final = f"{SURVEY_HEADING_PREFIX}{TASK_RUN}"
 SECTION_PREFIX: Final = "## "
 SURVEYED_PREFIX: Final = "- surveyed:"
 RESULT_PREFIX: Final = "- result:"
@@ -106,14 +108,18 @@ class DocsSection:
     targets: tuple[DocsTarget, ...]
 
 
+def review_round_run(number: int) -> str:
+    return f"user_review round {number}"
+
+
 def read_docs_targets(
-    repo_root: Path, state_dir: str, branch: str
+    repo_root: Path, state_dir: str, branch: str, *, run: str = TASK_RUN
 ) -> DocsTargets | NothingToDocument | NoDocsTargetList:
     rel = DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
     text = committed_text(repo_root, rel)
     if text is None:
         return NoDocsTargetList()
-    return parse_docs_targets(text, repo_root / rel)
+    return parse_docs_targets(text, repo_root / rel, run=run)
 
 
 def docs_list_text(path: Path) -> str | None:
@@ -126,8 +132,10 @@ def docs_list_text(path: Path) -> str | None:
         raise RecordError(f"{path}: not UTF-8 text") from None
 
 
-def parse_docs_targets(text: str, path: Path) -> DocsTargets | NothingToDocument | NoDocsTargetList:
-    section = _parse(text, path)
+def parse_docs_targets(
+    text: str, path: Path, *, run: str = TASK_RUN
+) -> DocsTargets | NothingToDocument | NoDocsTargetList:
+    section = _parse(text, path, run)
     if not isinstance(section, DocsSection):
         return section
     marks = [target.mark for target in section.targets]
@@ -142,8 +150,8 @@ def parse_docs_targets(text: str, path: Path) -> DocsTargets | NothingToDocument
     )
 
 
-def parse_docs_section(text: str, path: Path) -> DocsSection | None:
-    section = _parse(text, path)
+def parse_docs_section(text: str, path: Path, *, run: str = TASK_RUN) -> DocsSection | None:
+    section = _parse(text, path, run)
     return section if isinstance(section, DocsSection) else None
 
 
@@ -151,26 +159,29 @@ def has_survey_section(text: str) -> bool:
     return _holds_survey_heading(text.split("\n"))
 
 
-def _parse(text: str, path: Path) -> DocsSection | NothingToDocument | NoDocsTargetList:
+def _parse(text: str, path: Path, run: str) -> DocsSection | NothingToDocument | NoDocsTargetList:
     lines = [line.rstrip() for line in text.split("\n")]
-    if TASK_SURVEY_HEADING not in lines:
+    heading = f"{SURVEY_HEADING_PREFIX}{run}"
+    if heading not in lines:
         return NoDocsTargetList()
-    heading = lines.index(TASK_SURVEY_HEADING)
-    section = _section_under(lines, heading)
+    position = lines.index(heading)
+    section = _section_under(lines, position)
+    # The task run's messages keep their wording; a round's says which of the sections it means.
+    where = "" if run == TASK_RUN else f", in '{heading}'"
     result = _value(section, RESULT_PREFIX)
     if result is None:
-        raise RecordError(f"{path}: no '{RESULT_PREFIX}' line under '{TASK_SURVEY_HEADING}'")
+        raise RecordError(f"{path}: no '{RESULT_PREFIX}' line under '{heading}'")
     if result == RESULT_NONE:
         reason = _value(section, REASON_PREFIX)
         if not reason:
-            raise RecordError(f"{path}: '{RESULT_PREFIX} {RESULT_NONE}' has no reason")
+            raise RecordError(f"{path}: '{RESULT_PREFIX} {RESULT_NONE}' has no reason{where}")
         return NothingToDocument(reason)
     if result != RESULT_TARGETS:
-        raise RecordError(f"{path}: unknown result '{result}' under '{TASK_SURVEY_HEADING}'")
+        raise RecordError(f"{path}: unknown result '{result}' under '{heading}'")
     return DocsSection(
         surveyed=_value(section, SURVEYED_PREFIX) or "",
-        follows_another=_holds_survey_heading(lines[:heading]),
-        targets=_entries(path, section),
+        follows_another=_holds_survey_heading(lines[:position]),
+        targets=_entries(path, section, where),
     )
 
 
@@ -193,23 +204,23 @@ def _value(lines: list[str], prefix: str) -> str | None:
     )
 
 
-def _entries(path: Path, section: list[str]) -> tuple[DocsTarget, ...]:
+def _entries(path: Path, section: list[str], where: str) -> tuple[DocsTarget, ...]:
     starts = [index for index, line in enumerate(section) if line.startswith(ENTRY_PREFIX)]
     if not starts:
-        raise RecordError(f"{path}: no entry under '{RESULT_PREFIX} {RESULT_TARGETS}'")
+        raise RecordError(f"{path}: no entry under '{RESULT_PREFIX} {RESULT_TARGETS}'{where}")
     return tuple(
-        _entry(path, section[start:end])
+        _entry(path, section[start:end], where)
         for start, end in zip(starts, [*starts[1:], len(section)], strict=True)
     )
 
 
-def _entry(path: Path, lines: list[str]) -> DocsTarget:
+def _entry(path: Path, lines: list[str], where: str) -> DocsTarget:
     match = _ENTRY.fullmatch(lines[0])
     if match is None or (match["path"] == NO_PATH and match["mark"] != SKIPPED_MARK):
-        raise RecordError(f"{path}: not a valid target entry: '{lines[0]}'")
+        raise RecordError(f"{path}: not a valid target entry: '{lines[0]}'{where}")
     cause = _value(lines, CAUSE_PREFIX) or ""
     if match["mark"] == SKIPPED_MARK and not cause:
-        raise RecordError(f"{path}: the skipped target '{match['slug']}' has no cause")
+        raise RecordError(f"{path}: the skipped target '{match['slug']}' has no cause{where}")
     return DocsTarget(
         mark=match["mark"],
         slug=match["slug"],

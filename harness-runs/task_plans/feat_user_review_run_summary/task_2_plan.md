@@ -24,3 +24,8 @@
 - Every existing case in `test_docs_targets.py` is unedited and passes.
 - `grep -rn "The statistics writer\|The branch statistics were written but" devscene-flow-host/src` finds the titles in `records/statistics_failures.py` alone.
 - No module under `records/` imports `host` or `graphscene`.
+
+**Deviations from plan:**
+
+- `records/digest_keys.py` also holds `untrusted_end_line(source)`, formerly `host/clarification_digest.py` → `_end_marker`: `digested_indices` and the block writer both need it, and `records` cannot import `host`.
+- **Assumption:** *"Every error message names the heading that was read"* and *"With the default, every answer and message stays the same"* conflict for the four messages that name no heading today. The task run's keep their wording; a round's end in `, in '## Survey — user_review round <n>'`. Reversible: it is one suffix in `_parse`, and no caller matches the text.
