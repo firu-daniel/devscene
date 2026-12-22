@@ -11,7 +11,7 @@ Branch `feat_user_review_run_summary`, reviewed 2026-12-22 as the whole diff `or
 1. [x] **Finding 4** — Add the missing space in a `remote-deliver` test call _(layer: cli)_
 2. [x] **Finding 1** — State the summary exemption in the tree-state precondition as an instruction _(layer: plugin)_
 3. [x] **Finding 2** — Name the run summary among the files the round's working tree check leaves out _(layer: general)_
-4. [ ] **Finding 3** — Share one checked git call instead of a second copy of its error _(layer: devscene-flow-host, devscene-run-report)_
+4. [x] **Finding 3** — Share one checked git call instead of a second copy of its error _(layer: devscene-flow-host, devscene-run-report)_
 
 ---
 

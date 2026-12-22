@@ -18,7 +18,8 @@ with them. `commits_from` keeps the commits from the oldest one that changes a g
 one included, and raises a `RecordError` when none does. `round_unit_commits` keeps, among the
 commits it is given, the ones whose label is a `User review finding`, a `QA finding` or a
 `Test fix`, as a user-review round commits its units, each record read as `read_unit_commits` reads
-it.
+it. `checked_git` returns a git call's stdout, and a non-zero exit is a `RecordError` naming the
+command, the exit status and git's first stderr line.
 
 Deliberately not covered:
 - A `User review finding` and a `QA finding` in `read_unit_commits`: only `round_unit_commits` keeps
@@ -140,6 +141,18 @@ def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         capture_output=True,
         check=False,
     )
+
+
+def checked_git(repo_root: Path, *args: str) -> bytes:
+    """`run_git`'s stdout; a non-zero exit is a `RecordError` with git's first stderr line."""
+    result = run_git(repo_root, *args)
+    if result.returncode != 0:
+        lines = result.stderr.decode("utf-8", errors="replace").splitlines()
+        first = lines[0] if lines else "no message"
+        raise RecordError(
+            f"git {' '.join(args)} in {repo_root} exited {result.returncode} ({first})"
+        )
+    return result.stdout
 
 
 def _units(

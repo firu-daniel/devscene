@@ -22,7 +22,7 @@ writer:
   indented lines skipped, ending at any other line; `()` when there is no such line.
 - the delivery is the count and base of `devscene_flow_host.records.unit_commits` →
   `read_branch_commits`, and `git rev-list --count origin/<branch>..HEAD` through that module's
-  `run_git`, `None` when `refs/remotes/origin/<branch>` does not exist; a non-zero exit is a
+  `checked_git`, `None` when `refs/remotes/origin/<branch>` does not exist; a non-zero exit is a
   `RecordError` naming the command and git's first stderr line.
 Every per-task and story path is composed from `devscene_flow_host.records.branch_artifacts`'s
 names. No bash reader of the assumption, dispatch-additions or manual-setup forms exists. It reads
@@ -46,6 +46,7 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text, is_tracked
 from devscene_flow_host.records.unit_commits import (
     REMOTE,
+    checked_git,
     read_branch_commits,
     read_unit_commits,
     run_git,
@@ -186,15 +187,8 @@ def read_delivery(repo_root: Path, default_branch: str, branch: str) -> Delivery
     if run_git(repo_root, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
         unpushed = None
     else:
-        args = ("rev-list", "--count", f"{REMOTE}/{branch}..HEAD", "--")
-        result = run_git(repo_root, *args)
-        if result.returncode != 0:
-            lines = result.stderr.decode("utf-8", errors="replace").splitlines()
-            first = lines[0] if lines else "no message"
-            raise RecordError(
-                f"git {' '.join(args)} in {repo_root} exited {result.returncode} ({first})"
-            )
-        unpushed = int(result.stdout.decode("ascii").strip())
+        counted = checked_git(repo_root, "rev-list", "--count", f"{REMOTE}/{branch}..HEAD", "--")
+        unpushed = int(counted.decode("ascii").strip())
     return Delivery(ahead=len(commits.commits), base=commits.base, unpushed=unpushed)
 
 

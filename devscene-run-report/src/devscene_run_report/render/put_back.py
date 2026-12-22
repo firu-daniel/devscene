@@ -26,10 +26,9 @@ from pathlib import Path
 from typing import Final, Literal
 
 from devscene_flow_host.records.atomic_file import replace_file
-from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_bytes
 from devscene_flow_host.records.run_reports import run_summary_path
-from devscene_flow_host.records.unit_commits import run_git
+from devscene_flow_host.records.unit_commits import checked_git
 
 _UNTRACKED: Final = b"?? "
 
@@ -44,22 +43,11 @@ class PutBackResult:
 def put_back_summary(repo_root: Path, state_dir: str, branch: str) -> PutBackResult:
     path = run_summary_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()
-    changes = _git(repo_root, "status", "--porcelain", "--", rel).splitlines()
+    changes = checked_git(repo_root, "status", "--porcelain", "--", rel).splitlines()
     if all(line.startswith(_UNTRACKED) for line in changes):
         return PutBackResult("unchanged")
     committed = committed_bytes(repo_root, rel)
     if committed is not None:
         replace_file(path, committed)
-    _git(repo_root, "reset", "-q", "HEAD", "--", rel)
+    checked_git(repo_root, "reset", "-q", "HEAD", "--", rel)
     return PutBackResult("put back")
-
-
-def _git(repo_root: Path, *args: str) -> bytes:
-    result = run_git(repo_root, *args)
-    if result.returncode != 0:
-        lines = result.stderr.decode("utf-8", errors="replace").splitlines()
-        first = lines[0] if lines else "no message"
-        raise RecordError(
-            f"git {' '.join(args)} in {repo_root} exited {result.returncode} ({first})"
-        )
-    return result.stdout
