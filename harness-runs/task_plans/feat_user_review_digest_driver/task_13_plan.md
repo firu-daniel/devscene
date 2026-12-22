@@ -4,7 +4,7 @@
 
 **Depends on:**
 
-- Task 12: `ReviewDigestRun`, `PLANTED_DIGEST`, `clarify` and `digest_drive` in `tests/review_digest_drive_run.py`.
+- Task 12: `ReviewDigestRun`, `PLANTED_DIGEST`, `clarify` and `digest_drive` in `tests/review_digest_drive_run.py`. Its commit wrapper unstages whatever the index already held before each call, the working files untouched, so a call commits only the paths it names, as the shipped wrapper does: a digest left staged is not swept into the drive's first ledger commit.
 - Task 8: while `R5c` is open in `HEAD`, a saved `Call` at `commit` or `tick` is discarded and narrated `D: the drive stopped before the clarification digest was committed; running the step again`, under `[rounddigest-drive] `.
 - Task 9: an `R5c` tick on disk that `HEAD` does not hold is reopened before anything commits the ledger.
 - Task 11: `check_tree` leaves the digest out while `HEAD` has `R5o` resolved and `R5c` open.
@@ -18,7 +18,7 @@
 **Work:**
 
 - [ ] **A stop between `write` and `commit`**, by STOP and by the kill switch, each with a digest `HEAD` holds and with none: the drive answers `stopped: stop` or `stopped: kill-switch`, no version of the digest gains a block and `R5c` is open in `HEAD`. The next drive, in the same copy and in a fresh checkout, writes no question, narrates the re-run line, and makes one digest commit holding each missing block once with `R5c` ticked in it. A question added between the two drives gets its block too.
-- [ ] **A kill inside the commit.** The digest is on disk, staged in one case, `R5c` is `[x]` on disk and open in `HEAD`, and the walk is saved at `commit`. The next drive does not park, and the commit that ticks `R5c` holds the digest. The same leftover with the saved walk lost ends the same way.
+- [ ] **A kill inside the commit.** The digest is on disk, staged in one case, `R5c` is `[x]` on disk and open in `HEAD`, and the walk is saved at `commit`. The next drive does not park, and the commit that ticks `R5c` holds the digest; in the staged case, no earlier commit of that drive holds it. The same leftover with the saved walk lost ends the same way.
 - [ ] **Stops before the step**, from a round with `R5o` open: a PAUSE raised by the observations commit, and a deadline short of a call once that commit lands, answer `stopped: pause` and `stopped: budget` with no digest written; with `R5s` open too, an undelivered statistics writer answers `stopped: undelivered`. Each next drive commits each missing block once and answers `next: R5`. With the digest row first in its drive, the same short deadline does not stop `write`.
 - [ ] **A drive lost right after the commit.** `R5c` is `[x]` in `HEAD`; the next drive makes no further digest commit, calls `append_blocks` no time, narrates no re-run and answers `next: R5`, in the same copy and in a fresh checkout.
 - [ ] **The working tree check outside the step.** With `R5c` resolved in `HEAD`, a modified committed digest parks the next launch on the modified-files question; with `R5o` still open, it parks too.
