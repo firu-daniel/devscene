@@ -2,7 +2,7 @@
 on its Outcome line.
 
 The rule: `read_task_run_review` fills each `TaskRunReview` field from its own sources only, and a
-field whose source raises a `RecordError` or an `OSError` is `task_run_phases.Unreadable` carrying
+field whose source raises a `RecordError` or an `OSError` is `phase_ledger.Unreadable` carrying
 that error's text, so one bad source never blanks another field. Each line form read, and its
 writer:
 - an assumption is a per-task file's line whose content, after optional leading whitespace and an
@@ -36,10 +36,9 @@ Deliberately not covered:
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final, TypeVar
+from typing import Final
 
 from devscene_flow_host.records.branch_artifacts import STORY_PATH, TASK_PLAN_PATH
 from devscene_flow_host.records.config import HarnessConfig
@@ -52,7 +51,7 @@ from devscene_flow_host.records.unit_commits import (
     run_git,
 )
 
-from devscene_run_report.records.task_run_phases import Unreadable
+from devscene_run_report.records.phase_ledger import Unreadable, guarded
 
 DISPATCH_ADDITIONS_DIRECTORY: Final = "dispatch_additions"
 ASSUMPTION_MARKER: Final = "**Assumption:**"
@@ -62,8 +61,6 @@ BLOCK_HEADING: Final = "## "
 _ASSUMPTION: Final = re.compile(r"\s*(?:[-*] )?" + re.escape(ASSUMPTION_MARKER) + r"(?P<text>.*)")
 _TASK_FILE: Final = re.compile(r"task_(?P<k>[0-9]+)_plan\.md")
 _ITEM: Final = re.compile(r"(?:[-*]|[0-9]+\.) (?:\[[ xX]\] ?)?(?P<text>.*)")
-
-_Fact = TypeVar("_Fact")
 
 
 @dataclass(frozen=True)
@@ -106,21 +103,14 @@ class TaskRunReview:
 
 def read_task_run_review(repo_root: Path, config: HarnessConfig, branch: str) -> TaskRunReview:
     return TaskRunReview(
-        assumptions=_guarded(lambda: _assumptions(repo_root, config.state_dir, branch)),
-        dispositions=_guarded(lambda: _dispositions(repo_root, config.default_branch)),
-        dispatch_additions=_guarded(
+        assumptions=guarded(lambda: _assumptions(repo_root, config.state_dir, branch)),
+        dispositions=guarded(lambda: _dispositions(repo_root, config.default_branch)),
+        dispatch_additions=guarded(
             lambda: _dispatch_additions(repo_root, config.state_dir, branch)
         ),
-        manual_setup=_guarded(lambda: _manual_setup(repo_root, config.state_dir, branch)),
-        delivery=_guarded(lambda: _delivery(repo_root, config.default_branch, branch)),
+        manual_setup=guarded(lambda: _manual_setup(repo_root, config.state_dir, branch)),
+        delivery=guarded(lambda: read_delivery(repo_root, config.default_branch, branch)),
     )
-
-
-def _guarded(read: Callable[[], _Fact]) -> _Fact | Unreadable:
-    try:
-        return read()
-    except (RecordError, OSError) as error:
-        return Unreadable(str(error))
 
 
 def _assumptions(repo_root: Path, state_dir: str, branch: str) -> tuple[TaskAssumptions, ...]:
@@ -132,14 +122,18 @@ def _assumptions(repo_root: Path, state_dir: str, branch: str) -> tuple[TaskAssu
     )
     found = []
     for task, path in numbered:
-        lines = tuple(
-            match["text"].strip()
-            for line in _text(path).split("\n")
-            if (match := _ASSUMPTION.fullmatch(line.removesuffix("\r"))) is not None
-        )
+        lines = assumption_lines(_text(path))
         if lines:
             found.append(TaskAssumptions(task=task, lines=lines))
     return tuple(found)
+
+
+def assumption_lines(text: str) -> tuple[str, ...]:
+    return tuple(
+        match["text"].strip()
+        for line in text.split("\n")
+        if (match := _ASSUMPTION.fullmatch(line.removesuffix("\r"))) is not None
+    )
 
 
 def _dispositions(repo_root: Path, default_branch: str) -> tuple[Disposition, ...]:
@@ -186,7 +180,7 @@ def _manual_setup(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ..
     return tuple(items)
 
 
-def _delivery(repo_root: Path, default_branch: str, branch: str) -> Delivery:
+def read_delivery(repo_root: Path, default_branch: str, branch: str) -> Delivery:
     commits = read_branch_commits(repo_root, default_branch)
     ref = f"refs/remotes/{REMOTE}/{branch}"
     if run_git(repo_root, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
