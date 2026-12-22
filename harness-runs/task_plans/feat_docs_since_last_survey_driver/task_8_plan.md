@@ -31,6 +31,7 @@ This task changes no source file. A case that fails shows a defect in an earlier
 
 **Verification:**
 
-- `tests/test_docs_since_survey_resume_drive.py` passes, and so does `tests/test_docs_since_survey_drive.py`, which shares the support module.
+- `tests/test_docs_since_survey_resume_drive.py` passes.
+- In the diff, every name `docs_drive_run.py` already had keeps its signature and behaviour, and a `fake_planning_agent.py` entry without `overloaded` or `no_result` behaves as before, since other suites use both modules.
 - The new file opens with *"The rule this file exists to enforce"* and lists what it leaves out.
 - No case asserts a duration.

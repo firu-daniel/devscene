@@ -30,4 +30,5 @@
 
 **Verification:**
 
-- `tests/test_docs_survey_dispatch.py` and `tests/test_docs_survey_step.py` pass, the second one unchanged.
+- `tests/test_docs_survey_dispatch.py` passes.
+- In the diff, `docs_survey_step.py` changes only in the `docs_root` argument of its one `write_section` call.

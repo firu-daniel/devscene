@@ -27,6 +27,7 @@ This task changes no source file. A case that fails shows a defect in an earlier
 
 **Verification:**
 
-- `tests/test_docs_since_survey_drive.py` passes, and so do the suites that already import `docs_drive_run.py`: `tests/test_docs_survey_drive.py`, `tests/test_docs_documents_drive.py` and `tests/test_docs_documents_failures_drive.py`.
+- `tests/test_docs_since_survey_drive.py` passes.
+- In the diff, every name `docs_drive_run.py` already had keeps its signature and behaviour, since other suites import it.
 - Every drive of the new suite ends with `questions()` empty, and no case is handed off at `Dd`.
 - The new file opens with *"The rule this file exists to enforce"* and lists what it leaves out, the interrupted drives among it.
