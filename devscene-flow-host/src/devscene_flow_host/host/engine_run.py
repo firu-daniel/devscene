@@ -35,6 +35,8 @@ The rule: one drive, in this order —
    - where it names none, `host/review_statistics_run.py` → `unfinished_statistics_paths` of it,
      never a fix unfinished;
    - where it names none, `host/review_digest_run.py` → `unfinished_digest_paths`, never a fix
+     unfinished;
+   - where it names none, `host/open_round_summary.py` → `unfinished_summary_paths`, never a fix
      unfinished.
    Where none of this holds, the paths are `()` and no fix is unfinished.
 4. On the `user_review` engine, when step 3 did not run, the table rows' saved walks are an older
@@ -165,6 +167,7 @@ from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.observations_run import run_observations_row
 from devscene_flow_host.host.open_review_gates import unfinished_gate_fix, unfinished_gate_paths
+from devscene_flow_host.host.open_round_summary import unfinished_summary_paths
 from devscene_flow_host.host.open_ui_test_update import unfinished_update_paths
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
@@ -420,7 +423,10 @@ def _left_by_an_earlier_drive(
     statistics_paths = unfinished_statistics_paths(worktree, state_dir, branch)
     if statistics_paths:
         return statistics_paths, False
-    return unfinished_digest_paths(worktree, state_dir, branch), False
+    digest_paths = unfinished_digest_paths(worktree, state_dir, branch)
+    if digest_paths:
+        return digest_paths, False
+    return unfinished_summary_paths(worktree, state_dir, branch), False
 
 
 def _active_fix_row(worktree: Path, state_dir: str, branch: str) -> LoopRow:

@@ -13,6 +13,9 @@ is written twice. This holds in the same run copy and in a job's fresh checkout 
   a digest row that is its drive's first.
 - A drive lost right after the digest commit leaves nothing to write and no second commit.
 - Outside the step's own window, a modified committed digest parks the launch.
+- A tracked run summary modified while `R5c` is resolved and `R5` open, as an engine session that
+  died before its commit leaves it, does not park the relaunch, which changes and commits none of
+  it. With `R5` resolved the same modification parks the next round's launch, naming the file.
 
 Each case runs `review_digest_drive_run.py`'s planted run. Every expected answer, log line, subject
 and file text is a literal written from the task plan, `host/review_digest_run.py`,
@@ -56,6 +59,9 @@ _REWRITE: Final = (
 )
 _COMMITTED: Final = "D: clarification digest committed: "
 _UPDATED: Final = "# Branch statistics\n\nstatus: post-user-review\n"
+_SUMMARY: Final = "state/run_summaries/feat_x.md"
+_TASK_SUMMARY: Final = "# Run summary\n\nThe task run.\n"
+_SUMMARY_WITH_ROUND: Final = f"{_TASK_SUMMARY}\n## User-review round 2\n\nThe round.\n"
 _OVERLOADED: Final[dict[str, object]] = {
     "is_error": True,
     "return": {"outcome": "blocker", "blocker": "API Error: 529"},
@@ -422,3 +428,45 @@ def test_a_modified_digest_parks_the_launch_outside_the_steps_window(
     assert _digest_calls(parked) == []
     assert parked.versions == (PLANTED_DIGEST,)
     assert run.read(DIGEST) == edited
+
+
+# --- The run summary between the digest and the round's completion -------------------------------
+
+
+def _leave_a_section_uncommitted(run: ReviewDigestRun) -> None:
+    run.write(_SUMMARY, _TASK_SUMMARY)
+    run.commit(_SUMMARY)
+    run.write(_SUMMARY, _SUMMARY_WITH_ROUND)
+
+
+def test_a_summary_an_engine_session_left_uncommitted_does_not_park_the_relaunch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ReviewDigestRun(tmp_path, monkeypatch)
+    run.tick("R5c")
+    _leave_a_section_uncommitted(run)
+
+    relaunched = run.digest_drive()
+
+    assert relaunched.answer == _NEXT_R5, relaunched.log
+    assert run.questions() == []
+    assert [each for each in relaunched.commits if _SUMMARY in each.files] == []
+    assert run.read(_SUMMARY) == _SUMMARY_WITH_ROUND
+
+
+def test_a_modified_summary_parks_the_next_rounds_launch_once_the_round_is_complete(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ReviewDigestRun(tmp_path, monkeypatch)
+    run.tick("R5c", "R5")
+    _leave_a_section_uncommitted(run)
+    run.write("state/user_reviews/feat_x_review_3.md", "1. The label is cut off\n")
+
+    parked = run.digest_drive()
+
+    assert parked.answer == _PARKED, parked.log
+    assert run.questions() == ["question_1.md"]
+    question = run.question(1).splitlines()
+    assert question[0] == _TREE_TITLE
+    assert _SUMMARY in question
+    assert run.read(_SUMMARY) == _SUMMARY_WITH_ROUND
