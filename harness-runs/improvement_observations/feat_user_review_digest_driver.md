@@ -20,4 +20,31 @@
 - **evidence:** before pick
 - **cost this run:** planning paused
 
+# Run driver — 2026-12-22T08:02:48Z
+
+## Agent sessions of this drive
+- **category:** flow-efficiency
+- **evidence:** seq node agent attempt result duration cost: 24 implement layer-implementer 1/3 implemented 98s 1.8026626000000001; 25 implement layer-implementer 1/3 implemented 61s 1.3035276000000002; 26 implement layer-implementer 1/3 implemented 97s 1.8982878000000003; 27 implement layer-implementer 1/3 implemented 59s 1.8874228000000002; 28 generate architecture-reviewer 1/3 FAIL 93s 2.3487622000000004; 29 implement layer-implementer 1/3 implemented 31s 1.0948730000000002; 30 implement layer-implementer 1/3 implemented 25s 0.3852638; 31 implement layer-implementer 1/3 prohibited 55s 1.2918740000000002; 32 generate branch-reviewer 1/3 returned 597s 3.7975618; 33 meta review-plan-reviewer 1/3 PASS 49s 1.9893538000000002; 34 implement layer-implementer 1/3 implemented 31s 0.6303674; 35 generate skeptic-reviewer 1/3 PASS 126s 2.2253773999999997; 36 write statistics-plan-writer 1/3 written 29s 0.359086
+- **cost this run:** 13 agent session(s)
+
+## Agent sessions had refused tool calls
+- **category:** tooling-gap
+- **evidence:** architecture-reviewer: 2 call(s) in 1 session(s); branch-reviewer: 2 call(s) in 1 session(s); layer-implementer: 9 call(s) in 5 session(s); review-plan-reviewer: 1 call(s) in 1 session(s); skeptic-reviewer: 2 call(s) in 1 session(s)
+- **cost this run:** 16 refused tool call(s)
+
+## A unit needed three or more review rounds
+- **category:** optimization
+- **evidence:** the plan: 3 rounds
+- **cost this run:** 1 unit(s) with three or more rounds
+
+## A phase or reviewer changed nothing
+- **category:** optimization
+- **evidence:** the plan's architecture review; the meta-review of the code review; the skeptic review
+- **cost this run:** 3 phase(s) or reviewer(s) that changed nothing
+
+## A unit was closed without a fix
+- **category:** agent-contract
+- **evidence:** Architecture review finding 3 (18bbd162): tool-layer guard refused the write to .claude/context/devscene-flow-host.md, the edit this finding asks for
+- **cost this run:** 1 unit(s) closed without a fix
+
 # Task run (Phase D)
