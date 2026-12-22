@@ -82,8 +82,9 @@ is held and not consumed, while one naming a finding already closed is consumed 
 index with an open entry and no readiness heading parks at `pick` with no session; on a `run`
 tree, an answered pair raised by `task_run_gates write` is not held. On the `user_review` engine,
 whose table is the fix-planning row, the fix row, the UI-test plan row, the round's Run gates
-row, the round's statistics row then the round's observations row, a task run's ledger and
-an older round's, each with another graph hash, park on no graph question: the setup row, handed
+row, the round's statistics row, the round's observations row then the round's
+clarification-digest row, a task run's ledger and an older round's, each with another graph hash,
+park on no graph question: the setup row, handed
 `restart`, replaces the ledger, the fix-planning row runs, then the fix row over the active round's
 `fix_item_row`, then the UI-test plan row, and the drive hands off the next open entry, `R4`; with
 `R4` `[-]` the round's Run gates row runs after the UI-test plan row, and with `RU` and `R4` `[-]`
@@ -95,14 +96,22 @@ no restart, and is handed the request's fields; `RG` `[x]` with a saved `Interru
 resuming at `push` runs the row, and with an unfinished `Call` there reads resolved. Round 1's
 gate index left modified does not park the setup row while `RG` is open in `HEAD`, and parks it
 with `RG` ticked there; with `R1` to `R3` resolved and `RG` open the setup row is handed the gate
-round's paths, and with `RG` resolved and `R5s` open the round's statistics file. With `RG`
+round's paths, with `RG` resolved and `R5s` open the round's statistics file, with `R5o` resolved
+and `R5c` open the branch's digest, and with `R5c` resolved none. The committed digest left
+modified does not park the setup row while `R5c` is open in `HEAD`, and parks it with `R5c`
+resolved there; an `R5c` tick on disk alone is open again before the setup row runs. With `RG`
 `[x]`, `R5d` `[-]` and `R5s` open the round statistics row runs, and a fake ticking `R5s` leads
-to the round observations row, told a row ran, whose fake ticking `R5o` hands off `R5c`; with
+to the round observations row, told a row ran, whose fake ticking `R5o` leads to the round
+clarification-digest row, told a row ran, whose fake ticking `R5c` hands off `R5`; with
 `R5d` open the drive hands off `R5d` and never calls the row's runner; with `R5d` `[x]` the row
 runs; with `R5s` `[x]` it runs on a walk saved at `commit`, as a call or as its park, and is
 resolved with none; its runner is handed the request's fields. With `R5s` `[x]` and `R5o` open
-the round observations row runs, told no row ran, and a fake ticking `R5o` hands off `R5c`; with
+the round observations row runs, told no row ran, and a fake ticking `R5o` leads to the round
+clarification-digest row; with
 `R5o` `[x]` it runs on a walk saved at `commit`, as a call or as its park, and is resolved with
+none; its runner is handed the request's fields. With `R5o` `[x]` and `R5c` open the round
+clarification-digest row runs, told no row ran, and a fake ticking `R5c` hands off `R5`; with
+`R5c` `[x]` it runs on a walk saved at `commit`, as a call or as its park, and is resolved with
 none; its runner is handed the request's fields. With `RG` open in `HEAD`,
 round 1's test fix plan committed with an open entry and
 the open-fix record naming its finding, a modified source file does not park and the round Run
@@ -133,16 +142,16 @@ The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
 `task_run_complete.graph.json`, `user_review_setup.graph.json`,
 `user_review_fix_planning.graph.json`, `user_review_fixes.graph.json`,
 `user_review_ui_test_plan.graph.json`, `user_review_run_gates.graph.json`,
-`user_review_branch_statistics.graph.json` and `user_review_improvement_observations.graph.json`,
-read-only.
+`user_review_branch_statistics.graph.json`, `user_review_improvement_observations.graph.json` and
+`user_review_clarification_digest.graph.json`, read-only.
 The Run gates, docs-survey, statistics, observations, clarification-digest, run-complete, UI-test
-plan, round Run gates, round statistics, round observations and fix-planning rows' runners are
-replaced with
+plan, round Run gates, round statistics, round observations, round clarification-digest and
+fix-planning rows' runners are replaced with
 `pytest`'s `monkeypatch` on `host/engine_run.py` → `run_gates_row`, `run_docs_survey_row`,
 `run_statistics_row`, `run_observations_row`, `run_clarification_digest_row`,
 `run_run_complete_row`, `run_ui_test_plan_row`, `run_review_gates_row`,
-`run_review_statistics_row`, `run_review_observations_row` and, but for the failed writer's
-cases,
+`run_review_statistics_row`, `run_review_observations_row`, `run_review_digest_row` and, but for
+the failed writer's cases,
 `run_fix_planning_row`, the fix row's
 on `run_entry_loop` and `act_on_loop_exit`, the setup row's on `run_setup` in the cases that read
 its request, and `commit_row_reports` in the row-bracket cases, its comparison rule being
@@ -2509,7 +2518,11 @@ _ROUND_STATISTICS_FILE: Final = "state/branch_statistics/feat_x/statistics.md"
 _ROUND_OBS_FLOW: Final = "user_review_improvement_observations"
 _ROUND_OBS_RESOLVED: Final = "[run-drive] phase user_review_improvement_observations: resolved"
 _ROUND_OBS_NARRATED: Final = "[roundobs-drive] fake R5o row ran"
-_HANDOFF_R5C: Final = "[run-drive] hand-off: next R5c"
+_ROUND_DIGEST_FLOW: Final = "user_review_clarification_digest"
+_ROUND_DIGEST_RESOLVED: Final = "[run-drive] phase user_review_clarification_digest: resolved"
+_ROUND_DIGEST_NARRATED: Final = "[rounddigest-drive] fake R5c row ran"
+_ROUND_DIGEST_FILE: Final = "state/clarification_digests/feat_x.md"
+_HANDOFF_R5: Final = "[run-drive] hand-off: next R5"
 _ROUND_FLOWS: Final = (
     _ROUND_FLOW,
     _FIX_FLOW,
@@ -2518,6 +2531,7 @@ _ROUND_FLOWS: Final = (
     _ROUND_GATES_FLOW,
     _ROUND_STATS_FLOW,
     _ROUND_OBS_FLOW,
+    _ROUND_DIGEST_FLOW,
 )
 _GATE_INDEX: Final = "state/test_fix_plans/feat_x_review_1_round_1.md"
 _GATE_ROUND: Final = (
@@ -2891,6 +2905,8 @@ def test_only_the_active_rounds_fix_planning_walk_reaches_the_setup_row(
         (1, 2, _INTERRUPTED),
         (1, 3, _GATE_ROUND),
         (1, 7, (_ROUND_STATISTICS_FILE,)),
+        (1, 10, (_ROUND_DIGEST_FILE,)),
+        (1, 11, ()),
         (2, 1, ()),
     ],
     ids=[
@@ -2898,10 +2914,12 @@ def test_only_the_active_rounds_fix_planning_walk_reaches_the_setup_row(
         "r2-open",
         "both-resolved-rg-open",
         "rg-resolved-r5s-open",
+        "r5o-resolved-r5c-open",
+        "r5c-resolved",
         "another-rounds-ledger",
     ],
 )
-def test_the_setup_row_is_handed_the_paths_while_fix_planning_is_open(
+def test_the_setup_row_is_handed_the_open_steps_paths(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     number: int,
@@ -3067,7 +3085,17 @@ def test_a_planned_round_goes_on_to_its_fixes_with_no_planning_agent(
     [
         (4, "-", (), "R4"),
         (5, "x", (), "R4"),
-        (12, "x", (_ROUND_GATES_RESOLVED, _ROUND_STATS_RESOLVED, _ROUND_OBS_RESOLVED), "done"),
+        (
+            12,
+            "x",
+            (
+                _ROUND_GATES_RESOLVED,
+                _ROUND_STATS_RESOLVED,
+                _ROUND_OBS_RESOLVED,
+                _ROUND_DIGEST_RESOLVED,
+            ),
+            "done",
+        ),
     ],
     ids=["update-off", "updated", "finished"],
 )
@@ -3357,6 +3385,27 @@ def _fake_round_observations(
     return calls
 
 
+def _fake_round_digest(
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: RowOutcome,
+    *,
+    tick: bool = False,
+    worked: list[bool] | None = None,
+) -> list[RowRequest]:
+    """`_fake_round_statistics` for the round clarification-digest row and `R5c`."""
+    calls = _fake_single_row(monkeypatch, "run_review_digest_row", "R5c", outcome, tick)
+    single = vars(engine_run)["run_review_digest_row"]
+
+    async def fake(request: RowRequest, *, worked_in_this_drive: bool) -> RowOutcome:
+        if worked is not None:
+            worked.append(worked_in_this_drive)
+        outcome: RowOutcome = await single(request)
+        return outcome
+
+    monkeypatch.setattr(engine_run, "run_review_digest_row", fake)
+    return calls
+
+
 def _plant_gated_round(tmp_path: Path, *, resolved: int, r5d: str = " ") -> Path:
     """A fixed round whose first `resolved` entries are `[x]`, `R5d` marked `r5d` when open."""
     ledger = _round_ledger(1, _round_digest(), resolved=resolved).replace(
@@ -3365,7 +3414,7 @@ def _plant_gated_round(tmp_path: Path, *, resolved: int, r5d: str = " ") -> Path
     return _plant_fixed_round(tmp_path, ledger)
 
 
-def test_the_round_statistics_row_runs_after_the_round_gates_and_the_observations_hand_off_r5c(
+def test_the_three_closing_rows_run_in_one_drive_after_the_round_gates_and_hand_off_r5(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gated_round(tmp_path, resolved=7, r5d="-")
@@ -3377,13 +3426,18 @@ def test_the_round_statistics_row_runs_after_the_round_gates_and_the_observation
     observations = _fake_round_observations(
         monkeypatch, RowOutcome("handed_off", (4,)), tick=True, worked=observations_worked
     )
+    digest_worked: list[bool] = []
+    digest = _fake_round_digest(
+        monkeypatch, RowOutcome("handed_off", (5,)), tick=True, worked=digest_worked
+    )
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(3, 4), next_entry="R5c")
-    # `RG` is resolved, so no row ran before the statistics row in this drive; one ran before the
-    # observations row.
+    assert outcome == EngineOutcome("handed_off", consumed=(3, 4, 5), next_entry="R5")
+    # `RG` is resolved, so no row ran before the statistics row in this drive; one ran before each
+    # later row.
     assert worked == [False]
     assert observations_worked == [True]
+    assert digest_worked == [True]
     assert log == [
         _SETUP_PASSED,
         _FIX_RESOLVED,
@@ -3403,9 +3457,17 @@ def test_the_round_statistics_row_runs_after_the_round_gates_and_the_observation
         _ROUND_GATES_RESOLVED,
         _ROUND_STATS_RESOLVED,
         _ROUND_OBS_RESOLVED,
-        _HANDOFF_R5C,
+        _ROUND_DIGEST_NARRATED,
+        _FIX_RESOLVED,
+        _FIXES_RESOLVED,
+        _UPDATE_RESOLVED,
+        _ROUND_GATES_RESOLVED,
+        _ROUND_STATS_RESOLVED,
+        _ROUND_OBS_RESOLVED,
+        _ROUND_DIGEST_RESOLVED,
+        _HANDOFF_R5,
     ]
-    assert (len(statistics), len(observations)) == (1, 1)
+    assert (len(statistics), len(observations), len(digest)) == (1, 1, 1)
 
 
 def test_r5d_open_hands_off_at_r5d_and_never_runs_the_round_statistics_row(
@@ -3451,10 +3513,16 @@ def test_r5s_ticked_with_no_saved_walk_resolves_the_round_statistics_row(
     root = _plant_gated_round(tmp_path, resolved=9)
     statistics = _fake_round_statistics(monkeypatch, RowOutcome("park"))
     observations = _fake_round_observations(monkeypatch, RowOutcome("handed_off"), tick=True)
+    _fake_round_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="R5c")
-    assert log[-3:] == [_ROUND_STATS_RESOLVED, _ROUND_OBS_RESOLVED, _HANDOFF_R5C]
+    assert outcome == EngineOutcome("handed_off", next_entry="R5")
+    assert log[-4:] == [
+        _ROUND_STATS_RESOLVED,
+        _ROUND_OBS_RESOLVED,
+        _ROUND_DIGEST_RESOLVED,
+        _HANDOFF_R5,
+    ]
     assert statistics == []
     assert len(observations) == 1
 
@@ -3483,7 +3551,7 @@ def test_the_round_statistics_runner_is_handed_the_requests_fields(
     assert passed.observations is request.observations
 
 
-def test_the_round_observations_row_runs_after_the_round_statistics_and_its_tick_hands_off_r5c(
+def test_the_round_observations_row_runs_after_the_round_statistics_and_leads_to_the_digest(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_gated_round(tmp_path, resolved=9)
@@ -3491,9 +3559,10 @@ def test_the_round_observations_row_runs_after_the_round_statistics_and_its_tick
     observations = _fake_round_observations(
         monkeypatch, RowOutcome("handed_off", (5,)), tick=True, worked=worked
     )
+    digest = _fake_round_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", consumed=(5,), next_entry="R5c")
+    assert outcome == EngineOutcome("handed_off", consumed=(5,), next_entry="R5")
     # `R5s` is resolved, so no row ran before the observations row in this drive.
     assert worked == [False]
     assert log == [
@@ -3510,9 +3579,17 @@ def test_the_round_observations_row_runs_after_the_round_statistics_and_its_tick
         _ROUND_GATES_RESOLVED,
         _ROUND_STATS_RESOLVED,
         _ROUND_OBS_RESOLVED,
-        _HANDOFF_R5C,
+        _ROUND_DIGEST_NARRATED,
+        _FIX_RESOLVED,
+        _FIXES_RESOLVED,
+        _UPDATE_RESOLVED,
+        _ROUND_GATES_RESOLVED,
+        _ROUND_STATS_RESOLVED,
+        _ROUND_OBS_RESOLVED,
+        _ROUND_DIGEST_RESOLVED,
+        _HANDOFF_R5,
     ]
-    assert len(observations) == 1
+    assert (len(observations), len(digest)) == (1, 1)
 
 
 @pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
@@ -3534,10 +3611,16 @@ def test_r5o_ticked_with_no_saved_walk_resolves_the_round_observations_row(
 ) -> None:
     root = _plant_gated_round(tmp_path, resolved=10)
     observations = _fake_round_observations(monkeypatch, RowOutcome("park"))
+    _fake_round_digest(monkeypatch, RowOutcome("handed_off"), tick=True)
     log: list[str] = []
     outcome = _run(_round_request(tmp_path, root, log))
-    assert outcome == EngineOutcome("handed_off", next_entry="R5c")
-    assert log[-3:] == [_ROUND_STATS_RESOLVED, _ROUND_OBS_RESOLVED, _HANDOFF_R5C]
+    assert outcome == EngineOutcome("handed_off", next_entry="R5")
+    assert log[-4:] == [
+        _ROUND_STATS_RESOLVED,
+        _ROUND_OBS_RESOLVED,
+        _ROUND_DIGEST_RESOLVED,
+        _HANDOFF_R5,
+    ]
     assert observations == []
 
 
@@ -3565,6 +3648,125 @@ def test_the_round_observations_runner_is_handed_the_requests_fields(
     assert (passed.log_path, passed.formatter) == (tmp_path / "planning.log", "true")
     assert passed.environ is request.environ
     assert passed.observations is request.observations
+
+
+def test_the_round_digest_row_runs_after_the_round_observations_and_its_tick_hands_off_r5(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=10)
+    worked: list[bool] = []
+    digest = _fake_round_digest(
+        monkeypatch, RowOutcome("handed_off", (6,)), tick=True, worked=worked
+    )
+    log: list[str] = []
+    outcome = _run(_round_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", consumed=(6,), next_entry="R5")
+    # `R5o` is resolved, so no row ran before the digest row in this drive.
+    assert worked == [False]
+    assert log == [
+        _SETUP_PASSED,
+        _FIX_RESOLVED,
+        _FIXES_RESOLVED,
+        _UPDATE_RESOLVED,
+        _ROUND_GATES_RESOLVED,
+        _ROUND_STATS_RESOLVED,
+        _ROUND_OBS_RESOLVED,
+        _ROUND_DIGEST_NARRATED,
+        _FIX_RESOLVED,
+        _FIXES_RESOLVED,
+        _UPDATE_RESOLVED,
+        _ROUND_GATES_RESOLVED,
+        _ROUND_STATS_RESOLVED,
+        _ROUND_OBS_RESOLVED,
+        _ROUND_DIGEST_RESOLVED,
+        _HANDOFF_R5,
+    ]
+    assert len(digest) == 1
+
+
+@pytest.mark.parametrize("parked", [False, True], ids=["call", "park"])
+def test_r5c_ticked_with_a_walk_saved_at_commit_runs_the_round_digest_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parked: bool
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=11)
+    _save_walk_at_commit(root, _ROUND_DIGEST_FLOW, parked=parked)
+    digest = _fake_round_digest(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    assert _run(_round_request(tmp_path, root, log)) == EngineOutcome("park")
+    assert log[-2:] == [_ROUND_OBS_RESOLVED, _ROUND_DIGEST_NARRATED]
+    assert len(digest) == 1
+
+
+def test_r5c_ticked_with_no_saved_walk_resolves_the_round_digest_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=11)
+    digest = _fake_round_digest(monkeypatch, RowOutcome("park"))
+    log: list[str] = []
+    outcome = _run(_round_request(tmp_path, root, log))
+    assert outcome == EngineOutcome("handed_off", next_entry="R5")
+    assert log[-3:] == [_ROUND_OBS_RESOLVED, _ROUND_DIGEST_RESOLVED, _HANDOFF_R5]
+    assert digest == []
+
+
+def test_the_round_digest_runner_is_handed_the_requests_fields(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=10)
+    digest = _fake_round_digest(monkeypatch, RowOutcome("park"))
+    request = replace(
+        _round_request(tmp_path, root, []),
+        command=("agent-cli",),
+        shared_args=("--model", "m"),
+        plugin_dir_added=True,
+        venv=tmp_path / "venv",
+    )
+    assert _run(request) == EngineOutcome("park")
+    (passed,) = digest
+    assert (passed.state_dir, passed.graph.flow) == ("state", _ROUND_DIGEST_FLOW)
+    assert (passed.branch, passed.worktree, passed.main_repo) == ("feat_x", root, root)
+    assert (passed.plugin_dir, passed.plugin_dir_added) == (_PLUGIN_DIR, True)
+    assert (passed.command, passed.shared_args) == (("agent-cli",), ("--model", "m"))
+    assert (passed.venv, passed.scratch) == (tmp_path / "venv", tmp_path / "scratch")
+    assert (passed.log_path, passed.formatter) == (tmp_path / "planning.log", "true")
+    assert passed.environ is request.environ
+    assert passed.observations is request.observations
+
+
+def test_a_digest_left_modified_while_r5c_is_open_does_not_park(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=10)
+    _edit_tracked(root, _ROUND_DIGEST_FILE)
+    digest = _fake_round_digest(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert len(digest) == 1
+    assert _questions(root) == []
+
+
+def test_a_digest_left_modified_with_r5c_resolved_parks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=11)
+    _edit_tracked(root, _ROUND_DIGEST_FILE)
+    digest = _fake_round_digest(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert digest == []
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
+    assert f"\n```text\n{_ROUND_DIGEST_FILE}\n```\n" in question
+
+
+def test_an_r5c_tick_on_disk_alone_is_open_again_before_the_setup_row_runs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=10)
+    ledger = root / _LEDGER
+    ledger.write_text(_round_ledger(1, _round_digest(), resolved=11), encoding="utf-8")
+    seen: list[str] = []
+    _fake_round_setup(monkeypatch, lambda _: seen.append(ledger.read_text(encoding="utf-8")))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert seen == [_round_ledger(1, _round_digest(), resolved=10)]
 
 
 @pytest.mark.parametrize("outcomes", [("returned",), ("returned", "error")], ids=["call", "park"])

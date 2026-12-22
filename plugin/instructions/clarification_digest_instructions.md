@@ -28,9 +28,9 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 ## The script-driven path — what the run driver writes
 
-On a task run the run driver started, the driver can run this step itself and resolve the ledger entry `Dc`.
+On a task run or a user-review-fix round the run driver started, the driver can run this step itself and resolve its ledger entry.
 
-In the engine session, the ledger entry the activating Override names — `Dc` in the task flow — decides what you do:
+In the engine session, the ledger entry the activating Override names — `Dc` in the task flow, `R5c` in the user-review-fix flow — decides what you do:
 
 - **The entry resolved** — skip this whole step: write, commit and flip nothing for it.
 - **The entry open** — run the step as this file states.
@@ -94,4 +94,4 @@ When blocks were written, the run's D.2 Done summary carries one additional bull
 
 `📋 <N> clarification(s) digested → <state_dir>/clarification_digests/<branch>.md`
 
-`<N>` is the number of blocks **this session wrote** — never the file's total, and never an earlier session's or round's blocks. **Omit the bullet entirely when this session wrote none.**
+`<N>` is the number of blocks **this session wrote** — never the file's total, and never an earlier session's or round's blocks. **Omit the bullet entirely when this session wrote none.** When this session skipped the step because its entry was resolved, follow your fork's Override for the bullet instead.

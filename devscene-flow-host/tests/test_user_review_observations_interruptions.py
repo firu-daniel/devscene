@@ -63,7 +63,7 @@ _GRAPH: Final = (
     / "flows"
     / "user_review_improvement_observations.graph.json"
 )
-_NEXT_R5C: Final = (0, "consumed:\nnext: R5c\n", "")
+_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
 _LOG: Final = "chore: Log improvement observations for feat_x"
 _COMMIT_CALL: Final = "--artifact observations --flip R5o --push"
 _FINISH_CALL: Final = "--artifact observations --push"
@@ -152,8 +152,8 @@ def _assert_resumed(
     run: ReviewObservationsRun, drive: ObservationsDrive, sha: str, *, rewritten: bool
 ) -> None:
     """The drive after an interruption: one observations commit holding the block with `R5o`
-    ticked in it and open before it, then `R5c`."""
-    assert drive.answer == _NEXT_R5C
+    ticked in it and open before it, then `R5`, as `R5c` is planted `[x]`."""
+    assert drive.answer == _NEXT_R5
     assert _observations_calls(drive) == [_COMMIT_CALL, _FINISH_CALL]
     landed = _only(drive, _LOG)
     assert landed.files == (LEDGER, OBSERVATIONS)
@@ -391,7 +391,7 @@ def test_a_drive_lost_after_the_commit_writes_nothing_and_commits_no_second_bloc
 
     resumed = run.observations_drive()
 
-    assert resumed.answer == _NEXT_R5C
+    assert resumed.answer == _NEXT_R5
     assert derived == []
     assert _REWRITE not in resumed.log
     head = git(run.copy, "show", f"HEAD:{OBSERVATIONS}")

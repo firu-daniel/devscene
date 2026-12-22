@@ -75,6 +75,9 @@ REVIEW_STATISTICS_ENTRY: Final = "R5s"
 # The round's improvement-observations entry's id in the same template:
 # "- [ ] R5o. Improvement observations resolved …".
 REVIEW_OBSERVATIONS_ENTRY: Final = "R5o"
+# The round's clarification-digest entry's id in the same template:
+# "- [ ] R5c. Clarification digest resolved …".
+REVIEW_DIGEST_ENTRY: Final = "R5c"
 IMPLEMENTATION_ENTRY: Final = "A"
 # Phase A1.5's and Phase A2's ids in `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, each the generating entry then the fix entry.
