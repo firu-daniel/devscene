@@ -38,7 +38,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_summary
 12. [x] **Task 12** — Carry the round's outcome line and link in its GitHub comments _(layer: cli)_ _(points: 15)_
 13. [x] **Task 13** — Write, commit and show the section at the end of an autonomous round _(layer: plugin)_ _(points: 20)_
 14. [x] **Task 14** — Bring the ledger contract, the engine command and the flow document in line _(layer: plugin)_ _(points: 15)_
-15. [ ] **Task 15** — Show every section's outcome and owed items in `/devscene:branch-status` _(layer: plugin)_ _(points: 15)_
+15. [x] **Task 15** — Show every section's outcome and owed items in `/devscene:branch-status` _(layer: plugin)_ _(points: 15)_
 16. [ ] **Task 16** — Document where a round's section is shown _(layer: general)_ _(points: 15)_
 17. [ ] **Task 17** — Record the decisions and the maintainer rules for the round's section _(layer: general)_ _(points: 15)_
 
