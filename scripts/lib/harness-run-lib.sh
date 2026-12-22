@@ -10,7 +10,8 @@
 # path lies strictly inside the state directory's scratch directory
 # (`hr_scratch_path_var`), answers whether the progress comment is on
 # (`hr_progress_comments`) and which main phases a flow-progress ledger records
-# as through (`hr_ledger_phases`), answers whether the sandbox opt-out is taken
+# as through (`hr_ledger_phases`), which heading a round's section carries in
+# the run summary (`hr_round_summary_heading`), answers whether the sandbox opt-out is taken
 # (`hr_sandbox_opted_out`), which environment names a session keeps
 # (`hr_session_pass_env`) and which a profile's credentials deny
 # (`hr_profile_env_var_names`), whether a text or stream carries a credential
@@ -263,10 +264,16 @@
 #
 # MIRROR OF `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, which owns the flow-progress ledger's two header forms
-# and its entry ids; `hr_ledger_phases` codes both, so renaming an id or a
+# and its entry ids; `hr_ledger_phases` codes both and
+# `hr_round_summary_heading` the user-review header form, so renaming an id or a
 # header form there is an edit here. Its `P0` / `R0` screening entries are
 # counted only when the ledger carries their line, so an older ledger keeps
 # its meaning.
+#
+# MIRROR OF `devscene-run-report/src/devscene_run_report/render/review_round.py`
+# → `REVIEW_ROUND_HEADING`, which owns the heading of a round's section in the
+# run summary; `hr_round_summary_heading` prints it, so a change there is an
+# edit here.
 #
 # MIRROR OF `plugin/instructions/docs_orchestration_instructions_autonomous.md`
 # → `## Checklist entry format (parse contract)`, which owns the docs
@@ -2984,6 +2991,28 @@ hr_ledger_phases() {
   if hr_ledger_all_settled "$settled" $p4; then s4="done"; else s4="pending"; fi
   printf '%s %s %s %s %s %s\n' "$engine" "$round" "$s1" "$s2" "$s3" "$s4"
   return 0
+}
+
+# hr_round_summary_heading <ledger_text>
+#
+# Print the heading of the round's section in the run summary,
+# `## User-review round <n>`, for a flow-progress ledger given as text, and
+# return 0. Return 1, printing nothing, when the text's first line is not a
+# user-review-engine header with an all-digit round.
+hr_round_summary_heading() {
+  local line="${1-}" round
+  line=${line%%$'\n'*}
+  case "$line" in
+    *"(engine: user_review, round "*")"*) ;;
+    *) return 1 ;;
+  esac
+  round=${line#*"(engine: user_review, round "}
+  round=${round%%")"*}
+  case "$round" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  # Base 10 forced, so a zero-padded round is not read as octal.
+  printf '## User-review round %s\n' "$((10#$round))"
 }
 
 # hr_run_ledger_state <state_abs> <branch> <engine>

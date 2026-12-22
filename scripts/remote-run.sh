@@ -516,17 +516,22 @@
 # gh's error — with the branch's compare URL; nowhere when neither is known.
 # Each names reviewing and requesting changes as the next action, and with
 # `phases.qa` true the `branch-qa-test` still owed from a terminal session.
-# A task run's (`engine` `task` or empty; never `user_review` or `docs`) every
-# `completed` comment carries, after its text and before that sentence, a blank
-# line, the run summary's outcome line — the first line beginning
-# `**Outcome:** ` after the line `## Task run` and before the next `## ` line,
-# its trailing CR stripped — and `Run summary: <server>/<repo>/blob/<tip>/<path>`,
-# the outcome line omitted when there is none. <path> is
-# `<state_dir>/run_summaries/<branch>.md` and both it and <tip> are read from
-# `refs/remotes/origin/<branch>` after the fetch, never the file's contents
-# copied in. With no state directory, tip or file there, the comments are as
-# without it and one plain line says `<branch> has no run summary at <path> on
-# origin`. A round's comments never carry it. Then
+# Every `completed` comment of a task run or a round carries, after its text and
+# before that sentence, a blank line, the outcome line of its own section of the
+# run summary — the first line beginning `**Outcome:** ` after the section's
+# heading and before the next `## ` line, its trailing CR stripped — and
+# `Run summary: <server>/<repo>/blob/<tip>/<path>`, the outcome line omitted
+# when there is none; no other text of the file is copied in. The heading is
+# `## Task run` for `engine` `task` or empty. For `user_review` it is the one
+# `hr_round_summary_heading` prints for the ledger
+# `<state_dir>/flow_progress/<branch>_progress.md`, whose header names the
+# round. `docs` has none, and its comments carry nothing. <path> is
+# `<state_dir>/run_summaries/<branch>.md`, and it, the ledger and <tip> are read
+# from `refs/remotes/origin/<branch>` after the fetch. For a task run with no
+# state directory, tip or file there, the comments are as without it and one
+# plain line says `<branch> has no run summary at <path> on origin`. For a round
+# with no user-review ledger, no file, or no line of the file equal to its
+# heading, the comments are as without it and nothing is printed. Then
 # `devscene: done` on the issue and the pull request, each when known. It
 # writes at most one pull request, one conversion back to a draft, one flip,
 # a round's thread replies and
@@ -5902,10 +5907,18 @@ verb_deliver() {
   forge_fetch_branch "$branch"
 
   # Read once; every deliver_comment of this invocation appends summary_block.
-  local summary_block="" state_rel summary_path tip summary line in_task=0 outcome=""
-  if [ "$engine" = task ] || [ -z "$engine" ]; then
-    state_rel=$(hr_state_dir "$root" 2>/dev/null) || state_rel=""
-    state_rel="${state_rel%/}"
+  local summary_block="" state_rel summary_path tip summary ledger line heading="" in_section=0 outcome=""
+  state_rel=$(hr_state_dir "$root" 2>/dev/null) || state_rel=""
+  state_rel="${state_rel%/}"
+  case "$engine" in
+    task|'') heading='## Task run' ;;
+    user_review)
+      if [ -n "$state_rel" ] \
+        && ledger=$(git -C "$root" show "refs/remotes/origin/$branch:$state_rel/flow_progress/${branch}_progress.md" 2>/dev/null); then
+        heading=$(hr_round_summary_heading "$ledger") || heading=""
+      fi ;;
+  esac
+  if [ -n "$heading" ]; then
     if [ -n "$state_rel" ]; then
       summary_path="$state_rel/run_summaries/$branch.md"
     else
@@ -5916,19 +5929,22 @@ verb_deliver() {
       && summary=$(git -C "$root" show "refs/remotes/origin/$branch:$summary_path" 2>/dev/null); then
       while IFS= read -r line || [ -n "$line" ]; do
         line="${line%$'\r'}"
-        if [ "$in_task" -eq 1 ]; then
+        if [ "$in_section" -eq 1 ]; then
           case "$line" in
             '**Outcome:** '*) outcome="$line"; break ;;
             '## '*) break ;;
           esac
-        elif [ "$line" = '## Task run' ]; then
-          in_task=1
+        elif [ "$line" = "$heading" ]; then
+          in_section=1
         fi
       done <<<"$summary"
-      summary_block=$'\n'
-      [ -z "$outcome" ] || summary_block="$summary_block"$'\n'"$outcome"
-      summary_block="$summary_block"$'\n'"Run summary: $FORGE_SERVER/$FORGE_REPO/blob/$tip/$summary_path"
-    else
+      # A task run links its file even without the heading; a round does not.
+      if [ "$noun" = run ] || [ "$in_section" -eq 1 ]; then
+        summary_block=$'\n'
+        [ -z "$outcome" ] || summary_block="$summary_block"$'\n'"$outcome"
+        summary_block="$summary_block"$'\n'"Run summary: $FORGE_SERVER/$FORGE_REPO/blob/$tip/$summary_path"
+      fi
+    elif [ "$noun" = run ]; then
       echo "remote-run.sh: deliver: $branch has no run summary at $summary_path on origin; the completed comment carries none"
     fi
   fi
