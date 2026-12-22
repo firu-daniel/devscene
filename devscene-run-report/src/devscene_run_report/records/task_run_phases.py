@@ -301,11 +301,7 @@ class _Run:
         index = self._root / self._rel(UI_TEST_INDEX)
         if not index.exists():
             return NoUiTestPlan()
-        blocked = tuple(
-            _test_number(index, entry.id)
-            for entry in read_readiness(index)
-            if entry.word == TEST_WORD and entry.open
-        )
+        blocked = blocked_tests(index)
         first = self._root / self._rel(QA_REVIEW_FOLDER)
         rounds = 0
         fixed = 0
@@ -361,6 +357,15 @@ def _has_must_fix(text: str) -> bool:
         elif not fenced and line.rstrip() == MUST_FIX_HEADING:
             return True
     return False
+
+
+def blocked_tests(index: Path) -> tuple[int, ...]:
+    """The UI-test index's open `Test` ids, in its order."""
+    return tuple(
+        _test_number(index, entry.id)
+        for entry in read_readiness(index)
+        if entry.word == TEST_WORD and entry.open
+    )
 
 
 def _test_number(index: Path, test_id: str) -> int:

@@ -36,3 +36,9 @@
 
 - The docstring names, for each line form and subject read, the document or script that writes it, and says what a session alone knows and is not read here: a blocked test's cause, a stopped gate run, why a step wrote nothing.
 - The new test file passes.
+
+**Deviations from plan:**
+
+- `devscene-run-report/src/devscene_run_report/records/task_run_phases.py` is edited though it is not a target: its open-`Test`-ids expression is now the public `blocked_tests`, so both readers share it instead of copying it. Its behaviour is unchanged; its own suite, `tests/test_task_run_phases.py`, is deferred to the Run gates phase.
+- **Assumption:** a QA folder "holds" `qa_review_0.md` when `HEAD` does, not the disk, because the layer reads a committed artifact at `HEAD`; reversible, one call in `_Round.qa`.
+- **Assumption:** when the last statistics-failure entry has no evidence line, the cause is `None` and an earlier entry's is not used; reversible, one line in `statistics_failure_cause`.
