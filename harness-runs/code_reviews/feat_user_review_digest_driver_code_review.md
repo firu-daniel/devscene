@@ -16,7 +16,7 @@ One finding is left, in the documentation; no defect was found in the code. Four
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Name the statistics file and the clarification digest in `docs/watcher.md` step 1's list of files the working tree check leaves out _(layer: general)_
+1. [x] **Finding 1** — Name the statistics file and the clarification digest in `docs/watcher.md` step 1's list of files the working tree check leaves out _(layer: general)_
 
 ---
 
