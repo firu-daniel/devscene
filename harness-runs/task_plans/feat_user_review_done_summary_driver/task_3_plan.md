@@ -28,3 +28,9 @@
 - `git diff` on `cli/src/config/model.ts` and on `cli/templates/scripts/run-summary.sh` changes comments alone.
 - `git grep -n "at its last entry" -- cli` prints nothing.
 - `git grep -l "user_review_run_complete" -- cli/README.md cli/templates/scripts/README.md` prints both files.
+
+**Deviations from plan:**
+
+- `flow_progress/README.md` named two `RG` cases, not one. Only the gate launcher's is kept: the driver makes the round's open test fixes itself (`devscene-flow-host/src/devscene_flow_host/host/engine_run.py`, *"which it does only on an `in-session` gate round"*).
+- `flow_progress/README.md` also names the QA entry, `R4`, as a place the engine session continues, as **The facts to state.** does; without it *"otherwise … no session starts"* would be false while `R4` is open.
+- `cli/src/config/model.ts` → `scriptDrivenPlanningEnabled`'s doc comment said the round's closing steps stay the engine session's. It is corrected too, though the plan does not list it.

@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_done_summar
 
 1. [x] **Task 1** — Ship the `user_review_run_complete` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Never report a round as completed while the driver still owes its end-of-run checks _(layer: cli)_ _(points: 15)_
-3. [ ] **Task 3** — Say in the CLI's descriptions that the driver finishes a round _(layer: cli)_ _(points: 10)_
+3. [x] **Task 3** — Say in the CLI's descriptions that the driver finishes a round _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Keep the completion park's answer from every agent, and describe the finished round in the flow document _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — Let the completion check and its park serve a round's ledger _(layer: devscene-flow-host)_ _(points: 15)_
 6. [ ] **Task 6** — Let the driver call `write-round`, flip `R5` and report its push _(layer: devscene-flow-host)_ _(points: 10)_
