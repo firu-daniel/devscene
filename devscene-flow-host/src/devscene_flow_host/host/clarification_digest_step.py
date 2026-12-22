@@ -30,9 +30,8 @@ entry would repeat the step.
   digest is unstaged, unless the wrapper call above synced it; one `HEAD` does not hold stays on
   disk untracked, never deleted, since it may hold blocks an earlier run wrote. The reason is that
   a round's setup row parks on any tracked file that differs from `HEAD`, a staged new one
-  included. Bytes already equal to `HEAD`'s are not written again, and where `replace_file` fails
-  the file is written in place, because a directory that refused the digest's write refuses
-  `replace_file`'s temporary file too.
+  included. The bytes go back by `host/put_back.py` → `put_back_to_head`, because a directory that
+  refused the digest's write refuses `replace_file`'s temporary file too.
 - `tick_clarification_digest` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
@@ -73,6 +72,7 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.host.put_back import put_back_to_head
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import (
     CLARIFICATION_DIGEST_DIRECTORY as CLARIFICATION_DIGEST_DIRECTORY,
@@ -249,25 +249,10 @@ class ClarificationDigestFunctions:
 
     def _put_back_committed(self) -> bool:
         """Whether `HEAD` holds the digest, which is then put back."""
+        if self._leave_clean:
+            return put_back_to_head(self._repo_root, self._rel)
         committed = committed_bytes(self._repo_root, self._rel)
         if committed is None:
             return False
-        path = self._repo_root / self._rel
-        if self._leave_clean:
-            _restore(path, committed)
-        else:
-            replace_file(path, committed)
+        replace_file(self._repo_root / self._rel, committed)
         return True
-
-
-def _restore(path: Path, data: bytes) -> None:
-    try:
-        if path.read_bytes() == data:
-            return
-    except OSError:
-        pass
-    try:
-        replace_file(path, data)
-    except OSError:
-        # The directory takes no temporary file; the digest itself may still be writable.
-        path.write_bytes(data)
