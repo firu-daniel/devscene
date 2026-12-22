@@ -1,0 +1,11 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`, the bullet on the facts `run_engine` alone sets on `EngineRequest`: it lists the rows handed `row_ran` as `worked_in_this_drive` and ends at the user-review round's clarification-digest row. This branch adds the round's completion row (`host/review_complete_run.py` → `run_review_complete_row`), which is handed it too. The restatement adds that row and its citation. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md. Two statements become incomplete. (1) `## What this layer is, and what it is not` says the package reaches the run summary only by running `run-summary.sh write <branch>`; the restatement adds `run-summary.sh write-round`, which the driver runs for a user-review round's section. (2) `## Records, and which one is the truth` lists the rows handed `row_ran` as `worked_in_this_drive`; the restatement adds the user-review round's completion row, `run_review_complete_row`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
