@@ -31,7 +31,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_done_summar
 5. [x] **Task 5** — Let the completion check and its park serve a round's ledger _(layer: devscene-flow-host)_ _(points: 15)_
 6. [x] **Task 6** — Let the driver call `write-round`, flip `R5` and report its push _(layer: devscene-flow-host)_ _(points: 10)_
 7. [x] **Task 7** — Give the put-back of a step's file one shared home _(layer: devscene-flow-host)_ _(points: 10)_
-8. [ ] **Task 8** — Let `RunCompleteFunctions` finish a round and leave no modified summary behind _(layer: devscene-flow-host)_ _(points: 20)_
+8. [x] **Task 8** — Let `RunCompleteFunctions` finish a round and leave no modified summary behind _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Add `run_review_complete_row`, with its re-entry rule _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Keep the round's statistics, observations and digest drive suites on their subject once the completion row exists _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Add the round's completion row to the user-review phase table, and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 20)_
