@@ -24,7 +24,8 @@
  * `Dd`, `Ds`, `Do`, `Dc`, `D`)
  * are no longer pending is ready only while an answered pair the driver raised waits or the
  * configuration holds an end-of-run check, and with such a check a driver stop other than a park
- * over a finished ledger is `paused` / `unfinished`, never `completed`; that entry
+ * over a finished ledger is `paused` / `unfinished`, never `completed`, for `task` and
+ * `user_review` alike; that entry
  * list is the flow host's `PARITY_REVIEW_ENTRIES`, `ARCHITECTURE_REVIEW_ENTRIES`,
  * `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
  * `DOCS_ENTRY`, `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY`, `CLARIFICATION_DIGEST_ENTRY` then `RUN_COMPLETE_ENTRY`,
@@ -35,8 +36,8 @@
  * after a hand-off at `next: RG` or `next: R5o` alike, which sends it to the command's step 7 at the
  * ledger's first open entry, the pause clause, no resume clause and, with `phases.qa` on, no ask for
  * the UI-test plan update the driver made; its `stopped: budget` pauses as a task's does, and the next job
- * calls the driver again; while
- * a clean stop over a finished round is never reported as end-of-run checks owed.**
+ * calls the driver again; and
+ * a round an engine session finished is `completed`, whatever end-of-run check is configured.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -1679,7 +1680,7 @@ test('a round whose plugin has no orchestration core, with phases.qa on: the off
   assert.ok(off[0].endsWith(`'${f.plugin}/${ROUND_ORCHESTRATION_CORE}' is not readable`), off[0]);
 });
 
-test('a clean stop over a finished round with an end-of-run check configured: completed, never checks owed', async (t) => {
+test('a finished round with a check configured, its driver stopped: stop: paused / unfinished, never completed, and the next resume calls the driver again and completes', async (t) => {
   const f = await pilotFixture(t, { ...ROUND, endOfRunChecks: ONE_CHECK });
   if (f === null) return;
   await writeRoundLedger(f);
@@ -1687,8 +1688,79 @@ test('a clean stop over a finished round with an end-of-run check configured: co
   await f.armPauseResume();
   await f.pass();
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, JSON.stringify(f.notifications()));
+  assert.ok(paused[0].detail.includes("the end-of-run checks are still owed: the run driver answered 'stopped: stop'"), paused[0].detail);
+
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done' });
+  await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'uv'], show(f));
   assert.equal(f.record().status, 'completed', show(f));
-  assert.equal(f.notifications().some((n) => n.detail.includes('end-of-run checks')), false, JSON.stringify(f.notifications()));
+});
+
+test('a finished round with a check configured, its driver stopped: kill-switch: paused / unfinished, never completed', async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await writeRoundLedger(f);
+  await f.setDriver({ status: 3, stdout: 'stopped: kill-switch' });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+});
+
+test('a finished round with no check configured, its driver stopped: stop: completed from the finished ledger', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await writeRoundLedger(f);
+  await f.setDriver({ status: 3, stdout: 'stopped: stop' });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test("a finished round with a check configured, its driver parked on the checks' own question: parked, never completed", async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await writeRoundLedger(f);
+  await f.setDriver({ status: 3, stdout: 'stopped: park', files: { [`${CLAR}/question_1.md`]: CHECKS_QUESTION } });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'parked', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+});
+
+test('a round with R5 open, whose driver closes it and hands off next: done: completed with no engine session', async (t) => {
+  const f = await pilotFixture(t, ROUND);
+  if (f === null) return;
+  await writeRoundLedger(f, ['R5']);
+  await f.setDriver({ status: 0, stdout: 'consumed:\nnext: done', files: { [LEDGER]: roundLedger() } });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a round with a check configured, handed off at next: R5d to a session that finishes the ledger: completed with one session', async (t) => {
+  const f = await pilotFixture(t, { ...ROUND, endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await f.setDriver({
+    status: 0,
+    stdout: 'consumed:\nnext: R5d',
+    files: { [LEDGER]: roundLedger(['R5d', 'R5s', 'R5o', 'R5c', 'R5']) },
+  });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
 });
 
 for (const file of ROUND_FILES) {

@@ -2,12 +2,15 @@
 first end-of-run fix, and of the commit `HEAD` named then, is kept in its own file,
 `<stateDir>/.flow_walker_state/end_of_run_checks/<quote(b, safe="")>.json`; no file is `None`, an
 empty mapping is a record, a file that cannot be decoded is no commit and an empty mapping, and a
-path that is not UTF-8 survives the round trip.
+path that is not UTF-8 survives the round trip. `unfinished_end_of_run` is true only while the
+ledger `HEAD` holds has `R5` resolved, done or skipped, and the branch has a record, an undecodable
+one included; an `R5` tick on disk alone and a `HEAD` with no ledger make it false.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the rules.
 
 Deliberately not covered:
 - `RefusalStore`'s lock, which the caller holds.
+- The launch that leaves the whole tree out: `tests/test_engine_run.py`.
 """
 
 import os
@@ -20,10 +23,19 @@ from devscene_flow_host.host.end_of_run_record import (
     EndOfRunRecord,
     RecordedTree,
     end_of_run_record_path,
+    unfinished_end_of_run,
 )
+from round_fixtures import commit, init_repo
 
 _DIRECTORY = ("state", ".flow_walker_state", "end_of_run_checks")
 _HEAD: Final = "0a1b" * 10
+_LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 
 def _record(tmp_path: Path, branch: str = "feat/x") -> EndOfRunRecord:
@@ -107,3 +119,58 @@ def test_branches_that_differ_only_by_a_slash_are_kept_apart(tmp_path: Path) -> 
     assert _record(tmp_path, "feat_x").read() == RecordedTree(_HEAD, {"b.md": "absent"})
     _record(tmp_path, "feat/x").clear()
     assert _record(tmp_path, "feat%2Fx").read() == RecordedTree(_HEAD, {"c.md": "absent"})
+
+
+def _write(root: Path, rel: str, text: str) -> Path:
+    path = root / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _round_ledger(complete: str) -> str:
+    return (
+        "# Flow progress — feat_x   (engine: user_review, round 1)\n\n"
+        f"- [x] R5c. Clarification digest resolved\n- [{complete}] R5. Round complete\n"
+    )
+
+
+def _repo(tmp_path: Path, rel: str, text: str) -> Path:
+    root = tmp_path / "repo"
+    init_repo(root)
+    commit(root, [_write(root, rel, text)], "one")
+    return root
+
+
+@pytest.mark.parametrize(
+    ("complete", "recorded", "expected"),
+    [("x", True, True), ("-", True, True), ("x", False, False), (" ", True, False)],
+    ids=["r5-done", "r5-skipped", "no-record", "r5-open"],
+)
+def test_the_step_is_unfinished_only_with_r5_resolved_and_a_record(
+    tmp_path: Path, complete: str, recorded: bool, expected: bool
+) -> None:
+    root = _repo(tmp_path, _LEDGER, _round_ledger(complete))
+    if recorded:
+        _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert unfinished_end_of_run(root, "state", "feat_x") is expected
+
+
+def test_an_undecodable_record_leaves_the_step_unfinished(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _LEDGER, _round_ledger("x"))
+    _write(root, "state/.flow_walker_state/end_of_run_checks/feat_x.json", "not json")
+    assert unfinished_end_of_run(root, "state", "feat_x") is True
+
+
+def test_an_r5_tick_on_disk_alone_leaves_a_record_uncounted(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _LEDGER, _round_ledger(" "))
+    _write(root, _LEDGER, _round_ledger("x"))
+    _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert unfinished_end_of_run(root, "state", "feat_x") is False
+
+
+def test_a_record_does_not_count_when_head_holds_no_ledger(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "a.md", "a\n")
+    _write(root, _LEDGER, _round_ledger("x"))
+    _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert unfinished_end_of_run(root, "state", "feat_x") is False

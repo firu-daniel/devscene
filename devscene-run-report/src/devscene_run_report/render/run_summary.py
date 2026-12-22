@@ -22,7 +22,8 @@ The rule:
   `replace_file`.
 
 Deliberately not covered:
-- Committing the file: the engine session commits it through `--artifact run-summary`.
+- Committing the file: the engine session or the run driver commits it through
+  `--artifact run-summary`.
 - Reading any record: the caller reads the three records and passes their values in.
 - The session's own witnessed additions to the file, which are not this module's.
 """

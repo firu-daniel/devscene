@@ -36,9 +36,10 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Last, and only when the `task` engine handed off `NEXT_DONE`,
-`run_end_of_run_step` runs the configured end-of-run checks, so they cover the files those two
-commits land: `passed` answers the hand-off, `park` answers `stopped: park`, each with the step's
+back to its bytes at `HEAD`. Last, and only when the drive, on either engine, handed off
+`NEXT_DONE`, `run_end_of_run_step` runs the configured end-of-run checks, so they cover the files
+those two commits land; a hand-off at an entry runs no check, since an engine session finishes
+that run. `passed` answers the hand-off, `park` answers `stopped: park`, each with the step's
 `consumed` added to the engine's without duplicates. **Nothing that writes a file on the branch may
 run after the step.** Narration is appended to `--log`: a row's lines under its phase's prefix —
 `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a fresh drive,
@@ -49,8 +50,8 @@ clarification-digest row, `[complete-drive] ` for the run-complete row, and on t
 engine `[fixplan-drive] ` for the fix-planning row, `[fixes-drive] ` for the fix row,
 `[uitests-drive] ` for the UI-test plan row, `[roundgates-drive] ` for the round's Run gates
 row, `[roundstats-drive] ` for the round's statistics row, `[roundobs-drive] ` for the round's
-observations row and `[rounddigest-drive] ` for the round's clarification-digest row — the
-end-of-run step's under
+observations row, `[rounddigest-drive] ` for the round's clarification-digest row and
+`[roundcomplete-drive] ` for the round's completion row — the end-of-run step's under
 `END_OF_RUN_NARRATION`, `[checks-drive] `, and the driver's own lines, a fault's cause included,
 under `DRIVE_NARRATION`, `[run-drive] `.
 
@@ -102,7 +103,6 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
-from devscene_flow_host.records.ledger import TASK_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 
 PROGRAM: Final = "devscene-run-driver"
@@ -385,11 +385,7 @@ async def _drive(
         )
         if not_committed is not None:
             drive(not_committed)
-    if (
-        invocation.engine == TASK_ENGINE
-        and outcome.kind == "handed_off"
-        and outcome.next_entry == NEXT_DONE
-    ):
+    if outcome.kind == "handed_off" and outcome.next_entry == NEXT_DONE:
         outcome = await _end_of_run(
             outcome,
             EndOfRunRequest(

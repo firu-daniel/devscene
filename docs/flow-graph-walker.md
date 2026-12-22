@@ -1054,3 +1054,31 @@ This supersedes, above:
 - the script's hand-off, the heading, the notification and the comment: `cli/test/run-summary-script.test.mjs`, `ledger-phases.test.mjs`, `watcher-completed-summary.test.mjs` and `remote-deliver.test.mjs`.
 
 No suite runs the engine session's own steps in Override M.
+
+### A user-review round's completion
+
+**Decision 2026-12-22 (`feat_user_review_done_summary_driver`).** With `execution.scriptDrivenPlanning` on, the run driver also finishes a headless round. Once `R5c` is resolved, it walks `cli/templates/scripts/flows/user_review_run_complete.graph.json`: it makes the completion check, has the main checkout's `run-summary.sh write-round <branch>` add the round's section to the run summary, and commits the file with `R5` ticked. It then applies the configured `endOfRunChecks` and hands off `done`, after which no engine session starts. The row is last in the user-review table, owns `R5`, and narrates `[roundcomplete-drive] ` (`host/phases.py` → `REVIEW_COMPLETE_PHASE`; `host/review_complete_run.py` → `run_review_complete_row`). Its functions are the task run's, told which engine they serve (`host/run_complete_step.py` → `RunCompleteFunctions`, its `engine`). Each completion decision, with its reason:
+
+- **The section and the `R5` tick land in one commit, writing or committing the section is best-effort, and a failed completion check parks.** A failed write or commit is logged and `R5` is ticked alone. The check reads every entry but `R5` (`host/completion_check.py` → `check_completion`, `TERMINAL_ENTRIES`). As in every row, a refused tick or a function that failed outright parks too. **Reason:** the task prompt decides it for a round, as it was decided on 2026-12-16 for the task run.
+- **A script writes the section, and one already in the file is never changed by it**, whoever wrote it. **Reason:** decided on 2026-12-15 for the run summary, and it holds for a round.
+- **A failed step leaves no summary modified or staged.** The file goes back to its bytes at `HEAD` (`host/put_back.py` → `put_back_to_head`); one `HEAD` does not hold stays on disk untracked, for the next round to commit. **Reason:** the next round's working tree check would park on a modified or staged file.
+- **A drive stopped inside the step runs it again from `check` while `R5` is open in `HEAD`** (`host/review_complete_run.py` → `RERUN_LINE`). **Reason:** a job's next checkout lacks the uncommitted section, and a check made before the stop may no longer hold.
+- **A parked check whose question is gone runs again** (`host/review_complete_run.py` → `RECHECK_LINE`). **Reason:** the watcher archives an answer when a stop ends the launch it was given for, so the walk would otherwise stay parked with nothing left to answer.
+
+Each end-of-run decision, with its reason:
+
+- **The checks run after every other step that writes a file on the branch, from the main checkout only, and a finding is fixed or the round parks** (`commands/run_driver.py`; `host/end_of_run_step.py` → `run_end_of_run_step`). **Reason:** the task prompt decides it for a round, as it was decided on 2026-12-19 for the task run.
+- **A round an engine session finishes gets no end-of-run checks** (decided 2026-12-22): with the setting off, or taken over at an entry the driver handed off at. **Reason:** the engine session is removed from headless runs later.
+- **The working tree check leaves every path out while `R5` is resolved in `HEAD` and the end-of-run record exists** (`host/end_of_run_record.py` → `unfinished_end_of_run`; decided 2026-12-22). **Reason:** every stop with a fix not yet committed would otherwise need a person. **Cost:** another uncommitted edit made at that point cannot be told from the step's own. A park with no record is answered in the main checkout, so an edit in the run copy still parks the launch then.
+- **A driver stop other than a park over a finished round, with a check configured, is `paused` / `unfinished`, not `completed`** (`cli/templates/scripts/autonomous-watcher.sh` → `classify_run_exit`). **Reason:** the checks run after `R5` is ticked, so the ledger cannot show that they are owed.
+- **A round in flight gets no migration, and may park once on the graph-change question.** **Reason:** this work is unreleased.
+
+This supersedes, above, for a round the driver finishes:
+
+- in `### A user-review round's section of the run summary`, that the engine session makes the completion check and runs the script with `execution.scriptDrivenPlanning` on: it does so only for a round it finishes itself;
+- in `### A user-review round's clarification digest`, the hand-off at `R5`, in its opening paragraph and in its own list of what it supersedes: the driver goes on to the completion row and hands off `done`. In its **Not yet run.**, and in that of `### A user-review round's section of the run summary`, a real run no longer has to show a session entering at `R5`;
+- in `### A user-review round's closing entries`, in the bullet **The engine session starts at the entry the driver handed off at**, that the completion check and the Done summary stay with the engine session;
+- in `### The start of a user-review round`, the bullet **A round gets no end-of-run checks**: a round the driver finishes gets them, and the watcher reads its finished ledger as owing them after a driver stop other than a park;
+- in `### The end-of-run checks — a step after the phase table`, that the checks are the last thing a task run does, and a task run's only.
+
+**Not yet run.** No real run has walked this row, or the end-of-run checks on a round, locally or in a GitHub job. Still to be shown by one: the commit that carries the section with `R5` ticked on a real round; that no engine session starts and the `completed` notification names the file; that a finding in that section is fixed and committed; and that a job stopped before the step is continued by the next job. The behaviour above is held with the agents stubbed: by `devscene-flow-host/tests/test_user_review_complete_drive.py`, `test_user_review_complete_interruptions.py` and `test_user_review_end_of_run_drive.py` through whole drives, and for the launch and the classification by `cli/test/watcher-planning-driver.test.mjs`.

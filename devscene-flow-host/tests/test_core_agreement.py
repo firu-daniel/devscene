@@ -19,7 +19,9 @@ round's improvement-observations graph,
 clarification-digest graph, `cli/templates/scripts/flows/task_clarification_digest.graph.json`,
 its user-review round's clarification-digest graph,
 `cli/templates/scripts/flows/user_review_clarification_digest.graph.json`,
-and its run-complete graph, `cli/templates/scripts/flows/task_run_complete.graph.json`, to
+its run-complete graph, `cli/templates/scripts/flows/task_run_complete.graph.json`, and its
+user-review round's run-complete graph,
+`cli/templates/scripts/flows/user_review_run_complete.graph.json`, to
 the plugin documents they duplicate —
 checks 5 `ledger-id-known`, 6 `findings-folder-in-core`,
 7 `cap-matches-core` and 10 `prompt-source-in-core`, checks 6 and 7 only on a graph with
@@ -56,7 +58,7 @@ into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason 
 UI-test plan graph no check 7, check 14 requiring each function's `landed_wrong` and a
 `<writer_ask>` park to resume at `ui_tests_writer`, and check 21 `update-tick`, holding the routes
 to `tick` and the capped `redo` route back to the writer; for the docs-survey,
-branch-statistics, both improvement-observations, both clarification-digest and run-complete
+branch-statistics, both improvement-observations, both clarification-digest and both run-complete
 graphs check 14
 requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's `land`, `save`,
 `close` and `finish` — and refuses to pass when an owner document, section or phrase yields
@@ -131,6 +133,7 @@ _REVIEW_OBSERVATIONS_GRAPH = _FLOWS / "user_review_improvement_observations.grap
 _DIGEST_GRAPH = _FLOWS / "task_clarification_digest.graph.json"
 _REVIEW_DIGEST_GRAPH = _FLOWS / "user_review_clarification_digest.graph.json"
 _COMPLETE_GRAPH = _FLOWS / "task_run_complete.graph.json"
+_REVIEW_COMPLETE_GRAPH = _FLOWS / "user_review_run_complete.graph.json"
 _BRANCH_B1_SOURCE = (
     "instructions/plan_orchestration_instructions_core.md → ## Phase B — End-of-branch general"
     " review → ### B.1 Generate the review plan"
@@ -255,6 +258,11 @@ def _complete_json() -> dict[str, Any]:
     return loaded
 
 
+def _review_complete_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_REVIEW_COMPLETE_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
 def _branch_json_with_pushed(edge: dict[str, str] | None) -> dict[str, Any]:
     """`questions_push`'s `pushed` replaced by `edge`, or removed with `None`; `generate`'s
     `questions` routes to `answer`, a route no agreement check reads, to keep `answer` reachable."""
@@ -288,6 +296,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
         "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
         "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),
+        "user_review_run_complete": load_graph_file(_REVIEW_COMPLETE_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -1747,6 +1756,23 @@ def test_a_run_complete_tick_that_landed_wrong_routed_to_a_node_is_found() -> No
     ]
 
 
+def test_the_round_run_complete_graph_agrees_with_its_function_table() -> None:
+    assert core_agreement_violations(load_graph_file(_REVIEW_COMPLETE_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_round_run_complete_tick_that_landed_wrong_routed_to_a_node_is_found() -> None:
+    graph = _review_complete_json()
+    graph["nodes"]["tick"]["outcomes"]["landed_wrong"] = {"to": "complete_end"}
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.tick.outcomes.landed_wrong",
+            "function-park-resumes: node 'tick' routes 'landed_wrong' to a node, not to an"
+            " interrupt binding",
+        )
+    ]
+
+
 def test_the_real_fix_planning_graph_agrees_with_the_real_documents() -> None:
     assert core_agreement_violations(load_graph_file(_FIX_PLANNING_GRAPH), _REPO_ROOT) == []
 
@@ -2603,6 +2629,10 @@ def test_a_row_with_no_graph_is_found() -> None:
             "tables.user_review[6]",
             "phase-table: flow 'user_review_clarification_digest' has no graph to check",
         ),
+        Violation(
+            "tables.user_review[7]",
+            "phase-table: flow 'user_review_run_complete' has no graph to check",
+        ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
         Violation(
             "setup.user_review[0]", "phase-table: flow 'user_review_setup' has no graph to check"
@@ -2655,6 +2685,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
             "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
             "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),
+            "user_review_run_complete": load_graph_file(_REVIEW_COMPLETE_GRAPH),
             "other_setup": _real_setup_graph(),
         },
         setup_tables={"task": (row,)},
@@ -2689,6 +2720,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
             "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
             "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),
+            "user_review_run_complete": load_graph_file(_REVIEW_COMPLETE_GRAPH),
             "task_setup": load_graph(graph),
             "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
         },

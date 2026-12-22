@@ -63,8 +63,9 @@ The rule:
   UI-test plan entry `RU` (`UI_TEST_PLAN_ENTRY`), its Run gates entry `RG`
   (`USER_REVIEW_RUN_GATES_ENTRY`), the round's statistics entry `R5s`
   (`REVIEW_STATISTICS_ENTRY`), the round's improvement-observations entry `R5o`
-  (`REVIEW_OBSERVATIONS_ENTRY`) or the round's clarification-digest entry `R5c`
-  (`REVIEW_DIGEST_ENTRY`), any other a `ValueError`. The first line
+  (`REVIEW_OBSERVATIONS_ENTRY`), the round's clarification-digest entry `R5c`
+  (`REVIEW_DIGEST_ENTRY`) or the round-complete entry `R5` (`ROUND_COMPLETE_ENTRY`), any other a
+  `ValueError`. The first line
   opening an entry's mark decides; `- [ ] <id>.` becomes `- [x] <id>.` with the rest of the line
   kept and returns `True`; `[x]` or `[-]` leaves the file untouched and returns `False`. The file
   is replaced atomically, through a temporary file in its own directory and `os.replace`, with mode
@@ -111,6 +112,7 @@ from devscene_flow_host.records.ledger import (
     REVIEW_DIGEST_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_STATISTICS_ENTRY,
+    ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
@@ -171,6 +173,7 @@ _FLIPPABLE_ENTRIES: Final = (
     REVIEW_STATISTICS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_DIGEST_ENTRY,
+    ROUND_COMPLETE_ENTRY,
 )
 REVIEW_PLAN_FILE_UNIT: Final = "review_plan_file"
 
@@ -421,7 +424,7 @@ def flip_ledger_entry(repo_root: Path, state_dir: str, branch: str, entry: str) 
     if entry not in _FLIPPABLE_ENTRIES:
         raise ValueError(
             "flip_ledger_entry takes P1, P2, P3, A, A1.5g, A1.5f, A2g, A2f, Bg, Bm, C2g, C2m, C2f,"
-            f" C, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5s, R5o or R5c, not '{entry}'"
+            f" C, G, Dd, Ds, Do, Dc, D, R3, RU, RG, R5s, R5o, R5c or R5, not '{entry}'"
         )
     path = ledger_path(repo_root, state_dir, branch)
     rel = path.relative_to(repo_root).as_posix()

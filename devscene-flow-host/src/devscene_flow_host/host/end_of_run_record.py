@@ -1,4 +1,5 @@
-"""What was uncommitted before the end-of-run step's first fix: the host's own per-branch file.
+"""What was uncommitted before the end-of-run step's first fix: the host's own per-branch file; and
+`unfinished_end_of_run`, whether a finished user-review round still owes that step a commit.
 
 Branch `b`'s file is
 `<repo_root>/<stateDir>/.flow_walker_state/end_of_run_checks/<quote(b, safe="")>.json`. It holds
@@ -13,10 +14,18 @@ The rule:
 - A path that is not UTF-8 keeps its bytes: JSON's ASCII escapes carry `os.fsdecode`'s surrogates.
 - Every write and clear happens while the caller holds `RefusalStore`'s lock; this module takes no
   lock of its own. `read` takes none, because `write` replaces the file whole.
+- `unfinished_end_of_run` is true while the ledger `HEAD` holds, never the one on disk, has
+  `ROUND_COMPLETE_ENTRY` resolved and the branch's record exists, an undecodable one included: the
+  record exists only while a fix, or an answer to one, is owed a commit. While `R5` is open, or
+  `HEAD` has no ledger, a record is a task run's or an older round's and does not count.
+
+**What cannot be told apart:** while the record exists, any other uncommitted edit cannot be told
+from the step's own, so it does not park the launch either; that cost is accepted.
 
 Deliberately not covered:
 - When the record is written or cleared, and which changes are a fix's: the end-of-run step's.
 - Removing a finished branch's file.
+- The working-tree check that parks on other edits: `host/engine_run.py` and the setup row's.
 """
 
 import json
@@ -28,6 +37,11 @@ from urllib.parse import quote
 
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.ledger import (
+    RESOLVED_VALUES,
+    ROUND_COMPLETE_ENTRY,
+    read_committed_ledger_entries,
+)
 
 END_OF_RUN_DIRECTORY: Final = "end_of_run_checks"
 _VERSION: Final = 1
@@ -72,6 +86,14 @@ class EndOfRunRecord:
 
     def clear(self) -> None:
         self._path.unlink(missing_ok=True)
+
+
+def unfinished_end_of_run(repo_root: Path, state_dir: str, branch: str) -> bool:
+    marks = {e.id: e.mark for e in read_committed_ledger_entries(repo_root, state_dir, branch)}
+    return (
+        marks.get(ROUND_COMPLETE_ENTRY) in RESOLVED_VALUES
+        and EndOfRunRecord(repo_root, state_dir, branch).read() is not None
+    )
 
 
 def _decode(raw: bytes) -> RecordedTree:

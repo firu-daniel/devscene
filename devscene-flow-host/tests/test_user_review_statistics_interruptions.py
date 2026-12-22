@@ -59,7 +59,7 @@ _GRAPH: Final = (
     / "flows"
     / "user_review_branch_statistics.graph.json"
 )
-_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
+_NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _UPDATE: Final = "chore: Update branch statistics for feat_x"
 _UPDATE_CALL: Final = "--artifact statistics-update --flip R5s --push"
 _FIRST: Final = "# Branch statistics\n\nstatus: post-user-review, first draft\n"
@@ -114,9 +114,9 @@ def _assert_branch(run: ReviewStatisticsRun, *drives: StatisticsDrive) -> None:
 
 
 def _assert_resumed(drive: StatisticsDrive, *, rewritten: bool) -> None:
-    """The drive after an interruption: one writer, one commit, `R5` next, as `R5o` and `R5c`
-    are planted `[x]`, and no question."""
-    assert drive.drive.answer == _NEXT_R5
+    """The drive after an interruption: one writer, one commit, `done` next, as `R5o`,
+    `R5c` and `R5` are planted `[x]`, and no question."""
+    assert drive.drive.answer == _NEXT_DONE
     assert _sessions(drive) == 1
     assert _statistics_calls(drive) == [_UPDATE_CALL]
     (update,) = [commit for commit in drive.drive.commits if commit.subject == _UPDATE]
@@ -344,7 +344,7 @@ def test_a_drive_lost_after_the_commit_runs_no_writer_and_commits_nothing_again(
 
     resumed = run.statistics_drive(writer=[written(_UPDATED)])
 
-    assert resumed.drive.answer == _NEXT_R5
+    assert resumed.drive.answer == _NEXT_DONE
     assert _sessions(resumed) == 0
     # `host/statistics_step.py`: with `R5s` resolved in `HEAD` the wrapper is called again and
     # answers nothing-to-commit.

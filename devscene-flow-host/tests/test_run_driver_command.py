@@ -10,9 +10,10 @@ first drive's
 `graph-hash` before the setup row, which commits `ledger` and then `ledger-flip --entry P0` on
 every drive, a `graph_stop` answer reaching no setup row, commits the branch's observations file
 once, last, on a hand-off, a kill switch and a fault alike, and is declared as the console script
-`[project.scripts]` names. A finished `user_review` round hands off `done` without running a
-configured end-of-run check, and its observations file carries no `# Task run (Phase D)` label,
-which a task run's ends with.
+`[project.scripts]` names. A finished `user_review` round runs its configured end-of-run
+check after the hand-off line, narrated under `[checks-drive] `, and still answers `next: done`;
+with no check configured it logs no such line. Its observations file carries no
+`# Task run (Phase D)` label, which a task run's ends with.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
 printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
@@ -347,9 +348,22 @@ _FINISHED_ROUND: Final = (
 _LABEL: Final = "# Task run (Phase D)\n"
 
 
-def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing_label(
-    tmp_path: Path,
-) -> None:
+_ROUND_LOG: Final = (
+    _SETUP_PASSED,
+    "[run-drive] phase user_review_fix_planning: resolved",
+    "[run-drive] phase user_review_fixes: resolved",
+    "[run-drive] phase user_review_ui_test_plan: resolved",
+    "[run-drive] phase user_review_run_gates: resolved",
+    "[run-drive] phase user_review_branch_statistics: resolved",
+    "[run-drive] phase user_review_improvement_observations: resolved",
+    "[run-drive] phase user_review_clarification_digest: resolved",
+    "[run-drive] phase user_review_run_complete: resolved",
+    "[run-drive] hand-off: next done",
+)
+
+
+def _plant_finished_round(tmp_path: Path) -> Path:
+    """A repository whose committed ledger is a finished round's, with no end-of-run check."""
     root = tmp_path / "repo"
     _plant_repo(root)
     (root / _LEDGER).write_text(
@@ -365,6 +379,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
                     "user_review_branch_statistics",
                     "user_review_improvement_observations",
                     "user_review_clarification_digest",
+                    "user_review_run_complete",
                 ),
             )
         ),
@@ -376,6 +391,19 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     index = review.with_name("feat_x_fix_plan.md")
     index.write_text("# Fix plan\n\n## Phase 2 Readiness — Ordered Fix List\n", encoding="utf-8")
     commit(root, [root / _LEDGER, index], "fixture: the finished round")
+    return root
+
+
+def _round_argv(root: Path, log: Path) -> list[str]:
+    argv = _argv(root, log)
+    argv[argv.index("--engine") + 1] = "user_review"
+    return argv
+
+
+def test_a_finished_round_runs_its_end_of_run_check_and_hands_off_done_with_no_closing_label(
+    tmp_path: Path,
+) -> None:
+    root = _plant_finished_round(tmp_path)
     ran = tmp_path / "check-ran"
     for name in ("check.sh", "fix.sh"):
         script = root / "bin" / name
@@ -385,25 +413,23 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
     config["endOfRunChecks"] = [{"name": "c", "check": "bin/check.sh", "fix": "bin/fix.sh"}]
     (root / "devscene.config.json").write_text(json.dumps(config), encoding="utf-8")
     log = tmp_path / "run.log"
-    argv = _argv(root, log)
-    argv[argv.index("--engine") + 1] = "user_review"
 
-    assert _main(argv) == (0, "consumed:\nnext: done\n", "")
+    assert _main(_round_argv(root, log)) == (0, "consumed:\nnext: done\n", "")
     assert log.read_text(encoding="utf-8").splitlines() == [
-        _SETUP_PASSED,
-        "[run-drive] phase user_review_fix_planning: resolved",
-        "[run-drive] phase user_review_fixes: resolved",
-        "[run-drive] phase user_review_ui_test_plan: resolved",
-        "[run-drive] phase user_review_run_gates: resolved",
-        "[run-drive] phase user_review_branch_statistics: resolved",
-        "[run-drive] phase user_review_improvement_observations: resolved",
-        "[run-drive] phase user_review_clarification_digest: resolved",
-        "[run-drive] hand-off: next done",
+        *_ROUND_LOG,
+        "[checks-drive] c: running the check bin/check.sh",
     ]
-    assert not ran.exists()
+    assert ran.exists()
     observed = (root / _OBSERVATIONS).read_text(encoding="utf-8")
     assert observed.startswith("# Run driver — ")
     assert _LABEL not in observed
+
+
+def test_a_finished_round_with_no_check_configured_logs_no_check_line(tmp_path: Path) -> None:
+    root = _plant_finished_round(tmp_path)
+    log = tmp_path / "run.log"
+    assert _main(_round_argv(root, log)) == (0, "consumed:\nnext: done\n", "")
+    assert log.read_text(encoding="utf-8").splitlines() == list(_ROUND_LOG)
 
 
 def test_a_task_runs_observations_end_with_the_closing_label(tmp_path: Path) -> None:

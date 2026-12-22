@@ -3,15 +3,17 @@
 
 The rule:
 - `FAILURE_OUTCOME` is the outcome a run records for a failed call or dispatch.
-- `function_failure_park(node, result)` is the park of an `Interrupt` taken at the function node
-  `node`: raised by the node's id, never an agent and never a round, whichever text it carries.
+- `function_failure_park(node, result, entry=…)` is the park of an `Interrupt` taken at the function
+  node `node`: raised by the node's id, never an agent and never a round, whichever text it carries.
   Its text is picked by the result: a `Completed` `push_held` is `PUSH_HELD_TITLE` /
   `PUSH_HELD_BODY`, quoting the held workflow paths from `detail`; a `Completed` `landed_wrong` is
   `LANDED_WRONG_TITLE` / `LANDED_WRONG_BODY`, quoting the `commit_sha:` reason from `detail`; a
   `Completed` `incomplete` is `host/run_complete_park.py` → `incomplete_park`'s text, quoting the
-  completion check's `detail`; any other result is `FAILURE_TITLE` / `FAILURE_BODY`, quoting
-  `Failed.reason`, else `Completed.detail`. A quote with nothing to quote is `NOT_CAPTURED`.
-  Every body names the node and ends with one `## Q1 — …` question whose answer re-runs the node.
+  completion check's `detail` and naming `entry`, the ledger entry the failed check leaves open,
+  `RUN_COMPLETE_ENTRY` when not given and used by no other text; any other result is
+  `FAILURE_TITLE` / `FAILURE_BODY`, quoting `Failed.reason`, else `Completed.detail`. A
+  quote with nothing to quote is `NOT_CAPTURED`. Every body names the node and ends with one
+  `## Q1 — …` question whose answer re-runs the node.
 - `raised_by_node(raised_by)` is a question's origin node as a park writes it: the text before its
   first space, the park's line being `Raised by: <node> (script-driven planning)`; `""` for
   `None`. It is the bare-node reading.
@@ -47,6 +49,7 @@ from devscene_flow_host.host.planning_functions import LANDED_WRONG_OUTCOME, PUS
 from devscene_flow_host.host.run_complete_park import INCOMPLETE_OUTCOME, incomplete_park
 from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.records.clarifications import AnsweredPair
+from devscene_flow_host.records.ledger import RUN_COMPLETE_ENTRY
 
 FAILURE_OUTCOME: Final = "error"
 NOT_CAPTURED: Final = "not captured"
@@ -93,7 +96,9 @@ class FunctionPark:
     body: str
 
 
-def function_failure_park(node: FunctionNode, result: NodeResult | None) -> FunctionPark:
+def function_failure_park(
+    node: FunctionNode, result: NodeResult | None, *, entry: str = RUN_COMPLETE_ENTRY
+) -> FunctionPark:
     reason: str | None = None
     if isinstance(result, Failed):
         reason = result.reason or None
@@ -101,7 +106,7 @@ def function_failure_park(node: FunctionNode, result: NodeResult | None) -> Func
         reason = result.detail or None
     quoted = reason or NOT_CAPTURED
     if isinstance(result, Completed) and result.outcome == INCOMPLETE_OUTCOME:
-        incomplete_title, incomplete_body = incomplete_park(node.id, quoted)
+        incomplete_title, incomplete_body = incomplete_park(node.id, quoted, entry)
         return FunctionPark(raised_by=node.id, title=incomplete_title, body=incomplete_body)
     title, body = FAILURE_TITLE, FAILURE_BODY
     if isinstance(result, Completed) and result.outcome == PUSH_HELD_OUTCOME:

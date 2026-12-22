@@ -1,16 +1,19 @@
-"""The main checkout's `run-summary.sh write <branch>`, run in the run copy and read into a value.
+"""The main checkout's `run-summary.sh write <branch>` or `run-summary.sh write-round <branch>`, run
+in the run copy and read into a value.
 
 The rule: the answer is read as `run-summary.sh`'s header states it (`cli/templates/scripts/
 run-summary.sh` → USAGE, EXIT CODES; `devscene-run-report/README.md` → `## The command line`):
 - `summary_script_path` is the main checkout's `<scriptsDir>/run-summary.sh`, `scriptsDir` read
   through `read_config`, never the run copy's.
-- `write_summary` runs `bash <script> write <branch>` as one fixed argument vector with no shell,
+- `write_summary` runs `bash <script> <verb> <branch>` as one fixed argument vector with no shell,
   its working directory the run copy, its environment exactly `environ`, stdout and stderr both
-  captured. On `asyncio.CancelledError` the child is killed and awaited, and the cancellation
+  captured. `verb` is `write` (`WRITE_VERB`, the default) for a task run or `write-round`
+  (`WRITE_ROUND_VERB`) for a user-review round, whose number the script takes from the branch's
+  ledger. On `asyncio.CancelledError` the child is killed and awaited, and the cancellation
   re-raised. An `OSError` launching `bash` propagates.
 - Exit `0` whose first stdout line is `written: <path>` or `unchanged: <path>` is a
   `SummaryAnswer`: the path after the prefix, `written` for the first prefix, and every later
-  stdout line verbatim as the task-run section.
+  stdout line verbatim as the task run's or the round's section.
 - Exit `0` with neither prefix on the first line, and any non-zero exit (`1` a refusal, `2` a
   fault, each one `run-summary: <cause>` line on stderr), is a one-line `SummaryScriptError`;
   a non-zero exit's message carries stderr's first non-empty line, else `no message`.
@@ -31,6 +34,7 @@ from devscene_flow_host.records.config import read_config
 
 SUMMARY_SCRIPT: Final = "run-summary.sh"
 WRITE_VERB: Final = "write"
+WRITE_ROUND_VERB: Final = "write-round"
 WRITTEN_PREFIX: Final = "written: "
 UNCHANGED_PREFIX: Final = "unchanged: "
 
@@ -39,7 +43,7 @@ _NO_MESSAGE: Final = "no message"
 
 
 class SummaryScriptError(Exception):
-    """`run-summary.sh write` answered outside its success outcome; the message is one line."""
+    """`run-summary.sh` answered outside its success outcome; the message is one line."""
 
 
 @dataclass(frozen=True)
@@ -54,12 +58,17 @@ def summary_script_path(main_repo: Path) -> Path:
 
 
 async def write_summary(
-    main_repo: Path, worktree: Path, branch: str, environ: Mapping[str, str]
+    main_repo: Path,
+    worktree: Path,
+    branch: str,
+    environ: Mapping[str, str],
+    *,
+    verb: str = WRITE_VERB,
 ) -> SummaryAnswer:
     process = await asyncio.create_subprocess_exec(
         "bash",
         str(summary_script_path(main_repo)),
-        WRITE_VERB,
+        verb,
         branch,
         cwd=worktree,
         env=dict(environ),
@@ -75,7 +84,7 @@ async def write_summary(
         await process.wait()
         raise
     rc = process.returncode
-    call = f"{SUMMARY_SCRIPT} {WRITE_VERB}"
+    call = f"{SUMMARY_SCRIPT} {verb}"
     if rc != _SUCCESS_EXIT:
         cause = _NO_MESSAGE
         for line in stderr_bytes.decode("utf-8", errors="replace").splitlines():

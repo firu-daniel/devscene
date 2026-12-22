@@ -12,7 +12,7 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
 
 Deliberately not covered:
 - The ledger ids with no row, which the engine session runs: the task engine's `E`, and the
-  user-review engine's `R4`, `R5d` and `R5`.
+  user-review engine's `R4` and `R5d`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -30,6 +30,7 @@ from devscene_flow_host.host.loop_rows import (
     PARITY_REVIEW_FLOW,
     SKEPTIC_REVIEW_FLOW,
 )
+from devscene_flow_host.host.review_complete_flow import REVIEW_COMPLETE_FLOW
 from devscene_flow_host.host.review_digest_flow import REVIEW_DIGEST_FLOW
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
@@ -50,6 +51,7 @@ from devscene_flow_host.records.ledger import (
     REVIEW_DIGEST_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_STATISTICS_ENTRY,
+    ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
@@ -128,6 +130,10 @@ REVIEW_DIGEST_PHASE: Final = Phase(
     REVIEW_DIGEST_FLOW, (REVIEW_DIGEST_ENTRY,), "[rounddigest-drive] "
 )
 
+REVIEW_COMPLETE_PHASE: Final = Phase(
+    REVIEW_COMPLETE_FLOW, (ROUND_COMPLETE_ENTRY,), "[roundcomplete-drive] "
+)
+
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
     {
         TASK_ENGINE: (
@@ -152,6 +158,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             REVIEW_STATISTICS_PHASE,
             REVIEW_OBSERVATIONS_PHASE,
             REVIEW_DIGEST_PHASE,
+            REVIEW_COMPLETE_PHASE,
         ),
     }
 )

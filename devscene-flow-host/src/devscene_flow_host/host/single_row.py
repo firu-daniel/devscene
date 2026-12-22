@@ -5,7 +5,8 @@ The rule:
 - The caller gives what is the row's own: its `functions`; `executor`, which builds its executor
   over the drive's `NodeSessions`; `pause_phase`; `already_parked`, a template over `{node}`;
   `reentry_command`, the command the STOP line names, `REENTRY_COMMANDS[TASK_ENGINE]` when not
-  given; and `worked_in_this_drive`, false when not given.
+  given; `worked_in_this_drive`, false when not given; and `terminal_entry`, the ledger entry a
+  failed completion check's park names as open, `RUN_COMPLETE_ENTRY` when not given.
 - The entry, from the row's saved walk, a walk the store cannot read (its `ValueError`) counting
   as none, decided in this order:
   - any node of the graph in `host/row_walk.py` → `open_park_nodes` is `park`: `run_exits.
@@ -25,8 +26,8 @@ The rule:
 - Acting on the exit:
   - `End` is `handed_off`;
   - an `Interrupt` bound `ASK_BINDING` at function node `N` is `park`, its title and body
-    `call_failures.function_failure_park`'s over the node's `launch_result`, written through
-    `park_once`, raised by `<flow> <N>`;
+    `call_failures.function_failure_park`'s over the node's `launch_result` and
+    `terminal_entry`, written through `park_once`, raised by `<flow> <N>`;
   - `Halt("stop")`, `Halt("pause")` and `Halt("undelivered")` are `host/row_walk.py` →
     `act_on_halt`'s, with phase `pause_phase` and `reentry_command`;
   - every other exit is a `ValueError` worded `UNBOUND_EXIT`.
@@ -103,6 +104,7 @@ from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
+    RUN_COMPLETE_ENTRY,
     TASK_ENGINE,
     read_committed_ledger_entries,
 )
@@ -172,6 +174,7 @@ async def run_single_row(
     already_parked: str,
     reentry_command: str = REENTRY_COMMANDS[TASK_ENGINE],
     worked_in_this_drive: bool = False,
+    terminal_entry: str = RUN_COMPLETE_ENTRY,
 ) -> RowOutcome:
     graph = request.graph
     worktree = request.worktree
@@ -270,6 +273,7 @@ async def run_single_row(
         pause_phase=pause_phase,
         already_parked=already_parked,
         reentry_command=reentry_command,
+        terminal_entry=terminal_entry,
     )
     return RowOutcome(kind, tuple(pair.index for pair in pairs))
 
@@ -284,6 +288,7 @@ async def _act(
     pause_phase: str,
     already_parked: str,
     reentry_command: str,
+    terminal_entry: str,
 ) -> StopKind:
     graph = request.graph
     branch = request.branch
@@ -293,7 +298,9 @@ async def _act(
     if isinstance(exit_, Interrupt) and exit_.binding == ASK_BINDING:
         node = graph.nodes.get(exit_.node)
         if isinstance(node, FunctionNode):
-            park = function_failure_park(node, sessions.launch_result(node.id))
+            park = function_failure_park(
+                node, sessions.launch_result(node.id), entry=terminal_entry
+            )
             await park_once(
                 graph=graph,
                 node=node.id,

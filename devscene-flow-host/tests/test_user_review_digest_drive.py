@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: once a headless user-review round's `R5o` is resolved, a
 whole `devscene-run-driver --engine user_review` drive adds one block per question file the branch's
 clarification digest lacks, leaves every earlier block's bytes as they were, commits the digest with
-`R5c` ticked in one pushed commit and hands off at `R5`, and no failure of the digest stops it.
+`R5c` ticked in one pushed commit and, with `R5` planted `[x]`, hands off `done`, and no failure of
+the digest stops it.
 
 - Question files 1 and 2, whose text on disk differs from their planted blocks, change nothing;
   questions 3, 4 and 5 each get a block. With `R5o` open the same drive commits the observations
@@ -22,7 +23,7 @@ Deliberately not covered:
 - Stops, pauses, kills, budgets and lost drives: `tests/test_user_review_digest_interruptions.py`.
 - The text of a block in every case, hostile text and the other literals of an absent answer
   included: `tests/test_clarification_digest.py`.
-- The engine session's own `R5` tick: it is instruction prose.
+- The round's completion after the digest: `R5` is planted `[x]`.
 """
 
 import os
@@ -36,7 +37,7 @@ from fix_plan_drive_run import LEDGER, Commit
 from review_digest_drive_run import DIGEST, PLANTED_DIGEST, DigestDrive, ReviewDigestRun
 from review_observations_drive_run import OBSERVATIONS
 
-_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
+_NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _RECORD: Final = "chore: Record clarification digest for feat_x"
 _R5C_TICK: Final = "chore: Flow progress R5c for feat_x"
 _LOG: Final = "chore: Log improvement observations for feat_x"
@@ -120,14 +121,14 @@ def _assert_r5c_ticked_in(run: ReviewDigestRun, landed: Commit) -> None:
 # --- The ordinary round -------------------------------------------------------------------------
 
 
-def test_one_drive_commits_the_missing_blocks_with_r5c_and_hands_off_at_r5(
+def test_one_drive_commits_the_missing_blocks_with_r5c_and_hands_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = _parked_run(tmp_path, monkeypatch)
 
     drive = run.digest_drive()
 
-    assert drive.answer == _NEXT_R5, drive.log
+    assert drive.answer == _NEXT_DONE, drive.log
     assert _digest_calls(drive) == [_COMMIT_CALL]
     landed = _only(drive, _RECORD)
     assert landed.files == (DIGEST, LEDGER)
@@ -147,7 +148,7 @@ def test_with_r5o_open_one_drive_commits_the_observations_then_the_digest(
 
     drive = run.digest_drive()
 
-    assert drive.answer == _NEXT_R5, drive.log
+    assert drive.answer == _NEXT_DONE, drive.log
     landed = _only(drive, _RECORD)
     before = drive.commits[: drive.commits.index(landed)]
     (observed,) = [each for each in before if each.subject == _LOG]
@@ -180,7 +181,7 @@ def test_with_nothing_to_add_r5c_is_ticked_alone(
 
     drive = run.digest_drive()
 
-    assert drive.answer == _NEXT_R5, drive.log
+    assert drive.answer == _NEXT_DONE, drive.log
     assert _digest_calls(drive) == [_TICK_CALL]
     tick = _only(drive, _R5C_TICK)
     assert tick.files == (LEDGER,)
@@ -198,11 +199,11 @@ def test_a_second_drive_leaves_the_digest_as_committed(
 ) -> None:
     run = _parked_run(tmp_path, monkeypatch)
     first = run.digest_drive()
-    assert first.answer == _NEXT_R5, first.log
+    assert first.answer == _NEXT_DONE, first.log
 
     second = run.digest_drive()
 
-    assert second.answer == _NEXT_R5, second.log
+    assert second.answer == _NEXT_DONE, second.log
     assert _digest_calls(second) == []
     assert second.versions == (PLANTED_DIGEST, _EXTENDED)
     assert run.read(DIGEST) == _EXTENDED
@@ -214,7 +215,7 @@ def test_a_second_drive_leaves_the_digest_as_committed(
 def _assert_the_round_went_on(run: ReviewDigestRun, drive: DigestDrive, problem: str) -> None:
     """`R5c` ticked alone, the failure committed as an observation, no question, and a further
     drive that does not park."""
-    assert drive.answer == _NEXT_R5, drive.log
+    assert drive.answer == _NEXT_DONE, drive.log
     tick = _only(drive, _R5C_TICK)
     assert tick.files == (LEDGER,)
     _assert_r5c_ticked_in(run, tick)
@@ -230,7 +231,7 @@ def _assert_the_round_went_on(run: ReviewDigestRun, drive: DigestDrive, problem:
 
     further = run.digest_drive()
 
-    assert further.answer == _NEXT_R5, further.log
+    assert further.answer == _NEXT_DONE, further.log
     assert _digest_calls(further) == []
     assert run.questions() == asked
 
@@ -282,7 +283,7 @@ def test_no_committed_digest_holds_a_machine_path_a_question_or_an_answer_names(
 
     drive = run.digest_drive()
 
-    assert drive.answer == _NEXT_R5, drive.log
+    assert drive.answer == _NEXT_DONE, drive.log
     block = _block(
         3,
         _quoted("question_3.md", f"Asked. {cleaned}"),

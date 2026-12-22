@@ -1,0 +1,1 @@
+Before you answer, commit each correction to the branch: in the run's working copy for a local run, or pushed to the branch for a GitHub job. While `devscene.config.json` is modified in the run's working copy and not committed, the next launch parks on the modified file and does not run the check.

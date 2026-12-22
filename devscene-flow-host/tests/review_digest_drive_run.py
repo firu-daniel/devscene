@@ -3,8 +3,8 @@ digest end to end share one planted run, `review_observations_drive_run.py`'s wi
 digest of earlier blocks committed, whose commit wrapper commits only its own call's paths.
 
 `ReviewDigestRun` is `ReviewObservationsRun` with `digest_mark=" "` and round 2's `R5o` ticked,
-left open with `r5o_open`, `r5s_open` leaving `R5s` and so `R5o` open too. The run hands off at `R5`
-once the digest's row is past.
+left open with `r5o_open`, `r5s_open` leaving `R5s` and so `R5o` open too. `R5` is as
+`complete_mark` gives it, `[x]` by default, so a drive past the digest hands off `done`.
 - `planted` is committed at `DIGEST` before the drive, `None` for no digest. `PLANTED_DIGEST` holds
   a task run's driver block for question 1 and an engine session's block for question 2.
 - `clarify` writes question and answer files by name under the clarification directory, a name
@@ -95,8 +95,15 @@ class ReviewDigestRun(ReviewObservationsRun):
         r5o_open: bool = False,
         r5s_open: bool = False,
         planted: str | None = PLANTED_DIGEST,
+        complete_mark: str = "x",
     ) -> None:
-        super().__init__(tmp_path, monkeypatch, r5s_open=r5s_open, digest_mark=" ")
+        super().__init__(
+            tmp_path,
+            monkeypatch,
+            r5s_open=r5s_open,
+            digest_mark=" ",
+            complete_mark=complete_mark,
+        )
         wrapper = self._main / "bin" / "commit-on-branch.sh"
         inherited = wrapper.rename(wrapper.with_name("commit-inherited.sh"))
         wrapper.write_text(
