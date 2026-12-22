@@ -7,6 +7,11 @@ The rule:
   category must be one of `CATEGORIES`, each text is flattened to one line (`\\r` and `\\n` become
   spaces) and an empty problem is refused. `add` appends one; `put` replaces this drive's entry for
   its key in place; `add_once` adds nothing when the file already has the line `## <problem>`.
+- `add_closing` holds one entry under a round label, a line opening `ROUND_LABEL_PREFIX`; any other
+  label is a `ValueError`. It adds nothing and returns `False` when the entry's `## <problem>` line
+  is already in that label's block: the lines after the line equal to the label in what the file
+  held before this drive, up to the next line opening `# `, or this drive's held entries under the
+  same label. The same line anywhere else does not count.
 - `count_refused` and `report_stale` each keep one `tooling-gap` entry per drive through `put`. The
   first tallies refused calls and the sessions that had them per agent, in agent name order. The
   second joins the drive's distinct stale or missing conventions-document items with `; `, less any
@@ -25,9 +30,20 @@ The rule:
   `CommitPointError`.
 - The file is what it held before this drive, less a trailing `closing_label`; then this drive's
   section, `# Run driver — <UTC ts>` and its entries, present only once it has an entry or when this
-  drive created the file; then the target's `closing_label`. With an empty label no label line is
+  drive created the file; then each round label's held entries, at the end of that label's block
+  where the earlier text holds the label line, otherwise as the label line, a blank line and the
+  entries; then the target's `closing_label`. With an empty closing label no label line is
   written, and one the file already holds stays where it is. A file that needs no change is not
-  rewritten.
+  rewritten. A held entry and its label line are rewritten and scrubbed as every entry is.
+- A held entry reaches no commit but `commit`'s: the record never holds one, and `finish` first
+  drops every held entry not yet committed and rewrites the file without it; when that rewrite
+  fails it commits nothing. `commit` lands held entries like any other and `put_back` treats them
+  like any other.
+- `start` drops from the file each line opening `ROUND_LABEL_PREFIX` that the file at `HEAD` does
+  not hold as a line, a file `HEAD` does not hold holding none, with every line after it up to the
+  next line opening `# `, before the text becomes this drive's base, and rewrites the file. Each
+  drop is one `DROPPED_LINE` log line. A failure to read the file at `HEAD` is one `observations: `
+  log line and drops nothing. A file with no such line is not compared with `HEAD`.
 - `CLOSING_LABELS` maps an engine to the label its file ends on, empty for none.
 - The whole text passes through `rewrite_machine_paths`. This drive's entries pass through it and
   then through `scrub_absolute_paths` first, in that order, so a path under a needle keeps its
@@ -61,6 +77,9 @@ Deliberately not covered:
   the file after the next `start`, since the record does not say what it replaced.
 - A record left by an earlier run of the same branch name: the watcher removes it when it cuts the
   branch (`cli/templates/scripts/autonomous-watcher.sh` → `process_inbox_file`).
+- An engine session's own round block that a killed session left uncommitted: `start` drops it as
+  well, since a resumed session writes its own block again.
+- A round label whose text changed between two drives: it is a second block.
 """
 
 import json
@@ -82,6 +101,7 @@ from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import (
     OBSERVATIONS_DIRECTORY as OBSERVATIONS_DIRECTORY,
 )
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import TASK_ENGINE, USER_REVIEW_ENGINE
 from devscene_flow_host.records.machine_paths import (
@@ -107,6 +127,8 @@ CLOSING_LABELS: Final[Mapping[str, str]] = MappingProxyType(
 )
 OBSERVATIONS_ARTIFACT: Final = "observations"
 SECTION_HEADING: Final = "# Run driver — "
+ROUND_LABEL_PREFIX: Final = "# User-review fix round "
+DROPPED_LINE: Final = "observations: '{rel}': the uncommitted block '{label}' was dropped"
 REFUSED_PROBLEM: Final = "Agent sessions had refused tool calls"
 STALE_PROBLEM: Final = "The plan writer reported stale or missing conventions documents"
 SESSIONS_PROBLEM: Final = "Agent sessions of this drive"
@@ -160,6 +182,8 @@ class _Entry:
     block: str
     in_file: bool = False
     committed: bool = False
+    # The round label a held entry is written under; `None` for this drive's section.
+    label: str | None = None
 
 
 class Observations:
@@ -200,6 +224,22 @@ class Observations:
         heading = self._rendered(entry).split("\n", 1)[0]
         held = (self._base or "") + "".join(self._rendered(other) for other in self._entries)
         if heading in held.split("\n"):
+            return False
+        self._append(entry)
+        return True
+
+    def add_closing(
+        self, label: str, category: str, problem: str, evidence: str, cost: str
+    ) -> bool:
+        if not label.startswith(ROUND_LABEL_PREFIX):
+            raise ValueError(f"'{label}' is not a round label")
+        entry = _Entry(None, _block(category, problem, evidence, cost), label=label)
+        heading = _first_line(self._rendered(entry))
+        held = _block_lines(self._base or "", self._rewritten(label))
+        held += [
+            _first_line(self._rendered(other)) for other in self._entries if other.label == label
+        ]
+        if heading in held:
             return False
         self._append(entry)
         return True
@@ -289,11 +329,18 @@ class Observations:
 
     async def finish(self) -> None:
         target = self._target
-        if target is None or not (self._started or self._entries):
+        if target is None:
+            return
+        kept = [entry for entry in self._entries if entry.label is None or entry.committed]
+        held = len(kept) != len(self._entries)
+        if held:
+            self._entries = kept
+            self._unwritten = True
+        if not (self._started or self._entries):
             return
         try:
             self._catch_up(target)
-            if not target.path.exists():
+            if not target.path.exists() or (held and self._unwritten):
                 return
             try:
                 await self._land(target, None)
@@ -358,7 +405,11 @@ class Observations:
         return scrub_absolute_paths(rewrite_machine_paths(text, self._needles))
 
     def _save_record(self, target: ObservationsTarget) -> None:
-        pending = "".join(self._rendered(entry) for entry in self._entries if not entry.committed)
+        pending = "".join(
+            self._rendered(entry)
+            for entry in self._entries
+            if not entry.committed and entry.label is None
+        )
         text = self._recovered + (f"{target.heading}\n\n{pending}" if pending else "")
         try:
             if text:
@@ -381,6 +432,10 @@ class Observations:
         except OSError as error:
             target.log(f"observations: cannot read '{target.rel}': {error}")
             return None
+        undropped = held
+        held = self._uncommitted_blocks_dropped(target, held)
+        if held != undropped:
+            self._unwritten = True
         kept = _kept(held, target.closing_label)
         base = _with_recovered(kept, self._recovered)
         if base == kept:
@@ -389,15 +444,48 @@ class Observations:
             self._unwritten = True
         return base
 
+    def _uncommitted_blocks_dropped(self, target: ObservationsTarget, text: str) -> str:
+        lines = text.split("\n")
+        if not any(line.startswith(ROUND_LABEL_PREFIX) for line in lines):
+            return text
+        try:
+            committed = committed_text(target.repo_root, target.rel)
+        except (RecordError, OSError) as error:
+            target.log(f"observations: cannot read '{target.rel}' at HEAD: {one_line(str(error))}")
+            return text
+        committed_lines = set(committed.split("\n")) if committed is not None else set()
+        kept: list[str] = []
+        dropping = False
+        for line in lines:
+            if line.startswith(_SECTION_MARK):
+                dropping = line.startswith(ROUND_LABEL_PREFIX) and line not in committed_lines
+                if dropping:
+                    target.log(DROPPED_LINE.format(rel=target.rel, label=line))
+            if not dropping:
+                kept.append(line)
+        return "\n".join(kept)
+
     def _write(self, target: ObservationsTarget) -> None:
         if self._base is None:
             self._base = self._read_base(target)
         if self._base is None or not self._unwritten:
             return
-        entries = "".join(self._rendered(entry) for entry in self._entries)
+        entries = "".join(self._rendered(entry) for entry in self._entries if entry.label is None)
         section = f"{target.heading}\n\n{entries}" if entries or self._created else ""
+        base = self._base
+        rounds = ""
+        held: dict[str, str] = {}
+        for entry in self._entries:
+            if entry.label is not None:
+                label = self._rewritten(entry.label)
+                held[label] = held.get(label, "") + self._rendered(entry)
+        for label, blocks in held.items():
+            if label in base.split("\n"):
+                base = _appended(base, label, blocks)
+            else:
+                rounds += f"{label}\n\n{blocks}"
         closing = f"{target.closing_label}\n" if target.closing_label else ""
-        text = rewrite_machine_paths(f"{self._base}{section}{closing}", self._needles)
+        text = rewrite_machine_paths(f"{base}{section}{rounds}{closing}", self._needles)
         try:
             replace_file(target.path, text.encode("utf-8", errors="surrogateescape"))
         except (OSError, UnicodeError) as error:
@@ -448,6 +536,23 @@ def _block(category: str, problem: str, evidence: str, cost: str) -> str:
     )
     # A lone surrogate, which a session's JSON can carry, would make every later write fail.
     return block.encode("utf-8", errors="replace").decode("utf-8")
+
+
+def _first_line(text: str) -> str:
+    return text.split("\n", 1)[0]
+
+
+def _block_lines(text: str, label: str) -> list[str]:
+    """The lines after the first line equal to `label`, up to the next line opening `# `."""
+    lines = text.split("\n")
+    if label not in lines:
+        return []
+    block: list[str] = []
+    for line in lines[lines.index(label) + 1 :]:
+        if line.startswith(_SECTION_MARK):
+            break
+        block.append(line)
+    return block
 
 
 def _read_record(target: ObservationsTarget) -> tuple[str, tuple[str, ...]]:

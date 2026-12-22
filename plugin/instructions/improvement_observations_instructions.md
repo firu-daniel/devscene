@@ -33,7 +33,7 @@ Your fork's Override names where this step runs in Phase D and which ledger entr
 
 On a task run or a user-review-fix round the run driver started, the driver creates the intake file, adds to it while it drives, and commits it when each drive ends. Its sections are headed `# Run driver — <UTC ISO-8601 time>`; on a task run, the closing label `# Task run (Phase D)` comes after the last of them.
 
-In the engine session, the ledger entry the activating Override names — `Do` in the task flow — decides what you do:
+In the engine session, the ledger entry the activating Override names — `Do` in the task flow, `R5o` in the user-review-fix flow — decides what you do:
 
 - **The entry resolved** — skip this whole step: retain, write, commit and flip nothing for it.
 - **The entry open** — run the step as this file states. On a task run the driver started, append your entries under the closing label, add no label of your own, and leave the driver's sections untouched, except for the machine-path rewrite. On a run or a round the run driver started, add no entry for an occurrence a driver section already reports.
@@ -149,7 +149,7 @@ The intake file is `<state_dir>/improvement_observations/<branch>.md` — **one 
 
 - **The user-review-fix flow labels every write**, the one that creates the file included: `# User-review fix round <fix_round> — <what this round fixed>`, with its `##` entries below. `<fix_round>` is the suffix on the fix-plan index the flow was invoked with (`<branch>_fix_plan.md` = 1, `<branch>_fix_plan_2.md` = 2, …), never a count of writes to this file.
 - **The task flow adds no label of its own.**
-- **Leave every earlier block as it is**, the driver's `# Run driver — <UTC ISO-8601 time>` sections and its `# Task run (Phase D)` label included. Two edits are allowed: the rewrite `## Commit mechanics` → **Machine-path check — before every wrapper call.** asks for, and the new trip-wire figure below.
+- **Leave every earlier block as it is**, the driver's `# Run driver — <UTC ISO-8601 time>` sections, its `# Task run (Phase D)` label and its `# User-review fix round <fix_round>` labels with their entries included. Two edits are allowed: the rewrite `## Commit mechanics` → **Machine-path check — before every wrapper call.** asks for, and the new trip-wire figure below.
 - **A resumed session appends only what it observed itself, under the same round's block**, with no second label. It appends nothing when it observed nothing.
 - **Do not add a trip-wire block the file already carries.** Read the existing blocks first. Where the count has changed, note the new figure inside the existing block.
 

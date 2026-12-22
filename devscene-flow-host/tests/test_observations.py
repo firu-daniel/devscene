@@ -13,7 +13,10 @@ restore that changed something, has one entry that says so. A failed write and a
 one log line each and never an exception, and a refused commit leaves a tracked file at its
 committed text. After a ref lock, which leaves the refused file staged, one more wrapper call with
 no flip and no push stages the committed text, so the index matches `HEAD` for the file; any other
-refusal, an untracked file and an object bound to nothing make no further call.
+refusal, an untracked file and an object bound to nothing make no further call. An entry held
+under a round label follows this drive's section, or ends that label's block where the earlier text
+holds it, once per heading in that block; it is never in the record, `finish` commits the file
+without it until `commit` has landed it, and `start` drops a round block `HEAD` does not hold.
 
 Every repository, wrapper, record, main checkout and home directory is planted under `tmp_path`,
 with the machine's `git` configuration shut out; the wrapper logs its argument vector and commits
@@ -789,3 +792,119 @@ def test_an_entry_added_while_the_wrapper_runs_stays_in_the_record(tmp_path: Pat
     asyncio.run(commit_and_add())
     assert branch.recorded == {"text": _HEADING + _entry("meanwhile")}
     assert branch.text == _HEADING + _entry("before") + _entry("meanwhile") + _LABEL
+
+
+# --- a round's closing block --------------------------------------------------------------------
+
+
+_ROUND = "# User-review fix round 2 — fix the header"
+_ROUND_BLOCK = _ROUND + "\n\n"
+_EARLIER_ROUND = "# User-review fix round 1 — earlier\n\n"
+_DROPPED = f"observations: '{_REL}': the uncommitted block '{_ROUND}' was dropped"
+
+
+def test_a_label_not_opening_the_round_prefix_is_refused() -> None:
+    with pytest.raises(ValueError, match="^'# Round 2' is not a round label$"):
+        Observations().add_closing("# Round 2", "convention", "p", "e", "c")
+
+
+def test_a_held_entry_follows_the_section_and_precedes_the_closing_label_once(
+    tmp_path: Path,
+) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.add("convention", "p", "e", "c")
+    assert observations.add_closing(_ROUND, "convention", "closing", "e", "c") is True
+    expected = _HEADING + _entry("p") + _ROUND_BLOCK + _entry("closing") + _LABEL
+    assert branch.text == expected
+    assert observations.add_closing(_ROUND, "convention", "closing", "other", "c") is False
+    assert branch.text == expected
+
+
+def test_the_same_heading_outside_the_labels_block_does_not_stop_a_held_entry(
+    tmp_path: Path,
+) -> None:
+    branch = _Branch(tmp_path)
+    held = (
+        _HEADING
+        + _entry("held")
+        + _EARLIER_ROUND
+        + _entry("closing")
+        + "# Task run (Phase D)\n\n"
+        + _entry("closing")
+    )
+    branch.track(held)
+    observations = branch.started(11)
+    observations.add("convention", "closing", "e", "c")
+    assert observations.add_closing(_ROUND, "convention", "closing", "e", "c") is True
+    assert branch.text == (
+        held + _LATER_HEADING + _entry("closing") + _ROUND_BLOCK + _entry("closing") + _LABEL
+    )
+    assert branch.lines == []
+
+
+def test_a_label_the_committed_text_holds_gains_the_entry_inside_its_block(
+    tmp_path: Path,
+) -> None:
+    branch = _Branch(tmp_path)
+    branch.track(_ROUND_BLOCK + _entry("first") + _HEADING + _entry("held") + _LABEL)
+    observations = branch.started(11)
+    assert observations.add_closing(_ROUND, "convention", "first", "e", "c") is False
+    assert observations.add_closing(_ROUND, "convention", "second", "e", "c") is True
+    assert branch.text == (
+        _ROUND_BLOCK + _entry("first") + _entry("second") + _HEADING + _entry("held") + _LABEL
+    )
+
+
+def test_finish_commits_no_uncommitted_held_entry(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.add("convention", "p", "e", "c")
+    observations.add_closing(_ROUND, "convention", "closing", "e", "c")
+    asyncio.run(observations.finish())
+    assert branch.committed == _HEADING + _entry("p") + _LABEL
+    assert branch.text == _HEADING + _entry("p") + _LABEL
+    assert branch.calls == [_CALL]
+
+
+def test_finish_keeps_a_held_entry_the_steps_commit_landed(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.add_closing(_ROUND, "convention", "closing", "e", "c")
+    asyncio.run(observations.commit(flip="R5o"))
+    asyncio.run(observations.finish())
+    assert branch.committed == _HEADING + _ROUND_BLOCK + _entry("closing") + _LABEL
+    assert branch.calls == ["--artifact observations --flip R5o --push", _CALL]
+
+
+def test_the_record_never_holds_a_held_entry(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    observations = branch.started()
+    observations.add_closing(_ROUND, "convention", "closing", "e", "c")
+    assert not branch.record.exists()
+    observations.add("convention", "p", "e", "c")
+    assert branch.recorded == {"text": _HEADING + _entry("p")}
+    branch.started(11)
+    assert branch.text == _HEADING + _entry("p") + _LABEL
+    assert branch.lines == [_DROPPED]
+
+
+def test_start_drops_a_round_block_head_does_not_hold(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    committed = _HEADING + _entry("held") + _LABEL
+    branch.track(committed)
+    branch.file.write_text(
+        _HEADING + _entry("held") + _ROUND_BLOCK + _entry("closing") + _LABEL, encoding="utf-8"
+    )
+    branch.started(11)
+    assert branch.text == committed
+    assert branch.lines == [_DROPPED]
+
+
+def test_start_keeps_a_round_block_head_holds_byte_for_byte(tmp_path: Path) -> None:
+    branch = _Branch(tmp_path)
+    committed = _HEADING + _entry("held") + _ROUND_BLOCK + _entry("closing") + _LABEL
+    branch.track(committed)
+    branch.started(11)
+    assert branch.file.read_bytes() == committed.encode("utf-8")
+    assert branch.lines == []

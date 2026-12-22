@@ -4,7 +4,8 @@ at once and whose branch holds the task run's committed statistics.
 
 `ReviewStatisticsRun` is `ReviewGatesRun` with one `pass` gate round, `TASK_STATISTICS` committed at
 `STATISTICS`, and its round planted by `plant_round` with `R5d` as `docs_mark` gives it, so the
-round's review file is committed beside it.
+round's review file is committed beside it. On both planting paths `R5o` is as `observations_mark`
+gives it, `[x]` by default, so a drive past the statistics hands off at `R5c`.
 - `statistics_drive` runs one drive and returns its `StatisticsDrive`. `writer` scripts
   `statistics-plan-writer`, as `fake_planning_agent.py`'s entries, its file given through `writes`;
   every other argument is `ReviewGatesRun.gates_drive`'s. With `refused` the drive's first
@@ -48,7 +49,12 @@ class StatisticsDrive:
 
 class ReviewStatisticsRun(ReviewGatesRun):
     def __init__(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, docs_mark: str = "-"
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        *,
+        docs_mark: str = "-",
+        observations_mark: str = "x",
     ) -> None:
         super().__init__(tmp_path, monkeypatch, [fake_launcher.pending("pass")])
         self._statistics_writer: Sequence[Mapping[str, object]] = ()
@@ -65,9 +71,15 @@ class ReviewStatisticsRun(ReviewGatesRun):
         wrapper.chmod(0o755)
         self.write(STATISTICS, TASK_STATISTICS)
         self.commit(STATISTICS)
-        # `FixItemRun` planted the round with `R5d` open, so an open mark has nothing to commit.
+        # `FixItemRun` planted the round with `R5d` and `R5o` open, so an open `R5d` leaves only
+        # `R5o`'s mark to commit.
         if docs_mark != " ":
-            self.plant_round(docs_mark=docs_mark)
+            self.plant_round(docs_mark=docs_mark, observations_mark=observations_mark)
+        elif observations_mark != " ":
+            text = self.read(LEDGER)
+            assert text.count("- [ ] R5o.") == 1, "the planted ledger has no open R5o"
+            self.write(LEDGER, text.replace("- [ ] R5o.", f"- [{observations_mark}] R5o."))
+            self.commit(LEDGER)
 
     def tick(self, *entries: str) -> None:
         text = self.read(LEDGER)

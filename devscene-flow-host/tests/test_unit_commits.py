@@ -5,7 +5,10 @@ refuses the remote range. `read_unit_commits` returns the unit commits among the
 label, its body record, which arm of a closing record matched, and its changed files. Only the
 labels a task run's driver makes are kept, and a record's first word matches in any case and the
 rest exactly. Both ranges unknown to git, and output that is not UTF-8, raise `RecordError` with a
-one-line message.
+one-line message. `commits_from` keeps the commits from the oldest one changing a path, that one
+included, and a path no commit changes is a `RecordError`. `round_unit_commits` keeps the
+`User review finding` and `Test fix` unit commits, each with its record, and `read_unit_commits`
+never keeps a `User review finding`.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules and
@@ -27,8 +30,10 @@ from devscene_flow_host.records.unit_commits import (
     BranchCommit,
     BranchCommits,
     UnitCommit,
+    commits_from,
     read_branch_commits,
     read_unit_commits,
+    round_unit_commits,
 )
 from round_fixtures import commit, git
 
@@ -290,6 +295,62 @@ def test_a_default_branch_git_does_not_know_is_a_record_error(tmp_path: Path) ->
     assert str(raised.value) == (
         f"git log in {tmp_path} read neither origin/main..HEAD nor main..HEAD "
         "(fatal: bad revision 'main..HEAD')"
+    )
+
+
+def test_the_commits_from_the_first_that_adds_a_file_are_kept(tmp_path: Path) -> None:
+    three = _three(tmp_path)
+    added = _commit(tmp_path, "state/review.md", "chore: Add the review")
+    later = _commit(tmp_path, "d.md", "feat: Task 4 — Add d")
+    again = _commit(tmp_path, "state/review.md", "chore: Change the review")
+    commits = read_branch_commits(tmp_path, "dev")
+    assert commits.commits[:3] == three
+    assert commits_from(commits, "state/review.md") == (
+        BranchCommit(added, "chore: Add the review", "", ("state/review.md",)),
+        BranchCommit(later, "feat: Task 4 — Add d", "", ("d.md",)),
+        BranchCommit(again, "chore: Change the review", "", ("state/review.md",)),
+    )
+
+
+def test_a_file_no_commit_changes_is_a_record_error(tmp_path: Path) -> None:
+    _three(tmp_path)
+    with pytest.raises(RecordError) as raised:
+        commits_from(read_branch_commits(tmp_path, "dev"), "state/review.md")
+    assert str(raised.value) == "no commit in dev..HEAD changes 'state/review.md'"
+
+
+def _round_history(root: Path) -> tuple[str, str, str]:
+    """Plants a task commit, a user-review finding and a test fix, and returns their short shas."""
+    _repo(root)
+    task = _commit(root, "a.md", "feat: Task 1 — Add x")
+    finding = _commit(
+        root,
+        "b.md",
+        "fix: User review finding 2 — Centre the button\n\n"
+        "record disposition of Finding 2 — the layer is not reachable\n",
+    )
+    test_fix = _commit(
+        root,
+        "c.md",
+        "chore: Test fix 1 — Fix the flaky case\n\nmark Finding 1 done — the index only\n",
+    )
+    return task, finding, test_fix
+
+
+def test_a_rounds_unit_commits_are_its_findings_and_test_fixes(tmp_path: Path) -> None:
+    _, finding, test_fix = _round_history(tmp_path)
+    commits = read_branch_commits(tmp_path, "dev").commits
+    assert round_unit_commits(commits) == (
+        UnitCommit(finding, "User review finding 2", "the layer is not reachable", None, ("b.md",)),
+        UnitCommit(test_fix, "Test fix 1", None, "the index only", ("c.md",)),
+    )
+
+
+def test_a_task_runs_reader_leaves_out_a_user_review_finding(tmp_path: Path) -> None:
+    task, _, test_fix = _round_history(tmp_path)
+    assert read_unit_commits(tmp_path, "dev") == (
+        UnitCommit(task, "Task 1", None, None, ("a.md",)),
+        UnitCommit(test_fix, "Test fix 1", None, "the index only", ("c.md",)),
     )
 
 

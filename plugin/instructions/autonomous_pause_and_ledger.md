@@ -174,8 +174,9 @@ existing ledger's header round with the **active round** (the latest `<branch>_r
 committed and implemented, so `R1`, `R2` and `R3` are `[x]`, and `RU` is `[x]`, or `[-]` with `phases.qa`
 `false`: never flip any of them. `RG` is `[x]` when the round's Run gates passed in the driver's drive;
 otherwise it is `[ ]`, and the session's own Phase G flips it. `R5s` is `[x]` when the driver updated the
-round's statistics; otherwise it is `[ ]`, and the session's own Phase D flips it. Read the ledger, create,
-re-seed and screen nothing, and resume by §1.7.
+round's statistics; otherwise it is `[ ]`, and the session's own Phase D flips it. `R5o` is `[x]` when the
+driver wrote the round's closing observations; otherwise it is `[ ]`, and the session's own Phase D flips it.
+Read the ledger, create, re-seed and screen nothing, and resume by §1.7.
 
 ⚠️ Never skip the round comparison: without it a round-≥2 run reads the previous round's all-`[x]` ledger and
 §1.7 skips the entire fix cycle, **silently voiding the round**.
@@ -218,8 +219,9 @@ The **driving fork** flips only its own entries, at the flip points its own over
 
 The run driver flips `Dd`, `Ds`, `Do` and `Dc` when it ran those steps, writes `R0` when it started the round,
 flips `R1` and `R2` when it planned the round's fixes, flips `R3` when it implemented them, and flips `RU`
-when it updated the round's UI-test plan, flips `RG` when the round's Run gates passed in its drive, and flips
-`R5s` when it updated the round's branch statistics. **Sub-agents
+when it updated the round's UI-test plan, flips `RG` when the round's Run gates passed in its drive, flips
+`R5s` when it updated the round's branch statistics, and flips `R5o` when it wrote the round's closing
+observations. **Sub-agents
 never touch the ledger.**
 
 `P0` and `R0` never go back to `[ ]`: a later file that parks stops the run at the screen instead.

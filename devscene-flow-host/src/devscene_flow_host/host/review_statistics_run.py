@@ -8,12 +8,13 @@ The rule:
   phase `STATISTICS_PAUSE_PHASE`, the text `ALREADY_PARKED_NARRATION`, the STOP line's
   `REENTRY_COMMANDS[USER_REVIEW_ENGINE]` and `worked_in_this_drive`, so `write` goes out whatever
   the time left only when no row ran before it in this drive.
-- Before it, the re-entry rule: a saved walk that is a `Call` at `commit`, while
-  `REVIEW_STATISTICS_ENTRY` is open or has no line in the ledger `HEAD` holds, is discarded for
-  this flow alone and `REWRITE_LINE` narrated, so the walk starts again at `write`; the file such a
-  walk would commit may be one the next checkout does not hold. A walk the store cannot read counts
-  as none. Every other saved walk keeps `run_single_row`'s entry: a `Call` at `commit` with the
-  entry resolved in `HEAD` finds its commit landed; a `Call` at `tick` and a park are continued.
+- Before it, the re-entry rule, tested by `host/single_row.py` → `uncommitted_call` over
+  `COMMIT_NODE` and `REVIEW_STATISTICS_ENTRY`: a saved walk that is a `Call` at `commit`, while
+  that entry is open or has no line in the ledger `HEAD` holds, is discarded for this flow alone
+  and `REWRITE_LINE` narrated, so the walk starts again at `write`; the file such a walk would
+  commit may be one the next checkout does not hold. Every other saved walk keeps
+  `run_single_row`'s entry: a `Call` at `commit` with the entry resolved in `HEAD` finds its
+  commit landed; a `Call` at `tick` and a park are continued.
 - `unfinished_statistics_paths` is `(statistics_path(state_dir, branch),)` while the ledger `HEAD`
   holds has `USER_REVIEW_RUN_GATES_ENTRY` resolved and `REVIEW_STATISTICS_ENTRY` open, and `()`
   otherwise, a `HEAD` with no ledger included.
@@ -29,13 +30,15 @@ import asyncio
 from pathlib import Path
 from typing import Final
 
-from graphscene import Call
-
 from devscene_flow_host.host.graph_change import discard_walk
-from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
-from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
+from devscene_flow_host.host.single_row import (
+    RowOutcome,
+    RowRequest,
+    run_single_row,
+    uncommitted_call,
+)
 from devscene_flow_host.host.statistics_run import (
     ALREADY_PARKED_NARRATION,
     STATISTICS_PAUSE_PHASE,
@@ -46,7 +49,6 @@ from devscene_flow_host.host.statistics_step import (
     StatisticsFunctions,
     statistics_path,
 )
-from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     RESOLVED_VALUES,
@@ -66,7 +68,7 @@ REWRITE_LINE: Final = (
 async def run_review_statistics_row(
     request: RowRequest, *, worked_in_this_drive: bool
 ) -> RowOutcome:
-    if await asyncio.to_thread(_uncommitted_write, request):
+    if await asyncio.to_thread(uncommitted_call, request, COMMIT_NODE, REVIEW_STATISTICS_ENTRY):
         await asyncio.to_thread(
             discard_walk,
             request.worktree,
@@ -104,15 +106,3 @@ def unfinished_statistics_paths(repo_root: Path, state_dir: str, branch: str) ->
     ):
         return (statistics_path(state_dir, branch),)
     return ()
-
-
-def _uncommitted_write(request: RowRequest) -> bool:
-    walker = open_walker(request.worktree, request.branch, request.graph)
-    try:
-        saved = current_step(walker, request.worktree, request.branch).action
-    except ValueError:
-        return False
-    if not (isinstance(saved, Call) and saved.node == COMMIT_NODE):
-        return False
-    entries = read_committed_ledger_entries(request.worktree, request.state_dir, request.branch)
-    return not any(e.id == REVIEW_STATISTICS_ENTRY and e.mark in RESOLVED_VALUES for e in entries)

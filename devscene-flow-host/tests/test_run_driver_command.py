@@ -363,6 +363,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
                     "user_review_ui_test_plan",
                     "user_review_run_gates",
                     "user_review_branch_statistics",
+                    "user_review_improvement_observations",
                 ),
             )
         ),
@@ -394,6 +395,7 @@ def test_a_finished_round_hands_off_done_with_no_end_of_run_check_and_no_closing
         "[run-drive] phase user_review_ui_test_plan: resolved",
         "[run-drive] phase user_review_run_gates: resolved",
         "[run-drive] phase user_review_branch_statistics: resolved",
+        "[run-drive] phase user_review_improvement_observations: resolved",
         "[run-drive] hand-off: next done",
     ]
     assert not ran.exists()

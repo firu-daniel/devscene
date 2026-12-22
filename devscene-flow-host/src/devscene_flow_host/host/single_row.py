@@ -35,6 +35,10 @@ The rule:
   row's. `consumed` is their indices, ascending, whenever a walk ran.
 - `RefusingExecutor(row)` is the executor of a row whose graph dispatches no agent: a dispatch is a
   `ValueError` worded `NO_AGENT`, naming the row and the node.
+- `uncommitted_call(request, node, entry)` is the one home of a row's re-entry test: true when the
+  row's saved walk is a `Call` at `node` and `entry` is not resolved in the ledger `HEAD` holds
+  (`read_committed_ledger_entries`), no line counting as open; a walk the store cannot read is
+  `False`. A `RecordError` reading `HEAD`'s ledger propagates.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
@@ -73,6 +77,7 @@ from devscene_flow_host.host.call_failures import (
 )
 from devscene_flow_host.host.node_sessions import NodeSessions, RunReportsTarget
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.re_entry import current_step
 from devscene_flow_host.host.row_walk import (
     ASK_BINDING,
     NO_NODE,
@@ -96,7 +101,11 @@ from devscene_flow_host.host.run_records import RAISED_BY_SUFFIX
 from devscene_flow_host.host.time_budget import EverySet, TimeBudget, read_deadline
 from devscene_flow_host.host.walking import open_walker
 from devscene_flow_host.records.clarifications import read_answered_pairs
-from devscene_flow_host.records.ledger import TASK_ENGINE
+from devscene_flow_host.records.ledger import (
+    RESOLVED_VALUES,
+    TASK_ENGINE,
+    read_committed_ledger_entries,
+)
 
 NO_AGENT: Final = "the {row} row dispatches no agent, and node '{node}' asked for one"
 
@@ -140,6 +149,18 @@ class RefusingExecutor:
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         raise ValueError(NO_AGENT.format(row=self._row, node=dispatch.node))
+
+
+def uncommitted_call(request: RowRequest, node: str, entry: str) -> bool:
+    walker = open_walker(request.worktree, request.branch, request.graph)
+    try:
+        saved = current_step(walker, request.worktree, request.branch).action
+    except ValueError:
+        return False
+    if not (isinstance(saved, Call) and saved.node == node):
+        return False
+    entries = read_committed_ledger_entries(request.worktree, request.state_dir, request.branch)
+    return not any(e.id == entry and e.mark in RESOLVED_VALUES for e in entries)
 
 
 async def run_single_row(

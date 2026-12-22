@@ -10,8 +10,8 @@ pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reade
 `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
 `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY` and `CLARIFICATION_DIGEST_ENTRY` name the task-engine
 template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`, and `UI_TEST_PLAN_ENTRY`,
-`USER_REVIEW_RUN_GATES_ENTRY` and `REVIEW_STATISTICS_ENTRY` the user-review template's `RU`, `RG`
-and `R5s`;
+`USER_REVIEW_RUN_GATES_ENTRY`, `REVIEW_STATISTICS_ENTRY` and `REVIEW_OBSERVATIONS_ENTRY` the
+user-review template's `RU`, `RG`, `R5s` and `R5o`;
 `read_recorded_run_mode` reads the last `- phases:` and `- remote-skipped:` lines of `## Run mode`,
 each value up to its comment, `{}` and `()` without a line, and a malformed value is a
 `RecordError` with one exact message; `read_ledger_entry_texts` maps each entry id to its last
@@ -41,6 +41,7 @@ from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
     OBSERVATIONS_ENTRY,
+    REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_STATISTICS_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
@@ -419,6 +420,7 @@ def test_the_ui_test_plan_entry_is_the_user_review_templates_ru_line(tmp_path: P
     assert UI_TEST_PLAN_ENTRY == "RU"
     assert USER_REVIEW_RUN_GATES_ENTRY == "RG"
     assert REVIEW_STATISTICS_ENTRY == "R5s"
+    assert REVIEW_OBSERVATIONS_ENTRY == "R5o"
 
 
 def test_the_recorded_run_mode_is_read_from_a_rendered_template_line(tmp_path: Path) -> None:

@@ -2,7 +2,7 @@
 
 Research only. **Nothing outside `docs/funding-research/` changes**, and no agent commits, pushes, signs up, applies or contacts anyone. Each research agent writes exactly one file, named by its fork below. A synthesis, `README.md`, is written after the forks are reviewed and revised.
 
-The working copy is `/Users/daniel/Work/devscene-chore_funding_research`, on branch `chore_funding_research`, cut from `dev`. Read and write only there.
+The working copy is `~/Work/devscene-chore_funding_research`, on branch `chore_funding_research`, cut from `dev`. Read and write only there.
 
 ## The question
 

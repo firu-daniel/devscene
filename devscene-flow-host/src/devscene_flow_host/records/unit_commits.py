@@ -14,16 +14,21 @@ the labels in `_TOKEN_WORDS` are kept. Every git call goes through `run_git`: on
 vector with no shell. The log's fields are separated by NUL, which no commit message and no path can
 hold. Both ranges refused, and output that is not UTF-8, are each a `RecordError` with a one-line
 message. An `OSError` launching `git` propagates unchanged. It returns values and decides nothing
-with them.
+with them. `commits_from` keeps the commits from the oldest one that changes a given path, that
+one included, and raises a `RecordError` when none does. `round_unit_commits` keeps, among the
+commits it is given, the ones whose label is a `User review finding` or a `Test fix`, as a
+user-review round commits its units, each record read as `read_unit_commits` reads it.
 
 Deliberately not covered:
-- A `User review finding`, which another engine commits, and a `QA finding`, which no driver does.
+- A `User review finding`, which only `round_unit_commits` reads, and a `QA finding`, which no
+  driver commits.
 - Whether a label's id is in one of this run's indices: that is the caller's.
 - The paths of a merge commit, which `git log --name-only` does not list.
 """
 
 import re
 import subprocess
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final
@@ -37,6 +42,7 @@ ARCHITECTURE_FINDING_LABEL: Final = "Architecture review finding"
 CODE_FINDING_LABEL: Final = "Code review finding"
 SKEPTIC_FINDING_LABEL: Final = "Skeptic review finding"
 TEST_FIX_LABEL: Final = "Test fix"
+USER_REVIEW_FINDING_LABEL: Final = "User review finding"
 
 # Each label's words, and the word its record token carries in place of them.
 _TOKEN_WORDS: Final = {
@@ -47,9 +53,11 @@ _TOKEN_WORDS: Final = {
     SKEPTIC_FINDING_LABEL: "Finding",
     TEST_FIX_LABEL: "Finding",
 }
-_SUBJECT: Final = re.compile(
-    "[a-z]+: (?P<words>" + "|".join(_TOKEN_WORDS) + ") (?P<id>[A-Za-z0-9.]+)(?: — .*)?"
-)
+# The labels a user-review round commits its units with.
+_ROUND_TOKEN_WORDS: Final = {
+    USER_REVIEW_FINDING_LABEL: "Finding",
+    TEST_FIX_LABEL: "Finding",
+}
 REMOTE: Final = "origin"
 _LOG_FORMAT: Final = "--format=%x00%h%x00%s%x00%b"
 
@@ -109,13 +117,42 @@ def read_branch_commits(repo_root: Path, default_branch: str) -> BranchCommits:
 
 
 def read_unit_commits(repo_root: Path, default_branch: str) -> tuple[UnitCommit, ...]:
+    return _units(read_branch_commits(repo_root, default_branch).commits, _TOKEN_WORDS)
+
+
+def commits_from(commits: BranchCommits, rel: str) -> tuple[BranchCommit, ...]:
+    for at, commit in enumerate(commits.commits):
+        if rel in commit.paths:
+            return commits.commits[at:]
+    raise RecordError(f"no commit in {commits.base}..HEAD changes '{rel}'")
+
+
+def round_unit_commits(commits: Sequence[BranchCommit]) -> tuple[UnitCommit, ...]:
+    return _units(commits, _ROUND_TOKEN_WORDS)
+
+
+def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    return subprocess.run(
+        ["git", "-C", str(repo_root), *args],
+        capture_output=True,
+        check=False,
+    )
+
+
+def _units(
+    commits: Sequence[BranchCommit], token_words: Mapping[str, str]
+) -> tuple[UnitCommit, ...]:
+    """The commits whose subject carries one of `token_words`' labels, each with its record."""
+    subject = re.compile(
+        "[a-z]+: (?P<words>" + "|".join(token_words) + ") (?P<id>[A-Za-z0-9.]+)(?: — .*)?"
+    )
     units: list[UnitCommit] = []
-    for commit in read_branch_commits(repo_root, default_branch).commits:
-        match = _SUBJECT.fullmatch(commit.subject)
+    for commit in commits:
+        match = subject.fullmatch(commit.subject)
         if match is None:
             continue
         disposition, index_only, already_passing = _record(
-            f"{_TOKEN_WORDS[match['words']]} {match['id']}", commit.body
+            f"{token_words[match['words']]} {match['id']}", commit.body
         )
         units.append(
             UnitCommit(
@@ -128,14 +165,6 @@ def read_unit_commits(repo_root: Path, default_branch: str) -> tuple[UnitCommit,
             )
         )
     return tuple(units)
-
-
-def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
-    return subprocess.run(
-        ["git", "-C", str(repo_root), *args],
-        capture_output=True,
-        check=False,
-    )
 
 
 def _record(token: str, body: str) -> tuple[str | None, str | None, bool]:

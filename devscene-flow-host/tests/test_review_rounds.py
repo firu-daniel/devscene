@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `active_review_round` is the highest round a branch's files
 under `<state_dir>/user_reviews/` name — `<branch>_review.md` is round 1, `<branch>_review_<n>.md`
 with an all-digit `<n>`, read base 10, is round `n` — and `None` when none names one; a fix plan and
-another branch's review are never counted; `review_path` is round 1's repo-relative path; and
+another branch's review are never counted; `review_path` is round 1's repo-relative path;
+`round_review_path` is round `n`'s, a `ValueError` below round 1; and
 `round_suffix` is empty for round 1, `_<n>` above it, and a `ValueError` below it.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the task
@@ -19,6 +20,7 @@ import pytest
 from devscene_flow_host.records.review_rounds import (
     active_review_round,
     review_path,
+    round_review_path,
     round_suffix,
 )
 
@@ -32,6 +34,20 @@ def _plant(root: Path, *names: str) -> None:
 
 def test_the_review_path_is_round_ones_file() -> None:
     assert review_path("state", "feat_x") == "state/user_reviews/feat_x_review.md"
+
+
+@pytest.mark.parametrize(
+    ("number", "expected"),
+    [(1, "state/user_reviews/feat_x_review.md"), (3, "state/user_reviews/feat_x_review_3.md")],
+)
+def test_a_rounds_review_path(number: int, expected: str) -> None:
+    assert round_review_path("state", "feat_x", number) == expected
+
+
+def test_round_zero_has_no_review_path() -> None:
+    with pytest.raises(ValueError) as raised:
+        round_review_path("state", "feat_x", 0)
+    assert str(raised.value) == "a user-review round is 1 or more, not 0"
 
 
 @pytest.mark.parametrize(("number", "expected"), [(1, ""), (2, "_2"), (10, "_10")])
