@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `tick_entry` and `report_push` open their two lines with
 `D` unless the caller names another `phase`, which then opens both; `tick_entry` ticks the entry and
 makes the pushed `ledger-flip` commit; and a failed push is one `silent-failure` observation, `A
-UI-test plan commit could not be pushed` for `RU` and `A clarification-digest commit could not be
-pushed` for `R5c`.
+UI-test plan commit could not be pushed` for `RU`, `A clarification-digest commit could not be
+pushed` for `R5c` and `A run-summary commit could not be pushed` for `R5`.
 
 The commit wrapper is a fake planted under `tmp_path`; every expected value is a literal written
 from the task plan's rules, never taken from the output of the code under test.
@@ -145,6 +145,19 @@ def test_a_push_report_opens_with_d_or_the_given_phase(
     lines.clear()
     report_push("RU", _result(pushed), lines.append, _Observations(), phase="QA.0")
     assert lines == [line.replace("{phase}", "QA.0") for line in expected_lines]
+
+
+def test_a_failed_push_of_the_round_complete_entry_is_one_observation() -> None:
+    observations = _Observations()
+    report_push("R5", _result("failed"), lambda _: None, observations)
+    assert observations.added == [
+        (
+            "silent-failure",
+            "A run-summary commit could not be pushed",
+            "pushed: failed",
+            "the landed commit stays unpushed until the next push",
+        )
+    ]
 
 
 def test_a_failed_push_of_the_review_digest_entry_is_one_observation() -> None:

@@ -1,6 +1,6 @@
-"""What the docs-survey, statistics, observations, clarification-digest, run-complete and UI-test
-plan update steps share: the commit that ticks a ledger entry alone, and the report of a landed
-commit and of its push.
+"""What the docs-survey, statistics, observations, clarification-digest, run-complete, UI-test plan
+update and user-review round-complete steps share: the commit that ticks a ledger entry alone, and
+the report of a landed commit and of its push.
 
 The rule:
 - `tick_entry` flips `entry` with `flip_ledger_entry` and always makes the pushed `ledger-flip`
@@ -41,6 +41,7 @@ from devscene_flow_host.records.ledger import (
     REVIEW_DIGEST_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_STATISTICS_ENTRY,
+    ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
     STATISTICS_ENTRY,
     UI_TEST_PLAN_ENTRY,
@@ -60,6 +61,7 @@ PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
         CLARIFICATION_DIGEST_ENTRY: "A clarification-digest commit could not be pushed",
         REVIEW_DIGEST_ENTRY: "A clarification-digest commit could not be pushed",
         RUN_COMPLETE_ENTRY: "A run-summary commit could not be pushed",
+        ROUND_COMPLETE_ENTRY: "A run-summary commit could not be pushed",
         UI_TEST_PLAN_ENTRY: "A UI-test plan commit could not be pushed",
     }
 )
