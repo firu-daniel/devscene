@@ -37,7 +37,9 @@ The rule: one drive, in this order —
    - where it names none, `host/review_digest_run.py` → `unfinished_digest_paths`, never a fix
      unfinished;
    - where it names none, `host/open_round_summary.py` → `unfinished_summary_paths`, never a fix
-     unfinished.
+     unfinished;
+   - where it names none, `host/end_of_run_record.py` → `unfinished_end_of_run`: `True` makes the
+     paths `WHOLE_TREE`, never a fix unfinished, since nothing of a fix row is owed.
    Where none of this holds, the paths are `()` and no fix is unfinished.
 4. On the `user_review` engine, when step 3 did not run, the table rows' saved walks are an older
    round's and are discarded first (`host/graph_change.py` → `discard_walk`), on every launch until
@@ -147,6 +149,7 @@ from devscene_flow_host.host.call_failures import raised_by_node, setup_origin
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
+from devscene_flow_host.host.end_of_run_record import unfinished_end_of_run
 from devscene_flow_host.host.entry_loop import LoopRow, loop_path
 from devscene_flow_host.host.fix_item_entry import (
     fixes_resolved,
@@ -432,7 +435,12 @@ def _left_by_an_earlier_drive(
     digest_paths = unfinished_digest_paths(worktree, state_dir, branch)
     if digest_paths:
         return digest_paths, False
-    return unfinished_summary_paths(worktree, state_dir, branch), False
+    summary_paths = unfinished_summary_paths(worktree, state_dir, branch)
+    if summary_paths:
+        return summary_paths, False
+    if unfinished_end_of_run(worktree, state_dir, branch):
+        return (WHOLE_TREE,), False
+    return (), False
 
 
 def _active_fix_row(worktree: Path, state_dir: str, branch: str) -> LoopRow:

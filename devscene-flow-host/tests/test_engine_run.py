@@ -98,9 +98,11 @@ gate index left modified does not park the setup row while `RG` is open in `HEAD
 with `RG` ticked there; with `R1` to `R3` resolved and `RG` open the setup row is handed the gate
 round's paths, with `RG` resolved and `R5s` open the round's statistics file, with `R5o` resolved
 and `R5c` open the branch's digest, with `R5c` resolved and `R5` open the branch's run summary,
-and with `R5` resolved none. The committed digest left modified does not park the setup row while
-`R5c` is open in `HEAD`, and parks it with `R5c` resolved there; an `R5c` tick on disk alone is
-open again before the setup row runs. With `RG`
+and with `R5` resolved none, or `(".",)` when the branch has an end-of-run record, the round Run
+gates row then being handed `fix_unfinished=False`; a modified source file does not park the setup
+row while that record exists, and parks it with the record gone. The committed digest left
+modified does not park the setup row while `R5c` is open in `HEAD`, and parks it with `R5c`
+resolved there; an `R5c` tick on disk alone is open again before the setup row runs. With `RG`
 `[x]`, `R5d` `[-]` and `R5s` open the round statistics row runs, and a fake ticking `R5s` leads
 to the round observations row, told a row ran, whose fake ticking `R5o` leads to the round
 clarification-digest row, told a row ran, whose fake ticking `R5c` leads to the round
@@ -204,6 +206,7 @@ import pytest
 from graphscene import GateRecord, RoundResume, Walker, load_graph_file
 
 from devscene_flow_host.host import engine_run
+from devscene_flow_host.host.end_of_run_record import EndOfRunRecord, RecordedTree
 from devscene_flow_host.host.engine_run import EngineOutcome, EngineRequest, run_engine
 from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.host.fix_plan_graph import bind_review_round
@@ -3913,6 +3916,51 @@ def test_a_digest_left_modified_with_r5c_resolved_parks(
     question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     assert question.startswith(_TREE_TITLE)
     assert f"\n```text\n{_ROUND_DIGEST_FILE}\n```\n" in question
+
+
+def _plant_owed_end_of_run_fix(tmp_path: Path) -> tuple[Path, EndOfRunRecord]:
+    """A finished round with an end-of-run record and a source file left modified."""
+    root = _plant_gated_round(tmp_path, resolved=12)
+    _edit_tracked(root, "src/a.txt")
+    record = EndOfRunRecord(root, "state", _BRANCH)
+    record.write(RecordedTree("0a1b" * 10, {}))
+    return root, record
+
+
+def test_an_unfinished_end_of_run_step_hands_the_setup_row_the_whole_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = _plant_owed_end_of_run_fix(tmp_path)
+    handed: list[tuple[str, ...]] = []
+    _fake_round_setup(monkeypatch, lambda request: handed.append(request.interrupted_paths))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert handed == [(".",)]
+
+
+def test_an_unfinished_end_of_run_step_is_no_unfinished_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, _ = _plant_owed_end_of_run_fix(tmp_path)
+    # A park at `push` makes the round Run gates row run with every entry resolved.
+    _save_round_gates_walk(root, parked=True)
+    unfinished: list[bool] = []
+    _fake_round_gates(monkeypatch, RowOutcome("pause"), unfinished=unfinished)
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert unfinished == [False]
+
+
+def test_an_edit_in_a_finished_round_parks_only_once_the_end_of_run_record_is_gone(
+    tmp_path: Path,
+) -> None:
+    root, record = _plant_owed_end_of_run_fix(tmp_path)
+    outcome = _run(_round_request(tmp_path, root, []))
+    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert _questions(root) == []
+    record.clear()
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
+    assert "\n```text\nsrc/a.txt\n```\n" in question
 
 
 def test_an_r5c_tick_on_disk_alone_is_open_again_before_the_setup_row_runs(
