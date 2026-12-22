@@ -6,6 +6,12 @@
       ],
       "returns": 1
     },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: `.claude/context/devscene-flow-host.md` → `## Records, and which one is the truth`, the bullet opening \"The records are the source of truth, re-read on every arrival\". Its closed list of the rows handed `row_ran` as `worked_in_this_drive` ends at the user-review round's observations row, but this branch also hands it to the round's clarification-digest row (`devscene-flow-host/src/devscene_flow_host/host/engine_run.py` → `_run_review_digest_row`). Follow-up: a supervised hand edit making the three replacements given under `## Disposition` in `harness-runs/architecture_branch_reviews/feat_user_review_digest_driver_arch_review/finding_3.md`, which this run's tool layer refused, or `/devscene:analyze .claude/context/devscene-flow-host.md`."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`, the bullet 'The records are the source of truth, re-read on every arrival': it lists the rows handed `row_ran` as `worked_in_this_drive` and ends at the user-review round's observations row. This branch also hands it to the user-review round's clarification-digest row. The restatement adds that row to the list and `devscene-flow-host/src/devscene_flow_host/host/review_digest_run.py` → `run_review_digest_row` to its citations. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit after the merge.",
