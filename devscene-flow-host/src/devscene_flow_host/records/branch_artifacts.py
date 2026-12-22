@@ -9,7 +9,12 @@ round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read the
 the path `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
 first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, which are
 the paths `plugin/instructions/docs_phase_instructions.md` names, and `LESSONS_PATH` and
-`PLAN_REVISIONS_FOLDER`, which are the paths `plugin/agents/user-review-fix-plan-writer.md` names.
+`PLAN_REVISIONS_FOLDER`, which are the paths `plugin/agents/user-review-fix-plan-writer.md` names,
+and `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS`, which are the paths
+`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names. `REVIEW_FIX_PLAN`
+has no extension: the index adds `.md`, a finding's file `/finding_<K>.md`; its `{suffix}` is
+`records/review_rounds.py` → `round_suffix`'s value. `FIX_ITEM_REVIEWS` is one folder for every
+round.
 `DOCS_NEEDS_REVIEW`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every branch, so they carry no
 `{branch}`.
 
@@ -41,3 +46,5 @@ DOCS_NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"
 DOCS_REVIEWS: Final = "{state_dir}/docs_catalog/reviews"
 LESSONS_PATH: Final = "{state_dir}/lessons.md"
 PLAN_REVISIONS_FOLDER: Final = "{state_dir}/plan_revisions/{branch}/"
+REVIEW_FIX_PLAN: Final = "{state_dir}/user_reviews/{branch}_fix_plan{suffix}"
+FIX_ITEM_REVIEWS: Final = "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/"

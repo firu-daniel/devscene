@@ -24,7 +24,7 @@ Constraints that bind every task:
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_summary/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Share the round's ledger ids, fix-plan paths, header parser and QA unit label from `records` _(layer: devscene-flow-host)_ _(points: 15)_
+1. [x] **Task 1** — Share the round's ledger ids, fix-plan paths, header parser and QA unit label from `records` _(layer: devscene-flow-host)_ _(points: 15)_
 2. [ ] **Task 2** — Move the digest keys and statistics failure titles to `records`, and read a round's docs targets _(layer: devscene-flow-host)_ _(points: 20)_
 3. [ ] **Task 3** — Keep a summary an interrupted session left from parking the round's relaunch _(layer: devscene-flow-host)_ _(points: 15)_
 4. [ ] **Task 4** — Open the task run readers' shared parts to a second reader _(layer: devscene-run-report)_ _(points: 15)_

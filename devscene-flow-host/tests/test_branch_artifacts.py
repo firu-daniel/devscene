@@ -1,7 +1,10 @@
 """The rule this file exists to enforce: each state-directory name a `host` module uses is the
 `records/branch_artifacts.py` object, and each keeps its value; `DOCS_TARGETS`, which no `host`
 module uses, is the path `plugin/instructions/docs_phase_instructions.md` names; `LESSONS_PATH` and
-`PLAN_REVISIONS_FOLDER` are the paths `plugin/agents/user-review-fix-plan-writer.md` names.
+`PLAN_REVISIONS_FOLDER` are the paths `plugin/agents/user-review-fix-plan-writer.md` names;
+`REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS` are the paths
+`plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names, and
+`fix_item_row`'s paths are built from them with their placeholders kept.
 
 Every expected value is a literal written from the rule, never taken from the output of the code
 under test.
@@ -11,6 +14,8 @@ Deliberately not covered:
   `records/branch_artifacts.py` (and `records/test_fix_plans.py` → `TASK_GATE_KEY`) are checked.
 """
 
+import pytest
+
 from devscene_flow_host.host import (
     clarification_digest_step,
     gate_rounds,
@@ -19,6 +24,7 @@ from devscene_flow_host.host import (
     run_exits,
     statistics_step,
 )
+from devscene_flow_host.host.fix_item_row import fix_item_row
 from devscene_flow_host.records import branch_artifacts, test_fix_plans
 
 
@@ -72,3 +78,34 @@ def test_docs_targets_is_the_docs_phase_target_list_path() -> None:
 def test_the_lessons_and_the_plan_revisions_are_the_fix_plan_writers_paths() -> None:
     assert branch_artifacts.LESSONS_PATH == "{state_dir}/lessons.md"
     assert branch_artifacts.PLAN_REVISIONS_FOLDER == "{state_dir}/plan_revisions/{branch}/"
+
+
+def test_the_fix_plan_and_its_item_reviews_are_the_user_review_flows_paths() -> None:
+    assert branch_artifacts.REVIEW_FIX_PLAN == "{state_dir}/user_reviews/{branch}_fix_plan{suffix}"
+    assert branch_artifacts.FIX_ITEM_REVIEWS == (
+        "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/"
+    )
+
+
+@pytest.mark.parametrize(
+    ("number", "index", "detail_file"),
+    [
+        (
+            1,
+            "{state_dir}/user_reviews/{branch}_fix_plan.md",
+            "{state_dir}/user_reviews/{branch}_fix_plan/finding_{k}.md",
+        ),
+        (
+            2,
+            "{state_dir}/user_reviews/{branch}_fix_plan_2.md",
+            "{state_dir}/user_reviews/{branch}_fix_plan_2/finding_{k}.md",
+        ),
+    ],
+)
+def test_the_fix_rows_paths_keep_their_text(number: int, index: str, detail_file: str) -> None:
+    row = fix_item_row(number)
+    assert (row.index, row.detail_file, row.findings_folder) == (
+        index,
+        detail_file,
+        "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/item_{k}/",
+    )

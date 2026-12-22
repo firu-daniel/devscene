@@ -3,8 +3,9 @@
 
 The rule:
 - `fix_item_row(number)` is row `UR-A` of `plugin/instructions/unit_loop_core.md` →
-  `## Substitution table` over round `number`'s fix plan. The index and its folder carry the round's
-  suffix (`records/review_rounds.py` → `round_suffix`, whose `ValueError` propagates).
+  `## Substitution table` over round `number`'s fix plan, its paths built from
+  `records/branch_artifacts.py`'s. The index and its folder carry the round's suffix
+  (`records/review_rounds.py` → `round_suffix`, whose `ValueError` propagates).
 - The findings folder carries no suffix in any round: the engine session's later steps read
   `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`'s
   `<per_item_findings_root>`, which has none.
@@ -24,21 +25,19 @@ from typing import Final
 
 from devscene_flow_host.host.entry_loop import LoopRow
 from devscene_flow_host.host.loop_prompts import FIX_ITEM_NOTE_TEMPLATE
+from devscene_flow_host.records.branch_artifacts import FIX_ITEM_REVIEWS, REVIEW_FIX_PLAN
 from devscene_flow_host.records.ledger import FIX_IMPLEMENTATION_ENTRY
-from devscene_flow_host.records.review_rounds import REVIEWS_DIRECTORY, round_suffix
+from devscene_flow_host.records.review_rounds import round_suffix
 
 FIX_ITEMS_FLOW: Final = "user_review_fixes"
 
-_FIX_PLAN: Final = "{state_dir}/" + REVIEWS_DIRECTORY + "/{branch}_fix_plan"
-_FINDINGS_FOLDER: Final = (
-    "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/item_{k}/"
-)
 _PARK_LABEL: Final = "Finding {k} of user-review round "
 _FIX_NAME: Final = re.compile(_PARK_LABEL.format(k="[A-Za-z0-9.]+") + "[0-9]+")
 
 
 def fix_item_row(number: int) -> LoopRow:
-    plan = _FIX_PLAN + round_suffix(number)
+    # Not `.format`: `{state_dir}` and `{branch}` stay for `loop_path` to fill.
+    plan = REVIEW_FIX_PLAN.replace("{suffix}", round_suffix(number))
     return LoopRow(
         row="A",
         index=f"{plan}.md",
@@ -46,7 +45,7 @@ def fix_item_row(number: int) -> LoopRow:
         word="Finding",
         heading_in_index=True,
         commit_unit="review_item",
-        findings_folder=_FINDINGS_FOLDER,
+        findings_folder=FIX_ITEM_REVIEWS + "item_{k}/",
         review_first_line="Review the in-progress task.",
         unit_label="Item {k}",
         ledger_entry=FIX_IMPLEMENTATION_ENTRY,
