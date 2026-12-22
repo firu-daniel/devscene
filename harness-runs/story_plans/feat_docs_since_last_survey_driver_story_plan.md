@@ -26,7 +26,7 @@ The prompt's line that the run summary's docs line counts the targets taken over
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_since_last_survey_driver/task_<K>_plan.md`.
 
 1. [x] **Task 1** — Read the range since the last docs survey _(layer: devscene-flow-host)_ _(points: 15)_
-2. [ ] **Task 2** — Read the survey sections that stand before a run's own _(layer: devscene-flow-host)_ _(points: 10)_
+2. [x] **Task 2** — Read the survey sections that stand before a run's own _(layer: devscene-flow-host)_ _(points: 10)_
 3. [ ] **Task 3** — Move open targets into a run's section and tell which were taken over _(layer: devscene-flow-host)_ _(points: 20)_
 4. [ ] **Task 4** — Give each document the range its target needs _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Take over open targets in the edit that writes the survey's section _(layer: devscene-flow-host)_ _(points: 10)_

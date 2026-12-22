@@ -4,8 +4,9 @@ a list that is absent, uncommitted or without that section is `NoDocsTargetList`
 section is a `RecordError` naming the path and the problem. `parse_docs_section` gives the same
 section entry by entry, is `None` for no section or nothing to write, and refuses what
 `read_docs_targets` refuses. Each reads a user-review round's section instead when `run` names it,
-and a malformed one's error always names its heading. `has_survey_section` is true for a section of
-any run.
+and a malformed one's error always names its heading. `earlier_sections` gives every survey section
+before the run's own, or every one when the run has none, and refuses a malformed one among them.
+`has_survey_section` is true for a section of any run.
 `docs_list_text` is the list on disk with its line endings kept, `None` for a missing file and a
 `RecordError` for one that is not UTF-8.
 
@@ -32,7 +33,9 @@ from devscene_flow_host.records.docs_targets import (
     NoDocsTargetList,
     NothingToDocument,
     SkippedTarget,
+    SurveySection,
     docs_list_text,
+    earlier_sections,
     has_survey_section,
     parse_docs_section,
     parse_docs_targets,
@@ -402,3 +405,135 @@ def test_a_list_with_nothing_to_write_for_the_task_has_no_section(text: str) -> 
 )
 def test_a_survey_section_is_a_line_opening_with_the_prefix(text: str, expected: bool) -> None:
     assert has_survey_section(text) is expected
+
+
+_INDEX_TARGET: Final = DocsTarget(
+    mark=" ",
+    slug="search-index",
+    action="new",
+    path="docs/features/search-index.md",
+    reason="a new index",
+    hints="",
+    cause="",
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(_TITLE, id="no-section"),
+        pytest.param(f"{_TASK}- result: targets\n{_OPEN}", id="only-the-runs-own"),
+    ],
+)
+def test_a_list_with_no_section_before_the_runs_own_gives_none(text: str) -> None:
+    assert earlier_sections(text, Path("list.md")) == ()
+
+
+def test_earlier_sections_are_given_in_order_with_every_field() -> None:
+    text = (
+        f"## Survey — first\n- surveyed: aaa\n- result: targets\n{_OPEN}"
+        "## Survey — second\n- surveyed: bbb\n- result: none\n- reason: only tests\n"
+        "## Survey — task\n- surveyed: ccc\n- result: none\n- reason: only tests\n"
+    )
+    assert earlier_sections(text, Path("list.md")) == (
+        SurveySection(run="first", line=0, surveyed="aaa", targets=(_INDEX_TARGET,)),
+        SurveySection(run="second", line=6, surveyed="bbb", targets=()),
+    )
+
+
+def test_every_section_is_given_when_the_run_has_none() -> None:
+    text = (
+        "## Survey — user_review round 1\n- surveyed: aaa\n- result: none\n- reason: r\n"
+        f"## Survey — user_review round 2\n- surveyed: bbb\n- result: targets\n{_OPEN}"
+    )
+    assert earlier_sections(text, Path("list.md")) == (
+        SurveySection(run="user_review round 1", line=0, surveyed="aaa", targets=()),
+        SurveySection(run="user_review round 2", line=4, surveyed="bbb", targets=(_INDEX_TARGET,)),
+    )
+
+
+@pytest.mark.parametrize(
+    "after",
+    [
+        pytest.param(_OTHER_RUN, id="well-formed"),
+        pytest.param("## Survey — user_review round 1\n- result: some\n", id="malformed"),
+    ],
+)
+def test_a_section_after_the_runs_own_is_not_given(after: str) -> None:
+    text = f"{_TASK}- result: targets\n{_WRITTEN}{after}"
+    assert earlier_sections(text, Path("list.md")) == ()
+
+
+def test_a_round_is_given_the_tasks_section_and_the_rounds_before_it() -> None:
+    text = (
+        "## Survey — task\n- surveyed: aaa\n- result: none\n- reason: r\n"
+        "## Survey — user_review round 1\n- surveyed: bbb\n- result: none\n- reason: r\n"
+        "## Survey — user_review round 2\n- surveyed: ccc\n- result: none\n- reason: r\n"
+        "## Survey — user_review round 3\n- surveyed: ddd\n- result: none\n- reason: r\n"
+    )
+    assert earlier_sections(text, Path("list.md"), run=review_round_run(2)) == (
+        SurveySection(run="task", line=0, surveyed="aaa", targets=()),
+        SurveySection(run="user_review round 1", line=4, surveyed="bbb", targets=()),
+    )
+
+
+def test_two_sections_under_one_heading_are_both_given_each_with_its_own_lines() -> None:
+    text = (
+        "## Survey — first\n- surveyed: aaa\n- result: none\n- reason: r\n"
+        f"## Survey — first\n- surveyed: bbb\n- result: targets\n{_OPEN}"
+    )
+    assert earlier_sections(text, Path("list.md")) == (
+        SurveySection(run="first", line=0, surveyed="aaa", targets=()),
+        SurveySection(run="first", line=4, surveyed="bbb", targets=(_INDEX_TARGET,)),
+    )
+
+
+def test_a_heading_that_is_no_surveys_ends_a_section_and_is_not_given() -> None:
+    text = (
+        f"## Survey — first\n- surveyed: aaa\n- result: targets\n{_OPEN}"
+        f"## Notes\n- result: some\n{_WRITTEN}"
+    )
+    assert earlier_sections(text, Path("list.md")) == (
+        SurveySection(run="first", line=0, surveyed="aaa", targets=(_INDEX_TARGET,)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("earlier", "run", "problem"),
+    [
+        pytest.param(
+            "## Survey — task\n- result: targets\n",
+            "user_review round 1",
+            "no entry under '- result: targets'",
+            id="the-tasks",
+        ),
+        pytest.param(
+            "## Survey — first\n- result: targets\n",
+            "task",
+            "no entry under '- result: targets', in '## Survey — first'",
+            id="another-runs",
+        ),
+    ],
+)
+def test_a_malformed_earlier_section_is_a_record_error(
+    earlier: str, run: str, problem: str
+) -> None:
+    text = f"{earlier}## Survey — {run}\n- result: none\n- reason: r\n"
+    with pytest.raises(RecordError) as raised:
+        earlier_sections(text, Path("list.md"), run=run)
+    assert str(raised.value) == f"list.md: {problem}"
+
+
+def test_an_earlier_section_with_no_surveyed_line_gives_an_empty_one() -> None:
+    text = "## Survey — first\n- result: none\n- reason: r\n"
+    assert earlier_sections(text, Path("list.md")) == (
+        SurveySection(run="first", line=0, surveyed="", targets=()),
+    )
+
+
+def test_an_earlier_sections_line_counts_lines_split_at_the_newline_in_a_crlf_text() -> None:
+    text = "# T\r\n\r\n## Survey — first\r\n- surveyed: aaa\r\n- result: none\r\n- reason: r\r\n"
+    assert text.split("\n")[2] == "## Survey — first\r"
+    assert earlier_sections(text, Path("list.md")) == (
+        SurveySection(run="first", line=2, surveyed="aaa", targets=()),
+    )
