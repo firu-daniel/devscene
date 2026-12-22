@@ -36,3 +36,9 @@
 - `git grep -nE "follows_another|FOLLOWS_LINE|OTHER_RUN_LINE" -- devscene-flow-host/src devscene-flow-host/tests` prints nothing.
 - Every case for a list with no section, or with only this run's, passes unchanged.
 - The graph file `cli/templates/scripts/flows/task_docs_survey.graph.json` is not changed: each answer above is an outcome its `check` node already has.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/tests/test_docs_target_edits.py` is changed too, although no target names it: its helper `_own` built a `DocsSection` with the removed field.
+- `test_an_unanticipated_error_is_not_surveyed_with_a_cause_on_one_line` keeps its assertions, but its stand-in for `read_survey_range` now accepts keyword arguments, because the check passes `since`.
+- **Assumption:** an empty survey of this run at `HEAD` is `nothing` even when an earlier section does not parse, since the plan reads the earlier sections "for targets" only; reversible, one line moves.

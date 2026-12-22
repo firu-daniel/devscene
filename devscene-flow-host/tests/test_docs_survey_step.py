@@ -1,8 +1,10 @@
 """The rule this file exists to enforce: no failure of the docs survey or of its list's commit parks
 the run, only a tick that did not land. `check_docs_survey` sends targets `HEAD` already lists on to
 their documents, leaves the docs entry to the engine session when the docs phase is off or `HEAD`'s
-list is one only that session can continue, takes up a valid list an ended drive left on disk,
-writes the empty survey when no changed path needs one, and otherwise hands the range to the survey.
+list does not parse, takes up a valid list an ended drive left on disk, writes the empty survey when
+no changed path needs one, and otherwise hands the range to the survey. After other runs' sections
+the range starts at the last of them, their open targets are taken over, and those sections are read
+from `HEAD` alone, so no edit left on disk loses a target or lists it open twice.
 `commit_docs_targets` makes one pushed `docs-targets` commit, with `--flip Dd` and the outcome
 `nothing` for an empty survey only, and leaves no refused list staged, nor on disk once unstaged.
 The four document functions reach the list, the progress record and the state they are handed.
@@ -77,6 +79,19 @@ _FOLLOWING: Final = _OTHER_RUN + _TARGETS.removeprefix(_TITLE)
 _NO_ENTRY: Final = f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n- result: targets\n"
 _BROKEN: Final = f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n"
 _BROKEN_CAUSE: Final = "no '- result:' line under '## Survey — task'"
+_FIRST_ROUND: Final = "## Survey — user_review round 1\n"
+_BROKEN_EARLIER: Final = f"{_TITLE}\n{_FIRST_ROUND}- surveyed: 1234567\n"
+_BROKEN_EARLIER_CAUSE: Final = "no '- result:' line under '## Survey — user_review round 1'"
+_OLD: Final = "`old` · new · docs/old.md\n  - reason: an old module\n  - hints: src/old.py\n"
+_OLD_OPEN: Final = f"- [ ] {_OLD}"
+_OLD_MOVED: Final = f"- [-] {_OLD}  - cause: moved to task\n"
+_EARLIER_START: Final = f"{_TITLE}\n{_FIRST_ROUND}- surveyed: 1234567\n- result: targets\n"
+_EARLIER_OPEN: Final = _EARLIER_START + _OLD_OPEN
+_EARLIER_TICKED: Final = f"{_EARLIER_START}- [x] {_OLD}"
+_EARLIER_MOVED: Final = _EARLIER_START + _OLD_MOVED
+_OWN_TARGETS: Final = _TARGETS.removeprefix(_TITLE)
+_OWN_NOTHING: Final = _NOTHING.removeprefix(_TITLE)
+_TAKEN_OVER: Final = _EARLIER_MOVED + _OWN_TARGETS + _OLD_OPEN
 _ON: Final[dict[str, object]] = {"phases": {"docs": True}, "docs": {"root": "docs"}}
 _COST: Final = "the driver records no documentation targets for the branch"
 _PUSH_ENTRY: Final = (
@@ -401,28 +416,225 @@ def test_a_committed_section_that_does_not_parse_is_listed(
     assert run.text == _TARGETS
 
 
-def test_targets_after_another_runs_section_are_listed(tmp_path: Path) -> None:
+def test_targets_after_another_runs_section_are_open_and_the_disk_is_untouched(
+    tmp_path: Path,
+) -> None:
     run = _Run(tmp_path)
     run.plant(_FOLLOWING, committed=True)
-    assert run.check() == Completed("listed")
-    assert run.lines == [
-        "D: no documents written: the target list holds another run's section before this run's; "
-        "the engine session continues the list"
-    ]
-    assert run.observed == ""
-    assert run.text == _FOLLOWING
+    ticked = _FOLLOWING.replace("- [ ] `a`", "- [x] `a`")
+    run.plant(ticked)
+    assert run.check() == Completed("open")
+    assert run.lines == []
+    assert run.text == ticked
+    assert run.state == DocsSurveyState()
 
 
-def test_a_list_with_another_runs_section_only_is_listed(tmp_path: Path) -> None:
+@pytest.mark.parametrize("text", [_BROKEN_EARLIER, _BROKEN_EARLIER + _OWN_TARGETS])
+def test_an_earlier_section_that_does_not_parse_is_listed(tmp_path: Path, text: str) -> None:
     run = _Run(tmp_path)
     run.change("src/a.py")
-    run.plant(_OTHER_RUN, committed=True)
+    run.plant(text, committed=True)
+    run.plant(_TARGETS)
     assert run.check() == Completed("listed")
     assert run.lines == [
-        "D: no docs survey: the target list holds another run's section only; the engine session "
-        "surveys what changed since"
+        f"D: the committed docs target list does not parse: {run.list}: {_BROKEN_EARLIER_CAUSE}"
     ]
-    assert run.text == _OTHER_RUN
+    assert run.observed == ""
+    assert run.text == _TARGETS
+
+
+def test_an_empty_survey_after_a_section_that_does_not_parse_is_nothing(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.plant(_BROKEN_EARLIER + _OWN_NOTHING, committed=True)
+    assert run.check() == Completed("nothing")
+    assert run.lines == []
+
+
+@pytest.mark.parametrize(
+    ("disk", "expected"),
+    [
+        pytest.param(
+            _EARLIER_OPEN + _OWN_TARGETS + _OLD_OPEN, _TAKEN_OVER, id="added-but-not-marked-moved"
+        ),
+        pytest.param(_EARLIER_MOVED + _OWN_TARGETS, _TAKEN_OVER, id="marked-moved-but-not-added"),
+        pytest.param(_EARLIER_TICKED + _OWN_TARGETS, _TAKEN_OVER, id="ticked-in-the-earlier-one"),
+        pytest.param(_TARGETS, _TAKEN_OVER, id="the-earlier-section-lost"),
+        pytest.param(
+            _EARLIER_OPEN + _OWN_NOTHING,
+            f"{_EARLIER_MOVED}\n## Survey — task\n- surveyed: 1234567\n- result: targets\n"
+            f"{_OLD_OPEN}",
+            id="an-empty-survey",
+        ),
+    ],
+)
+def test_this_runs_section_on_disk_is_rebuilt_on_the_committed_ones(
+    tmp_path: Path, disk: str, expected: str
+) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_EARLIER_OPEN, committed=True)
+    run.plant(disk)
+    assert run.check() == Completed("written")
+    assert run.text == expected
+    assert run.lines == []
+    assert run.state == DocsSurveyState()
+
+
+def test_a_finished_takeover_on_disk_is_not_written_again(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_EARLIER_OPEN, committed=True)
+    run.plant(_TAKEN_OVER)
+    before = run.list.stat()
+    assert run.check() == Completed("written")
+    assert run.text == _TAKEN_OVER
+    after = run.list.stat()
+    assert (after.st_ino, after.st_mtime_ns) == (before.st_ino, before.st_mtime_ns)
+
+
+@pytest.mark.parametrize(
+    ("raw", "cause"),
+    [
+        pytest.param(_EARLIER_TICKED.encode(), "it differs from HEAD's", id="an-uncommitted-tick"),
+        pytest.param(_TITLE.encode(), "it differs from HEAD's", id="the-section-lost"),
+        pytest.param(None, "no such file", id="a-missing-file"),
+        pytest.param(
+            (_EARLIER_OPEN + _BROKEN.removeprefix(_TITLE)).encode(),
+            _BROKEN_CAUSE,
+            id="a-broken-section-of-this-run",
+        ),
+        pytest.param(b"\xff\n", "not UTF-8 text", id="not-utf8"),
+    ],
+)
+def test_a_disk_text_that_differs_from_the_committed_sections_is_put_back_and_surveyed(
+    tmp_path: Path, raw: bytes | None, cause: str
+) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_EARLIER_OPEN, committed=True)
+    if raw is None:
+        run.list.unlink()
+    else:
+        run.list.write_bytes(raw)
+    assert run.check() == Completed("survey")
+    assert run.lines == [f"D: the uncommitted docs target list is put back: {run.list}: {cause}"]
+    assert run.observed == ""
+    assert run.text == _EARLIER_OPEN
+    assert run.list_status == ""
+
+
+@_not_as_root
+def test_earlier_sections_that_cannot_be_put_back_are_not_surveyed(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("docs/a.md")
+    run.plant(_EARLIER_OPEN, committed=True)
+    run.plant(_EARLIER_TICKED)
+    run.list.parent.chmod(0o555)
+    try:
+        assert run.check() == Completed("not_surveyed")
+    finally:
+        run.list.parent.chmod(0o755)
+    assert len(run.lines) == 3
+    assert run.lines[0] == (
+        f"D: the uncommitted docs target list is put back: {run.list}: it differs from HEAD's"
+    )
+    assert run.lines[1].startswith(
+        "D: the docs target list was not put back: [Errno 13] Permission denied: "
+    )
+    assert run.lines[2] == (
+        f"D: the docs survey was not made: {run.list}: it still differs from HEAD's"
+    )
+    assert run.observed == _not_surveyed_entry(f"{_LIST_REL}: it still differs from HEAD's")
+    assert run.text == _EARLIER_TICKED
+    assert run.state == DocsSurveyState()
+
+
+@pytest.mark.parametrize("committed", [None, _TITLE])
+def test_other_runs_sections_that_are_not_committed_are_put_back(
+    tmp_path: Path, committed: str | None
+) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    if committed is not None:
+        run.plant(committed, committed=True)
+    run.plant(_OTHER_RUN)
+    assert run.check() == Completed("survey")
+    assert run.lines == [
+        f"D: the uncommitted docs target list is put back: {run.list}: it has other runs' "
+        "sections, which HEAD does not"
+    ]
+    assert (run.text if run.list.exists() else None) == committed
+    assert run.list_status == ""
+
+
+def test_the_range_starts_at_the_last_of_two_earlier_sections(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    first = run.head
+    run.change("src/b.py")
+    second = run.head
+    listed = (
+        f"{_TITLE}\n"
+        f"{_FIRST_ROUND}- surveyed: {first}\n- result: none\n- reason: nothing new\n\n"
+        "## Survey — user_review round 2\n"
+        f"- surveyed: {second}\n- result: none\n- reason: nothing new\n"
+    )
+    run.plant(listed, committed=True)
+    run.change("src/c.py")
+    assert run.check() == Completed("survey")
+    assert run.state.docs_root == "docs"
+    assert run.state.range is not None
+    assert run.state.range.surveyed == run.head
+    assert run.state.range.names == ("src/c.py",)
+    assert run.lines == []
+    assert run.text == listed
+
+
+def test_a_last_survey_not_in_the_history_gives_the_whole_branch(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    run.plant(_OTHER_RUN.replace("1234567", "1" * 40), committed=True)
+    run.change("src/b.py")
+    assert run.check() == Completed("survey")
+    assert run.state.range is not None
+    assert run.state.range.names == ("src/a.py", "src/b.py")
+
+
+@pytest.mark.parametrize(
+    ("entry", "earlier", "own", "lines"),
+    [
+        pytest.param(
+            f"- [x] {_OLD}",
+            f"- [x] {_OLD}",
+            "- result: none\n- reason: no product-code changes\n",
+            ["docs phase: no product-code changes — skipped"],
+            id="no-open-target",
+        ),
+        pytest.param(
+            _OLD_OPEN,
+            _OLD_MOVED,
+            f"- result: targets\n{_OLD_OPEN}",
+            [
+                "docs phase: no product-code changes since the last survey — not surveyed",
+                "D: docs targets taken over from an earlier survey: old",
+            ],
+            id="an-open-target",
+        ),
+    ],
+)
+def test_no_product_change_since_the_last_survey_writes_this_runs_section(
+    tmp_path: Path, entry: str, earlier: str, own: str, lines: list[str]
+) -> None:
+    run = _Run(tmp_path)
+    run.change("src/a.py")
+    start = f"{_TITLE}\n{_FIRST_ROUND}- surveyed: {run.head}\n- result: targets\n"
+    run.plant(start + entry, committed=True)
+    run.change("docs/b.md")
+    assert run.check() == Completed("written")
+    assert run.text == f"{start}{earlier}\n## Survey — task\n- surveyed: {run.head}\n{own}"
+    assert run.lines == lines
+    assert run.observed == ""
+    assert run.state == DocsSurveyState()
 
 
 @pytest.mark.parametrize("text", [_TARGETS, _NOTHING])
@@ -526,7 +738,7 @@ def test_a_range_git_refuses_is_not_surveyed(tmp_path: Path) -> None:
 def test_an_unanticipated_error_is_not_surveyed_with_a_cause_on_one_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def refuse(*_args: object) -> None:
+    def refuse(*_args: object, **_options: object) -> None:
         raise ValueError("first\nsecond")
 
     monkeypatch.setattr("devscene_flow_host.host.docs_survey_step.read_survey_range", refuse)
@@ -614,6 +826,17 @@ def test_a_refused_list_goes_back_to_its_committed_bytes(tmp_path: Path) -> None
     run.plant(_TARGETS)
     assert run.commit() == Completed("not_committed")
     assert run.text == _TITLE
+    assert run.list_status == ""
+
+
+def test_a_refused_takeover_gives_the_earlier_sections_back(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED])
+    run.plant(_EARLIER_OPEN, committed=True)
+    assert run.check() == Completed("written")
+    assert "- [-] `old`" in run.text
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call]
+    assert run.text == _EARLIER_OPEN
     assert run.list_status == ""
 
 

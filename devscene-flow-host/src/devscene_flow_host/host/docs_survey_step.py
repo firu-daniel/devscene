@@ -7,16 +7,27 @@ nobody could tick parks.
 - `check_docs_survey` answers only `Completed`, by the first of these that holds:
   1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `PHASE_OFF_LINE`
      and `LISTED_OUTCOME`, so `Dd` stays open. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
-  2. `HEAD`'s list has this run's section: `NOTHING_OUTCOME` for an empty survey,
-     `OPEN_OUTCOME` for targets. A section that does not parse, and targets that stand after
-     another run's section, are each one line and `LISTED_OUTCOME`: the engine session continues
-     them. The file on disk is not touched, since an ended session may have left a tick in it.
-  3. `HEAD`'s list has another run's section only: `LISTED_OUTCOME`. The engine session surveys what
-     changed since.
-  4. The list on disk has this run's section: `WRITTEN_OUTCOME`. A list that does not parse is put
-     back first; one that still does not parse after that is `NOT_SURVEYED_OUTCOME`.
-  5. No changed path needs a survey: the section saying so is written, `WRITTEN_OUTCOME`. Otherwise
-     the state takes the range and the docs root, `SURVEY_OUTCOME`.
+  2. A section at `HEAD` that does not parse, this run's or one before it, is `UNREADABLE_LINE` and
+     `LISTED_OUTCOME`: the engine session continues the list. The sections before this run's are not
+     read when its own is an empty survey.
+  3. `HEAD`'s list has this run's section: `NOTHING_OUTCOME` for an empty survey, `OPEN_OUTCOME` for
+     targets. In 2 and 3 the file on disk is not touched, since an ended session may have left a
+     tick in it.
+  4. `HEAD`'s list has other runs' sections only. They are read from `HEAD` alone:
+     - A valid section of this run on disk is `WRITTEN_OUTCOME`. The list becomes `HEAD`'s text with
+       that section added and the open targets taken over, which repairs a takeover cut short. It is
+       written only when its bytes change.
+     - Any other text on disk that differs from `HEAD`'s, a missing file included, is put back. One
+       that still differs is `NOT_SURVEYED_OUTCOME`, so no section is added to a list that lost the
+       earlier ones.
+  5. `HEAD`'s list has no survey section, and the list on disk has this run's: `WRITTEN_OUTCOME`. A
+     list that does not parse, or has other runs' sections only, is put back first; one that is
+     still so after that is `NOT_SURVEYED_OUTCOME`.
+  6. The range is what changed since the last earlier section's `surveyed` commit, or the whole
+     branch with no such section. Where a changed path needs a survey, the state takes the range and
+     the docs root, `SURVEY_OUTCOME`. Otherwise this run's section saying so is written with the
+     open targets it takes over, `WRITTEN_OUTCOME`: `SKIPPED_LINE` when it takes over none, else
+     `NOT_NEEDED_LINE` and `TAKEN_OVER_LINE`.
   Any `Exception` after 1 is `NOT_SURVEYED_OUTCOME`. Each `NOT_SURVEYED_OUTCOME` is
   `NOT_SURVEYED_LINE` and one `silent-failure` observation.
 - `commit_docs_targets` answers only `Completed`. A list on disk with no valid section for this run
@@ -42,7 +53,6 @@ nobody could tick parks.
 Deliberately not covered:
 - The survey's dispatch and writing its answer: `host/docs_survey_dispatch.py`'s. The documents'
   dispatches: `host/docs_documents_dispatch.py`'s.
-- The since-last-survey range and the entries a later survey carries over: the engine session's.
 - The walk, its signals, its exits and its park: the row runner's.
 """
 
@@ -77,8 +87,13 @@ from devscene_flow_host.host.docs_files import put_back
 from devscene_flow_host.host.docs_next_target import NextDocsTarget
 from devscene_flow_host.host.docs_progress import DocsProgressStore
 from devscene_flow_host.host.docs_survey import needs_survey
-from devscene_flow_host.host.docs_survey_dispatch import DocsSurveyState, write_section
-from devscene_flow_host.host.docs_target_list import nothing_section
+from devscene_flow_host.host.docs_survey_dispatch import (
+    TAKEN_OVER_LINE,
+    DocsSurveyState,
+    write_section,
+)
+from devscene_flow_host.host.docs_target_edits import section_text, with_taken_over
+from devscene_flow_host.host.docs_target_list import nothing_section, with_section
 from devscene_flow_host.host.entry_ticks import (
     NOT_COMMITTED_OUTCOME,
     log_landed,
@@ -87,6 +102,7 @@ from devscene_flow_host.host.entry_ticks import (
 )
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
+from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.config import HarnessConfig, read_config
 from devscene_flow_host.records.docs_targets import (
@@ -94,15 +110,15 @@ from devscene_flow_host.records.docs_targets import (
     NoDocsTargetList,
     NothingToDocument,
     docs_list_text,
+    earlier_sections,
     has_survey_section,
-    parse_docs_section,
     parse_docs_targets,
 )
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import DOCS_ENTRY
 from devscene_flow_host.records.survey_range import read_survey_range
-from devscene_flow_host.records.text import one_line
+from devscene_flow_host.records.text import encodable_line, one_line
 
 CHECK_DOCS_SURVEY: Final = "check_docs_survey"
 COMMIT_DOCS_TARGETS: Final = "commit_docs_targets"
@@ -131,14 +147,7 @@ DOCS_SURVEY_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
 NO_PRODUCT_CHANGES: Final = "no product-code changes"
 PHASE_OFF_LINE: Final = "D: no docs survey: {cause}; the docs entry stays open"
 SKIPPED_LINE: Final = f"docs phase: {NO_PRODUCT_CHANGES} — skipped"
-OTHER_RUN_LINE: Final = (
-    "D: no docs survey: the target list holds another run's section only; the engine session "
-    "surveys what changed since"
-)
-FOLLOWS_LINE: Final = (
-    "D: no documents written: the target list holds another run's section before this run's; the "
-    "engine session continues the list"
-)
+NOT_NEEDED_LINE: Final = f"docs phase: {NO_PRODUCT_CHANGES} since the last survey — not surveyed"
 UNREADABLE_LINE: Final = "D: the committed docs target list does not parse: {cause}"
 DISCARDED_LINE: Final = "D: the uncommitted docs target list is put back: {cause}"
 NOT_SURVEYED_LINE: Final = "D: the docs survey was not made: {cause}"
@@ -235,54 +244,102 @@ class DocsSurveyFunctions:
         if config.docs_root is None:
             return self._not_surveyed("docs.root is not set")
         try:
-            return await self._decide(config)
+            return await self._decide(config, config.docs_root)
         except Exception as error:
             return self._not_surveyed(str(error))
 
-    async def _decide(self, config: HarnessConfig) -> Completed:
+    async def _decide(self, config: HarnessConfig, docs_root: str) -> Completed:
         committed = await asyncio.to_thread(committed_text, self._repo_root, self._rel)
+        since: str | None = None
         if committed is not None:
             try:
                 survey = parse_docs_targets(committed, self._path)
-                section = parse_docs_section(committed, self._path)
+                if isinstance(survey, NothingToDocument):
+                    return Completed(NOTHING_OUTCOME)
+                earlier = earlier_sections(committed, self._path)
             except RecordError as error:
                 return self._unreadable(str(error))
-            if isinstance(survey, NothingToDocument):
-                return Completed(NOTHING_OUTCOME)
-            if section is not None and section.follows_another:
-                self._narrate(FOLLOWS_LINE)
-                return Completed(LISTED_OUTCOME)
-            if section is not None:
+            if isinstance(survey, DocsTargets):
                 return Completed(OPEN_OUTCOME)
-            if has_survey_section(committed):
-                self._narrate(OTHER_RUN_LINE)
-                return Completed(LISTED_OUTCOME)
-        try:
-            held = self._held_on_disk()
-        except RecordError as error:
-            self._narrate(DISCARDED_LINE.format(cause=one_line(str(error))))
-            await self._put_back()
-            # A list that could not be put back raises again here; a survey written after it would
-            # never be read, and commit's `recheck` would survey for ever.
-            held = self._held_on_disk()
-        if not isinstance(held, NoDocsTargetList):
+            if earlier:
+                since = earlier[-1].surveyed
+        if committed is None or since is None:
+            written = await self._written_alone()
+        else:
+            written = await self._written_after(committed, docs_root)
+        if written:
             return Completed(WRITTEN_OUTCOME)
         survey_range = await asyncio.to_thread(
-            read_survey_range, self._repo_root, config, self._branch
+            read_survey_range, self._repo_root, config, self._branch, since=since
         )
         if needs_survey(survey_range.names, config):
             self._state.range = survey_range
-            self._state.docs_root = config.docs_root
+            self._state.docs_root = docs_root
             return Completed(SURVEY_OUTCOME)
-        write_section(
+        taken_over = write_section(
             repo_root=self._repo_root,
             state_dir=self._state_dir,
             branch=self._branch,
-            docs_root=config.docs_root,
+            docs_root=docs_root,
             section=nothing_section(survey_range.surveyed, NO_PRODUCT_CHANGES),
         )
-        self._narrate(SKIPPED_LINE)
+        if taken_over:
+            self._narrate(NOT_NEEDED_LINE)
+            slugs = encodable_line(", ".join(taken_over))
+            self._narrate(TAKEN_OVER_LINE.format(slugs=slugs))
+        else:
+            self._narrate(SKIPPED_LINE)
         return Completed(WRITTEN_OUTCOME)
+
+    async def _written_alone(self) -> bool:
+        """Whether the list on disk has this run's section, where `HEAD` has no survey section."""
+        try:
+            return self._own_section_alone()
+        except RecordError as error:
+            await self._discard(str(error))
+            # A list that could not be put back raises again here; a survey written after it would
+            # never be read, and commit's `recheck` would survey for ever.
+            return self._own_section_alone()
+
+    def _own_section_alone(self) -> bool:
+        text = docs_list_text(self._path)
+        if text is None:
+            return False
+        if not isinstance(parse_docs_targets(text, self._path), NoDocsTargetList):
+            return True
+        if has_survey_section(text):
+            raise RecordError(f"{self._path}: it has other runs' sections, which HEAD does not")
+        return False
+
+    async def _written_after(self, committed: str, docs_root: str) -> bool:
+        """Whether the list on disk has this run's section, where `committed`, `HEAD`'s text, has
+        other runs' sections only. The list on disk then holds those as `HEAD` does."""
+        text: str | None = None
+        own: str | None = None
+        try:
+            text = docs_list_text(self._path)
+            cause = "no such file" if text is None else "it differs from HEAD's"
+            cause = f"{self._path}: {cause}"
+            if text is not None:
+                # Only to refuse a malformed section of this run.
+                parse_docs_targets(text, self._path)
+                own = section_text(text)
+        except RecordError as error:
+            cause = str(error)
+        if own is not None:
+            rebuilt = with_taken_over(with_section(committed, self._branch, own), docs_root)
+            if rebuilt != text:
+                replace_file(self._path, rebuilt.encode("utf-8"))
+            return True
+        if text != committed:
+            await self._discard(cause)
+            if docs_list_text(self._path) != committed:
+                raise RecordError(f"{self._path}: it still differs from HEAD's")
+        return False
+
+    async def _discard(self, cause: str) -> None:
+        self._narrate(DISCARDED_LINE.format(cause=one_line(cause)))
+        await self._put_back()
 
     def _unreadable(self, cause: str) -> Completed:
         self._narrate(UNREADABLE_LINE.format(cause=one_line(cause)))

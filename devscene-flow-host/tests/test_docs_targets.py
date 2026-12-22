@@ -225,7 +225,6 @@ def test_each_run_reads_its_own_section(tmp_path: Path) -> None:
     )
     section = parse_docs_section(text, Path("list.md"), run=review_round_run(2))
     assert section is not None
-    assert section.follows_another is True
     assert [target.slug for target in section.targets] == ["search-panel", "search-index"]
 
 
@@ -309,7 +308,6 @@ def test_a_section_gives_every_field_of_each_entry_in_order() -> None:
     text = f"{_TASK}- result: targets\n{_WRITTEN}{_SKIPPED}{_OPEN}{_MISSED}"
     assert parse_docs_section(text, Path("list.md")) == DocsSection(
         surveyed="0123456789abcdef0123456789abcdef01234567",
-        follows_another=False,
         targets=(
             DocsTarget(
                 mark="x",
@@ -355,7 +353,6 @@ def test_a_line_the_section_or_an_entry_lacks_is_empty() -> None:
     text = "## Survey — task\n- result: targets\n- [ ] `a` · new · docs/a.md\n"
     assert parse_docs_section(text, Path("list.md")) == DocsSection(
         surveyed="",
-        follows_another=False,
         targets=(
             DocsTarget(
                 mark=" ", slug="a", action="new", path="docs/a.md", reason="", hints="", cause=""
@@ -365,20 +362,17 @@ def test_a_line_the_section_or_an_entry_lacks_is_empty() -> None:
 
 
 @pytest.mark.parametrize(
-    ("before", "after", "follows_another"),
+    ("before", "after"),
     [
-        pytest.param("", _OTHER_RUN, False, id="before-another-runs"),
-        pytest.param(_OTHER_RUN, "", True, id="after-another-runs"),
+        pytest.param("", _OTHER_RUN, id="before-another-runs"),
+        pytest.param(_OTHER_RUN, "", id="after-another-runs"),
     ],
 )
-def test_a_section_beside_another_runs_holds_its_own_lines_alone(
-    before: str, after: str, follows_another: bool
-) -> None:
+def test_a_section_beside_another_runs_holds_its_own_lines_alone(before: str, after: str) -> None:
     text = f"{_TITLE}{before}## Survey — task\n{_SURVEYED}- result: targets\n{_WRITTEN}{after}"
     section = parse_docs_section(text, Path("list.md"))
     assert section is not None
     assert section.surveyed == "0123456789abcdef0123456789abcdef01234567"
-    assert section.follows_another is follows_another
     assert [target.slug for target in section.targets] == ["search-panel"]
 
 

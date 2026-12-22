@@ -28,7 +28,7 @@ values and decides no wording.
 
 Deliberately not covered:
 - A section after `run`'s own: only `has_survey_section` sees it. One before it is read by
-  `earlier_sections` alone; `DocsSection.follows_another` says only that there is one.
+  `earlier_sections` alone.
 - Which run or round is the branch's current one: the caller names it.
 - The `surveyed` line, an entry's `reason` and `hints` lines, and a `cause` under an entry that is
   not skipped: none is checked; `parse_docs_section` and `earlier_sections` give each as it stands,
@@ -106,10 +106,7 @@ class DocsTarget:
 
 @dataclass(frozen=True)
 class DocsSection:
-    """`follows_another` is true when another run's survey section stands before this one."""
-
     surveyed: str
-    follows_another: bool
     targets: tuple[DocsTarget, ...]
 
 
@@ -183,7 +180,7 @@ def earlier_sections(text: str, path: Path, *, run: str = TASK_RUN) -> tuple[Sur
 
 
 def has_survey_section(text: str) -> bool:
-    return _holds_survey_heading(text.split("\n"))
+    return any(line.startswith(SURVEY_HEADING_PREFIX) for line in text.split("\n"))
 
 
 def _parse(text: str, path: Path, run: str) -> DocsSection | NothingToDocument | NoDocsTargetList:
@@ -195,11 +192,7 @@ def _parse(text: str, path: Path, run: str) -> DocsSection | NothingToDocument |
     targets = _targets_at(lines, position, path)
     if isinstance(targets, NothingToDocument):
         return targets
-    return DocsSection(
-        surveyed=_surveyed_at(lines, position),
-        follows_another=_holds_survey_heading(lines[:position]),
-        targets=targets,
-    )
+    return DocsSection(surveyed=_surveyed_at(lines, position), targets=targets)
 
 
 def _survey_section(lines: list[str], position: int, path: Path) -> SurveySection:
@@ -238,10 +231,6 @@ def _surveyed_at(lines: list[str], position: int) -> str:
 
 def _stripped_lines(text: str) -> list[str]:
     return [line.rstrip() for line in text.split("\n")]
-
-
-def _holds_survey_heading(lines: list[str]) -> bool:
-    return any(line.startswith(SURVEY_HEADING_PREFIX) for line in lines)
 
 
 def _section_under(lines: list[str], heading: int) -> list[str]:

@@ -854,7 +854,7 @@ def _moved(slug: str, cause: str, mark: str = "-") -> SurveySection:
 
 def _own(**reasons: str) -> DocsSection:
     targets = tuple(_target(slug, f"docs/{slug}.md", reason) for slug, reason in reasons.items())
-    return DocsSection(surveyed="02", follows_another=True, targets=targets)
+    return DocsSection(surveyed="02", targets=targets)
 
 
 _BY: Final = "reported as missed by the review of "
