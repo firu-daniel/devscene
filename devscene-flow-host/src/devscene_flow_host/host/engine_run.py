@@ -57,30 +57,32 @@ The rule: one drive, in this order —
    fix row, over `fix_item_row` of the active round, by `fixes_resolved`, no active round being a
    `RecordError`; the Run gates, docs-survey, statistics, observations, clarification-digest,
    run-complete, fix-planning, UI-test plan, round Run gates, round statistics, round
-   observations and round clarification-digest rows by `_function_row_resolved`: the row's last
-   entry, `G`, `Dd`, `Ds`, `Do`, `Dc`, `D`, `R2`, `RU`, `RG`, `R5s`, `R5o` or `R5c`, resolved in
-   `read_ledger_entries` and no saved `Interrupt` at a `FunctionNode` resuming at itself, a saved
-   walk the store cannot read (its `ValueError`) counting as none — both Run gates graphs park
-   after their entry is ticked, so a parked row reaches its runner whatever `G`'s or `RG`'s mark
-   says. The docs-survey, statistics, observations, clarification-digest, run-complete,
-   fix-planning, UI-test plan, round statistics, round observations and round clarification-digest
-   rows are unresolved on a saved `Call` too: each one's commit ticks its entry before the walk
-   leaves the node — the docs survey's when it lists nothing to write, its `tick` node's
-   otherwise — and the re-run finds the commit landed and dispatches nothing. Any other row runs
-   its flow's runner in `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over `run_entry_loop` and
+   observations, round clarification-digest and round completion rows by
+   `_function_row_resolved`: the row's last entry, `G`, `Dd`, `Ds`, `Do`, `Dc`, `D`, `R2`, `RU`,
+   `RG`, `R5s`, `R5o`, `R5c` or `R5`, resolved in `read_ledger_entries` and no saved `Interrupt`
+   at a `FunctionNode` resuming at itself, a saved walk the store cannot read (its `ValueError`)
+   counting as none — both Run gates graphs park after their entry is ticked, so a parked row
+   reaches its runner whatever `G`'s or `RG`'s mark says. The docs-survey, statistics,
+   observations, clarification-digest, run-complete, fix-planning, UI-test plan, round
+   statistics, round observations, round clarification-digest and round completion rows are
+   unresolved on a saved `Call` too: each one's commit ticks its entry before the walk leaves the
+   node — the docs survey's when it lists nothing to write, its `tick` node's otherwise — and the
+   re-run finds the commit landed and dispatches nothing. Any other row runs its flow's runner in
+   `_ROW_RUNNERS` — a loop row's is `_run_loop_row`, over `run_entry_loop` and
    `act_on_loop_exit`, the fix row's is `_run_fix_items_row`, over the same two with
    `LoopRequest.fix_items` set, told whether the fix-planning row ran in this drive, and the
-   UI-test plan, round Run gates, round statistics, round observations and round
-   clarification-digest rows' are each told whether any row ran in this drive, the round Run
-   gates row also whether step 3 found a test fix unfinished — a flow with none being a
-   `ValueError`. The Run gates, docs-survey, statistics, observations, clarification-digest,
-   run-complete, fix-planning, UI-test plan, round Run gates, round statistics, round
-   observations and round clarification-digest rows are handed the request's agent CLI, plugin
-   and session fields as a loop row is. A `handed_off` row carrying a `next_entry` — either Run
-   gates row ending with its own `G` or `RG` still open, which it does only on an `in-session`
-   gate round, or the docs-survey row ending with its own `Dd` still open, which it does only
-   for a target list the engine session must continue or a docs phase found off — is handed off
-   at that entry at once, narrated as step 9 narrates, and the table is not restarted; any
+   UI-test plan, round Run gates, round statistics, round observations, round
+   clarification-digest and round completion rows' are each told whether any row ran in this
+   drive, the round Run gates row also whether step 3 found a test fix unfinished — a flow with
+   none being a `ValueError`. The Run gates, docs-survey, statistics, observations,
+   clarification-digest, run-complete, fix-planning, UI-test plan, round Run gates, round
+   statistics, round observations, round clarification-digest and round completion rows are
+   handed the request's agent CLI, plugin and session fields as a loop row is. A `handed_off` row
+   carrying a `next_entry` — either Run gates row ending with its own `G` or `RG` still open,
+   which it does only on an `in-session` gate round, or the docs-survey row ending with its own
+   `Dd` still open, which it does only for a target list the engine session must continue or a
+   docs phase found off — is handed off at that entry at once, narrated as step 9 narrates, and
+   the table is not restarted; any
    other `handed_off` row starts the table again from its first row, so the committed ledger is
    re-read; any other kind is returned at once.
 7. Before an unresolved row runs, an open ledger entry that precedes the row's first entry in
@@ -117,8 +119,9 @@ finding's whole re-run whichever step parked; every other kind's `held` is `()`.
 On a `park` of the `user_review` engine, `held` is instead the index of every answered pair not in
 `consumed`, less those the driver's own start raised: the screen's (`SCREEN_ORIGIN`), the
 graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`). The others are the
-fix plan's, the fixes', the UI-test plan update's and the round Run gates' that the drive did not
-use and the engine session's, and the watcher would archive a pair not held.
+fix plan's, the fixes', the UI-test plan update's, the round Run gates' and the round's completion
+check's that the drive did not use and the engine session's, and the watcher would archive a pair
+not held.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -176,6 +179,7 @@ from devscene_flow_host.host.phases import (
     FIX_PLANNING_PHASE,
     OBSERVATIONS_PHASE,
     PLANNING_PHASE,
+    REVIEW_COMPLETE_PHASE,
     REVIEW_DIGEST_PHASE,
     REVIEW_OBSERVATIONS_PHASE,
     REVIEW_RUN_GATES_PHASE,
@@ -197,6 +201,7 @@ from devscene_flow_host.host.planning_run import (
     run_planning,
 )
 from devscene_flow_host.host.re_entry import current_step
+from devscene_flow_host.host.review_complete_run import run_review_complete_row
 from devscene_flow_host.host.review_digest_run import (
     run_review_digest_row,
     unfinished_digest_paths,
@@ -233,6 +238,7 @@ from devscene_flow_host.records.ledger import (
     REVIEW_DIGEST_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_STATISTICS_ENTRY,
+    ROUND_COMPLETE_ENTRY,
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     STATISTICS_ENTRY,
@@ -269,8 +275,8 @@ class EngineRequest:
     prefix. `run_engine` alone sets `fix_unfinished`, whether an earlier drive started a fix or a
     test fix that has not landed, handed the fix row and the round Run gates row, `fixes_planned`,
     whether this drive ran the fix-planning row, and `row_ran`, whether it ran any row of the
-    table, handed the UI-test plan, round Run gates, round statistics, round observations and
-    round clarification-digest rows."""
+    table, handed the UI-test plan, round Run gates, round statistics, round observations, round
+    clarification-digest and round completion rows, the last owning `R5`."""
 
     branch: str
     worktree: Path
@@ -305,8 +311,8 @@ class EngineOutcome:
     row keeps for a unit, the review-question pairs still pending for the index of a row whose
     generating entry is still open, the Run gates row's answer-mode pairs, and its answered
     parks naming a finding still open, less `consumed`, ascending; on the `user_review` engine, the
-    fix plan's, the fixes' and the UI-test plan update's unused answered pairs and the engine
-    session's."""
+    fix plan's, the fixes', the UI-test plan update's and the round's completion check's unused
+    answered pairs and the engine session's."""
 
     kind: EngineKind
     consumed: tuple[int, ...] = ()
@@ -851,6 +857,15 @@ async def _run_review_digest_row(
     return _RowResult(outcome.kind, outcome.consumed)
 
 
+async def _run_review_complete_row(
+    request: EngineRequest, phase: Phase, state_dir: str
+) -> _RowResult:
+    outcome = await run_review_complete_row(
+        _single_row_request(request, phase, state_dir), worked_in_this_drive=request.row_ran
+    )
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
     {
         PLANNING_PHASE.flow: _run_planning_row,
@@ -868,6 +883,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         REVIEW_STATISTICS_PHASE.flow: _run_review_statistics_row,
         REVIEW_OBSERVATIONS_PHASE.flow: _run_review_observations_row,
         REVIEW_DIGEST_PHASE.flow: _run_review_digest_row,
+        REVIEW_COMPLETE_PHASE.flow: _run_review_complete_row,
     }
 )
 
@@ -923,6 +939,10 @@ def _resolved(phase: Phase, walker: Walker, worktree: Path, state_dir: str, bran
     if phase.flow == REVIEW_DIGEST_PHASE.flow:
         return _function_row_resolved(
             walker, worktree, state_dir, branch, REVIEW_DIGEST_ENTRY, call_is_open=True
+        )
+    if phase.flow == REVIEW_COMPLETE_PHASE.flow:
+        return _function_row_resolved(
+            walker, worktree, state_dir, branch, ROUND_COMPLETE_ENTRY, call_is_open=True
         )
     row = LOOP_ROWS.get(phase.flow)
     if row is None:

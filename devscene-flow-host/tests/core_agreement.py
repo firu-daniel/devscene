@@ -4,8 +4,8 @@ user-review UI-test plan graph, the unit-loop graph, the two review graphs, the 
 graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
 docs-survey graph, the branch-statistics graph, the user-review round's branch-statistics graph,
 the improvement-observations graph, the user-review round's improvement-observations graph, the
-clarification-digest graph, the user-review round's clarification-digest graph and the
-run-complete graph —
+clarification-digest graph, the user-review round's clarification-digest graph, the run-complete
+graph and the user-review round's run-complete graph —
 agrees with the plugin documents it duplicates, and its flow's function table binds its functions.
 `core_agreement_violations` returns the findings of these checks, in this order — check 16 in
 check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
@@ -91,11 +91,11 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `user_review_improvement_observations`,
   `host/clarification_digest_step.py` → `CLARIFICATION_DIGEST_FUNCTIONS` for
   `task_clarification_digest` and `user_review_clarification_digest`,
-  `host/run_complete_step.py` → `RUN_COMPLETE_FUNCTIONS` for `task_run_complete` — so a flow
-  with no table makes every function node a finding; and every `vocabulary.functions` name is
-  bound by a function node, so no declared name escapes the first clause. Nodes come
-  first, then the declared names in declaration order. GraphScene's own command line loads a graph
-  with no host, so it cannot make this check.
+  `host/run_complete_step.py` → `RUN_COMPLETE_FUNCTIONS` for `task_run_complete` and
+  `user_review_run_complete` — so a flow with no table makes every function node a finding; and
+  every `vocabulary.functions` name is bound by a function node, so no declared name escapes the
+  first clause. Nodes come first, then the declared names in declaration order. GraphScene's own
+  command line loads a graph with no host, so it cannot make this check.
 - 12 `function-failure-resumes`: every function node's `host/call_failures.py` →
   `FAILURE_OUTCOME` edge is a binding edge to an interrupt binding resuming at the node itself,
   reported at `nodes.<id>.outcomes.<FAILURE_OUTCOME>`, or at `nodes.<id>.outcomes` when the edge
@@ -286,6 +286,7 @@ from devscene_flow_host.host.planning_functions import (
     PUSH_HELD_OUTCOME,
     PUSHED_OUTCOME,
 )
+from devscene_flow_host.host.review_complete_flow import REVIEW_COMPLETE_FLOW
 from devscene_flow_host.host.review_digest_flow import REVIEW_DIGEST_FLOW
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
@@ -371,6 +372,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         CLARIFICATION_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
         REVIEW_DIGEST_FLOW: "plugin/instructions/clarification_digest_instructions.md",
         RUN_COMPLETE_FLOW: "plugin/instructions/plan_orchestration_instructions_autonomous.md",
+        REVIEW_COMPLETE_FLOW: "plugin/instructions/user_review_fixes_instructions_autonomous.md",
     }
 )
 # Flows whose dispatch prompts are built by `LoopPromptBuilder`, never cut from the core — a
@@ -423,6 +425,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         CLARIFICATION_DIGEST_FLOW: CLARIFICATION_DIGEST_FUNCTIONS,
         REVIEW_DIGEST_FLOW: CLARIFICATION_DIGEST_FUNCTIONS,
         RUN_COMPLETE_FLOW: RUN_COMPLETE_FUNCTIONS,
+        REVIEW_COMPLETE_FLOW: RUN_COMPLETE_FUNCTIONS,
     }
 )
 
