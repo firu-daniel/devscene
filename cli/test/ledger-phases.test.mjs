@@ -1,5 +1,6 @@
 /**
- * The flow-progress ledger's phases and the progress-comment switch — `hr_ledger_phases` and
+ * The flow-progress ledger's phases, the heading of a round's run summary section and the
+ * progress-comment switch — `hr_ledger_phases`, `hr_round_summary_heading` and
  * `hr_progress_comments` in the generated run library.
  *
  * **The rule these tests exist to enforce: a phase is done only when every entry of its set is
@@ -7,7 +8,8 @@
  * `execution.progressComments` reads as on when `true` or absent, off when `false`, and
  * unresolvable when it is not a boolean. And for `hr_run_ledger_state`: **a run is finished only
  * when its own ledger says so, and an absent ledger is reported as absent, never as finished or
- * unfinished.**
+ * unfinished.** And for `hr_round_summary_heading`: only a user-review header with an all-digit
+ * round yields `## User-review round <n>`, `<n>` in plain decimal.
  *
  * Each `hr_run_ledger_state` case below was run red once against a scratch copy of the written
  * library, never by editing the tracked template, under the mutation it names:
@@ -204,6 +206,38 @@ test('hr_ledger_phases refuses a missing file', async () => {
   const r = await libCall('hr_ledger_phases "$1"', [join(dir, 'no_such_ledger.md')]);
   assert.equal(r.status, 1);
   assert.equal(r.stdout, '');
+});
+
+test('hr_round_summary_heading', async (t) => {
+  const heading = (text) => libCall('hr_round_summary_heading "$1"', [text]);
+
+  for (const { round, expected } of [
+    { round: '1', expected: '## User-review round 1\n' },
+    { round: '2', expected: '## User-review round 2\n' },
+    { round: '10', expected: '## User-review round 10\n' },
+    { round: '08', expected: '## User-review round 8\n' },
+  ]) {
+    await t.test(`round ${round}`, async () => {
+      const r = await heading(ledger(reviewHeader(round), REVIEW_IDS));
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, expected);
+    });
+  }
+
+  for (const { name, text } of [
+    { name: 'a task header', text: ledger(TASK_HEADER, TASK_IDS) },
+    { name: 'a header with no digits', text: ledger(reviewHeader('<n>'), REVIEW_IDS) },
+    { name: 'a header with an empty round', text: ledger(reviewHeader(''), REVIEW_IDS) },
+    { name: 'a round header below the first line', text: `# notes\n${reviewHeader(1)}\n` },
+    { name: 'an empty text', text: '' },
+  ]) {
+    await t.test(`${name} is refused`, async () => {
+      const r = await heading(text);
+      assert.equal(r.status, 1);
+      assert.equal(r.stdout, '');
+      assert.equal(r.stderr, '');
+    });
+  }
 });
 
 const BRANCH = 'some_branch';

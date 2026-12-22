@@ -3,15 +3,18 @@
  * → `classify_run_exit`, its zero-exit `completed` arm — driven by inbox drops through one `tick`
  * each, outside job mode.
  *
- * **The rule this suite enforces: a `task` run's `completed` detail names
- * `devscene/run_summaries/<branch>.md` only when that file is committed at the run copy's `HEAD` —
- * alone, or after `; ` following the headless interactive-test detail — and every other `completed`
- * detail is today's: no file, a file left uncommitted, a `user_review` run and a `docs` run.**
+ * **The rule this suite enforces: a `completed` detail names `devscene/run_summaries/<branch>.md` —
+ * alone, or after `; ` following the headless interactive-test detail — only when, at the run copy's
+ * `HEAD`, a `task` run's file is committed, or a `user_review` run's file holds the whole line
+ * `## User-review round <n>` for the round its committed ledger names. Every other detail is
+ * unchanged: no file, a file or section left uncommitted, a file holding only the task run's section
+ * or another round's, a round with no ledger, and a `docs` run.**
  *
  * Deliberately not covered: job mode, whose `job_report` withholds the detail, and the GitHub
  * job's comment, which is `remote-run.sh deliver`'s. The stub stands in for the run-complete step;
  * the summary it writes takes the producer's shape (`devscene-run-report` →
- * `render/run_summary.py` → `SUMMARY_HEADER`, `render/summary_templates/task_run.md`).
+ * `render/run_summary.py` → `SUMMARY_HEADER`, `render/summary_templates/task_run.md`,
+ * `render/review_round.py` → `REVIEW_ROUND_HEADING`).
  *
  * Every expected string is a literal spelled in this file, never read from the watcher.
  */
@@ -28,6 +31,7 @@ import { createWatcherFixture } from './helpers/watcher.mjs';
 const STATE_DIR = 'devscene';
 const INBOX = `${STATE_DIR}/autonomous_inbox`;
 const SUMMARY = `${STATE_DIR}/run_summaries/feat_x.md`;
+const LEDGER = `${STATE_DIR}/flow_progress/feat_x_progress.md`;
 
 const SUMMARY_DETAIL = 'run summary on the branch: devscene/run_summaries/feat_x.md';
 const HEADLESS_DETAIL =
@@ -47,6 +51,43 @@ const COMMIT_SUMMARY = [
   `git add '${SUMMARY}'`,
   "git -c user.name='Harness Fixture' -c user.email=fixture@example.invalid commit --quiet --no-verify -m 'run summary' || :",
 ].join('\n');
+
+/** A stub body writing a summary that holds one section under each of `headings`. */
+function writeSections(headings) {
+  const lines = ['# Run summary — feat_x', ...headings.flatMap((heading) => ['', heading, '', '**Outcome:** completed'])];
+  return [
+    `mkdir -p '${STATE_DIR}/run_summaries'`,
+    `printf '%s\\n' ${lines.map((line) => `'${line}'`).join(' ')} > '${SUMMARY}'`,
+  ].join('\n');
+}
+
+const REVIEW_LEDGER_IDS = ['R0', 'R1', 'R2', 'R3', 'RU', 'R4', 'RG', 'R5d', 'R5s', 'R5o', 'R5c', 'R5'];
+
+/** A stub body writing round `round`'s ledger, every id `[x]`: an unfinished one classifies as `paused`. */
+function writeRoundLedger(round) {
+  const lines = [
+    `# Flow progress — feat_x   (engine: user_review, round ${round})`,
+    '',
+    ...REVIEW_LEDGER_IDS.map((id) => `- [x] ${`${id}.`.padEnd(8)} label for ${id}`),
+  ];
+  return [
+    `mkdir -p '${STATE_DIR}/flow_progress'`,
+    `printf '%s\\n' ${lines.map((line) => `'${line}'`).join(' ')} > '${LEDGER}'`,
+  ].join('\n');
+}
+
+/** A stub body committing `paths`, with the identity {@link COMMIT_SUMMARY} passes. */
+function commitPaths(...paths) {
+  return [
+    `git add ${paths.map((path) => `'${path}'`).join(' ')}`,
+    "git -c user.name='Harness Fixture' -c user.email=fixture@example.invalid commit --quiet --no-verify -m 'round' || :",
+  ].join('\n');
+}
+
+/** A stub body for a finished round: its ledger and a summary holding `headings`, both committed. */
+function commitRound(round, headings) {
+  return [writeRoundLedger(round), writeSections(headings), commitPaths(LEDGER, SUMMARY)].join('\n');
+}
 
 /**
  * A watcher fixture with `phases.qa` set to `qa`, adopted and pushed to its `origin` so the
@@ -160,4 +201,82 @@ test('phases.qa true: a task launch that commits the summary joins it after the 
   assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
   assert.ok(detail.startsWith(HEADLESS_DETAIL), detail);
   assert.equal(detail, JOINED_DETAIL);
+});
+
+/**
+ * Launch the task run with no summary, then round `round` under `stub`, and return the round's
+ * detail. The review file carries the round, since a ledger of another round reads as unfinished.
+ */
+async function launchRound(f, stub, round = 1) {
+  await f.launch(`${f.branch}_task_prompt.md`, 'do the thing\n');
+  await f.setStub(stub);
+  const suffix = round === 1 ? '' : `_${round}`;
+  const detail = await f.launch(`${f.branch}_review${suffix}.md`, 'fix the button\n');
+  assert.equal(f.record().engine, 'user_review');
+  return detail;
+}
+
+test('phases.qa false: a round whose ledger and section are committed names the summary', async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+
+  const detail = await launchRound(f, commitRound(1, ['## Task run', '## User-review round 1']));
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, SUMMARY_DETAIL);
+});
+
+test('phases.qa true: a round whose section is committed joins the summary after the headless detail', async (t) => {
+  const f = await createSummaryFixture(t, true);
+  if (f === null) return;
+
+  const detail = await launchRound(f, commitRound(1, ['## Task run', '## User-review round 1']));
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, JOINED_DETAIL);
+});
+
+test('a round whose section is written but not committed does not name the summary', async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+
+  const stub = [commitRound(1, ['## Task run']), writeSections(['## Task run', '## User-review round 1'])].join('\n');
+  const detail = await launchRound(f, stub);
+  assert.ok(await f.summaryCommitted(), "the stub did not commit the task run's section");
+  assert.equal(detail, '');
+  assert.ok(!f.watcherLog().includes('run summary'), 'the watcher logged a line about the summary');
+});
+
+for (const { name, round, headings } of [
+  { name: "only the task run's section", round: 1, headings: ['## Task run'] },
+  { name: "only an earlier round's section", round: 2, headings: ['## Task run', '## User-review round 1'] },
+  { name: "only round 10's section, for round 1,", round: 1, headings: ['## Task run', '## User-review round 10'] },
+]) {
+  test(`a round whose summary holds ${name} does not name it`, async (t) => {
+    const f = await createSummaryFixture(t, false);
+    if (f === null) return;
+
+    const detail = await launchRound(f, commitRound(round, headings), round);
+    assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+    assert.equal(detail, '');
+  });
+}
+
+test('a round with no ledger does not name the summary', async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+
+  const stub = [writeSections(['## Task run', '## User-review round 1']), commitPaths(SUMMARY)].join('\n');
+  const detail = await launchRound(f, stub);
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, '');
+  assert.ok(!f.watcherLog().includes('run summary'), 'the watcher logged a line about the summary');
+});
+
+test("a task launch whose summary also holds a round's section names it as before", async (t) => {
+  const f = await createSummaryFixture(t, false);
+  if (f === null) return;
+  await f.setStub([writeSections(['## Task run', '## User-review round 1']), commitPaths(SUMMARY)].join('\n'));
+
+  const detail = await f.launch(`${f.branch}_task_prompt.md`, 'do the thing\n');
+  assert.ok(await f.summaryCommitted(), 'the stub did not commit the summary');
+  assert.equal(detail, SUMMARY_DETAIL);
 });
