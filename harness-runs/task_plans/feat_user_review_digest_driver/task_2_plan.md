@@ -23,6 +23,8 @@
 - [ ] **`clarification_digests/README.md`.** In the paragraph opening *"Each block is written at the end of the run"*, the engine session writes the blocks on a run or a round without the driver, or when the session finds the step still open; *"and in a hands-on-review fix round"* goes. The rest of the file stays.
 - [ ] **`cli/src/config/model.ts`** → the doc comment of `ExecutionConfig.scriptDrivenPlanning`. After the clause on the round's closing improvement observations, add *"and then its clarification digest (a block for each question of the branch that has none, committed with the round's `R5c` tick, or `R5c` ticked alone when there is nothing to add or, with the cause logged, when the write or commit failed)"*; and *"at its clarification digest otherwise"* becomes *"at its last entry, `R5`, otherwise"*.
 
+**Deviations from plan:** `cli/README.md` also counts the graphs only the run driver walks, which the Work bullet does not mention; *"eight graphs"* became *"nine graphs"*, matching the list.
+
 **Verification:**
 
 - `git diff` on `cli/src/config/model.ts` changes the doc comment alone.
