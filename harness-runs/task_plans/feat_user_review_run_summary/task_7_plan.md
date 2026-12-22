@@ -28,3 +28,7 @@
 - `records/task_run_review.py` and `tests/test_task_run_review.py` have no diff.
 - The docstring names each line form's writer: `plugin/agents/layer-implementer.md` → **Ask or assume.**, `plugin/instructions/review_files.md` and `plugin/instructions/dispatch_discipline_instructions.md`.
 - The new test file passes.
+
+**Deviations from plan:**
+
+- **Assumption:** the plan does not say whether the finding files and the fix-plan index behind a missing folder are read on disk or at `HEAD`; they are read on disk, as `task_run_review.py` reads the per-task files and `list_fix_plan_indices` lists the indices. Reversible: only `_assumptions` and `_folder_assumptions` read them.

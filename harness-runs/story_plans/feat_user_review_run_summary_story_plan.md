@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_summary
 4. [x] **Task 4** — Open the task run readers' shared parts to a second reader _(layer: devscene-run-report)_ _(points: 15)_
 5. [x] **Task 5** — Read which round it is and which commits and additions are its own _(layer: devscene-run-report)_ _(points: 15)_
 6. [x] **Task 6** — Read a round's phase facts _(layer: devscene-run-report)_ _(points: 20)_
-7. [ ] **Task 7** — Read a round's assumptions, dispositions, reviewer observations and delivery _(layer: devscene-run-report)_ _(points: 15)_
+7. [x] **Task 7** — Read a round's assumptions, dispositions, reviewer observations and delivery _(layer: devscene-run-report)_ _(points: 15)_
 8. [ ] **Task 8** — Render the round's section and append it once _(layer: devscene-run-report)_ _(points: 20)_
 9. [ ] **Task 9** — Add the `write-round` and `put-back` verbs _(layer: devscene-run-report)_ _(points: 20)_
 10. [ ] **Task 10** — Describe the two verbs and the round's section in the shipped script and READMEs _(layer: cli)_ _(points: 10)_
