@@ -5,7 +5,7 @@
 **Depends on:**
 
 - Task 1: `REVIEW_QA_ENTRY` (`R4`), `REVIEW_DOCS_ENTRY` (`R5d`), `ROUND_COMPLETE_ENTRY` (`R5`) in `devscene_flow_host.records.ledger`, and `REVIEW_FIX_PLAN` (`{state_dir}`, `{branch}`, `{suffix}`, no extension) in `branch_artifacts`.
-- Task 2: `statistics_failure_cause(text) -> str | None` in `records.statistics_failures`; `read_docs_targets(…, run=review_round_run(number))` in `records.docs_targets`.
+- Task 2: `STATISTICS_FAILURE_PROBLEMS`, the tuple of the four observation titles the statistics step writes on a failure, in `devscene_flow_host.records.statistics_failures`, which holds the titles only; `read_docs_targets(…, run=review_round_run(number))` in `records.docs_targets`.
 - Task 4: `records/phase_ledger.py` → `PhaseLedger` (`gate(ids, phase)`, `outcome(terminal)`), `guarded`, `gates_passed(repo_root, config, branch, gate_key)`, `success_rate`, and the shared forms.
 - Task 5: `records/review_round_scope.py` → `RoundScope` (`commits`, `paths`, `has_subject`, `text_now`), `added_headings`, `added_entries`, `added_digest_keys`.
 
@@ -23,12 +23,14 @@
   - `fixes`: from the fix-plan index at `HEAD`. `NoFindings` when it lists none, else `FindingsFixed(fixed, total)`. An index `HEAD` does not hold is a `RecordError`, never `NoFindings`.
   - `ui_test_plan`: `NoUiTestPlan` when `UI_TEST_INDEX` is absent on disk; else `UiTestPlanUpdated(tests)` when a round commit's subject is `chore: Add UI-test plan for <branch>`, otherwise `UiTestPlanUnchanged(tests)`. `tests` counts the index's `Test` entries.
   - `run_gates`: `gates_passed` under `review_gate_key(number)`.
-- [ ] `qa`. With no UI-test index on disk it is `NoUiTestPlan`, also where the gate answers `HeadlessSkipped`, because then nothing is owed. Otherwise the gate's answer, or `QaPassed`. Only this round's QA folders count: `QA_REVIEW_FOLDER` and its `_<n>` siblings that hold a path in `scope.paths`. A folder holding `qa_review_0.md` is a failed round, so `round` is one more than those, `fixed` their `[x]` entries, and `blocked` the index's open `Test` ids. `round` is `0` only when the round has no QA folder and no blocked test, which means every test was already passing.
+- [ ] `qa`. Ask the gate over `R4` first. `Unresolved`, `NotEnabled` and `SeededSkipped` are returned as they are, whether or not the UI-test index exists. Where the gate answers `HeadlessSkipped` or gives no answer (`None`), an index absent on disk makes the field `NoUiTestPlan`, because then nothing is owed. With the index there, `HeadlessSkipped` is returned as it is, and no answer gives `QaPassed`. Only this round's QA folders count: `QA_REVIEW_FOLDER` and its `_<n>` siblings that hold a path in `scope.paths`. A folder holding `qa_review_0.md` is a failed round, so `round` is one more than those, `fixed` their `[x]` entries, and `blocked` the index's open `Test` ids. `round` is `0` only when the round has no QA folder and no blocked test, which means every test was already passing.
 - [ ] `docs`, `statistics`, `observations` and `digest`:
   - `docs`: `read_docs_targets` for this round.
-  - `statistics`: `StatisticsWritten` when a round commit's subject is `chore: Update branch statistics for <branch>`; else `NotWritten(cause)`, its cause `statistics_failure_cause` over the entries this round added to the observations file, `None` when there is none.
+  - `statistics`: `StatisticsWritten` when a round commit's subject is `chore: Update branch statistics for <branch>`; else `NotWritten(cause)`, its cause `statistics_failure_cause` over the entries this round added to the observations file (`added_entries`). Define `statistics_failure_cause(text: str) -> str | None` in this module: the text after `- **evidence:** ` in the last entry whose `## ` line is one of `STATISTICS_FAILURE_PROBLEMS`, `None` when there is none.
   - `observations` and `digest`: `Written(count, path)` when this round added any; `NotCommitted(path)` when `HEAD` lacks the file and the disk has it; else `NothingAdded`. The observations count is `added_headings` with `## `, the digest's is `added_digest_keys`.
-- [ ] Tests: one case per form of each field, on a branch that also has a task run and an earlier round whose figures differ; and, for each field, its source broken while the others stay whole.
+- [ ] Tests: one case per form of each field, on a branch that also has a task run and an earlier round whose figures differ; and, for each field, its source broken while the others stay whole. Also:
+  - `qa` with no index on disk: `R4` `[-]` under `qa=false` is `NotEnabled("qa")`, `R4` `[ ]` is `Unresolved`, and `R4` `[-]` under `remote-skipped: qa` is `NoUiTestPlan`;
+  - `statistics_failure_cause`: each of the four titles found, the last of two wins, an entry with another title ignored, no entry is `None`.
 
 **Verification:**
 
