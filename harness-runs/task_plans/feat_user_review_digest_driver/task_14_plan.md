@@ -24,3 +24,8 @@
 
 - `git grep -n -o "rounddigest-drive" -- devscene-flow-host/README.md` prints a match in the new paragraph, the phase table, the log's prefix list and the `--log` row.
 - Every module, function and constant the new text names exists: grep each in `devscene-flow-host/src`.
+
+**Deviations from plan:**
+
+- Four more README statements the new row made false or incomplete were updated: the round-start paragraph's hand-off (it said every step after `RG` is the engine session's), its `check_tree` bullet, the rows `EngineRequest.row_ran` is handed to, and the digest file's bullet (`Dc`, now also `R5c`). The first and third also gained the statistics and observations rows, and the second the statistics file, which they lacked.
+- The observations paragraph's hand-off bullet is titled **What runs next.**, since the engine session no longer takes over there.
