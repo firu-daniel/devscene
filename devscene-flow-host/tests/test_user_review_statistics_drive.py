@@ -1,6 +1,6 @@
 """The rule this file exists to enforce: once a user-review round's gates pass, a whole
 `devscene-run-driver --engine user_review` drive updates the branch statistics in one pushed commit
-holding the file and `R5s` ticked, and, with `R5o` and `R5c` planted `[x]`, hands off at `R5`
+holding the file and `R5s` ticked, and, with `R5o`, `R5c` and `R5` planted `[x]`, hands off `done`
 whatever the writer does.
 
 - With `R5d` `[-]`, one drive passes the gates, dispatches `statistics-plan-writer` once and
@@ -21,8 +21,8 @@ from the output of the code under test.
 Deliberately not covered:
 - A real launcher round: the launcher is `fake_launcher.py`'s.
 - A real model session: what the writer puts in the file is its own contract's.
-- The engine session's own ticks of `R5o`, `R5c` and `R5`: they are instruction prose, so `R5d`'s
-  tick is planted here as a commit.
+- The engine session's own tick of `R5d`: it is instruction prose, so it is planted here as a
+  commit.
 - Stops, pauses, kills and resumes: `tests/test_user_review_statistics_interruptions.py`.
 """
 
@@ -42,7 +42,7 @@ from review_statistics_drive_run import (
 )
 from round_fixtures import git
 
-_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
+_NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _NEXT_R5D: Final = (0, "consumed:\nnext: R5d\n", "")
 _UPDATE: Final = "chore: Update branch statistics for feat_x"
 _R5S_TICK: Final = "chore: Flow progress R5s for feat_x"
@@ -95,7 +95,7 @@ def test_with_r5d_skipped_one_drive_passes_the_gates_and_commits_the_statistics_
 
     drive = run.statistics_drive(writer=[written(_UPDATED)])
 
-    assert drive.drive.answer == _NEXT_R5
+    assert drive.drive.answer == _NEXT_DONE
     assert drive.drive.launches == (f"{run.copy} review_1_round_1",)
     assert _writer_sessions(drive) == [_PROMPT]
     update = _only(drive, _UPDATE)
@@ -132,7 +132,7 @@ def test_with_r5d_open_the_drive_hands_off_there_and_commits_the_statistics_once
     run.tick("R5d")
     second = run.statistics_drive(writer=[written(_UPDATED)])
 
-    assert second.drive.answer == _NEXT_R5
+    assert second.drive.answer == _NEXT_DONE
     assert second.drive.launches == ()
     assert _writer_sessions(second) == [_PROMPT]
     update = _only(second, _UPDATE)
@@ -205,7 +205,7 @@ def test_a_failure_is_logged_and_r5s_is_ticked_in_its_own_commit(
 
     drive = run.statistics_drive(writer=writer, refused=refused)
 
-    assert drive.drive.answer == _NEXT_R5
+    assert drive.drive.answer == _NEXT_DONE
     assert _writer_sessions(drive) == [_PROMPT] * sessions
     tick = _only(drive, _R5S_TICK)
     assert _step_lines(drive) == [
@@ -226,7 +226,7 @@ def test_a_failure_is_logged_and_r5s_is_ticked_in_its_own_commit(
 # --- After the commit ---------------------------------------------------------------------------
 
 
-def test_r5s_ticked_with_no_saved_walk_runs_no_writer_and_hands_off_at_r5(
+def test_r5s_ticked_with_no_saved_walk_runs_no_writer_and_hands_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewStatisticsRun(tmp_path, monkeypatch)
@@ -234,7 +234,7 @@ def test_r5s_ticked_with_no_saved_walk_runs_no_writer_and_hands_off_at_r5(
 
     drive = run.statistics_drive(writer=[written(_UPDATED)])
 
-    assert drive.drive.answer == _NEXT_R5
+    assert drive.drive.answer == _NEXT_DONE
     assert drive.drive.agents() == []
     assert drive.drive.launches == ()
     # The driver's own record: `host/observations.py` writes a drive's section when the drive

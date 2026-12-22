@@ -1,9 +1,9 @@
 """The rule this file exists to enforce: once a headless user-review round's `R5s` is resolved, a
 whole `devscene-run-driver --engine user_review` drive writes the round's closing observations under
 the round's label after every earlier block, left as it was, commits them with `R5o` ticked in one
-pushed commit and, with `R5c` planted `[x]`, hands off at `R5`. Only this round's units produce
-entries, a repeated drive adds none, a failed write or commit is logged with `R5o` still ticked, and
-no committed observation holds a machine path.
+pushed commit and, with `R5c` and `R5` planted `[x]`, hands off `done`. Only this round's units
+produce entries, a repeated drive adds none, a failed write or commit is logged with `R5o` still
+ticked, and no committed observation holds a machine path.
 
 - With `R5s` `[x]` and one round-2 condition, one drive makes one `--artifact observations --flip
   R5o --push` call and one commit holding the file and the ledger; the committed file is the
@@ -13,7 +13,7 @@ no committed observation holds a machine path.
   conditions are in the history and the shared item folder; with one, its evidence names round 2's
   unit alone. A second drive commits no second copy of a round-2 heading.
 - A refused observations commit, or an observations directory that cannot be written, is logged,
-  `R5o` is ticked in a commit, and the drive hands off at `R5`.
+  `R5o` is ticked in a commit, and the drive hands off `done`.
 - A fix-plan title naming the run copy's path reaches no committed version of the file.
 
 Each case runs `review_observations_drive_run.py`'s planted run. Every expected answer, line,
@@ -26,7 +26,7 @@ heading's time is matched by its format alone.
 Deliberately not covered:
 - A real launcher: the launcher is `fake_launcher.py`'s, and the round's gates are planted passed.
 - A real model session: the statistics writer is `fake_planning_agent.py`'s.
-- The engine session's own `R5c` and `R5` ticks: they are instruction prose.
+- The round's steps after the observations: `R5c` and `R5` are planted `[x]`.
 - Stops, pauses, kills, budgets and lost drives.
 - What each condition counts in every case: `tests/test_round_closing_observations.py`.
 """
@@ -54,7 +54,7 @@ from review_observations_drive_run import (
 from review_statistics_drive_run import STATISTICS, written
 from round_fixtures import git
 
-_NEXT_R5: Final = (0, "consumed:\nnext: R5\n", "")
+_NEXT_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _LOG: Final = "chore: Log improvement observations for feat_x"
 _R5O_TICK: Final = "chore: Flow progress R5o for feat_x"
 _UPDATE: Final = "chore: Update branch statistics for feat_x"
@@ -155,7 +155,7 @@ def _round_block(text: str, label: str) -> list[str]:
 # --- The hand-off and the layout ----------------------------------------------------------------
 
 
-def test_one_drive_commits_the_rounds_block_with_r5o_and_hands_off_at_r5(
+def test_one_drive_commits_the_rounds_block_with_r5o_and_hands_off_done(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = ReviewObservationsRun(tmp_path, monkeypatch)
@@ -163,7 +163,7 @@ def test_one_drive_commits_the_rounds_block_with_r5o_and_hands_off_at_r5(
 
     drive = run.observations_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     assert _observations_calls(drive) == [_COMMIT_CALL, _FINISH_CALL]
     landed = _only(drive, _LOG)
     assert landed.files == (LEDGER, OBSERVATIONS)
@@ -189,7 +189,7 @@ def test_with_r5s_open_one_drive_writes_the_statistics_then_the_observations(
 
     drive = run.observations_drive(writer=[written(_UPDATED)])
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     assert [subject for subject in drive.subjects() if subject in (_UPDATE, _LOG)] == [
         _UPDATE,
         _LOG,
@@ -214,7 +214,7 @@ def test_with_no_round_2_condition_the_round_adds_no_block(
 
     drive = run.observations_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     assert run.marks("HEAD")["R5o"] == "x"
     assert _layout(drive.versions[-1], _LABEL) == ([_SESSIONS], "")
     assert all(_LABEL_PREFIX not in version for version in drive.versions)
@@ -239,7 +239,7 @@ def test_one_round_2_condition_is_the_rounds_only_entry(
 
     drive = run.observations_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     head = git(run.copy, "show", f"HEAD:{OBSERVATIONS}")
     assert _layout(head, _LABEL) == ([_SESSIONS], f"{_LABEL}\n\n{expected(sha)}")
 
@@ -250,11 +250,11 @@ def test_a_second_drive_commits_no_second_copy_of_a_round_2_heading(
     run = ReviewObservationsRun(tmp_path, monkeypatch)
     sha = run.plant_condition(DISPOSITION)
     first = run.observations_drive()
-    assert first.answer == _NEXT_R5
+    assert first.answer == _NEXT_DONE
 
     second = run.observations_drive()
 
-    assert second.answer == _NEXT_R5
+    assert second.answer == _NEXT_DONE
     assert [call for call in second.calls if "R5o" in call] == []
     for version in second.versions:
         assert version.count(f"\n{_LABEL}\n") <= 1, version
@@ -278,7 +278,7 @@ def test_a_refused_observations_commit_is_logged_and_r5o_is_ticked_alone(
 
     drive = run.observations_drive(refused=True)
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     assert _observations_calls(drive) == [_COMMIT_CALL, _TICK_CALL, _FINISH_CALL]
     tick = _only(drive, _R5O_TICK)
     assert tick.files == (LEDGER,)
@@ -302,7 +302,7 @@ def test_a_directory_that_cannot_be_written_is_logged_and_r5o_is_ticked(
 
     drive = run.observations_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     assert any(line.startswith(_CANNOT_WRITE) for line in drive.log), drive.log
     # The file is as `HEAD` holds it, so the flipped ledger is all the commit holds.
     landed = _only(drive, _LOG)
@@ -325,7 +325,7 @@ def test_no_committed_observation_holds_a_machine_path(
 
     drive = run.observations_drive()
 
-    assert drive.answer == _NEXT_R5
+    assert drive.answer == _NEXT_DONE
     label = "# User-review fix round 2 — Centre the button in src/a.py."
     assert _layout(drive.versions[-1], label) == (
         [_SESSIONS],

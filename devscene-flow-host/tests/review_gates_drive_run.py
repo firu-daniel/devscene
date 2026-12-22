@@ -6,8 +6,8 @@ launcher scripted and the round's test fix plan commit made as `unit-commit-lib.
 directory's contents, and a round planted by `plant_round`: its
 review, its fix plan with every entry `[x]`, and a ledger with `R0`–`R3` ticked, `RU` and `R4`
 `[-]`, and `RG` and the round's closing entries open, `R5d` as `docs_mark` gives it, `R5o` as
-`observations_mark` gives it and `R5c` as `digest_mark` gives it, all
-committed, so a drive's first row to run is the round's Run gates. Its graph hash is over the
+`observations_mark` gives it, `R5c` as `digest_mark` gives it and `R5` as `complete_mark` gives it,
+all committed, so a drive's first row to run is the round's Run gates. Its graph hash is over the
 flows of `host/phases.py` → `SETUP_TABLES["user_review"]` then `PHASE_TABLES["user_review"]`, in
 table order, so it is the one the drive computes and the graph-change gate does not park.
 - `plant_round` with `test_fixes` also commits gate round `gate_round`'s test fix plan,
@@ -96,7 +96,7 @@ _LEDGER_TEXT: Final = (
     "- [ ] R5s. Post-user-review statistics resolved\n"
     "- [{observations}] R5o. Improvement observations resolved\n"
     "- [{digest_mark}] R5c. Clarification digest resolved\n"
-    "- [ ] R5. Round complete\n"
+    "- [{complete_mark}] R5. Round complete\n"
 )
 
 # Called as `--repo <copy> --unit review_plan_file --plan <index> [--extra <dir>]`.
@@ -222,11 +222,13 @@ class ReviewGatesRun(FixItemRun):
         docs_mark: str = " ",
         observations_mark: str = " ",
         digest_mark: str = " ",
+        complete_mark: str = " ",
     ) -> None:
         """Commits round `number` with its fixes landed; `fixes` is in plan order, `_LANDED`
         when none is given. `test_fixes` are the titles of an open test fix plan of gate round
         `gate_round`, as `open_test_fix_plan` writes it, committed with it. `docs_mark` is
-        `R5d`'s mark, `observations_mark` `R5o`'s and `digest_mark` `R5c`'s."""
+        `R5d`'s mark, `observations_mark` `R5o`'s, `digest_mark` `R5c`'s and `complete_mark`
+        `R5`'s."""
         suffix = "" if number == 1 else f"_{number}"
         review = f"state/user_reviews/feat_x_review{suffix}.md"
         text = f"1. An observation of round {number}\n"
@@ -241,6 +243,7 @@ class ReviewGatesRun(FixItemRun):
                 docs=docs_mark,
                 observations=observations_mark,
                 digest_mark=digest_mark,
+                complete_mark=complete_mark,
                 digest=run_digest(_SCRIPTS / "flows", _ROUND_FLOWS),
                 review=review,
                 sha=hashlib.sha256(text.encode("utf-8")).hexdigest(),
