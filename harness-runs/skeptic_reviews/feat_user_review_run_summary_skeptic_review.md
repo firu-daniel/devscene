@@ -8,7 +8,7 @@ Branch `feat_user_review_run_summary`, reviewed 2026-12-22 as the whole diff `or
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 2** — Reopen an `R5` tick that no commit holds, as `R5c` is reopened _(layer: devscene-flow-host, general)_
+1. [x] **Finding 2** — Reopen an `R5` tick that no commit holds, as `R5c` is reopened _(layer: devscene-flow-host, general)_
 2. [ ] **Finding 1** — Start a round at its first ledger write, not its newest _(layer: devscene-run-report, general)_
 
 ---

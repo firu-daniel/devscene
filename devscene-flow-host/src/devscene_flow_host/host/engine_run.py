@@ -20,8 +20,8 @@ The rule: one drive, in this order —
    covers the setup rows' graphs with the phase table's, as `graph_files` lists them. Its `consumed`
    is kept. Before it, on the `user_review` engine, in this order:
    - `host/fix_item_entry.py` → `reopen_uncommitted_tick`, since the gate and the setup row each
-     commit the ledger as it is on disk, and `R3`'s and `R5c`'s ticks must each land in their own
-     commit;
+     commit the ledger as it is on disk, and `R3`'s, `R5c`'s and `R5`'s ticks must each land in
+     their own commit;
    - while `R1` or `R2` is open, `host/fix_plan_entry.py` → `interrupted_paths`, read over the
      graph bound to the active round, since the gate's `continue` discards the walk it goes by;
    - with both resolved, `host/fix_item_entry.py` → `unfinished_fix`. The answer is kept for the

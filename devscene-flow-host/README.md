@@ -87,7 +87,7 @@ A round runs no end-of-run step, and its observations file gets no closing label
   - Without one, a modified tracked file parks the round at `check_tree`, nothing is restored, and untracked files are left alone.
   - In a GitHub job, whose checkout is the main one, the fix row passes `--job` to `restore-run-copy.sh`, and the script restores the job's own checkout when the run registry records a running run there. It refuses otherwise.
   - An answered park of a failed call runs that call again over the files as they are, except at `limit` and `advance`, where the fix is undone and run again whole.
-  - `reopen_uncommitted_tick` reopens each `R3`, `RU`, `RG` or `R5c` tick that `HEAD`'s ledger does not hold, before anything else commits the ledger, and the row is resolved only when `HEAD` holds the tick (`fixes_resolved`).
+  - `reopen_uncommitted_tick` reopens each `R3`, `RU`, `RG`, `R5c` or `R5` tick that `HEAD`'s ledger does not hold, before anything else commits the ledger, and the row is resolved only when `HEAD` holds the tick (`fixes_resolved`).
 - **The answers** (`host/fix_item_answers.py` → `FixItemAnswers`). A park names its fix and round, `Finding <K> of user-review round <N>`, and its answer reaches that fix of that round alone, also when the watcher has archived the pair. It is consumed once the fix has landed or is no longer open. An answer whose park names no fix is consumed once the walk has left the node that raised it.
 - **A pause or a time stop falls only before a fix starts** (`UnitBoundary`).
 

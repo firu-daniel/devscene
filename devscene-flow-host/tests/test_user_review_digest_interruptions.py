@@ -15,7 +15,9 @@ is written twice. This holds in the same run copy and in a job's fresh checkout 
 - Outside the step's own window, a modified committed digest parks the launch.
 - A tracked run summary modified while `R5c` is resolved and `R5` open, as an engine session that
   died before its commit leaves it, does not park the relaunch, which changes and commits none of
-  it. With `R5` resolved the same modification parks the next round's launch, naming the file.
+  it. An `R5` tick that only the disk holds is reopened first, so the relaunch hands off at `R5` and
+  commits no tick without the section. With `R5` resolved the same modification parks the next
+  round's launch, naming the file.
 
 Each case runs `review_digest_drive_run.py`'s planted run. Every expected answer, log line, subject
 and file text is a literal written from the task plan, `host/review_digest_run.py`,
@@ -450,6 +452,26 @@ def test_a_summary_an_engine_session_left_uncommitted_does_not_park_the_relaunch
 
     assert relaunched.answer == _NEXT_R5, relaunched.log
     assert run.questions() == []
+    assert [each for each in relaunched.commits if _SUMMARY in each.files] == []
+    assert run.read(_SUMMARY) == _SUMMARY_WITH_ROUND
+
+
+def test_a_kill_between_the_round_complete_tick_and_its_commit_hands_off_at_the_round_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = ReviewDigestRun(tmp_path, monkeypatch)
+    run.tick("R5c")
+    _leave_a_section_uncommitted(run)
+    ledger = run.read(LEDGER)
+    assert ledger.count("- [ ] R5.") == 1
+    run.write(LEDGER, ledger.replace("- [ ] R5.", "- [x] R5."))
+
+    relaunched = run.digest_drive()
+
+    assert relaunched.answer == _NEXT_R5, relaunched.log
+    assert run.questions() == []
+    assert run.marks("HEAD")["R5"] == " "
+    assert run.read(LEDGER).count("- [ ] R5.") == 1
     assert [each for each in relaunched.commits if _SUMMARY in each.files] == []
     assert run.read(_SUMMARY) == _SUMMARY_WITH_ROUND
 
