@@ -1387,6 +1387,7 @@ const WALKER_FILES = [
   ['flows/user_review_branch_statistics.graph.json', 0o644],
   ['flows/user_review_improvement_observations.graph.json', 0o644],
   ['flows/user_review_clarification_digest.graph.json', 0o644],
+  ['flows/user_review_run_complete.graph.json', 0o644],
   ['flows/task_implementation.graph.json', 0o644],
   ['flows/task_parity_review.graph.json', 0o644],
   ['flows/task_architecture_review.graph.json', 0o644],
