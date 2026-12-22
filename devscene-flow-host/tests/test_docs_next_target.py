@@ -1,8 +1,8 @@
 """The rule this file exists to enforce: `NextDocsTarget` chooses the docs phase's next step from
 the list, `HEAD`, the documents and the progress record on disk, answers the same when asked again
 with nothing changed, puts back whatever an interrupted writer left before it asks for a document
-again, closes a target whose document keeps changing, and ends the phase, never the run, on an
-error.
+again, closes a target whose document keeps changing, gives each target the changes it is to be
+written from, and ends the phase, never the run, on an error.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. Every expected value is a literal written from the task plan's rules, never
@@ -27,6 +27,7 @@ from devscene_flow_host.host.docs_documents_dispatch import DocsDocumentsState
 from devscene_flow_host.host.docs_next_target import NextDocsTarget
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.survey_range import SurveyRange
 from round_fixtures import commit, git
 
 _LIST_REL: Final = "state/docs_catalog/feat_x_doc_targets.md"
@@ -36,6 +37,7 @@ _TEXT: Final = b"abc"
 _DIGEST: Final = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 _OLD: Final = b"# Old at HEAD\r\n"
 _INDEX: Final = b"# Index at HEAD\n"
+_EXCLUDED: Final = "-- ':(top,exclude)state/*feat_x*' ':(top,exclude)state/docs_catalog/reviews/*'"
 
 
 @pytest.fixture(autouse=True)
@@ -54,22 +56,31 @@ class _Observations(Observations):
         self.added.append((category, problem, evidence, cost))
 
 
-def _entry(mark: str, slug: str, path: str, reason: str = "a new flag") -> str:
-    cause = "  - cause: refused\n" if mark == "-" else ""
-    return f"- [{mark}] `{slug}` · update · {path}\n  - reason: {reason}\n  - hints:\n{cause}"
+def _entry(
+    mark: str, slug: str, path: str, reason: str = "a new flag", cause: str = "refused"
+) -> str:
+    skipped = f"  - cause: {cause}\n" if mark == "-" else ""
+    return f"- [{mark}] `{slug}` · update · {path}\n  - reason: {reason}\n  - hints:\n{skipped}"
 
 
 _GUIDE: Final = _entry(" ", "guide", "docs/guide.md")
 _GUIDE_DONE: Final = _entry("x", "guide", "docs/guide.md")
 _OLD_OPEN: Final = _entry(" ", "old", "docs/old.md")
 _INDEX_STEP: Final = _entry(" ", "index", "docs/INDEX.md", "documents written in this section")
+_OLD_DONE: Final = _entry("x", "old", "docs/old.md")
+_GUIDE_MOVED: Final = _entry("-", "guide", "docs/guide.md", cause="moved to task")
+_API_MISSED: Final = _entry(" ", "api", "docs/api.md", "reported as missed by the review of guide")
 
 
 class _Run:
     """`feat_x`, cut from a `dev` that holds `docs/old.md` and, with `index`, `docs/INDEX.md`. Its
-    first commit is the surveyed one, its second holds the list with `entries`."""
+    first commit is the surveyed one, its second holds the list with `entries`. Each of `earlier` is
+    the entries of a section before the run's own, with a surveyed commit of its own before those
+    two: the first section's changes `src/early_1.py`, the second's `src/early_2.py`."""
 
-    def __init__(self, tmp_path: Path, entries: str, *, index: bool = False) -> None:
+    def __init__(
+        self, tmp_path: Path, entries: str, *, index: bool = False, earlier: tuple[str, ...] = ()
+    ) -> None:
         self.root = tmp_path / "copy"
         self.root.mkdir()
         git(self.root, "init", "-q", "-b", "dev")
@@ -82,6 +93,11 @@ class _Run:
             planted.append(self.plant("docs/INDEX.md", _INDEX))
         commit(self.root, planted, "chore: Plant")
         git(self.root, "checkout", "-q", "-b", "feat_x")
+        self.earlier = earlier
+        self.earlier_surveyed: list[str] = []
+        for number in range(1, len(earlier) + 1):
+            commit(self.root, [self.plant(f"src/early_{number}.py", b"a\n")], "feat: Earlier")
+            self.earlier_surveyed.append(git(self.root, "rev-parse", "HEAD").strip())
         commit(self.root, [self.plant("src/a.py", b"a\n")], "feat: Change")
         self.surveyed = git(self.root, "rev-parse", "HEAD").strip()
         self.list = self.write_list(entries)
@@ -98,8 +114,15 @@ class _Run:
         return path
 
     def list_text(self, entries: str) -> str:
+        before = "".join(
+            f"## Survey — user_review round {number}\n"
+            f"- surveyed: {surveyed}\n- result: targets\n{held}\n"
+            for number, (surveyed, held) in enumerate(
+                zip(self.earlier_surveyed, self.earlier, strict=True), start=1
+            )
+        )
         return (
-            "# Documentation targets — feat_x\n\n## Survey — task\n"
+            f"# Documentation targets — feat_x\n\n{before}## Survey — task\n"
             f"- surveyed: {self.surveyed}\n- result: targets\n{entries}"
         )
 
@@ -147,6 +170,26 @@ class _Run:
         assert self.once() == first
         assert (self.state, self.progress.read(), self.list.read_bytes()) == held
         return first
+
+    def whole_branch(self, *names: str) -> SurveyRange:
+        """The whole branch up to the surveyed commit, which changed `names`."""
+        commits = f"dev...{self.surveyed}"
+        return SurveyRange(
+            surveyed=self.surveyed,
+            names=names,
+            names_command=f"git diff --name-only --no-renames {commits} {_EXCLUDED}",
+            diff_command=f"git diff {commits} {_EXCLUDED}",
+        )
+
+    def later_commits(self, since: str) -> SurveyRange:
+        """The commits after `since` up to the surveyed one, which changed `src/a.py`."""
+        commits = f"{since}..{self.surveyed} --not dev"
+        return SurveyRange(
+            surveyed=self.surveyed,
+            names=("src/a.py",),
+            names_command=f"git log -c --name-only --no-renames --format= {commits} {_EXCLUDED}",
+            diff_command=f"git log -c -p --format=%h {commits} {_EXCLUDED}",
+        )
 
     def quiet(self) -> bool:
         return self.lines == [] and self.observations.added == []
@@ -453,6 +496,110 @@ def test_a_finished_list_is_done_and_clears_the_record(
     assert run.progress.read() is None
     assert run.list.read_text(encoding="utf-8") == run.list_text(entries)
     assert run.quiet()
+
+
+# --- a section that follows another run's -------------------------------------------------------
+
+
+def test_a_target_of_this_survey_gets_the_commits_after_the_earlier_one(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_OLD_DONE,))
+    assert run.answer() == "write"
+    assert run.state.range == run.later_commits(run.earlier_surveyed[0])
+    assert run.quiet()
+
+
+@pytest.mark.parametrize(
+    ("entries", "slug"),
+    [(_GUIDE, "guide"), (_GUIDE_DONE + _API_MISSED, "api")],
+    ids=["moved", "missed-by-its-review"],
+)
+def test_a_target_taken_over_gets_the_whole_branch(tmp_path: Path, entries: str, slug: str) -> None:
+    run = _Run(tmp_path, entries, earlier=(_GUIDE_MOVED,))
+    assert run.answer() == "write"
+    assert run.target == slug
+    assert run.state.range == run.whole_branch("src/a.py", "src/early_1.py")
+    assert run.quiet()
+
+
+def test_a_missed_document_of_a_target_not_taken_over_gets_the_later_commits(
+    tmp_path: Path,
+) -> None:
+    old_moved = _entry("-", "old", "docs/old.md", cause="moved to task")
+    run = _Run(tmp_path, _OLD_DONE + _GUIDE_DONE + _API_MISSED, earlier=(old_moved,))
+    assert run.answer() == "write"
+    assert run.target == "api"
+    assert run.state.range == run.later_commits(run.earlier_surveyed[0])
+
+
+@pytest.mark.parametrize(("step", "outcome"), [("written", "review"), ("failed", "revise")])
+@pytest.mark.parametrize("moved", [False, True])
+def test_a_resumed_review_and_revision_read_the_range_of_the_write(
+    tmp_path: Path, step: str, outcome: str, moved: bool
+) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_GUIDE_MOVED if moved else _OLD_DONE,))
+    run.plant("docs/guide.md", _TEXT)
+    run.progress.write(run.record(step))
+    assert run.answer() == outcome
+    assert run.state.range == (
+        run.whole_branch("src/a.py", "src/early_1.py")
+        if moved
+        else run.later_commits(run.earlier_surveyed[0])
+    )
+
+
+@pytest.mark.parametrize("known", [False, True])
+def test_an_earlier_commit_outside_the_branchs_history_gives_the_whole_branch(
+    tmp_path: Path, known: bool
+) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_OLD_DONE,))
+    # A commit on no branch, as a rebase leaves the one an earlier survey ended at.
+    replaced = git(run.root, "commit-tree", "HEAD^{tree}", "-m", "feat: Replaced").strip()
+    run.earlier_surveyed = [replaced if known else "0" * 40]
+    commit(run.root, [run.write_list(_GUIDE)], "chore: List again")
+    assert run.answer() == "write"
+    assert run.state.range == run.whole_branch("src/a.py", "src/early_1.py")
+    assert run.quiet()
+
+
+def test_the_nearer_of_two_earlier_sections_is_the_start(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_OLD_DONE, _OLD_DONE))
+    assert run.answer() == "write"
+    assert run.state.range == run.later_commits(run.earlier_surveyed[1])
+
+
+def test_an_index_taken_over_alone_is_written_and_reviewed_as_a_document(tmp_path: Path) -> None:
+    reason = "documents written in this section"
+    moved = _entry("-", "index", "docs/INDEX.md", reason, cause="moved to task")
+    run = _Run(tmp_path, _INDEX_STEP, index=True, earlier=(moved,))
+    whole = run.whole_branch("src/a.py", "src/early_1.py")
+    assert run.answer() == "write"
+    assert run.target == "index"
+    assert run.state.range == whole
+    run.plant("docs/INDEX.md", _TEXT)
+    run.progress.write(run.record("written", "index", "docs/INDEX.md"))
+    assert run.answer() == "review"
+    assert run.state.range == whole
+
+
+def test_the_index_this_run_adds_gets_the_later_commits(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE_DONE, index=True, earlier=(_GUIDE_MOVED,))
+    assert run.answer() == "index"
+    assert run.target == "index"
+    assert run.state.range == run.later_commits(run.earlier_surveyed[0])
+
+
+def test_an_earlier_section_broken_on_disk_is_put_back(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_OLD_DONE,))
+    whole = run.list_text(_GUIDE)
+    run.list.write_text(whole.replace("- result: targets\n", "", 1), encoding="utf-8")
+    assert run.answer() == "write"
+    assert run.list.read_text(encoding="utf-8") == whole
+    assert run.state.range == run.later_commits(run.earlier_surveyed[0])
+    assert run.lines == [
+        f"D: the docs target list on disk is put back: {run.list}: "
+        "no '- result:' line under '## Survey — user_review round 1'"
+    ]
+    assert run.observations.added == []
 
 
 # --- what cannot be read ------------------------------------------------------------------------

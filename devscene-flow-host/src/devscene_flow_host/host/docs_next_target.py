@@ -4,9 +4,14 @@ phase takes next.
 The rule: the answer comes from the target list, `HEAD`, the documents and the progress record on
 disk, never from memory, since every resumed drive arrives here; with nothing changed, a second call
 answers the same.
-- A list on disk with no targets for this run is put back to `HEAD`'s and read once more.
-- The state takes the target, the section's written documents and the range up to the section's
-  `surveyed` commit, or up to `HEAD` when that range cannot be read.
+- A list on disk with no targets for this run, or with a malformed section before the run's own, is
+  put back to `HEAD`'s and read once more.
+- The state takes the target, the section's written documents and, for an open target, its range,
+  which ends at the section's `surveyed` commit. A target taken over from an earlier section gets
+  the whole branch. Every other one, the index added in 4 included, gets what changed since the
+  `surveyed` commit of the section just before the run's own, or the whole branch when there is no
+  such section or its commit is not in the branch's history. When that range cannot be read, it is
+  the whole branch up to `HEAD`.
 - The record counts only when it describes the target and the document still bears it out: the same
   digest for `written` and `passed`; for `failed`, a file that no reset took back to `HEAD`.
 - The first of these that holds is the answer:
@@ -21,7 +26,9 @@ answers the same.
      A document that no longer matches a record past `open` is written again `MAX_REWRITES` times
      at most, then it is a `refused` record with `CHANGED_CAUSE`, `CLOSE_OUTCOME`.
   4. No `[ ]` entry, a written document and an index the section does not list: the index's entry is
-     added and taken as in 3.
+     added and taken as in 3, with `INDEX_NODE` in place of `WRITE_NODE`. An index entry taken over
+     is written and reviewed as any other document: its section may hold no written document, which
+     the index dispatch needs.
   5. `DONE_OUTCOME`, the record cleared.
 - A new record keeps the `missed` and `reports` of the one it replaces for the same target, still to
   be recorded, and its count of `rewrites`.
@@ -31,7 +38,6 @@ answers the same.
 
 Deliberately not covered:
 - Ticking, skipping and committing: the `save`, `close` and `finish` nodes'.
-- A section that follows another run's: the engine session's.
 """
 
 import asyncio
@@ -60,7 +66,7 @@ from devscene_flow_host.host.docs_progress import (
     document_digest,
     taken_back,
 )
-from devscene_flow_host.host.docs_target_edits import is_index_step, with_index
+from devscene_flow_host.host.docs_target_edits import is_index_step, taken_over_slugs, with_index
 from devscene_flow_host.host.docs_target_list import INDEX_FILENAME
 from devscene_flow_host.host.entry_loop import REVISE_NODE
 from devscene_flow_host.host.observations import Observations
@@ -72,7 +78,9 @@ from devscene_flow_host.records.docs_targets import (
     WRITTEN_MARK,
     DocsSection,
     DocsTarget,
+    SurveySection,
     docs_list_text,
+    earlier_sections,
     parse_docs_section,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -136,8 +144,7 @@ class NextDocsTarget:
         docs_root = config.docs_root
         if docs_root is None:
             raise RecordError("docs.root is not set")
-        text, section = self._list()
-        self._state.range = self._range(config, section.surveyed)
+        text, section, earlier = self._list()
         self._state.written = tuple(
             target for target in section.targets if target.mark == WRITTEN_MARK
         )
@@ -147,19 +154,24 @@ class NextDocsTarget:
                 return self._cut_short(section.surveyed, ticked)
         target = _first_open(section)
         if target is not None:
-            return self._step(section.surveyed, target, docs_root)
+            carried = target.slug in taken_over_slugs(earlier, section)
+            self._state.range = self._range(config, section.surveyed, earlier, carried)
+            return self._step(section.surveyed, target, docs_root, carried)
         if self._state.written and (self._repo_root / docs_root / INDEX_FILENAME).is_file():
             indexed = with_index(text, docs_root)
             # The text comes back unchanged when the section already has an entry for the index.
             if indexed != text:
                 replace_file(self._path, indexed.encode("utf-8"))
-                added = _first_open(self._section(indexed))
+                section = self._section(indexed)
+                added = _first_open(section)
                 if added is not None:
-                    return self._start(section.surveyed, added, docs_root)
+                    carried = added.slug in taken_over_slugs(earlier, section)
+                    self._state.range = self._range(config, section.surveyed, earlier, carried)
+                    return self._start(section.surveyed, added, docs_root, carried)
         self._progress.clear()
         return DONE_OUTCOME
 
-    def _list(self) -> tuple[str, DocsSection]:
+    def _list(self) -> tuple[str, DocsSection, tuple[SurveySection, ...]]:
         try:
             return self._list_on_disk()
         except RecordError as error:
@@ -167,11 +179,11 @@ class NextDocsTarget:
             put_back(self._repo_root, self._rel)
             return self._list_on_disk()
 
-    def _list_on_disk(self) -> tuple[str, DocsSection]:
+    def _list_on_disk(self) -> tuple[str, DocsSection, tuple[SurveySection, ...]]:
         text = docs_list_text(self._path)
         if text is None:
             raise RecordError(f"{self._path}: no such file")
-        return text, self._section(text)
+        return text, self._section(text), earlier_sections(text, self._path)
 
     def _section(self, text: str) -> DocsSection:
         section = parse_docs_section(text, self._path)
@@ -188,9 +200,18 @@ class NextDocsTarget:
             (target.slug, target.path) for target in section.targets if target.mark == WRITTEN_MARK
         }
 
-    def _range(self, config: HarnessConfig, surveyed: str) -> SurveyRange:
+    def _range(
+        self,
+        config: HarnessConfig,
+        surveyed: str,
+        earlier: tuple[SurveySection, ...],
+        carried: bool,
+    ) -> SurveyRange:
+        since = earlier[-1].surveyed if earlier and not carried else None
         try:
-            return read_survey_range(self._repo_root, config, self._branch, end=surveyed)
+            return read_survey_range(
+                self._repo_root, config, self._branch, end=surveyed, since=since
+            )
         except RecordError as error:
             self._narrate(RANGE_LINE.format(cause=one_line(str(error))))
             return read_survey_range(self._repo_root, config, self._branch)
@@ -207,18 +228,18 @@ class NextDocsTarget:
             self._record(surveyed, target, PASSED_STEP, digest=digest)
         return SAVE_OUTCOME
 
-    def _step(self, surveyed: str, target: DocsTarget, docs_root: str) -> str:
+    def _step(self, surveyed: str, target: DocsTarget, docs_root: str, carried: bool) -> str:
         record = self._usable_record(surveyed, target)
         if record is None:
             held = self._held_record(surveyed, target)
             if held is None:
-                return self._start(surveyed, target, docs_root)
+                return self._start(surveyed, target, docs_root, carried)
             if held.rewrites >= MAX_REWRITES:
                 self._state.target = target
                 return self._refuse(surveyed, target, CHANGED_CAUSE)
-            return self._start(surveyed, target, docs_root, rewrites=held.rewrites + 1)
+            return self._start(surveyed, target, docs_root, carried, rewrites=held.rewrites + 1)
         if record.step == OPEN_STEP:
-            return self._start(surveyed, target, docs_root)
+            return self._start(surveyed, target, docs_root, carried)
         self._state.target = target
         if record.step == WRITTEN_STEP:
             return REVIEW_NODE
@@ -229,7 +250,13 @@ class NextDocsTarget:
         return SAVE_OUTCOME
 
     def _start(
-        self, surveyed: str, target: DocsTarget, docs_root: str, *, rewrites: int | None = None
+        self,
+        surveyed: str,
+        target: DocsTarget,
+        docs_root: str,
+        carried: bool,
+        *,
+        rewrites: int | None = None,
     ) -> str:
         self._state.target = target
         if not in_docs_root(target.path, docs_root):
@@ -242,7 +269,7 @@ class NextDocsTarget:
             cause = NOT_PUT_BACK_CAUSE.format(cause=clean(one_line(str(error))))
             return self._refuse(surveyed, target, cause)
         self._record(surveyed, target, OPEN_STEP, rewrites=rewrites)
-        return INDEX_NODE if is_index_step(target, docs_root) else WRITE_NODE
+        return INDEX_NODE if is_index_step(target, docs_root) and not carried else WRITE_NODE
 
     def _refuse(self, surveyed: str, target: DocsTarget, cause: str) -> str:
         self._record(surveyed, target, REFUSED_STEP, cause=cause)
