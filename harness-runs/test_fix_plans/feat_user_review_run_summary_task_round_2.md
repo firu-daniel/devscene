@@ -12,7 +12,7 @@
 
 This list is the **single source of truth** for the fix loop. Any `[ ]` markers elsewhere, in the per-finding files or anywhere else, are informational only.
 
-1. [ ] **Finding 1** — Settle the missing `.commit` after a finished clean run. _(layer: cli)_
+1. [x] **Finding 1** — Settle the missing `.commit` after a finished clean run. _(layer: cli)_
 
 ## Must Fix
 

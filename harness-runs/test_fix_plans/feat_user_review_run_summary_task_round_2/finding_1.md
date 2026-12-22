@@ -43,3 +43,11 @@ not ok 2268 - a finished `pass` run is reused by both forms after a commit that 
    - **`git status` lists a path:** if a stub or the teardown writes it, add it to `STUB_OUTPUTS`. If the wrapper writes it outside the state directory, fix the wrapper.
    - **The commit comparison or the `.commit.tmp` write fails:** fix it in the worker's block that writes `.commit`, keeping `.commit` written before `.verdict`.
 3. Keep the `finishedCleanRun` assertion and the case as they are. Do not poll for `.commit`: it is written before the verdict or not at all, so waiting cannot help.
+
+## Already passing
+
+**Cause:** already passing after an earlier fix: the named test passed in a single-file run on the current tree; no commit is known to have fixed it, and the round-2 failure's cause stays unproven
+
+- **(a)** Named test: ``a finished `pass` run is reused by both forms after a commit that touches only the state directory``. File run: `cli/test/run-test-suite.test.mjs`.
+- **(b)** Command: `npm test --workspace cli -- test/run-test-suite.test.mjs`, run once, alone rather than under full-suite load. Result for the named test: `ok 51`.
+- **(c)** No code file was edited.
