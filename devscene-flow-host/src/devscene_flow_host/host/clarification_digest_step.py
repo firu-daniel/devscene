@@ -1,4 +1,5 @@
-"""The `task_clarification_digest` graph's function nodes as one GraphScene `FunctionHost`,
+"""The function nodes of the `task_clarification_digest` and `user_review_clarification_digest`
+graphs, whose function names are the same, as one GraphScene `FunctionHost`,
 `ClarificationDigestFunctions`, with `CLARIFICATION_DIGEST_FUNCTIONS`, the table of their step-mode
 outcomes.
 
@@ -13,7 +14,7 @@ entry would repeat the step.
   too; otherwise `NOTHING_OUTCOME`. With no digest and no question file, nothing is created. Any
   `Exception` is `NOT_WRITTEN_LINE`, one `silent-failure` observation and `NOT_WRITTEN_OUTCOME`.
 - `commit_clarification_digest` answers only `Completed`. One `clarification-digest` commit carries
-  the file, the `CLARIFICATION_DIGEST_ENTRY` tick and the push, a ref lock retried by
+  the file, the `entry` tick and the push, a ref lock retried by
   `host/commit_points.py` → `commit_artifact_retrying`. A commit as asked, or the wrapper's
   nothing-to-commit, is `COMMITTED_OUTCOME`. A `CommitPointError`, a `RecordError`, an `OSError` or
   a `landed_wrong_reason` is `NOT_COMMITTED_LINE`, one `silent-failure` observation and
@@ -22,9 +23,18 @@ entry would repeat the step.
   leaves the refused digest staged, one more wrapper call with no flip and no push stages the
   restored bytes; a digest `HEAD` does not hold stays staged, since no wrapper call can clear it. A
   failure to put it back is `NOT_PUT_BACK_LINE` and changes nothing else.
-- `tick_clarification_digest` is `host/entry_ticks.py` → `tick_entry` over
-  `CLARIFICATION_DIGEST_ENTRY`, an error `commit_failure`'s result, a ref lock left to GraphScene's
-  attempt rules.
+- `entry` is the ledger entry the step commits and ticks, `CLARIFICATION_DIGEST_ENTRY` unless
+  given, and `leave_clean` is false unless given. A user-review round passes both, a task run
+  neither.
+- With `leave_clean`, `NOT_WRITTEN_OUTCOME` puts the digest back too, and after either failure the
+  digest is unstaged, unless the wrapper call above synced it; one `HEAD` does not hold stays on
+  disk untracked, never deleted, since it may hold blocks an earlier run wrote. The reason is that
+  a round's setup row parks on any tracked file that differs from `HEAD`, a staged new one
+  included. Bytes already equal to `HEAD`'s are not written again, and where `replace_file` fails
+  the file is written in place, because a directory that refused the digest's write refuses
+  `replace_file`'s temporary file too.
+- `tick_clarification_digest` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
+  `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
   which changes no outcome.
 - Every quoted cause is flattened to one line. The commit wrapper comes from the main checkout. An
@@ -54,6 +64,7 @@ from devscene_flow_host.host.commit_points import (
     commit_wrapper_path,
     landed_wrong_reason,
 )
+from devscene_flow_host.host.docs_files import unstage
 from devscene_flow_host.host.entry_ticks import (
     NOT_COMMITTED_OUTCOME,
     log_landed,
@@ -109,6 +120,8 @@ class ClarificationDigestFunctions:
         home: str | None,
         narrate: Callable[[str], None],
         observations: Observations,
+        entry: str = CLARIFICATION_DIGEST_ENTRY,
+        leave_clean: bool = False,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -117,6 +130,8 @@ class ClarificationDigestFunctions:
         self._home = home
         self._narrate = narrate
         self._observations = observations
+        self._entry = entry
+        self._leave_clean = leave_clean
         self._rel = clarification_digest_path(state_dir, branch)
 
     def provides(self, function: str) -> bool:
@@ -130,7 +145,7 @@ class ClarificationDigestFunctions:
         if call.function == TICK_CLARIFICATION_DIGEST:
             try:
                 return await tick_entry(
-                    CLARIFICATION_DIGEST_ENTRY,
+                    self._entry,
                     repo_root=self._repo_root,
                     main_repo=self._main_repo,
                     state_dir=self._state_dir,
@@ -154,6 +169,8 @@ class ClarificationDigestFunctions:
                 cause,
                 _MISSING_COST,
             )
+            if self._leave_clean:
+                await self._put_back()
             return Completed(NOT_WRITTEN_OUTCOME)
         return Completed(WRITTEN_OUTCOME if uncommitted else NOTHING_OUTCOME)
 
@@ -184,13 +201,13 @@ class ClarificationDigestFunctions:
             return await self._not_committed(
                 str(error), left_staged=isinstance(error, CommitRefLockError)
             )
-        wrong = landed_wrong_reason(result, flip=CLARIFICATION_DIGEST_ENTRY)
+        wrong = landed_wrong_reason(result, flip=self._entry)
         if wrong is not None:
             outcome = await self._not_committed(wrong)
         else:
-            log_landed(DIGEST_COMMITTED_LINE, CLARIFICATION_DIGEST_ENTRY, result, self._narrate)
+            log_landed(DIGEST_COMMITTED_LINE, self._entry, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME)
-        report_push(CLARIFICATION_DIGEST_ENTRY, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations)
         return outcome
 
     async def _commit_file(self) -> CommitResult:
@@ -198,7 +215,7 @@ class ClarificationDigestFunctions:
             commit_wrapper_path(self._main_repo),
             self._repo_root,
             CLARIFICATION_DIGEST_ARTIFACT,
-            flip=CLARIFICATION_DIGEST_ENTRY,
+            flip=self._entry,
             push=True,
         )
 
@@ -211,6 +228,10 @@ class ClarificationDigestFunctions:
             cause,
             _MISSING_COST,
         )
+        await self._put_back(left_staged=left_staged)
+        return Completed(NOT_COMMITTED_OUTCOME)
+
+    async def _put_back(self, *, left_staged: bool = False) -> None:
         try:
             put_back = await asyncio.to_thread(self._put_back_committed)
             if put_back and left_staged:
@@ -221,14 +242,32 @@ class ClarificationDigestFunctions:
                     CLARIFICATION_DIGEST_ARTIFACT,
                     push=False,
                 )
+            elif self._leave_clean:
+                await asyncio.to_thread(unstage, self._repo_root, [self._rel])
         except Exception as error:
             self._narrate(NOT_PUT_BACK_LINE.format(cause=one_line(str(error))))
-        return Completed(NOT_COMMITTED_OUTCOME)
 
     def _put_back_committed(self) -> bool:
         """Whether `HEAD` holds the digest, which is then put back."""
         committed = committed_bytes(self._repo_root, self._rel)
         if committed is None:
             return False
-        replace_file(self._repo_root / self._rel, committed)
+        path = self._repo_root / self._rel
+        if self._leave_clean:
+            _restore(path, committed)
+        else:
+            replace_file(path, committed)
         return True
+
+
+def _restore(path: Path, data: bytes) -> None:
+    try:
+        if path.read_bytes() == data:
+            return
+    except OSError:
+        pass
+    try:
+        replace_file(path, data)
+    except OSError:
+        # The directory takes no temporary file; the digest itself may still be writable.
+        path.write_bytes(data)

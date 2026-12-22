@@ -27,3 +27,7 @@
 
 - `bash scripts/python-service.sh --package devscene-flow-host test tests/test_clarification_digest_step.py` passes, with no existing case's expectation edited.
 - `git grep -n "CLARIFICATION_DIGEST_ENTRY" -- devscene-flow-host/src/devscene_flow_host/host/clarification_digest_step.py` shows the import, the default and the docstring only.
+
+**Deviations from plan:**
+
+- With `leave_clean` true the digest is unstaged after every failure but a ref lock on a digest `HEAD` holds, which keeps the wrapper's index sync. The plan unstages only a digest `HEAD` does not hold; a tracked one whose uncommitted blocks an earlier stopped drive left staged would then stay staged after `not_written` and park the round, against the Goal. The unwritable-directory case runs once with the blocks staged.

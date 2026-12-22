@@ -7,6 +7,10 @@ from `HEAD`.
 dirty. `tick_clarification_digest` ticks `Dc` and always makes the pushed `ledger-flip --entry Dc`
 commit, a refusal a `Failed`. A push that did not land is logged and changes no outcome.
 `CLARIFICATION_DIGEST_FUNCTIONS` binds exactly the shipped graph's functions.
+A user-review round passes `entry="R5c"`, which takes `Dc`'s place in both commits, and
+`leave_clean=True`, under which no failed write or commit leaves the digest modified or staged: one
+`HEAD` holds is back at its bytes there, any other stays on disk untracked. A failure to do so is
+logged and changes no outcome.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -27,7 +31,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final
+from typing import Final, TypedDict
 
 import pytest
 from graphscene import Call, Completed, Failed, NodeResult, load_graph_file
@@ -125,6 +129,11 @@ def _environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PD_BACKOFF_SECS", "0")
 
 
+class _Options(TypedDict, total=False):
+    entry: str
+    leave_clean: bool
+
+
 class _Run:
     def __init__(
         self,
@@ -132,8 +141,11 @@ class _Run:
         calls: Sequence[tuple[int, str]] = (),
         *,
         ledger: str | None = _OPEN_LEDGER,
+        entry: str | None = None,
+        leave_clean: bool | None = None,
     ) -> None:
-        """`calls` is one `(exit code, stdout)` per wrapper call, in order."""
+        """`calls` is one `(exit code, stdout)` per wrapper call, in order. An `entry` or a
+        `leave_clean` of `None` is not passed on, so the default under test applies."""
         self.main = tmp_path / "main"
         self.worktree = tmp_path / "copy"
         self.home = tmp_path / "home"
@@ -182,6 +194,11 @@ class _Run:
             )
         )
         self.observations.start()
+        options: _Options = {}
+        if entry is not None:
+            options["entry"] = entry
+        if leave_clean is not None:
+            options["leave_clean"] = leave_clean
         self.functions = ClarificationDigestFunctions(
             repo_root=self.worktree,
             main_repo=self.main,
@@ -190,6 +207,7 @@ class _Run:
             home=str(self.home),
             narrate=self.lines.append,
             observations=self.observations,
+            **options,
         )
 
     def ask(self, index: int, question: str, answer: str) -> None:
@@ -215,6 +233,10 @@ class _Run:
 
     def tick(self) -> NodeResult:
         return self.run("tick_clarification_digest")
+
+    @property
+    def status(self) -> str:
+        return git(self.worktree, "status", "--porcelain", "-uall", "--", _DIGEST_REL)
 
     @property
     def text(self) -> str:
@@ -554,3 +576,174 @@ def test_a_failed_push_after_the_tick_is_logged_and_observed(tmp_path: Path) -> 
     assert run.tick() == Completed("committed")
     assert run.lines == [_TICKED_LINE, "D: the push did not land: failed"]
     assert run.observed == _PUSH_ENTRY
+
+
+# --- a user-review round: `entry` and `leave_clean` ---------------------------------------------
+
+
+def test_a_rounds_entry_is_flipped_with_the_digest(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_commit_return(flipped="- [x] R5c. Digest")], entry="R5c")
+    run.plant_digest(_DIGEST, committed=False)
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [
+        f"--repo {run.worktree} --artifact clarification-digest --flip R5c --push"
+    ]
+    assert run.lines == [_COMMITTED_LINE]
+
+
+def test_a_commit_that_flipped_the_task_runs_entry_is_not_a_rounds(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_commit_return()], entry="R5c")
+    run.plant_digest(_DIGEST, committed=False)
+    assert run.commit() == Completed("not_committed")
+    assert len(run.lines) == 1
+    assert run.lines[0].startswith(
+        "D: the clarification digest was not committed: commit_sha: 1234567 — ledger_flipped: "
+    )
+
+
+def test_a_rounds_entry_is_ticked(tmp_path: Path) -> None:
+    ledger = "# Flow progress\n\n- [x] R5o. Observations\n- [ ] R5c. Digest\n"
+    run = _Run(tmp_path, [_tick_return()], ledger=ledger, entry="R5c")
+    assert run.tick() == Completed("committed")
+    assert run.wrapper_calls == [f"--repo {run.worktree} --artifact ledger-flip --entry R5c --push"]
+    assert run.ledger.read_text(encoding="utf-8") == (
+        "# Flow progress\n\n- [x] R5o. Observations\n- [x] R5c. Digest\n"
+    )
+
+
+def _plant_uncommitted_blocks(run: _Run) -> None:
+    """A tracked digest with an earlier drive's uncommitted block, and a question with none."""
+    run.ask(1, "Which one?\n", "The first.\n")
+    run.ask(2, "And now?\n", "Go.\n")
+    run.plant_digest("# Digest\n", committed=True)
+    run.plant_digest(f"# Digest\n\n{_DIGEST}", committed=False)
+
+
+@_not_as_root
+@pytest.mark.parametrize("staged", [False, True])
+def test_a_round_puts_the_digest_back_in_place_when_its_directory_is_unwritable(
+    tmp_path: Path, staged: bool
+) -> None:
+    run = _Run(tmp_path, leave_clean=True)
+    _plant_uncommitted_blocks(run)
+    if staged:
+        git(run.worktree, "add", "--", _DIGEST_REL)
+    run.digest.parent.chmod(0o555)
+    try:
+        assert run.write() == Completed("not_written")
+    finally:
+        run.digest.parent.chmod(0o755)
+    assert run.text == "# Digest\n"
+    assert run.status == ""
+    assert len(run.lines) == 1
+    assert run.lines[0].startswith("D: the clarification digest was not written: ")
+
+
+@_not_as_root
+def test_a_round_puts_the_digest_back_when_the_questions_are_unreadable(tmp_path: Path) -> None:
+    run = _Run(tmp_path, leave_clean=True)
+    _plant_uncommitted_blocks(run)
+    question = run.questions / "question_2.md"
+    question.chmod(0o000)
+    try:
+        assert run.write() == Completed("not_written")
+    finally:
+        question.chmod(0o644)
+    assert run.text == "# Digest\n"
+    assert run.status == ""
+    assert len(run.lines) == 1
+
+
+@_not_as_root
+def test_a_round_puts_back_a_digest_it_cannot_read(tmp_path: Path) -> None:
+    run = _Run(tmp_path, leave_clean=True)
+    _plant_uncommitted_blocks(run)
+    run.digest.chmod(0o000)
+    assert run.write() == Completed("not_written")
+    assert run.text == "# Digest\n"
+    assert run.status == ""
+    assert len(run.lines) == 1
+
+
+@_not_as_root
+def test_a_round_writes_nothing_over_a_digest_already_at_heads_bytes(tmp_path: Path) -> None:
+    run = _Run(tmp_path, leave_clean=True)
+    run.ask(1, "Which one?\n", "The first.\n")
+    run.plant_digest("# Digest\n", committed=True)
+    # Read-only too, so that a write in place would fail and be narrated.
+    run.digest.chmod(0o444)
+    run.digest.parent.chmod(0o555)
+    try:
+        assert run.write() == Completed("not_written")
+    finally:
+        run.digest.parent.chmod(0o755)
+    assert len(run.lines) == 1
+    assert run.lines[0].startswith("D: the clarification digest was not written: ")
+    assert run.text == "# Digest\n"
+    assert run.status == ""
+
+
+@_not_as_root
+def test_a_round_logs_a_digest_it_could_not_put_back(tmp_path: Path) -> None:
+    run = _Run(tmp_path, leave_clean=True)
+    _plant_uncommitted_blocks(run)
+    run.digest.chmod(0o444)
+    run.digest.parent.chmod(0o555)
+    try:
+        assert run.write() == Completed("not_written")
+    finally:
+        run.digest.parent.chmod(0o755)
+    assert run.lines[1:] == [
+        "D: the clarification digest was not put back: "
+        f"[Errno 13] Permission denied: '{run.digest}'"
+    ]
+    assert run.text == f"# Digest\n\n{_DIGEST}"
+
+
+@pytest.mark.parametrize(("leave_clean", "status"), [(True, "??"), (None, "A ")])
+def test_only_a_round_unstages_a_new_digest_after_a_lasting_ref_lock(
+    tmp_path: Path, leave_clean: bool | None, status: str
+) -> None:
+    run = _Run(tmp_path, [(4, "error: a ref lock is held\n")] * 3, leave_clean=leave_clean)
+    run.plant_digest(_DIGEST, committed=False)
+    git(run.worktree, "add", "--", _DIGEST_REL)
+    assert run.commit() == Completed("not_committed")
+    assert run.wrapper_calls == [run.commit_call] * 3
+    assert run.text == _DIGEST
+    assert run.status.rstrip("\n") == f"{status} {_DIGEST_REL}"
+    assert len(run.lines) == 1
+
+
+def test_a_round_puts_a_tracked_digest_back_after_a_refused_commit(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED], leave_clean=True)
+    run.plant_digest("# Digest\n", committed=True)
+    run.plant_digest(f"# Digest\n\n{_DIGEST}", committed=False)
+    assert run.commit() == Completed("not_committed")
+    assert run.lines == [f"D: the clarification digest was not committed: {_REFUSED_CAUSE}"]
+    assert run.text == "# Digest\n"
+    assert run.status == ""
+
+
+def test_a_round_still_syncs_a_tracked_digest_through_the_wrapper_after_a_ref_lock(
+    tmp_path: Path,
+) -> None:
+    locked = (4, "error: a ref lock is held\n")
+    run = _Run(
+        tmp_path, [locked, locked, locked, (3, "error: nothing to commit\n")], leave_clean=True
+    )
+    # Already at `HEAD`'s bytes, so the put-back writes nothing and still answers for the digest.
+    run.plant_digest("# Digest\n", committed=True)
+    assert run.commit() == Completed("not_committed")
+    restage = f"--repo {run.worktree} --artifact clarification-digest"
+    assert run.wrapper_calls == [run.commit_call] * 3 + [restage]
+
+
+def test_a_round_logs_a_digest_it_could_not_unstage(tmp_path: Path) -> None:
+    run = _Run(tmp_path, [_REFUSED], leave_clean=True)
+    run.plant_digest(_DIGEST, committed=False)
+    git(run.worktree, "add", "--", _DIGEST_REL)
+    (run.worktree / ".git" / "index.lock").touch()
+    assert run.commit() == Completed("not_committed")
+    assert len(run.lines) == 2
+    assert run.lines[1].startswith("D: the clarification digest was not put back: git ")
+    assert run.text == _DIGEST

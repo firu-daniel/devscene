@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_digest_driv
 4. [x] **Task 4** — Skip the round's digest step when `R5c` is resolved, and report the driver's blocks in the Done summary _(layer: plugin)_ _(points: 15)_
 5. [x] **Task 5** — State the driver's `R5c` flip in the ledger document and the flow document _(layer: plugin)_ _(points: 10)_
 6. [x] **Task 6** — Name the round's digest entry and let the driver flip it _(layer: devscene-flow-host)_ _(points: 10)_
-7. [ ] **Task 7** — Let `ClarificationDigestFunctions` serve a round's entry and leave no modified digest behind _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — Let `ClarificationDigestFunctions` serve a round's entry and leave no modified digest behind _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Add `run_review_digest_row`, with its re-entry rule and its unfinished paths _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Reopen an `R5c` tick that only the disk holds _(layer: devscene-flow-host)_ _(points: 5)_
 10. [ ] **Task 10** — Keep the round statistics and observations drive suites on their subject once the digest row exists _(layer: devscene-flow-host)_ _(points: 15)_
