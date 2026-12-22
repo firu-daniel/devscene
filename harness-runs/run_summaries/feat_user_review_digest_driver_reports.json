@@ -1,0 +1,12 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-flow-host.md → `## Records, and which one is the truth`, the bullet 'The records are the source of truth, re-read on every arrival': it lists the rows handed `row_ran` as `worked_in_this_drive` and ends at the user-review round's observations row. This branch also hands it to the user-review round's clarification-digest row. The restatement adds that row to the list and `devscene-flow-host/src/devscene_flow_host/host/review_digest_run.py` → `run_review_digest_row` to its citations. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit after the merge.",
+        "stale-rule — .claude/context/devscene-flow-host.md, the bullet opening \"The records are the source of truth, re-read on every arrival\": its list of the rows handed `row_ran` as `worked_in_this_drive` ends at the user-review round's observations row, and this branch also hands it to the round's clarification digest row. The restatement adds that row and cites `devscene-flow-host/src/devscene_flow_host/host/review_digest_run.py` → `run_review_digest_row`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md, the bullet 'The records are the source of truth, re-read on every arrival'. It lists the rows handed `row_ran` as `worked_in_this_drive` and ends at the user-review round's observations row; Task 11 also hands it to the round's clarification digest row. The restatement would add that row and cite `host/review_digest_run.py` → `run_review_digest_row`. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
