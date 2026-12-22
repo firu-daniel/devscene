@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_done_summar
 14. [x] **Task 14** — Drive a round's completion through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
 15. [x] **Task 15** — Drive a round's end-of-run checks end to end _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Describe the round's completion row and end-of-run checks in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
-17. [ ] **Task 17** — Name the run driver among the writers of a round's section in the run-report package _(layer: devscene-run-report)_ _(points: 5)_
+17. [x] **Task 17** — Name the run driver among the writers of a round's section in the run-report package _(layer: devscene-run-report)_ _(points: 5)_
 18. [ ] **Task 18** — Validate the new graph, and say in the config descriptions that the driver finishes a round _(layer: general)_ _(points: 15)_
 19. [ ] **Task 19** — Say in the watcher, remote-execution and instruction-file documents that the driver finishes a round _(layer: general)_ _(points: 15)_
 20. [ ] **Task 20** — Record the decision to finish a round on the driver in `docs/flow-graph-walker.md` _(layer: general)_ _(points: 10)_
