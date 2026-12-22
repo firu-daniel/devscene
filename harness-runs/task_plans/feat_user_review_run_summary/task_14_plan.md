@@ -23,3 +23,7 @@
 - `grep -rn "R5" plugin/instructions plugin/commands plugin/docs` shows no sentence that still says `R5` is always flipped alone or before the summary.
 - `git diff` on `plan_orchestration_instructions_autonomous.md` adds one list item and removes nothing.
 - Every cited heading exists, byte for byte.
+
+**Deviations from plan:**
+
+- **Assumption:** Step 5's exception reads the *active round's* ledger, where the plan says *the ledger*: an older round's ledger is re-seeded, so its leftover file is not that round's Override M to commit. Reversible: one phrase in `branch-start-user-review-fix-autonomous.md`.
