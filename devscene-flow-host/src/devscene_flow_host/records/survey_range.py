@@ -3,16 +3,21 @@
 The rule: no bash reader of this range exists; the commands are those of
 `plugin/instructions/docs_phase_instructions.md` → `## What to survey`, kept equal to them by
 `tests/test_docs_survey_agreement.py`.
-- `read_survey_range` reads the whole-branch pair's names, from the merge base with
-  `origin/<default_branch>`, or with `<default_branch>` where git does not know the first, up to
-  `HEAD`, or up to the commit `end` names. A renamed file gives both its names. `names` is read with
-  `-z`, so no path is quoted; `names_command` is the same command without it.
+- `read_survey_range` reads one of two pairs, up to `HEAD` or the commit `end` names. The base
+  of both is `origin/<default_branch>`, or `<default_branch>` where git does not know the first.
+  - The since-last-survey pair, when `since` names a commit that is `end` or an ancestor of it: what
+    the commits after `since` changed, the base's own commits left out, a merge giving only the
+    paths it changed against every parent.
+  - The whole-branch pair, for every other `since`, never an error: what changed from the merge base
+    with the base.
+- A renamed file gives both its names, and a path is named once. `names` is read with `-z`, so no
+  path is quoted; `names_command` is the same command without it.
 - A git call that is refused, neither base existing, and an `end` that names no commit git knows,
   are each a `RecordError` with a one-line message. An `OSError` launching `git` propagates
   unchanged.
 
 Deliberately not covered:
-- The since-last-survey pair, which only a run after an earlier survey uses.
+- Which commit an earlier survey ended at: the caller passes it as `since`.
 - Whether the names need a survey: `host/docs_survey.py` → `needs_survey`.
 """
 
@@ -40,23 +45,51 @@ class SurveyRange:
 
 
 def read_survey_range(
-    repo_root: Path, config: HarnessConfig, branch: str, *, end: str | None = None
+    repo_root: Path,
+    config: HarnessConfig,
+    branch: str,
+    *,
+    end: str | None = None,
+    since: str | None = None,
 ) -> SurveyRange:
     surveyed = _head(repo_root) if end is None else _commit(repo_root, end)
-    commits = f"{_base(repo_root, config.default_branch)}...{surveyed}"
+    base = _base(repo_root, config.default_branch)
+    earlier = _ancestor(repo_root, since, surveyed) if since else None
+    names_options: tuple[str, ...]
+    diff_options: tuple[str, ...]
+    commits: tuple[str, ...]
+    if earlier is None:
+        names_options = ("diff", "--name-only", "--no-renames")
+        diff_options = ("diff",)
+        commits = (f"{base}...{surveyed}",)
+    else:
+        names_options = ("log", "-c", "--name-only", "--no-renames", "--format=")
+        diff_options = ("log", "-c", "-p", "--format=%h")
+        commits = (f"{earlier}..{surveyed}", "--not", base)
     paths = (
         "--",
         f":(top,exclude){config.state_dir}/*{branch}*",
         f":(top,exclude){DOCS_REVIEWS.format(state_dir=config.state_dir)}/*",
     )
-    names_options = ("diff", "--name-only", "--no-renames")
-    listed = os.fsdecode(_read(repo_root, *names_options, "-z", commits, *paths))
+    listed = os.fsdecode(_read(repo_root, *names_options, "-z", *commits, *paths))
     return SurveyRange(
         surveyed=surveyed,
-        names=tuple(name for name in listed.split("\0") if name),
-        names_command=_command(*names_options, commits, *paths),
-        diff_command=_command("diff", commits, *paths),
+        # `git log` names a path once per commit that changed it.
+        names=tuple(dict.fromkeys(name for name in listed.split("\0") if name)),
+        names_command=_command(*names_options, *commits, *paths),
+        diff_command=_command(*diff_options, *commits, *paths),
     )
+
+
+def _ancestor(repo_root: Path, name: str, end: str) -> str | None:
+    """The full id of the commit `name` names, or `None` when it names none or one that is not in
+    `end`'s history. `name` comes from a file, so only its resolved id reaches another command."""
+    result = run_git(repo_root, *_verify(name))
+    if result.returncode != 0:
+        return None
+    commit = os.fsdecode(result.stdout).strip()
+    contained = run_git(repo_root, "merge-base", "--is-ancestor", commit, end)
+    return commit if contained.returncode == 0 else None
 
 
 def _head(repo_root: Path) -> str:
