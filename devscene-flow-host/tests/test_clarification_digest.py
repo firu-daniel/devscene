@@ -14,8 +14,9 @@ Deliberately not covered:
 
 import pytest
 
-from devscene_flow_host.host.clarification_digest import append_blocks, digested_indices
+from devscene_flow_host.host.clarification_digest import append_blocks
 from devscene_flow_host.records.clarifications import QuestionFile
+from devscene_flow_host.records.digest_keys import digested_indices
 
 _DIRECTORY = "harness-runs/clarifications/feat_x/answered"
 _SCREEN = "prompt-injection-reviewer (prompt-injection screen)"

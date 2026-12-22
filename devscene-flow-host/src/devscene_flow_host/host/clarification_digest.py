@@ -40,8 +40,7 @@ from typing import Final
 from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.records.clarifications import QuestionFile
-from devscene_flow_host.records.digest_keys import digested_indices as digested_indices
-from devscene_flow_host.records.digest_keys import untrusted_end_line
+from devscene_flow_host.records.digest_keys import digested_indices, untrusted_end_line
 
 DIGEST_TEMPLATE_DIRECTORY: Final = "digest_templates"
 BLOCK_TEMPLATE: Final = "block.md"

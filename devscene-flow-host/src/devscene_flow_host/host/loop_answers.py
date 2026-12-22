@@ -26,8 +26,8 @@ The rule:
   Every later call for the same label returns the text the first call returned, so a retried or
   redispatched implementer dispatch is given the same agent prompt (`host/claude_executor.py` →
   `AgentPromptBuilder`).
-  A pair either of whose texts contains `agent_prompts.UNTRUSTED_END_MARKER` renders the
-  template's first line alone, naming both paths and inlining neither
+  A pair either of whose texts contains `records/digest_keys.py` → `UNTRUSTED_END_MARKER` renders
+  the template's first line alone, naming both paths and inlining neither
   (`plugin/instructions/untrusted_input.md` → `## The markers`).
 - `unit_committed(label)` marks every kept pair naming that unit consumed, once; `consumed()` is
   those indices, in the order they were marked. A pair whose unit does not commit in this drive is
@@ -62,7 +62,6 @@ from typing import Final
 
 from graphscene import DispatchNode, FlowGraph, FunctionNode
 
-from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
 from devscene_flow_host.host.call_failures import origin_node
 from devscene_flow_host.host.loop_prompts import (
     ANSWERED_ESCALATION_TEMPLATE,
@@ -71,6 +70,7 @@ from devscene_flow_host.host.loop_prompts import (
     render_loop_template,
 )
 from devscene_flow_host.records.clarifications import AnsweredPair, read_pair_text
+from devscene_flow_host.records.digest_keys import UNTRUSTED_END_MARKER
 from devscene_flow_host.records.review_park import ReviewParkPair
 
 _ROW_TOKEN: Final = "row"

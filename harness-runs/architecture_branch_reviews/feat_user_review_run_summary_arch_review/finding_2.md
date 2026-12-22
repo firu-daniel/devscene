@@ -23,3 +23,6 @@ Task 2 chose the re-export "so no other importer changes", citing `host/observat
 - In `tests/test_clarification_digest.py`, import `digested_indices` from `devscene_flow_host.records.digest_keys`, and keep `append_blocks` from `host.clarification_digest`. Change no test case.
 
 Leave the re-exports that predate this branch (`host/observations.py`, `host/statistics_step.py`, `host/clarification_digest_step.py`, `host/gate_rounds.py`, `host/run_exits.py`) alone: `tests/test_branch_artifacts.py` asserts them.
+
+**Deviations from plan:**
+- `devscene-flow-host/README.md` → `## The layers` also changed: its `host` row listed `digested_indices` under `host/clarification_digest.py`, which no longer exports it. The `records` row already lists it under `records/digest_keys.py`.
