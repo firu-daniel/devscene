@@ -13,10 +13,13 @@ An entry is an object of optional keys: `return`, the return object; `captures`,
 relative to the working directory, to the path each existing one is copied to before anything else;
 `wait_for`, a path the session waits for, ending with exit 1 and no result after
 `WAIT_DEADLINE_SECONDS` or once its parent has died; `sleep`, seconds slept before answering;
-`no_init`, no `init` event; `is_error`, a result with `is_error`; `denials`, how many refused calls
-the result reports; `no_return_block`, a result text with no return block; `writes`, an object of
-paths, relative to the working directory, to the text written there before answering;
-`review_text`, the whole text of the `review_<n>.md` a flat review saves, in place of the one below.
+`no_init`, no `init` event; `is_error`, a result with `is_error`; `overloaded`, a result with
+`is_error` whose text holds one of `host/session_stream.py` → `OVERLOAD_MARKERS`; `no_result`, a
+session that ends with no result event; `denials`, how many refused calls the result reports;
+`no_return_block`, a result text with no return block; `writes`, an object of paths, relative to the
+working directory, to the text written there before answering; `review_text`, the whole text of the
+`review_<n>.md` a flat review saves, in place of the one below.
+Both `overloaded` and `no_result` read as `undelivered`; such a session writes only its `writes`.
 
 The agent is read from `--agent <plugin>:<agent>`, and its `tools:` line from
 `<--plugin-dir>/agents/<agent>.md`; the `init` event grants exactly those tools. The default
@@ -83,6 +86,7 @@ _FIX_PLAN_INDEX: Final = (
     "# User-review fix plan\n\n## Must Fix\n\n### 1. The finding\n\n"
     "## Phase 2 Readiness — Ordered Fix List\n"
 )
+_OVERLOADED_TEXT: Final = "API Error: 529"
 WAIT_DEADLINE_SECONDS: Final = 60.0
 _WAIT_POLL_SECONDS: Final = 0.02
 
@@ -271,14 +275,16 @@ def main(arguments: list[str]) -> int:
                 "tools": _tools(plugin_dir, agent),
             }
         )
-    document = _answer(entry, agent, prompt, plugin_dir)
-    text = "done"
-    if not entry.get("no_return_block"):
-        text = f"done\n```json\n{json.dumps(document)}\n```"
+    overloaded, no_result = bool(entry.get("overloaded")), bool(entry.get("no_result"))
+    text = _OVERLOADED_TEXT if overloaded else "done"
+    if not (overloaded or no_result):
+        document = _answer(entry, agent, prompt, plugin_dir)
+        if not entry.get("no_return_block"):
+            text = f"done\n```json\n{json.dumps(document)}\n```"
     result: dict[str, object] = {
         "type": "result",
         "subtype": "success",
-        "is_error": bool(entry.get("is_error")),
+        "is_error": overloaded or bool(entry.get("is_error")),
         "result": text,
         "session_id": session_id,
         "total_cost_usd": 0.0,
@@ -288,7 +294,8 @@ def main(arguments: list[str]) -> int:
         result["permission_denials"] = [
             {"tool_name": "Bash", "tool_use_id": f"t-{n}", "tool_input": {}} for n in range(denials)
         ]
-    _emit(result)
+    if not no_result:
+        _emit(result)
 
     calls_log = Path(str(script["calls_log"]))
     record = {

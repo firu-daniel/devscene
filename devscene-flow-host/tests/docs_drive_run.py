@@ -8,7 +8,8 @@ main checkout `main`, carrying `fake_launcher.py`'s launcher, whose one round pa
 and the commit wrapper below. The table is the Run gates, docs and statistics rows over the real
 graphs and the real `plugin/`, all read only. The agents are `fake_planning_agent.py`'s: `writer` is
 the `docs-writer`'s script, the survey's sessions and the documents' in one order, and `reviewer`
-the `docs-reviewer`'s; `writes` and `reviews` build their entries.
+the `docs-reviewer`'s; `writes` and `reviews` build their entries, and `overloaded` and `no_result`
+the two sessions that read as `undelivered`.
 - `drive` runs `run_engine` in this process. `drive_killed` runs it as a process of its own, this
   file's `main`, and asserts that it died of `SIGKILL`.
 - The wrapper skips a record that does not exist, refuses a document that is no regular file, and
@@ -22,7 +23,9 @@ the `docs-reviewer`'s; `writes` and `reviews` build their entries.
   section's entry once this run took its target over. `since_commands` and `whole_branch_commands`
   are the two command pairs a docs prompt may carry.
 - `reset_copy` is the stall watchdog's reset, `harness-run-lib.sh` → `hr_run_reset_var`: a tracked
-  file goes back to `HEAD`'s, an untracked one stays.
+  file goes back to `HEAD`'s, an untracked one stays. `fresh_checkout` leaves the run copy as a new
+  checkout of its branch: every untracked and ignored file is gone too, the saved walk and the
+  progress record included.
 
 Deliberately not covered:
 - The real wrapper's refusals, its cut of a long subject and its push: the `cli` suite's.
@@ -262,6 +265,15 @@ def reviews(
         "return": document,
         "writes": {findings: f"verdict: {outcome}\n{summary}\n", **_stop_file(stop)},
     }
+
+
+def overloaded(files: Mapping[str, str] | None = None) -> dict[str, object]:
+    """`files`, here and below, is what the session left on disk before it ended."""
+    return {"overloaded": True, "writes": dict(files or {})}
+
+
+def no_result(files: Mapping[str, str] | None = None) -> dict[str, object]:
+    return {"no_result": True, "writes": dict(files or {})}
 
 
 def _stop_file(stop: bool) -> dict[str, str]:
@@ -506,6 +518,10 @@ class DocsDriveRun:
 
     def reset_copy(self) -> None:
         git(self.worktree, "read-tree", "--reset", "-u", "HEAD")
+
+    def fresh_checkout(self) -> None:
+        git(self.worktree, "reset", "-q", "--hard", "HEAD")
+        git(self.worktree, "clean", "-q", "-ffdx")
 
     def leave(self, files: Mapping[str, str]) -> None:
         """Each text at its path in the run copy, uncommitted."""
