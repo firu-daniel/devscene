@@ -16,12 +16,14 @@ hold. Both ranges refused, and output that is not UTF-8, are each a `RecordError
 message. An `OSError` launching `git` propagates unchanged. It returns values and decides nothing
 with them. `commits_from` keeps the commits from the oldest one that changes a given path, that
 one included, and raises a `RecordError` when none does. `round_unit_commits` keeps, among the
-commits it is given, the ones whose label is a `User review finding` or a `Test fix`, as a
-user-review round commits its units, each record read as `read_unit_commits` reads it.
+commits it is given, the ones whose label is a `User review finding`, a `QA finding` or a
+`Test fix`, as a user-review round commits its units, each record read as `read_unit_commits` reads
+it. `checked_git` returns a git call's stdout, and a non-zero exit is a `RecordError` naming the
+command, the exit status and git's first stderr line.
 
 Deliberately not covered:
-- A `User review finding`, which only `round_unit_commits` reads, and a `QA finding`, which no
-  driver commits.
+- A `User review finding` and a `QA finding` in `read_unit_commits`: only `round_unit_commits` keeps
+  them.
 - Whether a label's id is in one of this run's indices: that is the caller's.
 - The paths of a merge commit, which `git log --name-only` does not list.
 """
@@ -43,6 +45,7 @@ CODE_FINDING_LABEL: Final = "Code review finding"
 SKEPTIC_FINDING_LABEL: Final = "Skeptic review finding"
 TEST_FIX_LABEL: Final = "Test fix"
 USER_REVIEW_FINDING_LABEL: Final = "User review finding"
+QA_FINDING_LABEL: Final = "QA finding"
 
 # Each label's words, and the word its record token carries in place of them.
 _TOKEN_WORDS: Final = {
@@ -53,9 +56,10 @@ _TOKEN_WORDS: Final = {
     SKEPTIC_FINDING_LABEL: "Finding",
     TEST_FIX_LABEL: "Finding",
 }
-# The labels a user-review round commits its units with.
+# The labels a user-review round commits its units with; an engine session commits the QA fixes.
 _ROUND_TOKEN_WORDS: Final = {
     USER_REVIEW_FINDING_LABEL: "Finding",
+    QA_FINDING_LABEL: "Finding",
     TEST_FIX_LABEL: "Finding",
 }
 REMOTE: Final = "origin"
@@ -137,6 +141,18 @@ def run_git(repo_root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         capture_output=True,
         check=False,
     )
+
+
+def checked_git(repo_root: Path, *args: str) -> bytes:
+    """`run_git`'s stdout; a non-zero exit is a `RecordError` with git's first stderr line."""
+    result = run_git(repo_root, *args)
+    if result.returncode != 0:
+        lines = result.stderr.decode("utf-8", errors="replace").splitlines()
+        first = lines[0] if lines else "no message"
+        raise RecordError(
+            f"git {' '.join(args)} in {repo_root} exited {result.returncode} ({first})"
+        )
+    return result.stdout
 
 
 def _units(

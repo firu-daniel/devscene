@@ -19,9 +19,10 @@ joined by `,`, `()` for `none` or no line. A value of any other shape is a `Reco
 line has a bash reader. `read_ledger_entry_texts` maps each entry id `read_ledger_entries` reads to
 its last line's text after `<id>.`, whitespace-trimmed. On a ledger written before the run mode was
 removed the section also carries `Source:`, `- skipped:` and `- ignored:` lines, read for nobody.
-`read_ledger_header` reads the first line as `hr_ledger_phases` does
+`parse_ledger_header` reads the first line of a ledger's text as `hr_ledger_phases` does
 (`cli/templates/scripts/lib/harness-run-lib.sh`): a line holding `(engine: task)` has no round, one
 holding `(engine: user_review, round <n>)` has its all-digit round, and any other is `None`.
+`read_ledger_header` is `parse_ledger_header` over the ledger on disk.
 `read_screened_lines` returns every line that is exactly `  - screened: <path> sha256=<64 lowercase
 hex>`, whatever section holds it, in file order, a repeated line once: the form
 `prompt-injection-screen.sh plan` reads back, so a line with a trailing CR is not one.
@@ -69,6 +70,10 @@ FIX_IMPLEMENTATION_ENTRY: Final = "R3"
 UI_TEST_PLAN_ENTRY: Final = "RU"
 # The Run gates entry's id in the same template.
 USER_REVIEW_RUN_GATES_ENTRY: Final = "RG"
+# The round's QA entry's id in the same template: "- [ ] R4. QA passed …".
+REVIEW_QA_ENTRY: Final = "R4"
+# The round's docs entry's id in the same template: "- [ ] R5d. Docs phase resolved …".
+REVIEW_DOCS_ENTRY: Final = "R5d"
 # The round's post-user-review statistics entry's id in the same template:
 # "- [ ] R5s. Post-user-review statistics resolved …".
 REVIEW_STATISTICS_ENTRY: Final = "R5s"
@@ -78,6 +83,8 @@ REVIEW_OBSERVATIONS_ENTRY: Final = "R5o"
 # The round's clarification-digest entry's id in the same template:
 # "- [ ] R5c. Clarification digest resolved …".
 REVIEW_DIGEST_ENTRY: Final = "R5c"
+# The round-complete entry's id, the same template's last: "- [ ] R5. Round complete …".
+ROUND_COMPLETE_ENTRY: Final = "R5"
 IMPLEMENTATION_ENTRY: Final = "A"
 # Phase A1.5's and Phase A2's ids in `plugin/instructions/autonomous_pause_and_ledger.md` →
 # `### 1.3 Templates`, each the generating entry then the fix entry.
@@ -210,7 +217,11 @@ def require_ledger(repo_root: Path, state_dir: str, branch: str) -> None:
 
 
 def read_ledger_header(repo_root: Path, state_dir: str, branch: str) -> LedgerHeader | None:
-    line = _ledger_text(ledger_path(repo_root, state_dir, branch)).partition("\n")[0]
+    return parse_ledger_header(_ledger_text(ledger_path(repo_root, state_dir, branch)))
+
+
+def parse_ledger_header(text: str) -> LedgerHeader | None:
+    line = text.partition("\n")[0]
     if _TASK_HEADER in line:
         return LedgerHeader(engine=TASK_ENGINE, round_number=None)
     _, _, rest = line.partition(_USER_REVIEW_HEADER)

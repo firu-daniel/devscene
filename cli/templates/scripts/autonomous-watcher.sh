@@ -4925,10 +4925,14 @@ classify_run_exit() {
     registry_set "$branch" park_loop_cycles 0
     log "run '$branch' completed — branch ready for review"
     # The detail gains `run summary on the branch: <state_rel>/run_summaries/<branch>.md`
-    # only when the engine is `task` (or empty), the state directory resolved,
-    # and that file is committed at the copy's HEAD; otherwise it is unchanged.
-    # The run-complete step writes and commits the file; this only reads it.
+    # only when the state directory resolved and, at the copy's HEAD, that file is
+    # committed (engine `task` or empty) or holds the section of the round the
+    # committed ledger names (engine `user_review`); otherwise it is unchanged.
+    # A round is tested by its section's whole heading line because the file may
+    # hold only the task run's section or another round's. The run writes and
+    # commits the file; this only reads it.
     local completed_engine completed_detail="" summary_rel=""
+    local round_ledger round_heading round_summary
     completed_engine="$(registry_get "$branch" engine)"
     if headless_qa_skipped "$completed_engine"; then
       completed_detail="ready for review; interactive tests skipped (headless run): run /devscene:branch-qa-test $branch from a terminal session"
@@ -4938,6 +4942,16 @@ classify_run_exit() {
         if [ -n "$state_abs" ]; then
           summary_rel="${state_rel%/}/run_summaries/$branch.md"
           git -C "$worktree" cat-file -e "HEAD:$summary_rel" >/dev/null 2>&1 || summary_rel=""
+        fi
+        ;;
+      user_review)
+        if [ -n "$state_abs" ] &&
+          round_ledger="$(git -C "$worktree" show "HEAD:${state_rel%/}/flow_progress/${branch}_progress.md" 2>/dev/null)" &&
+          round_heading="$(hr_round_summary_heading "$round_ledger")" &&
+          round_summary="$(git -C "$worktree" show "HEAD:${state_rel%/}/run_summaries/$branch.md" 2>/dev/null)"; then
+          case $'\n'"$round_summary"$'\n' in
+            *$'\n'"$round_heading"$'\n'*) summary_rel="${state_rel%/}/run_summaries/$branch.md" ;;
+          esac
         fi
         ;;
     esac

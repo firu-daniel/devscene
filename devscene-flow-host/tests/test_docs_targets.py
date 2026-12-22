@@ -3,7 +3,9 @@ the target list `HEAD` holds into written, skipped and open targets or a survey 
 a list that is absent, uncommitted or without that section is `NoDocsTargetList`, and a malformed
 section is a `RecordError` naming the path and the problem. `parse_docs_section` gives the same
 section entry by entry, is `None` for no section or nothing to write, and refuses what
-`read_docs_targets` refuses. `has_survey_section` is true for a section of any run.
+`read_docs_targets` refuses. Each reads a user-review round's section instead when `run` names it,
+and a malformed one's error always names its heading. `has_survey_section` is true for a section of
+any run.
 `docs_list_text` is the list on disk with its line endings kept, `None` for a missing file and a
 `RecordError` for one that is not UTF-8.
 
@@ -35,6 +37,7 @@ from devscene_flow_host.records.docs_targets import (
     parse_docs_section,
     parse_docs_targets,
     read_docs_targets,
+    review_round_run,
 )
 from devscene_flow_host.records.errors import RecordError
 from round_fixtures import git
@@ -195,6 +198,84 @@ def test_a_malformed_task_section_is_a_record_error(
     assert str(raised.value) == f"list.md: {problem}"
     with pytest.raises(RecordError) as raised:
         parse_docs_section(_TASK + body, Path("list.md"))
+    assert str(raised.value) == f"list.md: {problem}"
+
+
+def test_each_run_reads_its_own_section(tmp_path: Path) -> None:
+    text = (
+        f"{_TASK}- result: targets\n{_WRITTEN}\n"
+        f"## Survey — user_review round 1\n{_SURVEYED}- result: targets\n{_SKIPPED}\n"
+        f"## Survey — user_review round 2\n{_SURVEYED}- result: targets\n{_WRITTEN}{_OPEN}"
+    )
+    assert _read_committed(tmp_path, text) == DocsTargets(written=1, skipped=(), open=0)
+    assert read_docs_targets(tmp_path, "state", "feat_x", run=review_round_run(1)) == DocsTargets(
+        written=0,
+        skipped=(SkippedTarget("search-history", "commit refused — error: branch moved"),),
+        open=0,
+    )
+    assert read_docs_targets(tmp_path, "state", "feat_x", run=review_round_run(2)) == DocsTargets(
+        written=1, skipped=(), open=1
+    )
+    assert (
+        read_docs_targets(tmp_path, "state", "feat_x", run=review_round_run(3))
+        == NoDocsTargetList()
+    )
+    section = parse_docs_section(text, Path("list.md"), run=review_round_run(2))
+    assert section is not None
+    assert section.follows_another is True
+    assert [target.slug for target in section.targets] == ["search-panel", "search-index"]
+
+
+def test_a_round_is_not_read_from_one_whose_number_it_opens() -> None:
+    text = f"{_TITLE}## Survey — user_review round 10\n- result: none\n- reason: only tests\n"
+    assert parse_docs_targets(text, Path("list.md"), run=review_round_run(1)) == NoDocsTargetList()
+
+
+@pytest.mark.parametrize(
+    ("body", "problem"),
+    [
+        pytest.param(
+            "", "no '- result:' line under '## Survey — user_review round 2'", id="no-result"
+        ),
+        pytest.param(
+            "- result: some\n",
+            "unknown result 'some' under '## Survey — user_review round 2'",
+            id="unknown-result",
+        ),
+        pytest.param(
+            "- result: none\n",
+            "'- result: none' has no reason, in '## Survey — user_review round 2'",
+            id="none-with-no-reason",
+        ),
+        pytest.param(
+            "- result: targets\n",
+            "no entry under '- result: targets', in '## Survey — user_review round 2'",
+            id="targets-with-no-entry",
+        ),
+        pytest.param(
+            "- result: targets\n- [x] `a` · new\n",
+            "not a valid target entry: '- [x] `a` · new', in '## Survey — user_review round 2'",
+            id="no-path",
+        ),
+        pytest.param(
+            "- result: targets\n- [-] `a` · new · docs/a.md\n",
+            "the skipped target 'a' has no cause, in '## Survey — user_review round 2'",
+            id="skipped-with-no-cause",
+        ),
+    ],
+)
+def test_a_malformed_round_section_is_a_record_error_naming_its_heading(
+    body: str, problem: str
+) -> None:
+    text = (
+        f"{_TASK}- result: targets\n{_WRITTEN}{_USER_REVIEW}\n"
+        f"## Survey — user_review round 2\n{_SURVEYED}{body}"
+    )
+    with pytest.raises(RecordError) as raised:
+        parse_docs_targets(text, Path("list.md"), run=review_round_run(2))
+    assert str(raised.value) == f"list.md: {problem}"
+    with pytest.raises(RecordError) as raised:
+        parse_docs_section(text, Path("list.md"), run=review_round_run(2))
     assert str(raised.value) == f"list.md: {problem}"
 
 

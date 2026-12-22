@@ -7,8 +7,9 @@ labels a task run's driver makes are kept, and a record's first word matches in 
 rest exactly. Both ranges unknown to git, and output that is not UTF-8, raise `RecordError` with a
 one-line message. `commits_from` keeps the commits from the oldest one changing a path, that one
 included, and a path no commit changes is a `RecordError`. `round_unit_commits` keeps the
-`User review finding` and `Test fix` unit commits, each with its record, and `read_unit_commits`
-never keeps a `User review finding`.
+`User review finding`, `QA finding` and `Test fix` unit commits, each with its record, and
+`read_unit_commits` never keeps a `User review finding` or a `QA finding`. A `checked_git` call that
+exits non-zero is a one-line `RecordError` naming the command, the repository and the exit status.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules and
@@ -30,6 +31,7 @@ from devscene_flow_host.records.unit_commits import (
     BranchCommit,
     BranchCommits,
     UnitCommit,
+    checked_git,
     commits_from,
     read_branch_commits,
     read_unit_commits,
@@ -354,6 +356,20 @@ def test_a_task_runs_reader_leaves_out_a_user_review_finding(tmp_path: Path) -> 
     )
 
 
+def test_a_qa_finding_is_a_rounds_unit_commit_and_not_a_task_runs(tmp_path: Path) -> None:
+    _repo(tmp_path)
+    sha = _commit(
+        tmp_path,
+        "a.md",
+        "fix: QA finding 1 — Fix the empty list\n\n"
+        "record disposition of Finding 1 — the guard refused the write\n",
+    )
+    assert round_unit_commits(read_branch_commits(tmp_path, "dev").commits) == (
+        UnitCommit(sha, "QA finding 1", "the guard refused the write", None, ("a.md",)),
+    )
+    assert read_unit_commits(tmp_path, "dev") == ()
+
+
 def test_a_message_that_is_not_utf8_is_a_record_error(tmp_path: Path) -> None:
     _repo(tmp_path)
     message = tmp_path / "message"
@@ -365,3 +381,11 @@ def test_a_message_that_is_not_utf8_is_a_record_error(tmp_path: Path) -> None:
     with pytest.raises(RecordError) as raised:
         read_unit_commits(tmp_path, "dev")
     assert str(raised.value) == f"git log dev..HEAD in {tmp_path}: not UTF-8 text"
+
+
+def test_a_checked_git_call_that_fails_is_a_one_line_record_error(tmp_path: Path) -> None:
+    with pytest.raises(RecordError) as raised:
+        checked_git(tmp_path, "status", "--porcelain")
+    message = str(raised.value)
+    assert message.startswith(f"git status --porcelain in {tmp_path} exited 128 (fatal: ")
+    assert "\n" not in message

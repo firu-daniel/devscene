@@ -292,6 +292,7 @@ Retired: the run summary of `## Override L` reports the headless QA skip.
 - The post-user-review statistics, in Phase D — the same file → `### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)`.
 - The round's improvement observations, in Phase D — the same file → `## Override I — improvement observations intake (autonomous fork only)`.
 - The round's clarification digest, in Phase D — the same file → `## Override J — clarification digest (autonomous fork only)`.
+- The round's section of the run summary, `<state_dir>/run_summaries/<branch>.md`, with the `R5` flip, the round's last commit — the same file → `## Override M — the round's section of the run summary (autonomous fork only)`.
 
 Every point the session commits pushes in the same call as its commit. The exception is the docs flows' free-form commits, which push with `bash <MAIN_REPO>/<scripts_dir>/push-branch.sh <repo_root>` right after. No failed push undoes a commit or is escalated.
 

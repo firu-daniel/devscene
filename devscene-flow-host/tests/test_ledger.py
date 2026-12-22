@@ -10,13 +10,15 @@ pre-branch ledger's `Source:`, `- skipped:` and `- ignored:` — change no reade
 `BRANCH_REVIEW_ENTRIES`, `CODE_REVIEW_ENTRY`, `SKEPTIC_REVIEW_ENTRIES`, `RUN_GATES_ENTRY`,
 `STATISTICS_ENTRY`, `OBSERVATIONS_ENTRY` and `CLARIFICATION_DIGEST_ENTRY` name the task-engine
 template's `Bg`, `Bm`, `C`, `C2g`, `C2m`, `C2f`, `G`, `Ds`, `Do` and `Dc`, and `UI_TEST_PLAN_ENTRY`,
-`USER_REVIEW_RUN_GATES_ENTRY`, `REVIEW_STATISTICS_ENTRY` and `REVIEW_OBSERVATIONS_ENTRY` the
-user-review template's `RU`, `RG`, `R5s` and `R5o`;
+`USER_REVIEW_RUN_GATES_ENTRY`, `REVIEW_QA_ENTRY`, `REVIEW_DOCS_ENTRY`, `REVIEW_STATISTICS_ENTRY`,
+`REVIEW_OBSERVATIONS_ENTRY` and `ROUND_COMPLETE_ENTRY` the user-review template's `RU`, `RG`, `R4`,
+`R5d`, `R5s`, `R5o` and `R5`;
 `read_recorded_run_mode` reads the last `- phases:` and `- remote-skipped:` lines of `## Run mode`,
 each value up to its comment, `{}` and `()` without a line, and a malformed value is a
 `RecordError` with one exact message; `read_ledger_entry_texts` maps each entry id to its last
 line's trimmed text;
-`read_ledger_header` reads the first line's engine and round, `None` for any other first line; and
+`read_ledger_header` reads the first line's engine and round, `None` for any other first line, and
+`parse_ledger_header` reads the same from a ledger's text; and
 `read_screened_lines` returns the lines of exactly the screening record's form, wherever they sit,
 in file order, a repeated line once; and `read_committed_ledger_entries` reads the entries of the
 ledger `HEAD` holds, whatever the disk holds, `()` when it holds none.
@@ -41,8 +43,11 @@ from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
     OBSERVATIONS_ENTRY,
+    REVIEW_DOCS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
+    REVIEW_QA_ENTRY,
     REVIEW_STATISTICS_ENTRY,
+    ROUND_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
     STATISTICS_ENTRY,
@@ -55,6 +60,7 @@ from devscene_flow_host.records.ledger import (
     PlanningMarks,
     RecordedRunMode,
     ledger_path,
+    parse_ledger_header,
     read_committed_ledger_entries,
     read_ledger_entries,
     read_ledger_entry_texts,
@@ -421,6 +427,18 @@ def test_the_ui_test_plan_entry_is_the_user_review_templates_ru_line(tmp_path: P
     assert USER_REVIEW_RUN_GATES_ENTRY == "RG"
     assert REVIEW_STATISTICS_ENTRY == "R5s"
     assert REVIEW_OBSERVATIONS_ENTRY == "R5o"
+    assert REVIEW_DOCS_ENTRY == "R5d"
+    assert ROUND_COMPLETE_ENTRY == "R5"
+
+
+def test_the_rounds_qa_entry_is_the_user_review_templates_r4_line(tmp_path: Path) -> None:
+    # `host/ledger_templates/user_review.md`, verbatim.
+    _plant(
+        tmp_path,
+        b"- [ ] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui)\n",
+    )
+    assert read_ledger_entries(tmp_path, "state", "feat_x") == (LedgerEntry(id="R4", mark=" "),)
+    assert REVIEW_QA_ENTRY == "R4"
 
 
 def test_the_recorded_run_mode_is_read_from_a_rendered_template_line(tmp_path: Path) -> None:
@@ -519,6 +537,25 @@ def test_the_header_is_the_first_lines_engine_and_round(
 ) -> None:
     _plant(tmp_path, f"# Flow progress — feat_x   {header}\n\n(engine: task)\n".encode())
     assert read_ledger_header(tmp_path, "state", "feat_x") == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "# Flow progress — feat_x   (engine: task)\n\n(engine: user_review, round 2)\n",
+            LedgerHeader(engine="task", round_number=None),
+        ),
+        (
+            "# Flow progress — feat_x   (engine: user_review, round 2)\n\n(engine: task)\n",
+            LedgerHeader(engine="user_review", round_number=2),
+        ),
+        ("# Flow progress — feat_x   (engine: user_review, round 2b)\n", None),
+        ("", None),
+    ],
+)
+def test_the_header_is_parsed_from_a_ledgers_text(text: str, expected: LedgerHeader | None) -> None:
+    assert parse_ledger_header(text) == expected
 
 
 def test_a_missing_ledger_raises_for_the_header(tmp_path: Path) -> None:

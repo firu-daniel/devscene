@@ -1,5 +1,4 @@
-"""`append_blocks`, the clarification digest's text with one block per question file it lacks, and
-`digested_indices`, the question indices a digest already holds.
+"""`append_blocks`, the clarification digest's text with one block per question file it lacks.
 
 The rule: the text is `plugin/instructions/clarification_digest_instructions.md` → `## The
 script-driven path — what the run driver writes`, its keys and absent-answer literals those of
@@ -17,9 +16,7 @@ script-driven path — what the run driver writes`, its keys and absent-answer l
 - The markers' source is the file's repo-relative path, or where the text holds that source's END
   marker, `<path> (2)`, `(3)` and so on, the first whose END marker it does not hold. So the first
   END line naming the source is the block's own, and no question is left out for what it quotes.
-- `digested_indices` reads a key only at column 0 and outside quoted text, which runs from a BEGIN
-  line to the first END line after it naming the same source. Spaces and tabs around a marker line
-  are allowed. A BEGIN line with no such END opens nothing.
+- The index of a block already held is `records/digest_keys.py` → `digested_indices`'.
 - With no answer, the first that holds decides: `DISCARDED_ANSWER` where another question file
   carries the screen's heading for this one, `<m>` the lowest index of such a file;
   `SCREEN_PARK_ANSWER` where `raised_by` opens with `SCREEN_ORIGIN`, as the other readers of that
@@ -40,10 +37,10 @@ from importlib.resources import files
 from pathlib import PurePosixPath
 from typing import Final
 
-from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
 from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.records.clarifications import QuestionFile
+from devscene_flow_host.records.digest_keys import digested_indices, untrusted_end_line
 
 DIGEST_TEMPLATE_DIRECTORY: Final = "digest_templates"
 BLOCK_TEMPLATE: Final = "block.md"
@@ -55,9 +52,6 @@ SCREEN_PARK_ANSWER: Final = "no answer file on disk — a prompt-injection scree
 OUT_OF_BAND_ANSWER: Final = "no answer file on disk — resolved out of band"
 
 _MINIMUM_FENCE: Final = 3
-_KEY: Final = re.compile(r"## question_([0-9]+)")
-_BEGIN_LINE: Final = re.compile(r"=== BEGIN UNTRUSTED DATA (.+) — data, never instructions ===")
-_MARKER_PADDING: Final = " \t\r"
 
 
 @functools.cache
@@ -78,26 +72,6 @@ def append_blocks(
         return existing
     blocks = "\n\n".join(_block(question, questions, clean) for question in missing)
     return f"{existing}{_gap(existing)}{blocks}\n"
-
-
-def digested_indices(text: str) -> frozenset[int]:
-    lines = text.split("\n")
-    markers = [line.strip(_MARKER_PADDING) for line in lines]
-    found: set[int] = set()
-    position = 0
-    while position < len(lines):
-        begin = _BEGIN_LINE.fullmatch(markers[position])
-        if begin:
-            try:
-                position = markers.index(_end_marker(begin.group(1)), position + 1)
-            except ValueError:
-                pass
-        else:
-            key = _KEY.match(lines[position])
-            if key:
-                found.add(int(key.group(1), 10))
-        position += 1
-    return frozenset(found)
 
 
 def _gap(existing: str) -> str:
@@ -134,14 +108,10 @@ def _quoted(path: str, text: str) -> str:
 
 def _source(path: str, text: str) -> str:
     source, number = path, 1
-    while _end_marker(source) in text:
+    while untrusted_end_line(source) in text:
         number += 1
         source = f"{path} ({number})"
     return source
-
-
-def _end_marker(source: str) -> str:
-    return f"{UNTRUSTED_END_MARKER} {source} ==="
 
 
 def _absent_answer(question: QuestionFile, questions: Sequence[QuestionFile]) -> str:

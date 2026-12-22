@@ -40,6 +40,7 @@ from devscene_flow_host.host.prompt_variants import (
 from devscene_flow_host.host.reviewers import review_iteration, round_of_gate, round_of_writer
 from devscene_flow_host.host.revision_findings import RevisionFindingsStore
 from devscene_flow_host.records.clarifications import AnsweredPair, read_pair_text
+from devscene_flow_host.records.digest_keys import UNTRUSTED_END_MARKER
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 
 PROMPT_PATH_TEMPLATE: Final = "{state_dir}/task_prompts/{branch}_task_prompt.md"
@@ -50,7 +51,6 @@ ITERATION_TOKEN: Final = "<iteration>"
 REVIEW_MODE_TOKEN: Final = "<review_mode>"
 FINDINGS_FILES_TOKEN: Final = "<findings_files>"
 FINDINGS_FILE_TOKEN: Final = "<findings_file>"
-UNTRUSTED_END_MARKER: Final = "=== END UNTRUSTED DATA"
 
 
 class CorePromptBuilder:

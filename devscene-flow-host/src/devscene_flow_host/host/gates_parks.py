@@ -53,7 +53,6 @@ from dataclasses import dataclass
 from importlib.resources import files
 from typing import Final
 
-from devscene_flow_host.host.agent_prompts import UNTRUSTED_END_MARKER
 from devscene_flow_host.host.call_failures import NOT_CAPTURED
 from devscene_flow_host.host.entry_loop import QUESTIONS_OUTCOME
 from devscene_flow_host.host.gates_dispatch import (
@@ -63,6 +62,7 @@ from devscene_flow_host.host.gates_dispatch import (
     REVISE_NODE,
     WRITE_NODE,
 )
+from devscene_flow_host.records.digest_keys import UNTRUSTED_END_MARKER
 from devscene_flow_host.records.ledger import RUN_GATES_ENTRY
 
 GATES_TEMPLATE_DIRECTORY: Final = "gates_templates"

@@ -245,7 +245,7 @@ A flip takes one of two forms, chosen by §1.2:
 
 Of either engine's closing steps, one that commits an artifact rides on that commit. A step that wrote
 nothing or whose commit was refused flips alone, and so does every docs entry a fork flips (`Dd`, `R5d`),
-because the docs phase's commits are its own.
+because the docs phase's commits are its own. `R5` rides on the commit of the round's run summary section.
 
 For the initial creation and a re-seed, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger --push`.
 
@@ -330,7 +330,8 @@ Verify that the ledger is fully resolved **before** flipping the terminal entry:
 
 - **When.** Once per run, at Phase D, **after** every other Phase-D step that writes an artifact (the branch
   statistics, the phase's dispatch-additions record, the improvement-observations write, and the
-  clarification-digest write) and **immediately before** the terminal entry's flip. In the task engine that is
+  clarification-digest write) and **before** the terminal entry's flip, with only the round's run summary
+  section, in the user-review engine, written between the two. In the task engine that is
   when `D` is the only Phase D entry still `[ ]`, and the check covers `Dd`, `Ds`, `Do` and `Dc` with every
   other entry. In the user-review engine that is when `R5` is the only closing entry still `[ ]`, and the check
   covers `R5d`, `R5s`, `R5o` and `R5c` with every other entry of the round.
@@ -338,7 +339,8 @@ Verify that the ledger is fully resolved **before** flipping the terminal entry:
   `phases:` line — and the live `devscene.config.json`.
 - **The predicate.** Every phase entry **other than the terminal entry itself** is `[x]` or `[-]`, **and**
   the recorded `phases:` line matches the live `devscene.config.json`.
-- **Pass.** Flip the terminal entry and continue to the Done summary.
+- **Pass.** Flip the terminal entry as the driving fork's override states, alone or on the run summary
+  section's commit, and continue to the Done summary.
 - **Fail — any other entry still `[ ]`, or a `phases:` disagreement.** Do **not** flip the terminal entry and
   do **not** emit the Done summary. Halt and hand off through the flow's `<escalate>` binding, at the halt
   site its core states in `## Stop conditions (halt and do NOT continue)`, naming every unresolved entry id

@@ -57,7 +57,7 @@ Both bindings resolve to the **same** file-based channel and differ only in what
 
 ### `<commit_call>` — the main checkout's wrapper, with `--push`
 
-**Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call (rows `UR-A`, `E.3` and `G.4`), the core's `--unit ui_test_pass` and G.3 `--unit review_plan_file` phase commits, and this fork's own `--artifact` commits (Override D, Override G, Override L).
+**Every** commit this orchestrator lands is one Bash call beginning with this value: the unit loop's step-5 `--unit review_item` call (rows `UR-A`, `E.3` and `G.4`), the core's `--unit ui_test_pass` and G.3 `--unit review_plan_file` phase commits, and this fork's own `--artifact` commits (Override D, Override G, Override L, Override M).
 
 - **Never call the run copy's own copy of the wrapper.**
 - **Every placeholder in the call is spelled literally** — `<MAIN_REPO>`, `<repo_root>` and each argument written as the text it resolves to, with no `$` anywhere in the command — and the call is issued once, alone (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6).
@@ -89,7 +89,7 @@ The autonomous flow ends at **Phase D "branch ready for review"** and must **nev
 
 ## Per-run statistics / Done summary
 
-In the Done summary, also roll up every assumption made under the ask-vs-assume policy during this run. Where the run driver implemented the round's fixes (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` → **A round the run driver started — after step 3.**), take their assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`, and from the lines opening `**Assumption:** ` in the files under `<test_fix_findings_dir>` of every gate round of this round's `<gate_key>`.
+On Override M's fallback arm, also roll up every assumption made under the ask-vs-assume policy during this run. Where the run driver implemented the round's fixes (`${CLAUDE_PLUGIN_ROOT}/commands/branch-start-user-review-fix-autonomous.md` → **A round the run driver started — after step 3.**), take their assumptions from the lines opening `**Assumption:** ` in the files under `<fix_finding_dir>`, and from the lines opening `**Assumption:** ` in the files under `<test_fix_findings_dir>` of every gate round of this round's `<gate_key>`.
 
 ### Override D — commit the post-user-review statistics file in Phase D (autonomous fork only)
 
@@ -105,7 +105,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 **Wrapper exit status (surface the error).** Surface every refusal rather than retrying or bypassing it: **exit 0** (committed, or a landed exit 1 the wrapper already re-synced), **exit 1** (a refusal or a git failure), **exit 2** (protected-branch refusal), **exit 3** (`error: nothing to commit`: the file and the `R5s` tick are already committed, and the call's push still runs), **exit 4** (the branch moved, or its ref could not be locked: nothing committed). On a refused call, which commits neither the file nor the tick, log the `error:` line and flip `R5s` alone.
 
-**The D.2 statistics bullet.** A session that did not run D.1 fills the core's **Branch statistics** bullet by this rule, its second arm. With `R5s` resolved, run `git log --format=%s` and read it newest first, down to the first `chore: Add flow-progress ledger for <branch>`, the round's own ledger write:
+**The D.2 statistics bullet.** On Override M's fallback arm, a session that did not run D.1 fills the core's **Branch statistics** bullet by this rule, its second arm. With `R5s` resolved, run `git log --format=%s` and read it newest first, down to the first `chore: Add flow-progress ledger for <branch>`, the round's own ledger write:
 
 - A `chore: Update branch statistics for <branch>` line → the path `<state_dir>/branch_statistics/<branch>/statistics.md`, and the `success_rate` headline read from that file's `## Summary`.
 - No such line → say that no branch statistics were written for this round. Give the cause from the run driver's `silent-failure` entry about the branch statistics in `<state_dir>/improvement_observations/<branch>.md` where there is one; otherwise say that the cause is unreachable to this session.
@@ -122,7 +122,7 @@ Every commit this fork lands pushes the run branch through `--push`, inside the 
 
 The mechanism is canonical in `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md`, "canonical-doc" below. The ledger already exists on entry: never create it.
 
-**Flip the `## Fixing` entries** — each flip an edit of the ledger, then **one** call, issued once, alone, in the form `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 gives it. Every entry is flipped alone except `R5s`, `R5o` and `R5c`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
+**Flip the `## Fixing` entries** — each flip an edit of the ledger, then **one** call, issued once, alone, in the form `${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` §1.6 gives it. Every entry is flipped alone except `R5s`, `R5o`, `R5c` and `R5`, which ride on their step's own commit and are flipped alone only where their overrides say so. The flip-alone call:
 
 ```zsh
 bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact ledger-flip --entry <entry-id> --push
@@ -140,7 +140,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
   - `R5s` — as **Override D** states.
   - `R5o` — as **Override I** states.
   - `R5c` — as **Override J** states.
-  - `R5` — last. First canonical-doc `### 1.8`'s completion check, over this round's `R1`–`R3`, `RU`, `R4`, `RG`, `R5d`, `R5s`, `R5o` and `R5c`; where it fails, leave `R5` `[ ]`, emit no Done summary, and halt through the core's `## Stop conditions` entry for it. Then the `R5` flip, then the D.2 Done summary.
+  - `R5` — last. First canonical-doc `### 1.8`'s completion check, over this round's `R1`–`R3`, `RU`, `R4`, `RG`, `R5d`, `R5s`, `R5o` and `R5c`; where it fails, leave `R5` `[ ]`, emit no Done summary, and halt through the core's `## Stop conditions` entry for it. Then **Override M**, which flips `R5`.
 
 **The phase's dispatch-additions record precedes its flip.** Write and commit the record for a phase — the core's `## Phase boundaries` step — **before** flipping that phase's entry above (`${CLAUDE_PLUGIN_ROOT}/instructions/dispatch_discipline_instructions.md` → `## Write point — once per phase, never per dispatch`). For Phase QA, that is before the `R4` flip, or before the `RU` flip where `R4` is `[-]`, because the phase then ends at QA.0. For Phase D, commit it after the statistics step and before `Override I`, and so before the `R5` flip.
 
@@ -167,7 +167,7 @@ At the **start of Phase D**, before the D.1 `statistics-plan-writer` dispatch, r
 
 **Skip this override whole when the ledger's `R5o` is already resolved**, except its **D.2 Done summary.** rule: go on to Override J. With `R5o` open, everything below applies.
 
-At **Phase D**, after the statistics step and **before** Override J and Override G's `R5` flip, record the harness / workflow / architecture problems this fix round encountered: read `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, and follow it with these values:
+At **Phase D**, after the statistics step and **before** Override J and Override G's `R5` completion check, record the harness / workflow / architecture problems this fix round encountered: read `${CLAUDE_PLUGIN_ROOT}/instructions/improvement_observations_instructions.md`, "the module" below, and follow it with these values:
 
 - **Best-effort — never a gate.** Log any failure and go on.
 - **One write per round**, at this single point.
@@ -193,7 +193,7 @@ This fork binds `<per_unit_review>` **`on`**, so **Reviewer overlap** and **Zero
 
 **Ledger / resume (Override G).** The step owns `R5o`. The module's `--artifact observations` call also carries `--flip R5o`. Flip `R5o` alone when the step changed no file or its commit did not land, after any revert the module's `## Commit mechanics` asks for. A resumed round appends only what its own session observed, and never rewrites or drops an earlier block.
 
-**D.2 Done summary.** Emit the module's bullet (`📋 <N> improvement observation(s) logged → …`, omitted when none were logged) beside the branch-statistics bullet. A session that skipped this override takes `<N>` from what the run driver logged in this round:
+**D.2 Done summary.** Only on Override M's fallback arm, emit the module's bullet (`📋 <N> improvement observation(s) logged → …`, omitted when none were logged) beside the branch-statistics bullet. A session that skipped this override takes `<N>` from what the run driver logged in this round:
 
 1. Run `git log --format='%h %s'` and read it newest first, down to the first `chore: Add flow-progress ledger for <branch>`, the round's own ledger write; that line's hash is `<ledger_hash>`.
 2. Count the lines opening `## ` in `git show HEAD:<state_dir>/improvement_observations/<branch>.md`, and in `git show <ledger_hash>:<state_dir>/improvement_observations/<branch>.md`. A commit that does not hold the file counts 0.
@@ -207,12 +207,12 @@ This fork binds `<per_unit_review>` **`on`**, so **Reviewer overlap** and **Zero
 
 **Skip this override whole when the ledger's `R5c` is already resolved**, except its **D.2 Done summary.** rule: go on to Override G's `R5` completion check. With `R5c` open, everything below applies.
 
-At **Phase D**, after Override I and **before** canonical-doc `### 1.8`'s completion check and Override G's `R5` flip, write the branch's clarification digest: read `${CLAUDE_PLUGIN_ROOT}/instructions/clarification_digest_instructions.md` and follow it.
+At **Phase D**, after Override I and **before** Override G's `R5` completion check, write the branch's clarification digest: read `${CLAUDE_PLUGIN_ROOT}/instructions/clarification_digest_instructions.md` and follow it.
 
 - **Best-effort — never a gate.** Log any failure and go on.
 - **Per branch, not per round.** Append only the blocks whose `## question_<n>` key the file does not already carry, whichever run or round wrote them.
 - **Ledger / resume (Override G).** The step owns `R5c`. The module's commit call also carries `--flip R5c`. Flip `R5c` alone when the step changed no file, a branch that parked on nothing included, or its commit did not land, after any revert the module's `## Commit mechanics` asks for.
-- **D.2 Done summary.** Emit the module's bullet (`📋 <N> clarification(s) digested → …`, omitted when this session wrote none) beside the improvement-observations bullet. A session that skipped this override takes `<N>` from what the run driver digested in this round:
+- **D.2 Done summary.** Only on Override M's fallback arm, emit the module's bullet (`📋 <N> clarification(s) digested → …`, omitted when this session wrote none) beside the improvement-observations bullet. A session that skipped this override takes `<N>` from what the run driver digested in this round:
 
   1. Take `<ledger_hash>` as Override I's **D.2 Done summary.** step 1 does.
   2. Read `git show HEAD:<state_dir>/clarification_digests/<branch>.md` and `git show <ledger_hash>:<state_dir>/clarification_digests/<branch>.md`. In each, count the lines that are exactly `## question_<n>` with nothing after the number, leaving out quoted text as `${CLAUDE_PLUGIN_ROOT}/instructions/clarification_digest_instructions.md` → `## The entry format` → **The heading is the key.** defines it. A commit that does not hold the file counts 0.
@@ -222,7 +222,7 @@ At **Phase D**, after Override I and **before** canonical-doc `### 1.8`'s comple
 
 ## Override K — headless QA skip (autonomous fork only)
 
-When the active round's ledger carries `remote-skipped: qa` on its recorded `## Run mode` block (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.3`), the core's `### D.2 Done summary` QA (Phase QA) bullet is replaced by this line, and none of that bullet's arms is used:
+On Override M's fallback arm, when the active round's ledger carries `remote-skipped: qa` on its recorded `## Run mode` block (`${CLAUDE_PLUGIN_ROOT}/instructions/autonomous_pause_and_ledger.md` → `### 1.3`), the core's `### D.2 Done summary` QA (Phase QA) bullet is replaced by this line, and none of that bullet's arms is used:
 
 `` QA (Phase QA): skipped — this round was launched headless by the watcher, locally or on GitHub Actions, and its sandboxed session cannot drive a browser (authority: the `remote-skipped:` line the round's ledger recorded). Run /devscene:branch-qa-test <branch> from a terminal session before merging. ``
 
@@ -244,7 +244,7 @@ bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact
 
 Issue it once, alone, spelled as `### Override D` → **Exact staging + commit.** spells its call. A writer whose `` `ui-tests-plan-writer.ui_test_index` `` or `` `ui-tests-plan-writer.ui_test_files_dir` `` names a path other than this flow's `<ui_test_index>` and `<ui_test_files_dir>` is a `<escalate>`. **Wrapper exit 3** (nothing to commit) is normal, on a resume too. Surface any other non-zero exit, as in `### Override D` → **Wrapper exit status (surface the error).**
 
-**The D.2 UI-test plan bullet.** Every session of this fork, the one that ran QA.0 included, fills the core's **UI-test plan (QA.0)** bullet by this rule, in place of the core's `git status` rule. With `phases.qa` `false` on the recorded `phases:` line, use the core's "phase not enabled" arm. Otherwise run `git log --format=%s` and read it newest first, down to the first `chore: Flow progress <entry-id> for <branch>` whose `<entry-id>` is `R1`, `R2` or `R3`:
+**The D.2 UI-test plan bullet.** On Override M's fallback arm, every session of this fork, the one that ran QA.0 included, fills the core's **UI-test plan (QA.0)** bullet by this rule, in place of the core's `git status` rule. With `phases.qa` `false` on the recorded `phases:` line, use the core's "phase not enabled" arm. Otherwise run `git log --format=%s` and read it newest first, down to the first `chore: Flow progress <entry-id> for <branch>` whose `<entry-id>` is `R1`, `R2` or `R3`:
 
 - A `chore: Add UI-test plan for <branch>` line → **updated**, even when this session's own QA.0 run changed no file.
 - No such line, and `<ui_test_index>` on disk → **nothing to add**.
@@ -254,6 +254,29 @@ Take `` `ui-tests-plan-writer.tests_count` `` from the writer's return where thi
 
 ---
 
+## Override M — the round's section of the run summary (autonomous fork only)
+
+This override replaces the core's `### D.2 Done summary` bullet list. Run it once Override G's `R5` completion check has passed and before `R5` is flipped. Spell every command as the `<commit_call>` subsection states. It is best-effort, never a gate: no exit of any call below is a `<escalate>`.
+
+1. Run `bash <scripts_dir>/run-summary.sh write-round <branch>` as one plain foreground command.
+2. On exit `0`, issue `bash <MAIN_REPO>/<scripts_dir>/commit-on-branch.sh --repo <repo_root> --artifact run-summary --flip R5 --push` once, alone. Exit 0 or 3: `R5` is ticked; go to the closing message. Exit 4: issue the same call once more.
+3. On any other exit of step 2's call, or a second exit 4: log the `error:` line, run `bash <scripts_dir>/run-summary.sh put-back <branch>` as one plain foreground command, log its `run-summary: <cause>` line if it fails, then flip `R5` alone, in Override G's flip-alone form, and go to the closing message.
+4. When step 1 exits non-zero: flip `R5` alone, in the same form, and take the fallback arm.
+
+**The closing message** is the section step 1 printed after its `written:` / `unchanged:` line, verbatim, followed only by what this session alone knows:
+
+- the gate runs this session saw go uncollected, worded as the core's `### D.2 Done summary` → **Run gates** bullet words them;
+- where the QA run ran in this session, the confirmation that its dev server has been torn down, and `liveness unverified` with its reason where the core's **QA (Phase QA)** bullet calls for it;
+- where this session holds it, the cause of a blocked test, or of a statistics, observations or digest step that wrote or committed nothing;
+- an assumption this session made that the section does not list;
+- the commit outcome, when step 2 did not land.
+
+Then close with `<next_step_note>`, and stop.
+
+**The fallback arm** is the core's `### D.2 Done summary` bullets, with this fork's own rules for them, after one line naming the failure and quoting step 1's `run-summary: <cause>` stderr line.
+
+---
+
 ## What this file does NOT redefine
 
-Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Five changes apply: Override G's PAUSE check follows the STOP check, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L commits after QA.0 and replaces the core's `git status` rule for D.2's UI-test plan bullet, Override D states D.2's Branch statistics rule for a session that did not run D.1, and Override I may read findings files at Phase D.
+Everything else is canonical in the core and in the two files it cites, `${CLAUDE_PLUGIN_ROOT}/instructions/unit_loop_core.md` and `${CLAUDE_PLUGIN_ROOT}/instructions/plan_orchestration_instructions_core.md`. Six changes apply: Override G's PAUSE check follows the STOP check, Override M replaces D.2's bullet list, Override K replaces D.2's QA bullet when the ledger records `remote-skipped: qa`, Override L commits after QA.0 and replaces the core's `git status` rule for D.2's UI-test plan bullet, Override D states D.2's Branch statistics rule for a session that did not run D.1, and Override I may read findings files at Phase D.

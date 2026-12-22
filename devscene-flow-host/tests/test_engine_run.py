@@ -97,9 +97,10 @@ resuming at `push` runs the row, and with an unfinished `Call` there reads resol
 gate index left modified does not park the setup row while `RG` is open in `HEAD`, and parks it
 with `RG` ticked there; with `R1` to `R3` resolved and `RG` open the setup row is handed the gate
 round's paths, with `RG` resolved and `R5s` open the round's statistics file, with `R5o` resolved
-and `R5c` open the branch's digest, and with `R5c` resolved none. The committed digest left
-modified does not park the setup row while `R5c` is open in `HEAD`, and parks it with `R5c`
-resolved there; an `R5c` tick on disk alone is open again before the setup row runs. With `RG`
+and `R5c` open the branch's digest, with `R5c` resolved and `R5` open the branch's run summary,
+and with `R5` resolved none. The committed digest left modified does not park the setup row while
+`R5c` is open in `HEAD`, and parks it with `R5c` resolved there; an `R5c` tick on disk alone is
+open again before the setup row runs. With `RG`
 `[x]`, `R5d` `[-]` and `R5s` open the round statistics row runs, and a fake ticking `R5s` leads
 to the round observations row, told a row ran, whose fake ticking `R5o` leads to the round
 clarification-digest row, told a row ran, whose fake ticking `R5c` hands off `R5`; with
@@ -2522,6 +2523,7 @@ _ROUND_DIGEST_FLOW: Final = "user_review_clarification_digest"
 _ROUND_DIGEST_RESOLVED: Final = "[run-drive] phase user_review_clarification_digest: resolved"
 _ROUND_DIGEST_NARRATED: Final = "[rounddigest-drive] fake R5c row ran"
 _ROUND_DIGEST_FILE: Final = "state/clarification_digests/feat_x.md"
+_ROUND_SUMMARY_FILE: Final = "state/run_summaries/feat_x.md"
 _HANDOFF_R5: Final = "[run-drive] hand-off: next R5"
 _ROUND_FLOWS: Final = (
     _ROUND_FLOW,
@@ -2906,7 +2908,8 @@ def test_only_the_active_rounds_fix_planning_walk_reaches_the_setup_row(
         (1, 3, _GATE_ROUND),
         (1, 7, (_ROUND_STATISTICS_FILE,)),
         (1, 10, (_ROUND_DIGEST_FILE,)),
-        (1, 11, ()),
+        (1, 11, (_ROUND_SUMMARY_FILE,)),
+        (1, 12, ()),
         (2, 1, ()),
     ],
     ids=[
@@ -2915,7 +2918,8 @@ def test_only_the_active_rounds_fix_planning_walk_reaches_the_setup_row(
         "both-resolved-rg-open",
         "rg-resolved-r5s-open",
         "r5o-resolved-r5c-open",
-        "r5c-resolved",
+        "r5c-resolved-r5-open",
+        "r5-resolved",
         "another-rounds-ledger",
     ],
 )

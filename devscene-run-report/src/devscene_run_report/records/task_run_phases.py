@@ -4,34 +4,27 @@ artifacts, into the forms the run summary's Outcome and Phases lines are rendere
 The rule: `read_task_run_phases` fills each `TaskRunPhases` field from its own sources only, and a
 field whose source raises a `RecordError` or an `OSError` is `Unreadable` carrying that error's
 text, so one bad source never blanks another field; a missing ledger makes every field `Unreadable`
-with the ledger's own message. A phase reads its ledger entries first, in this order:
-- any `[ ]` is `Unresolved`, carrying the open ids in the entries' order;
-- every entry `[-]` is a skip: `NotEnabled(<phase>)` when the recorded `- phases:` line has the
-  phase `false`; for QA, else `HeadlessSkipped` when the recorded `- remote-skipped:` line names
-  `qa` and the `- phases:` line has `qa=true`; else `SeededSkipped`;
-- otherwise the phase's artifact gives the form:
-  - a review index (parity, architecture, review fixes, skeptic) must be tracked, and is
-    `PassedClean` with no readiness entry, else `FindingsFixed`;
-  - the branch review is the first `review_<n>.md` of its meta-review folder, in ascending `<n>`,
-    with no `## Must Fix` line outside a fence (a line opening three backticks toggles one):
-    `Converged` at its 1-based position, else `NotConverged` with the file count;
-  - QA is `NoUiTestPlan` when the UI-test index is absent from the working tree; else `QaPassed`,
-    its round the consecutive QA round folders that exist, its `fixed` the `[x]` readiness entries
-    of each folder's `qa_review_0.md` where one exists, its `blocked` the UI-test index's open
-    `Test` entries;
-  - Run gates is `GatesPassed`: an index of gate key `task` is complete when it is tracked and has
-    no open entry, the round is 1 + the complete count, the fixes their `[x]` entries, and
-    `typecheck_run` is false exactly when `commands.typecheck` trimmed is `<none>`;
-  - docs is what `devscene_flow_host.records.docs_targets` → `read_docs_targets` reads from the
-    committed target list: `DocsTargets`, `NothingToDocument`, or `NoDocsTargetList`;
-  - statistics is `StatisticsWritten` when the file is tracked, its `success_rate` read from
-    `HEAD`'s `## Summary` section, else `NotWritten(None)`;
-  - observations and the digest are `Written` with `HEAD`'s count of their `## ` / `## question_`
-    headings when tracked, else `NotCommitted` when the file is in the working tree, else
-    `NothingToWrite`.
-- Tasks are `TasksDone` over the story index's readiness entries, an entry with no points tag
-  counting 0 points. The outcome is `LedgerOutcome` over every ledger entry but `D`, the terminal
-  entry, since the summary is written as part of ticking it.
+with the ledger's own message. A phase asks `phase_ledger.PhaseLedger.gate` over its ledger entries
+first, and where that gives no answer the phase's artifact gives the form:
+- a review index (parity, architecture, review fixes, skeptic) must be tracked, and is
+  `PassedClean` with no readiness entry, else `FindingsFixed`;
+- the branch review is the first `review_<n>.md` of its meta-review folder, in ascending `<n>`,
+  with no `## Must Fix` line outside a fence (a line opening three backticks toggles one):
+  `Converged` at its 1-based position, else `NotConverged` with the file count;
+- QA is `NoUiTestPlan` when the UI-test index is absent from the working tree; else `QaPassed`,
+  its round the consecutive QA round folders that exist, its `fixed` the `[x]` readiness entries
+  of each folder's `qa_review_0.md` where one exists, its `blocked` the UI-test index's open
+  `Test` entries;
+- Run gates is `phase_ledger.gates_passed` over the indices of gate key `task`;
+- docs is what `devscene_flow_host.records.docs_targets` → `read_docs_targets` reads from the
+  committed target list: `DocsTargets`, `NothingToDocument`, or `NoDocsTargetList`;
+- statistics is `StatisticsWritten` when the file is tracked, its rate what
+  `phase_ledger.success_rate` reads from `HEAD`'s text, else `NotWritten(None)`;
+- observations and the digest are `Written` with `HEAD`'s count of their `## ` / `## question_`
+  headings when tracked, else `NotCommitted` when the file is in the working tree, else
+  `NothingToWrite`.
+Tasks are `TasksDone` over the story index's readiness entries, an entry with no points tag
+counting 0 points. The outcome is `PhaseLedger.outcome` with `D` the terminal entry.
 Every path is composed from `devscene_flow_host.records.branch_artifacts`'s names. No bash reader
 of these forms exists; each phase's arm reads as `plan_orchestration_instructions_core.md` →
 `### D.2 Done summary` words it. It reads values and decides no wording.
@@ -41,16 +34,12 @@ Deliberately not covered:
   `None`, `NotCommitted` carries no cause, and `NoDocsTargetList` does not say why the docs phase
   ended before its survey was committed.
 - A blocked QA test's cause, which no artifact records.
-- A Run gates index pending an answer: a `G` marked `[x]` means the gates passed, so none is.
-- An entry mixing `[x]` and `[-]` marks, which reads the artifact as an `[x]` would.
 """
 
 import re
-from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from functools import cached_property
 from pathlib import Path
-from typing import Final, TypeAlias, TypeVar
+from typing import Final, TypeAlias
 
 from devscene_flow_host.records.branch_artifacts import (
     ARCH_INDEX,
@@ -66,7 +55,7 @@ from devscene_flow_host.records.branch_artifacts import (
     STORY_PATH,
     UI_TEST_INDEX,
 )
-from devscene_flow_host.records.config import TYPECHECK_NONE, HarnessConfig
+from devscene_flow_host.records.config import HarnessConfig
 from devscene_flow_host.records.docs_targets import (
     DocsTargets,
     NoDocsTargetList,
@@ -83,21 +72,12 @@ from devscene_flow_host.records.ledger import (
     DOCS_ENTRY,
     IMPLEMENTATION_ENTRY,
     OBSERVATIONS_ENTRY,
-    OPEN_VALUE,
     PARITY_REVIEW_ENTRIES,
     QA_ENTRY,
-    RESOLVED_VALUES,
     RUN_COMPLETE_ENTRY,
     RUN_GATES_ENTRY,
     SKEPTIC_REVIEW_ENTRIES,
-    SKIPPED_VALUE,
     STATISTICS_ENTRY,
-    LedgerMark,
-    RecordedRunMode,
-    ledger_path,
-    read_ledger_entries,
-    read_ledger_entry_texts,
-    read_recorded_run_mode,
 )
 from devscene_flow_host.records.readiness import read_readiness
 from devscene_flow_host.records.round_files import (
@@ -105,37 +85,29 @@ from devscene_flow_host.records.round_files import (
     REVIEW_FILE_PREFIX,
     REVIEW_FILE_SUFFIX,
 )
-from devscene_flow_host.records.test_fix_plans import (
-    TASK_GATE_KEY,
-    done_entry_count,
-    has_open_entry,
-    list_fix_plan_indices,
-    read_index_text,
+from devscene_flow_host.records.test_fix_plans import TASK_GATE_KEY
+
+from devscene_run_report.records.phase_ledger import (
+    QA_PHASE,
+    GatesPassed,
+    LedgerOutcome,
+    PhaseLedger,
+    Skip,
+    Unreadable,
+    Unresolved,
+    gates_passed,
+    guarded,
+    read_text,
+    success_rate,
 )
 
 PARITY_PHASE: Final = "parity"
-QA_PHASE: Final = "qa"
 DOCS_PHASE: Final = "docs"
 OBSERVATION_HEADING: Final = "## "
 QUESTION_HEADING: Final = "## question_"
-SUMMARY_HEADING: Final = "## Summary"
 QA_REVIEW_INDEX_FILENAME: Final = "qa_review_0.md"
 TEST_WORD: Final = "Test"
 _FENCE: Final = "```"
-_SUCCESS_RATE: Final = re.compile(r"- `success_rate`: \*\*`(?P<value>[^`]+)`\*\*.*")
-
-_Fact = TypeVar("_Fact")
-
-
-@dataclass(frozen=True)
-class Unreadable:
-    cause: str
-
-
-@dataclass(frozen=True)
-class LedgerOutcome:
-    ready: bool
-    unresolved: tuple[tuple[str, str], ...]
 
 
 @dataclass(frozen=True)
@@ -154,21 +126,6 @@ class FindingsFixed:
 
 @dataclass(frozen=True)
 class PassedClean:
-    pass
-
-
-@dataclass(frozen=True)
-class NotEnabled:
-    phase: str
-
-
-@dataclass(frozen=True)
-class SeededSkipped:
-    pass
-
-
-@dataclass(frozen=True)
-class HeadlessSkipped:
     pass
 
 
@@ -192,13 +149,6 @@ class Converged:
 @dataclass(frozen=True)
 class NotConverged:
     attempts: int
-
-
-@dataclass(frozen=True)
-class GatesPassed:
-    round: int
-    fixes: int
-    typecheck_run: bool
 
 
 @dataclass(frozen=True)
@@ -230,12 +180,6 @@ class NotWritten:
     cause: str | None
 
 
-@dataclass(frozen=True)
-class Unresolved:
-    ids: tuple[str, ...]
-
-
-Skip: TypeAlias = NotEnabled | SeededSkipped | HeadlessSkipped
 ReviewFact: TypeAlias = Unreadable | Unresolved | Skip | PassedClean | FindingsFixed
 BranchReviewFact: TypeAlias = Unreadable | Unresolved | Skip | Converged | NotConverged
 QaFact: TypeAlias = Unreadable | Unresolved | Skip | NoUiTestPlan | QaPassed
@@ -269,33 +213,26 @@ class TaskRunPhases:
 def read_task_run_phases(repo_root: Path, config: HarnessConfig, branch: str) -> TaskRunPhases:
     run = _Run(repo_root, config, branch)
     return TaskRunPhases(
-        outcome=_guarded(run.outcome),
-        tasks=_guarded(run.tasks),
-        parity=_guarded(lambda: run.review(PARITY_REVIEW_ENTRIES, PARITY_INDEX, PARITY_PHASE)),
-        architecture=_guarded(lambda: run.review(ARCHITECTURE_REVIEW_ENTRIES, ARCH_INDEX, None)),
-        branch_review=_guarded(run.branch_review),
-        review_fixes=_guarded(lambda: run.review((CODE_REVIEW_ENTRY,), CODE_REVIEW_INDEX, None)),
-        skeptic=_guarded(lambda: run.review(SKEPTIC_REVIEW_ENTRIES, SKEPTIC_INDEX, None)),
-        qa=_guarded(run.qa),
-        run_gates=_guarded(run.run_gates),
-        docs=_guarded(run.docs),
-        statistics=_guarded(run.statistics),
-        observations=_guarded(
+        outcome=guarded(run.outcome),
+        tasks=guarded(run.tasks),
+        parity=guarded(lambda: run.review(PARITY_REVIEW_ENTRIES, PARITY_INDEX, PARITY_PHASE)),
+        architecture=guarded(lambda: run.review(ARCHITECTURE_REVIEW_ENTRIES, ARCH_INDEX, None)),
+        branch_review=guarded(run.branch_review),
+        review_fixes=guarded(lambda: run.review((CODE_REVIEW_ENTRY,), CODE_REVIEW_INDEX, None)),
+        skeptic=guarded(lambda: run.review(SKEPTIC_REVIEW_ENTRIES, SKEPTIC_INDEX, None)),
+        qa=guarded(run.qa),
+        run_gates=guarded(run.run_gates),
+        docs=guarded(run.docs),
+        statistics=guarded(run.statistics),
+        observations=guarded(
             lambda: run.file_step(OBSERVATIONS_ENTRY, OBSERVATIONS_DIRECTORY, OBSERVATION_HEADING)
         ),
-        digest=_guarded(
+        digest=guarded(
             lambda: run.file_step(
                 CLARIFICATION_DIGEST_ENTRY, CLARIFICATION_DIGEST_DIRECTORY, QUESTION_HEADING
             )
         ),
     )
-
-
-def _guarded(read: Callable[[], _Fact]) -> _Fact | Unreadable:
-    try:
-        return read()
-    except (RecordError, OSError) as error:
-        return Unreadable(str(error))
 
 
 class _Run:
@@ -304,56 +241,16 @@ class _Run:
         self._config = config
         self._state_dir = config.state_dir
         self._branch = branch
-
-    @cached_property
-    def _marks(self) -> Mapping[str, LedgerMark]:
-        entries = read_ledger_entries(self._root, self._state_dir, self._branch)
-        return {entry.id: entry.mark for entry in entries}
-
-    @cached_property
-    def _run_mode(self) -> RecordedRunMode:
-        return read_recorded_run_mode(self._root, self._state_dir, self._branch)
+        self._ledger = PhaseLedger(repo_root, config, branch)
 
     def _rel(self, template: str) -> str:
         return template.format(state_dir=self._state_dir, branch=self._branch)
 
-    def _gate(self, ids: tuple[str, ...], phase: str | None) -> Unresolved | Skip | None:
-        """The ledger's answer for a phase, `None` when its artifact decides."""
-        marks = self._marks
-        for entry in ids:
-            if entry not in marks:
-                path = ledger_path(self._root, self._state_dir, self._branch)
-                raise RecordError(f"{path}: no '{entry}.' entry")
-        open_ids = tuple(entry for entry in ids if marks[entry] == OPEN_VALUE)
-        if open_ids:
-            return Unresolved(open_ids)
-        if any(marks[entry] != SKIPPED_VALUE for entry in ids):
-            return None
-        if phase is None:
-            return SeededSkipped()
-        recorded = self._run_mode
-        if recorded.phases.get(phase) is False:
-            return NotEnabled(phase)
-        if (
-            phase == QA_PHASE
-            and QA_PHASE in recorded.remote_skipped
-            and recorded.phases.get(QA_PHASE) is True
-        ):
-            return HeadlessSkipped()
-        return SeededSkipped()
-
     def outcome(self) -> LedgerOutcome:
-        marks = self._marks
-        texts = read_ledger_entry_texts(self._root, self._state_dir, self._branch)
-        unresolved = tuple(
-            (entry, texts[entry])
-            for entry, mark in marks.items()
-            if entry != RUN_COMPLETE_ENTRY and mark not in RESOLVED_VALUES
-        )
-        return LedgerOutcome(ready=not unresolved, unresolved=unresolved)
+        return self._ledger.outcome(RUN_COMPLETE_ENTRY)
 
     def tasks(self) -> TasksFact:
-        gate = self._gate((IMPLEMENTATION_ENTRY,), None)
+        gate = self._ledger.gate((IMPLEMENTATION_ENTRY,), None)
         if gate is not None:
             return gate
         entries = read_readiness(self._root / self._rel(STORY_PATH))
@@ -366,7 +263,7 @@ class _Run:
         )
 
     def review(self, ids: tuple[str, ...], index: str, phase: str | None) -> ReviewFact:
-        gate = self._gate(ids, phase)
+        gate = self._ledger.gate(ids, phase)
         if gate is not None:
             return gate
         rel = self._rel(index)
@@ -379,7 +276,7 @@ class _Run:
         return FindingsFixed(fixed=fixed, total=len(entries))
 
     def branch_review(self) -> BranchReviewFact:
-        gate = self._gate(BRANCH_REVIEW_ENTRIES, None)
+        gate = self._ledger.gate(BRANCH_REVIEW_ENTRIES, None)
         if gate is not None:
             return gate
         folder = self._root / self._rel(REVIEW_PLAN_REVIEWS)
@@ -394,22 +291,18 @@ class _Run:
         if not numbered:
             raise RecordError(f"{folder}: no {REVIEW_FILE_PREFIX}<n>{REVIEW_FILE_SUFFIX} file")
         for attempt, (_, path) in enumerate(numbered, start=1):
-            if not _has_must_fix(_text(path)):
+            if not _has_must_fix(read_text(path)):
                 return Converged(attempt)
         return NotConverged(len(numbered))
 
     def qa(self) -> QaFact:
-        gate = self._gate((QA_ENTRY,), QA_PHASE)
+        gate = self._ledger.gate((QA_ENTRY,), QA_PHASE)
         if gate is not None:
             return gate
         index = self._root / self._rel(UI_TEST_INDEX)
         if not index.exists():
             return NoUiTestPlan()
-        blocked = tuple(
-            _test_number(index, entry.id)
-            for entry in read_readiness(index)
-            if entry.word == TEST_WORD and entry.open
-        )
+        blocked = blocked_tests(index)
         first = self._root / self._rel(QA_REVIEW_FOLDER)
         rounds = 0
         fixed = 0
@@ -421,43 +314,29 @@ class _Run:
         return QaPassed(round=rounds, fixed=fixed, blocked=blocked)
 
     def run_gates(self) -> GatesFact:
-        gate = self._gate((RUN_GATES_ENTRY,), None)
+        gate = self._ledger.gate((RUN_GATES_ENTRY,), None)
         if gate is not None:
             return gate
-        complete = 0
-        fixes = 0
-        for index in list_fix_plan_indices(
-            self._root, self._state_dir, self._branch, TASK_GATE_KEY
-        ):
-            if not is_tracked(self._root, index.rel):
-                continue
-            text = read_index_text(self._root, index.rel)
-            if has_open_entry(text):
-                continue
-            complete += 1
-            fixes += done_entry_count(text)
-        command = self._config.typecheck_command
-        typecheck_run = command is None or command.strip() != TYPECHECK_NONE
-        return GatesPassed(round=1 + complete, fixes=fixes, typecheck_run=typecheck_run)
+        return gates_passed(self._root, self._config, self._branch, TASK_GATE_KEY)
 
     def docs(self) -> DocsFact:
-        gate = self._gate((DOCS_ENTRY,), DOCS_PHASE)
+        gate = self._ledger.gate((DOCS_ENTRY,), DOCS_PHASE)
         if gate is not None:
             return gate
         return read_docs_targets(self._root, self._state_dir, self._branch)
 
     def statistics(self) -> StatisticsFact:
-        gate = self._gate((STATISTICS_ENTRY,), None)
+        gate = self._ledger.gate((STATISTICS_ENTRY,), None)
         if gate is not None:
             return gate
         rel = f"{self._state_dir}/{STATISTICS_DIRECTORY}/{self._branch}/{STATISTICS_FILENAME}"
         text = committed_text(self._root, rel)
         if text is None:
             return NotWritten(cause=None)
-        return StatisticsWritten(success_rate=_success_rate(self._root / rel, text), path=rel)
+        return StatisticsWritten(success_rate=success_rate(self._root / rel, text), path=rel)
 
     def file_step(self, entry: str, directory: str, heading: str) -> FileStepFact:
-        gate = self._gate((entry,), None)
+        gate = self._ledger.gate((entry,), None)
         if gate is not None:
             return gate
         rel = f"{self._state_dir}/{directory}/{self._branch}.md"
@@ -468,13 +347,6 @@ class _Run:
         if (self._root / rel).exists():
             return NotCommitted(path=rel)
         return NothingToWrite()
-
-
-def _text(path: Path) -> str:
-    try:
-        return path.read_bytes().decode("utf-8")
-    except UnicodeDecodeError:
-        raise RecordError(f"{path}: not UTF-8 text") from None
 
 
 def _has_must_fix(text: str) -> bool:
@@ -488,21 +360,16 @@ def _has_must_fix(text: str) -> bool:
     return False
 
 
+def blocked_tests(index: Path) -> tuple[int, ...]:
+    """The UI-test index's open `Test` ids, in its order."""
+    return tuple(
+        _test_number(index, entry.id)
+        for entry in read_readiness(index)
+        if entry.word == TEST_WORD and entry.open
+    )
+
+
 def _test_number(index: Path, test_id: str) -> int:
     if not test_id.isdigit():
         raise RecordError(f"{index}: the open entry 'Test {test_id}' is not a test number")
     return int(test_id)
-
-
-def _success_rate(path: Path, text: str) -> str:
-    in_summary = False
-    for raw_line in text.split("\n"):
-        line = raw_line.removesuffix("\r")
-        if line.startswith("## "):
-            in_summary = line == SUMMARY_HEADING
-            continue
-        if in_summary and (match := _SUCCESS_RATE.fullmatch(line)):
-            return match["value"]
-    raise RecordError(
-        f"{path}: no '- `success_rate`: **`<value>`**' line under '{SUMMARY_HEADING}'"
-    )
