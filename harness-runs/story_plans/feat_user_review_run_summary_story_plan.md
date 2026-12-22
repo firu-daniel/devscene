@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_summary
 14. [x] **Task 14** — Bring the ledger contract, the engine command and the flow document in line _(layer: plugin)_ _(points: 15)_
 15. [x] **Task 15** — Show every section's outcome and owed items in `/devscene:branch-status` _(layer: plugin)_ _(points: 15)_
 16. [x] **Task 16** — Document where a round's section is shown _(layer: general)_ _(points: 15)_
-17. [ ] **Task 17** — Record the decisions and the maintainer rules for the round's section _(layer: general)_ _(points: 15)_
+17. [x] **Task 17** — Record the decisions and the maintainer rules for the round's section _(layer: general)_ _(points: 15)_
 
 ## Scope register
 

@@ -30,3 +30,5 @@ This is a catch-all layer task: its implementer reads every configured layer's c
 - `git diff` on `docs/flow-graph-walker.md` only adds lines.
 - Every symbol, file and heading the three documents cite exists: grep each.
 - No sentence describes the later branch as scheduled work; it is named only as not part of this one.
+
+**Deviations from plan:** The new section of `docs/flow-graph-walker.md` also carries a "This supersedes, above" paragraph, which the Work list does not name. The three earlier round sections say the engine session's Done summary reports the driver's statistics, observations and digest by the fork's rules, and those rules now serve Override M's fallback only. Those sections are records and stay unedited.
