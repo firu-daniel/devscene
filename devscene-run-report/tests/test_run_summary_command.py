@@ -353,7 +353,12 @@ def test_report_is_refused_with_the_usage_line(
     root = _repo(tmp_path, monkeypatch, _COMPLETED_RUN)
     _write(root, "harness-runs/scratch/r.json", json.dumps({"outcome": "returned"}))
     result = _call(root, "report", _BRANCH, "task-plan-writer", "harness-runs/scratch/r.json")
-    assert result == _Result(1, "", "run-summary: usage: devscene-run-summary write <branch>\n")
+    assert result == _Result(
+        1,
+        "",
+        "run-summary: usage: devscene-run-summary write <branch> | write-round <branch> | "
+        "put-back <branch>\n",
+    )
     assert not (root / _RECORD).exists()
 
 

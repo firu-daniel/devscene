@@ -1,4 +1,5 @@
-"""The `devscene-run-summary` command: an engine session's call that writes the run summary.
+"""The `devscene-run-summary` command: an engine session's calls that write the run summary and put
+back one that could not be committed.
 
 The rule: the command answers by `devscene-flow-walker`'s scheme
 (`devscene_flow_host.commands.flow_walker`):
@@ -8,9 +9,15 @@ The rule: the command answers by `devscene-flow-walker`'s scheme
   read renders as `Unreadable`, as the two other readers' unreadable sources already do, so an
   unreadable source never fails the command. It prints `written: <path>` or `unchanged: <path>`,
   the summary's repo-relative path, then the section verbatim.
-- `0`: that output. `1`: a refusal — any command line other than `write <branch>`, `report …`
-  included. `2`: a fault — not inside a git repository, a `RecordError` from `read_config`, any
-  other `OSError`, and every unanticipated exception as `internal error: <type>: <message>`.
+- `write-round <branch>` does the same for the user-review round the branch's flow-progress ledger
+  names, through `render/review_round.py`. A ledger that is missing or is not a round's is a fault,
+  because the section could not be named; any other unreadable source is a line in the section.
+- `put-back <branch>` prints `put back: <path>` or `unchanged: <path>`, as `render/put_back.py`
+  answers. It writes no file and runs no git for the restore itself.
+- `0`: that output. `1`: a refusal — any command line other than those three, `report …` included.
+  `2`: a fault — not inside a git repository, a `RecordError` from `read_config`, from the round's
+  ledger or from a put-back, any other `OSError`, and every unanticipated exception as
+  `internal error: <type>: <message>`.
 Every non-zero exit writes exactly one `run-summary: <cause>` line to stderr, a newline in the cause
 flattened, and nothing to stdout; no exception but `KeyboardInterrupt` and `SystemExit` escapes
 `main`. The checks run in this order: the command line; the root, from a bare
@@ -27,7 +34,7 @@ Deliberately not covered:
 import os
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Final, TextIO
 
@@ -36,9 +43,16 @@ from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import Needle, machine_needles
 from devscene_flow_host.records.run_reports import RunReports, read_run_reports, run_summary_path
 
+from devscene_run_report.records.review_round_phases import read_review_round_phases
+from devscene_run_report.records.review_round_review import read_review_round_review
+from devscene_run_report.records.review_round_scope import RoundScope, read_round_number
 from devscene_run_report.records.task_run_phases import Unreadable, read_task_run_phases
 from devscene_run_report.records.task_run_review import read_task_run_review
+from devscene_run_report.render.put_back import put_back_summary
+from devscene_run_report.render.review_round import render_review_round_section, round_heading
 from devscene_run_report.render.run_summary import (
+    AppendResult,
+    append_section,
     append_task_run_section,
     render_task_run_section,
 )
@@ -48,7 +62,11 @@ NOT_IN_REPOSITORY: Final = "not inside a git repository"
 MAIN_REPO_VARIABLE: Final = "DEVSCENE_MAIN_REPO"
 HOME_VARIABLE: Final = "HOME"
 WRITE_VERB: Final = "write"
-USAGE: Final = "usage: devscene-run-summary write <branch>"
+WRITE_ROUND_VERB: Final = "write-round"
+PUT_BACK_VERB: Final = "put-back"
+USAGE: Final = (
+    "usage: devscene-run-summary write <branch> | write-round <branch> | put-back <branch>"
+)
 
 
 class _Exit(Exception):
@@ -90,11 +108,10 @@ def failure(error: BaseException) -> tuple[int, str]:
 
 
 def _run(argv: list[str], cwd: Path) -> str:
-    verb = argv[0] if argv else ""
-    if verb == WRITE_VERB and len(argv) == 2 and argv[1]:
-        repo_root = _repo_root(cwd)
-        return _write(repo_root, argv[1])
-    raise _Exit(1, USAGE)
+    run_verb = _VERBS.get(argv[0]) if argv else None
+    if run_verb is None or len(argv) != 2 or not argv[1]:
+        raise _Exit(1, USAGE)
+    return run_verb(_repo_root(cwd), argv[1])
 
 
 def _write(repo_root: Path, branch: str) -> str:
@@ -113,8 +130,46 @@ def _write(repo_root: Path, branch: str) -> str:
         state_dir=state_dir,
     )
     result = append_task_run_section(repo_root, state_dir, branch, section, _needles(repo_root))
-    rel = run_summary_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
+    return _appended(result, _summary_rel(repo_root, state_dir, branch))
+
+
+def _write_round(repo_root: Path, branch: str) -> str:
+    config = read_config(repo_root)
+    state_dir = config.state_dir
+    number = read_round_number(repo_root, state_dir, branch)
+    scope = RoundScope(repo_root, config, branch, number)
+    section = render_review_round_section(
+        number,
+        read_review_round_phases(scope, config),
+        read_review_round_review(scope, config),
+        branch=branch,
+        state_dir=state_dir,
+    )
+    result = append_section(
+        repo_root, state_dir, branch, round_heading(number), section, _needles(repo_root)
+    )
+    return _appended(result, _summary_rel(repo_root, state_dir, branch))
+
+
+def _put_back(repo_root: Path, branch: str) -> str:
+    state_dir = read_config(repo_root).state_dir
+    result = put_back_summary(repo_root, state_dir, branch)
+    return f"{result.status}: {_summary_rel(repo_root, state_dir, branch)}\n"
+
+
+_VERBS: Final[Mapping[str, Callable[[Path, str], str]]] = {
+    WRITE_VERB: _write,
+    WRITE_ROUND_VERB: _write_round,
+    PUT_BACK_VERB: _put_back,
+}
+
+
+def _appended(result: AppendResult, rel: str) -> str:
     return f"{result.status}: {rel}\n{result.section}"
+
+
+def _summary_rel(repo_root: Path, state_dir: str, branch: str) -> str:
+    return run_summary_path(repo_root, state_dir, branch).relative_to(repo_root).as_posix()
 
 
 def _needles(repo_root: Path) -> tuple[Needle, ...]:
