@@ -31,3 +31,7 @@ This task changes no source file. A case that fails shows a defect in an earlier
 - In the diff, every name `docs_drive_run.py` already had keeps its signature and behaviour, since other suites import it.
 - Every drive of the new suite ends with `questions()` empty, and no case is handed off at `Dd`.
 - The new file opens with *"The rule this file exists to enforce"* and lists what it leaves out, the interrupted drives among it.
+
+**Deviations from plan:**
+
+- **Assumption:** the plan does not say how a list planted "as an engine session does" differs from the driver's. The case plants the same sections in a looser layout the reader accepts: a blank line after `- result: targets` and a space after an empty `hints:`. Reversible: it is one test helper, `_as_an_engine_session_writes`.

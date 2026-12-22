@@ -17,6 +17,10 @@ the `docs-reviewer`'s; `writes` and `reviews` build their entries.
 - `on_commit` gives the nth call of one artifact kind an action: `refuse` stages its paths and exits
   `1`; `stop` writes the run's `STOP` file once the commit landed; `kill` kills the driver with
   `SIGKILL` once the commit landed, before the driver reads an answer.
+- `merge_main` merges a new commit of `main` into the branch.
+- `section_list` is a list of several runs' sections, each a `survey_section`; `moved` is an earlier
+  section's entry once this run took its target over. `since_commands` and `whole_branch_commands`
+  are the two command pairs a docs prompt may carry.
 - `reset_copy` is the stall watchdog's reset, `harness-run-lib.sh` → `hr_run_reset_var`: a tracked
   file goes back to `HEAD`'s, an untracked one stays.
 
@@ -62,6 +66,8 @@ STOP: Final = "harness-runs/STOP"
 LIST: Final = "harness-runs/docs_catalog/feat_x_doc_targets.md"
 STATISTICS: Final = "harness-runs/branch_statistics/feat_x/statistics.md"
 LEDGER: Final = "harness-runs/flow_progress/feat_x_progress.md"
+ROUND_1: Final = "user_review round 1"
+ROUND_2: Final = "user_review round 2"
 SURVEY_WALK: Final = "harness-runs/.flow_walker_state/task_docs_survey/feat_x.json"
 SHA: Final = "0123456789abcdef0123456789abcdef01234567"
 
@@ -279,6 +285,43 @@ def target_list(surveyed: str, *entries: tuple[str, str]) -> str:
     )
 
 
+def survey_section(run: str, surveyed: str, *entries: tuple[str, str]) -> str:
+    """`run` is `task`, `ROUND_1` or `ROUND_2`; each entry is as in `target_list`."""
+    return f"## Survey — {run}\n- surveyed: {surveyed}\n- result: targets\n" + "".join(
+        f"- [{mark}] {text}" for mark, text in entries
+    )
+
+
+def nothing_section(surveyed: str, reason: str) -> str:
+    return f"## Survey — task\n- surveyed: {surveyed}\n- result: none\n- reason: {reason}\n"
+
+
+def section_list(*sections: str) -> str:
+    return "\n".join(["# Documentation targets — feat_x\n", *sections])
+
+
+def moved(text: str) -> tuple[str, str]:
+    return "-", f"{text}  - cause: moved to task\n"
+
+
+_EXCLUDED: Final = (
+    "':(top,exclude)harness-runs/*feat_x*' ':(top,exclude)harness-runs/docs_catalog/reviews/*'"
+)
+
+
+def since_commands(since: str, end: str) -> tuple[str, str]:
+    commits = f"{since}..{end} --not main -- {_EXCLUDED}"
+    return (
+        f"git log -c --name-only --no-renames --format= {commits}",
+        f"git log -c -p --format=%h {commits}",
+    )
+
+
+def whole_branch_commands(end: str) -> tuple[str, str]:
+    commits = f"main...{end} -- {_EXCLUDED}"
+    return f"git diff --name-only --no-renames {commits}", f"git diff {commits}"
+
+
 def ledger(*, g: str = "x", dd: str, ds: str) -> str:
     flows = ("task_run_gates", "task_docs_survey", "task_branch_statistics")
     return (
@@ -472,6 +515,13 @@ class DocsDriveRun:
     def land(self, files: Mapping[str, str], message: str) -> None:
         self.leave(files)
         commit(self.worktree, [self.worktree / rel for rel in files], message)
+
+    def merge_main(self, files: Mapping[str, str], message: str) -> None:
+        """`files` in a new commit of `main`, `message` its subject, and a merge of it."""
+        git(self.worktree, "checkout", "-q", "main")
+        self.land(files, message)
+        git(self.worktree, "checkout", "-q", _BRANCH)
+        git(self.worktree, "merge", "-q", "--no-ff", "--no-edit", "main")
 
     def turn_docs_on(self) -> None:
         commit(self.worktree, [_write(self._config, _config(docs=True))], "turn docs on")
