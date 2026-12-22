@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_digest_driv
 8. [x] **Task 8** — Add `run_review_digest_row`, with its re-entry rule and its unfinished paths _(layer: devscene-flow-host)_ _(points: 20)_
 9. [x] **Task 9** — Reopen an `R5c` tick that only the disk holds _(layer: devscene-flow-host)_ _(points: 5)_
 10. [x] **Task 10** — Keep the round statistics and observations drive suites on their subject once the digest row exists _(layer: devscene-flow-host)_ _(points: 15)_
-11. [ ] **Task 11** — Add the round's digest row to the user-review phase table, and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 20)_
+11. [x] **Task 11** — Add the round's digest row to the user-review phase table, and hold its graph to the agreement checks _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Drive a round's clarification digest end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
 13. [ ] **Task 13** — Drive a round's clarification digest through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Describe the round's digest row in the flow host's README _(layer: devscene-flow-host)_ _(points: 10)_

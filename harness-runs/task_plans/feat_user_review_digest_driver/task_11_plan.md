@@ -31,6 +31,8 @@
 - [ ] **`test_phases.py` and `test_run_driver_command.py`.** The table has seven rows and their graph files, `R5c` is owned by the new row, and `R0`, `R4`, `R5d` and `R5` have none. The finished round's digest flow list and expected log gain the flow after `user_review_improvement_observations`.
 - [ ] **`test_engine_run.py`**, with the row's runner replaced as the round observations cases replace theirs: `R5o` `[x]` and `R5c` open, the row runs, told no row ran, and a fake ticking `R5c` hands off `R5`; after the observations row in the same drive it is told one ran; `R5c` `[x]` with no saved walk, it does not run; with a walk saved at `commit`, as a call or as its park, it runs; it is handed the request's fields. The setup row is handed the digest's path with `R5o` resolved and `R5c` open, and `()` with `R5c` resolved. A modified committed digest does not park the setup row in the first state and parks it in the second. An `R5c` tick on disk alone is open again before the setup row runs. A round case whose drive now reaches the row gets its fake and expects `R5`. The task-engine cases keep their expectations.
 
+**Deviations from plan:** The implementer created `devscene-flow-host/tests/core_agreement.py.probe` by mistake; it holds one blank line and nothing uses it. Its `rm` was refused by the run's permission mode, so the file is still on disk, untracked, and is to be deleted, not committed.
+
 **Verification:**
 
 - `tests/test_phases.py`, `tests/test_engine_run.py`, `tests/test_core_agreement.py` and `tests/test_run_driver_command.py` each pass on their own, through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
