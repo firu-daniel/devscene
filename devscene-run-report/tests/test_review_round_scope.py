@@ -1,7 +1,7 @@
-"""The rule this file exists to enforce: a user-review round owns the commits after the newest
-`chore: Add flow-progress ledger for <branch>` commit and what they add to a file, so nothing of the
-task run or of an earlier round is counted, and a boundary that is missing or another round's is a
-`RecordError`.
+"""The rule this file exists to enforce: a user-review round owns the commits after the round's
+first `chore: Add flow-progress ledger for <branch>` commit and what they add to a file, so nothing
+of the task run or of an earlier round is counted, and a boundary that is missing or another round's
+is a `RecordError`.
 
 Every repository is planted under `tmp_path` through `repo_fixtures`, with the machine's `git`
 configuration shut out; every expected value is a literal written from the task plan's rules, never
@@ -117,6 +117,28 @@ def test_a_round_with_no_commit_yet_is_empty(tmp_path: Path) -> None:
     scope = _scope(tmp_path, 1)
     assert scope.commits == ()
     assert scope.paths == frozenset()
+
+
+def test_a_ledger_committed_again_does_not_move_the_rounds_start(tmp_path: Path) -> None:
+    _task_run(tmp_path)
+    _commit(tmp_path, _SUBJECT, {_LEDGER: _ROUND_1})
+    _commit(tmp_path, "fix: User review finding 1 — b", {"one.py": "b\n"})
+    _commit(tmp_path, _SUBJECT, {_LEDGER: _ROUND_2})
+    _commit(
+        tmp_path,
+        "fix: User review finding 1 — c",
+        {"two.py": "c\n", _OBSERVATIONS: "## one\n- a\n"},
+    )
+    _commit(tmp_path, _SUBJECT, {_LEDGER: f"{_ROUND_2}- [x] R5d\n"})
+    _commit(tmp_path, "fix: User review finding 2 — d", {"three.py": "d\n"})
+
+    scope = _scope(tmp_path, 2)
+    assert _subjects(scope) == [
+        "fix: User review finding 1 — c",
+        _SUBJECT,
+        "fix: User review finding 2 — d",
+    ]
+    assert added_headings(scope, _OBSERVATIONS, "## ") == 1
 
 
 def test_only_the_exact_subject_starts_a_round(tmp_path: Path) -> None:

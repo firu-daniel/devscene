@@ -1,17 +1,17 @@
 """Reads which user-review round a branch is on, and which of its commits and file additions are
 that round's own.
 
-The rule: a round starts at the newest commit of the branch whose subject is exactly
-`LEDGER_SUBJECT`, the write of that round's ledger, and owns every commit after it. The subject's
-writer is `cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`; no bash reader of this
-boundary exists. `plugin/instructions/user_review_fixes_instructions_autonomous.md` → Override I,
-**D.2 Done summary.**, counts from the same commit.
+The rule: a round starts at the first of the newest unbroken run of commits whose subject is exactly
+`LEDGER_SUBJECT` and whose ledger names that round, and owns every commit after it; a relaunch may
+commit the round's ledger again under the same subject. The subject's writer is
+`cli/templates/scripts/lib/unit-commit-lib.sh` → `ucl_artifact`; no bash reader of this boundary
+exists.
 
 `read_round_number` is the round of the ledger on disk. A missing ledger, a task run's ledger and an
 unreadable header are each a `RecordError` naming the file.
 
 `RoundScope` reads nothing until a fact is asked for, then reads each fact once. A branch with no
-such commit, and a start commit whose own ledger is not round `number`'s, are each a `RecordError`.
+such commit, and a newest one whose own ledger is not round `number`'s, are each a `RecordError`.
 A file's text at the start commit or at `HEAD` is `""` where that commit does not hold it, and a
 `RecordError` where it is not UTF-8.
 
@@ -76,16 +76,23 @@ class RoundScope:
         starts = [at for at, commit in enumerate(found.commits) if commit.subject == subject]
         if not starts:
             raise RecordError(f"no commit in {found.base}..HEAD has the subject '{subject}'")
-        start = found.commits[starts[-1]].sha
         path = ledger_path(self.repo_root, self._state_dir, self.branch)
         rel = path.relative_to(self.repo_root).as_posix()
-        header = parse_ledger_header(self._text(start, rel))
-        if header is None or header.round_number != self.number:
-            raise RecordError(
-                f"the newest ledger write, {start}, is not round {self.number}'s: "
-                f"{rel} there is {_described(header)}"
-            )
-        return start, found.commits[starts[-1] + 1 :]
+        first: int | None = None
+        for at in reversed(starts):
+            sha = found.commits[at].sha
+            header = parse_ledger_header(self._text(sha, rel))
+            if header is not None and header.round_number == self.number:
+                first = at
+                continue
+            if first is None:
+                raise RecordError(
+                    f"the newest ledger write, {sha}, is not round {self.number}'s: "
+                    f"{rel} there is {_described(header)}"
+                )
+            break
+        assert first is not None
+        return found.commits[first].sha, found.commits[first + 1 :]
 
     @property
     def commits(self) -> tuple[BranchCommit, ...]:
