@@ -32,3 +32,9 @@ This is the catch-all layer's task: its implementer reads every configured layer
 - `git grep -n -F "hands off at \`R5\`" -- docs/watcher.md docs/instruction-files.md` prints nothing.
 - `git grep -n "applies no .endOfRunChecks. to a round" -- docs/watcher.md` prints nothing.
 - `git grep -l "user_review_run_complete" -- docs/watcher.md docs/remote-execution.md` prints both files.
+
+**Deviations from plan:**
+
+- Two summary sentences the Work bullets do not name also ended the driver's part of a round at the Run gates, so both were corrected: `docs/watcher.md` → **Where it runs, by execution mode.** and `docs/remote-execution.md` → the paragraph opening *"A job takes script-driven planning on the same terms as a local run"*.
+- Step 9 and the graph's row also state two things the facts paragraph leaves out, read from the graph and the shared end-of-run step: `R5` is ticked alone when there is nothing to commit, and an end-of-run fix that cannot be committed parks the round.
+- `docs/watcher.md` names `### A user-review round's completion` in `docs/flow-graph-walker.md`, a section Task 20 adds.
