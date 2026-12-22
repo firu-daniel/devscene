@@ -19,7 +19,7 @@ This task changes no source file. A case that fails shows a defect in an earlier
 **Work:**
 
 - [ ] `docs_drive_run.py`: add `fresh_checkout()`, which leaves the run copy as a new checkout of its branch would be: tracked files at `HEAD`'s bytes, and every untracked and ignored file gone, the saved walk and the progress record included. In `fake_planning_agent.py`, add the entry keys `overloaded`, a result with `is_error` whose text holds one of `host/session_stream.py` → `OVERLOAD_MARKERS`, and `no_result`, a session that ends with no result event. Both read as `undelivered`; an entry without them behaves as before. Update both docstrings.
-- [ ] New suite, failures: a survey refused on every attempt, and a refused list commit. Assert the committed and the on-disk list equal the planted one byte for byte, `Dd` ticked in a commit of its own, no question, and `("handed_off", "Do")`.
+- [ ] New suite, failures: a survey refused on every attempt, and a refused list commit. Assert the committed and the on-disk list equal the planted one byte for byte, `Dd` ticked in a commit of its own, no question, and `("handed_off", "Do")`. No section of this run lands in these cases, so of the last bullet's helpers they call only `open_once`.
 - [ ] New suite, interruptions: each of these, followed by a drive in the same run copy, one after `reset_copy()`, and one after `fresh_checkout()`:
   - a stop in the survey session, before the list's commit;
   - a kill right after the list's commit;
@@ -27,7 +27,9 @@ This task changes no source file. A case that fails shows a defect in an earlier
   - a pause at a document's review;
   - an API overload and a session with no result, at the survey and at a document, repeated until the drive ends.
 - [ ] New suite, an engine session's edit cut short on disk: the target added to this run's section and not yet marked in the earlier one, and marked in the earlier one with no section of this run.
-- [ ] One helper, called at the end of every case: exactly one commit in the history adds this run's section, and the same commit marks the earlier targets; every target planted open is in this run's section once; and no slug is `[ ]` in two sections, in any committed version of the list.
+- [ ] Two helpers in the new suite:
+  - `open_once`, called at the end of every case, the failures included: no slug is `[ ]` in two sections, in any committed version of the list.
+  - `landed_once`, called only in the interruption and cut-short-edit cases, after the drive that lands the section: exactly one commit in the history adds this run's section, and the same commit marks the earlier targets; every target planted open is in this run's section once.
 
 **Verification:**
 
