@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_since_last_survey_
 6. [x] **Task 6** — Survey after another run's section and continue a section that follows one _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Prove whole drives over a list with another run's section _(layer: devscene-flow-host)_ _(points: 20)_
 8. [x] **Task 8** — Prove failed and interrupted drives over such a list _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — Document the docs row's new cases in the flow host's README _(layer: devscene-flow-host)_ _(points: 8)_
+9. [x] **Task 9** — Document the docs row's new cases in the flow host's README _(layer: devscene-flow-host)_ _(points: 8)_
 10. [ ] **Task 10** — Prove the run summary counts targets taken over _(layer: devscene-run-report)_ _(points: 5)_
 11. [ ] **Task 11** — Correct the docs catalog README adopters receive _(layer: cli)_ _(points: 5)_
 12. [ ] **Task 12** — Correct when the driver leaves the docs entry open in the flow document _(layer: plugin)_ _(points: 5)_
