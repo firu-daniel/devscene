@@ -12,7 +12,7 @@
 
 This list is the **single source of truth** for the fix loop. Any `[ ]` markers elsewhere, in the per-finding files or anywhere else, are informational only.
 
-1. [ ] **Finding 1** — Expect the run summary path once `R5c` is resolved and `R5` is open. _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Expect the run summary path once `R5c` is resolved and `R5` is open. _(layer: devscene-flow-host)_
 
 ## Must Fix
 
