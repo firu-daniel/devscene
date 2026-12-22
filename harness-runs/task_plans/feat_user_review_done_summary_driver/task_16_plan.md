@@ -28,3 +28,8 @@
 - `git grep -n -o "roundcomplete-drive" -- devscene-flow-host/README.md` prints a match in the new paragraph, the phase table, the log's prefix list and the `--log` row.
 - `git grep -n -e "A round runs no end-of-run step" -e "which is the engine session's" -- devscene-flow-host/README.md` prints nothing.
 - Every module, function and constant the new text names exists: grep each in `devscene-flow-host/src`.
+
+**Deviations from plan:**
+
+- The plan lists neither `## What it is`'s list of the `user_review` engine's steps, **The run driver.**'s list of its rows, nor the `--engine` row. Each stopped short of the round's completion, so each now reaches it.
+- The completion bullet says a function that failed outright and a refused tick also park, beside a failed check: the plan's "whose failure alone parks" does not match `host/run_complete_step.py` or the graph.
