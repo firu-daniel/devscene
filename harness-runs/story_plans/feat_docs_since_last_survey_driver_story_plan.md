@@ -29,7 +29,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_since_last_survey_
 2. [x] **Task 2** — Read the survey sections that stand before a run's own _(layer: devscene-flow-host)_ _(points: 10)_
 3. [x] **Task 3** — Move open targets into a run's section and tell which were taken over _(layer: devscene-flow-host)_ _(points: 20)_
 4. [x] **Task 4** — Give each document the range its target needs _(layer: devscene-flow-host)_ _(points: 15)_
-5. [ ] **Task 5** — Take over open targets in the edit that writes the survey's section _(layer: devscene-flow-host)_ _(points: 10)_
+5. [x] **Task 5** — Take over open targets in the edit that writes the survey's section _(layer: devscene-flow-host)_ _(points: 10)_
 6. [ ] **Task 6** — Survey after another run's section and continue a section that follows one _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Prove whole drives over a list with another run's section _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Prove failed and interrupted drives over such a list _(layer: devscene-flow-host)_ _(points: 20)_

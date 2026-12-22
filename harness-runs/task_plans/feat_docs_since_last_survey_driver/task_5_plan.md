@@ -28,6 +28,11 @@
   - the taken-over line and its order;
   - a refused answer, and an earlier section broken on disk, leave the list byte for byte.
 
+**Deviations from plan:**
+
+- **Assumption:** `write_section` takes `docs_root: str | None` and raises `ValueError` for `None`. `HarnessConfig.docs_root` is optional and `_decide` does not narrow it, so a plain `str` would not typecheck without a second change in `docs_survey_step.py`, which this task forbids. Reversible: one annotation and one check.
+- **Assumption:** the slugs returned and narrated include one the new section also names, since its earlier entry is marked `moved to task` like the others. Reversible: one filter.
+
 **Verification:**
 
 - `tests/test_docs_survey_dispatch.py` passes.

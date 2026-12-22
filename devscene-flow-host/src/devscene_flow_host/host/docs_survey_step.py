@@ -278,6 +278,7 @@ class DocsSurveyFunctions:
             repo_root=self._repo_root,
             state_dir=self._state_dir,
             branch=self._branch,
+            docs_root=config.docs_root,
             section=nothing_section(survey_range.surveyed, NO_PRODUCT_CHANGES),
         )
         self._narrate(SKIPPED_LINE)
