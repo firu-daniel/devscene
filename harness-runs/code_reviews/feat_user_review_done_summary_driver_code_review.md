@@ -25,7 +25,7 @@ Layers with no finding:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Restore the missing space in the `validate:graphscene-schema` command line _(layer: general)_
+1. [x] **Finding 1** — Restore the missing space in the `validate:graphscene-schema` command line _(layer: general)_
 2. [ ] **Finding 2** — State which uncommitted edits the end-of-run step does not commit in `docs/watcher.md` _(layer: general)_
 
 ---

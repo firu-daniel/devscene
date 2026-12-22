@@ -23,3 +23,5 @@ cli/templates/scripts/flows/user_review_run_complete.graph.json -d cli/templates
 Change nothing else on the line.
 
 **Verification:** `git grep -n "json-d" -- package.json` prints nothing, and `npm run validate:graphscene-schema` exits zero and prints `cli/templates/scripts/flows/user_review_run_complete.graph.json valid`.
+
+**Deviations from plan:** `npm run validate:graphscene-schema` was not run by this unit: it is leg `3g` of `scripts/run-gates.sh`, which `commands.test` invokes, so it is deferred to the Run gates phase. Until then the claim that it exits zero rests on the corrected script line, read in `package.json`, and on this review's own run of `schemas/validate.mjs` over the two graphs.
