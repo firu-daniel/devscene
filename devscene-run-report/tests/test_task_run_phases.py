@@ -154,6 +154,46 @@ _DRIVER_WORKED_LIST: Final = """\
   - reason: documents written in this section
   - hints:
 """
+# A task run that took over the three targets a user-review round left open.
+_DRIVER_TAKEN_OVER_LIST: Final = """\
+# Documentation targets — feat_docs
+
+## Survey — user_review round 1
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+- [x] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+- [-] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+  - cause: moved to task
+- [-] `setup` · update · docs/setup.md
+  - reason: a flag was renamed
+  - hints:
+  - cause: moved to task
+- [-] `flags` · update · docs/flags.md
+  - reason: a new flag
+  - hints:
+  - cause: moved to task
+
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [x] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+- [-] `setup` · update · docs/setup.md
+  - reason: a flag was renamed
+  - hints:
+  - cause: commit refused — the branch moved
+- [ ] `flags` · update · docs/flags.md
+  - reason: a new flag
+  - hints:
+"""
 _PASS: Final = "verdict: PASS\n"
 _FAIL: Final = "verdict: FAIL\n## Must Fix\n1. **f**\n   **Class:** c\n   **Failure:** x\n"
 _STATISTICS: Final = (
@@ -436,6 +476,15 @@ def test_docs_done_with_a_committed_list_reads_its_targets(tmp_path: Path) -> No
                 open=1,
             ),
             id="worked-through",
+        ),
+        pytest.param(
+            _DRIVER_TAKEN_OVER_LIST,
+            DocsTargets(
+                written=2,
+                skipped=(SkippedTarget("setup", "commit refused — the branch moved"),),
+                open=1,
+            ),
+            id="taken-over",
         ),
     ],
 )
