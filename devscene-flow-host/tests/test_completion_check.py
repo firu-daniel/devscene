@@ -3,7 +3,9 @@ that is still `[ ]`, with its text, in ledger order, and every `PHASES` flag who
 `- phases:` value differs from the live `devscene.config.json` one, with the entries
 `SEEDED_BY_PHASE["task"]` says it gates; `passed` holds exactly when it names nothing; a malformed
 `- phases:` line's `RecordError` propagates; and `completion_detail` renders the result one line per
-name.
+name. Over a user-review round's ledger, with `engine="user_review"`, the entry left out is `R5`,
+the entries are `SEEDED_BY_PHASE["user_review"]`'s, and a differing flag that gates none there still
+fails the check, rendered as `gates no entry`.
 
 Every ledger and configuration is planted under `tmp_path`; every expected value is written from the
 rules in the task plan, never taken from the output of the code under test.
@@ -159,6 +161,83 @@ def test_a_malformed_phases_line_raises_the_readers_error(tmp_path: Path) -> Non
     assert str(raised.value) == (
         f"{ledger}: the '- phases:' line under '## Run mode' is not "
         "'<name>=<true|false>, …': 'parity=false, qa=true, docs=maybe'"
+    )
+
+
+_R5S_TEXT: Final = (
+    "Post-user-review statistics resolved (committed & pushed, or none written with the cause"
+    " logged)"
+)
+
+# `host/ledger_templates/user_review.md`'s entries, rendered with
+# `parity=false, qa=false, docs=false`.
+_ROUND_LEDGER: Final = """# Flow progress — feat_x   (engine: user_review, round 1)
+
+## Run mode
+- phases: parity=false, qa=false, docs=false
+- remote-skipped: none
+- graph-hash: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+
+## Fix planning
+- [x] R0. Untrusted input screened (prompt-injection-reviewer SAFE)
+- [x] R1. Fix plan written & converged (parity + architecture gates PASS)
+- [x] R2. Fix plan + source review committed
+## Fixing
+- [x] R3. All fix-plan findings implemented (fix-plan index all [x])
+- [-] RU. UI-test plan updated for the fixes (augment committed, nothing to add, or no_ui)
+- [-] R4. QA passed (UI-test index all [x], or only blocked tests left / no_ui)
+- [x] RG. Run gates passed
+- [-] R5d. Docs phase resolved (docs committed, nothing to write, or failed with the cause logged)
+- [{r5s}] R5s. Post-user-review statistics resolved (committed & pushed, or none written with the \
+cause logged)
+- [x] R5o. Improvement observations resolved
+- [x] R5c. Clarification digest resolved
+- [ ] R5. Round complete (completion check passed; the Done summary follows)
+"""
+
+
+def _check_round(
+    root: Path, *, parity: bool = False, qa: bool = False, docs: bool = False, r5s: str = "x"
+) -> CompletionCheck:
+    _plant(root, phases={"parity": parity, "qa": qa, "docs": docs})
+    ledger = root / _STATE_DIR / "flow_progress" / "feat_x_progress.md"
+    ledger.write_text(_ROUND_LEDGER.format(r5s=r5s), encoding="utf-8")
+    return check_completion(root, _STATE_DIR, _BRANCH, engine="user_review")
+
+
+def test_a_round_with_everything_but_r5_resolved_passes(tmp_path: Path) -> None:
+    check = _check_round(tmp_path)
+    assert check == CompletionCheck(unresolved=(), disagreements=())
+    assert check.passed
+
+
+def test_a_rounds_open_r5s_is_named_with_its_text_and_r5_is_not(tmp_path: Path) -> None:
+    check = _check_round(tmp_path, r5s=" ")
+    assert check == CompletionCheck(unresolved=(("R5s", _R5S_TEXT),), disagreements=())
+    assert not check.passed
+
+
+def test_a_rounds_docs_flag_turned_on_after_the_write_names_r5d(tmp_path: Path) -> None:
+    assert _check_round(tmp_path, docs=True).disagreements == (
+        PhaseDisagreement(phase="docs", recorded=False, live=True, entries=("R5d",)),
+    )
+
+
+def test_a_rounds_qa_flag_turned_on_after_the_write_names_ru_and_r4(tmp_path: Path) -> None:
+    assert _check_round(tmp_path, qa=True).disagreements == (
+        PhaseDisagreement(phase="qa", recorded=False, live=True, entries=("RU", "R4")),
+    )
+
+
+def test_a_rounds_parity_flag_gates_no_entry_and_still_fails_the_check(tmp_path: Path) -> None:
+    check = _check_round(tmp_path, parity=True)
+    assert check == CompletionCheck(
+        unresolved=(),
+        disagreements=(PhaseDisagreement(phase="parity", recorded=False, live=True, entries=()),),
+    )
+    assert not check.passed
+    assert completion_detail(check) == (
+        "- phases.parity: recorded false, live true — gates no entry"
     )
 
 

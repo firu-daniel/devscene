@@ -4,7 +4,9 @@ call's failed reason — `Failed.reason`, else `Completed.detail`, else `not cap
 with one question to re-run the node; a `push_held` and a `landed_wrong` result park with their
 own text, quoting the held paths and the `commit_sha:` reason, and stay answerable; an
 `incomplete` result parks with the completion check's own text, quoting its detail verbatim, else
-`not captured`, and ending with the question to re-run the check; an
+`not captured`, and ending with the question to re-run the check; that text names `D` as the entry
+left open, or the `entry` given, and for a user-review round's `R5` alone it also has the operator
+commit each correction before answering; an
 answered pair's origin is a function node only when the
 text of its `Raised by:` origin before the first space is a `FunctionNode` id of the graph, so a
 dispatch agent, a round and `Phase G` are not; a `<flow> <node>` origin is read as its node
@@ -222,6 +224,40 @@ def test_a_failed_completion_check_with_no_detail_parks_not_captured() -> None:
     park = function_failure_park(node, Completed("incomplete"))
     assert "`devscene.config.json`:\n\nnot captured\n" in park.body
     assert park.body.endswith(_INCOMPLETE_QUESTION)
+
+
+def _last_disposition_to_question(body: str) -> str:
+    start = body.index("- The entry is stale, for a reason you name.")
+    heading = "## Q1 — Re-run the completion check?"
+    return body[start : body.index(heading) + len(heading)]
+
+
+def test_a_rounds_failed_completion_check_names_r5_and_the_commit_step() -> None:
+    node = _function(load_graph_file(_RUN_COMPLETE_GRAPH), "check")
+    body = function_failure_park(node, Completed("incomplete", "- R5s — open"), entry="R5").body
+    assert body.startswith(
+        "The completion check at `check` found the run not complete. Every entry but `R5` must be"
+    )
+    assert "`R5` stays open" in body
+    assert "`D`" not in body
+    assert _last_disposition_to_question(body) == (
+        "- The entry is stale, for a reason you name.\n"
+        "\n"
+        "Before you answer, commit each correction to the branch: in the run's working copy for a"
+        " local run, or pushed to the branch for a GitHub job. While `devscene.config.json` is"
+        " modified in the run's working copy and not committed, the next launch parks on the"
+        " modified file and does not run the check.\n"
+        "\n"
+        "## Q1 — Re-run the completion check?"
+    )
+
+
+def test_a_task_runs_failed_completion_check_has_no_commit_step() -> None:
+    node = _function(load_graph_file(_RUN_COMPLETE_GRAPH), "check")
+    body = function_failure_park(node, Completed("incomplete", "- Ds — open")).body
+    assert _last_disposition_to_question(body) == (
+        "- The entry is stale, for a reason you name.\n\n## Q1 — Re-run the completion check?"
+    )
 
 
 def test_a_pair_raised_by_a_function_node_names_it() -> None:
