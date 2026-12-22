@@ -26,7 +26,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_digest_driv
 1. [x] **Task 1** — Ship the `user_review_clarification_digest` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Say in the CLI's descriptions that the driver writes a round's clarification digest _(layer: cli)_ _(points: 10)_
 3. [x] **Task 3** — Cover a round in the digest module's script-driven path _(layer: plugin)_ _(points: 10)_
-4. [ ] **Task 4** — Skip the round's digest step when `R5c` is resolved, and report the driver's blocks in the Done summary _(layer: plugin)_ _(points: 15)_
+4. [x] **Task 4** — Skip the round's digest step when `R5c` is resolved, and report the driver's blocks in the Done summary _(layer: plugin)_ _(points: 15)_
 5. [ ] **Task 5** — State the driver's `R5c` flip in the ledger document and the flow document _(layer: plugin)_ _(points: 10)_
 6. [ ] **Task 6** — Name the round's digest entry and let the driver flip it _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Let `ClarificationDigestFunctions` serve a round's entry and leave no modified digest behind _(layer: devscene-flow-host)_ _(points: 20)_
