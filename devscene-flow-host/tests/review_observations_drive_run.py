@@ -9,7 +9,9 @@ and the task run's `Test fix 1` commit recording a disposition; round 1, planted
 `plant_round(number=1)`, its `User review finding 1` commit recording a disposition, three Must Fix
 review files `review_0.md`–`review_2.md` in `ITEM_1` and `PLANTED_OBSERVATIONS` at `OBSERVATIONS`,
 which adds round 1's block. Round 2 is planted by `plant_round(*fixes, number=2)` with `R5d` as
-`docs_mark` gives it, then `RG` and `R5s` ticked by `tick`, `RG` alone with `r5s_open`.
+`docs_mark` gives it, then `RG` and `R5s` ticked by `tick`, `RG` alone with `r5s_open`. Both rounds
+have `R5c` as `digest_mark` gives it, `[x]` by default, so a drive past the observations hands off
+at `R5`.
 - `plant_condition` commits one of round 2's conditions and returns the short sha of the unit
   commit it made, `""` for none: `ROUNDS` three Must Fix review files `review_3.md`–`review_5.md`
   in `ITEM_1`; `DISPOSITION` a `User review finding 1` commit recording a disposition;
@@ -115,10 +117,12 @@ class ReviewObservationsRun(ReviewStatisticsRun):
         *fixes: Fix,
         docs_mark: str = "-",
         r5s_open: bool = False,
+        digest_mark: str = "x",
     ) -> None:
         # The planted run's own rounds are left out, so the task run's commits come first.
+        # `docs_mark` is left out too: an open `R5d` would edit a ledger not planted yet.
         self._deferred = True
-        super().__init__(tmp_path, monkeypatch, docs_mark=docs_mark, observations_mark=" ")
+        super().__init__(tmp_path, monkeypatch, observations_mark=" ", digest_mark=digest_mark)
         self._deferred = False
         self.home = tmp_path / "home"
         self.home.mkdir()
@@ -128,12 +132,12 @@ class ReviewObservationsRun(ReviewStatisticsRun):
         self.write(OBSERVATIONS, TASK_RUN_OBSERVATIONS)
         self.commit(OBSERVATIONS)
         self._land("src/task.py", _TASK_FIX)
-        self.plant_round(number=1, docs_mark=docs_mark)
+        self.plant_round(number=1, docs_mark=docs_mark, digest_mark=digest_mark)
         self._land("src/round_1.py", _ROUND_1_FIX)
         self._land_reviews(0, 1, 2)
         self.write(OBSERVATIONS, PLANTED_OBSERVATIONS)
         self.commit(OBSERVATIONS)
-        self.plant_round(*fixes, number=2, docs_mark=docs_mark)
+        self.plant_round(*fixes, number=2, docs_mark=docs_mark, digest_mark=digest_mark)
         self.tick(*(("RG",) if r5s_open else ("RG", "R5s")))
 
     def plant_round(
@@ -144,6 +148,7 @@ class ReviewObservationsRun(ReviewStatisticsRun):
         gate_round: int = 1,
         docs_mark: str = " ",
         observations_mark: str = " ",
+        digest_mark: str = " ",
     ) -> None:
         if self._deferred:
             return
@@ -154,6 +159,7 @@ class ReviewObservationsRun(ReviewStatisticsRun):
             gate_round=gate_round,
             docs_mark=docs_mark,
             observations_mark=observations_mark,
+            digest_mark=digest_mark,
         )
 
     def plant_condition(self, condition: Condition) -> str:

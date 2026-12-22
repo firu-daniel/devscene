@@ -23,6 +23,10 @@
 - [ ] **`review_observations_drive_run.py`.** `ReviewObservationsRun.__init__` gains `digest_mark: str = "x"`, passed to `super().__init__` and to both rounds it plants; its `plant_round` override takes `digest_mark` and passes it on. The docstring says so.
 - [ ] **The four suites.** Every expected hand-off `next: R5c` becomes `next: R5`, `_NEXT_R5C` becomes `_NEXT_R5`, a test name saying `r5c` says `r5`, and each header or helper line naming the hand-off says `R5` and that `R5c` is planted `[x]`. Every other assertion stays as it is.
 
+**Deviations from plan:**
+
+- `ReviewObservationsRun.__init__` no longer passes `docs_mark` to `super().__init__`. Its rounds are deferred there, so with `docs_mark=" "` and `digest_mark="x"` the parent's ledger edit would run on a ledger not planted yet. `docs_mark` still reaches both rounds it plants.
+
 **Verification:**
 
 - Each of the four suites passes on its own, through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
