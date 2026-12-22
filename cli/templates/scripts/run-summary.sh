@@ -1,25 +1,33 @@
 #!/usr/bin/env bash
-# run-summary.sh — writes a branch's run summary and records a dispatched
-# agent's report into it. This script is a hand-off, routed by its first
-# argument: `write` goes to `devscene-run-summary`
-# (`devscene-run-report/pyproject.toml` → `[project.scripts]`), `report` goes
-# to `devscene-run-reports` (`devscene-flow-host/pyproject.toml` →
-# `[project.scripts]`), and any other first argument goes to
-# `devscene-run-summary`, which refuses it with its usage. It passes its
-# arguments through untouched and never parses or re-words the command's output.
+# run-summary.sh — adds a task run's or a user-review round's section to a
+# branch's run summary, puts back a summary that could not be committed, and
+# records a dispatched agent's report. This script is a hand-off, routed by its
+# first argument: `write`, `write-round` and `put-back` go to
+# `devscene-run-summary` (`devscene-run-report/pyproject.toml` →
+# `[project.scripts]`), `report` goes to `devscene-run-reports`
+# (`devscene-flow-host/pyproject.toml` → `[project.scripts]`), and any other
+# first argument goes to `devscene-run-summary`, which refuses it with its
+# usage. It passes its arguments through untouched and never parses or re-words
+# the command's output.
 #
 # USAGE — each call one literal command from the repository root:
 #
 #   bash <scripts_dir>/run-summary.sh write <branch>
+#   bash <scripts_dir>/run-summary.sh write-round <branch>
+#   bash <scripts_dir>/run-summary.sh put-back <branch>
 #   bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/<file>.json
 #
 #   `write` prints `written: <path>` or `unchanged: <path>` as its first stdout
-#   line, followed by the task-run section. `report` prints one
-#   `recorded: <agent> <n>` line.
+#   line, followed by the task-run section. `write-round`, called by a
+#   user-review round's engine session, prints the same first line, followed by
+#   that round's section. `put-back`, called by the same session when the
+#   summary could not be committed, prints one `put back: <path>` or
+#   `unchanged: <path>` line. `report` prints one `recorded: <agent> <n>` line.
 #
 # EXIT CODES — the command's, plus this script's own faults:
 #
-#   0  the summary was written or found unchanged, or the report was recorded
+#   0  the section was written or found unchanged, the summary was put back or
+#      had nothing to put back, or the report was recorded
 #   1  refusal
 #   2  a fault. This script's own: lib/harness-run-lib.sh predates this script;
 #      the flow host's workspace is incomplete (`hr_flow_host_missing` status

@@ -33,7 +33,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_run_summary
 7. [x] **Task 7** — Read a round's assumptions, dispositions, reviewer observations and delivery _(layer: devscene-run-report)_ _(points: 15)_
 8. [x] **Task 8** — Render the round's section and append it once _(layer: devscene-run-report)_ _(points: 20)_
 9. [x] **Task 9** — Add the `write-round` and `put-back` verbs _(layer: devscene-run-report)_ _(points: 20)_
-10. [ ] **Task 10** — Describe the two verbs and the round's section in the shipped script and READMEs _(layer: cli)_ _(points: 10)_
+10. [x] **Task 10** — Describe the two verbs and the round's section in the shipped script and READMEs _(layer: cli)_ _(points: 10)_
 11. [ ] **Task 11** — Name the file in a round's `completed` notification _(layer: cli)_ _(points: 20)_
 12. [ ] **Task 12** — Carry the round's outcome line and link in its GitHub comments _(layer: cli)_ _(points: 15)_
 13. [ ] **Task 13** — Write, commit and show the section at the end of an autonomous round _(layer: plugin)_ _(points: 20)_
