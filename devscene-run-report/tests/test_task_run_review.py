@@ -24,7 +24,7 @@ from typing import Final
 import pytest
 from devscene_flow_host.records.config import HarnessConfig
 
-from devscene_run_report.records.task_run_phases import Unreadable
+from devscene_run_report.records.phase_ledger import Unreadable
 from devscene_run_report.records.task_run_review import (
     DISPATCH_ADDITIONS_DIRECTORY,
     Delivery,

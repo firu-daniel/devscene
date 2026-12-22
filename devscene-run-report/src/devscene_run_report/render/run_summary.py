@@ -57,6 +57,14 @@ from devscene_flow_host.records.run_reports import (
 )
 from devscene_flow_host.records.text import one_line
 
+from devscene_run_report.records.phase_ledger import (
+    GatesPassed,
+    HeadlessSkipped,
+    NotEnabled,
+    SeededSkipped,
+    Unreadable,
+    Unresolved,
+)
 from devscene_run_report.records.task_run_phases import (
     BranchReviewFact,
     Converged,
@@ -64,11 +72,8 @@ from devscene_run_report.records.task_run_phases import (
     FileStepFact,
     FindingsFixed,
     GatesFact,
-    GatesPassed,
-    HeadlessSkipped,
     NotCommitted,
     NotConverged,
-    NotEnabled,
     NothingToWrite,
     NotWritten,
     NoUiTestPlan,
@@ -77,14 +82,11 @@ from devscene_run_report.records.task_run_phases import (
     QaFact,
     QaPassed,
     ReviewFact,
-    SeededSkipped,
     StatisticsFact,
     StatisticsWritten,
     TaskRunPhases,
     TasksDone,
     TasksFact,
-    Unreadable,
-    Unresolved,
     Written,
 )
 from devscene_run_report.records.task_run_review import (

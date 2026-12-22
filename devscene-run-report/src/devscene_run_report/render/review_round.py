@@ -18,6 +18,7 @@ from typing import Final
 from devscene_flow_host.records.docs_targets import NoDocsTargetList
 from devscene_flow_host.records.text import one_line
 
+from devscene_run_report.records.phase_ledger import Unreadable
 from devscene_run_report.records.review_round_phases import (
     AddedFact,
     FixesFact,
@@ -37,7 +38,6 @@ from devscene_run_report.records.task_run_phases import (
     QaFact,
     StatisticsFact,
     StatisticsWritten,
-    Unreadable,
 )
 from devscene_run_report.render.run_summary import (
     NO_RECORDED_CAUSE,

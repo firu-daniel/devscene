@@ -30,26 +30,28 @@ from devscene_flow_host.records.docs_targets import (
     SkippedTarget,
 )
 
-from devscene_run_report.records.task_run_phases import (
-    Converged,
-    FindingsFixed,
+from devscene_run_report.records.phase_ledger import (
     GatesPassed,
     HeadlessSkipped,
     LedgerOutcome,
+    NotEnabled,
+    SeededSkipped,
+    Unreadable,
+    Unresolved,
+)
+from devscene_run_report.records.task_run_phases import (
+    Converged,
+    FindingsFixed,
     NotCommitted,
     NotConverged,
-    NotEnabled,
     NothingToWrite,
     NotWritten,
     NoUiTestPlan,
     PassedClean,
     QaPassed,
-    SeededSkipped,
     StatisticsWritten,
     TaskRunPhases,
     TasksDone,
-    Unreadable,
-    Unresolved,
     Written,
     read_task_run_phases,
 )
