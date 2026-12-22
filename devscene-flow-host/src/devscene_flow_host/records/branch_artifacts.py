@@ -26,6 +26,8 @@ Deliberately not covered:
 
 from typing import Final
 
+from devscene_flow_host.records.review_rounds import REVIEWS_DIRECTORY
+
 OBSERVATIONS_DIRECTORY: Final = "improvement_observations"
 CLARIFICATION_DIGEST_DIRECTORY: Final = "clarification_digests"
 STATISTICS_DIRECTORY: Final = "branch_statistics"
@@ -46,5 +48,5 @@ DOCS_NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"
 DOCS_REVIEWS: Final = "{state_dir}/docs_catalog/reviews"
 LESSONS_PATH: Final = "{state_dir}/lessons.md"
 PLAN_REVISIONS_FOLDER: Final = "{state_dir}/plan_revisions/{branch}/"
-REVIEW_FIX_PLAN: Final = "{state_dir}/user_reviews/{branch}_fix_plan{suffix}"
+REVIEW_FIX_PLAN: Final = "{state_dir}/" + REVIEWS_DIRECTORY + "/{branch}_fix_plan{suffix}"
 FIX_ITEM_REVIEWS: Final = "{state_dir}/user_review_fix_plan_point_reviews/{branch}_fix_plan/"

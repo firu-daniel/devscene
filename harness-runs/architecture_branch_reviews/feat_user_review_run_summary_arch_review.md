@@ -6,7 +6,7 @@ Branch `feat_user_review_run_summary`, reviewed 2026-12-22 as the diff `origin/d
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Build `REVIEW_FIX_PLAN` from `REVIEWS_DIRECTORY` _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Build `REVIEW_FIX_PLAN` from `REVIEWS_DIRECTORY` _(layer: devscene-flow-host)_
 2. [ ] **Finding 2** — Import the moved digest names from `records/digest_keys.py` _(layer: devscene-flow-host)_
 3. [ ] **Finding 3** — Import the shared fact forms from `records/phase_ledger.py` _(layer: devscene-run-report)_
 
