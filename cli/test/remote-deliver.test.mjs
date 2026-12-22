@@ -489,7 +489,7 @@ test('a task run with no summary on origin posts no link and prints the no-summa
   for (const call of allComments(calls)) assert.ok(!call.body.includes('Run summary:'), call.body);
 });
 
-test('a round\'s comments carry no summary when the file holds no round\'s section and the ledger names no round, and print no no-summary line',async (t) => {
+test('a round\'s comments carry no summary when the file holds no round\'s section and the ledger names no round, and print no no-summary line', async (t) => {
   const f = await deliverFixture(t, { engine: 'user_review', summary: SUMMARY });
   const result = await f.deliver({ STUB_PRS: openDraft });
   assert.equal(result.status, 0, result.stderr);
