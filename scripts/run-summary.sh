@@ -18,10 +18,11 @@
 #   bash <scripts_dir>/run-summary.sh report <branch> <agent> <state_dir>/scratch/<file>.json
 #
 #   `write` prints `written: <path>` or `unchanged: <path>` as its first stdout
-#   line, followed by the task-run section. `write-round`, called by a
-#   user-review round's engine session, prints the same first line, followed by
-#   that round's section. `put-back`, called by the same session when the
-#   summary could not be committed, prints one `put back: <path>` or
+#   line, followed by the task-run section. `write-round`, called by the run
+#   driver's completion step for a user-review round, from the main checkout, or
+#   by the round's engine session, prints the same first line, followed by that
+#   round's section. `put-back`, called by that engine session when the summary
+#   could not be committed, prints one `put back: <path>` or
 #   `unchanged: <path>` line. `report` prints one `recorded: <agent> <n>` line.
 #
 # EXIT CODES — the command's, plus this script's own faults:
