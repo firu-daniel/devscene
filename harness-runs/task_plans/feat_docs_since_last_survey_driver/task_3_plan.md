@@ -41,3 +41,7 @@
 
 - `tests/test_docs_target_edits.py` passes, its existing cases unchanged.
 - In every result of `with_taken_over`, no slug is `[ ]` in more than one section, and every slug that was open before is held by the run's section.
+
+**Deviations from plan:**
+
+- **Assumption:** an entry line under a `result: none` section, which the reader ignores and no writer produces, is neither moved nor compared by slug. Such a line in the run's own section is read again once that section becomes `result: targets`. Reversible: it is one condition in `_section_at`, and the module docstring names the case as not covered.
