@@ -26,3 +26,7 @@
 - `git grep -nE "NEXT_CHECKLIST|next: checklist" -- devscene-flow-host` prints nothing.
 - `git grep -nE "engine session" -- devscene-flow-host/README.md` shows no claim that one takes part in a docs catalog run on the driver.
 - Every symbol and file the changed passages name exists in the package.
+
+**Deviations from plan:**
+
+- The **Records.** paragraph was corrected too: `read_config` now also reads `projectName` and `parity.referenceName` (`records/config.py`), and the paragraph listed its keys as complete.
