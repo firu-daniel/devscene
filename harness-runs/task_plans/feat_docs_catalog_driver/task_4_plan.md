@@ -26,3 +26,10 @@
 - `devscene-flow-host/tests/test_docs_checklist.py` passes.
 - `setup_functions.py` imports `DOCS_CHECKLIST` from `records/branch_artifacts.py` and defines no copy.
 - An entry that `catalog_entry` refuses is still returned by `checklist_entries`, so one malformed entry does not hide the others.
+
+**Deviations from plan:**
+
+- `devscene-flow-host/README.md`, not among the targets, cited `host/setup_functions.py` as the owner of `DOCS_CHECKLIST`; the citation now names `records/branch_artifacts.py`.
+- **Assumption:** `existing_documents` takes the `CatalogEntry`, and its refusal names the entry's slug and the refused path, not the checklist file, since the planned signature passes no checklist path; the caller can add it, and nothing calls the function yet.
+- **Assumption:** the `;` and `+` separators of the `existing:` token also match when a line break stands in for one of their blanks, because an entry blob may wrap over several lines; one regular expression each, so easily narrowed.
+- **Assumption:** `title:` is read only before the `entry:` line, because the entry is everything after `entry:` to the end of the block; a later `title:` line belongs to the entry text.
