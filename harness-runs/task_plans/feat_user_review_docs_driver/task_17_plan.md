@@ -22,3 +22,9 @@
 
 - `tests/test_user_review_docs_interruptions.py` passes. No case asserts a duration.
 - In every resumed case the survey ran twice only when its answer was neither committed nor on disk.
+
+**Deviations from plan:**
+
+- Evidence downgrade, *"`tests/test_user_review_docs_interruptions.py` passes"*: the one run of the whole file passed the 600-second foreground limit, was moved to the background and was stopped there by its time limit, so no single run of the file completed. The claim rests on four foreground runs of the same command given test ids, which together cover all 47 cases: 9, 12, 10 and 16 passed (261 s, 425 s, 293 s and 464 s).
+- **Assumption:** the undelivered-answer cases resume in the same run copy only, since the plan asks for the three restarts under its first bullet alone; reversible by adding the `restart` parameter.
+- **Assumption:** a register left modified before the round's first document lands in that document's commit, since it cannot be told from the step's own edit; the case asserts that; reversible in that one case.
