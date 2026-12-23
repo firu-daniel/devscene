@@ -1,12 +1,13 @@
-"""`targets_section` and `nothing_section`, a task run's section of the documentation target list,
+"""`targets_section` and `nothing_section`, a run's section of the documentation target list,
 `with_section`, the list's text with that section added, and what an edit of an entry is built from:
 `target_entry`, `marked` and `cause_line`.
 
 The rule: the text is the format of `plugin/instructions/docs_phase_instructions.md` →
 `## The target list`, as `records/docs_targets.py` reads it.
-- All fixed text but the section heading, `TASK_SURVEY_HEADING`, is in `docs_survey_templates/`,
-  package data less its one trailing newline. Each template's tokens are replaced in one pass, so a
-  token inside a value stays literal.
+- A section's heading is `SURVEY_HEADING_PREFIX` followed by `run`; nothing else in it depends on
+  the run.
+- All fixed text but the heading is in `docs_survey_templates/`, package data less its one trailing
+  newline. Each template's tokens are replaced in one pass, so a token inside a value stays literal.
 - Every value is flattened by `one_line` and stripped, then checked. Anything the reader would
   refuse or misread is a `ValueError` with a one-line message: no targets, an action other than
   `new` or `update`, a slug that is empty or holds a backtick, an empty path, the path `none` on an
@@ -35,7 +36,8 @@ from devscene_flow_host.records.docs_targets import (
     NO_PATH,
     OPEN_MARK,
     SKIPPED_MARK,
-    TASK_SURVEY_HEADING,
+    SURVEY_HEADING_PREFIX,
+    TASK_RUN,
 )
 from devscene_flow_host.records.text import one_line
 
@@ -64,7 +66,7 @@ def docs_survey_template(name: str) -> str:
     return resource.read_bytes().decode("utf-8").removesuffix("\n")
 
 
-def targets_section(surveyed: str, targets: Sequence[SurveyTarget]) -> str:
+def targets_section(surveyed: str, targets: Sequence[SurveyTarget], *, run: str = TASK_RUN) -> str:
     if not targets:
         raise ValueError("a targets section needs at least one target")
     entries: list[str] = []
@@ -76,18 +78,22 @@ def targets_section(surveyed: str, targets: Sequence[SurveyTarget]) -> str:
         slugs.add(slug)
         entries.append(target_entry(target))
     values = {
-        "heading": TASK_SURVEY_HEADING,
+        "heading": f"{SURVEY_HEADING_PREFIX}{run}",
         "surveyed": _clean(surveyed),
         "entries": "\n".join(entries),
     }
     return render_loop_template(docs_survey_template(SECTION_TARGETS_TEMPLATE), values)
 
 
-def nothing_section(surveyed: str, reason: str) -> str:
+def nothing_section(surveyed: str, reason: str, *, run: str = TASK_RUN) -> str:
     cleaned = _clean(reason)
     if not cleaned:
         raise ValueError("a survey with nothing to document needs a reason")
-    values = {"heading": TASK_SURVEY_HEADING, "surveyed": _clean(surveyed), "reason": cleaned}
+    values = {
+        "heading": f"{SURVEY_HEADING_PREFIX}{run}",
+        "surveyed": _clean(surveyed),
+        "reason": cleaned,
+    }
     return render_loop_template(docs_survey_template(SECTION_NONE_TEMPLATE), values)
 
 

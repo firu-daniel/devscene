@@ -1,9 +1,9 @@
 """The rule this file exists to enforce: each function of `host/docs_target_edits.py` changes or
-adds its entry in the `## Survey — task` section and keeps every other byte of the list, gives the
-same text when applied twice, and leaves a list `parse_docs_section` reads; `with_taken_over` moves
-every target an earlier section left open into the section of the run it is given, losing none and
-leaving none open twice; and `taken_over_slugs` names exactly the targets that were moved, or were
-missed by the review of one that was.
+adds its entry in the section of the run it is given and keeps every other byte of the list, gives
+the same text when applied twice, and leaves a list `parse_docs_section` reads; `with_taken_over`
+moves every target an earlier section left open into the section of the run it is given, losing none
+and leaving none open twice; and `taken_over_slugs` names exactly the targets that were moved, or
+were missed by the review of one that was.
 
 Every list is literal text in the format `plugin/instructions/docs_phase_instructions.md` →
 `## The target list` fixes, and every expected text is a literal written from that format, never
@@ -15,6 +15,7 @@ Deliberately not covered:
 - A malformed section, which is the reader's `RecordError`: `test_docs_targets.py`'s.
 """
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
@@ -356,6 +357,78 @@ def test_a_text_with_no_final_line_break_gains_none(newline: str) -> None:
     assert with_skipped(text, _GUIDE_TARGET, "refused") == expected
     indexed = f"{_HEAD}{_GUIDE}{_INDEX_STEP}".replace("\n", newline).removesuffix(newline)
     assert with_index(text, "docs") == indexed
+
+
+_ROUND_RUN: Final = review_round_run(1)
+_TASK_SECTION: Final = f"{_HEAD}{_GUIDE}{_PANEL}"
+_ROUND_HEAD: Final = """\
+
+## Survey — user_review round 1
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+"""
+_AFTER_ROUND: Final = "\n## Notes\n- [ ] not an entry\n"
+_Edit = Callable[[str], str]
+
+
+def _write_guide(text: str) -> str:
+    return with_written(text, _GUIDE_TARGET, run=_ROUND_RUN)
+
+
+def _skip_guide(text: str) -> str:
+    return with_skipped(text, _GUIDE_TARGET, "refused", run=_ROUND_RUN)
+
+
+def _add_missed(text: str) -> str:
+    return with_missed(text, [_SEARCH, _HISTORY], "docs", run=_ROUND_RUN)
+
+
+def _add_index(text: str) -> str:
+    return with_index(text, "docs", run=_ROUND_RUN)
+
+
+@pytest.mark.parametrize(
+    ("edit", "entries"),
+    [
+        pytest.param(_write_guide, _GUIDE.replace("- [ ]", "- [x]") + _PANEL, id="written"),
+        pytest.param(
+            _skip_guide,
+            _GUIDE.replace("- [ ]", "- [-]") + "  - cause: refused\n" + _PANEL,
+            id="skipped",
+        ),
+        pytest.param(_add_missed, _GUIDE + _PANEL + _MISSED + _MISSED_NO_FILE, id="missed"),
+        pytest.param(_add_index, _GUIDE + _PANEL + _INDEX_STEP, id="index"),
+    ],
+)
+def test_a_rounds_edit_changes_its_section_alone(edit: _Edit, entries: str) -> None:
+    result = edit(f"{_TASK_SECTION}{_ROUND}{_AFTER_ROUND}")
+    expected = f"{_TASK_SECTION}{_ROUND_HEAD}{entries}{_AFTER_ROUND}"
+    assert result == expected
+    assert edit(result) == expected
+
+
+def test_what_the_task_section_holds_does_not_keep_an_entry_out_of_the_rounds() -> None:
+    task = f"{_HEAD}{_GUIDE}{_MISSED}{_INDEX_STEP}"
+    text = f"{task}{_ROUND}"
+    assert with_missed(text, [_SEARCH], "docs", run=_ROUND_RUN) == f"{text}{_MISSED}"
+    assert with_index(text, "docs", run=_ROUND_RUN) == f"{text}{_INDEX_STEP}"
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        pytest.param(_write_guide, id="written"),
+        pytest.param(_skip_guide, id="skipped"),
+        pytest.param(_add_missed, id="missed"),
+        pytest.param(_add_index, id="index"),
+    ],
+)
+def test_an_edit_of_a_run_with_no_section_is_a_value_error(edit: _Edit) -> None:
+    with pytest.raises(ValueError) as raised:
+        edit(_TASK_SECTION)
+    assert str(raised.value) == (
+        "the target list has no targets under '## Survey — user_review round 1'"
+    )
 
 
 def _taken_over(text: str, run: str = TASK_RUN) -> str:

@@ -1,5 +1,5 @@
-"""The rule this file exists to enforce: `host/docs_target_list.py` builds a task run's section of
-the target list in the format `plugin/instructions/docs_phase_instructions.md` →
+"""The rule this file exists to enforce: `host/docs_target_list.py` builds a run's section of the
+target list in the format `plugin/instructions/docs_phase_instructions.md` →
 `## The target list` fixes, adds it to a list without changing a byte already there, refuses with a
 one-line `ValueError` every value the reader would refuse or misread, and what it builds reads back
 through `records/docs_targets.py`.
@@ -28,6 +28,7 @@ from devscene_flow_host.records.docs_targets import (
     NoDocsTargetList,
     NothingToDocument,
     read_docs_targets,
+    review_round_run,
 )
 from round_fixtures import git
 
@@ -107,6 +108,27 @@ def test_a_targets_section_lists_each_target_open() -> None:
 
 def test_a_nothing_section_carries_its_reason() -> None:
     assert nothing_section(_COMMIT, "no product-code changes") == _NONE_SECTION
+
+
+def test_a_rounds_targets_section_differs_in_its_heading_alone() -> None:
+    assert targets_section(_COMMIT, [_GUIDE], run=review_round_run(2)) == (
+        "## Survey — user_review round 2\n"
+        "- surveyed: 0123456789abcdef0123456789abcdef01234567\n"
+        "- result: targets\n"
+        "- [ ] `guide` · new · docs/guide.md\n"
+        "  - reason: a new command\n"
+        "  - hints: the command's flags"
+    )
+
+
+def test_a_rounds_nothing_section_differs_in_its_heading_alone() -> None:
+    section = nothing_section(_COMMIT, "no product-code changes", run=review_round_run(2))
+    assert section == (
+        "## Survey — user_review round 2\n"
+        "- surveyed: 0123456789abcdef0123456789abcdef01234567\n"
+        "- result: none\n"
+        "- reason: no product-code changes"
+    )
 
 
 def test_a_new_list_opens_with_its_title() -> None:
