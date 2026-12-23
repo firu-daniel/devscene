@@ -32,6 +32,8 @@ The rule: one drive, in this order —
      `RecordError` read as `False`. The answer is kept for the round Run gates row, and `True`
      makes the paths `WHOLE_TREE`;
    - with no test fix unfinished either, that module's `unfinished_gate_paths` of it;
+   - where it names none, `host/open_docs_step.py` → `unfinished_docs_paths`, never a fix
+     unfinished;
    - where it names none, `host/review_statistics_run.py` → `unfinished_statistics_paths` of it,
      never a fix unfinished;
    - where it names none, `host/review_digest_run.py` → `unfinished_digest_paths`, never a fix
@@ -172,6 +174,7 @@ from devscene_flow_host.host.loop_run import FixItems, LoopRequest, run_entry_lo
 from devscene_flow_host.host.node_sessions import RunReportsTarget
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.host.observations_run import run_observations_row
+from devscene_flow_host.host.open_docs_step import unfinished_docs_paths
 from devscene_flow_host.host.open_review_gates import unfinished_gate_fix, unfinished_gate_paths
 from devscene_flow_host.host.open_round_summary import unfinished_summary_paths
 from devscene_flow_host.host.open_ui_test_update import unfinished_update_paths
@@ -432,6 +435,9 @@ def _left_by_an_earlier_drive(
     gate_paths = unfinished_gate_paths(worktree, state_dir, branch, number)
     if gate_paths:
         return gate_paths, False
+    docs_paths = unfinished_docs_paths(worktree, state_dir, branch)
+    if docs_paths:
+        return docs_paths, False
     statistics_paths = unfinished_statistics_paths(worktree, state_dir, branch)
     if statistics_paths:
         return statistics_paths, False

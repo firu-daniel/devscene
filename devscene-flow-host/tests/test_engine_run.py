@@ -96,13 +96,19 @@ no restart, and is handed the request's fields; `RG` `[x]` with a saved `Interru
 resuming at `push` runs the row, and with an unfinished `Call` there reads resolved. Round 1's
 gate index left modified does not park the setup row while `RG` is open in `HEAD`, and parks it
 with `RG` ticked there; with `R1` to `R3` resolved and `RG` open the setup row is handed the gate
-round's paths, with `RG` resolved and `R5s` open the round's statistics file, with `R5o` resolved
+round's paths, with `RG` resolved and `R5d` open the docs step's, with `R5d` resolved and `R5s`
+open the round's statistics file, with `R5o` resolved
 and `R5c` open the branch's digest, with `R5c` resolved and `R5` open the branch's run summary,
 and with `R5` resolved none, or `(".",)` when the branch has an end-of-run record, the round Run
 gates row then being handed `fix_unfinished=False`; a modified source file does not park the setup
 row while that record exists, and parks it with the record gone. The committed digest left
 modified does not park the setup row while `R5c` is open in `HEAD`, and parks it with `R5c`
-resolved there; an `R5c` tick on disk alone is open again before the setup row runs. With `RG`
+resolved there; an `R5c` tick on disk alone is open again before the setup row runs. With `R5d`
+open in `HEAD`, a document, the target list, the needs-review register or a docs review left
+modified does not park the setup row, and the fix row is told no fix is unfinished; a source file
+modified beside a document parks it, the question naming the source file alone; and an `R5d` tick
+on disk alone is open again before the setup row, which is handed the docs step's paths. An
+unfinished test fix hands the setup row `(".",)`. With `RG`
 `[x]`, `R5d` `[-]` and `R5s` open the round statistics row runs, and a fake ticking `R5s` leads
 to the round observations row, told a row ran, whose fake ticking `R5o` leads to the round
 clarification-digest row, told a row ran, whose fake ticking `R5c` leads to the round
@@ -2539,6 +2545,11 @@ _ROUND_OBS_NARRATED: Final = "[roundobs-drive] fake R5o row ran"
 _ROUND_DIGEST_FLOW: Final = "user_review_clarification_digest"
 _ROUND_DIGEST_RESOLVED: Final = "[run-drive] phase user_review_clarification_digest: resolved"
 _ROUND_DIGEST_NARRATED: Final = "[rounddigest-drive] fake R5c row ran"
+_DOCS_TARGET_LIST: Final = "state/docs_catalog/feat_x_doc_targets.md"
+_DOCS_REGISTER: Final = "state/docs_catalog/needs_review.md"
+# The docs step's paths with no `docs.root` configured.
+_DOCS_STEP: Final = (_DOCS_TARGET_LIST, _DOCS_REGISTER, "state/docs_catalog/reviews/")
+_DOCUMENT: Final = "handbook/guide.md"
 _ROUND_DIGEST_FILE: Final = "state/clarification_digests/feat_x.md"
 _ROUND_SUMMARY_FILE: Final = "state/run_summaries/feat_x.md"
 _ROUND_COMPLETE_FLOW: Final = "user_review_run_complete"
@@ -2941,7 +2952,8 @@ def test_only_the_active_rounds_fix_planning_walk_reaches_the_setup_row(
         (1, 1, _INTERRUPTED),
         (1, 2, _INTERRUPTED),
         (1, 3, _GATE_ROUND),
-        (1, 7, (_ROUND_STATISTICS_FILE,)),
+        (1, 7, _DOCS_STEP),
+        (1, 8, (_ROUND_STATISTICS_FILE,)),
         (1, 10, (_ROUND_DIGEST_FILE,)),
         (1, 11, (_ROUND_SUMMARY_FILE,)),
         (1, 12, ()),
@@ -2951,7 +2963,8 @@ def test_only_the_active_rounds_fix_planning_walk_reaches_the_setup_row(
         "r1-open",
         "r2-open",
         "both-resolved-rg-open",
-        "rg-resolved-r5s-open",
+        "rg-resolved-r5d-open",
+        "r5d-resolved-r5s-open",
         "r5o-resolved-r5c-open",
         "r5c-resolved-r5-open",
         "r5-resolved",
@@ -3387,6 +3400,16 @@ def test_a_test_fix_with_no_record_or_rg_ticked_parks_on_a_modified_source_file(
     question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
     assert question.startswith(_TREE_TITLE)
     assert "\n```text\nsrc/a.txt\n```\n" in question
+
+
+def test_an_unfinished_test_fix_hands_the_setup_row_the_whole_tree(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_started_test_fix(tmp_path, resolved=6, started=True)
+    handed: list[tuple[str, ...]] = []
+    _fake_round_setup(monkeypatch, lambda request: handed.append(request.interrupted_paths))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert handed == [(".",)]
 
 
 def _fake_round_statistics(
@@ -4042,6 +4065,75 @@ def test_a_parked_round_completion_holds_the_answer_it_has_not_used(
     _fake_round_complete(monkeypatch, RowOutcome("park", (2,)))
     outcome = _run(_round_request(tmp_path, root, []))
     assert outcome == EngineOutcome("park", consumed=(2,), held=(1,))
+
+
+def _set_docs_root(root: Path) -> None:
+    path = root / "devscene.config.json"
+    config = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps({**config, "docs": {"root": "handbook"}}), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "relative",
+    [_DOCUMENT, _DOCS_TARGET_LIST, _DOCS_REGISTER, "state/docs_catalog/reviews/guide.md"],
+    ids=["document", "target-list", "register", "review"],
+)
+def test_a_file_an_unfinished_docs_step_left_does_not_park(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: str
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=7)
+    _set_docs_root(root)
+    _edit_tracked(root, relative)
+    docs = _fake_round_docs(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert len(docs) == 1
+    assert _questions(root) == []
+
+
+def test_an_unfinished_docs_step_is_no_unfinished_fix(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=7)
+    # An open entry no record names as started makes the fix row run with `R3` resolved.
+    index = root / _PLAN_INDEX
+    index.write_text(_ONE_FIX.format(mark=" "), encoding="utf-8")
+    commit(root, [index], "fixture: an open fix")
+    _edit_tracked(root, _DOCS_TARGET_LIST)
+    fixes = _fake_fixes(monkeypatch, "pause")
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("pause")
+    assert [call.fix_items for call in fixes] == [FixItems(unfinished=False)]
+
+
+def test_a_source_file_modified_beside_an_unfinished_docs_steps_document_parks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=7)
+    _set_docs_root(root)
+    _edit_tracked(root, _DOCUMENT)
+    _edit_tracked(root, "src/a.txt")
+    docs = _fake_round_docs(monkeypatch, RowOutcome("pause"))
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert docs == []
+    question = (root / _CLARIFICATIONS / "question_1.md").read_text(encoding="utf-8")
+    assert question.startswith(_TREE_TITLE)
+    assert "\n```text\nsrc/a.txt\n```\n" in question
+
+
+def test_an_r5d_tick_on_disk_alone_is_open_again_and_hands_the_setup_row_the_docs_steps_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=7)
+    ledger = root / _LEDGER
+    ledger.write_text(_round_ledger(1, _round_digest(), resolved=8), encoding="utf-8")
+    seen: list[tuple[str, tuple[str, ...]]] = []
+    _fake_round_setup(
+        monkeypatch,
+        lambda request: seen.append(
+            (ledger.read_text(encoding="utf-8"), request.interrupted_paths)
+        ),
+    )
+    assert _run(_round_request(tmp_path, root, [])) == EngineOutcome("park")
+    assert seen == [(_round_ledger(1, _round_digest(), resolved=7), _DOCS_STEP)]
 
 
 def test_a_digest_left_modified_while_r5c_is_open_does_not_park(
