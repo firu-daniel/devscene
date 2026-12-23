@@ -44,7 +44,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 16. [x] **Task 16** — Describe the documents row in the flow host README _(layer: devscene-flow-host)_ _(points: 8)_
 17. [x] **Task 17** — Read the driver's `unfinished` stop in the watcher _(layer: cli)_ _(points: 15)_
 18. [x] **Task 18** — Update the shipped descriptions of the driver _(layer: cli)_ _(points: 8)_
-19. [ ] **Task 19** — Validate the graph and update the setting's reference _(layer: general)_ _(points: 10)_
+19. [x] **Task 19** — Validate the graph and update the setting's reference _(layer: general)_ _(points: 10)_
 20. [ ] **Task 20** — Document the driven docs catalog run _(layer: general)_ _(points: 15)_
 
 ## Scope register
