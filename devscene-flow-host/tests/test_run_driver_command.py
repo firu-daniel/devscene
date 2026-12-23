@@ -591,6 +591,8 @@ def test_a_graph_directory_without_the_graph_is_a_fault_naming_the_file(tmp_path
         ("handed_off", (), "A", (0, "consumed:\nnext: A\n")),
         ("handed_off", (2, 5), "A", (0, "consumed: 2 5\nnext: A\n")),
         ("handed_off", (1, 3), "done", (0, "consumed: 1 3\nnext: done\n")),
+        ("unfinished", (), None, (3, "stopped: unfinished\n")),
+        ("unfinished", (1,), None, (3, "stopped: unfinished\nconsumed: 1\n")),
         ("park", (), None, (3, "stopped: park\n")),
         ("pause", (), None, (3, "stopped: pause\n")),
         ("undelivered", (), None, (3, "stopped: undelivered\n")),

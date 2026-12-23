@@ -47,6 +47,8 @@ in that file's history:
 It formats the values the `records` readers return and reads no record line itself.
 
 Deliberately not covered:
+- `unfinished`, the run ended with an entry left open: `host/catalog_run.py` → `run_catalog_row`
+  alone returns it.
 - The convergence commits and the `P3` flip: the graph's function nodes, run by
   `PlanningFunctions` before an `End` is returned, no longer the `commit_convergence` hook
   (`host/planning_functions.py`).
@@ -110,7 +112,7 @@ from devscene_flow_host.records.ledger import (
 )
 
 StopKind: TypeAlias = Literal[
-    "handed_off", "park", "pause", "budget", "undelivered", "stop", "kill_switch"
+    "handed_off", "unfinished", "park", "pause", "budget", "undelivered", "stop", "kill_switch"
 ]
 
 PLAN_WRITER_NODE: Final = PLAN_WRITER_ENTRY

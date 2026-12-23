@@ -13,8 +13,10 @@ row's `write_ledger` node, which records them on the ledger it creates. The comm
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`; on
   the `docs` engine the line is always `next: checklist`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
-  one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
-  `park` being the engine's or the end-of-run step's, whose park never has a `held:` line;
+  one of `STOP_WORDS`' values — `unfinished`, `park`, `pause`, `budget`, `undelivered`, `stop`,
+  `kill-switch` — `unfinished` being a docs catalog run that ended with a checklist entry left
+  open, which the next launch tries again, and `park` the engine's or the end-of-run step's, whose
+  park never has a `held:` line;
   then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
   then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
   newline.
@@ -133,6 +135,7 @@ HELD_LINE: Final = "held:"
 NEXT_LINE: Final = "next: {entry}"
 STOPPED_LINE: Final = "stopped: {kind}"
 STOP_WORDS: Final[Mapping[StopKind, str]] = {
+    "unfinished": "unfinished",
     "park": "park",
     "pause": "pause",
     "budget": "budget",

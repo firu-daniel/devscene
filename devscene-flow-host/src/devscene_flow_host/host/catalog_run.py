@@ -1,0 +1,190 @@
+"""`run_catalog_row`: one drive of the `docs_catalog_documents` graph's walk, through
+`host/single_row.py` → `run_single_row`, answering whether the docs catalog run may go on or an
+entry was left open; with `CatalogFunctions`, the graph's function nodes as one GraphScene
+`FunctionHost`, and `CATALOG_FUNCTIONS`, the table of their step-mode outcomes.
+
+The rule:
+- `next_catalog_entry` is `host/next_catalog_entry.py` → `NextCatalogEntry`; `commit_catalog_entry`
+  and `leave_catalog_entry` are `host/catalog_commits.py` → `CatalogCommits`' `save` and `leave`. An
+  unknown function raises `LookupError`.
+- One `CatalogState` and one `DocsProgressStore` per drive are shared by the functions, the prompt
+  builder and the executor.
+- The executor is built at the first dispatch, so a drive that dispatches nothing reads no plugin
+  file. It keeps a writer's parity gaps only when `phases.parity` is `True`.
+- `worked_in_this_drive` is true, because the start has already run a session: no step is exempt
+  from the job's time check.
+- A walk that ends with `CatalogState.left` set is `unfinished`; every other outcome is
+  `run_single_row`'s as it came.
+
+Deliberately not covered:
+- Whether the row runs, and what its answer does to the drive: the engine's, `host/engine_run.py`.
+- Each agent's answer and its log lines: `host/docs_documents_dispatch.py`'s.
+"""
+
+from collections.abc import Callable, Mapping
+from dataclasses import replace
+from pathlib import Path
+from types import MappingProxyType
+from typing import Final
+
+from graphscene import Call, Executor, NodeResult
+
+from devscene_flow_host.host.agent_flags import agent_args, session_args, session_env
+from devscene_flow_host.host.catalog_commits import CATALOG_PHASE, CatalogCommits
+from devscene_flow_host.host.catalog_dispatch import CatalogPromptBuilder, CatalogState
+from devscene_flow_host.host.claude_executor import NODE_INACTIVITY_LIMIT_SECONDS, ClaudeExecutor
+from devscene_flow_host.host.docs_documents_dispatch import WRITE_NODE, DocsDocumentsExecutor
+from devscene_flow_host.host.docs_progress import DocsProgressStore
+from devscene_flow_host.host.next_catalog_entry import LEFT_OUTCOME, NextCatalogEntry
+from devscene_flow_host.host.node_sessions import NodeSessions
+from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME
+from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
+from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
+from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.ledger import DOCS_ENGINE
+from devscene_flow_host.records.mcp_servers import read_mcp_servers
+from devscene_flow_host.records.plugin_contracts import read_plugin_name
+
+NEXT_CATALOG_ENTRY: Final = "next_catalog_entry"
+COMMIT_CATALOG_ENTRY: Final = "commit_catalog_entry"
+LEAVE_CATALOG_ENTRY: Final = "leave_catalog_entry"
+CATALOG_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
+    {
+        # The graph names the outcome that leads to `write` as that node.
+        NEXT_CATALOG_ENTRY: WRITE_NODE,
+        COMMIT_CATALOG_ENTRY: COMMITTED_OUTCOME,
+        LEAVE_CATALOG_ENTRY: LEFT_OUTCOME,
+    }
+)
+ALREADY_PARKED_NARRATION: Final = (
+    f"{CATALOG_PHASE}: the park raised by {{node}} is still unanswered; not asked again"
+)
+
+
+class CatalogFunctions:
+    def __init__(
+        self,
+        *,
+        repo_root: Path,
+        main_repo: Path,
+        state_dir: str,
+        branch: str,
+        home: str | None,
+        state: CatalogState,
+        progress: DocsProgressStore,
+        narrate: Callable[[str], None],
+        observations: Observations,
+    ) -> None:
+        self._next = NextCatalogEntry(
+            repo_root=repo_root,
+            main_repo=main_repo,
+            state_dir=state_dir,
+            branch=branch,
+            home=home,
+            state=state,
+            progress=progress,
+            narrate=narrate,
+        )
+        self._commits = CatalogCommits(
+            repo_root=repo_root,
+            main_repo=main_repo,
+            state_dir=state_dir,
+            branch=branch,
+            home=home,
+            state=state,
+            progress=progress,
+            narrate=narrate,
+            observations=observations,
+        )
+
+    def provides(self, function: str) -> bool:
+        return function in CATALOG_FUNCTIONS
+
+    async def run(self, call: Call) -> NodeResult:
+        if call.function == NEXT_CATALOG_ENTRY:
+            return await self._next.run()
+        if call.function == COMMIT_CATALOG_ENTRY:
+            return await self._commits.save()
+        if call.function == LEAVE_CATALOG_ENTRY:
+            return await self._commits.leave()
+        raise LookupError(f"CatalogFunctions provides no function '{call.function}'")
+
+
+def _executor(
+    request: RowRequest,
+    state: CatalogState,
+    progress: DocsProgressStore,
+    sessions: NodeSessions,
+) -> Executor:
+    graph = request.graph
+    worktree = request.worktree
+    plugin_dir = request.plugin_dir
+    contracts = graph_contracts(graph, plugin_dir)
+    claude = ClaudeExecutor(
+        command=request.command,
+        plugin_dir=plugin_dir,
+        plugin_name=read_plugin_name(plugin_dir),
+        cwd=worktree,
+        contracts=contracts,
+        inactivity_limit_seconds=NODE_INACTIVITY_LIMIT_SECONDS,
+        usage_sink=sessions,
+        stream_sink=sessions,
+        agent_prompt_builder=CatalogPromptBuilder(
+            graph,
+            plugin_dir=plugin_dir,
+            repo_root=worktree,
+            state_dir=request.state_dir,
+            branch=request.branch,
+            state=state,
+            progress=progress,
+        ),
+        session_args=session_args(
+            request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
+        ),
+        agent_args=agent_args(contracts, read_mcp_servers(worktree), request.scratch),
+        env=session_env(request.environ, venv=request.venv),
+    )
+    return DocsDocumentsExecutor(
+        claude,
+        graph=graph,
+        documents=sessions.return_document,
+        state=state,
+        progress=progress,
+        repo_root=worktree,
+        main_repo=request.main_repo,
+        state_dir=request.state_dir,
+        home=request.environ.get("HOME"),
+        narrate=request.narrate,
+        observations=request.observations,
+        phase=CATALOG_PHASE,
+        keep_gaps=read_config(worktree).phases["parity"] is True,
+    )
+
+
+async def run_catalog_row(request: RowRequest) -> RowOutcome:
+    state = CatalogState()
+    progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
+    outcome = await run_single_row(
+        request,
+        functions=CatalogFunctions(
+            repo_root=request.worktree,
+            main_repo=request.main_repo,
+            state_dir=request.state_dir,
+            branch=request.branch,
+            home=request.environ.get("HOME"),
+            state=state,
+            progress=progress,
+            narrate=request.narrate,
+            observations=request.observations,
+        ),
+        executor=lambda sessions: _executor(request, state, progress, sessions),
+        pause_phase=CATALOG_PHASE,
+        already_parked=ALREADY_PARKED_NARRATION,
+        reentry_command=REENTRY_COMMANDS[DOCS_ENGINE],
+        worked_in_this_drive=True,
+    )
+    if outcome.kind == "handed_off" and state.left:
+        return replace(outcome, kind="unfinished")
+    return outcome

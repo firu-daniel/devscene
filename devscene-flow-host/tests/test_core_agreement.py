@@ -2,7 +2,8 @@
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
 `cli/templates/scripts/flows/task_setup.graph.json`, its user-review setup graph,
 `cli/templates/scripts/flows/user_review_setup.graph.json`, its docs catalog setup graph,
-`cli/templates/scripts/flows/docs_catalog_setup.graph.json`, its fix-planning graph,
+`cli/templates/scripts/flows/docs_catalog_setup.graph.json`, its docs catalog documents graph,
+`cli/templates/scripts/flows/docs_catalog_documents.graph.json`, its fix-planning graph,
 `cli/templates/scripts/flows/user_review_fix_planning.graph.json`, its user-review fixes graph,
 `cli/templates/scripts/flows/user_review_fixes.graph.json`, its user-review UI-test plan graph,
 `cli/templates/scripts/flows/user_review_ui_test_plan.graph.json`, its unit-loop graph,
@@ -66,8 +67,8 @@ to `tick` and the capped `redo` route back to the writer; for both docs-survey, 
 branch-statistics, both improvement-observations, both clarification-digest and both run-complete
 graphs check 14
 requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's `land`, `save`,
-`close` and `finish` — and refuses to pass when an owner document, section or phrase yields
-nothing; and
+`close` and `finish`, and for the docs catalog documents graph none of `save` — and refuses to
+pass when an owner document, section or phrase yields nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
 ledger template and the graphs — check 15 `phase-table`, one planted case per clause, the `docs`
 engine alone needing no template block and holding no phase row. The two
@@ -124,6 +125,7 @@ _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
 _DOCS_SETUP_GRAPH = _FLOWS / "docs_catalog_setup.graph.json"
+_DOCS_DOCUMENTS_GRAPH = _FLOWS / "docs_catalog_documents.graph.json"
 _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
 _UPDATE_GRAPH = _FLOWS / "user_review_ui_test_plan.graph.json"
@@ -720,6 +722,27 @@ def test_a_docs_catalog_setup_graph_with_no_checklist_node_is_found() -> None:
             "nodes",
             "missing-checklist-stops: flow 'docs_catalog_setup' has no 'check_checklist'"
             " function node",
+        )
+    ]
+
+
+def test_the_real_docs_catalog_documents_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_DOCS_DOCUMENTS_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_catalog_heading_missing_from_the_instructions_is_found(tmp_path: Path) -> None:
+    core = CORE_FOR_FLOW["docs_catalog_documents"]
+    _plant(tmp_path, core)
+    graph = load_graph_file(_DOCS_DOCUMENTS_GRAPH)
+    assert core_agreement_violations(graph, tmp_path) == []
+
+    _replace(tmp_path, core, "### The revision dispatch\n", "### The second dispatch\n")
+    assert core_agreement_violations(graph, tmp_path) == [
+        Violation(
+            "nodes.revise.promptSource",
+            "prompt-source-in-core: the heading '### The revision dispatch' is not under"
+            " '## Per-entry loop (walk `[ ]` entries top-to-bottom)' in"
+            f" '{tmp_path / core}'",
         )
     ]
 
