@@ -23,6 +23,11 @@
 - [ ] Name, in the docstring, the writer of each line form read, and that no bash reader of them exists except the checklist's box form.
 - [ ] Cases: each cause of `require_finished_checklist`, with its exact message; a run over several launches; an entry ticked before the run started; a run whose first commit adds the checklist with its first document; parity off, on with none, and on with gaps; a task run's dispatch-additions block left out; and, for each field, that field `Unreadable` while the others stay whole.
 
+**Deviations from plan:**
+
+- `records/docs_catalog_scope.py` is edited too: `added_lines` takes an optional `starting` tuple. `AddedLines.gone` is a bare count, so the parity gaps' "only lines starting `- ` or `* `" could not be applied to it from outside. With no `starting` given, its results are unchanged.
+- **Assumption:** a parity gap's entry is given without its `- ` or `* ` marker, as a needs-review entry is without its `- `; reversible, since the section prints only the count.
+
 **Verification:**
 
 - `bash scripts/python-service.sh --package devscene-run-report test tests/test_docs_catalog_run.py` passes, with every expected value a literal.

@@ -15,7 +15,8 @@ own commit is a `RecordError`. A file's text is `""` where the commit does not h
 
 `added_lines` counts a line as added when an own commit holds it and that commit's first parent does
 not. A blank line and a line starting with `#` never count. With `sectioned`, the same text under
-two `## ` headings is two lines.
+two `## ` headings is two lines. With `starting`, only a line starting with one of its texts counts,
+in `held` and in `gone` alike.
 
 It returns values and decides no wording.
 
@@ -88,13 +89,19 @@ class CatalogScope:
         return self._texts[key]
 
 
-def added_lines(scope: CatalogScope, rel: str, *, sectioned: bool = False) -> AddedLines:
+def added_lines(
+    scope: CatalogScope, rel: str, *, sectioned: bool = False, starting: tuple[str, ...] = ("",)
+) -> AddedLines:
     added: dict[tuple[str, str], None] = {}
     for commit in scope.commits:
         if rel in commit.paths:
             before = _lines(scope.text_before(commit, rel), sectioned)
             after = _lines(scope.text_after(commit, rel), sectioned)
-            added.update((line, None) for line in after if line not in before)
+            added.update(
+                (line, None)
+                for line in after
+                if line not in before and line[1].startswith(starting)
+            )
     if not added:
         return AddedLines(held=(), gone=0)
     now = _lines(scope.text_now(rel), sectioned)
