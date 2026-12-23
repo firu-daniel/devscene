@@ -23,3 +23,8 @@
 
 - `test_docs_catalog_documents_drive.py` passes.
 - For every commit a drive makes, a check in the support module finds each box ticked in it to have its document in the same tree.
+
+**Deviations from plan:**
+
+- **Assumption:** "each box ticked in it" is read as each box the commit ticks against its parent, because `OPEN_CHECKLIST` holds ticked entries whose documents the start's suites never plant. Reversible: it is one set difference in `docs_catalog_drive_run.py` → `assert_ticks_have_documents`.
+- The start's two suites, `test_docs_catalog_setup_drive.py` and `test_docs_catalog_setup_interruptions.py`, use the changed support module but were not run, since this task does not edit them: deferred to the Run gates phase. That they keep passing rests on reading: their names, defaults and `Drive` equality are unchanged.

@@ -38,7 +38,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 10. [x] **Task 10** — Commit an entry, or leave it open with its cause _(layer: devscene-flow-host)_ _(points: 20)_
 11. [x] **Task 11** — Run the documents graph as one row _(layer: devscene-flow-host)_ _(points: 15)_
 12. [x] **Task 12** — Drive the documents row after the start _(layer: devscene-flow-host)_ _(points: 20)_
-13. [ ] **Task 13** — Prove the documents through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
+13. [x] **Task 13** — Prove the documents through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 14. [ ] **Task 14** — Prove an entry left open ends the run _(layer: devscene-flow-host)_ _(points: 15)_
 15. [ ] **Task 15** — Prove an interrupted run goes on at its step _(layer: devscene-flow-host)_ _(points: 20)_
 16. [ ] **Task 16** — Describe the documents row in the flow host README _(layer: devscene-flow-host)_ _(points: 8)_

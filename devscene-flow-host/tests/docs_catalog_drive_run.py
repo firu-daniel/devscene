@@ -1,48 +1,58 @@
-"""The rule this module exists to enforce: the suites that drive a docs catalog run's start end to
-end share one planted run, driven through `devscene-run-driver --engine docs` over the real graph,
-the real `plugin/` and the real screen script, in which the only session is the screen's reviewer
-and the only commit is a re-screened checklist edit: a drive that launches another agent or asks
-for another commit fails its case. `OPEN_CHECKLIST` leaves the `INDEX` alone open, so the documents
-row has nothing to write.
+"""The rule this module exists to enforce: the suites that drive a docs catalog run end to end share
+one planted run, driven through `devscene-run-driver --engine docs` over the real graphs, the real
+`plugin/` and the real screen script. Its only sessions are the screen's reviewer and the
+`docs-writer` and `docs-reviewer` sessions the drive scripts, and its only commits a re-screened
+checklist edit and a document's: a drive that launches another agent, or one of those two more often
+than scripted, or asks for another commit, fails its case. So does a drive with a commit that ticks
+a box whose document is not in the same tree. `OPEN_CHECKLIST` leaves the `INDEX` alone open, so the
+documents row has nothing to write.
 
 `DocsCatalogRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding
-a committed configuration with `phases.docs` on, the state directory's committed
-`docs_catalog/README.md`, as `init` leaves one, and, unless `checklist` is `None`, the committed
-checklist; and the main checkout `main`, carrying the commit wrapper below, a screen script that
-hands every call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore
-fakes.
+a committed configuration with `phases.docs` on, `docs.root` at `docs` and `phases.parity` as
+`parity` says, the state directory's committed `docs_catalog/README.md`, as `init` leaves one, the
+committed `documents` and, unless `checklist` is `None`, the committed checklist; and the main
+checkout `main`, carrying the commit wrapper below, a screen script that hands every call to the
+real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
 - `drive` runs `main` once in this process. `killed_drive` runs it as a process of its own, holds
   the reviewer open, and ends the driver with `SIGKILL` once that session has started.
 - Every drive, `killed_drive`'s child included, runs with `PD_BACKOFF_SECS` at `0`.
-- `Reviewer` scripts every session of one drive: `steps` are `fake_claude.py`'s, and each path in
-  `raises` is created, empty, before the session says anything. `answers` is a session that returns
-  a verdict.
+- `Reviewer` scripts every screen session of one drive: `steps` are `fake_claude.py`'s, and each
+  path in `raises` is created, empty, before the session says anything. `answers` is a session that
+  returns a verdict.
+- `docs_writer` and `docs_reviewer` script those agents' sessions of one drive, in order, as
+  `fake_planning_agent.py`'s entries; `docs_drive_run.py` → `writes` builds a writer's and `reviews`
+  here a reviewer's.
 - `clone_afresh` makes `copy` a new clone of the run copy's branch, so only what was committed is
   in it.
-- The wrapper commits the `--path` files alone, under the subject `unit-commit-lib.sh` →
-  `ucl_artifact` gives `rescreened-input`, and answers exit `3` when nothing is staged, as the real
-  one does.
+- The wrapper commits, for `rescreened-input`, the `--path` files alone, under the subject
+  `unit-commit-lib.sh` → `ucl_artifact` gives; for `docs-catalog-document`, the document, the
+  checklist and each other `--path` that exists, under `docs: ` and the document's first heading.
+  It refuses a document that is no regular file, and answers exit `3` when nothing is staged, as
+  the real one does. `document_calls` holds every document call.
 
 Deliberately not covered:
-- The real wrapper's refusals and its push: the `cli` suite's.
+- The real wrapper's other refusals, its cut of a long subject and its push: the `cli` suite's.
 """
 
 import io
 import json
 import os
+import re
 import shlex
 import signal
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 import pytest
 
 import fake_claude
+import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
 from drive_scripts import plant_drive_scripts
 from round_fixtures import commit, git
@@ -54,12 +64,17 @@ _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _BRANCH: Final = "feat_x"
 _REVIEWER: Final = "devscene:prompt-injection-reviewer"
 _README: Final = "state/docs_catalog/README.md"
+_TICKED_BOX: Final = re.compile(r"^- \[x\] `[^`]+` · \S+ · (\S+)$", re.MULTILINE)
 _DEADLINE_SECONDS: Final = 60.0
 _POLL_SECONDS: Final = 0.02
 
 FLOWS: Final = _SCRIPTS / "flows"
 CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
+NEEDS_REVIEW: Final = "state/docs_catalog/needs_review.md"
+PARITY_GAPS: Final = "state/docs_catalog/parity_gaps.md"
 PAIRS: Final = "state/clarifications/feat_x"
+DOCS_WRITER: Final = "devscene:docs-writer"
+DOCS_REVIEWER: Final = "devscene:docs-reviewer"
 OPEN_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
@@ -75,16 +90,34 @@ OPEN_CHECKLIST: Final = (
 # Called as `--repo <copy> --artifact <kind> [--path <p>]… [--push]`.
 _WRAPPER: Final = (
     'repo="$2"\n'
-    'if [ "$4" != rescreened-input ]; then\n'
-    '  printf \'%s\\n\' "${*:3}" >>"$refused"\n'
-    '  echo "error: unexpected artifact $4"; exit 1\n'
-    "fi\n"
-    'paths=(); previous=""\n'
+    'given=(); previous=""\n'
     'for word in "$@"; do\n'
-    '  if [ "$previous" = --path ]; then paths+=("$word"); fi\n'
+    '  if [ "$previous" = --path ]; then given+=("$word"); fi\n'
     '  previous="$word"\n'
     "done\n"
-    "subject='chore: Commit re-screened input edit for feat_x'\n"
+    'case "$4" in\n'
+    "  rescreened-input)\n"
+    "    subject='chore: Commit re-screened input edit for feat_x'\n"
+    '    paths=("${given[@]}")\n'
+    "    ;;\n"
+    "  docs-catalog-document)\n"
+    '    printf \'%s\\n\' "${*:3}" >>"$calls"\n'
+    '    document="${given[0]}"\n'
+    '    if [ ! -f "$repo/$document" ]; then\n'
+    "      echo \"error: refusing to commit: --path '$document' is not a regular file\"\n"
+    "      exit 1\n"
+    "    fi\n"
+    '    subject="docs: $(sed -n \'s/^# //p\' "$repo/$document" | head -n 1)"\n'
+    f'    paths=("$document" {CHECKLIST})\n'
+    '    for path in "${given[@]:1}"; do\n'
+    '      if [ -e "$repo/$path" ]; then paths+=("$path"); fi\n'
+    "    done\n"
+    "    ;;\n"
+    "  *)\n"
+    '    printf \'%s\\n\' "${*:3}" >>"$refused"\n'
+    '    echo "error: unexpected artifact $4"; exit 1\n'
+    "    ;;\n"
+    "esac\n"
     'g() { git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
     'g add -- "${paths[@]}" || exit 1\n'
     'if g diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi\n'
@@ -118,6 +151,24 @@ def answers(verdict: Mapping[str, object], *, raises: Sequence[Path] = ()) -> Re
 SAFE: Final = answers({"outcome": "SAFE"})
 
 
+def review_file(slug: str, n: int = 0) -> str:
+    return f"state/docs_catalog/reviews/{slug}/review_{n}.md"
+
+
+def reviews(
+    slug: str,
+    n: int = 0,
+    *,
+    outcome: Literal["PASS", "FAIL"] = "PASS",
+    summary: str = "accurate",
+) -> dict[str, object]:
+    findings = review_file(slug, n)
+    return {
+        "return": {"outcome": outcome, "findings_file": findings, "summary": summary},
+        "writes": {findings: f"verdict: {outcome}\n{summary}\n"},
+    }
+
+
 @dataclass(frozen=True)
 class Commit:
     subject: str
@@ -125,13 +176,31 @@ class Commit:
 
 
 @dataclass(frozen=True)
+class Session:
+    agent: str
+    prompt: str
+
+
+@dataclass(frozen=True)
 class Drive:
-    """`answer` is the exit status, stdout and stderr; `prompts` has one item per session, in launch
-    order; `commits` is oldest first."""
+    """`answer` is the exit status, stdout and stderr; `prompts` has one item per screen session and
+    `documents` one per session of the two docs agents, each in launch order; `commits` is oldest
+    first."""
 
     answer: tuple[int, str, str]
     prompts: tuple[str, ...]
     commits: tuple[Commit, ...]
+    documents: tuple[Session, ...] = ()
+
+
+@dataclass(frozen=True)
+class _Launch:
+    """`argv` is the command's arguments, `sessions` the log its sessions write, and `scripted` how
+    many sessions each docs agent has a script for."""
+
+    argv: list[str]
+    sessions: Path
+    scripted: Mapping[str, int]
 
 
 class DocsCatalogRun:
@@ -141,6 +210,8 @@ class DocsCatalogRun:
         monkeypatch: pytest.MonkeyPatch,
         *,
         checklist: str | None = OPEN_CHECKLIST,
+        documents: Mapping[str, str] | None = None,
+        parity: bool = False,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -154,13 +225,15 @@ class DocsCatalogRun:
         self._sessions = tmp_path / "sessions"
         self._scratch = tmp_path / "scratch"
         self._refused = tmp_path / "refused-commits.log"
+        self._calls = tmp_path / "document-calls.log"
         self._drives = 0
         config = json.dumps(
             {
                 "defaultBranch": "main",
                 "stateDir": "state",
                 "scriptsDir": "bin",
-                "phases": {"parity": False, "qa": False, "docs": True},
+                "phases": {"parity": parity, "qa": False, "docs": True},
+                "docs": {"root": "docs"},
             }
         )
         for directory in (self.copy, self.main_repo, self._sessions, self._scratch):
@@ -172,13 +245,15 @@ class DocsCatalogRun:
         screen = shlex.quote(str(_SCRIPTS / "prompt-injection-screen.sh"))
         _script(bin_dir / "prompt-injection-screen.sh", f'exec bash {screen} "$@"\n')
         refused = f"refused={shlex.quote(str(self._refused))}\n"
-        _script(bin_dir / "commit-on-branch.sh", refused + _WRAPPER)
+        calls = f"calls={shlex.quote(str(self._calls))}\n"
+        _script(bin_dir / "commit-on-branch.sh", refused + calls + _WRAPPER)
         git(self.copy, "init", "-q", "-b", _BRANCH)
-        self.write(_README, "# Docs catalog\n")
-        planted = [self.copy / "devscene.config.json", self.copy / _README]
+        texts = {_README: "# Docs catalog\n", **(documents or {})}
         if checklist is not None:
-            self.write(CHECKLIST, checklist)
-            planted.append(self.copy / CHECKLIST)
+            texts[CHECKLIST] = checklist
+        for relative, text in texts.items():
+            self.write(relative, text)
+        planted = [self.copy / relative for relative in ("devscene.config.json", *texts)]
         commit(self.copy, planted, "fixture")
 
     # --- the run copy ---------------------------------------------------------------------------
@@ -191,8 +266,8 @@ class DocsCatalogRun:
     def read(self, relative: str) -> str:
         return (self.copy / relative).read_bytes().decode("utf-8")
 
-    def committed(self, relative: str) -> str:
-        return git(self.copy, "show", f"HEAD:{relative}")
+    def committed(self, relative: str, revision: str = "HEAD") -> str:
+        return git(self.copy, "show", f"{revision}:{relative}")
 
     def exists(self, relative: str) -> bool:
         return (self.copy / relative).exists()
@@ -203,6 +278,18 @@ class DocsCatalogRun:
     def questions(self) -> list[str]:
         return sorted(path.name for path in (self.copy / PAIRS).rglob("question_*.md"))
 
+    def document_calls(self) -> list[str]:
+        """What follows `--repo <copy>` in every document commit call, over every drive."""
+        if not self._calls.exists():
+            return []
+        return self._calls.read_text(encoding="utf-8").splitlines()
+
+    def uncommitted_documents(self) -> list[str]:
+        """The status lines of the docs tree and the docs catalog."""
+        paths = ("docs", "state/docs_catalog")
+        status = git(self.copy, "status", "--porcelain", "--untracked-files=all", "--", *paths)
+        return status.splitlines()
+
     def clone_afresh(self) -> None:
         self._clones.mkdir(exist_ok=True)
         clone = self._clones / str(self._drives)
@@ -211,20 +298,27 @@ class DocsCatalogRun:
 
     # --- driving --------------------------------------------------------------------------------
 
-    def drive(self, reviewer: Reviewer = SAFE, *, flows: Path = FLOWS) -> Drive:
-        argv, sessions = self._planted(reviewer, flows)
+    def drive(
+        self,
+        reviewer: Reviewer = SAFE,
+        *,
+        flows: Path = FLOWS,
+        docs_writer: Sequence[Mapping[str, object]] = (),
+        docs_reviewer: Sequence[Mapping[str, object]] = (),
+    ) -> Drive:
+        launch = self._planted(reviewer, flows, docs_writer, docs_reviewer)
         before = self._head()
         out, err = io.StringIO(), io.StringIO()
-        status = main(argv, stdout=out, stderr=err)
-        return self._drive((status, out.getvalue(), err.getvalue()), sessions, before)
+        status = main(launch.argv, stdout=out, stderr=err)
+        return self._drive((status, out.getvalue(), err.getvalue()), launch, before)
 
     def killed_drive(self) -> Drive:
         release = self._scratch / f"release-{self._drives}"
         init, reply = SAFE.steps
-        argv, sessions = self._planted(Reviewer((init, {"wait_for": str(release)}, reply)), FLOWS)
+        launch = self._planted(Reviewer((init, {"wait_for": str(release)}, reply)), FLOWS)
         before = self._head()
         process = subprocess.Popen(
-            [sys.executable, "-m", "devscene_flow_host.commands.run_driver", *argv],
+            [sys.executable, "-m", "devscene_flow_host.commands.run_driver", *launch.argv],
             # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
             env={**os.environ, "TMPDIR": str(self._scratch)},
             stdout=subprocess.PIPE,
@@ -233,7 +327,7 @@ class DocsCatalogRun:
         )
         try:
             deadline = time.monotonic() + _DEADLINE_SECONDS
-            while not _started(sessions) and process.poll() is None:
+            while not _started(launch.sessions) and process.poll() is None:
                 assert time.monotonic() < deadline, "the reviewer's session never started"
                 time.sleep(_POLL_SECONDS)
         finally:
@@ -242,19 +336,41 @@ class DocsCatalogRun:
             release.touch()
             stdout, stderr = process.communicate(timeout=_DEADLINE_SECONDS)
         assert process.returncode == -signal.SIGKILL, stderr
-        return self._drive((process.returncode, stdout, stderr), sessions, before)
+        return self._drive((process.returncode, stdout, stderr), launch, before)
 
-    def _planted(self, reviewer: Reviewer, flows: Path) -> tuple[list[str], Path]:
-        """The command's arguments, and the log its sessions write."""
+    def _planted(
+        self,
+        reviewer: Reviewer,
+        flows: Path,
+        docs_writer: Sequence[Mapping[str, object]] = (),
+        docs_reviewer: Sequence[Mapping[str, object]] = (),
+    ) -> _Launch:
         self._drives += 1
         folder = self._sessions / str(self._drives)
         folder.mkdir()
         sessions = folder / "argv.jsonl"
-        session = fake_claude.plant(folder, {"steps": [dict(step) for step in reviewer.steps]})
+        screen = fake_claude.plant(folder, {"steps": [dict(step) for step in reviewer.steps]})
+        docs = fake_planning_agent.plant(
+            folder,
+            {
+                "calls_log": str(folder / "docs-calls.jsonl"),
+                "returns": {
+                    "docs-writer": [dict(entry) for entry in docs_writer],
+                    "docs-reviewer": [dict(entry) for entry in docs_reviewer],
+                },
+            },
+        )
         cli = folder / "agent-cli"
         raised = "".join(f": >{shlex.quote(str(path))}\n" for path in reviewer.raises)
-        words = (sys.executable, "-c", _RECORDER, str(sessions), *session)
-        _script(cli, f'{raised}exec {shlex.join(words)} "$@"\n')
+        recorder = (sys.executable, "-c", _RECORDER, str(sessions))
+        _script(
+            cli,
+            'case " $* " in\n'
+            f'  *" --agent {DOCS_WRITER} "* | *" --agent {DOCS_REVIEWER} "*)\n'
+            f'    exec {shlex.join((*recorder, *docs))} "$@" ;;\n'
+            "esac\n"
+            f'{raised}exec {shlex.join((*recorder, *screen))} "$@"\n',
+        )
         argv = [
             *("--engine", "docs"),
             *("--branch", _BRANCH),
@@ -267,24 +383,49 @@ class DocsCatalogRun:
             "--",
             str(cli),
         ]
-        return argv, sessions
+        scripted = {DOCS_WRITER: len(docs_writer), DOCS_REVIEWER: len(docs_reviewer)}
+        return _Launch(argv, sessions, scripted)
 
     def _head(self) -> str:
         return git(self.copy, "rev-parse", "HEAD").strip()
 
-    def _drive(self, answer: tuple[int, str, str], sessions: Path, before: str) -> Drive:
+    def _drive(self, answer: tuple[int, str, str], launch: _Launch, before: str) -> Drive:
         refused = self._refused.read_text(encoding="utf-8") if self._refused.exists() else ""
         assert refused == "", f"the drive asked for another commit: {refused}"
+        started = _sessions(launch.sessions)
+        documents = tuple(session for session in started if session.agent != _REVIEWER)
+        for agent, count in Counter(session.agent for session in documents).items():
+            scripted = launch.scripted.get(agent, 0)
+            assert count <= scripted, f"{count} sessions of {agent}, {scripted} scripted"
+        shas = git(self.copy, "log", "--reverse", "--format=%H", f"{before}..HEAD").splitlines()
+        for sha in shas:
+            assert_ticks_have_documents(self.copy, sha)
         commits = tuple(
             Commit(
                 git(self.copy, "show", "-s", "--format=%s", sha).strip(),
                 tuple(git(self.copy, "show", "--format=", "--name-only", sha).splitlines()),
             )
-            for sha in git(
-                self.copy, "log", "--reverse", "--format=%H", f"{before}..HEAD"
-            ).splitlines()
+            for sha in shas
         )
-        return Drive(answer, _prompts(sessions), commits)
+        prompts = tuple(session.prompt for session in started if session.agent == _REVIEWER)
+        return Drive(answer, prompts, commits, documents)
+
+
+def assert_ticks_have_documents(repo: Path, sha: str) -> None:
+    """Each box ticked in the commit and not in its parent has its document in the commit's tree."""
+    ticked = _ticked_documents(repo, sha) - _ticked_documents(repo, f"{sha}~1")
+    missing = sorted(ticked - _tree(repo, sha))
+    assert missing == [], f"a commit ticks a box without its document: {missing}"
+
+
+def _ticked_documents(repo: Path, revision: str) -> set[str]:
+    if CHECKLIST not in _tree(repo, revision):
+        return set()
+    return set(_TICKED_BOX.findall(git(repo, "show", f"{revision}:{CHECKLIST}")))
+
+
+def _tree(repo: Path, revision: str) -> set[str]:
+    return set(git(repo, "ls-tree", "-r", "--name-only", revision).splitlines())
 
 
 def _script(path: Path, body: str) -> None:
@@ -296,12 +437,11 @@ def _started(sessions: Path) -> bool:
     return sessions.exists() and sessions.read_text(encoding="utf-8").endswith("\n")
 
 
-def _prompts(sessions: Path) -> tuple[str, ...]:
-    if not sessions.exists():
+def _sessions(log: Path) -> tuple[Session, ...]:
+    if not log.exists():
         return ()
-    prompts = []
-    for line in sessions.read_text(encoding="utf-8").splitlines():
+    started = []
+    for line in log.read_text(encoding="utf-8").splitlines():
         argv = json.loads(line)
-        assert argv[argv.index("--agent") + 1] == _REVIEWER
-        prompts.append(str(argv[argv.index("-p") + 1]))
-    return tuple(prompts)
+        started.append(Session(argv[argv.index("--agent") + 1], argv[argv.index("-p") + 1]))
+    return tuple(started)
