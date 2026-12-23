@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `DocsDocumentCommits` commits a document with its tick and
 its records, closes a target that cannot be written or committed so that nothing of it lands later,
 and commits what the list still holds at the end, with two calls of the wrapper at most for each
-commit, the same answer when run again, and never a raise or a `Failed`.
+commit, the same answer when run again, and never a raise or a `Failed`. Told a user-review round,
+it changes that round's section alone; told an entry, it reports a failed push under it.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. The commit wrapper is a stub that really commits the list and its `--path`
@@ -28,6 +29,7 @@ from graphscene import Completed
 from devscene_flow_host.host.docs_document_commits import DocsDocumentCommits
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.records.ledger import REVIEW_STATISTICS_ENTRY
 from round_fixtures import commit, git
 
 _LIST: Final = "state/docs_catalog/feat_x_doc_targets.md"
@@ -115,9 +117,15 @@ _OLD_OPEN: Final = _entry(" ", "old", "docs/old.md")
 
 class _Run:
     """A run copy on `feat_x` whose `HEAD` holds `docs/old.md` and the list with `entries`, beside a
-    main checkout that holds the stub wrapper."""
+    main checkout that holds the stub wrapper. `entries` are the task section's; with `task`, those
+    are, and `entries` are the section's of the first user-review round, after it."""
 
-    def __init__(self, tmp_path: Path, entries: str = _GUIDE, actions: str = "") -> None:
+    def __init__(
+        self, tmp_path: Path, entries: str = _GUIDE, actions: str = "", *, task: str | None = None
+    ) -> None:
+        self.task = task
+        # Empty, the commits are told no run and no entry, and take their defaults.
+        self.told: dict[str, str] = {} if task is None else {"run": "user_review round 1"}
         self.root = tmp_path / "copy"
         self.main = tmp_path / "main"
         (self.main / "bin").mkdir(parents=True)
@@ -149,6 +157,13 @@ class _Run:
         return path
 
     def list_text(self, entries: str) -> str:
+        if self.task is not None:
+            return (
+                "# Documentation targets — feat_x\n\n## Survey — task\n"
+                f"- surveyed: 4567def\n- result: targets\n{self.task}\n"
+                "## Survey — user_review round 1\n"
+                f"- surveyed: 0123abc\n- result: targets\n{entries}"
+            )
         return (
             "# Documentation targets — feat_x\n\n## Survey — task\n"
             f"- surveyed: 0123abc\n- result: targets\n{entries}"
@@ -198,6 +213,7 @@ class _Run:
             progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
+            **self.told,
         )
         step = {"save": commits.save, "close": commits.close, "finish": commits.finish}[node]
         result = asyncio.run(step())
@@ -629,3 +645,49 @@ def test_a_list_that_is_gone_is_finished(tmp_path: Path) -> None:
     assert run.calls == []
     assert len(run.lines) == 1
     assert run.lines[0].startswith("D: docs phase: the target list was not finished: ")
+
+
+# --- a user-review round's section, after the task's --------------------------------------------
+
+
+@pytest.mark.parametrize("actions", ["", "late"])
+def test_a_rounds_tick_and_missed_documents_land_in_its_section(
+    tmp_path: Path, actions: str
+) -> None:
+    run = _Run(tmp_path, actions=actions, task=_GUIDE + _OLD_OPEN)
+    run.written(missed=("old", "gone"))
+    assert run.answer("save") == "committed"
+    assert run.commits == 1
+    assert run.holds(
+        _GUIDE_DONE
+        + _missed(" ", "old", "docs/old.md")
+        + _missed("-", "gone", "none", "no single document named gone")
+    )
+
+
+def test_a_rounds_skip_lands_in_its_section_with_its_cause(tmp_path: Path) -> None:
+    run = _Run(tmp_path, task=_GUIDE)
+    run.write_record("open", cause="blocked")
+    assert run.answer("close") == "closed"
+    assert run.holds(_entry("-", "guide", "docs/guide.md", "blocked"))
+
+
+def test_a_rounds_totals_count_its_section_alone(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE_DONE, task=_MIXED)
+    assert run.answer("finish") == "finished"
+    assert run.lines == ["D: docs phase: 1 written, 0 skipped, 0 open"]
+
+
+@pytest.mark.parametrize("node", ["save", "close"])
+def test_a_failed_push_is_reported_under_the_entry_told(tmp_path: Path, node: str) -> None:
+    run = _Run(tmp_path, actions="failed")
+    run.told = {"entry": REVIEW_STATISTICS_ENTRY}
+    run.written()
+    run.answer(node)
+    assert run.lines[1] == "D: the push did not land: failed"
+    assert run.observations.added[0] == (
+        "silent-failure",
+        "A branch-statistics commit could not be pushed",
+        "pushed: failed",
+        "the landed commit stays unpushed until the next push",
+    )

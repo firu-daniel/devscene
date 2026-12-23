@@ -27,7 +27,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_docs_driver
 2. [x] **Task 2** — Say in the state-directory READMEs and the config model that the driver runs a round's docs phase _(layer: cli)_ _(points: 10)_
 3. [x] **Task 3** — Keep the docs row's park answers from every agent and describe the row in the flow document _(layer: plugin)_ _(points: 10)_
 4. [x] **Task 4** — Build and edit the target list's section of any run _(layer: devscene-flow-host)_ _(points: 15)_
-5. [ ] **Task 5** — Survey, choose targets and commit documents for any run _(layer: devscene-flow-host)_ _(points: 20)_
+5. [x] **Task 5** — Survey, choose targets and commit documents for any run _(layer: devscene-flow-host)_ _(points: 20)_
 6. [ ] **Task 6** — Let the driver flip `R5d`, report its push and undo its uncommitted tick _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Name what an unfinished docs step leaves modified, and put it back _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Let `DocsSurveyFunctions` serve a round and leave nothing modified _(layer: devscene-flow-host)_ _(points: 20)_

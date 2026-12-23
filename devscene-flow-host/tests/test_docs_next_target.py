@@ -2,7 +2,8 @@
 the list, `HEAD`, the documents and the progress record on disk, answers the same when asked again
 with nothing changed, puts back whatever an interrupted writer left before it asks for a document
 again, closes a target whose document keeps changing, gives each target the changes it is to be
-written from, and ends the phase, never the run, on an error.
+written from, and ends the phase, never the run, on an error. Told a user-review round, it reads and
+changes that round's section alone.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. Every expected value is a literal written from the task plan's rules, never
@@ -76,11 +77,22 @@ class _Run:
     """`feat_x`, cut from a `dev` that holds `docs/old.md` and, with `index`, `docs/INDEX.md`. Its
     first commit is the surveyed one, its second holds the list with `entries`. Each of `earlier` is
     the entries of a section before the run's own, with a surveyed commit of its own before those
-    two: the first section's changes `src/early_1.py`, the second's `src/early_2.py`."""
+    two: the first section's changes `src/early_1.py`, the second's `src/early_2.py`.
+    The run's own section is the task's, after rounds'; with `survey` it is that round's, and the
+    first of `earlier` is the task's."""
 
     def __init__(
-        self, tmp_path: Path, entries: str, *, index: bool = False, earlier: tuple[str, ...] = ()
+        self,
+        tmp_path: Path,
+        entries: str,
+        *,
+        index: bool = False,
+        earlier: tuple[str, ...] = (),
+        survey: str | None = None,
     ) -> None:
+        self.survey = survey
+        # Empty, the step is told no run and takes its default.
+        self.told: dict[str, str] = {} if survey is None else {"run": survey}
         self.root = tmp_path / "copy"
         self.root.mkdir()
         git(self.root, "init", "-q", "-b", "dev")
@@ -114,15 +126,15 @@ class _Run:
         return path
 
     def list_text(self, entries: str) -> str:
+        names = [f"user_review round {number}" for number in range(1, len(self.earlier) + 1)]
+        if self.survey is not None:
+            names = ["task", *names][: len(self.earlier)]
         before = "".join(
-            f"## Survey — user_review round {number}\n"
-            f"- surveyed: {surveyed}\n- result: targets\n{held}\n"
-            for number, (surveyed, held) in enumerate(
-                zip(self.earlier_surveyed, self.earlier, strict=True), start=1
-            )
+            f"## Survey — {name}\n- surveyed: {surveyed}\n- result: targets\n{held}\n"
+            for name, surveyed, held in zip(names, self.earlier_surveyed, self.earlier, strict=True)
         )
         return (
-            f"# Documentation targets — feat_x\n\n{before}## Survey — task\n"
+            f"# Documentation targets — feat_x\n\n{before}## Survey — {self.survey or 'task'}\n"
             f"- surveyed: {self.surveyed}\n- result: targets\n{entries}"
         )
 
@@ -158,6 +170,7 @@ class _Run:
             progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
+            **self.told,
         )
         result = asyncio.run(step.run())
         assert isinstance(result, Completed)
@@ -600,6 +613,48 @@ def test_an_earlier_section_broken_on_disk_is_put_back(tmp_path: Path) -> None:
         "no '- result:' line under '## Survey — user_review round 1'"
     ]
     assert run.observations.added == []
+
+
+# --- a user-review round's section, after the task's --------------------------------------------
+
+
+_ROUND: Final = "user_review round 1"
+
+
+def test_a_rounds_target_gets_the_commits_after_the_tasks_survey(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_OLD_OPEN,), survey=_ROUND)
+    assert run.answer() == "write"
+    assert run.target == "guide"
+    assert run.progress.read() == run.record("open")
+    assert run.state.range == run.later_commits(run.earlier_surveyed[0])
+    assert run.quiet()
+
+
+def test_a_target_a_round_took_over_gets_the_whole_branch(tmp_path: Path) -> None:
+    moved = _entry("-", "guide", "docs/guide.md", cause="moved to user_review round 1")
+    run = _Run(tmp_path, _GUIDE, earlier=(moved,), survey=_ROUND)
+    assert run.answer() == "write"
+    assert run.target == "guide"
+    assert run.state.range == run.whole_branch("src/a.py", "src/early_1.py")
+    assert run.quiet()
+
+
+def test_the_index_step_joins_the_rounds_section(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE_DONE, index=True, earlier=(_OLD_DONE,), survey=_ROUND)
+    assert run.answer() == "index"
+    assert run.target == "index"
+    assert [target.slug for target in run.state.written] == ["guide"]
+    assert run.list.read_text(encoding="utf-8") == run.list_text(_GUIDE_DONE + _INDEX_STEP)
+    assert run.state.range == run.later_commits(run.earlier_surveyed[0])
+
+
+def test_a_tick_the_task_committed_does_not_stand_for_the_rounds(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE, earlier=(_GUIDE_DONE,), survey=_ROUND)
+    run.plant("docs/guide.md", _TEXT)
+    run.write_list(_GUIDE_DONE)
+    run.progress.write(run.record("passed"))
+    assert run.answer() == "save"
+    assert run.target == "guide"
 
 
 # --- what cannot be read ------------------------------------------------------------------------

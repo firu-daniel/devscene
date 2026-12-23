@@ -7,7 +7,8 @@ on disk before it returns `targets` or `targets_none`, leaves the list byte-iden
 observation for `phase_disabled` and `blocker`. Once the section is written it logs each of the
 return's `notes`, and observes only an untrusted-instruction report among them. The write that adds
 the section also moves in every target an earlier section left open, and those are logged once,
-before the notes; an earlier section that is malformed is an `agent` failure.
+before the notes; an earlier section that is malformed is an `agent` failure. Told a user-review
+round, it writes that round's section and takes over into it.
 
 The graph and the plugin document are this checkout's, both read-only; the run copy and the main
 checkout are planted under `tmp_path`. Every expected text is a literal written from the target
@@ -268,6 +269,8 @@ class _Run:
         self.lines: list[str] = []
         self.narrate: Callable[[str], None] = self.lines.append
         self.observations = _Observations()
+        # Empty, the executor is told no run and takes its default.
+        self.told: dict[str, str] = {}
 
     def plant(self, text: str) -> None:
         self.list.parent.mkdir(parents=True)
@@ -292,6 +295,7 @@ class _Run:
             home=str(self.home),
             narrate=self.narrate,
             observations=self.observations,
+            **self.told,
         )
         return asyncio.run(executor.run(_dispatch(node)))
 
@@ -456,6 +460,74 @@ def test_an_open_target_moves_into_the_section_and_the_others_stay(tmp_path: Pat
     assert run.text() == expected
     assert run.lines == [_HEARTBEAT, _TAKEN_OVER]
     assert run.observations.added == []
+
+
+_TASK_BEFORE: Final = """\
+# Documentation targets — feat_x
+
+## Survey — task
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+"""
+_TASK_MOVED: Final = """\
+# Documentation targets — feat_x
+
+## Survey — task
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [-] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+  - cause: moved to user_review round 2
+"""
+
+
+def test_a_rounds_section_follows_the_tasks_and_takes_over_from_it(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.told = {"run": "user_review round 2"}
+    run.plant(_TASK_BEFORE)
+    expected = f"""\
+{_TASK_MOVED}
+## Survey — user_review round 2
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [ ] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+- [ ] `search` · update · docs/search.md
+  - reason: a new query
+  - hints: the filters
+- [ ] `index` · update · docs/INDEX.md
+  - reason: lists every document
+  - hints:
+"""
+    assert run.targets(_GUIDE, _INDEX) == Completed("targets")
+    assert run.text() == expected
+    assert run.lines == [_HEARTBEAT, _TAKEN_OVER]
+
+
+def test_a_round_with_nothing_to_document_says_so_in_its_section(tmp_path: Path) -> None:
+    run = _Run(tmp_path)
+    run.told = {"run": "user_review round 2"}
+    run.plant(_TASK_MOVED)
+    expected = f"""\
+{_TASK_MOVED}
+## Survey — user_review round 2
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: none
+- reason: only internal names changed
+"""
+    assert run.nothing("only internal names changed") == Completed("targets_none")
+    assert run.text() == expected
 
 
 def test_a_target_both_surveys_name_keeps_the_new_entry(tmp_path: Path) -> None:
