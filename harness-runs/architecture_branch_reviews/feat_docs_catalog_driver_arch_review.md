@@ -6,7 +6,7 @@ Branch `feat_docs_catalog_driver`, reviewed 2026-12-23 against `origin/dev`: 61 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Separate the new graph's argument in the schema-validation script _(layer: general)_
+1. [x] **Finding 1** — Separate the new graph's argument in the schema-validation script _(layer: general)_
 2. [ ] **Finding 2** — Read the docs checklist file in `records`, once _(layer: devscene-flow-host)_
 
 ## Must Fix
