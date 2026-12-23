@@ -21,9 +21,9 @@ import asyncio
 import json
 import os
 from collections.abc import Callable, Mapping
-from dataclasses import astuple, replace
+from dataclasses import astuple, dataclass, replace
 from pathlib import Path
-from typing import Final
+from typing import Final, TypedDict, Unpack
 
 import pytest
 from graphscene import Completed, Dispatch, DispatchNode, Failed, NodeResult, load_graph_file
@@ -32,6 +32,7 @@ from devscene_flow_host.host.docs_documents_dispatch import (
     DocsDocumentsExecutor,
     DocsDocumentsPromptBuilder,
     DocsDocumentsState,
+    DocumentTargetState,
 )
 from devscene_flow_host.host.docs_progress import DocsProgressStore, TargetProgress
 from devscene_flow_host.host.observations import Observations
@@ -277,6 +278,22 @@ class _Stub:
         return self._result
 
 
+class _Options(TypedDict, total=False):
+    phase: str
+    keep_gaps: bool
+
+
+@dataclass(frozen=True)
+class _CatalogTarget:
+    slug: str
+    path: str
+
+
+@dataclass(frozen=True)
+class _CatalogState:
+    target: _CatalogTarget | None
+
+
 class _Run:
     def __init__(self, tmp_path: Path, node: str, record: TargetProgress | None = None) -> None:
         self.copy = tmp_path / "copy"
@@ -314,12 +331,14 @@ class _Run:
         document: Mapping[str, object] | None = None,
         *,
         during: Callable[[], None] = lambda: None,
+        state: DocumentTargetState | None = None,
+        **options: Unpack[_Options],
     ) -> NodeResult:
         executor = DocsDocumentsExecutor(
             _Stub(result, during),
             graph=_GRAPH,
             documents={self.node: document}.get,
-            state=self.state,
+            state=state or self.state,
             progress=self.progress,
             repo_root=self.copy,
             main_repo=self.main,
@@ -327,6 +346,7 @@ class _Run:
             home=str(self.home),
             narrate=self.narrate,
             observations=self.observations,
+            **options,
         )
         return asyncio.run(executor.run(_dispatch(self.node)))
 
@@ -701,6 +721,62 @@ def test_a_report_in_a_refused_answer_is_kept_once_over_the_retry(tmp_path: Path
     run.run(Completed("written"), {"doc_path": "docs/guide.md", "notes": [_REPORT]})
     assert (run.record().step, run.record().reports) == ("written", (_REPORT,))
     assert run.observations.added == [_observed("write", _REPORT)]
+
+
+# --- a docs catalog run -------------------------------------------------------------------------
+
+
+def test_a_state_with_only_a_slug_and_a_path_is_enough(tmp_path: Path) -> None:
+    run = _Run(tmp_path, "write")
+    state = _CatalogState(_CatalogTarget("guide", "docs/guide.md"))
+    result = Completed("written")
+    assert run.run(result, {"doc_path": "docs/guide.md"}, state=state) is result
+    assert run.record() == _AFTER_WRITTEN["write"]
+
+
+def test_each_line_opens_with_the_phase(tmp_path: Path) -> None:
+    run = _Run(tmp_path, "write")
+    outside = tmp_path / "outside.md"
+    outside.write_bytes(_TEXT)
+    (run.copy / "docs" / "guides.md").symlink_to(outside)
+    answer = {"doc_path": "docs/guides.md", "notes": ["a wrong hint"]}
+    run.run(Completed("written"), answer, phase="docs")
+    run.run(Completed("blocker"), {"blocker": "no file"}, phase="docs")
+    assert run.log.read_text(encoding="utf-8").splitlines() == [
+        _heartbeat("write"),
+        "docs: docs target guide: docs/guide.md",
+        "docs: docs write of guide note: a wrong hint",
+        "docs: docs write of guide: 'docs/guides.md' was not put back: "
+        "docs/guides.md: docs/guides.md is a symbolic link",
+        "docs: docs write of guide failed: the answer names 'docs/guides.md', not 'docs/guide.md'",
+        _heartbeat("write"),
+        "docs: docs target guide: docs/guide.md",
+        "docs: docs write of guide failed: no file",
+    ]
+
+
+def test_the_gaps_of_a_writing_and_of_its_revision_are_kept_once_in_order(tmp_path: Path) -> None:
+    run = _Run(tmp_path, "write")
+    gaps = ["no\nexport", 3, " ", f"no import, see {run.copy}/src/a.py", "no export"]
+    answer = {"doc_path": "docs/guide.md", "parity_gaps": gaps}
+    run.run(Completed("written"), answer, keep_gaps=True)
+    kept = ("no export", "no import, see src/a.py")
+    assert run.record() == replace(_AFTER_WRITTEN["write"], gaps=kept)
+    run.node = "review"
+    (run.copy / _NEXT_REVIEW).write_text("**Verdict:** FAIL\n", encoding="utf-8")
+    run.run(Completed("FAIL"), {"summary": "two errors"}, keep_gaps=True)
+    assert (run.record().step, run.record().gaps) == ("failed", kept)
+    run.node = "revise"
+    answer = {"doc_path": "docs/guide.md", "parity_gaps": ["no sync", "no export"]}
+    run.run(Completed("written"), answer, keep_gaps=True)
+    assert (run.record().step, run.record().gaps) == ("written", (*kept, "no sync"))
+
+
+@pytest.mark.parametrize("node", ["write", "revise", "index"])
+def test_gaps_are_ignored_by_default(tmp_path: Path, node: str) -> None:
+    run = _Run(tmp_path, node)
+    run.run(Completed("written"), {"doc_path": "docs/guide.md", "parity_gaps": ["no export"]})
+    assert run.record() == _AFTER_WRITTEN[node]
 
 
 # --- a lone surrogate ---------------------------------------------------------------------------

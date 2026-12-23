@@ -4,7 +4,8 @@ checks to the hand-off to the engine session.
 The rule: one drive, in this order —
 1. The kill switch present in the main checkout, or the worktree's `<stateDir>/STOP`, is acted on
    through `act_on_exit` with the graph and narrator of the table's first row, or of the first setup
-   row when the table is empty, and the engine's row of `REENTRY_COMMANDS`, and returned.
+   row on the `docs` engine and when the table is empty, and the engine's row of
+   `REENTRY_COMMANDS`, and returned.
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
@@ -99,13 +100,22 @@ The rule: one drive, in this order —
    failure, never a loop.
 9. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
    id a row owns being the step-8 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
-On the `docs` engine the drive is steps 1 and 2, then step 4's setup row with `restart` set on
-every launch, then a hand-off at `NEXT_CHECKLIST`, narrated as step 9 narrates. The word is the same
-whichever checklist entry is open and when none is: the engine session finds the first open entry
-itself, and `NEXT_DONE` would launch no session. Steps 3 and 5 to 9 never run and no walk is
-discarded: the run keeps no ledger, so there is no recorded digest for the gate to compare and no
-entry to pick, and a ledger file on the branch is another engine's, neither read nor written.
-With a `run_reports` target, every setup row step 4 runs and every row step 6 runs is bracketed
+On the `docs` engine the drive is steps 1 and 2, then, in this order:
+- `host/catalog_ticks.py` → `reopen_uncommitted_ticks`, each box it opened narrated as
+  `REOPENED_NARRATION` with `DRIVE_NARRATION`. It precedes the setup row, whose commit of an edited
+  checklist would land such a tick without its document;
+- step 4's setup row, with `restart` set on every launch;
+- the table rows' saved walks discarded, so a changed graph is never continued: each launch takes
+  its next step from the files on disk;
+- each table row, by its runner in `_ROW_RUNNERS`. It has no resolved check, since it owns no
+  ledger entry. Any kind but `handed_off` is returned at once;
+- the dispatch counter reset, so the engine session's ceiling counts its own dispatches alone;
+- a hand-off at `NEXT_CHECKLIST`, narrated as step 9 narrates. The word is the same whether or not
+  the `INDEX` entry is open: `NEXT_DONE` would launch no session, and the session ends the run.
+Steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded digest for the gate
+to compare and no entry to pick, and a ledger file on the branch is another engine's, neither read
+nor written.
+With a `run_reports` target, every setup row and every table row a drive runs is bracketed
 in the run reports record: `held_run_reports` before the row, then, once it returns and whatever
 the row's outcome, before any return, hand-off or table restart, `commit_row_reports` through the
 main checkout's wrapper, its non-`None` line narrated with `DRIVE_NARRATION` and the drive going on
@@ -133,7 +143,7 @@ fix plan's, the fixes', the UI-test plan update's, the round Run gates' and the 
 check's that the drive did not use and the engine session's, and the watcher would archive a pair
 not held.
 On a `park` of the `docs` engine, `held` is `()`, no ledger read: the only answers such a run can
-have are its own start's.
+have are its start's and its documents row's, and the row's only lift a failed call's park.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -156,6 +166,8 @@ from typing import Final, Literal, TypeAlias, TypeVar
 from graphscene import Call, FlowGraph, FunctionNode, Interrupt, Walker
 
 from devscene_flow_host.host.call_failures import raised_by_node, setup_origin
+from devscene_flow_host.host.catalog_run import run_catalog_row
+from devscene_flow_host.host.catalog_ticks import reopen_uncommitted_ticks
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
@@ -188,6 +200,7 @@ from devscene_flow_host.host.open_round_summary import unfinished_summary_paths
 from devscene_flow_host.host.open_ui_test_update import unfinished_update_paths
 from devscene_flow_host.host.phases import (
     CLARIFICATION_DIGEST_PHASE,
+    DOCS_CATALOG_PHASE,
     DOCS_SURVEY_PHASE,
     FIX_ITEMS_PHASE,
     FIX_PLANNING_PHASE,
@@ -229,7 +242,11 @@ from devscene_flow_host.host.review_statistics_run import (
     unfinished_statistics_paths,
 )
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
-from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_present
+from devscene_flow_host.host.run_control import (
+    FileDispatchCounter,
+    FileRunSignals,
+    kill_switch_present,
+)
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.run_reports import commit_row_reports, held_run_reports
@@ -277,6 +294,7 @@ NEXT_DONE: Final = "done"
 NEXT_CHECKLIST: Final = "checklist"
 RESOLVED_NARRATION: Final = "phase {flow}: resolved"
 HANDOFF_NARRATION: Final = "hand-off: next {entry}"
+REOPENED_NARRATION: Final = "checklist: opened again, since no commit holds its tick: {line}"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
 _NO_OPEN_IDS: Final = "none"
@@ -501,6 +519,9 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
             return stopped
     elif request.engine == USER_REVIEW_ENGINE:
         discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
+    elif request.engine == DOCS_ENGINE:
+        for line in reopen_uncommitted_ticks(worktree, state_dir, branch):
+            drive(REOPENED_NARRATION.format(line=line))
 
     for phase in request.setup:
         setup = await _committing_reports(
@@ -536,7 +557,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         if setup.kind != "passed":
             return EngineOutcome(setup.kind, consumed=tuple(consumed))
     if request.engine == DOCS_ENGINE:
-        return _hand_off(drive, NEXT_CHECKLIST, consumed)
+        return await _run_docs_table(request, state_dir, drive, consumed)
 
     try:
         require_ledger(worktree, state_dir, branch)
@@ -551,9 +572,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
     index = 0
     while index < len(request.table):
         phase = request.table[index]
-        runner = _ROW_RUNNERS.get(phase.flow)
-        if runner is None:
-            raise ValueError(NO_RUNNER.format(flow=phase.flow))
+        runner = _runner(phase)
         walker = open_walker(worktree, branch, request.graphs[phase.flow])
         if _resolved(phase, walker, worktree, state_dir, branch):
             drive(RESOLVED_NARRATION.format(flow=phase.flow))
@@ -584,6 +603,31 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         if owner is not None:
             raise _ended_fault(owner, entries)
     return _hand_off(drive, NEXT_DONE if entry is None else entry, consumed)
+
+
+async def _run_docs_table(
+    request: EngineRequest,
+    state_dir: str,
+    drive: Callable[[str], None],
+    consumed: list[int],
+) -> EngineOutcome:
+    worktree = request.worktree
+    flows = [phase.flow for phase in request.table]
+    discard_walk(worktree, state_dir, request.branch, flows)
+    for phase in request.table:
+        result = await _committing_reports(request, _runner(phase)(request, phase, state_dir))
+        _extend(consumed, result.consumed)
+        if result.kind != "handed_off":
+            return EngineOutcome(result.kind, consumed=tuple(consumed))
+    FileDispatchCounter(worktree, state_dir).reset()
+    return _hand_off(drive, NEXT_CHECKLIST, consumed)
+
+
+def _runner(phase: Phase) -> _RowRunner:
+    runner = _ROW_RUNNERS.get(phase.flow)
+    if runner is None:
+        raise ValueError(NO_RUNNER.format(flow=phase.flow))
+    return runner
 
 
 async def _committing_reports(request: EngineRequest, row: Awaitable[_Ran]) -> _Ran:
@@ -652,7 +696,8 @@ async def _gate(
 
 
 async def _act_before_rows(request: EngineRequest, state_dir: str, kind: PlanningKind) -> StopKind:
-    first = (request.table or request.setup)[0]
+    on_docs = request.engine == DOCS_ENGINE
+    first = (request.setup if on_docs else request.table or request.setup)[0]
     return await _act(
         PlanningOutcome(kind),
         request,
@@ -907,6 +952,11 @@ async def _run_review_complete_row(
     return _RowResult(outcome.kind, outcome.consumed)
 
 
+async def _run_catalog_row(request: EngineRequest, phase: Phase, state_dir: str) -> _RowResult:
+    outcome = await run_catalog_row(_single_row_request(request, phase, state_dir))
+    return _RowResult(outcome.kind, outcome.consumed)
+
+
 _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
     {
         PLANNING_PHASE.flow: _run_planning_row,
@@ -926,6 +976,7 @@ _ROW_RUNNERS: Final[Mapping[str, _RowRunner]] = MappingProxyType(
         REVIEW_OBSERVATIONS_PHASE.flow: _run_review_observations_row,
         REVIEW_DIGEST_PHASE.flow: _run_review_digest_row,
         REVIEW_COMPLETE_PHASE.flow: _run_review_complete_row,
+        DOCS_CATALOG_PHASE.flow: _run_catalog_row,
     }
 )
 

@@ -13,8 +13,10 @@ row's `write_ledger` node, which records them on the ledger it creates. The comm
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`; on
   the `docs` engine the line is always `next: checklist`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
-  one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
-  `park` being the engine's or the end-of-run step's, whose park never has a `held:` line;
+  one of `STOP_WORDS`' values — `unfinished`, `park`, `pause`, `budget`, `undelivered`, `stop`,
+  `kill-switch` — `unfinished` being a docs catalog run that ended with a checklist entry left
+  open, which the next launch tries again, and `park` the engine's or the end-of-run step's, whose
+  park never has a `held:` line;
   then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
   then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
   newline.
@@ -45,8 +47,8 @@ session finishes that run. `passed` answers the hand-off, `park` answers `stoppe
 the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
 branch may run after the step.** Narration is appended to `--log`: a row's lines under its phase's
 prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
-fresh drive and which is the `docs` engine's only row, creating no ledger there,
-`[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
+fresh drive and which creates none on the `docs` engine, `[catalog-drive] ` for that engine's
+documents row, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
 `[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
 for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
 clarification-digest row, `[complete-drive] ` for the run-complete row, and on the `user_review`
@@ -133,6 +135,7 @@ HELD_LINE: Final = "held:"
 NEXT_LINE: Final = "next: {entry}"
 STOPPED_LINE: Final = "stopped: {kind}"
 STOP_WORDS: Final[Mapping[StopKind, str]] = {
+    "unfinished": "unfinished",
     "park": "park",
     "pause": "pause",
     "budget": "budget",

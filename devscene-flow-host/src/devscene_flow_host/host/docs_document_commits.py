@@ -10,12 +10,11 @@ refused, missing or unreadable, and each is safe to run again.
   try and the wait after a ref lock. A commit that landed although the wrapper reported an error is
   one `LANDED_ANYWAY_LINE`.
 - `save` is `RECHECK_OUTCOME`, with nothing written, unless the record describes a target of the
-  list at `written`, `failed` or `passed` and the document still bears it out: the same digest for
-  `written` and `passed`; for `failed`, a file that no reset took back to `HEAD`. It adds the
-  target's entries to `needs_review.md`, then writes the list once, ticked and with the missed
-  documents, then commits both, the document and the review folder. Landed, or nothing to commit,
-  clears the record, `COMMITTED_OUTCOME`. A list or register not written and a commit refused twice
-  are a `refused` record with the cause and `REFUSED_OUTCOME`, the paths unstaged.
+  list at `written`, `failed` or `passed` and `document_fits` holds. It adds the target's entries to
+  `needs_review.md`, then writes the list once, ticked and with the missed documents, then commits
+  both, the document and the review folder. Landed, or nothing to commit, clears the record,
+  `COMMITTED_OUTCOME`. A list or register not written and a commit refused twice are a `refused`
+  record with the cause and `REFUSED_OUTCOME`, the paths unstaged.
 - `close` is `CLOSED_OUTCOME`, with nothing written, when the record describes no target of the
   list: an earlier drive finished this close, and no other open target is taken in its place.
   Otherwise it puts the document back when its path is under `docs.root`, records the reports and
@@ -44,15 +43,14 @@ from graphscene import Completed
 
 from devscene_flow_host.host.commit_points import commit_artifact_twice, commit_wrapper_path
 from devscene_flow_host.host.docs_files import (
+    NO_CAUSE,
     append_needs_review,
+    ending_entries,
     in_docs_root,
-    open_findings_entry,
     put_back,
+    report_entries,
     review_folder,
-    review_not_made_entry,
-    revision_not_made_entry,
     unstage,
-    untrusted_report_entry,
 )
 from devscene_flow_host.host.docs_progress import (
     FAILED_STEP,
@@ -62,8 +60,7 @@ from devscene_flow_host.host.docs_progress import (
     DocsProgressStore,
     TargetProgress,
     describes,
-    document_digest,
-    taken_back,
+    document_fits,
 )
 from devscene_flow_host.host.docs_target_edits import (
     MissedDocument,
@@ -101,7 +98,6 @@ STOPPED_OUTCOME: Final = "stopped"
 FINISHED_OUTCOME: Final = "finished"
 DOCS_DOCUMENT_ARTIFACT: Final = "docs-document"
 DOCS_TARGETS_ARTIFACT: Final = "docs-targets"
-NO_CAUSE: Final = "no cause was recorded"
 EMPTY_CAUSE: Final = "the recorded cause is empty"
 COMMIT_REFUSED_CAUSE: Final = "commit refused — {cause}"
 NOT_WRITTEN_CAUSE: Final = "its records could not be written: {cause}"
@@ -189,7 +185,7 @@ class DocsDocumentCommits:
         await self._attempt(
             f"the reports on {target.slug} were not recorded",
             lambda: append_needs_review(
-                self._repo_root, self._state_dir, self._report_entries(record)
+                self._repo_root, self._state_dir, report_entries(record, branch=self._branch)
             ),
         )
         try:
@@ -256,14 +252,9 @@ class DocsDocumentCommits:
         if record.step not in (WRITTEN_STEP, FAILED_STEP, PASSED_STEP):
             return False
         try:
-            digest = document_digest(self._repo_root / record.path)
-            if digest is None:
-                return False
-            if record.step == FAILED_STEP:
-                return not taken_back(self._repo_root, record)
+            return document_fits(self._repo_root, record)
         except (RecordError, OSError):
             return False
-        return digest == record.digest
 
     def _list_text(self) -> str:
         text = docs_list_text(self._path)
@@ -285,7 +276,10 @@ class DocsDocumentCommits:
             put_back(self._repo_root, target.path)
 
     def _write_saved(self, record: TargetProgress, target: DocsTarget) -> None:
-        entries = [*self._report_entries(record), *self._step_entries(record)]
+        entries = [
+            *report_entries(record, branch=self._branch),
+            *ending_entries(record, branch=self._branch, state_dir=self._state_dir),
+        ]
         append_needs_review(self._repo_root, self._state_dir, entries)
         self._write_list(record, lambda text: with_written(text, target, run=self._run))
 
@@ -313,36 +307,6 @@ class DocsDocumentCommits:
             if name in names
         ]
         return found[0] if len(found) == 1 else None
-
-    def _report_entries(self, record: TargetProgress) -> list[str]:
-        return [
-            untrusted_report_entry(slug=record.slug, branch=self._branch, report=report)
-            for report in record.reports
-        ]
-
-    def _step_entries(self, record: TargetProgress) -> list[str]:
-        slug, branch = record.slug, self._branch
-        if record.step == WRITTEN_STEP:
-            return [review_not_made_entry(slug=slug, branch=branch, cause=record.cause or NO_CAUSE)]
-        if record.step != FAILED_STEP:
-            return []
-        summary = record.summary or ""
-        findings = record.review_path or review_folder(self._state_dir, slug)
-        if record.cause is None:
-            return [
-                open_findings_entry(
-                    slug=slug, branch=branch, summary=summary, findings_file=findings
-                )
-            ]
-        return [
-            revision_not_made_entry(
-                slug=slug,
-                branch=branch,
-                cause=record.cause,
-                summary=summary,
-                findings_file=findings,
-            )
-        ]
 
     async def _commit_list(self, folders: Sequence[str]) -> None:
         paths = (self._register, *folders)

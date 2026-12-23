@@ -82,6 +82,7 @@ from devscene_flow_host.host.screen_functions import (
     ScreenFunctions,
     ScreenState,
 )
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import modified_tracked_files
@@ -93,7 +94,6 @@ from devscene_flow_host.records.run_reports import run_reports_path
 CHECK_TASK_PROMPT: Final = "check_task_prompt"
 CHECK_REVIEW_FILE: Final = "check_review_file"
 CHECK_DOCS_CHECKLIST: Final = "check_docs_checklist"
-DOCS_CHECKLIST: Final = "{state_dir}/docs_catalog/{branch}_docs.md"
 WRITE_LEDGER: Final = "write_ledger"
 COMMIT_LEDGER: Final = "commit_ledger"
 CHECK_TREE: Final = "check_tree"

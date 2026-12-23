@@ -20,6 +20,10 @@ after it loses nothing, and no answer of an agent faults the run.
 - A refused `doc_path` that is a document of the docs tree goes back to `HEAD`, or is deleted when
   untracked, so no later commit takes it. A failure to do so is one `NOT_PUT_BACK_LINE`, and the
   refusal stays as it is.
+- The executor reads only a target's `slug` and `path`, so a docs catalog run can hand it a state of
+  its own. `phase` opens each of its own lines; the heartbeat is the graph's.
+- With `keep_gaps`, the `parity_gaps` of an accepted `written` answer are added to the record's
+  `gaps`, each once and in order; without it they are ignored.
 - An instruction an agent reported instead of following is kept in `reports` whatever became of the
   answer that carried it, with one `agent-contract` observation the first time.
 - `_flat` and `_clean` are the only way a text of an agent or of a failure reaches a comparison, the
@@ -37,7 +41,7 @@ Deliberately not covered:
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
-from typing import Final
+from typing import Final, Protocol, TypeVar
 
 from graphscene import Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
@@ -69,11 +73,26 @@ REVIEW_NODE: Final = "review"
 INDEX_NODE: Final = "index"
 DOCUMENT_NODES: Final = (WRITE_NODE, REVIEW_NODE, REVISE_NODE, INDEX_NODE)
 WRITTEN_OUTCOME: Final = "written"
-TARGET_LINE: Final = "D: docs target {slug}: {path}"
-NOTE_LINE: Final = "D: docs {node} of {slug} note: {note}"
-FAILED_LINE: Final = "D: docs {node} of {slug} failed: {cause}"
-NOT_PUT_BACK_LINE: Final = "D: docs {node} of {slug}: '{path}' was not put back: {cause}"
+TARGET_LINE: Final = "{phase}: docs target {slug}: {path}"
+NOTE_LINE: Final = "{phase}: docs {node} of {slug} note: {note}"
+FAILED_LINE: Final = "{phase}: docs {node} of {slug} failed: {cause}"
+NOT_PUT_BACK_LINE: Final = "{phase}: docs {node} of {slug}: '{path}' was not put back: {cause}"
 _WRITTEN_DOCUMENT_LINE: Final = "- {slug} · {action} · {path}"
+
+_Target = TypeVar("_Target")
+
+
+class DocumentTarget(Protocol):
+    @property
+    def slug(self) -> str: ...
+
+    @property
+    def path(self) -> str: ...
+
+
+class DocumentTargetState(Protocol):
+    @property
+    def target(self) -> DocumentTarget | None: ...
 
 
 @dataclass
@@ -107,7 +126,7 @@ class DocsDocumentsPromptBuilder:
         block = self._blocks.get(dispatch.node)
         if block is None:
             raise ValueError(f"graph has no document dispatch node '{dispatch.node}'")
-        target = _held_target(self._state)
+        target = _held_target(self._state.target)
         survey_range = self._state.range
         if survey_range is None:
             raise ValueError("the docs phase holds no range")
@@ -145,7 +164,7 @@ class DocsDocumentsExecutor:
         *,
         graph: FlowGraph,
         documents: Callable[[str], Mapping[str, object] | None],
-        state: DocsDocumentsState,
+        state: DocumentTargetState,
         progress: DocsProgressStore,
         repo_root: Path,
         main_repo: Path,
@@ -153,6 +172,8 @@ class DocsDocumentsExecutor:
         home: str | None,
         narrate: Callable[[str], None],
         observations: Observations,
+        phase: str = "D",
+        keep_gaps: bool = False,
     ) -> None:
         self._inner = inner
         self._graph = graph
@@ -163,6 +184,8 @@ class DocsDocumentsExecutor:
         self._state_dir = state_dir
         self._narrate = narrate
         self._observations = observations
+        self._phase = phase
+        self._keep_gaps = keep_gaps
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=home
         )
@@ -172,13 +195,13 @@ class DocsDocumentsExecutor:
         node = self._graph.nodes.get(name)
         if name not in DOCUMENT_NODES or not isinstance(node, DispatchNode):
             raise ValueError(f"graph has no document dispatch node '{name}'")
-        target = _held_target(self._state)
+        target = _held_target(self._state.target)
         try:
             record = _held_record(self._progress)
         except OSError as error:
             return self._logged(name, target, Failed("agent", self._clean(str(error))))
         self._narrate(node.heartbeat.replace("{iteration}", str(record.fixes)))
-        self._narrate(TARGET_LINE.format(slug=target.slug, path=target.path))
+        self._narrate(TARGET_LINE.format(phase=self._phase, slug=target.slug, path=target.path))
         result = await self._inner.run(dispatch)
         if isinstance(result, Failed):
             if result.failure == "undelivered":
@@ -197,15 +220,13 @@ class DocsDocumentsExecutor:
             reason = self._clean(f"the answer was not recorded: {error}")
             return self._failed(name, target, record, Failed("agent", reason))
         if result.outcome in CAUSE_FIELDS:
-            self._narrate(
-                FAILED_LINE.format(node=name, slug=target.slug, cause=answered.cause or "")
-            )
+            self._log_failure(name, target, answered.cause or "")
         return result
 
     def _answered(
         self,
         node: str,
-        target: DocsTarget,
+        target: DocumentTarget,
         record: TargetProgress,
         outcome: str,
         document: Mapping[str, object],
@@ -219,13 +240,20 @@ class DocsDocumentsExecutor:
         raise ValueError(f"the answer has the outcome '{outcome}', which '{node}' does not take")
 
     def _written(
-        self, node: str, target: DocsTarget, record: TargetProgress, document: Mapping[str, object]
+        self,
+        node: str,
+        target: DocumentTarget,
+        record: TargetProgress,
+        document: Mapping[str, object],
     ) -> TargetProgress:
         self._check_doc_path(node, target, document)
         path = self._repo_root / target.path
         digest = None if path.is_symlink() else document_digest(path)
         if digest is None:
             raise ValueError(f"the answer names '{target.path}', which is not a regular file")
+        if self._keep_gaps:
+            gaps = dict.fromkeys([*record.gaps, *self._texts(document, "parity_gaps")])
+            record = replace(record, gaps=tuple(gaps))
         if node == INDEX_NODE:
             return replace(record, step=PASSED_STEP, digest=digest, cause=None)
         return replace(
@@ -238,7 +266,7 @@ class DocsDocumentsExecutor:
         )
 
     def _check_doc_path(
-        self, node: str, target: DocsTarget, document: Mapping[str, object]
+        self, node: str, target: DocumentTarget, document: Mapping[str, object]
     ) -> None:
         value = document.get("doc_path")
         named = self._flat(value) if isinstance(value, str) else ""
@@ -254,7 +282,7 @@ class DocsDocumentsExecutor:
             self._put_back_named(node, target, named)
             raise ValueError(f"the answer names '{self._clean(named)}', not '{target.path}'")
 
-    def _put_back_named(self, node: str, target: DocsTarget, named: str) -> None:
+    def _put_back_named(self, node: str, target: DocumentTarget, named: str) -> None:
         try:
             rel = self._in_run_copy(PurePosixPath(named))
             if rel is None:
@@ -265,6 +293,7 @@ class DocsDocumentsExecutor:
         except Exception as error:
             self._narrate(
                 NOT_PUT_BACK_LINE.format(
+                    phase=self._phase,
                     node=node,
                     slug=target.slug,
                     path=self._clean(named),
@@ -296,7 +325,11 @@ class DocsDocumentsExecutor:
         return replace(record, step=FAILED_STEP, summary=summary)
 
     def _with_reports(
-        self, node: str, target: DocsTarget, record: TargetProgress, document: Mapping[str, object]
+        self,
+        node: str,
+        target: DocumentTarget,
+        record: TargetProgress,
+        document: Mapping[str, object],
     ) -> TargetProgress:
         if node == REVIEW_NODE:
             summary = document.get("summary")
@@ -305,7 +338,9 @@ class DocsDocumentsExecutor:
         else:
             notes = self._texts(document, "notes")
             for note in notes:
-                self._narrate(NOTE_LINE.format(node=node, slug=target.slug, note=note))
+                self._narrate(
+                    NOTE_LINE.format(phase=self._phase, node=node, slug=target.slug, note=note)
+                )
             reports = [note for note in notes if note.startswith(UNTRUSTED_REPORT_PREFIX)]
         new = [text for text in dict.fromkeys(reports) if text not in record.reports]
         for text in new:
@@ -319,7 +354,7 @@ class DocsDocumentsExecutor:
         return replace(record, reports=(*record.reports, *new))
 
     def _failed(
-        self, node: str, target: DocsTarget, record: TargetProgress, failed: Failed
+        self, node: str, target: DocumentTarget, record: TargetProgress, failed: Failed
     ) -> Failed:
         self._logged(node, target, failed)
         try:
@@ -329,9 +364,14 @@ class DocsDocumentsExecutor:
             self._logged(node, target, Failed("agent", reason))
         return failed
 
-    def _logged(self, node: str, target: DocsTarget, failed: Failed) -> Failed:
-        self._narrate(FAILED_LINE.format(node=node, slug=target.slug, cause=failed.reason))
+    def _logged(self, node: str, target: DocumentTarget, failed: Failed) -> Failed:
+        self._log_failure(node, target, failed.reason)
         return failed
+
+    def _log_failure(self, node: str, target: DocumentTarget, cause: str) -> None:
+        self._narrate(
+            FAILED_LINE.format(phase=self._phase, node=node, slug=target.slug, cause=cause)
+        )
 
     def _text(self, document: Mapping[str, object], field: str) -> str:
         value = document.get(field)
@@ -354,10 +394,10 @@ class DocsDocumentsExecutor:
         return encodable_line(text).strip()
 
 
-def _held_target(state: DocsDocumentsState) -> DocsTarget:
-    if state.target is None:
+def _held_target(target: _Target | None) -> _Target:
+    if target is None:
         raise ValueError("the docs phase holds no target")
-    return state.target
+    return target
 
 
 def _held_record(progress: DocsProgressStore) -> TargetProgress:

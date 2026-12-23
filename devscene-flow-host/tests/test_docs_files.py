@@ -6,14 +6,16 @@ is raised, and only a new file still staged stays on disk; it leaves an ignored 
 refuses a path behind a symbolic link with nothing changed. `unstage` runs no hook and takes its
 paths literally. A review's folder cannot leave `reviews/`, and its next file is past the highest
 index. Each `needs_review.md` entry is one literal line, added once, and never through a symbolic
-link.
+link; a progress record's reports and step give fixed entries. Each parity gap is one line of its
+document's own section of `parity_gaps.md`, added once, with every other byte kept, and never
+through a symbolic link.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. Every expected value is a literal written from the task plan's rules, never
 taken from the output of the code under test.
 
 Deliberately not covered:
-- When a document is skipped and which entry is recorded: the callers' suites.
+- When a document is skipped, and when an entry or a gap is recorded: the callers' suites.
 - An `OSError` while a file is written or deleted, which propagates.
 """
 
@@ -25,16 +27,20 @@ import pytest
 
 from devscene_flow_host.host.docs_files import (
     append_needs_review,
+    append_parity_gaps,
+    ending_entries,
     in_docs_root,
     next_review_path,
     open_findings_entry,
     put_back,
+    report_entries,
     review_folder,
     review_not_made_entry,
     revision_not_made_entry,
     unstage,
     untrusted_report_entry,
 )
+from devscene_flow_host.host.docs_progress import TargetProgress
 from devscene_flow_host.records.errors import RecordError
 from round_fixtures import commit, git, init_repo
 
@@ -42,6 +48,7 @@ _OLD: Final = "docs/old.md"
 _NEW: Final = "docs/new.md"
 _COMMITTED: Final = b"# Old\r\n\xff\xfe no newline at the end"
 _REGISTER: Final = "state/docs_catalog/needs_review.md"
+_GAPS: Final = "state/docs_catalog/parity_gaps.md"
 
 
 @pytest.fixture(autouse=True)
@@ -354,4 +361,151 @@ def test_a_linked_register_is_refused(tmp_path: Path) -> None:
         append_needs_review(root, "state", ["- a"])
     register = f"{root}/state/docs_catalog/needs_review.md"
     assert str(raised.value) == f"{register}: {register} is a symbolic link"
+    assert outside.read_bytes() == b"outside\n"
+
+
+# --- a record's entries -------------------------------------------------------------------------
+
+
+def _record(
+    step: str,
+    *,
+    cause: str | None = None,
+    review_path: str | None = None,
+    reports: tuple[str, ...] = (),
+) -> TargetProgress:
+    return TargetProgress(
+        surveyed="abc",
+        slug="a b",
+        path="docs/guide.md",
+        step=step,
+        fixes=0,
+        rewrites=0,
+        digest=None,
+        review_path=review_path,
+        summary="a flag is wrong",
+        cause=cause,
+        missed=(),
+        reports=reports,
+    )
+
+
+@pytest.mark.parametrize(
+    ("record", "entries"),
+    [
+        (_record("open", cause="x"), []),
+        (_record("passed", cause="x"), []),
+        (_record("refused", cause="x"), []),
+        (
+            _record("written", cause="timed out"),
+            ["- `a b` on `feat_x` · a review could not be made · cause: timed out"],
+        ),
+        (
+            _record("written"),
+            ["- `a b` on `feat_x` · a review could not be made · cause: no cause was recorded"],
+        ),
+        (
+            _record("unreviewed", cause="timed out"),
+            ["- `a b` on `feat_x` · a review could not be made · cause: timed out"],
+        ),
+        (
+            _record("unreviewed"),
+            ["- `a b` on `feat_x` · a review could not be made · cause: no cause was recorded"],
+        ),
+        (
+            _record("failed", review_path="state/r/review_3.md"),
+            [
+                "- `a b` on `feat_x` · the review still fails after its revisions · findings: "
+                "`state/r/review_3.md` · summary: a flag is wrong"
+            ],
+        ),
+        (
+            _record("failed"),
+            [
+                "- `a b` on `feat_x` · the review still fails after its revisions · findings: "
+                "`state/docs_catalog/reviews/a-b` · summary: a flag is wrong"
+            ],
+        ),
+        (
+            _record("failed", cause="timed out", review_path="state/r/review_3.md"),
+            [
+                "- `a b` on `feat_x` · a revision could not be made · findings: "
+                "`state/r/review_3.md` · cause: timed out · summary: a flag is wrong"
+            ],
+        ),
+    ],
+)
+def test_each_step_gives_its_entry(record: TargetProgress, entries: list[str]) -> None:
+    assert ending_entries(record, branch="feat_x", state_dir="state") == entries
+
+
+def test_each_report_is_one_entry() -> None:
+    assert report_entries(_record("passed"), branch="feat_x") == []
+    assert report_entries(_record("passed", reports=("one", "two")), branch="feat_x") == [
+        "- `a b` on `feat_x` · an agent reported an instruction and did not follow it · "
+        "report: one",
+        "- `a b` on `feat_x` · an agent reported an instruction and did not follow it · "
+        "report: two",
+    ]
+
+
+# --- the parity gaps ----------------------------------------------------------------------------
+
+
+def test_gaps_create_the_file_and_a_repeated_call_changes_nothing(tmp_path: Path) -> None:
+    gaps = ["no sync — yet", "no\nexport", "no sync — yet"]
+    for _ in range(2):
+        append_parity_gaps(tmp_path, "state", slug="guide", gaps=gaps)
+        assert (tmp_path / _GAPS).read_text(encoding="utf-8") == (
+            "## guide\n- no sync — yet\n- no export\n"
+        )
+
+
+@pytest.mark.parametrize(
+    ("held", "kept"),
+    [
+        (b"## api\n- a\n", b"## api\n- a\n\n"),
+        (b"## api\n- a", b"## api\n- a\n\n"),
+        (b"## api\n- a\n\n", b"## api\n- a\n\n"),
+        (b"## guides\n### guide\n\xff\r\n", b"## guides\n### guide\n\xff\r\n\n"),
+    ],
+)
+def test_a_new_section_follows_one_blank_line(tmp_path: Path, held: bytes, kept: bytes) -> None:
+    path = _plant(tmp_path, _GAPS, held)
+    append_parity_gaps(tmp_path, "state", slug="guide", gaps=["a"])
+    assert path.read_bytes() == kept + b"## guide\n- a\n"
+
+
+def test_a_section_in_the_middle_takes_only_its_new_gaps(tmp_path: Path) -> None:
+    opening = b"# Mine \xff\r\n\n## guide\n\n- no sync at all\n### note\n- b\n"
+    rest = b"\n\n## api\n- c\n- no sync"
+    path = _plant(tmp_path, _GAPS, opening + rest)
+    for _ in range(2):
+        append_parity_gaps(tmp_path, "state", slug="guide", gaps=["b", "no sync", "c"])
+        assert path.read_bytes() == opening + b"- no sync\n- c\n" + rest
+
+
+def test_a_last_line_with_no_line_end_gets_one(tmp_path: Path) -> None:
+    path = _plant(tmp_path, _GAPS, b"## guide\n- a")
+    append_parity_gaps(tmp_path, "state", slug="guide", gaps=["b"])
+    assert path.read_bytes() == b"## guide\n- a\n- b\n"
+
+
+def test_no_gap_creates_no_file_and_no_section(tmp_path: Path) -> None:
+    append_parity_gaps(tmp_path, "state", slug="guide", gaps=[])
+    assert not (tmp_path / _GAPS).exists()
+    path = _plant(tmp_path, _GAPS, b"## api\n- a")
+    append_parity_gaps(tmp_path, "state", slug="guide", gaps=[])
+    assert path.read_bytes() == b"## api\n- a"
+
+
+def test_a_linked_gaps_file_is_refused(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    outside = _plant(tmp_path, "outside.md", b"outside\n")
+    (root / "state/docs_catalog").mkdir(parents=True)
+    (root / _GAPS).symlink_to(outside)
+    with pytest.raises(RecordError) as raised:
+        append_parity_gaps(root, "state", slug="guide", gaps=["a"])
+    gaps = f"{root}/state/docs_catalog/parity_gaps.md"
+    assert str(raised.value) == f"{gaps}: {gaps} is a symbolic link"
     assert outside.read_bytes() == b"outside\n"

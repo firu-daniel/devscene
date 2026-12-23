@@ -200,7 +200,10 @@
 #     from the main checkout's <scripts_dir>/python/, which writes and commits
 #     the ledger on a fresh drive (a docs run has none) and parks or pauses
 #     itself; then, on its hand-off to a ledger entry or to a docs run's
-#     checklist, the engine session. The task engine's takes
+#     checklist, the engine session. A docs run's driver writes and commits
+#     every checklist entry but `INDEX` before that hand-off, and answers
+#     `stopped: unfinished`, with no engine session, when it leaves one of them
+#     open. The task engine's takes
 #     the fresh-launch prompt. A round's keeps the pause clause and adds the
 #     literal `THE RUN DRIVER STARTED THIS ROUND`, on which
 #     plugin/commands/branch-start-user-review-fix-autonomous.md goes straight
@@ -235,7 +238,7 @@
 #     `next: <entry>`, where <entry> is a ledger id (`[A-Za-z0-9.]+`),
 #     `checklist` for a docs run, or `done`; `3`, a clean stop with its files written, stdout
 #     `stopped: <kind>` (`park`, `pause`, `undelivered`, `budget`, `stop`,
-#     `kill-switch`) and, only when it delivered answered pairs, a second line
+#     `kill-switch`, and `unfinished` for a docs run) and, only when it delivered answered pairs, a second line
 #     `consumed:` then ` <i>` per delivered pair index, then, on
 #     `stopped: park` only and only when it holds answered escalations for a
 #     unit that has not committed, a line `held:` then ` <i>` per held pair
@@ -2080,7 +2083,8 @@ job_report() {
 #                       API-overload self-pause; `unfinished` the session exited
 #                       0 before its ledger finished (task / user_review: the
 #                       flow-progress ledger, with engine and round matching;
-#                       docs: the checklist), written by classify_run_exit in
+#                       docs: the checklist), or a docs run's driver left an
+#                       entry open (`stopped: unfinished`), written by classify_run_exit in
 #                       both modes. In job mode it never replaces a pending
 #                       `user`, `usage` or `budget` pause; see JOB MODE. Locally
 #                       it waits for /devscene:branch-resume,
@@ -4172,7 +4176,8 @@ driver_index_line() {
 # launch's engine, `task`, `user_review` or `docs` (spawn_engine's `engine`),
 # under the argv contract in the header, map its status and stdout lines, and
 # on a hand-off to a ledger entry, or to a docs run's `checklist`, run the
-# engine session. The driver writes its own ledger (none for a docs run), park
+# engine session. The driver writes its own ledger (none for a docs run, whose
+# checklist entries it writes and ticks instead, all but `INDEX`), park
 # and pause, so nothing is checked before it runs. Called inside spawn_engine's launch subshell (its
 # locals by dynamic scope, its cwd the worktree); returns the rc
 # classify_run_exit is handed. The driver's 3 is 0, so the park, pause or
@@ -4197,7 +4202,8 @@ driver_index_line() {
 # `unreadable` when that line names none. classify_run_exit's job-mode pause arm
 # records `budget` as reason `deadline`, and its zero-exit arm reads any kind
 # but `park` as end-of-run checks still owed when one is configured, for the
-# `task` and `user_review` engines only.
+# `task` and `user_review` engines only, and words a docs run's `unfinished`
+# over an open checklist as an entry the driver left open.
 planning_driver_run() {
   local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
@@ -4205,7 +4211,7 @@ planning_driver_run() {
   PLANNING_DRIVER_STOP_KIND=""
   local drive_work="planning"
   if [ "$engine" = "user_review" ]; then drive_work="round start, fix planning, fixes, UI-test plan update and Run gates"; fi
-  if [ "$engine" = "docs" ]; then drive_work="docs run start"; fi
+  if [ "$engine" = "docs" ]; then drive_work="docs run"; fi
 
   driver_args=(--engine "$engine" --branch "$branch" --worktree "$worktree" --main-repo "$MAIN_REPO"
     --plugin-dir "$PLANNING_DRIVER_PLUGIN_ROOT" --flows "$SCRIPT_DIR/flows"
@@ -4651,6 +4657,10 @@ record_run_analytics() {
 # cannot say they are still owed. The finished ledger of a round an engine
 # session finished stands: no driver stop is recorded for it. A `docs` run's
 # finished checklist always stands: the driver runs no end-of-run check for it.
+# A `docs` run's open checklist after the driver's `stopped: unfinished` takes
+# the same record; only the log line and the local notification differ, naming
+# the driver, since no session ran, and the run log, which holds the entry and
+# the cause.
 # An absent or unreadable ledger is `unfinished` too when the session was not a
 # first launch: after a resume (`resume_kind` `answer` or `pause`), a stall
 # restart (`stall_restarts` > 0) or an earlier park (an archived question). A
@@ -4904,6 +4914,12 @@ classify_run_exit() {
       fi
     fi
     if [ "$ledger_state" = "unfinished" ]; then
+      local cause="the session exited 0 before its ledger finished ($ledger_detail)" driver_left_open=""
+      # An empty `why` is a checklist that was read, and read as open.
+      if [ "$ledger_engine" = "docs" ] && [ -z "$why" ] && [ "${PLANNING_DRIVER_STOP_KIND:-}" = "unfinished" ]; then
+        driver_left_open=1
+        cause="the run driver left an entry open ($ledger_detail); the run log names the entry and the cause"
+      fi
       # pid and the watchdog counters are left as the pause arm leaves them.
       if [ "$JOB_MODE" = "1" ]; then
         # A pause another actor already requested outranks `unfinished`, in the
@@ -4923,7 +4939,7 @@ classify_run_exit() {
           # The pending pause was never acknowledged, so this session wrote no
           # note either: the relaunch must not name one (`pause_note_stale`).
           registry_set "$branch" pause_reason "$held_reason" status paused pause_note_stale 1
-          log "run '$branch' paused (unfinished) — the session exited 0 before its ledger finished ($ledger_detail); the pending $held_reason pause is kept"
+          log "run '$branch' paused (unfinished) — $cause; the pending $held_reason pause is kept"
           # run_job's `user)` arm notifies nothing, so this is that pause's one
           # notification; run_job's `usage)` and `budget)` arms own theirs.
           if [ "$held_reason" = "user" ]; then
@@ -4935,11 +4951,13 @@ classify_run_exit() {
       # The session wrote no pause note, so the relaunch must not name one —
       # job_auto_resume and resume_paused_run alike (`pause_note_stale`).
       registry_set "$branch" status paused pause_reason unfinished pause_note_stale 1
-      log "run '$branch' paused (unfinished) — the session exited 0 before its ledger finished ($ledger_detail); resume with /devscene:branch-resume $branch"
+      log "run '$branch' paused (unfinished) — $cause; resume with /devscene:branch-resume $branch"
       # In job mode run_job decides and notifies, as for every reason but `user`.
       if [ "$JOB_MODE" != "1" ]; then
         if [ -n "$why" ]; then
           notify paused "$branch" "$log_path" "the session exited 0 with no readable ledger ($ledger_detail) — run /devscene:branch-resume $branch to continue"
+        elif [ -n "$driver_left_open" ]; then
+          notify paused "$branch" "$log_path" "$cause — run /devscene:branch-resume $branch to continue from the checklist"
         else
           notify paused "$branch" "$log_path" "the session ended before its ledger finished ($ledger_detail) — run /devscene:branch-resume $branch to continue from the ledger"
         fi

@@ -5,8 +5,9 @@ The rule: each name here has one owner, this module, and every other module impo
 `host` module that used to define one imports it under the same public name. A per-branch path is
 composed with `.format(state_dir=…, branch=…)` over a `{state_dir}`/`{branch}` template, or from a
 directory name with the branch's file name built inline. `QA_REVIEW_FOLDER` is round 1's folder;
-round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as: each value is
-the path `plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
+round `n` ≥ 2 appends `_<n>`. No bash reader of these names exists to read them as, except
+`DOCS_CHECKLIST`'s: each value is the path
+`plugin/instructions/plan_orchestration_instructions_core.md` → `## Setup` names, as its
 first `host` owner held it, except `DOCS_TARGETS`, `DOCS_NEEDS_REVIEW` and `DOCS_REVIEWS`, which are
 the paths `plugin/instructions/docs_phase_instructions.md` names, and `LESSONS_PATH` and
 `PLAN_REVISIONS_FOLDER`, which are the paths `plugin/agents/user-review-fix-plan-writer.md` names,
@@ -14,9 +15,11 @@ and `REVIEW_FIX_PLAN` and `FIX_ITEM_REVIEWS`, which are the paths
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup` names. `REVIEW_FIX_PLAN`
 has no extension: the index adds `.md`, a finding's file `/finding_<K>.md`; its `{suffix}` is
 `records/review_rounds.py` → `round_suffix`'s value. `FIX_ITEM_REVIEWS` is one folder for every
-round.
-`DOCS_NEEDS_REVIEW`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every branch, so they carry no
-`{branch}`.
+round. `DOCS_CHECKLIST` and `DOCS_PARITY_GAPS` are the paths
+`plugin/instructions/docs_orchestration_instructions_autonomous.md` names, and the first alone has a
+bash reader, `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state`.
+`DOCS_NEEDS_REVIEW`, `DOCS_PARITY_GAPS`, `DOCS_REVIEWS` and `LESSONS_PATH` are shared by every
+branch, so they carry no `{branch}`.
 
 Deliberately not covered:
 - A name read or written by one module alone, which stays in that module (`host/loop_rows.py` →
@@ -44,7 +47,9 @@ UI_TEST_FILES_TEMPLATE: Final = "{state_dir}/ui_test_plans/{branch}/"
 UI_TEST_INDEX: Final = "{state_dir}/ui_test_plans/{branch}_ui_test_plan.md"
 QA_REVIEW_FOLDER: Final = "{state_dir}/qa_reviews/{branch}_qa_review"
 DOCS_TARGETS: Final = "{state_dir}/docs_catalog/{branch}_doc_targets.md"
+DOCS_CHECKLIST: Final = "{state_dir}/docs_catalog/{branch}_docs.md"
 DOCS_NEEDS_REVIEW: Final = "{state_dir}/docs_catalog/needs_review.md"
+DOCS_PARITY_GAPS: Final = "{state_dir}/docs_catalog/parity_gaps.md"
 DOCS_REVIEWS: Final = "{state_dir}/docs_catalog/reviews"
 LESSONS_PATH: Final = "{state_dir}/lessons.md"
 PLAN_REVISIONS_FOLDER: Final = "{state_dir}/plan_revisions/{branch}/"

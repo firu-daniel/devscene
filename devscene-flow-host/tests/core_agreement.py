@@ -1,6 +1,7 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the three setup graphs, the fix-planning graph, the user-review fixes graph, the
-user-review UI-test plan graph, the unit-loop graph, the two review graphs, the branch review
+planning graph, the three setup graphs, the docs catalog documents graph, the fix-planning graph,
+the user-review fixes graph, the user-review UI-test plan graph, the unit-loop graph, the two
+review graphs, the branch review
 graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
 docs-survey graph, the user-review round's docs-survey graph, the branch-statistics graph, the
 user-review round's branch-statistics graph,
@@ -79,7 +80,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
   `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
-  `user_review_setup` and `docs_catalog_setup`,
+  `user_review_setup` and `docs_catalog_setup`, `host/catalog_run.py` → `CATALOG_FUNCTIONS` for
+  `docs_catalog_documents`,
   `host/fix_plan_functions.py` → `FIX_PLAN_FUNCTIONS` for
   `user_review_fix_planning`, `host/ui_test_plan_step.py` → `UI_TEST_PLAN_FUNCTIONS` for
   `user_review_ui_test_plan`,
@@ -121,7 +123,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `COMMIT_CLARIFICATION_DIGEST` and `COMMIT_RUN_SUMMARY` owe none, because a refused or wrong
   commit there is the outcome `not_committed`, which goes to the tick — and neither do
   `COMMIT_DOCS_DOCUMENT`, `CLOSE_DOCS_TARGET` and `FINISH_DOCS_LIST`, because a commit refused there
-  skips the document or is logged: no such step's commit blocks the run;
+  skips the document or is logged: no such step's commit blocks the run; nor does
+  `host/catalog_run.py` → `COMMIT_CATALOG_ENTRY`, because a refused commit leaves the entry open;
   the owed edge is a binding edge to an interrupt binding resuming at the node itself, reported
   as check 12 reports, at `nodes.<id>.outcomes` when it is missing. Every other outcome of a
   function node that is a binding edge to an interrupt binding resumes at the node itself — one
@@ -180,10 +183,10 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
 
 - 15 `phase-table`: the engine's block exists in `LEDGER_DOC` → `### 1.3 Templates`, reported at
-  `tables.<engine>` — for `DOCS_ENGINE`, which has no ledger, its table instead holds no row,
-  each one reported at `tables.docs[<i>]`; the row's `flow` is a key of `CORE_FOR_FLOW` and has a
-  graph in the mapping passed in, reported at `tables.<engine>[<i>]`; each row
-  entry is an id of the block and of no earlier row, reported at
+  `tables.<engine>` — for `DOCS_ENGINE`, which has no ledger, its rows instead own no ledger id,
+  each one reported at `tables.docs[<i>].entries[<j>]`; the row's `flow` is a key of
+  `CORE_FOR_FLOW` and has a graph in the mapping passed in, reported at `tables.<engine>[<i>]`;
+  each row entry is an id of the block and of no earlier row, reported at
   `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of the row's graph is one of
   the row's entries, reported at `tables.<engine>[<i>]`. Then, for
   each engine of `host/phases.py` → `SETUP_TABLES` in key order and each row in table order: the
@@ -226,6 +229,7 @@ from graphscene import (
 
 from devscene_flow_host.host import entry_loop
 from devscene_flow_host.host.call_failures import FAILURE_OUTCOME
+from devscene_flow_host.host.catalog_run import CATALOG_FUNCTIONS
 from devscene_flow_host.host.clarification_digest_step import (
     CLARIFICATION_DIGEST_FUNCTIONS,
     TICK_CLARIFICATION_DIGEST,
@@ -361,6 +365,7 @@ OBSERVATIONS_FLOW: Final = "task_improvement_observations"
 CLARIFICATION_DIGEST_FLOW: Final = "task_clarification_digest"
 RUN_COMPLETE_FLOW: Final = "task_run_complete"
 DOCS_CATALOG_SETUP_FLOW: Final = "docs_catalog_setup"
+DOCS_CATALOG_DOCUMENTS_FLOW: Final = "docs_catalog_documents"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -369,6 +374,9 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         # This one moves its command's steps 4 and 5, and the screen between them.
         "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
         DOCS_CATALOG_SETUP_FLOW: "plugin/commands/branch-start-docs-autonomous.md",
+        DOCS_CATALOG_DOCUMENTS_FLOW: (
+            "plugin/instructions/docs_orchestration_instructions_autonomous.md"
+        ),
         FIX_PLANNING_FLOW: "plugin/instructions/user_review_fix_plan_writing_instructions_core.md",
         FIX_ITEMS_FLOW: "plugin/instructions/unit_loop_core.md",
         UI_TEST_PLAN_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
@@ -426,6 +434,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         "task_setup": SETUP_FUNCTIONS,
         "user_review_setup": SETUP_FUNCTIONS,
         DOCS_CATALOG_SETUP_FLOW: SETUP_FUNCTIONS,
+        DOCS_CATALOG_DOCUMENTS_FLOW: CATALOG_FUNCTIONS,
         FIX_PLANNING_FLOW: FIX_PLAN_FUNCTIONS,
         FIX_ITEMS_FLOW: entry_loop.FUNCTIONS,
         UI_TEST_PLAN_FLOW: UI_TEST_PLAN_FUNCTIONS,
@@ -1761,19 +1770,20 @@ def phase_table_violations(
     tables: Mapping[str, tuple[Phase, ...]] = PHASE_TABLES,
     setup_tables: Mapping[str, tuple[Phase, ...]] = SETUP_TABLES,
 ) -> list[Violation]:
-    """With no template block, the refusal — for `DOCS_ENGINE`, the finding on each row — replaces
-    the engine's entry-in-template comparisons; every other clause still runs."""
+    """With no template block, the refusal — for `DOCS_ENGINE`, the finding on each owned id —
+    replaces the engine's entry-in-template comparisons; every other clause still runs."""
     found: list[Violation] = []
     for engine, table in tables.items():
         ids = set(_template_ids(repo_root, engine))
         if engine == DOCS_ENGINE:
             found.extend(
                 Violation(
-                    f"tables.{engine}[{index}]",
-                    f"phase-table: engine '{engine}' has no ledger, and its table holds flow"
-                    f" '{row.flow}'",
+                    f"tables.{engine}[{index}].entries[{position}]",
+                    f"phase-table: engine '{engine}' has no ledger, and its row '{row.flow}' owns"
+                    f" ledger id '{entry}'",
                 )
                 for index, row in enumerate(table)
+                for position, entry in enumerate(row.entries)
             )
         elif not ids:
             found.append(

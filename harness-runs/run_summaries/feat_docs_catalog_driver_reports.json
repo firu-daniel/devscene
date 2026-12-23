@@ -1,0 +1,31 @@
+{
+  "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table, its built-subject rule and the exception in its fixed-form rule name only `--artifact docs-document`; this branch adds `docs-catalog-document`, whose built subject is `docs: <title>`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here, row `A new engine row`, asks every row for a resolved check, and the `docs` engine's documents row has none because it owns no ledger entry. In the same document, ## Errors says a failed function call resumes at its own node except in two setup rows, and the documents row now also starts its graph again. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit."
+      ],
+      "returns": 1
+    },
+    "skeptic-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table, its built-subject rule and the exception in its fixed-form rule name only `--artifact docs-document`, with `docs: <new|update> <title>`. This branch adds `--artifact docs-catalog-document`, whose built subject is `docs: <title>`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit that names both kinds in all three places.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here, the row `A new engine row`, asks every engine row for a resolved check, which the `docs` engine's `docs_catalog_documents` row does not have because it owns no ledger entry. The same document's rule that a failed function call parks and resumes at its own node `except in two setup rows` is also false now: the documents row's saved walk is discarded at every launch, so it starts again from `next`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit that exempts a row owning no ledger entry from the first rule and adds the documents row to the exceptions of the second."
+      ],
+      "returns": 1
+    },
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table and its built-subject rule know only `--artifact docs-document` with `docs: <new|update> <title>`, and name that kind as the only exception to the fixed-form table. This branch adds `--artifact docs-catalog-document`, whose built subject is `docs: <title>`. The restatement would name both kinds in the table, the built-subject paragraph and the exception. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here, the row `A new engine row`. It requires every new row to have a runner in `_ROW_RUNNERS` and a resolved check in `run_engine`'s step 6. The `docs` engine's new row `docs_catalog_documents` owns no ledger entry, is run directly after the setup row on every launch, and has neither. The restatement would exempt a `docs` engine row and say that it owns no ledger id and enters its graph from the start. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → `## Commit-message policy` — its commit-class table and its built-subject rule name `docs-document` as the only document commit whose subject is built, and this branch adds the kind `docs-catalog-document`, whose subject is `docs: <title>`. The restatement adds that kind to the table, to the built-subject rule and to the exception in the fixed-form rule. Follow-up: a supervised `/devscene:analyze` re-run for that document, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → `## What accompanies a new unit here`, row `A new engine row` — it asks every engine row for a resolved check, and the `docs` engine's documents row has none because it owns no ledger entry. The restatement keeps the table row and the `_ROW_RUNNERS` runner for every row and limits the resolved check to rows that own a ledger entry. Follow-up: a supervised `/devscene:analyze` re-run for that document, or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its table and its built-subject rule omit the new commit kind docs-catalog-document, whose subject is docs: <title>. The restatement adds that kind. Follow-up: a supervised /devscene:analyze re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here. Its engine-row rule asks every row for a resolved check, but the docs engine's documents row has none because it owns no ledger entry. The same document's rule that a failed function call parks and resumes at its own node, except in two setup rows, also becomes false, because Task 12 discards the documents row's saved walk and every launch enters at next. The restatement exempts a row that owns no ledger entry from the first rule and adds the documents row to the exceptions of the second. Follow-up: a supervised /devscene:analyze re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy — its table and its built-subject rule omit the new commit kind for a docs catalog document (Task 1); the restatement adds that kind and its subject. Follow-up: a supervised /devscene:analyze conventions re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here — its engine-row rule asks every row for a resolved check, which the docs engine's documents row has none of because it owns no ledger entry; the restatement exempts a row that owns no ledger entry. Follow-up: a supervised /devscene:analyze devscene-flow-host re-run or a hand edit."
+      ],
+      "returns": 4
+    }
+  }
+}

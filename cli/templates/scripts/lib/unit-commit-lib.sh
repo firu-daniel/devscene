@@ -20,8 +20,8 @@
 #
 # THE ARTIFACT TABLE is `ucl_artifact`'s `case`, the single declaration of
 # every artifact kind's subject and path set, with one exception:
-# `docs-document`'s row holds its path set alone, and `ucl_document_subject`
-# builds its subject from the document. Each subject in the table spells the
+# the rows of `docs-document` and `docs-catalog-document` hold their path sets
+# alone, and `ucl_document_subject` builds their subjects from the document. Each subject in the table spells the
 # branch as `$branch`, so the fixed-form-subject probe of `## Commit-message policy`
 # reaches it. `devscene-flow-host`'s commit points read it through the wrapper,
 # as `commit-on-branch.sh --artifact <kind>`
@@ -61,8 +61,11 @@
 #     -> chore: Flow progress P1 for feat_x s/flow_progress/feat_x_progress.md
 #   ucl_artifact docs-document s feat_x; echo "[$UCL_SUBJECT] ${UCL_PATHS[*]}"
 #     -> [] s/docs_catalog/feat_x_doc_targets.md
+#   ucl_artifact docs-catalog-document s feat_x; echo "[$UCL_SUBJECT] ${UCL_PATHS[*]}"
+#     -> [] s/docs_catalog/feat_x_docs.md
 #   printf 'intro\n# Use `x`\n' > "$r/guide.md"
 #   ucl_document_subject new "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: new Use x
+#   ucl_document_subject catalog "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: Use x
 #   printf 'no heading\n' > "$r/guide.md"
 #   ucl_document_subject update "$r/guide.md" docs/guide.md; echo "$UCL_SUBJECT"  -> docs: update guide
 
@@ -441,16 +444,18 @@ ucl_cut_bytes() {
   ucl_trim "$t"
 }
 
-# ucl_document_subject <new|update> <document_file> <document_rel> —
-# UCL_SUBJECT, `docs: <new|update> <title>`, at most 72 bytes. The title is the
+# ucl_document_subject <new|update|catalog> <document_file> <document_rel> —
+# UCL_SUBJECT, `docs: <new|update> <title>`, or `docs: <title>` for `catalog`,
+# at most 72 bytes. The title is the
 # file's first line opening `# `, cut at the last word that fits; with no such
 # line, or when no word fits, it is <document_rel>'s file name without `.md`.
 ucl_document_subject() {
   local word="${1-}" file="${2-}" rel="${3-}" line title="" lead
   UCL_SUBJECT=""
   case "$word" in
-    new | update) ;;
-    *) ucl_fail "ucl_document_subject takes new or update, not '$word'"; return 2 ;;
+    new | update) lead="docs: $word " ;;
+    catalog) lead="docs: " ;;
+    *) ucl_fail "ucl_document_subject takes new, update or catalog, not '$word'"; return 2 ;;
   esac
   [ -n "$rel" ] || { ucl_fail "ucl_document_subject needs <document_rel>"; return 2; }
   [ -f "$file" ] && [ -r "$file" ] || { ucl_fail "cannot read the document '$rel'"; return 2; }
@@ -459,7 +464,6 @@ ucl_document_subject() {
       '# '*) title="${line#??}"; break ;;
     esac
   done <"$file"
-  lead="docs: $word "
   ucl_normalise "$title"
   ucl_fit_words "$lead" "$UCL_OUT"
   if [ -z "$UCL_OUT" ]; then
@@ -636,8 +640,8 @@ ucl_stage_set() {
 
 # ucl_artifact <kind> <state_dir> <branch> <round> <iteration> <entry> —
 # UCL_SUBJECT and the array UCL_PATHS. The single declaration of every
-# artifact kind's subject and path set; `docs-document` leaves UCL_SUBJECT empty
-# for `ucl_document_subject`.
+# artifact kind's subject and path set; `docs-document` and
+# `docs-catalog-document` leave UCL_SUBJECT empty for `ucl_document_subject`.
 ucl_artifact() {
   local kind="${1-}" s="${2-}" branch="${3-}" round="${4-}" iteration="${5-}" entry="${6-}" sfx=""
   UCL_SUBJECT=""
@@ -720,6 +724,9 @@ ucl_artifact() {
       ;;
     docs-document)
       UCL_PATHS=("$s/docs_catalog/${branch}_doc_targets.md")
+      ;;
+    docs-catalog-document)
+      UCL_PATHS=("$s/docs_catalog/${branch}_docs.md")
       ;;
     run-reports)
       UCL_SUBJECT="chore: Record run reports for $branch"
