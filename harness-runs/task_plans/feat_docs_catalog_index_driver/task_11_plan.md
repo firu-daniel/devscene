@@ -25,3 +25,7 @@
 - The support module fails a case whose drive starts an unscripted agent, asks for another commit, or commits a ticked box without its document, so every case also holds those three.
 - Every expected prompt is a literal in the suite, never read from the plugin at run time.
 - The new module opens with the rule it enforces and lists what it leaves out: interruptions, and the end-of-run checks.
+
+**Deviations from plan:**
+
+- The plan gives one log line, `docs: entry <slug> stays open: <cause>`, for every drive that leaves an entry open. With `phases.docs` off the driver chooses no entry, so `next_catalog_entry.py` → `CHECKLIST_STAYS_OPEN_LINE` is its line; the case expects `docs: the checklist's open entries stay open: phases.docs is not true`.

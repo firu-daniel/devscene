@@ -8,11 +8,13 @@ a box whose document is not in the same tree. `TICKED_CHECKLIST` has every box t
 included, so a run over it has nothing to write.
 
 `DocsCatalogRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding
-a committed configuration with `phases.docs` on, `docs.root` at `docs` and `phases.parity` as
-`parity` says, the state directory's committed `docs_catalog/README.md`, as `init` leaves one, the
-committed `documents` and, unless `checklist` is `None`, the committed checklist; and the main
-checkout `main`, carrying the commit wrapper below, a screen script that hands every call to the
-real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
+a committed configuration with `projectName` at `Acme`, `phases.docs` on, `docs.root` at `docs`,
+`phases.parity` as `parity` says and, unless `reference_name` is `None`, `parity.referenceName` at
+it, the state directory's committed `docs_catalog/README.md`, as `init` leaves one, the committed
+`documents` and, unless `checklist` is `None`, the committed checklist; and the main checkout
+`main`, carrying the same configuration, the commit wrapper below, a screen script that hands every
+call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
+- `set_docs_phase` commits the configuration with `phases.docs` on or off in the run copy alone.
 - `drive` runs `main` once in this process. `killed_drive` runs it as a process of its own, holds
   the reviewer open, and ends the driver with `SIGKILL` once that session has started.
 - `drive_until_killed` runs it as a process of its own too, which must die of `SIGKILL`: at `cut`, a
@@ -71,6 +73,7 @@ _SCRIPTS: Final = _CHECKOUT / "cli" / "templates" / "scripts"
 _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _BRANCH: Final = "feat_x"
 _REVIEWER: Final = "devscene:prompt-injection-reviewer"
+_CONFIG: Final = "devscene.config.json"
 _README: Final = "state/docs_catalog/README.md"
 _TICKED_BOX: Final = re.compile(r"^- \[x\] `[^`]+` · \S+ · (\S+)$", re.MULTILINE)
 _DEADLINE_SECONDS: Final = 60.0
@@ -239,6 +242,7 @@ class DocsCatalogRun:
         checklist: str | None = TICKED_CHECKLIST,
         documents: Mapping[str, str] | None = None,
         parity: bool = False,
+        reference_name: str | None = None,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -255,20 +259,14 @@ class DocsCatalogRun:
         self._calls = tmp_path / "document-calls.log"
         self._refusals = tmp_path / "refusals"
         self._drives = 0
-        config = json.dumps(
-            {
-                "defaultBranch": "main",
-                "stateDir": "state",
-                "scriptsDir": "bin",
-                "phases": {"parity": parity, "qa": False, "docs": True},
-                "docs": {"root": "docs"},
-            }
-        )
+        self._parity = parity
+        self._reference_name = reference_name
+        config = self._config(docs=True)
         planted_dirs = (self.copy, self.main_repo, self._sessions, self._scratch, self._refusals)
         for directory in planted_dirs:
             directory.mkdir()
         for root in (self.copy, self.main_repo):
-            (root / "devscene.config.json").write_text(config, encoding="utf-8")
+            (root / _CONFIG).write_text(config, encoding="utf-8")
         bin_dir = self.main_repo / "bin"
         plant_drive_scripts(bin_dir, tmp_path / "records", branch=_BRANCH)
         screen = shlex.quote(str(_SCRIPTS / "prompt-injection-screen.sh"))
@@ -283,7 +281,7 @@ class DocsCatalogRun:
             texts[CHECKLIST] = checklist
         for relative, text in texts.items():
             self.write(relative, text)
-        planted = [self.copy / relative for relative in ("devscene.config.json", *texts)]
+        planted = [self.copy / relative for relative in (_CONFIG, *texts)]
         commit(self.copy, planted, "fixture")
 
     # --- the run copy ---------------------------------------------------------------------------
@@ -301,6 +299,23 @@ class DocsCatalogRun:
 
     def exists(self, relative: str) -> bool:
         return (self.copy / relative).exists()
+
+    def set_docs_phase(self, *, on: bool) -> None:
+        self.write(_CONFIG, self._config(docs=on))
+        commit(self.copy, [self.copy / _CONFIG], f"turn docs {'on' if on else 'off'}")
+
+    def _config(self, *, docs: bool) -> str:
+        document: dict[str, object] = {
+            "projectName": "Acme",
+            "defaultBranch": "main",
+            "stateDir": "state",
+            "scriptsDir": "bin",
+            "phases": {"parity": self._parity, "qa": False, "docs": docs},
+            "docs": {"root": "docs"},
+        }
+        if self._reference_name is not None:
+            document["parity"] = {"referenceName": self._reference_name}
+        return json.dumps(document)
 
     def answer(self, n: int, text: str) -> None:
         self.write(f"{PAIRS}/answer_{n}.md", text)
