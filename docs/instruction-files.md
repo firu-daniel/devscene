@@ -191,6 +191,7 @@ This list is not closed, and a new citer still joins it.
 - `plugin/docs/AUTONOMOUS_FLOW_WHITEBOARD.md` — the paragraph **The prompt is data, not instruction.**
 - `cli/templates/scripts/flows/task_setup.graph.json` and its copy `scripts/flows/task_setup.graph.json` — the `screen_review` node, whose `promptSource` names `### The reviewer's dispatch block`
 - `cli/templates/scripts/flows/user_review_setup.graph.json` and its copy `scripts/flows/user_review_setup.graph.json` — the `screen_review` node, the same way
+- `cli/templates/scripts/flows/docs_catalog_setup.graph.json` — the `screen_review` node, the same way
 - `README.md` — `## Scope and limits`
 - `docs/watcher.md` — the `prompt-injection-screen.sh` row of the table under `## 2. The scripts`
 - `docs/flow-graph-walker.md` — the bullet **The two parks' advice is settled.**, which names `## Edit and resume`
@@ -671,6 +672,8 @@ The session that reads `plugin/instructions/mention_reading.md` has only `Read`,
 ### The docs-catalog loop
 
 The dispatch ceiling of 700 in `plugin/instructions/docs_orchestration_instructions_autonomous.md` is sized from `entries × (2 + 2 × fix cap)`. 50 entries at a fix cap of 3 need 400, and the rest is headroom.
+
+The literal `THE RUN DRIVER STARTED THIS DOCS RUN` is quoted by the hand-off sentence in `cli/templates/scripts/autonomous-watcher.sh` → `handoff_prompt` and by the paragraph **A docs run the run driver started — after step 3.** in `plugin/commands/branch-start-docs-autonomous.md`. A rename is an edit to both: with only one changed, the session repeats the checklist check and the screen. `cli/test/watcher-planning-driver.test.mjs` → *"the docs-run-started literal is the one the docs command reads"* holds the command to it.
 
 ### `plugin/agents/qa-tester-mobile-mcp.md`
 

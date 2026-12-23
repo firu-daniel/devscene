@@ -37,7 +37,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 12. [x] **Task 12** — Classify a driven docs catalog run by its checklist alone _(layer: cli)_ _(points: 15)_
 13. [x] **Task 13** — Update the shipped descriptions of the driver _(layer: cli)_ _(points: 8)_
 14. [x] **Task 14** — Validate the graph and update the setting's reference _(layer: general)_ _(points: 10)_
-15. [ ] **Task 15** — Document the driven start of a docs catalog run _(layer: general)_ _(points: 15)_
+15. [x] **Task 15** — Document the driven start of a docs catalog run _(layer: general)_ _(points: 15)_
 
 ## Scope register
 
