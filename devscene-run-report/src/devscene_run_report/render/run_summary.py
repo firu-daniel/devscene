@@ -382,11 +382,11 @@ def owed_before_items(
     else:
         settle = ", ".join(item.unit_label for item in dispositions) or "none"
     lines.append(one_line(f"- **Dispositioned units to settle:** {settle}"))
-    lines.append(one_line(f"- **Unpushed commits:** {_unpushed(delivery, branch)}"))
+    lines.append(one_line(f"- **Unpushed commits:** {unpushed_text(delivery, branch)}"))
     return "\n".join(lines)
 
 
-def _unpushed(delivery: Delivery | Unreadable, branch: str) -> str:
+def unpushed_text(delivery: Delivery | Unreadable, branch: str) -> str:
     if isinstance(delivery, Unreadable):
         return unreadable_text(delivery)
     if delivery.unpushed is None:
