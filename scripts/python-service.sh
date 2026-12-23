@@ -11,10 +11,10 @@
 # (`devscene-docs-retrieval`, `devscene-docs-retrieval-test`, `models`), `graphscene` (no console
 # script, no compose project, no `models` extra), `devscene-flow-host` (no console script, no
 # compose project, no `models` extra) and `devscene-run-report` (no console script, no compose
-# project, no `models` extra). `graphscene`, `devscene-flow-host` and `devscene-run-report` are
-# members of the uv workspace the repository-root `pyproject.toml` declares, locked together in the
-# root `uv.lock`, and `devscene-flow-host`'s environment reads `graphscene/src/` in the same
-# checkout.
+# project, no `models` extra). Only the `devscene-flow-host` row serves `test --workers`.
+# `graphscene`, `devscene-flow-host` and `devscene-run-report` are members of the uv workspace the
+# repository-root `pyproject.toml` declares, locked together in the root `uv.lock`, and
+# `devscene-flow-host`'s environment reads `graphscene/src/` in the same checkout.
 #
 # Sub-commands (paths and arguments are relative to the selected package's directory):
 #   [--package <dir>]    selects a table row, before the sub-command; default
@@ -31,7 +31,11 @@
 #                        nothing, so a host without Python still bootstraps.
 #   lint                 ruff check, then ruff format --check.
 #   typecheck            mypy (strict, over src and tests).
-#   test [path...]       pytest, paths forwarded verbatim; default the whole suite.
+#   test [--workers <n>] [path...]
+#                        pytest, paths forwarded verbatim; default the whole suite. `--workers <n>`,
+#                        read only as the first argument, runs the tests on <n> pytest-xdist
+#                        workers and prints the failed and errored test ids last; only the
+#                        `devscene-flow-host` row serves it.
 #   run [args...]        the row's console script, arguments forwarded verbatim.
 #   container-test       the `container`-marked tests against a throwaway Postgres: starts only the
 #                        compose `postgres` service under a per-checkout project name on a
@@ -60,8 +64,10 @@
 #      failed, or `probe` could not read `lib/harness-run-lib.sh`
 #   2  usage: missing or unknown sub-command, an unknown package, or a bad option, or `run` /
 #      `container-test` on a row that has no console script / no compose project, or
-#      `sync --with-models` on a row that has no `models` extra, or a `probe` path refused
-#   3  not provisioned: `uv` is not on PATH, or no synced environment exists. Never from `provision`.
+#      `sync --with-models` on a row that has no `models` extra, or a `probe` path refused, or
+#      `test --workers` without a positive integer or on a row that has no parallel tests
+#   3  not provisioned: `uv` is not on PATH, or no synced environment exists, or `test --workers`
+#      found no `pytest-xdist` in the environment. Never from `provision`.
 #      From `check`: no leg failed and at least one was BLOCKED.
 #   4  container-test only: SKIPPED, because `docker` is not on PATH. A loud skip, not a pass.
 # `probe` is exempt from mapping onto `1`: once its file runs, the file's own exit status passes
@@ -116,21 +122,25 @@ package_row() {
       row_console_script="devscene-docs-retrieval"
       row_compose_prefix="devscene-docs-retrieval-test"
       row_models_extra="models"
+      row_parallel_tests=""
       ;;
     graphscene)
       row_console_script=""
       row_compose_prefix=""
       row_models_extra=""
+      row_parallel_tests=""
       ;;
     devscene-flow-host)
       row_console_script=""
       row_compose_prefix=""
       row_models_extra=""
+      row_parallel_tests="yes"
       ;;
     devscene-run-report)
       row_console_script=""
       row_compose_prefix=""
       row_models_extra=""
+      row_parallel_tests=""
       ;;
     *)
       return 1
@@ -139,7 +149,7 @@ package_row() {
 }
 
 usage() {
-  echo "usage: bash scripts/python-service.sh [--package <dir>] <lock|sync [--with-models]|provision|lint|typecheck|test [path...]|run [args...]|container-test|probe <scratch-file> [args...]|check>" >&2
+  echo "usage: bash scripts/python-service.sh [--package <dir>] <lock|sync [--with-models]|provision|lint|typecheck|test [--workers <n>] [path...]|run [args...]|container-test|probe <scratch-file> [args...]|check>" >&2
 }
 
 package_list() {
@@ -387,6 +397,28 @@ case "$command_name" in
     graded uv run --frozen --no-sync --no-cache mypy
     ;;
   test)
+    if [ "${1-}" = "--workers" ]; then
+      workers="${2-}"
+      if ! [[ "$workers" =~ ^[1-9][0-9]*$ ]]; then usage; exit 2; fi
+      shift 2
+      if [ -z "$row_parallel_tests" ]; then
+        echo "python-service: package '${package}' has no parallel tests" >&2
+        usage
+        exit 2
+      fi
+      require_env
+      xdist_found=0
+      for xdist_dir in "$UV_PROJECT_ENVIRONMENT"/lib/python*/site-packages/xdist; do
+        if [ -d "$xdist_dir" ]; then xdist_found=1; fi
+      done
+      if [ "$xdist_found" -eq 0 ]; then
+        echo "python-service: not provisioned: the environment at ${UV_PROJECT_ENVIRONMENT} has no pytest-xdist, which --workers needs; run bash scripts/python-service.sh provision outside the sandbox (a run copy's bootstrap runs it)" >&2
+        exit 3
+      fi
+      # The package's `addopts` carries `-rs`, which replaces pytest's default summary; `-rsfE` keeps
+      # the skip reasons and prints the failed and errored test ids last.
+      graded uv run --frozen --no-sync --no-cache pytest -n "$workers" -rsfE "$@"
+    fi
     require_env
     graded uv run --frozen --no-sync --no-cache pytest "$@"
     ;;

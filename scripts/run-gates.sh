@@ -11,8 +11,10 @@
 # hand-run gates where they are not. Gate 13 (the Python packages: the docs-retrieval service's
 # legs 13a–13d, the GraphScene library's legs 13e, 13f and 13g, the GraphScene host's legs 13h,
 # 13i and 13j, and the run report package's legs 13k, 13l and 13m) reports a leg BLOCKED where `uv` or that
-# package's synced environment is missing, and its container leg 13d SKIPPED unless
-# HARNESS_GATES_CONTAINERS=1 is set on a machine with Docker. Neither outcome is a pass or a failure.
+# package's synced environment is missing, or that environment lacks what the leg needs, and its
+# container leg 13d SKIPPED unless HARNESS_GATES_CONTAINERS=1 is set on a machine with Docker.
+# Neither outcome is a pass or a failure. Leg 13j runs its suite on 4 `pytest-xdist` workers; gate
+# 13's other test legs run one test at a time.
 # Gate 16 parses every tracked or untracked-unignored shell script with `bash -n` under `/bin/bash`,
 # the bash 3.2 floor on macOS: an unattended run refuses a free-standing `bash -n`, and this script
 # is a route to one.
@@ -44,6 +46,12 @@
 # there is no lane: no gate record is written, every round runs in full, and gate 4's per-file
 # record lives in this script's temporary directory until it exits.
 #
+# WHICH `git`. On a Mac whose `git` is Apple's `/usr/bin/git` shim, the round runs on the real binary
+# `xcrun --find git` names, through `scripts/lib/gate-git-lib.sh`, and prints which one; no other
+# tool resolves differently. Where that binary cannot be found, the round says so and runs on the
+# shim, slower. On every other host, and on a Mac with another `git` first on PATH, the round uses the
+# `git` on PATH and prints nothing about it.
+#
 # Every gate line ends with its duration in whole seconds. After the last unit, the ten slowest test
 # files of the last gate-4 run are printed, on a pass, a failure and a stopped round
 # alike.
@@ -57,6 +65,22 @@ set -uo pipefail
 # the same reasoning as the wrappers `init` writes, but by git's discovery from this script's own
 # directory rather than their `devscene.config.json` walk (`docs/sandbox-verification.md` §5 F15).
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-gates.XXXXXX")" || {
+  echo "run-gates: could not create a temporary directory under '${TMPDIR:-/tmp}'" >&2
+  exit 1
+}
+# Absolute before the `cd` below, where TMPDIR is relative to the caller's directory.
+case "$tmp_dir" in /*) ;; *) tmp_dir="$PWD/$tmp_dir" ;; esac
+log="$tmp_dir/log"
+# The known files, then the directories: never a recursive removal.
+trap 'rm -f "$log" "$tmp_dir/focused.tests.tsv" "$tmp_dir/full.tests.tsv" "$tmp_dir/git-bin/git"; rmdir "$tmp_dir/git-bin" 2>/dev/null; rmdir "$tmp_dir" 2>/dev/null' EXIT
+
+# Before this script's first `git` call, so that every call of the round takes the same `git`.
+# shellcheck source=lib/gate-git-lib.sh
+. "$script_dir/lib/gate-git-lib.sh"
+gg_use_real_git "$tmp_dir/git-bin"
+
 repo_root="$(git -C "$script_dir" rev-parse --show-toplevel 2>/dev/null)"
 if [ -z "$repo_root" ] || ! cd "$repo_root"; then
   echo "run-gates: could not resolve a repository root from '${script_dir}' (is git on PATH?)" >&2
@@ -69,14 +93,6 @@ fi
 . "$script_dir/lib/harness-run-lib.sh"
 # shellcheck source=lib/gate-round-lib.sh
 . "$script_dir/lib/gate-round-lib.sh"
-
-tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/harness-gates.XXXXXX")" || {
-  echo "run-gates: could not create a temporary directory under '${TMPDIR:-/tmp}'" >&2
-  exit 1
-}
-log="$tmp_dir/log"
-# The known files, then the directory: never a recursive removal.
-trap 'rm -f "$log" "$tmp_dir/focused.tests.tsv" "$tmp_dir/full.tests.tsv"; rmdir "$tmp_dir" 2>/dev/null' EXIT
 
 gr_init "$repo_root" "$tmp_dir"
 GR_PREREQUISITES='2a:2b,2c,2d,2e,11,13c,14a,14c,14d'
@@ -214,9 +230,10 @@ dot_namespace_hits() {
 # Gate 13's legs.
 # Hand-written beside gate 11 and for the same reason: `gate` grades two outcomes, and
 # `scripts/python-service.sh`'s exit contract has two more that are neither a pass nor a failure.
-# Status 3 is an unprovisioned toolchain (`uv` missing, or no synced environment), BLOCKED on gate
-# 11's terms: provisioning a checkout is not a property of the code. In a run copy, status 3 means
-# its bootstrap found no `uv`, or ran before `provision` was wired into `commands.depInstall`.
+# Status 3 is an unprovisioned toolchain (`uv` missing, no synced environment, or one without the
+# `pytest-xdist` 13j's `--workers` needs), BLOCKED on gate 11's terms: provisioning a checkout is
+# not a property of the code. In a run copy, status 3 means its bootstrap found no `uv`, or ran
+# before `provision` was wired into `commands.depInstall` or before the lock held what the leg needs.
 # Status 4 is `container-test`'s no-Docker skip, honoured only when the caller says the leg may
 # produce it ($2 = skip4); on any other leg the wrapper never produces it, so it falls through to
 # a failure. 13c's bridge cases run `cli/dist`, so 13c depends on gate 2a.
@@ -237,7 +254,7 @@ python_gate() {
       *" $name "*) ;;
       *) python_blocked+=("$name") ;;
     esac
-    gr_gate_line BLOCKED "$name" "$unit_secs" "uv or the synced Python environment is missing; run bash scripts/python-service.sh provision outside the sandbox (a run copy's bootstrap runs it)"
+    gr_gate_line BLOCKED "$name" "$unit_secs" "uv is missing, or the synced Python environment is missing or out of date; run bash scripts/python-service.sh provision outside the sandbox (a run copy's bootstrap runs it)"
     sed 's/^/        /' "$log" | tail -25
   elif [ "$status" -eq 4 ] && [ "$skip4" = "skip4" ]; then
     unit_status=SKIPPED
@@ -248,6 +265,27 @@ python_gate() {
     unit_status=FAIL
     failed+=("$name")
     gr_gate_line FAIL "$name" "$unit_secs" "exit $status"
+    # With several failures the tail below names only the last. From a pytest log's FAILURES and
+    # ERRORS sections, print each test's header, then its `E ` and `<path>:<line>: ` lines, at most
+    # `cap` per test. A long test name leaves its header one underscore a side, so a header is told
+    # from a traceback's `_ _ _ _` separator by what follows the first space. A section ends only at
+    # a title pytest prints, because a test's captured output can hold any other `=== … ===` line.
+    # No section is normal and prints nothing. `LC_ALL=C`: a byte that is not valid UTF-8 must not
+    # stop the printer.
+    LC_ALL=C awk -v cap=40 '
+      function close_test() {
+        if (n > cap) print "        [" (n - cap) " more lines of this test cut]"
+        n = 0
+      }
+      /^=+ (FAILURES|ERRORS) =+$/ { close_test(); section = 1; intest = 0; next }
+      /^=+ (XFAILURES|PASSES|XPASSES|warnings summary.*|slowest .*|short test summary info) =+$/ { close_test(); section = 0; next }
+      !section { next }
+      /^_+ [^_ ].* _+$/ { close_test(); intest = 1; print "        " $0; next }
+      intest && (/^E / || /^[^[:space:]>:][^:]*:[0-9]+:( |$)/) {
+        if (++n <= cap) print "        " $0
+      }
+      END { close_test() }
+    ' "$log" || true
     sed 's/^/        /' "$log" | tail -25
   fi
 }
@@ -445,7 +483,7 @@ run_unit() {
     13g) gate_header 13 "Python packages"; python_gate "13g GraphScene tests" noskip bash scripts/python-service.sh --package graphscene test ;;
     13h) gate_header 13 "Python packages"; python_gate "13h devscene-flow-host lint" noskip bash scripts/python-service.sh --package devscene-flow-host lint ;;
     13i) gate_header 13 "Python packages"; python_gate "13i devscene-flow-host typecheck" noskip bash scripts/python-service.sh --package devscene-flow-host typecheck ;;
-    13j) gate_header 13 "Python packages"; python_gate "13j devscene-flow-host tests" noskip bash scripts/python-service.sh --package devscene-flow-host test ;;
+    13j) gate_header 13 "Python packages"; python_gate "13j devscene-flow-host tests" noskip bash scripts/python-service.sh --package devscene-flow-host test --workers 4 ;;
     13k) gate_header 13 "Python packages"; python_gate "13k devscene-run-report lint" noskip bash scripts/python-service.sh --package devscene-run-report lint ;;
     13l) gate_header 13 "Python packages"; python_gate "13l devscene-run-report typecheck" noskip bash scripts/python-service.sh --package devscene-run-report typecheck ;;
     13m) gate_header 13 "Python packages"; python_gate "13m devscene-run-report tests" noskip bash scripts/python-service.sh --package devscene-run-report test ;;
