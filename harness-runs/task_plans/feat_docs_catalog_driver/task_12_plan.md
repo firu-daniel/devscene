@@ -27,3 +27,7 @@
 
 - Every suite named in the targets passes.
 - In `test_engine_run.py`, no expectation of a `task` or `user_review` case changes.
+
+**Deviations from plan:**
+
+- **Assumption:** a box opened again is narrated as `[run-drive] checklist: opened again, since no commit holds its tick: <box line>`. Reversible: the plan gives no wording, and nothing parses the line.

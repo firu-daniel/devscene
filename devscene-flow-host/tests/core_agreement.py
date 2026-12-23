@@ -183,10 +183,10 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
 
 - 15 `phase-table`: the engine's block exists in `LEDGER_DOC` → `### 1.3 Templates`, reported at
-  `tables.<engine>` — for `DOCS_ENGINE`, which has no ledger, its table instead holds no row,
-  each one reported at `tables.docs[<i>]`; the row's `flow` is a key of `CORE_FOR_FLOW` and has a
-  graph in the mapping passed in, reported at `tables.<engine>[<i>]`; each row
-  entry is an id of the block and of no earlier row, reported at
+  `tables.<engine>` — for `DOCS_ENGINE`, which has no ledger, its rows instead own no ledger id,
+  each one reported at `tables.docs[<i>].entries[<j>]`; the row's `flow` is a key of
+  `CORE_FOR_FLOW` and has a graph in the mapping passed in, reported at `tables.<engine>[<i>]`;
+  each row entry is an id of the block and of no earlier row, reported at
   `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of the row's graph is one of
   the row's entries, reported at `tables.<engine>[<i>]`. Then, for
   each engine of `host/phases.py` → `SETUP_TABLES` in key order and each row in table order: the
@@ -1770,19 +1770,20 @@ def phase_table_violations(
     tables: Mapping[str, tuple[Phase, ...]] = PHASE_TABLES,
     setup_tables: Mapping[str, tuple[Phase, ...]] = SETUP_TABLES,
 ) -> list[Violation]:
-    """With no template block, the refusal — for `DOCS_ENGINE`, the finding on each row — replaces
-    the engine's entry-in-template comparisons; every other clause still runs."""
+    """With no template block, the refusal — for `DOCS_ENGINE`, the finding on each owned id —
+    replaces the engine's entry-in-template comparisons; every other clause still runs."""
     found: list[Violation] = []
     for engine, table in tables.items():
         ids = set(_template_ids(repo_root, engine))
         if engine == DOCS_ENGINE:
             found.extend(
                 Violation(
-                    f"tables.{engine}[{index}]",
-                    f"phase-table: engine '{engine}' has no ledger, and its table holds flow"
-                    f" '{row.flow}'",
+                    f"tables.{engine}[{index}].entries[{position}]",
+                    f"phase-table: engine '{engine}' has no ledger, and its row '{row.flow}' owns"
+                    f" ledger id '{entry}'",
                 )
                 for index, row in enumerate(table)
+                for position, entry in enumerate(row.entries)
             )
         elif not ids:
             found.append(

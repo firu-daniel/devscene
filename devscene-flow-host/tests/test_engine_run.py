@@ -152,8 +152,14 @@ launch, whether the walk is saved, missing or unreadable, while `R1` or `R2` is 
 does while the walk waits on the writer's questions or at the limit, and a source file always does.
 After a writer that failed or returned `blocker`, the answered launch runs the writer.
 
-On the `docs` engine, whose table is empty, a passing setup row hands off `checklist`, whether the
-checklist has an open entry or every box ticked, and writes no ledger; a missing checklist is the
+On the `docs` engine, whose table is the documents row, a drive with `phases.docs` off hands off
+`checklist` after a passing setup row, whether the checklist has an open entry or every box ticked,
+and writes no ledger; a tick on disk that no commit holds is opened again, and narrated, before the
+setup row, so the setup row's commit does not hold it; the documents row's saved walk is there for
+the setup row and gone for the documents row; each row's reports are committed after it; a row that
+hands off leaves the dispatch counter at `0`, and any other kind ends the drive with that kind, both
+rows' consumed pairs, no hand-off and the counter as it was. A `task` and a `user_review` drive
+take none of these steps. A missing checklist is the
 setup row's `RecordError`, with no agent launched and no question; another engine's ledger, with
 another graph hash, neither parks the drive nor changes; the kill switch and a STOP narrate under
 the setup row's prefix before it runs, the STOP naming `/devscene:branch-start-docs-autonomous` and
@@ -161,7 +167,8 @@ leaving the checklist byte for byte; the setup row is handed `restart`; an answe
 `docs_catalog_setup` park is in `consumed`; and a park holds nothing.
 
 The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
-`task_setup.graph.json`, `task_plan_writing.graph.json`, `task_implementation.graph.json`,
+`docs_catalog_documents.graph.json`, `task_setup.graph.json`,
+`task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
@@ -181,8 +188,10 @@ clarification-digest, round completion and fix-planning rows' runners are replac
 `run_review_digest_row`, `run_review_complete_row` and, but for the failed writer's cases,
 `run_fix_planning_row`, the fix row's
 on `run_entry_loop` and `act_on_loop_exit`, the setup row's on `run_setup` in the cases that read
-its request, and `commit_row_reports` in the row-bracket cases, its comparison rule being
-`tests/test_run_reports.py`'s; their own drives are `tests/test_run_gates_drive.py`'s,
+its request, the documents row's on `run_catalog_row` in the cases that name its outcome (its own
+drives are `tests/test_catalog_run.py`'s), and `commit_row_reports` in the row-bracket cases, its
+comparison rule being `tests/test_run_reports.py`'s; their own drives are
+`tests/test_run_gates_drive.py`'s,
 `tests/test_docs_survey_run.py`'s,
 `tests/test_statistics_run.py`'s, `tests/test_observations_run.py`'s,
 `tests/test_clarification_digest_run.py`'s, `tests/test_run_complete_run.py`'s,
@@ -4427,6 +4436,9 @@ def test_a_fix_planning_park_holds_an_answered_phase_a_pair_and_not_what_the_row
 
 
 _DOCS_SETUP_FLOW: Final = "docs_catalog_setup"
+_DOCUMENTS_FLOW: Final = "docs_catalog_documents"
+_DOCUMENTS_WALK: Final = "state/.flow_walker_state/docs_catalog_documents/feat_x.json"
+_COUNTER: Final = "state/.dispatch_counter"
 _CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
 _OPEN_CHECKLIST: Final = "- [x] A document\n- [ ] Another document\n"
 _TICKED_CHECKLIST: Final = "- [x] A document\n- [x] Another document\n"
@@ -4446,15 +4458,17 @@ def _plant_docs_run(tmp_path: Path, checklist: str | None = _OPEN_CHECKLIST) -> 
 
 
 def _docs_run_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
-    setup = SETUP_TABLES["docs"]
-    graph = load_graph_file(_FLOWS / (_DOCS_SETUP_FLOW + ".graph.json"))
+    setup, table = SETUP_TABLES["docs"], PHASE_TABLES["docs"]
     return replace(
         _request(tmp_path, root, log),
         engine="docs",
-        table=PHASE_TABLES["docs"],
+        table=table,
         setup=setup,
-        graphs={_DOCS_SETUP_FLOW: graph},
-        graph_files=table_graph_files(_FLOWS, setup),
+        graphs={
+            flow: load_graph_file(_FLOWS / (flow + ".graph.json"))
+            for flow in (_DOCS_SETUP_FLOW, _DOCUMENTS_FLOW)
+        },
+        graph_files=table_graph_files(_FLOWS, setup + table),
     )
 
 
@@ -4567,3 +4581,117 @@ def test_a_docs_park_holds_nothing_and_every_launch_restarts_the_setup_row(
         assert _run(_docs_run_request(tmp_path, root, [])) == EngineOutcome("park", held=())
 
     assert restarts == [True, True]
+
+
+def test_a_docs_drive_undoes_a_tick_then_starts_then_discards_the_walk_then_runs_the_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    checklist = root / _CHECKLIST
+    # The second tick is a killed drive's, the third entry a person's edit.
+    checklist.write_text(_TICKED_CHECKLIST + "- [ ] A third document\n", encoding="utf-8")
+    walk = root / _DOCUMENTS_WALK
+    walk.parent.mkdir(parents=True)
+    walk.write_text("an earlier launch's walk\n", encoding="utf-8")
+    order: list[str] = []
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        order.append(f"setup, walk saved: {walk.exists()}")
+        commit(root, [checklist], "the start's commit of the edited checklist")
+        return SetupOutcome("passed", (1,))
+
+    async def row(request: RowRequest) -> RowOutcome:
+        order.append(f"{request.graph.flow}, walk saved: {walk.exists()}")
+        request.narrate("the row ran")
+        return RowOutcome("handed_off", (1, 2))
+
+    async def commit_reports(
+        wrapper: Path, worktree: Path, state_dir: str, branch: str, before: bytes | None
+    ) -> str | None:
+        order.append("reports")
+        return None
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    monkeypatch.setattr(engine_run, "run_catalog_row", row)
+    monkeypatch.setattr(engine_run, "commit_row_reports", commit_reports)
+    log: list[str] = []
+    request = replace(_docs_run_request(tmp_path, root, log), run_reports=_reports_target(root))
+
+    outcome = _run(request)
+
+    assert outcome == EngineOutcome("handed_off", consumed=(1, 2), next_entry="checklist")
+    assert order == [
+        "setup, walk saved: True",
+        "reports",
+        "docs_catalog_documents, walk saved: False",
+        "reports",
+    ]
+    assert log == [
+        "[run-drive] checklist: opened again, since no commit holds its tick: "
+        "- [ ] Another document",
+        "[catalog-drive] the row ran",
+        _HANDOFF_CHECKLIST,
+    ]
+    opened = _OPEN_CHECKLIST + "- [ ] A third document\n"
+    assert git(root, "show", f"HEAD:{_CHECKLIST}") == opened
+    assert checklist.read_text(encoding="utf-8") == opened
+
+
+def test_a_docs_hand_off_leaves_the_dispatch_counter_at_zero(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / _COUNTER).write_text("7\n", encoding="utf-8")
+    _fake_single_row(monkeypatch, "run_catalog_row", "docs", RowOutcome("handed_off"), False)
+
+    outcome = _run(_docs_run_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("handed_off", next_entry="checklist")
+    assert (root / _COUNTER).read_text(encoding="utf-8") == "0\n"
+
+
+@pytest.mark.parametrize("kind", ["unfinished", "park", "pause", "stop", "budget"])
+def test_a_documents_row_that_does_not_hand_off_ends_the_drive_with_its_kind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: StopKind
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / _COUNTER).write_text("7\n", encoding="utf-8")
+    _answer_docs_park(root, "docs_catalog_setup screen_plan (script-driven planning)")
+    _fake_single_row(monkeypatch, "run_catalog_row", "docs", RowOutcome(kind, (2,)), False)
+    log: list[str] = []
+
+    outcome = _run(_docs_run_request(tmp_path, root, log))
+
+    assert outcome == EngineOutcome(kind, consumed=(1, 2))
+    assert log[-2:] == [_SETUP_PASSED, "[catalog-drive] fake docs row ran"]
+    assert (root / _COUNTER).read_text(encoding="utf-8") == "7\n"
+
+
+def _refuse_the_docs_steps(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(*_: object) -> None:
+        raise AssertionError("a step of the docs engine ran")
+
+    for name in ("reopen_uncommitted_ticks", "run_catalog_row", "FileDispatchCounter"):
+        monkeypatch.setattr(engine_run, name, refuse)
+
+
+def test_a_task_drive_calls_no_step_of_the_docs_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant(tmp_path)
+    _refuse_the_docs_steps(monkeypatch)
+
+    outcome = _run(_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("handed_off", next_entry="A")
+
+
+def test_a_round_calls_no_step_of_the_docs_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_gated_round(tmp_path, resolved=12)
+    _refuse_the_docs_steps(monkeypatch)
+
+    outcome = _run(_round_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("handed_off", next_entry="done")

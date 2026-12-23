@@ -2,7 +2,8 @@
 end share one planted run, driven through `devscene-run-driver --engine docs` over the real graph,
 the real `plugin/` and the real screen script, in which the only session is the screen's reviewer
 and the only commit is a re-screened checklist edit: a drive that launches another agent or asks
-for another commit fails its case.
+for another commit fails its case. `OPEN_CHECKLIST` leaves the `INDEX` alone open, so the documents
+row has nothing to write.
 
 `DocsCatalogRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding
 a committed configuration with `phases.docs` on, the state directory's committed
@@ -63,7 +64,7 @@ OPEN_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
     "      entry: usecases: install\n"
-    "- [ ] `search` · feature · docs/features/search.md\n"
+    "- [x] `search` · feature · docs/features/search.md\n"
     "      title: Search\n"
     "      entry: usecases: search ; screen: src/search\n"
     "- [ ] `index` · concept · docs/INDEX.md\n"

@@ -13,7 +13,8 @@ once, last, on a hand-off, a kill switch and a fault alike, and is declared as t
 `[project.scripts]` names. A finished `user_review` round runs its configured end-of-run
 check after the hand-off line, narrated under `[checks-drive] `, and still answers `next: done`;
 with no check configured it logs no such line. Its observations file carries no
-`# Task run (Phase D)` label, which a task run's ends with. A `docs` drive answers
+`# Task run (Phase D)` label, which a task run's ends with. A `docs` drive with `phases.docs` off
+loads its setup and documents graphs, a missing documents graph being a fault, answers
 `next: checklist`, writes no observations file and no ledger, commits nothing and runs no configured
 end-of-run check; its missing checklist is a fault naming the file, on stderr and in the run log.
 
@@ -495,6 +496,21 @@ def test_a_docs_run_with_no_checklist_is_a_fault_naming_the_file(tmp_path: Path)
     assert log.read_text(encoding="utf-8").splitlines()[-1] == "[run-drive] " + cause
     assert not (root / _OBSERVATIONS).exists()
     assert drive_record(_records(root)) == []
+
+
+def test_a_docs_run_without_the_documents_graph_is_a_fault_naming_the_file(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path, checklist=True)
+    flows = tmp_path / "flows"
+    flows.mkdir()
+    name = "docs_catalog_setup.graph.json"
+    shutil.copyfile(_FLOWS / name, flows / name)
+    log = tmp_path / "run.log"
+    argv = _docs_argv(root, log)
+    argv[argv.index("--flows") + 1] = str(flows)
+    cause = f"no planning graph at {flows}/docs_catalog_documents.graph.json"
+
+    assert _main(argv) == (2, "", "run-driver: " + cause + "\n")
+    assert log.read_text(encoding="utf-8") == "[run-drive] " + cause + "\n"
 
 
 def test_the_first_drive_records_and_commits_the_graph_hash(tmp_path: Path) -> None:

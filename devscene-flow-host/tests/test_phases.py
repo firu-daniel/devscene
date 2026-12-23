@@ -16,7 +16,8 @@ the round's observations row, owning `R5o` alone, the round's clarification-dige
 `SETUP_TABLES` keys the same engines as `PHASE_TABLES`, the task engine's one setup row
 being `task_setup` and the user-review engine's `user_review_setup`, and a setup row's
 graph file is listed ahead of the table's when the two are joined. The `docs` engine comes last,
-with an empty phase table and the one setup row `docs_catalog_setup`.
+with the one phase row `docs_catalog_documents`, owning no entry, and the one setup row
+`docs_catalog_setup`.
 
 Every path and entry is planted literally; every expected value is written from the rules in the
 task plan, never taken from the output of the code under test.
@@ -113,11 +114,12 @@ def test_the_engines_are_task_user_review_and_docs_in_order() -> None:
     assert ENGINES == ("task", "user_review", "docs")
 
 
-def test_the_docs_engine_has_one_setup_row_and_no_phase_row() -> None:
-    assert PHASE_TABLES["docs"] == ()
+def test_the_docs_engine_has_one_setup_row_and_one_phase_row_owning_no_entry() -> None:
+    assert PHASE_TABLES["docs"] == (Phase("docs_catalog_documents", (), "[catalog-drive] "),)
     assert SETUP_TABLES["docs"] == (Phase("docs_catalog_setup", (), "[setup-drive] "),)
     assert table_graph_files(_FLOWS, SETUP_TABLES["docs"] + PHASE_TABLES["docs"]) == (
         ("docs_catalog_setup", Path("/repo/scripts/flows/docs_catalog_setup.graph.json")),
+        ("docs_catalog_documents", Path("/repo/scripts/flows/docs_catalog_documents.graph.json")),
     )
 
 

@@ -47,8 +47,8 @@ session finishes that run. `passed` answers the hand-off, `park` answers `stoppe
 the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
 branch may run after the step.** Narration is appended to `--log`: a row's lines under its phase's
 prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
-fresh drive and which is the `docs` engine's only row, creating no ledger there,
-`[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
+fresh drive and which creates none on the `docs` engine, `[catalog-drive] ` for that engine's
+documents row, `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
 `[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
 for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
 clarification-digest row, `[complete-drive] ` for the run-complete row, and on the `user_review`

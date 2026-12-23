@@ -9,12 +9,13 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   ledger entry, runs on every launch — after the graph-change gate when the ledger is the run's or
   the active round's own, before it otherwise, the setup row then writing the ledger — and its graph
   file follows the same `<flows>/<flow>.graph.json` rule.
-- The `docs` engine has no ledger and no phase rows, because its engine session does everything
-  after the start; its one setup row writes no ledger.
+- The `docs` engine has no ledger: its setup row writes none, and its one phase row, which writes
+  the documents, owns no entry and is walked on every launch.
 
 Deliberately not covered:
 - The ledger ids with no row, which the engine session runs: the task engine's `E`, and the
   user-review engine's `R4`.
+- A docs catalog run's `INDEX` and its end, which the engine session does.
 """
 
 from collections.abc import Mapping, Sequence
@@ -141,6 +142,8 @@ REVIEW_COMPLETE_PHASE: Final = Phase(
     REVIEW_COMPLETE_FLOW, (ROUND_COMPLETE_ENTRY,), "[roundcomplete-drive] "
 )
 
+DOCS_CATALOG_PHASE: Final = Phase("docs_catalog_documents", (), "[catalog-drive] ")
+
 PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
     {
         TASK_ENGINE: (
@@ -168,7 +171,7 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             REVIEW_DIGEST_PHASE,
             REVIEW_COMPLETE_PHASE,
         ),
-        DOCS_ENGINE: (),
+        DOCS_ENGINE: (DOCS_CATALOG_PHASE,),
     }
 )
 ENGINES: Final = tuple(PHASE_TABLES)
