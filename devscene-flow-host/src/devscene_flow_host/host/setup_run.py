@@ -4,7 +4,8 @@
 The rule:
 - With `restart` set, the round's ledger is not written yet, so a saved walk belongs to an earlier
   start: a saved `Interrupt` is `park`, as a screen park below is, while any top-level question is
-  open, and anything else is `start_run` from the graph's start.
+  open, and anything else is `start_run` from the graph's start. A docs catalog run sets it on
+  every launch: it writes no ledger and keeps no walk between launches.
 - With `restart` unset, the entry, from the row's saved walk, a walk the store cannot read (its
   `ValueError`) counting as none, decided in this order:
   - a saved `Interrupt` whose binding is `SCREEN_PARK_BINDING` is `park` while any top-level
@@ -64,7 +65,9 @@ The rule:
   - `Halt("pause")` and `Halt("undelivered")` write `run_records.write_pause` with phase
     `SETUP_PAUSE_PHASE` and next step `call <N>`, `<N>` being `host/row_walk.py` → `pending_node`,
     narrate `run_exits.PAUSED_LINE`, and are `pause` and `undelivered`;
-  - every other exit is a `ValueError` worded `UNBOUND_EXIT`: the setup graph binds none.
+  - a `Stop` at the node running `check_docs_checklist` is a `RecordError` worded `NO_CHECKLIST`,
+    its path the node's `launch_result` detail, with no question written;
+  - every other exit is a `ValueError` worded `UNBOUND_EXIT`: no setup graph binds one.
 - `consumed` is the indices, ascending, of every answered pair whose `setup_origin` names the
   graph's flow, whenever a walk ran.
 
@@ -134,6 +137,7 @@ from devscene_flow_host.host.screen_calls import SCREEN_ORIGIN
 from devscene_flow_host.host.screen_dispatch import ScreenPromptBuilder, ScreenReplySink
 from devscene_flow_host.host.screen_functions import ScreenState
 from devscene_flow_host.host.setup_functions import (
+    CHECK_DOCS_CHECKLIST,
     CHECK_REVIEW_FILE,
     CHECK_TASK_PROMPT,
     CHECK_TREE,
@@ -147,6 +151,7 @@ from devscene_flow_host.records.clarifications import (
     read_answered_pairs,
     read_open_questions,
 )
+from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import USER_REVIEW_ENGINE
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
@@ -163,6 +168,7 @@ ALREADY_PARKED_NARRATION: Final = (
 SETUP_PAUSE_PHASE: Final = "setup"
 SETUP_PAUSE_NEXT_STEP: Final = "call {node}"
 UNBOUND_EXIT: Final = "the setup walk of '{flow}' ended in {exit}, which its graph binds none of"
+NO_CHECKLIST: Final = "no docs checklist at {path}"
 MISSING_PROMPT_TITLE: Final = "The task prompt is missing"
 MISSING_PROMPT_BODY: Final = (
     "This run has no task prompt at `{path}`, so nothing can be planned.\n"
@@ -207,8 +213,9 @@ SetupKind: TypeAlias = Literal["passed", "park", "pause", "undelivered", "stop"]
 @dataclass(frozen=True)
 class SetupRequest:
     """`EngineRequest`'s fields a setup row needs, with its own `graph` and `narrate`; `restart`
-    is set while the round's ledger is not written yet, and `interrupted_paths` is what an
-    interrupted drive of the round may have left modified."""
+    is set while the round's ledger is not written yet, and on every launch of a docs catalog run,
+    which keeps no walk between launches; `interrupted_paths` is what an interrupted drive of the
+    round may have left modified."""
 
     branch: str
     worktree: Path
@@ -407,6 +414,12 @@ async def _act(
         if exit_.binding == ASK_BINDING and isinstance(node, FunctionNode):
             await _park(request, node, sessions.launch_result(node.id))
             return "park"
+    if isinstance(exit_, Stop):
+        node = graph.nodes.get(exit_.node)
+        if isinstance(node, FunctionNode) and node.function == CHECK_DOCS_CHECKLIST:
+            result = sessions.launch_result(node.id)
+            if isinstance(result, Completed) and result.detail:
+                raise RecordError(NO_CHECKLIST.format(path=result.detail))
     if isinstance(exit_, Halt) and exit_.reason == "stop":
         kind = await act_on_exit(
             PlanningOutcome("stop_file"),

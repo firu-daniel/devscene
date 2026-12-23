@@ -6,16 +6,18 @@ answers `present` over an existing ledger without touching it or hashing, refuse
 given remote-skipped ids and the graph files' digest, answering `written`; `commit_ledger` makes
 one `--artifact ledger` commit without `--push`, exit 3 being `committed`, a contradicting return
 block `landed_wrong` and exit 4 `Failed("infra")`; `check_review_file` is `present` for any round's
-review file, else `missing` with round 1's path; `write_ledger` for the `user_review` engine writes
+review file, else `missing` with round 1's path; `check_docs_checklist` is `present` only for a
+regular file at the branch's checklist path, else `missing` with that path; `write_ledger` for the
+`user_review` engine writes
 the round's ledger or replaces an older one as `written`, leaves this round's alone as `present`,
 and is `Failed("agent")` with no graph files or no review file; `check_tree` is `modified`, naming
 each modified tracked file but the branch's observations file, its run reports record and every path
 equal to or under one of `interrupted_paths`, `WHOLE_TREE` covering them all, else `unmodified`,
 and `Failed("agent")` where git fails; `SETUP_FUNCTIONS` is `check_task_prompt`,
-`check_review_file`, `write_ledger`, `commit_ledger`, `check_tree` and the seven screen functions,
-and `SetupFunctions` provides exactly those, delegates each screen function to its
-`ScreenFunctions` — over the `main_repo` it is given — and raises `LookupError` for any other
-function.
+`check_review_file`, `check_docs_checklist`, `write_ledger`, `commit_ledger`, `check_tree` and the
+seven screen functions, and `SetupFunctions` provides exactly those, delegates each screen
+function to its `ScreenFunctions` — over the `main_repo` it is given — and raises `LookupError` for
+any other function.
 
 Every prompt, configuration, graph file and ledger is planted under `tmp_path`; the screen script
 is `drive_scripts.py`'s fake, and the commit wrapper a fake planted here recording its whole argv.
@@ -23,7 +25,7 @@ The expected digest is `drive_scripts.py` → `run_digest`'s. Every expected val
 written from the task plan's contract, never taken from the code under test.
 
 Deliberately not covered:
-- The park a `missing` leads to: `tests/test_setup_run.py`.
+- The park or fault a `missing` leads to: `tests/test_setup_run.py`.
 - Each screen function's outcomes: `tests/test_screen_functions.py`.
 - Every way a round's ledger is refused: `tests/test_ledger_creation.py`.
 - Which files count as modified: `tests/test_git_tracked.py`.
@@ -48,6 +50,7 @@ from round_fixtures import commit, git
 _PROMPT = "state/task_prompts/feat_x_task_prompt.md"
 _LEDGER = "state/flow_progress/feat_x_progress.md"
 _REVIEW = "state/user_reviews/feat_x_review.md"
+_CHECKLIST = "state/docs_catalog/feat_x_docs.md"
 _OBSERVATIONS = "state/improvement_observations/feat_x.md"
 _RUN_REPORTS = "state/run_summaries/feat_x_reports.json"
 _SHA = "a" * 64
@@ -109,6 +112,7 @@ def test_the_table_is_the_checks_the_ledger_and_the_seven_screen_functions() -> 
     assert dict(SETUP_FUNCTIONS) == {
         "check_task_prompt": "present",
         "check_review_file": "present",
+        "check_docs_checklist": "present",
         "write_ledger": "written",
         "commit_ledger": "committed",
         "check_tree": "unmodified",
@@ -127,6 +131,7 @@ def test_exactly_the_table_is_provided(tmp_path: Path) -> None:
 
     assert host.provides("check_task_prompt")
     assert host.provides("check_review_file")
+    assert host.provides("check_docs_checklist")
     assert host.provides("write_ledger")
     assert host.provides("commit_ledger")
     assert host.provides("check_tree")
@@ -337,6 +342,27 @@ def test_an_absent_review_file_is_missing_with_its_repo_relative_path(tmp_path: 
         "missing", "state/user_reviews/feat_x_review.md"
     )
     assert not (tmp_path / "state").exists()
+
+
+def test_a_planted_checklist_is_present(tmp_path: Path) -> None:
+    _plant(tmp_path, _CHECKLIST, "- [ ] A document\n")
+
+    assert _run(_host(tmp_path), "check_docs_checklist") == Completed("present")
+
+
+def test_an_absent_checklist_is_missing_with_its_repo_relative_path(tmp_path: Path) -> None:
+    assert _run(_host(tmp_path), "check_docs_checklist") == Completed(
+        "missing", "state/docs_catalog/feat_x_docs.md"
+    )
+    assert not (tmp_path / "state").exists()
+
+
+def test_a_directory_at_the_checklist_path_is_missing(tmp_path: Path) -> None:
+    (tmp_path / _CHECKLIST).mkdir(parents=True)
+
+    assert _run(_host(tmp_path), "check_docs_checklist") == Completed(
+        "missing", "state/docs_catalog/feat_x_docs.md"
+    )
 
 
 def _write_round_ledger(
