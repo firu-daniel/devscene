@@ -65,6 +65,7 @@ from devscene_flow_host.records.docs_checklist import (
     ChecklistEntry,
     catalog_entry,
     checklist_entries,
+    checklist_text,
     existing_documents,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -127,13 +128,10 @@ class NextCatalogEntry:
             return LEFT_OUTCOME
 
     def _checklist(self) -> str:
-        try:
-            # Bytes, because a text read would lose a `\r\n` and so change every digest.
-            return self._path.read_bytes().decode("utf-8")
-        except FileNotFoundError:
-            raise RecordError(f"{self._path}: no such file") from None
-        except UnicodeDecodeError:
-            raise RecordError(f"{self._path}: not UTF-8 text") from None
+        text = checklist_text(self._path)
+        if text is None:
+            raise RecordError(f"{self._path}: no such file")
+        return text
 
     def _target(self, entry: ChecklistEntry, docs_root: str | None) -> CatalogTarget:
         read = catalog_entry(entry, self._path)

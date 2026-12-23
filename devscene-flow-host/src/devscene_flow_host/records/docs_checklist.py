@@ -5,6 +5,8 @@ The rule: `checklist_entries` finds an entry exactly where
 `cli/templates/scripts/lib/harness-run-lib.sh` → `hr_run_ledger_state` counts one: a line whose
 first non-blank characters are `- [ ] ` or `- [x] `. Its block runs to the next such line or the end
 of the text, line endings kept. It refuses no entry, so a malformed one hides no other.
+`checklist_text` is the text of the checklist on disk with its line endings kept, `None` when the
+file is missing and a `RecordError` when it is not UTF-8.
 
 The entry's fields have no bash reader; their shape is
 `plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Checklist entry format
@@ -64,6 +66,16 @@ class CatalogEntry:
     output_path: str
     title: str
     entry: str
+
+
+def checklist_text(path: Path) -> str | None:
+    try:
+        # Bytes, because a text read would lose a `\r\n` and so change every digest.
+        return path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError:
+        raise RecordError(f"{path}: not UTF-8 text") from None
 
 
 def checklist_entries(text: str) -> tuple[ChecklistEntry, ...]:

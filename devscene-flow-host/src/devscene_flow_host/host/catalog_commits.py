@@ -78,7 +78,11 @@ from devscene_flow_host.records.branch_artifacts import (
     DOCS_NEEDS_REVIEW,
     DOCS_PARITY_GAPS,
 )
-from devscene_flow_host.records.docs_checklist import ChecklistEntry, checklist_entries
+from devscene_flow_host.records.docs_checklist import (
+    ChecklistEntry,
+    checklist_entries,
+    checklist_text,
+)
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import DOCS_ENTRY
@@ -211,8 +215,10 @@ class CatalogCommits:
         return record, entry
 
     def _checklist(self) -> str:
-        # Bytes, because a text read would lose a `\r\n` and so change every digest.
-        return self._path.read_bytes().decode("utf-8")
+        text = checklist_text(self._path)
+        if text is None:
+            raise RecordError(f"{self._path}: no such file")
+        return text
 
     def _write_saved(self, record: TargetProgress, entry: ChecklistEntry) -> None:
         if record.step == WRITTEN_STEP:

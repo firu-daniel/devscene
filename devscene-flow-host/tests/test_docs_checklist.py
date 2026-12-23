@@ -1,9 +1,11 @@
-"""The rule this file exists to enforce: `checklist_entries` finds an entry at every line whose
-first non-blank characters are `- [ ] ` or `- [x] `, gives its whole block with the line endings
-kept, a digest a tick does not change and a key an edit to the rest of the entry does not change,
-and refuses none; `catalog_entry` reads the slug, type, path, title and raw entry text, and refuses
-each malformed part with one exact message; `existing_documents` reads the `existing:` token as
-repo-relative paths; and `DOCS_CHECKLIST` and `DOCS_PARITY_GAPS` are the docs catalog's paths.
+"""The rule this file exists to enforce: `checklist_text` gives the file's text with its line
+endings kept, `None` for a missing file and one exact message for a file that is not UTF-8;
+`checklist_entries` finds an entry at every line whose first non-blank characters are `- [ ] ` or
+`- [x] `, gives its whole block with the line endings kept, a digest a tick does not change and a
+key an edit to the rest of the entry does not change, and refuses none; `catalog_entry` reads the
+slug, type, path, title and raw entry text, and refuses each malformed part with one exact message;
+`existing_documents` reads the `existing:` token as repo-relative paths; and `DOCS_CHECKLIST` and
+`DOCS_PARITY_GAPS` are the docs catalog's paths.
 
 Every expected value is a literal written from
 `plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Checklist entry format
@@ -26,6 +28,7 @@ from devscene_flow_host.records.docs_checklist import (
     ChecklistEntry,
     catalog_entry,
     checklist_entries,
+    checklist_text,
     existing_documents,
 )
 from devscene_flow_host.records.errors import RecordError
@@ -64,6 +67,24 @@ def _with_blob(blob: str) -> CatalogEntry:
 def test_the_catalog_paths_are_the_docs_flows() -> None:
     assert DOCS_CHECKLIST == "{state_dir}/docs_catalog/{branch}_docs.md"
     assert DOCS_PARITY_GAPS == "{state_dir}/docs_catalog/parity_gaps.md"
+
+
+def test_the_text_on_disk_keeps_its_line_endings(tmp_path: Path) -> None:
+    path = tmp_path / "feat_x_docs.md"
+    path.write_bytes(b"# Docs\r\n\r\n- [ ] `state` \xc2\xb7 concept\r\n")
+    assert checklist_text(path) == "# Docs\r\n\r\n- [ ] `state` · concept\r\n"
+
+
+def test_a_missing_checklist_has_no_text(tmp_path: Path) -> None:
+    assert checklist_text(tmp_path / "feat_x_docs.md") is None
+
+
+def test_a_checklist_that_is_not_utf8_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "feat_x_docs.md"
+    path.write_bytes(b"\xff\n")
+    with pytest.raises(RecordError) as caught:
+        checklist_text(path)
+    assert str(caught.value) == f"{path}: not UTF-8 text"
 
 
 def test_each_entry_is_its_line_box_block_digest_and_key() -> None:

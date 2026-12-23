@@ -22,8 +22,11 @@ from pathlib import Path
 
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
-from devscene_flow_host.records.docs_checklist import ChecklistEntry, checklist_entries
-from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.docs_checklist import (
+    ChecklistEntry,
+    checklist_entries,
+    checklist_text,
+)
 from devscene_flow_host.records.git_tracked import committed_text
 
 
@@ -44,15 +47,12 @@ def with_box(text: str, entry: ChecklistEntry, *, ticked: bool) -> str:
 def reopen_uncommitted_ticks(repo_root: Path, state_dir: str, branch: str) -> tuple[str, ...]:
     rel = DOCS_CHECKLIST.format(state_dir=state_dir, branch=branch)
     path = repo_root / rel
-    if not path.is_file():
+    text = checklist_text(path)
+    if text is None:
         return ()
     committed = committed_text(repo_root, rel)
     if committed is None:
         return ()
-    try:
-        text = path.read_bytes().decode("utf-8")
-    except UnicodeDecodeError:
-        raise RecordError(f"{path}: not UTF-8 text") from None
     uncommitted = _uncommitted_ticks(checklist_entries(text), checklist_entries(committed))
     if not uncommitted:
         return ()
