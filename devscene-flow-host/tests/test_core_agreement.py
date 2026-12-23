@@ -1,7 +1,8 @@
 """The rule this file exists to enforce: `core_agreement_violations` holds the harness's planning
 graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup graph,
 `cli/templates/scripts/flows/task_setup.graph.json`, its user-review setup graph,
-`cli/templates/scripts/flows/user_review_setup.graph.json`, its fix-planning graph,
+`cli/templates/scripts/flows/user_review_setup.graph.json`, its docs catalog setup graph,
+`cli/templates/scripts/flows/docs_catalog_setup.graph.json`, its fix-planning graph,
 `cli/templates/scripts/flows/user_review_fix_planning.graph.json`, its user-review fixes graph,
 `cli/templates/scripts/flows/user_review_fixes.graph.json`, its user-review UI-test plan graph,
 `cli/templates/scripts/flows/user_review_ui_test_plan.graph.json`, its unit-loop graph,
@@ -53,6 +54,8 @@ alone, and check 18 `gate-stops` requiring `gates`' `round_cap` to stop with the
 `round_cap`; for the user-review round's Run gates graph,
 `cli/templates/scripts/flows/user_review_run_gates.graph.json`, check 22 `round-hand-off`,
 requiring `resolve`'s `fix` to route to `pick` and `gates`' `in_session` to the terminal node;
+for the docs catalog setup graph check 23 `missing-checklist-stops`, requiring `check_checklist`
+to run `check_docs_checklist` and its `missing` to stop with the reason `missing`;
 for the user-review fixes graph check 19 `limit-guards-implement`, requiring every way
 into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason `cap`, and check 20
 `fix-row-in-core`, holding `fix_item_row(1)` to row `UR-A` and to
@@ -66,7 +69,8 @@ requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's
 `close` and `finish` — and refuses to pass when an owner document, section or phrase yields
 nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
-ledger template and the graphs — check 15 `phase-table`, one planted case per clause. The two
+ledger template and the graphs — check 15 `phase-table`, one planted case per clause, the `docs`
+engine alone needing no template block and holding no phase row. The two
 docs-survey graphs are equal but for `flow` and `description`: both runs share one function table
 and one set of prompts, so no other check sees a route changed in one graph alone.
 
@@ -119,6 +123,7 @@ _FLOWS = _REPO_ROOT / "cli" / "templates" / "scripts" / "flows"
 _GRAPH = _FLOWS / "task_plan_writing.graph.json"
 _SETUP_GRAPH = _FLOWS / "task_setup.graph.json"
 _REVIEW_SETUP_GRAPH = _FLOWS / "user_review_setup.graph.json"
+_DOCS_SETUP_GRAPH = _FLOWS / "docs_catalog_setup.graph.json"
 _FIX_PLANNING_GRAPH = _FLOWS / "user_review_fix_planning.graph.json"
 _FIXES_GRAPH = _FLOWS / "user_review_fixes.graph.json"
 _UPDATE_GRAPH = _FLOWS / "user_review_ui_test_plan.graph.json"
@@ -180,6 +185,11 @@ def _setup_json() -> dict[str, Any]:
 
 def _review_setup_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_REVIEW_SETUP_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
+def _docs_setup_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_DOCS_SETUP_GRAPH.read_text(encoding="utf-8"))
     return loaded
 
 
@@ -299,6 +309,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "task_plan_writing": _real_graph(),
         "task_setup": _real_setup_graph(),
         "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
+        "docs_catalog_setup": load_graph_file(_DOCS_SETUP_GRAPH),
         "user_review_fix_planning": load_graph_file(_FIX_PLANNING_GRAPH),
         "user_review_fixes": load_graph_file(_FIXES_GRAPH),
         "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
@@ -472,6 +483,7 @@ def test_the_setup_flow_lists_the_screen_document() -> None:
     assert PROMPT_SOURCE_DOCUMENTS == {
         "task_setup": (_SCREEN_DOC,),
         "user_review_setup": (_SCREEN_DOC,),
+        "docs_catalog_setup": (_SCREEN_DOC,),
         "task_parity_review": (_GENERATOR_CORE,),
         "task_architecture_review": (_GENERATOR_CORE,),
         "task_branch_review": (_GENERATOR_CORE,),
@@ -631,6 +643,83 @@ def test_a_round_checks_park_routed_to_a_node_is_found(node: str, outcome: str) 
             f"nodes.{node}.outcomes.{outcome}",
             f"function-park-resumes: node '{node}' routes '{outcome}' to a node, not to an"
             " interrupt binding",
+        )
+    ]
+
+
+def test_the_real_docs_catalog_setup_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_DOCS_SETUP_GRAPH), _REPO_ROOT) == []
+
+
+def test_a_checklist_check_with_no_missing_edge_is_found() -> None:
+    graph = _docs_setup_json()
+    del graph["nodes"]["check_checklist"]["outcomes"]["missing"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_checklist.outcomes",
+            "missing-checklist-stops: function node 'check_checklist' declares no 'missing'"
+            " outcome",
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("edge", "problem"),
+    [
+        (
+            {"binding": "<ask>", "resume": "check_checklist"},
+            "binds 'missing' to '<ask>', which is not a stop binding",
+        ),
+        ({"to": "setup_done"}, "routes 'missing' to a node, not to a stop binding"),
+        (
+            {"binding": "<no_checklist>", "reason": "gone"},
+            "stops 'missing' with reason 'gone', not 'missing'",
+        ),
+    ],
+)
+def test_a_missing_checklist_that_does_not_stop_as_missing_is_found(
+    edge: dict[str, str], problem: str
+) -> None:
+    graph = _docs_setup_json()
+    graph["vocabulary"]["bindings"]["<no_checklist>"]["reasons"].append("gone")
+    graph["nodes"]["check_checklist"]["outcomes"]["missing"] = edge
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_checklist.outcomes.missing",
+            f"missing-checklist-stops: node 'check_checklist' {problem}",
+        )
+    ]
+
+
+def test_a_checklist_node_running_another_function_is_found() -> None:
+    graph = _docs_setup_json()
+    del graph["vocabulary"]["functions"]["check_docs_checklist"]
+    graph["nodes"]["check_checklist"]["function"] = "screen_plan"
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes.check_checklist.function",
+            "missing-checklist-stops: node 'check_checklist' runs 'screen_plan', not"
+            " 'check_docs_checklist'",
+        )
+    ]
+
+
+def test_a_docs_catalog_setup_graph_with_no_checklist_node_is_found() -> None:
+    graph = _docs_setup_json()
+    node = graph["nodes"].pop("check_checklist")
+    node["outcomes"]["error"]["resume"] = "preflight"
+    graph["nodes"]["preflight"] = node
+    graph["start"] = "preflight"
+    graph["entries"] = ["preflight"]
+
+    assert core_agreement_violations(load_graph(graph), _REPO_ROOT) == [
+        Violation(
+            "nodes",
+            "missing-checklist-stops: flow 'docs_catalog_setup' has no 'check_checklist'"
+            " function node",
         )
     ]
 
@@ -2619,6 +2708,19 @@ def test_an_engine_with_no_template_block_refuses_to_pass() -> None:
     ]
 
 
+def test_a_phase_row_of_the_docs_engine_is_found() -> None:
+    row = Phase("task_docs_survey", ("Dd",), "[docs-drive] ")
+
+    assert phase_table_violations(
+        _REPO_ROOT, _real_graphs(), tables={"docs": (row,)}, setup_tables={}
+    ) == [
+        Violation(
+            "tables.docs[0]",
+            "phase-table: engine 'docs' has no ledger, and its table holds flow 'task_docs_survey'",
+        )
+    ]
+
+
 def test_a_row_with_no_graph_is_found() -> None:
     assert phase_table_violations(_REPO_ROOT, {}) == [
         Violation("tables.task[0]", "phase-table: flow 'task_plan_writing' has no graph to check"),
@@ -2686,6 +2788,7 @@ def test_a_row_with_no_graph_is_found() -> None:
         Violation(
             "setup.user_review[0]", "phase-table: flow 'user_review_setup' has no graph to check"
         ),
+        Violation("setup.docs[0]", "phase-table: flow 'docs_catalog_setup' has no graph to check"),
     ]
 
 
@@ -2774,6 +2877,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "user_review_run_complete": load_graph_file(_REVIEW_COMPLETE_GRAPH),
             "task_setup": load_graph(graph),
             "user_review_setup": load_graph_file(_REVIEW_SETUP_GRAPH),
+            "docs_catalog_setup": load_graph_file(_DOCS_SETUP_GRAPH),
         },
     ) == [
         Violation(

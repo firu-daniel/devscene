@@ -246,11 +246,11 @@ _FULL_FLAGS: Final = [
         (["--engine", "", *_FULL_FLAGS[2:], "--", "claude"], "--engine needs a non-empty value"),
         (
             ["--engine", "review", *_FULL_FLAGS[2:], "--", "claude"],
-            "unknown engine 'review' (known: task, user_review)",
+            "unknown engine 'review' (known: task, user_review, docs)",
         ),
         (
             [*_FULL_FLAGS, "--engine", "bogus", "--", "claude"],
-            "unknown engine 'bogus' (known: task, user_review)",
+            "unknown engine 'bogus' (known: task, user_review, docs)",
         ),
         (["--bogus", "x", *_FULL_FLAGS, "--", "claude"], "unknown flag '--bogus'"),
         (

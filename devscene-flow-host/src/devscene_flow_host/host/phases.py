@@ -9,6 +9,8 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   ledger entry, runs on every launch — after the graph-change gate when the ledger is the run's or
   the active round's own, before it otherwise, the setup row then writing the ledger — and its graph
   file follows the same `<flows>/<flow>.graph.json` rule.
+- The `docs` engine has no ledger and no phase rows, because its engine session does everything
+  after the start; its one setup row writes no ledger.
 
 Deliberately not covered:
 - The ledger ids with no row, which the engine session runs: the task engine's `E`, and the
@@ -41,6 +43,7 @@ from devscene_flow_host.records.ledger import (
     BRANCH_REVIEW_ENTRIES,
     CLARIFICATION_DIGEST_ENTRY,
     CODE_REVIEW_ENTRY,
+    DOCS_ENGINE,
     DOCS_ENTRY,
     FIX_IMPLEMENTATION_ENTRY,
     FIX_PLANNING_ENTRIES,
@@ -165,15 +168,21 @@ PHASE_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
             REVIEW_DIGEST_PHASE,
             REVIEW_COMPLETE_PHASE,
         ),
+        DOCS_ENGINE: (),
     }
 )
 ENGINES: Final = tuple(PHASE_TABLES)
 
 TASK_SETUP_PHASE: Final = Phase("task_setup", (), "[setup-drive] ")
 USER_REVIEW_SETUP_PHASE: Final = Phase("user_review_setup", (), "[setup-drive] ")
+DOCS_CATALOG_SETUP_PHASE: Final = Phase("docs_catalog_setup", (), "[setup-drive] ")
 
 SETUP_TABLES: Final[Mapping[str, tuple[Phase, ...]]] = MappingProxyType(
-    {TASK_ENGINE: (TASK_SETUP_PHASE,), USER_REVIEW_ENGINE: (USER_REVIEW_SETUP_PHASE,)}
+    {
+        TASK_ENGINE: (TASK_SETUP_PHASE,),
+        USER_REVIEW_ENGINE: (USER_REVIEW_SETUP_PHASE,),
+        DOCS_ENGINE: (DOCS_CATALOG_SETUP_PHASE,),
+    }
 )
 SETUP_FLOWS: Final = frozenset(phase.flow for rows in SETUP_TABLES.values() for phase in rows)
 

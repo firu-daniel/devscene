@@ -1,5 +1,5 @@
 """The rule this module exists to enforce: each harness graph with a row in `CORE_FOR_FLOW` — the
-planning graph, the two setup graphs, the fix-planning graph, the user-review fixes graph, the
+planning graph, the three setup graphs, the fix-planning graph, the user-review fixes graph, the
 user-review UI-test plan graph, the unit-loop graph, the two review graphs, the branch review
 graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
 docs-survey graph, the user-review round's docs-survey graph, the branch-statistics graph, the
@@ -78,8 +78,9 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   keyword, `LOOP_ROWS` by default.
 - 11 `function-bound`: every function node's `function` is a key of the graph's own flow's
   table in `_FUNCTION_TABLES` — `host/planning_functions.py` → `FUNCTIONS` for
-  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup` and
-  `user_review_setup`, `host/fix_plan_functions.py` → `FIX_PLAN_FUNCTIONS` for
+  `task_plan_writing`, `host/setup_functions.py` → `SETUP_FUNCTIONS` for `task_setup`,
+  `user_review_setup` and `docs_catalog_setup`,
+  `host/fix_plan_functions.py` → `FIX_PLAN_FUNCTIONS` for
   `user_review_fix_planning`, `host/ui_test_plan_step.py` → `UI_TEST_PLAN_FUNCTIONS` for
   `user_review_ui_test_plan`,
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
@@ -168,15 +169,23 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `gates` function node's `IN_SESSION_OUTCOME` edge routes to a terminal node, each reported at
   `nodes.<id>.outcomes.<outcome>` for a binding or a route to any other node, at
   `nodes.<id>.outcomes` when the edge is missing, and at `nodes` when the function node is.
+- 23 `missing-checklist-stops`, for `docs_catalog_setup` only: `check_checklist` is a function
+  node, reported at `nodes` when it is not, whose `function` is `host/setup_functions.py` →
+  `CHECK_DOCS_CHECKLIST`, reported at `nodes.check_checklist.function`; and its
+  `MISSING_OUTCOME` edge is a binding edge to a stop binding with the reason `missing`, reported
+  at `nodes.check_checklist.outcomes.missing`, or at `nodes.check_checklist.outcomes` when the
+  edge is missing.
 
 `phase_table_violations` returns check 15's findings, first for each engine of `host/phases.py`
 → `PHASE_TABLES` in key order and each row in table order, then for `SETUP_TABLES` the same way:
 
 - 15 `phase-table`: the engine's block exists in `LEDGER_DOC` → `### 1.3 Templates`, reported at
-  `tables.<engine>`; the row's `flow` is a key of `CORE_FOR_FLOW` and has a graph in the mapping
-  passed in, reported at `tables.<engine>[<i>]`; each row entry is an id of the block and of no
-  earlier row, reported at `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of
-  the row's graph is one of the row's entries, reported at `tables.<engine>[<i>]`. Then, for
+  `tables.<engine>` — for `DOCS_ENGINE`, which has no ledger, its table instead holds no row,
+  each one reported at `tables.docs[<i>]`; the row's `flow` is a key of `CORE_FOR_FLOW` and has a
+  graph in the mapping passed in, reported at `tables.<engine>[<i>]`; each row
+  entry is an id of the block and of no earlier row, reported at
+  `tables.<engine>[<i>].entries[<j>]`; and every `RouteEdge.ledger` of the row's graph is one of
+  the row's entries, reported at `tables.<engine>[<i>]`. Then, for
   each engine of `host/phases.py` → `SETUP_TABLES` in key order and each row in table order: the
   engine is a key of the phase tables, reported at `setup.<engine>`; the row's `flow` is a key of
   `CORE_FOR_FLOW` and has a graph in the mapping passed in, reported at `setup.<engine>[<i>]`;
@@ -302,6 +311,7 @@ from devscene_flow_host.host.run_gates import (
     RUN_GATES_FUNCTIONS,
 )
 from devscene_flow_host.host.setup_functions import (
+    CHECK_DOCS_CHECKLIST,
     CHECK_REVIEW_FILE,
     CHECK_TASK_PROMPT,
     CHECK_TREE,
@@ -328,6 +338,7 @@ from devscene_flow_host.host.ui_test_plan_step import (
     UI_TEST_PLAN_FUNCTIONS,
 )
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.ledger import DOCS_ENGINE
 from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from entry_loop_graph import QUESTIONS_PUSH_NODE
 
@@ -349,6 +360,7 @@ STATISTICS_FLOW: Final = "task_branch_statistics"
 OBSERVATIONS_FLOW: Final = "task_improvement_observations"
 CLARIFICATION_DIGEST_FLOW: Final = "task_clarification_digest"
 RUN_COMPLETE_FLOW: Final = "task_run_complete"
+DOCS_CATALOG_SETUP_FLOW: Final = "docs_catalog_setup"
 CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
     {
         "task_plan_writing": "plugin/instructions/task_plan_writing_instructions_core.md",
@@ -356,6 +368,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         "task_setup": "plugin/commands/branch-start-plan-autonomous.md",
         # This one moves its command's steps 4 and 5, and the screen between them.
         "user_review_setup": "plugin/commands/branch-start-user-review-fix-autonomous.md",
+        DOCS_CATALOG_SETUP_FLOW: "plugin/commands/branch-start-docs-autonomous.md",
         FIX_PLANNING_FLOW: "plugin/instructions/user_review_fix_plan_writing_instructions_core.md",
         FIX_ITEMS_FLOW: "plugin/instructions/unit_loop_core.md",
         UI_TEST_PLAN_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
@@ -400,6 +413,7 @@ PROMPT_SOURCE_DOCUMENTS: Final[Mapping[str, tuple[str, ...]]] = MappingProxyType
     {
         "task_setup": ("plugin/instructions/prompt_injection_screen.md",),
         "user_review_setup": ("plugin/instructions/prompt_injection_screen.md",),
+        DOCS_CATALOG_SETUP_FLOW: ("plugin/instructions/prompt_injection_screen.md",),
         PARITY_REVIEW_FLOW: (GENERATOR_CORE,),
         ARCHITECTURE_REVIEW_FLOW: (GENERATOR_CORE,),
         BRANCH_REVIEW_FLOW: (GENERATOR_CORE,),
@@ -411,6 +425,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         "task_plan_writing": FUNCTIONS,
         "task_setup": SETUP_FUNCTIONS,
         "user_review_setup": SETUP_FUNCTIONS,
+        DOCS_CATALOG_SETUP_FLOW: SETUP_FUNCTIONS,
         FIX_PLANNING_FLOW: FIX_PLAN_FUNCTIONS,
         FIX_ITEMS_FLOW: entry_loop.FUNCTIONS,
         UI_TEST_PLAN_FLOW: UI_TEST_PLAN_FUNCTIONS,
@@ -469,6 +484,8 @@ _HAND_OFFS: Final[tuple[tuple[str, str, str | None], ...]] = (
 )
 _ROUND_CAP_REASON: Final = "round_cap"
 _SPENT_REASON: Final = "cap"
+_CHECKLIST_NODE: Final = "check_checklist"
+_NO_CHECKLIST_REASON: Final = "missing"
 _FINDINGS_ROOT_TOKEN: Final = "per_item_findings_root"
 _ITEM_FOLDER: Final = "item_<K>/"
 _ROWS_HEADING: Final = "## Substitution table"
@@ -1398,6 +1415,28 @@ def _gate_stop_violations(graph: FlowGraph) -> list[Violation]:
     return _stop_violations("gate-stops", graph, node, ROUND_CAP_OUTCOME, _ROUND_CAP_REASON)
 
 
+def _missing_checklist_violations(graph: FlowGraph) -> list[Violation]:
+    check = "missing-checklist-stops"
+    node = graph.nodes.get(_CHECKLIST_NODE)
+    if not isinstance(node, FunctionNode):
+        return [
+            Violation(
+                "nodes", f"{check}: flow '{graph.flow}' has no '{_CHECKLIST_NODE}' function node"
+            )
+        ]
+    found: list[Violation] = []
+    if node.function != CHECK_DOCS_CHECKLIST:
+        found.append(
+            Violation(
+                f"nodes.{_CHECKLIST_NODE}.function",
+                f"{check}: node '{_CHECKLIST_NODE}' runs '{node.function}', not"
+                f" '{CHECK_DOCS_CHECKLIST}'",
+            )
+        )
+    found.extend(_stop_violations(check, graph, node, MISSING_OUTCOME, _NO_CHECKLIST_REASON))
+    return found
+
+
 def _hand_off_violations(graph: FlowGraph) -> list[Violation]:
     check = "round-hand-off"
     found: list[Violation] = []
@@ -1692,6 +1731,7 @@ def core_agreement_violations(
         + fix_findings
         + (_update_tick_violations(graph) if graph.flow == UI_TEST_PLAN_FLOW else [])
         + (_hand_off_violations(graph) if graph.flow == REVIEW_RUN_GATES_FLOW else [])
+        + (_missing_checklist_violations(graph) if graph.flow == DOCS_CATALOG_SETUP_FLOW else [])
     )
 
 
@@ -1721,12 +1761,21 @@ def phase_table_violations(
     tables: Mapping[str, tuple[Phase, ...]] = PHASE_TABLES,
     setup_tables: Mapping[str, tuple[Phase, ...]] = SETUP_TABLES,
 ) -> list[Violation]:
-    """With no template block, the refusal replaces the engine's entry-in-template comparisons;
-    every other clause still runs."""
+    """With no template block, the refusal — for `DOCS_ENGINE`, the finding on each row — replaces
+    the engine's entry-in-template comparisons; every other clause still runs."""
     found: list[Violation] = []
     for engine, table in tables.items():
         ids = set(_template_ids(repo_root, engine))
-        if not ids:
+        if engine == DOCS_ENGINE:
+            found.extend(
+                Violation(
+                    f"tables.{engine}[{index}]",
+                    f"phase-table: engine '{engine}' has no ledger, and its table holds flow"
+                    f" '{row.flow}'",
+                )
+                for index, row in enumerate(table)
+            )
+        elif not ids:
             found.append(
                 Violation(
                     f"tables.{engine}",
