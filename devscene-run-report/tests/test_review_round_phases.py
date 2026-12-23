@@ -115,6 +115,41 @@ _SURVEY: Final = (
     f"{_EARLIER_DOCS}\n## Survey — user_review round 2\n"
     "- surveyed: 0123456789abcdef0123456789abcdef01234567\n"
 )
+# A list as the run driver leaves it, round 2 having taken over the target the task run left open.
+# The texts are those of `devscene-flow-host`'s `host/docs_target_list.py` and
+# `host/docs_target_edits.py`; the refusal is its `host/docs_document_commits.py` →
+# `COMMIT_REFUSED_CAUSE`'s.
+_DRIVER_ROUND_LIST: Final = """\
+# Documentation targets — feat_x
+
+## Survey — task
+- surveyed: 0123456789abcdef0123456789abcdef01234567
+- result: targets
+- [x] `guide` · new · docs/guide.md
+  - reason: a new command
+  - hints: the command's flags
+- [-] `setup` · update · docs/setup.md
+  - reason: a flag was renamed
+  - hints:
+  - cause: moved to user_review round 2
+
+## Survey — user_review round 2
+- surveyed: 89abcdef0123456789abcdef0123456789abcdef
+- result: targets
+- [x] `login` · update · docs/login.md
+  - reason: a new field
+  - hints:
+- [-] `panel` · update · docs/panel.md
+  - reason: a new filter
+  - hints:
+  - cause: commit refused — the branch moved
+- [ ] `setup` · update · docs/setup.md
+  - reason: a flag was renamed
+  - hints:
+- [x] `index` · update · docs/INDEX.md
+  - reason: documents written in this section
+  - hints:
+"""
 _EARLIER_OBSERVATIONS: Final = (
     "# Run driver — 2026-12-15T00:00:00Z\n\n## One\n- **evidence:** a\n\n"
     "## The statistics writer wrote no branch statistics\n- **evidence:** an earlier failure\n"
@@ -414,6 +449,16 @@ def test_a_docs_survey_that_found_nothing(tmp_path: Path) -> None:
     _started(tmp_path)
     _commit(tmp_path, "chore: docs", {_DOCS: f"{_SURVEY}- result: none\n- reason: only tests\n"})
     assert _read(tmp_path).docs == NothingToDocument("only tests")
+
+
+def test_a_list_the_driver_wrote_counts_the_rounds_own_targets(tmp_path: Path) -> None:
+    _started(tmp_path)
+    _commit(tmp_path, "chore: docs", {_DOCS: _DRIVER_ROUND_LIST})
+    assert _read(tmp_path).docs == DocsTargets(
+        written=2,
+        skipped=(SkippedTarget("panel", "commit refused — the branch moved"),),
+        open=1,
+    )
 
 
 def test_statistics_not_written_carry_this_rounds_cause(tmp_path: Path) -> None:
