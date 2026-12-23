@@ -24,3 +24,8 @@
 - Each of the five edited suites passes on its own, through `bash scripts/python-service.sh --package devscene-flow-host test tests/<file>.py`.
 - `git grep -n "next: checklist" -- devscene-flow-host` prints nothing outside `devscene-flow-host/README.md`, which Task 14 edits.
 - `git diff` removes no assertion about an ordinary entry's sessions, prompts, commits or log lines.
+
+**Deviations from plan:**
+
+- **Assumption:** the two setup suites plant no `docs/INDEX.md`, since no case there asserts on the docs tree and the shared module's behaviour was to stay as it is; reversible by passing `documents` to `DocsCatalogRun`.
+- `test_docs_catalog_setup_drive.py`: the ordinary start's `an-open-entry` parameter is removed too. With the shared checklist fully ticked, it would repeat the `every-box-ticked` case.

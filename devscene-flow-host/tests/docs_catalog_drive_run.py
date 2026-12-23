@@ -4,8 +4,8 @@ one planted run, driven through `devscene-run-driver --engine docs` over the rea
 `docs-writer` and `docs-reviewer` sessions the drive scripts, and its only commits a re-screened
 checklist edit and a document's: a drive that launches another agent, or one of those two more often
 than scripted, or asks for another commit, fails its case. So does a drive with a commit that ticks
-a box whose document is not in the same tree. `OPEN_CHECKLIST` leaves the `INDEX` alone open, so the
-documents row has nothing to write.
+a box whose document is not in the same tree. `TICKED_CHECKLIST` has every box ticked, the `INDEX`'s
+included, so a run over it has nothing to write.
 
 `DocsCatalogRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding
 a committed configuration with `phases.docs` on, `docs.root` at `docs` and `phases.parity` as
@@ -88,14 +88,14 @@ REFUSED: Final = "refused"
 REF_LOCK: Final = "ref-lock"
 _KILL_BEFORE: Final = "kill-before"
 _KILL_AFTER: Final = "kill-after"
-OPEN_CHECKLIST: Final = (
+TICKED_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
     "      entry: usecases: install\n"
     "- [x] `search` · feature · docs/features/search.md\n"
     "      title: Search\n"
     "      entry: usecases: search ; screen: src/search\n"
-    "- [ ] `index` · concept · docs/INDEX.md\n"
+    "- [x] `index` · concept · docs/INDEX.md\n"
     "      title: Docs Index\n"
     "      entry: every document above\n"
 )
@@ -236,7 +236,7 @@ class DocsCatalogRun:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         *,
-        checklist: str | None = OPEN_CHECKLIST,
+        checklist: str | None = TICKED_CHECKLIST,
         documents: Mapping[str, str] | None = None,
         parity: bool = False,
     ) -> None:

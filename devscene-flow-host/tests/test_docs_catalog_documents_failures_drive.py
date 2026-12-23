@@ -18,6 +18,7 @@ is a literal written from the task plan's contract, never taken from the output 
 test.
 
 Deliberately not covered:
+- An open `INDEX`: it is ticked in every checklist here.
 - An entry written and committed by the first launch: `tests/test_docs_catalog_documents_drive.py`.
 - Records that cannot be written: `tests/test_catalog_commits.py`.
 - A drive that is interrupted.
@@ -50,7 +51,7 @@ _SCREEN_PROMPT: Final = (
     "Engine: docs\n"
     "Branch: feat_x"
 )
-_HANDED_OFF: Final = (0, "consumed:\nnext: checklist\n", "")
+_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _UNFINISHED: Final = (3, "stopped: unfinished\n", "")
 
 # An entry of the checklist, less its box.
@@ -82,6 +83,8 @@ _SETUP_PATH: Final = "docs/concepts/setup.md"
 _SEARCH_PATH: Final = "docs/features/search.md"
 _SYNC_PATH: Final = "docs/concepts/sync.md"
 _EXPORT_PATH: Final = "docs/features/export.md"
+_INDEX_PATH: Final = "docs/INDEX.md"
+_INDEX_TEXT: Final = "# Docs Index\n\nWritten before.\n"
 _SETUP_TEXT: Final = "# Setup\n\nWritten before.\n"
 _OLD_SEARCH_TEXT: Final = "# Old search\n\nWritten before.\n"
 _SEARCH_TEXT: Final = "# Search\n\nFinds a note.\n"
@@ -95,8 +98,8 @@ def _checklist(*entries: tuple[str, str]) -> str:
     return "".join(f"- [{mark}] {text}" for mark, text in entries)
 
 
-_OPEN: Final = _checklist(("x", _SETUP), (" ", _SEARCH), (" ", _SYNC), (" ", _INDEX))
-_WRITTEN: Final = _checklist(("x", _SETUP), ("x", _SEARCH), ("x", _SYNC), (" ", _INDEX))
+_OPEN: Final = _checklist(("x", _SETUP), (" ", _SEARCH), (" ", _SYNC), ("x", _INDEX))
+_WRITTEN: Final = _checklist(("x", _SETUP), ("x", _SEARCH), ("x", _SYNC), ("x", _INDEX))
 _SYNC_COMMIT: Final = Commit("docs: Sync", (_SYNC_PATH, CHECKLIST, review_file("sync")))
 
 
@@ -104,7 +107,7 @@ def _run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, search: str | None = None
 ) -> DocsCatalogRun:
     """`search` is the text `HEAD` holds of the first open entry's document."""
-    documents = {_SETUP_PATH: _SETUP_TEXT}
+    documents = {_SETUP_PATH: _SETUP_TEXT, _INDEX_PATH: _INDEX_TEXT}
     if search is not None:
         documents[_SEARCH_PATH] = search
     return DocsCatalogRun(tmp_path, monkeypatch, checklist=_OPEN, documents=documents)
@@ -135,12 +138,13 @@ def _assert_finished(
     run: DocsCatalogRun, drive: Drive, lines: Sequence[str], checklist: str
 ) -> None:
     """`lines` is what the earlier drives logged of an entry left open."""
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == _DONE
     assert drive.prompts == (_SCREEN_PROMPT,)
     assert run.left_open_lines() == list(lines)
     assert run.questions() == []
     assert run.read(CHECKLIST) == checklist
     assert run.committed(CHECKLIST) == checklist
+    assert run.committed(_INDEX_PATH) == _INDEX_TEXT
     assert run.uncommitted_documents() == []
 
 
@@ -391,24 +395,26 @@ def test_a_document_commit_refused_once_is_made_on_the_second_try(
 def test_an_entry_that_cannot_be_worked_on_is_left_open_until_it_is_corrected(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, malformed: str, cause: str
 ) -> None:
-    planted = _checklist((" ", _SEARCH), (" ", malformed), (" ", _EXPORT), (" ", _INDEX))
-    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=planted)
+    planted = _checklist((" ", _SEARCH), (" ", malformed), (" ", _EXPORT), ("x", _INDEX))
+    run = DocsCatalogRun(
+        tmp_path, monkeypatch, checklist=planted, documents={_INDEX_PATH: _INDEX_TEXT}
+    )
 
     left = run.drive(docs_writer=[_WRITE_SEARCH], docs_reviewer=[reviews("search")])
 
     line = _line("sync", cause)
-    after = _checklist(("x", _SEARCH), (" ", malformed), (" ", _EXPORT), (" ", _INDEX))
+    after = _checklist(("x", _SEARCH), (" ", malformed), (" ", _EXPORT), ("x", _INDEX))
     _assert_left(run, left, line, after)
     assert _agents(left) == [DOCS_WRITER, DOCS_REVIEWER]
     assert left.commits == (_search_commit(review_file("search")),)
     assert run.uncommitted_documents() == []
 
-    run.write(CHECKLIST, _checklist(("x", _SEARCH), (" ", _SYNC), (" ", _EXPORT), (" ", _INDEX)))
+    run.write(CHECKLIST, _checklist(("x", _SEARCH), (" ", _SYNC), (" ", _EXPORT), ("x", _INDEX)))
     drive = run.drive(
         docs_writer=[_WRITE_SYNC, _WRITE_EXPORT], docs_reviewer=[reviews("sync"), reviews("export")]
     )
 
-    finished = _checklist(("x", _SEARCH), ("x", _SYNC), ("x", _EXPORT), (" ", _INDEX))
+    finished = _checklist(("x", _SEARCH), ("x", _SYNC), ("x", _EXPORT), ("x", _INDEX))
     _assert_finished(run, drive, [line], finished)
     assert _agents(drive) == [DOCS_WRITER, DOCS_REVIEWER] * 2
     assert drive.commits == (

@@ -1,9 +1,8 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine docs` drive writes,
-has reviewed and commits every open entry of the checklist but the final one, then hands the engine
-session off at the checklist.
+has reviewed and commits every open entry of the checklist, then finishes the run.
 
 - The open entries are taken in checklist order, one commit each. A ticked entry and its document
-  stay as they were. With the `INDEX` alone open, or no entry, no docs agent starts.
+  stay as they were, the `INDEX`'s included. With no entry open, no docs agent starts.
 - The writer, the reviewer and the revising writer get the plugin's three blocks, filled from the
   entry, for a plain entry, a refresh of one document and a merge of two.
 - A failed review is revised and reviewed again. After four failed reviews, or when the review could
@@ -20,6 +19,7 @@ is a literal written from the plugin's blocks and the task plan, never taken fro
 code under test.
 
 Deliberately not covered:
+- An open `INDEX`: it is ticked in every checklist here.
 - An entry that cannot be written or committed, and a drive that is interrupted.
 - The screen's own exits: `tests/test_docs_catalog_setup_drive.py`.
 - Each step the progress record can ask for: `tests/test_next_catalog_entry.py`.
@@ -54,7 +54,7 @@ _SCREEN_PROMPT: Final = (
     "Engine: docs\n"
     "Branch: feat_x"
 )
-_HANDED_OFF: Final = (0, "consumed:\nnext: checklist\n", "")
+_DONE: Final = (0, "consumed:\nnext: done\n", "")
 
 # An entry of the checklist, less its box.
 _SETUP: Final = (
@@ -91,7 +91,11 @@ _SEARCH_PATH: Final = "docs/features/search.md"
 _SYNC_PATH: Final = "docs/concepts/sync.md"
 _SEARCH_TEXT: Final = "# Search\n\nFinds a note.\n"
 _SYNC_TEXT: Final = "# Sync\n\nKeeps two devices alike.\n"
+_INDEX_PATH: Final = "docs/INDEX.md"
+_INDEX_TEXT: Final = "# Docs Index\n\nWritten before.\n"
+_INDEX_BEFORE: Final[Mapping[str, str]] = {_INDEX_PATH: _INDEX_TEXT}
 _WRITTEN_BEFORE: Final[Mapping[str, str]] = {
+    **_INDEX_BEFORE,
     "docs/concepts/setup.md": "# Setup\n\nWritten before.\n",
     "docs/features/notes.md": "# Notes\n\nWritten before.\n",
     "docs/features/export.md": "# Export\n\nWritten before.\n",
@@ -105,10 +109,10 @@ def _checklist(*entries: tuple[str, str]) -> str:
     return "".join(f"- [{mark}] {text}" for mark, text in entries)
 
 
-_ONE_OPEN: Final = _checklist((" ", _SEARCH), (" ", _INDEX))
-_ONE_WRITTEN: Final = _checklist(("x", _SEARCH), (" ", _INDEX))
-_TWO_OPEN: Final = _checklist((" ", _SEARCH), (" ", _SYNC), (" ", _INDEX))
-_TWO_WRITTEN: Final = _checklist(("x", _SEARCH), ("x", _SYNC), (" ", _INDEX))
+_ONE_OPEN: Final = _checklist((" ", _SEARCH), ("x", _INDEX))
+_ONE_WRITTEN: Final = _checklist(("x", _SEARCH), ("x", _INDEX))
+_TWO_OPEN: Final = _checklist((" ", _SEARCH), (" ", _SYNC), ("x", _INDEX))
+_TWO_WRITTEN: Final = _checklist(("x", _SEARCH), ("x", _SYNC), ("x", _INDEX))
 
 
 def _search_commit(*records: str) -> Commit:
@@ -119,15 +123,17 @@ def _agents(drive: Drive) -> list[str]:
     return [session.agent for session in drive.documents]
 
 
-def _assert_handed_off(drive: Drive) -> None:
-    assert drive.answer == _HANDED_OFF
+def _assert_done(drive: Drive) -> None:
+    assert drive.answer == _DONE
     assert drive.prompts == (_SCREEN_PROMPT,)
 
 
 def _assert_kept(run: DocsCatalogRun, checklist: str) -> None:
-    """What the run leaves: the checklist, every record committed, and no other record."""
+    """What the run leaves: the checklist, the `INDEX` as it was, every record committed, and no
+    other record."""
     assert run.read(CHECKLIST) == checklist
     assert run.committed(CHECKLIST) == checklist
+    assert run.committed(_INDEX_PATH) == _INDEX_TEXT
     assert run.uncommitted_documents() == []
     assert not run.exists("state/flow_progress")
     assert not run.exists("state/improvement_observations")
@@ -147,7 +153,7 @@ def test_the_open_entries_are_written_in_order_with_one_commit_each(
             ("x", _NOTES),
             (sync, _SYNC),
             ("x", _EXPORT),
-            (" ", _INDEX),
+            ("x", _INDEX),
         )
 
     run = DocsCatalogRun(
@@ -159,7 +165,7 @@ def test_the_open_entries_are_written_in_order_with_one_commit_each(
         docs_reviewer=[reviews("search"), reviews("sync")],
     )
 
-    _assert_handed_off(drive)
+    _assert_done(drive)
     assert _agents(drive) == [DOCS_WRITER, DOCS_REVIEWER, DOCS_WRITER, DOCS_REVIEWER]
     assert drive.commits == (
         _search_commit(review_file("search")),
@@ -182,14 +188,13 @@ def test_the_open_entries_are_written_in_order_with_one_commit_each(
     _assert_kept(run, checklist("x", "x"))
 
 
-@pytest.mark.parametrize("index", [" ", "x"], ids=["the-index-open", "nothing-open"])
 def test_with_no_document_to_write_no_docs_agent_starts(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, index: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    checklist = _checklist(("x", _SETUP), (index, _INDEX))
+    checklist = _checklist(("x", _SETUP), ("x", _INDEX))
     run = DocsCatalogRun(tmp_path, monkeypatch, checklist=checklist, documents=_WRITTEN_BEFORE)
 
-    assert run.drive() == Drive(_HANDED_OFF, (_SCREEN_PROMPT,), ())
+    assert run.drive() == Drive(_DONE, (_SCREEN_PROMPT,), ())
     assert run.document_calls() == []
     _assert_kept(run, checklist)
 
@@ -255,11 +260,12 @@ def test_a_failed_review_is_revised_and_each_agent_gets_its_whole_prompt(
         f"`search` · feature · docs/features/search.md\n      title: Search\n      entry: {entry}\n"
     )
     old = {
+        **_INDEX_BEFORE,
         "docs/architecture/SEARCH.md": "# Old search\n",
         "docs/architecture/QUERY.md": "# Old query\n",
     }
     run = DocsCatalogRun(
-        tmp_path, monkeypatch, checklist=_checklist((" ", text), (" ", _INDEX)), documents=old
+        tmp_path, monkeypatch, checklist=_checklist((" ", text), ("x", _INDEX)), documents=old
     )
 
     drive = run.drive(
@@ -270,7 +276,7 @@ def test_a_failed_review_is_revised_and_each_agent_gets_its_whole_prompt(
         ],
     )
 
-    _assert_handed_off(drive)
+    _assert_done(drive)
     root = str(run.copy)
     line = existing.format(root=root)
     assert drive.documents == (
@@ -281,7 +287,7 @@ def test_a_failed_review_is_revised_and_each_agent_gets_its_whole_prompt(
     )
     assert drive.commits == (_search_commit(review_file("search", 0), review_file("search", 1)),)
     assert run.committed(_SEARCH_PATH) == _REVISED_TEXT
-    _assert_kept(run, _checklist(("x", text), (" ", _INDEX)))
+    _assert_kept(run, _checklist(("x", text), ("x", _INDEX)))
 
 
 # --- the reviews --------------------------------------------------------------------------------
@@ -290,7 +296,7 @@ def test_a_failed_review_is_revised_and_each_agent_gets_its_whole_prompt(
 def test_a_document_failing_four_reviews_is_committed_with_one_register_line(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_ONE_OPEN)
+    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_ONE_OPEN, documents=_INDEX_BEFORE)
 
     drive = run.drive(
         docs_writer=[writes(_SEARCH_PATH, f"# Search\n\nAttempt {n}.\n") for n in range(4)],
@@ -299,7 +305,7 @@ def test_a_document_failing_four_reviews_is_committed_with_one_register_line(
         ],
     )
 
-    _assert_handed_off(drive)
+    _assert_done(drive)
     assert _agents(drive) == [DOCS_WRITER, DOCS_REVIEWER] * 4
     assert drive.commits == (
         _search_commit(NEEDS_REVIEW, *(review_file("search", n) for n in range(4))),
@@ -338,11 +344,11 @@ def test_a_document_whose_review_is_not_made_is_committed_with_one_register_line
     answers: Sequence[Mapping[str, object]],
     cause: str,
 ) -> None:
-    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_ONE_OPEN)
+    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_ONE_OPEN, documents=_INDEX_BEFORE)
 
     drive = run.drive(docs_writer=[_WRITE_SEARCH], docs_reviewer=answers)
 
-    _assert_handed_off(drive)
+    _assert_done(drive)
     assert _agents(drive) == [DOCS_WRITER, *[DOCS_REVIEWER] * len(answers)]
     assert drive.commits == (_search_commit(NEEDS_REVIEW),)
     assert run.committed(_SEARCH_PATH) == _SEARCH_TEXT
@@ -366,7 +372,9 @@ def _writes_with_gaps(path: str, text: str, *gaps: str) -> dict[str, object]:
 def test_parity_gaps_are_recorded_with_parity_on_alone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, parity: bool
 ) -> None:
-    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_TWO_OPEN, parity=parity)
+    run = DocsCatalogRun(
+        tmp_path, monkeypatch, checklist=_TWO_OPEN, documents=_INDEX_BEFORE, parity=parity
+    )
 
     drive = run.drive(
         docs_writer=[
@@ -376,7 +384,7 @@ def test_parity_gaps_are_recorded_with_parity_on_alone(
         docs_reviewer=[reviews("search"), reviews("sync")],
     )
 
-    _assert_handed_off(drive)
+    _assert_done(drive)
     gaps = [PARITY_GAPS] if parity else []
     assert drive.commits == (
         _search_commit(*gaps, review_file("search")),
@@ -412,14 +420,14 @@ def test_a_reported_instruction_is_committed_with_its_own_entry_alone(
     summary: str,
     report: str,
 ) -> None:
-    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_TWO_OPEN)
+    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=_TWO_OPEN, documents=_INDEX_BEFORE)
 
     drive = run.drive(
         docs_writer=[writes(_SEARCH_PATH, _SEARCH_TEXT, notes=notes), _WRITE_SYNC],
         docs_reviewer=[reviews("search", summary=summary), reviews("sync")],
     )
 
-    _assert_handed_off(drive)
+    _assert_done(drive)
     assert drive.commits == (
         _search_commit(NEEDS_REVIEW, review_file("search")),
         Commit("docs: Sync", (_SYNC_PATH, CHECKLIST, review_file("sync"))),

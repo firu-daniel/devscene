@@ -3,8 +3,8 @@ anywhere in the writing, the review or the commit of an entry loses nothing. The
 the checklist again and goes on at the step the last one stopped at in the same run copy, and starts
 the unfinished entry over in a fresh clone of the branch.
 
-Every case is held to one end: the hand-off answer, every entry but the `INDEX` ticked on disk and
-at `HEAD`, each entry's document in exactly one commit, no half-written text in any commit, nothing
+Every case is held to one end: the answer of a finished run, every entry ticked on disk and at
+`HEAD`, each entry's document in exactly one commit, no half-written text in any commit, nothing
 uncommitted, no question and no ledger. No commit holds a ticked box without its document, which
 `docs_catalog_drive_run.py` checks for every drive.
 - STOP and PAUSE let the running session finish, so the next launch takes the step after it: a
@@ -25,6 +25,7 @@ value is a literal written from the task plan's contract, never taken from the o
 under test, and no case asserts a duration.
 
 Deliberately not covered:
+- An open `INDEX`: it is ticked in every checklist here.
 - An interruption of the screen: `tests/test_docs_catalog_setup_interruptions.py`.
 - An entry left open for a failure: `tests/test_docs_catalog_documents_failures_drive.py`.
 - What a halt narrates and the pause files it writes, and the watcher's relaunch.
@@ -62,7 +63,7 @@ _SCREEN_PROMPT: Final = (
     "Engine: docs\n"
     "Branch: feat_x"
 )
-_HANDED_OFF: Final = (0, "consumed:\nnext: checklist\n", "")
+_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _DEADLINE: Final = "HARNESS_JOB_DEADLINE_EPOCH"
 # Holds a call, which needs 60 seconds, and never a dispatch, which needs 960.
 _SECONDS_LEFT: Final = 600
@@ -72,7 +73,9 @@ _WALK: Final = "state/.flow_walker_state/docs_catalog_documents/feat_x.json"
 _SETUP_PATH: Final = "docs/concepts/setup.md"
 _SEARCH_PATH: Final = "docs/features/search.md"
 _SYNC_PATH: Final = "docs/concepts/sync.md"
+_INDEX_PATH: Final = "docs/INDEX.md"
 _SETUP_TEXT: Final = "# Setup\n\nWritten before.\n"
+_INDEX_TEXT: Final = "# Docs Index\n\nWritten before.\n"
 _SEARCH_TEXT: Final = "# Search\n\nFinds a note.\n"
 _REVISED_TEXT: Final = "# Search\n\nFinds a note by its title.\n"
 _SYNC_TEXT: Final = "# Sync\n\nKeeps two devices alike.\n"
@@ -111,7 +114,7 @@ def _checklist(search: str, sync: str, *, sync_title: str = "Sync") -> str:
         f"- [{sync}] `sync` · concept · docs/concepts/sync.md\n"
         f"      title: {sync_title}\n"
         "      entry: usecases: sync\n"
-        "- [ ] `index` · concept · docs/INDEX.md\n"
+        "- [x] `index` · concept · docs/INDEX.md\n"
         "      title: Docs Index\n"
         "      entry: every document above\n"
     )
@@ -122,7 +125,7 @@ def _run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> DocsCatalogRun:
         tmp_path,
         monkeypatch,
         checklist=_checklist(" ", " "),
-        documents={_SETUP_PATH: _SETUP_TEXT},
+        documents={_SETUP_PATH: _SETUP_TEXT, _INDEX_PATH: _INDEX_TEXT},
     )
 
 
@@ -169,7 +172,7 @@ def _assert_finished(
     checklist: str | None = None,
 ) -> None:
     """The end every case shares, once `drive` is the last of its drives."""
-    assert drive.answer == _HANDED_OFF
+    assert drive.answer == _DONE
     assert drive.prompts == (_SCREEN_PROMPT,)
     assert _steps(drive) == list(steps)
     assert drive.commits == tuple(commits)
@@ -181,6 +184,7 @@ def _assert_finished(
         (_SETUP_PATH, _SETUP_TEXT),
         (_SEARCH_PATH, search),
         (_SYNC_PATH, _SYNC_TEXT),
+        (_INDEX_PATH, _INDEX_TEXT),
     ):
         assert run.committed(path) == text
         assert len(git(run.copy, "log", "--format=%H", "--", path).split()) == 1, path
