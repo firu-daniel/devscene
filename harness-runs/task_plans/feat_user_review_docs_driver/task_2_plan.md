@@ -22,3 +22,7 @@ The behaviour to describe, which later tasks of this branch deliver: with `execu
 - `grep -n "in a hands-on-review round" cli/templates/state-dir/docs_catalog/README.md` finds no sentence that gives a round's docs phase to the engine session.
 - Each of the three texts names both cases in which the engine session still takes over, and says nothing about a task run that it did not say before.
 - The self-adopted copies under `harness-runs/` are unchanged: they are re-rendered after the merge.
+
+**Deviations from plan:**
+
+- The plan names only the doc comment of the `scriptDrivenPlanning` field. The doc comment of `scriptDrivenPlanningEnabled` in the same file said *"An open docs entry stays the engine session's"*, which this branch makes false, so it was corrected too: only an entry the driver left open is the engine session's.
