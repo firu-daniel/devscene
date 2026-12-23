@@ -41,7 +41,9 @@
  * `docs` run with `phases.docs` `true` takes the same sequence with `--engine docs`, whatever any
  * ledger holds and never with `--remote-skipped`, its session's prompt being today's with
  * `THE RUN DRIVER STARTED THIS DOCS RUN` added ahead of the pause clause; with the key or
- * `phases.docs` off it is one engine session with today's prompt, byte for byte.**
+ * `phases.docs` off it is one engine session with today's prompt, byte for byte; and its zero exit is
+ * classified by its checklist alone: `paused` / `unfinished` while an entry is open, `completed` when
+ * every box is ticked, whatever end-of-run check is configured and whatever the driver stopped on.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -130,7 +132,7 @@ const PASS_TIMEOUT_MS = scaleBound(180_000);
 /**
  * The agent CLI stub. argv[2] is its own directory; the rest is the watcher's argv. Every session
  * is the engine: it records the channel's top level and closes every open entry of the ledger and of
- * the docs checklist.
+ * the docs checklist, or only the first of each when `mode.json`'s `sessionStopsShort` is `true`.
  */
 const AGENT_STUB_SOURCE = String.raw`
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -149,8 +151,11 @@ const linger = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0
 
 record({ kind: 'engine', prompt, topLevel: names('${CLAR}'), answered: names('${CLAR}/answered') });
 linger();
+const { sessionStopsShort = false } = JSON.parse(readFileSync(join(dir, 'mode.json'), 'utf8'));
 for (const rel of ['${LEDGER}', '${CHECKLIST}']) {
-  if (existsSync(join(cwd, rel))) put(rel, readFileSync(join(cwd, rel), 'utf8').replaceAll('- [ ] ', '- [x] '));
+  if (!existsSync(join(cwd, rel))) continue;
+  const text = readFileSync(join(cwd, rel), 'utf8');
+  put(rel, sessionStopsShort ? text.replace('- [ ] ', '- [x] ') : text.replaceAll('- [ ] ', '- [x] '));
 }
 `;
 
@@ -392,8 +397,9 @@ async function pilotFixture(
      * `f.dir` lies under the session-writable worktree and the watcher writes no manifest there.
      */
     stateHome: join(root, 'state'),
-    /** The `uv` stub's answer to a `run` call: `{ status, stdout, files? }`. */
-    setDriver: (driver) => writeFile(join(stubDir, 'mode.json'), JSON.stringify({ driver }), 'utf8'),
+    /** The `uv` stub's answer to a `run` call: `{ status, stdout, files? }`; `sessionStopsShort` is the engine session's. */
+    setDriver: (driver, { sessionStopsShort = false } = {}) =>
+      writeFile(join(stubDir, 'mode.json'), JSON.stringify({ driver, sessionStopsShort }), 'utf8'),
     /** Each call the stubs saw, in order: `{ kind: 'engine' | 'uv', argv, prompt?, env?, topLevel?, answered? }`. */
     calls: () =>
       existsSync(callsPath)
@@ -1934,6 +1940,117 @@ test('a docs run whose driver stops undelivered: the run pauses and its one paus
   const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
   assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
   assert.ok(paused[0].detail.startsWith(DOCS_UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
+});
+
+/** {@link DOCS_CHECKLIST} with every entry done. */
+const DOCS_CHECKLIST_DONE = DOCS_CHECKLIST.replaceAll('- [ ] ', '- [x] ');
+
+test('a docs run whose session leaves an entry open: paused / unfinished, and its resume calls the driver again and completes, with a check configured', async (t) => {
+  const f = await pilotFixture(t, { ...DOCS, endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  await f.setDriver(DOCS_HANDOFF, { sessionStopsShort: true });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.ok(readFileSync(join(f.dir, CHECKLIST), 'utf8').includes('- [ ] `INDEX`'), show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+
+  await f.setDriver(DOCS_HANDOFF);
+  await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine', 'uv', 'engine'], show(f));
+  assert.deepEqual(values(calls[2].argv, '--engine'), ['docs'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+for (const [name, endOfRunChecks] of [
+  ['a check configured', ONE_CHECK],
+  ['no check configured', undefined],
+]) {
+  test(`a finished docs checklist with ${name}, its driver stopped: stop: completed from the checklist`, async (t) => {
+    const f = await pilotFixture(t, { ...DOCS, endOfRunChecks });
+    if (f === null) return;
+    await writeFile(join(f.dir, CHECKLIST), DOCS_CHECKLIST_DONE, 'utf8');
+    await f.setDriver({ status: 3, stdout: 'stopped: stop' });
+    await f.armPauseResume();
+    await f.pass();
+    assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+    assert.equal(f.record().status, 'completed', show(f));
+  });
+}
+
+test('a docs run whose driver parks with its question on disk: parked, with no session', async (t) => {
+  const f = await pilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver({
+    status: 3,
+    stdout: 'stopped: park',
+    files: { [`${CLAR}/question_1.md`]: '# Questions from the run driver\n\n## Q1 — Is the checklist safe?\n\nGo on?\n' },
+  });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'parked', show(f));
+  assert.deepEqual(completedNotices(f), [], show(f));
+});
+
+test('a docs job: one driver call with --engine docs, then one session told the docs run has started', async (t) => {
+  const f = await jobPilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver(DOCS_HANDOFF);
+  const result = await f.job();
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', detail);
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], detail);
+  const [uv, engine] = calls;
+  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { engineKind: 'docs', pluginDirAdded: true }), detail);
+  assert.ok(engine.prompt.includes(DOCS_HANDOFF_CLAUSE), engine.prompt);
+  assert.equal(engine.prompt.includes(DOCS_PAUSE_CLAUSE), false, engine.prompt);
+});
+
+test('a docs job whose driver pauses: paused with no session, and a job resumed with pause calls the driver again and completes', async (t) => {
+  const f = await jobPilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver({
+    status: 3,
+    stdout: 'stopped: pause',
+    files: {
+      [`${STATE_DIR}/PAUSE_ACK`]: `${PAUSE_TS}\n`,
+      [`${STATE_DIR}/PAUSE_PROGRESS.md`]: `\n## ${PAUSE_TS} — ${BRANCH} paused (script-driven planning)\n- phase: setup\n- next step: call 1\n`,
+    },
+  });
+  // No automatic resume, so the pause outlives the job.
+  const paused = await f.job({ REMOTE_AUTO_RESUME_MAX: '0' });
+  const detail = `${paused.stdout}\n${show(f)}`;
+  assert.equal(paused.status, 0, detail);
+  assert.equal(paused.stdout.trimEnd().split('\n').at(-1), 'job: paused stop', detail);
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], detail);
+
+  await f.setDriver(DOCS_HANDOFF);
+  const resumed = await f.job({}, 'pause');
+  const after = `${resumed.stdout}\n${show(f)}`;
+  assert.equal(resumed.status, 0, after);
+  assert.equal(resumed.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', after);
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv', 'engine'], after);
+  assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], after);
+  assert.ok(calls[2].prompt.includes(DOCS_HANDOFF_CLAUSE + DOCS_PAUSE_CLAUSE), calls[2].prompt);
+});
+
+test('a docs job whose driver exits 2: failed, with no session', async (t) => {
+  const f = await jobPilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver({ status: 2, stdout: '' });
+  const result = await f.job({ REMOTE_AUTO_RESUME_MAX: '0' });
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: failed stop', detail);
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], detail);
 });
 
 test('the docs-run-started literal is the one the docs command reads', () => {

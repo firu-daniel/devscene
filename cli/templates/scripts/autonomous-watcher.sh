@@ -4196,7 +4196,8 @@ driver_index_line() {
 # Every 3 sets PLANNING_DRIVER_STOP_KIND to the first line's <kind>, or to
 # `unreadable` when that line names none. classify_run_exit's job-mode pause arm
 # records `budget` as reason `deadline`, and its zero-exit arm reads any kind
-# but `park` as end-of-run checks still owed when one is configured.
+# but `park` as end-of-run checks still owed when one is configured, for the
+# `task` and `user_review` engines only.
 planning_driver_run() {
   local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
@@ -4643,12 +4644,13 @@ record_run_analytics() {
 # answers `finished`; `unfinished` makes it a `paused` record with pause_reason
 # `unfinished` (in job mode a pending `user`, `usage` or `budget` pause is kept
 # instead).
-# A `finished` ledger of either driven engine, `task` or `user_review`, is
+# A `finished` ledger of the `task` or `user_review` engine only is
 # `unfinished` too when the run driver stopped on any kind but `park`
 # (PLANNING_DRIVER_STOP_KIND) and the MAIN checkout configures an end-of-run
 # check: the driver runs the checks after the ledger's last entry, so the ledger
 # cannot say they are still owed. The finished ledger of a round an engine
-# session finished stands: no driver stop is recorded for it.
+# session finished stands: no driver stop is recorded for it. A `docs` run's
+# finished checklist always stands: the driver runs no end-of-run check for it.
 # An absent or unreadable ledger is `unfinished` too when the session was not a
 # first launch: after a resume (`resume_kind` `answer` or `pause`), a stall
 # restart (`stall_restarts` > 0) or an earlier park (an archived question). A
@@ -4871,7 +4873,7 @@ classify_run_exit() {
     case "$ledger_state:${PLANNING_DRIVER_STOP_KIND:-}" in
       finished: | finished:park) ;;
       finished:*)
-        if hr_end_of_run_checks_configured "$MAIN_REPO"; then
+        if [ "$ledger_engine" != "docs" ] && hr_end_of_run_checks_configured "$MAIN_REPO"; then
           ledger_state=unfinished
           ledger_detail="the end-of-run checks are still owed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"
         fi

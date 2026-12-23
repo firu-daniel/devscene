@@ -34,7 +34,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 9. [x] **Task 9** — Describe the docs engine in the flow host README _(layer: devscene-flow-host)_ _(points: 8)_
 10. [x] **Task 10** — Let the docs command skip what the driver did _(layer: plugin)_ _(points: 8)_
 11. [x] **Task 11** — Launch the driver for a docs catalog run from the watcher _(layer: cli)_ _(points: 20)_
-12. [ ] **Task 12** — Classify a driven docs catalog run by its checklist alone _(layer: cli)_ _(points: 15)_
+12. [x] **Task 12** — Classify a driven docs catalog run by its checklist alone _(layer: cli)_ _(points: 15)_
 13. [ ] **Task 13** — Update the shipped descriptions of the driver _(layer: cli)_ _(points: 8)_
 14. [ ] **Task 14** — Validate the graph and update the setting's reference _(layer: general)_ _(points: 10)_
 15. [ ] **Task 15** — Document the driven start of a docs catalog run _(layer: general)_ _(points: 15)_
