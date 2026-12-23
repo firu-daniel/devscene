@@ -465,13 +465,13 @@ None is open. A repeated `## Rejected findings` heading was once listed here and
 
 ## The lock follows GraphScene
 
-The repository root's `uv.lock` is the workspace's one lock, staged into `dist/python/` and shipped. A change to any member's `[project] dependencies` re-locks it:
+The repository root's `uv.lock` is the workspace's one lock, staged into `dist/python/` and shipped. A change to any member's `[project] dependencies` or `dev` dependency group re-locks it:
 
 ```
 bash scripts/python-service.sh --package devscene-flow-host lock
 ```
 
-`tests/test_graphscene_dependency.py` fails until it is done, and provisioning refuses a lock that no longer matches.
+Provisioning refuses a lock that no longer matches. `tests/test_graphscene_dependency.py` fails until a runtime dependency change is re-locked; it does not check the `dev` group, so no test catches a missed re-lock there.
 
 ## Running the toolchain
 
@@ -495,6 +495,14 @@ Test:
 bash scripts/python-service.sh --package devscene-flow-host test
 ```
 
+The same tests on 4 parallel `pytest-xdist` workers:
+
+```
+bash scripts/python-service.sh --package devscene-flow-host test --workers 4
+```
+
+A test may run beside any other and in any order, so each test writes only under its own `tmp_path` and depends on no other test.
+
 `test` forwards paths to `pytest`, relative to `devscene-flow-host/`:
 
 ```
@@ -509,4 +517,4 @@ bash scripts/python-service.sh provision
 
 ## Gating
 
-The package is gated by gate 13's legs 13h–13j ([`docs/development.md`](../docs/development.md) → `## 5. Verifying a change`).
+The package is gated by gate 13's legs 13h–13j ([`docs/development.md`](../docs/development.md) → `## 5. Verifying a change`). Leg 13j runs the suite on 4 workers.
