@@ -13,6 +13,7 @@
 - `devscene-flow-host/tests/core_agreement.py`
 - `devscene-flow-host/tests/test_core_agreement.py`
 - `devscene-flow-host/tests/test_phases.py`
+- `devscene-flow-host/tests/test_run_driver_command.py`
 
 **Work:**
 
@@ -20,9 +21,9 @@
 - [ ] In `host/run_exits.py`, add `DOCS_ENGINE: "/devscene:branch-start-docs-autonomous"` to `REENTRY_COMMANDS`, so a STOP names the right command.
 - [ ] In `tests/core_agreement.py`, add the flow to `CORE_FOR_FLOW` (`plugin/commands/branch-start-docs-autonomous.md`), `PROMPT_SOURCE_DOCUMENTS` (`plugin/instructions/prompt_injection_screen.md`) and `_FUNCTION_TABLES` (`SETUP_FUNCTIONS`). Exempt `docs` alone from check 15's missing-template refusal, and in its place report any row its phase table holds. An empty table of another engine with no template block is still refused, as an existing case holds.
 - [ ] Add a check, `missing-checklist-stops`, numbered 23 and run for this flow only: `check_checklist` is a function node running `check_docs_checklist`, and its `missing` edge binds a stop with the reason `missing`. Use `_stop_violations`. It fails when the edge is absent, routes to a node or parks.
-- [ ] In `test_core_agreement.py`, load the real graph in `_real_graphs()`, assert it has no violation, and plant one case per clause: `missing` absent, `missing` bound to `<ask>`, `missing` routed to a node, the node absent, and a phase row given to the `docs` engine. Update the cases that list every graph. In `test_phases.py`, update `ENGINES`, `SETUP_FLOWS` and the docstring, and assert the new rows and the graph's path.
+- [ ] In `test_core_agreement.py`, load the real graph in `_real_graphs()`, assert it has no violation, and plant one case per clause: `missing` absent, `missing` bound to `<ask>`, `missing` routed to a node, the node absent, and a phase row given to the `docs` engine. Update the cases that list every graph. In `test_phases.py`, update `ENGINES`, `SETUP_FLOWS` and the docstring, and assert the new rows and the graph's path. In `test_run_driver_command.py` → `test_a_malformed_command_line_is_a_usage_fault`, change the two expected texts, for the engines `review` and `bogus`, to end `(known: task, user_review, docs)`, since the usage fault lists `ENGINES`.
 
 **Verification:**
 
-- `devscene-flow-host/tests/test_core_agreement.py` and `devscene-flow-host/tests/test_phases.py` pass. The first loads the shipped graph through `load_graph_file`, which holds it to the schema and GraphScene's static checks.
+- `devscene-flow-host/tests/test_core_agreement.py`, `devscene-flow-host/tests/test_phases.py` and `devscene-flow-host/tests/test_run_driver_command.py` pass. The first loads the shipped graph through `load_graph_file`, which holds it to the schema and GraphScene's static checks.
 - The tables of `task` and `user_review` are unchanged, so their graph digests are too and no run of theirs parks on a graph change.
