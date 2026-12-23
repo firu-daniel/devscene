@@ -43,7 +43,10 @@
  * `THE RUN DRIVER STARTED THIS DOCS RUN` added ahead of the pause clause; with the key or
  * `phases.docs` off it is one engine session with today's prompt, byte for byte; and its zero exit is
  * classified by its checklist alone: `paused` / `unfinished` while an entry is open, `completed` when
- * every box is ticked, whatever end-of-run check is configured and whatever the driver stopped on.**
+ * every box is ticked, whatever end-of-run check is configured and whatever the driver stopped on; and
+ * a driver that wrote the documents and left an entry open, `stopped: unfinished`, launches no
+ * session, its log line — and, locally, its one `paused` notification — naming the driver and the run
+ * log, a job relaunching it under the bounded auto-resume, and a resume calling the driver first.**
  *
  * The driver is a stub `uv` placed first on the watcher's `PATH` (`createWatcherFixture`'s
  * `pathPrefix`), beside an environment planted at `<scripts_dir>/python/.venv` in place of the
@@ -113,7 +116,7 @@ const RUN_LOG = `${STATE_DIR}/autonomous_logs/${BRANCH}.log`;
 const WORK_INTERVALS = `${STATE_DIR}/autonomous_logs/${BRANCH}.work-intervals.jsonl`;
 const UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive planning dispatches undelivered — ';
 const ROUND_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive round start, fix planning, fixes, UI-test plan update and Run gates dispatches undelivered — ';
-const DOCS_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive docs run start dispatches undelivered — ';
+const DOCS_UNDELIVERED_DETAIL = 'paused itself on API overload: three consecutive docs run dispatches undelivered — ';
 const BUDGET_DETAIL = "stopped before a set that did not fit the job's remaining time — ";
 const PAUSE_TS = '2026-12-05T00:00:00Z';
 /** The driver's budget stop, with the pause record its `write_pause` leaves. */
@@ -1929,7 +1932,7 @@ test('a docs run whose driver exits 2: no engine session, the run is failed, and
   assert.equal(watcherLines(f, `planning driver failed for '${BRANCH}' (${DRIVER} exit 2)`).length, 1, show(f));
 });
 
-test('a docs run whose driver stops undelivered: the run pauses and its one paused notification names the docs run start', async (t) => {
+test('a docs run whose driver stops undelivered: the run pauses and its one paused notification names the docs run', async (t) => {
   const f = await pilotFixture(t, DOCS);
   if (f === null) return;
   await f.setDriver({ status: 3, stdout: 'stopped: undelivered', files: { [`${STATE_DIR}/PAUSE_ACK`]: '' } });
@@ -1964,6 +1967,71 @@ test('a docs run whose session leaves an entry open: paused / unfinished, and it
   assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine', 'uv', 'engine'], show(f));
   assert.deepEqual(values(calls[2].argv, '--engine'), ['docs'], show(f));
   assert.equal(f.record().status, 'completed', show(f));
+});
+
+/** The driver's stop over {@link DOCS_CHECKLIST}, whose `second-panel` it could not write or commit. */
+const DOCS_UNFINISHED_STOP = { status: 3, stdout: 'stopped: unfinished' };
+const DOCS_LEFT_OPEN = 'the run driver left an entry open (checklist 1/3); the run log names the entry and the cause';
+const DOCS_LEFT_OPEN_LOG = `run '${BRANCH}' paused (unfinished) — ${DOCS_LEFT_OPEN}; resume with /devscene:branch-resume ${BRANCH}`;
+const SESSION_ENDED = /the session (?:exited 0|ended) before its ledger finished/;
+
+test('a docs run whose driver stops unfinished over an open checklist: paused / unfinished with no session, one notification naming the driver, and its resume calls the driver first and completes', async (t) => {
+  const f = await pilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver(DOCS_UNFINISHED_STOP);
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'paused', show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.equal(watcherLines(f, DOCS_LEFT_OPEN_LOG).length, 1, show(f));
+  assert.doesNotMatch(f.watcherLog(), SESSION_ENDED);
+  assert.deepEqual(completedNotices(f), [], show(f));
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+  assert.ok(
+    paused[0].detail.includes(`${DOCS_LEFT_OPEN} — run /devscene:branch-resume ${BRANCH} to continue from the checklist`),
+    paused[0].detail,
+  );
+
+  await f.setDriver(DOCS_HANDOFF);
+  await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
+  await f.pass();
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv', 'engine'], show(f));
+  assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a docs run whose driver stops: stop over an open checklist keeps the session text', async (t) => {
+  const f = await pilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver({ status: 3, stdout: 'stopped: stop' });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().pause_reason, 'unfinished', show(f));
+  assert.match(f.watcherLog(), SESSION_ENDED);
+  assert.equal(f.watcherLog().includes(DOCS_LEFT_OPEN), false, show(f));
+});
+
+test('a docs job whose driver stops unfinished over an open checklist: the bounded relaunch calls the driver again, then the job stops paused / unfinished with no session', async (t) => {
+  const f = await jobPilotFixture(t, DOCS);
+  if (f === null) return;
+  await f.setDriver(DOCS_UNFINISHED_STOP);
+  const result = await f.job({ REMOTE_AUTO_RESUME_MAX: '1' });
+  const detail = `${result.stdout}\n${show(f)}`;
+  assert.equal(result.status, 0, detail);
+  assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: paused stop', detail);
+  const calls = f.calls();
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv'], detail);
+  assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], detail);
+  assert.equal(watcherLines(f, `job: auto-resume 1/1 of '${BRANCH}' after an unfinished session`).length, 1, detail);
+  assert.equal(watcherLines(f, DOCS_LEFT_OPEN_LOG).length, 2, detail);
+  assert.equal(remoteStatus(f).status, 'paused', detail);
+  assert.equal(remoteStatus(f).pause_reason, 'unfinished', detail);
+  const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+  assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${detail}`);
 });
 
 for (const [name, endOfRunChecks] of [

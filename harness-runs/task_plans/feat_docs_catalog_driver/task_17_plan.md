@@ -22,3 +22,7 @@
 
 - `cli/test/watcher-planning-driver.test.mjs` passes. The hand-off prompt, and the prompts with the setting off and with `phases.docs` off, are still compared with their present literals.
 - No file under this repository's own `scripts/` changes.
+
+**Deviations from plan:**
+
+- **Assumption:** in a job, only the log line carries the new text. The `paused` notification sent once the automatic resumes are used up is `run_job`'s, not `classify_run_exit`'s, and still reads "the session ended before its ledger finished"; the plan names `classify_run_exit` alone and keeps the job route as it is. Reversible: a wording change in `run_job`'s `unfinished)` arm.
