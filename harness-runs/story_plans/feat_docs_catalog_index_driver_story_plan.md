@@ -23,7 +23,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_index_driv
 1. [x] **Task 1** — Classify a docs run whose end-of-run checks are owed as unfinished _(layer: cli)_ _(points: 10)_
 2. [x] **Task 2** — Remove the docs run's hand-off to an engine session from the watcher _(layer: cli)_ _(points: 20)_
 3. [x] **Task 3** — Describe the driver's whole docs run in the shipped templates and the config model _(layer: cli)_ _(points: 10)_
-4. [ ] **Task 4** — Give the INDEX its own dispatch blocks in the docs loop _(layer: plugin)_ _(points: 10)_
+4. [x] **Task 4** — Give the INDEX its own dispatch blocks in the docs loop _(layer: plugin)_ _(points: 10)_
 5. [ ] **Task 5** — Remove the driver-started paragraph from the docs command and its descriptions _(layer: plugin)_ _(points: 8)_
 6. [ ] **Task 6** — Recognise the checklist's INDEX entry and read the names its prompt needs _(layer: devscene-flow-host)_ _(points: 10)_
 7. [ ] **Task 7** — Build the INDEX prompts from the plugin's blocks _(layer: devscene-flow-host)_ _(points: 15)_
