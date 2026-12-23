@@ -42,9 +42,11 @@
  * ledger holds and never with `--remote-skipped`, its session's prompt being today's with
  * `THE RUN DRIVER STARTED THIS DOCS RUN` added ahead of the pause clause; with the key or
  * `phases.docs` off it is one engine session with today's prompt, byte for byte; and its zero exit is
- * classified by its checklist alone: `paused` / `unfinished` while an entry is open, `completed` when
- * every box is ticked, whatever end-of-run check is configured and whatever the driver stopped on; and
- * a driver that wrote the documents and left an entry open, `stopped: unfinished`, launches no
+ * `paused` / `unfinished` while its checklist has an open entry, and over a finished one when the driver
+ * answered `stopped: unfinished`, with or without an end-of-run check configured, or stopped on any
+ * other kind but a park with a check configured; any other finished checklist is `completed`, one an
+ * engine session finished included, whatever check is configured; and
+ * a driver that answered `stopped: unfinished` launches no
  * session, its log line — and, locally, its one `paused` notification — naming the driver and the run
  * log, a job relaunching it under the bounded auto-resume, and a resume calling the driver first.**
  *
@@ -2034,21 +2036,73 @@ test('a docs job whose driver stops unfinished over an open checklist: the bound
   assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${detail}`);
 });
 
-for (const [name, endOfRunChecks] of [
-  ['a check configured', ONE_CHECK],
-  ['no check configured', undefined],
-]) {
-  test(`a finished docs checklist with ${name}, its driver stopped: stop: completed from the checklist`, async (t) => {
-    const f = await pilotFixture(t, { ...DOCS, endOfRunChecks });
+/** One pass resuming a docs run whose checklist on disk reads as finished; null when the fixture skipped. */
+async function finishedChecklistPass(t, options, driver) {
+  const f = await pilotFixture(t, { ...DOCS, ...options });
+  if (f === null) return null;
+  await writeFile(join(f.dir, CHECKLIST), DOCS_CHECKLIST_DONE, 'utf8');
+  if (driver !== undefined) await f.setDriver(driver);
+  await f.armPauseResume();
+  await f.pass();
+  return f;
+}
+
+const CHECKS_OWED = 'the end-of-run checks are still owed';
+
+for (const kind of ['stop', 'kill-switch']) {
+  test(`a finished docs checklist with a check configured, its driver stopped: ${kind}: paused / unfinished, never completed`, async (t) => {
+    const f = await finishedChecklistPass(t, { endOfRunChecks: ONE_CHECK }, { status: 3, stdout: `stopped: ${kind}` });
     if (f === null) return;
-    await writeFile(join(f.dir, CHECKLIST), DOCS_CHECKLIST_DONE, 'utf8');
-    await f.setDriver({ status: 3, stdout: 'stopped: stop' });
-    await f.armPauseResume();
-    await f.pass();
     assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
-    assert.equal(f.record().status, 'completed', show(f));
+    assert.equal(f.record().status, 'paused', show(f));
+    assert.equal(f.record().pause_reason, 'unfinished', show(f));
+    assert.deepEqual(completedNotices(f), [], show(f));
+    assert.ok(f.watcherLog().includes(`${CHECKS_OWED}: the run driver answered 'stopped: ${kind}'`), show(f));
   });
 }
+
+test('a finished docs checklist with no check configured, its driver stopped: stop: completed from the checklist', async (t) => {
+  const f = await finishedChecklistPass(t, {}, { status: 3, stdout: 'stopped: stop' });
+  if (f === null) return;
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+const DOCS_TICK_UNPROVEN =
+  "the run driver answered 'stopped: unfinished' although the checklist on disk reads as finished; the run log names the cause";
+
+for (const [name, options] of [
+  ['a check configured', { endOfRunChecks: ONE_CHECK }],
+  ['no check configured', {}],
+]) {
+  test(`a finished docs checklist with ${name}, its driver stopped: unfinished: paused / unfinished with no session, the log and one notification naming the driver's answer`, async (t) => {
+    const f = await finishedChecklistPass(t, options, DOCS_UNFINISHED_STOP);
+    if (f === null) return;
+    assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+    assert.equal(f.record().status, 'paused', show(f));
+    assert.equal(f.record().pause_reason, 'unfinished', show(f));
+    assert.deepEqual(completedNotices(f), [], show(f));
+    assert.equal(watcherLines(f, `run '${BRANCH}' paused (unfinished) — ${DOCS_TICK_UNPROVEN}; `).length, 1, show(f));
+    const paused = f.notifications().filter((n) => n.event === 'paused' && n.branch === BRANCH);
+    assert.equal(paused.length, 1, `${JSON.stringify(f.notifications())}\n${show(f)}`);
+    assert.ok(
+      paused[0].detail.includes(`${DOCS_TICK_UNPROVEN} — run /devscene:branch-resume ${BRANCH} to continue`),
+      paused[0].detail,
+    );
+    for (const text of [f.watcherLog(), paused[0].detail]) {
+      assert.equal(text.includes(CHECKS_OWED), false, text);
+      assert.equal(text.includes('left an entry open'), false, text);
+      assert.doesNotMatch(text, SESSION_ENDED);
+    }
+  });
+}
+
+test('a finished docs checklist with a check configured and the key off: one engine session, no driver call, completed', async (t) => {
+  const f = await finishedChecklistPass(t, { key: false, endOfRunChecks: ONE_CHECK });
+  if (f === null) return;
+  assert.deepEqual(f.calls().map((c) => c.kind), ['engine'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
 
 test('a docs run whose driver parks with its question on disk: parked, with no session', async (t) => {
   const f = await pilotFixture(t, DOCS);

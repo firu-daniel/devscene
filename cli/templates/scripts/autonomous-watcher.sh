@@ -2083,8 +2083,9 @@ job_report() {
 #                       API-overload self-pause; `unfinished` the session exited
 #                       0 before its ledger finished (task / user_review: the
 #                       flow-progress ledger, with engine and round matching;
-#                       docs: the checklist), or a docs run's driver left an
-#                       entry open (`stopped: unfinished`), written by classify_run_exit in
+#                       docs: the checklist), a docs run's driver answered
+#                       `stopped: unfinished`, or a driver stopped with the
+#                       end-of-run checks owed, written by classify_run_exit in
 #                       both modes. In job mode it never replaces a pending
 #                       `user`, `usage` or `budget` pause; see JOB MODE. Locally
 #                       it waits for /devscene:branch-resume,
@@ -4201,9 +4202,10 @@ driver_index_line() {
 # Every 3 sets PLANNING_DRIVER_STOP_KIND to the first line's <kind>, or to
 # `unreadable` when that line names none. classify_run_exit's job-mode pause arm
 # records `budget` as reason `deadline`, and its zero-exit arm reads any kind
-# but `park` as end-of-run checks still owed when one is configured, for the
-# `task` and `user_review` engines only, and words a docs run's `unfinished`
-# over an open checklist as an entry the driver left open.
+# but `park` over a finished ledger as end-of-run checks still owed when one is
+# configured, for all three engines. A docs run's `unfinished` is an unfinished
+# run whatever its checklist reads, with or without a check configured, since
+# the tick may be in no commit; a run an engine session finished owes none.
 planning_driver_run() {
   local clar="$worktree/$state_rel/clarifications/$branch" pd_rc pd_out consumed=""
   local driver_args
@@ -4650,17 +4652,18 @@ record_run_analytics() {
 # answers `finished`; `unfinished` makes it a `paused` record with pause_reason
 # `unfinished` (in job mode a pending `user`, `usage` or `budget` pause is kept
 # instead).
-# A `finished` ledger of the `task` or `user_review` engine only is
-# `unfinished` too when the run driver stopped on any kind but `park`
-# (PLANNING_DRIVER_STOP_KIND) and the MAIN checkout configures an end-of-run
-# check: the driver runs the checks after the ledger's last entry, so the ledger
-# cannot say they are still owed. The finished ledger of a round an engine
-# session finished stands: no driver stop is recorded for it. A `docs` run's
-# finished checklist always stands: the driver runs no end-of-run check for it.
-# A `docs` run's open checklist after the driver's `stopped: unfinished` takes
-# the same record; only the log line and the local notification differ, naming
-# the driver, since no session ran, and the run log, which holds the entry and
-# the cause.
+# A `finished` ledger of any engine is `unfinished` too when the run driver
+# stopped on any kind but `park` (PLANNING_DRIVER_STOP_KIND) and the MAIN
+# checkout configures an end-of-run check: the driver runs the checks after the
+# ledger's last entry, so the ledger cannot say they are still owed. The
+# finished ledger of a run an engine session finished stands and owes none: no
+# driver stop is recorded for it.
+# A `docs` run after the driver's `stopped: unfinished` is `unfinished` over a
+# finished checklist too, with or without a check configured: the driver ticks a
+# box before its commit, so the tick may be in no commit, and only a next launch
+# opens that box again. Over an open or a finished checklist the record is the
+# same; only the log line and the local notification differ, naming the driver,
+# since no session ran, and the run log, which holds the cause.
 # An absent or unreadable ledger is `unfinished` too when the session was not a
 # first launch: after a resume (`resume_kind` `answer` or `pause`), a stall
 # restart (`stall_restarts` > 0) or an earlier park (an archived question). A
@@ -4873,7 +4876,7 @@ classify_run_exit() {
     fi
   elif [ "$rc" -eq 0 ]; then
     # THE LEDGER SPLITS ONLY THIS ARM — see the function's comment.
-    local ledger="" ledger_state="" ledger_detail="" why="" ledger_engine
+    local ledger="" ledger_state="" ledger_detail="" why="" ledger_engine driver_tick_unproven=""
     ledger_engine="$(registry_get "$branch" engine)"
     if [ -n "$state_abs" ]; then
       ledger="$(hr_run_ledger_state "$state_abs" "$branch" "$ledger_engine")" || :
@@ -4883,7 +4886,10 @@ classify_run_exit() {
     case "$ledger_state:${PLANNING_DRIVER_STOP_KIND:-}" in
       finished: | finished:park) ;;
       finished:*)
-        if [ "$ledger_engine" != "docs" ] && hr_end_of_run_checks_configured "$MAIN_REPO"; then
+        if [ "$ledger_engine" = "docs" ] && [ "$PLANNING_DRIVER_STOP_KIND" = "unfinished" ]; then
+          ledger_state=unfinished
+          driver_tick_unproven=1
+        elif hr_end_of_run_checks_configured "$MAIN_REPO"; then
           ledger_state=unfinished
           ledger_detail="the end-of-run checks are still owed: the run driver answered 'stopped: $PLANNING_DRIVER_STOP_KIND'"
         fi
@@ -4915,8 +4921,11 @@ classify_run_exit() {
     fi
     if [ "$ledger_state" = "unfinished" ]; then
       local cause="the session exited 0 before its ledger finished ($ledger_detail)" driver_left_open=""
-      # An empty `why` is a checklist that was read, and read as open.
-      if [ "$ledger_engine" = "docs" ] && [ -z "$why" ] && [ "${PLANNING_DRIVER_STOP_KIND:-}" = "unfinished" ]; then
+      # Past the first test, an empty `why` is a checklist that was read, and
+      # read as open.
+      if [ -n "$driver_tick_unproven" ]; then
+        cause="the run driver answered 'stopped: unfinished' although the checklist on disk reads as finished; the run log names the cause"
+      elif [ "$ledger_engine" = "docs" ] && [ -z "$why" ] && [ "${PLANNING_DRIVER_STOP_KIND:-}" = "unfinished" ]; then
         driver_left_open=1
         cause="the run driver left an entry open ($ledger_detail); the run log names the entry and the cause"
       fi
@@ -4958,6 +4967,8 @@ classify_run_exit() {
           notify paused "$branch" "$log_path" "the session exited 0 with no readable ledger ($ledger_detail) — run /devscene:branch-resume $branch to continue"
         elif [ -n "$driver_left_open" ]; then
           notify paused "$branch" "$log_path" "$cause — run /devscene:branch-resume $branch to continue from the checklist"
+        elif [ -n "$driver_tick_unproven" ]; then
+          notify paused "$branch" "$log_path" "$cause — run /devscene:branch-resume $branch to continue"
         else
           notify paused "$branch" "$log_path" "the session ended before its ledger finished ($ledger_detail) — run /devscene:branch-resume $branch to continue from the ledger"
         fi
