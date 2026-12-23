@@ -33,3 +33,8 @@
 - `commands.typecheck` passes. It parses both files under `/bin/bash`.
 - Reading `scripts/run-gates.sh` top to bottom, no `git` call comes before `gg_use_real_git`, and the trap is set before the library can create anything.
 - Every way out of `gg_use_real_git` either exports a `PATH` whose only new entry is `<link_dir>`, or leaves `PATH` exactly as it was.
+
+**Deviations from plan:**
+
+- **Assumption:** `gg_use_real_git` also takes the "not found" way out when `<link_dir>` is not absolute or has a colon in its path, since neither can work as a `PATH` entry. Reversible: two `case` arms.
+- **Assumption:** `scripts/run-gates.sh` makes `tmp_dir` absolute when `TMPDIR` is relative, because `tmp_dir` is now created before the `cd` to the repository root. Reversible: one line.
