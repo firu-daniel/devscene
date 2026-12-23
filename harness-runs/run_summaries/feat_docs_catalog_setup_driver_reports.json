@@ -1,0 +1,10 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md → ## Errors states that a failed function call parks and resumes at its own node, in every flow. After this branch, an answered park of a docs catalog run's start walks its setup graph again from the beginning, because the run keeps no ledger and every launch screens the checklist. The restatement would keep the graph's edge rule and name this engine as the exception in how the host resumes. Route: a supervised /devscene:analyze devscene-flow-host re-run or a hand edit."
+      ],
+      "returns": 3
+    }
+  }
+}
