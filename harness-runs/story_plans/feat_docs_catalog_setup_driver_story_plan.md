@@ -29,7 +29,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 4. [x] **Task 4** — Register the `docs` engine and its setup row _(layer: devscene-flow-host)_ _(points: 15)_
 5. [x] **Task 5** — Drive a docs catalog run's start and hand off at the checklist _(layer: devscene-flow-host)_ _(points: 15)_
 6. [x] **Task 6** — Accept `--engine docs` in the run driver command _(layer: devscene-flow-host)_ _(points: 10)_
-7. [ ] **Task 7** — Prove the start through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
+7. [x] **Task 7** — Prove the start through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 8. [ ] **Task 8** — Prove an interrupted start is made again _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Describe the docs engine in the flow host README _(layer: devscene-flow-host)_ _(points: 8)_
 10. [ ] **Task 10** — Let the docs command skip what the driver did _(layer: plugin)_ _(points: 8)_

@@ -25,3 +25,8 @@
 
 - `devscene-flow-host/tests/test_docs_catalog_setup_drive.py` passes.
 - Its header names each behaviour it holds and what it leaves to other suites, and every expected text is a literal written from this plan.
+
+**Deviations from plan:**
+
+- **Assumption:** the support module also commits `state/docs_catalog/README.md`, which `init` leaves in every state directory; it is fixture content and reversible. Without any state directory in the run copy, the missing-checklist drive answers `2` with `[Errno 2] No such file or directory: '…/state/.dispatch_counter.…'` in place of `no docs checklist at <path>`, because `run_setup` resets the dispatch counter before the walk. The source is unchanged.
+- **For Task 8:** the driver reads the kill switch once, before the walk (`run_engine` step 1). A probe (`bash scripts/python-service.sh --package devscene-flow-host probe harness-runs/scratch/<file>.py`) that created `state/AUTONOMOUS_STOP` in the main checkout while the reviewer ran got `0` and `next: checklist`, where `STOP` and `PAUSE` got `stopped: stop` and `stopped: pause`. The `stopped: kill-switch` case must therefore plant the file before the launch. The same probe showed `killed_drive`, `clone_afresh`, the `flows` argument and the refusal of another commit work as the module states; no case of this task uses them.
