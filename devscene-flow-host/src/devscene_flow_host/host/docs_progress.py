@@ -9,19 +9,22 @@ reader. This module stores and reads; which step follows is the caller's.
 The rule:
 - The record is an aid, never the truth: a missing file and one that does not decode are both
   `None`, which costs at most one document written again.
-- It carries the digest of the document it describes; a caller compares it with `document_digest`
-  before it trusts a `written` or `passed` step.
+- It carries the digest of the document it describes; a caller asks `document_fits` before it trusts
+  a step past `open`.
 - At `failed` the digest alone proves nothing, because a revision cut short changes the document
-  too. `taken_back` is how a caller tells a document a reset returned to `HEAD` from one a revision
-  left half done.
+  too. `taken_back` tells a document a reset returned to `HEAD` from one a revision left half done.
+- For a docs catalog entry, `surveyed` holds the entry's digest, so an entry whose text was edited
+  is a new one.
+- Only a docs catalog run writes `unreviewed`: `written` also describes a review that was cut short
+  and must be made again.
 - `write` and `clear` take `RefusalStore`'s lock themselves, so a caller never holds that lock
   around them: it is not re-entrant. `read` takes none, because `write` replaces the file whole.
 - The store writes only its file and its temporary files, all inside `docs_progress/`, and the
   lock's own file.
 
 Deliberately not covered:
-- An `OSError` other than a missing file, and `taken_back`'s `RecordError` when git cannot read
-  `HEAD`: both propagate.
+- An `OSError` other than a missing file, and the `RecordError` of `taken_back` and `document_fits`
+  when git cannot read `HEAD`: both propagate.
 - Removing a finished branch's file, beyond the caller's `clear`.
 """
 
@@ -44,8 +47,16 @@ WRITTEN_STEP: Final = "written"
 FAILED_STEP: Final = "failed"
 PASSED_STEP: Final = "passed"
 REFUSED_STEP: Final = "refused"
-_STEPS: Final = (OPEN_STEP, WRITTEN_STEP, FAILED_STEP, PASSED_STEP, REFUSED_STEP)
-_VERSION: Final = 1
+UNREVIEWED_STEP: Final = "unreviewed"
+_STEPS: Final = (
+    OPEN_STEP,
+    WRITTEN_STEP,
+    FAILED_STEP,
+    PASSED_STEP,
+    REFUSED_STEP,
+    UNREVIEWED_STEP,
+)
+_VERSION: Final = 2
 _VERSION_KEY: Final = "version"
 
 
@@ -54,13 +65,15 @@ class TargetProgress:
     """`surveyed`, `slug` and `path` say which target of which section this describes.
 
     `step` is `OPEN_STEP` (no complete document yet), `WRITTEN_STEP` (awaiting review),
-    `FAILED_STEP` (its last review failed), `PASSED_STEP` (ready to commit) or `REFUSED_STEP` (to be
-    closed). `fixes` counts the revisions made, and `rewrites` the times the document was written
+    `FAILED_STEP` (its last review failed), `PASSED_STEP` (ready to commit), `REFUSED_STEP` (to be
+    closed) or `UNREVIEWED_STEP` (its review could not be made, `cause` says why, and it is ready to
+    commit). `fixes` counts the revisions made, and `rewrites` the times the document was written
     again because it no longer matched its record. `digest` is the document's when the step was
     recorded. `review_path` is the current review's findings file, repo-relative, and `summary` the
     failed review's one line. `cause` is why the last attempt at the current step failed. `missed`
-    holds the slugs reviews reported as missed, and `reports` the instructions an agent reported
-    instead of following.
+    holds the slugs reviews reported as missed, `reports` the instructions an agent reported instead
+    of following, and `gaps` the parity gaps the writer reported, kept until the document is
+    committed.
     """
 
     surveyed: str
@@ -75,6 +88,7 @@ class TargetProgress:
     cause: str | None
     missed: tuple[str, ...]
     reports: tuple[str, ...]
+    gaps: tuple[str, ...] = ()
 
 
 def docs_progress_path(repo_root: Path, state_dir: str, branch: str) -> Path:
@@ -111,6 +125,16 @@ def taken_back(repo_root: Path, record: TargetProgress) -> bool:
     if digest is None or digest == record.digest:
         return False
     return path.read_bytes() == committed_bytes(repo_root, record.path)
+
+
+def document_fits(repo_root: Path, record: TargetProgress) -> bool:
+    """Whether the document on disk still bears out `record`, whose step is past `OPEN_STEP`."""
+    digest = document_digest(repo_root / record.path)
+    if digest is None:
+        return False
+    if record.step == FAILED_STEP:
+        return not taken_back(repo_root, record)
+    return digest == record.digest
 
 
 class DocsProgressStore:
@@ -173,6 +197,7 @@ def _decode(raw: bytes) -> TargetProgress:
         cause=_optional_string(document["cause"]),
         missed=_strings(document["missed"]),
         reports=_strings(document["reports"]),
+        gaps=_strings(document["gaps"]),
     )
 
 

@@ -3,14 +3,18 @@
 field reads back as written; a missing file and one that does not decode are both `None`; `write`
 and `clear` wait for `RefusalStore`'s lock; and nothing is written outside `docs_progress/` but that
 lock's own file. A record describes a target only when the survey, the slug and the path all match,
-and a document's digest is the SHA-256 of its bytes, `None` for a path that is no regular file.
+and a document's digest is the SHA-256 of its bytes, `None` for a path that is no regular file. A
+document fits a record past `open` when it is there and, at `failed`, was not taken back to `HEAD`,
+at any other step has the record's digest.
 
-Every file is planted under `tmp_path`; every expected value is a literal written from the rules.
+Every file, and the git repository `document_fits` reads, is planted under `tmp_path`; every
+expected value is a literal written from the rules.
 
 Deliberately not covered: an `OSError` other than a missing file, which propagates.
 """
 
 import json
+import os
 import threading
 from collections.abc import Callable
 from dataclasses import replace
@@ -24,15 +28,18 @@ from devscene_flow_host.host.docs_progress import (
     OPEN_STEP,
     PASSED_STEP,
     REFUSED_STEP,
+    UNREVIEWED_STEP,
     WRITTEN_STEP,
     DocsProgressStore,
     TargetProgress,
     describes,
     docs_progress_path,
     document_digest,
+    document_fits,
 )
 from devscene_flow_host.host.refusals import RefusalStore
 from devscene_flow_host.records.docs_targets import DocsTarget
+from round_fixtures import commit, init_repo
 
 _WALK: Final = "state/.flow_walker_state"
 _FILE: Final = f"{_WALK}/docs_progress/feat%2Fx.json"
@@ -53,6 +60,7 @@ _FULL: Final = TargetProgress(
     cause="the session ended early",
     missed=("run-driver", "ledger"),
     reports=("first report", "second \ud83d report"),
+    gaps=("no export", "no import — 'β'"),
 )
 _BARE: Final = TargetProgress(
     surveyed="abc123",
@@ -69,7 +77,7 @@ _BARE: Final = TargetProgress(
     reports=(),
 )
 _DOCUMENT: Final[dict[str, object]] = {
-    "version": 1,
+    "version": 2,
     "surveyed": "abc123",
     "slug": "walk-store",
     "path": "docs/walk-store.md",
@@ -82,6 +90,7 @@ _DOCUMENT: Final[dict[str, object]] = {
     "cause": None,
     "missed": [],
     "reports": [],
+    "gaps": [],
 }
 
 
@@ -110,13 +119,8 @@ def test_an_empty_branch_is_refused(tmp_path: Path) -> None:
 
 
 def test_the_steps_are_the_stated_words() -> None:
-    assert (OPEN_STEP, WRITTEN_STEP, FAILED_STEP, PASSED_STEP, REFUSED_STEP) == (
-        "open",
-        "written",
-        "failed",
-        "passed",
-        "refused",
-    )
+    steps = (OPEN_STEP, WRITTEN_STEP, FAILED_STEP, PASSED_STEP, REFUSED_STEP, UNREVIEWED_STEP)
+    assert steps == ("open", "written", "failed", "passed", "refused", "unreviewed")
 
 
 @pytest.mark.parametrize("progress", [_FULL, _BARE], ids=["full", "bare"])
@@ -125,7 +129,7 @@ def test_every_field_reads_back(tmp_path: Path, progress: TargetProgress) -> Non
     assert _store(tmp_path).read() == progress
 
 
-@pytest.mark.parametrize("step", ["open", "written", "failed", "passed", "refused"])
+@pytest.mark.parametrize("step", ["open", "written", "failed", "passed", "refused", "unreviewed"])
 def test_every_step_reads_back(tmp_path: Path, step: str) -> None:
     _store(tmp_path).write(replace(_BARE, step=step))
     assert _store(tmp_path).read() == replace(_BARE, step=step)
@@ -177,8 +181,9 @@ def test_a_document_without_one_of_its_keys_is_none(tmp_path: Path, key: str) ->
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("version", 2),
-        ("version", "1"),
+        ("version", 1),
+        ("version", 3),
+        ("version", "2"),
         ("version", True),
         ("extra", 0),
         ("surveyed", None),
@@ -200,10 +205,18 @@ def test_a_document_without_one_of_its_keys_is_none(tmp_path: Path, key: str) ->
         ("missed", [1]),
         ("reports", None),
         ("reports", ["a", None]),
+        ("gaps", "no export"),
+        ("gaps", [1]),
     ],
 )
 def test_a_wrong_version_or_type_is_none(tmp_path: Path, key: str, value: object) -> None:
     _plant(tmp_path, json.dumps({**_DOCUMENT, key: value}))
+    assert _store(tmp_path).read() is None
+
+
+def test_a_file_of_the_first_version_is_none(tmp_path: Path) -> None:
+    first = {key: value for key, value in _DOCUMENT.items() if key != "gaps"}
+    _plant(tmp_path, json.dumps({**first, "version": 1}))
     assert _store(tmp_path).read() is None
 
 
@@ -287,3 +300,39 @@ def test_the_digest_is_the_sha_256_of_the_bytes(tmp_path: Path) -> None:
 def test_a_path_that_is_not_a_regular_file_has_no_digest(tmp_path: Path) -> None:
     assert document_digest(tmp_path / "absent.md") is None
     assert document_digest(tmp_path) is None
+
+
+@pytest.mark.parametrize("step", ["written", "failed", "passed", "refused", "unreviewed"])
+@pytest.mark.parametrize(
+    ("on_disk", "fitting"),
+    [
+        pytest.param(
+            b"abc", {"written", "failed", "passed", "refused", "unreviewed"}, id="unchanged"
+        ),
+        pytest.param(b"half a revision", {"failed"}, id="changed"),
+        pytest.param(None, set(), id="missing"),
+        pytest.param(b"committed", set(), id="taken-back"),
+    ],
+)
+def test_a_document_fits_its_record_by_step(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    step: str,
+    on_disk: bytes | None,
+    fitting: set[str],
+) -> None:
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    document = tmp_path / "docs" / "walk-store.md"
+    document.parent.mkdir()
+    document.write_bytes(b"committed")
+    init_repo(tmp_path)
+    commit(tmp_path, [document], "plant the document")
+    if on_disk is None:
+        document.unlink()
+    else:
+        document.write_bytes(on_disk)
+    # The SHA-256 of `abc`.
+    digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    record = replace(_BARE, step=step, digest=digest)
+    assert document_fits(tmp_path, record) is (step in fitting)

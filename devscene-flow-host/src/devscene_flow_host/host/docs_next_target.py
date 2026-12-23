@@ -13,8 +13,8 @@ answers the same.
   `surveyed` commit of the section just before the run's own, or the whole branch when there is no
   such section or its commit is not in the branch's history. When that range cannot be read, it is
   the whole branch up to `HEAD`.
-- The record counts only when it describes the target and the document still bears it out: the same
-  digest for `written` and `passed`; for `failed`, a file that no reset took back to `HEAD`.
+- The record counts only when it describes the target and, past `open`, `document_fits` holds. A
+  `refused` record counts without that test.
 - The first of these that holds is the answer:
   1. An entry `[x]` on disk and not at `HEAD`, a commit cut short: `CLOSE_OUTCOME` for a `refused`
      record, else `SAVE_OUTCOME`. With no usable record the tick vouches for the document, so a
@@ -31,8 +31,8 @@ answers the same.
      is written and reviewed as any other document: its section may hold no written document, which
      the index dispatch needs.
   5. `DONE_OUTCOME`, the record cleared.
-- A new record keeps the `missed` and `reports` of the one it replaces for the same target, still to
-  be recorded, and its count of `rewrites`.
+- A new record keeps the `missed`, `reports` and `gaps` of the one it replaces for the same target,
+  still to be recorded, and its count of `rewrites`.
 - A cause in a record is free of this machine's paths, because it is committed in the list.
 - `run` answers only `Completed`. Any `Exception` is `DONE_OUTCOME`, one `STOPPED_LINE` and one
   `silent-failure` observation; the open targets stay open.
@@ -65,7 +65,7 @@ from devscene_flow_host.host.docs_progress import (
     TargetProgress,
     describes,
     document_digest,
-    taken_back,
+    document_fits,
 )
 from devscene_flow_host.host.docs_target_edits import is_index_step, taken_over_slugs, with_index
 from devscene_flow_host.host.docs_target_list import INDEX_FILENAME
@@ -285,12 +285,7 @@ class NextDocsTarget:
         record = self._held_record(surveyed, target)
         if record is None or record.step in (OPEN_STEP, REFUSED_STEP):
             return record
-        digest = document_digest(self._repo_root / target.path)
-        if digest is None:
-            return None
-        if record.step == FAILED_STEP:
-            return None if taken_back(self._repo_root, record) else record
-        return record if digest == record.digest else None
+        return record if document_fits(self._repo_root, record) else None
 
     def _held_record(self, surveyed: str, target: DocsTarget) -> TargetProgress | None:
         record = self._progress.read()
@@ -325,6 +320,7 @@ class NextDocsTarget:
                 cause=cause,
                 missed=() if held is None else held.missed,
                 reports=() if held is None else held.reports,
+                gaps=() if held is None else held.gaps,
             )
         )
 
