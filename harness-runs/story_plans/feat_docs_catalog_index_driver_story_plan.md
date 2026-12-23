@@ -36,7 +36,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_index_driv
 14. [x] **Task 14** — Update the flow host README _(layer: devscene-flow-host)_ _(points: 10)_
 15. [x] **Task 15** — Update the watcher and remote-execution documents _(layer: general)_ _(points: 15)_
 16. [x] **Task 16** — Record the decision and update the maintainer documents _(layer: general)_ _(points: 15)_
-17. [ ] **Task 17** — Update the configuration reference and the schema _(layer: general)_ _(points: 8)_
+17. [x] **Task 17** — Update the configuration reference and the schema _(layer: general)_ _(points: 8)_
 
 ## Scope register
 
