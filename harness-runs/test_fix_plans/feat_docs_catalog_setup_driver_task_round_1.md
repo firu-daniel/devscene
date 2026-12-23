@@ -12,7 +12,7 @@
 
 **This list is the single source of truth for the fix loop.** `[ ]` markers anywhere else are informational only.
 
-1. [ ] **Finding 1** — Build the docs engine command in `docsPrompt` from `DOCS_COMMAND` instead of a bare-slash literal. _(layer: cli)_
+1. [x] **Finding 1** — Build the docs engine command in `docsPrompt` from `DOCS_COMMAND` instead of a bare-slash literal. _(layer: cli)_
 
 ---
 

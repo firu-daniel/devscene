@@ -65,7 +65,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import test from 'node:test';
 
 import { FLOW_HOST_DIRNAME, FLOW_HOST_PACKAGES, FLOW_HOST_SOURCE_DIRNAME } from '../dist/flowHost/layout.js';
@@ -1826,7 +1826,7 @@ const DOCS_PAUSE_CLAUSE =
 /** The whole docs prompt; `clauses` is what stands between its untrusted-data sentence and its kill-switch one. */
 function docsPrompt(f, clauses) {
   return (
-    "Run the autonomous engine command /branch-start-docs-autonomous on the current branch 'feat_x'. " +
+    `Run the autonomous engine command /${basename(DOCS_COMMAND, '.md')} on the current branch 'feat_x'. ` +
     'This is the HEADLESS / watcher entry point — there is NO interactive user present. The docs flow has NO clarification ' +
     'channel: a docs-writer that cannot verify a claim marks it unverified and continues — it never parks to ask. ' +
     'The docs checklist to execute is devscene/docs_catalog/feat_x_docs.md inside this worktree; ' +

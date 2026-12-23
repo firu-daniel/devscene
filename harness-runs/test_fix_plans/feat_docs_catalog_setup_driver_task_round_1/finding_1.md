@@ -31,3 +31,7 @@ The expected prompt text is correct. The watcher deliberately launches the docs 
 - [ ] Write the bare-slash spelling nowhere else in the file, comments included.
 
 Do not change `ENGINE_COMMAND_DOCS`, either watcher copy, or `scripts/check-command-spelling.sh`.
+
+**Deviations from plan:**
+
+- Evidence downgrade: the claim that sub-gate `6d plugin command spellings carry the prefix` now passes was not executed, because a unit never runs a gate script. The pre-edit check rested on reading the fix site, which still held the bare spelling. The fix rests on `docsPrompt` no longer holding that spelling: a grep of the test file finds the command name after a slash only in `DOCS_COMMAND`'s path, a line the gate did not report. The Run gates phase verifies it.
