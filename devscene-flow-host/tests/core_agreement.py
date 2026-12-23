@@ -2,7 +2,8 @@
 planning graph, the two setup graphs, the fix-planning graph, the user-review fixes graph, the
 user-review UI-test plan graph, the unit-loop graph, the two review graphs, the branch review
 graph, the skeptic review graph, the Run gates graph, the user-review round's Run gates graph, the
-docs-survey graph, the branch-statistics graph, the user-review round's branch-statistics graph,
+docs-survey graph, the user-review round's docs-survey graph, the branch-statistics graph, the
+user-review round's branch-statistics graph,
 the improvement-observations graph, the user-review round's improvement-observations graph, the
 clarification-digest graph, the user-review round's clarification-digest graph, the run-complete
 graph and the user-review round's run-complete graph —
@@ -84,7 +85,8 @@ check 10's place for a flow in `LOOP_FLOWS`, followed, for a flow whose
   `host/entry_loop.py` → `FUNCTIONS` for every flow of `LOOP_FLOWS`, `host/run_gates.py` →
   `RUN_GATES_FUNCTIONS` for `task_run_gates` and `user_review_run_gates`,
   `host/docs_survey_step.py` →
-  `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey`, `host/statistics_step.py` →
+  `DOCS_SURVEY_FUNCTIONS` for `task_docs_survey` and `user_review_docs_survey`,
+  `host/statistics_step.py` →
   `STATISTICS_FUNCTIONS` for `task_branch_statistics` and `user_review_branch_statistics`,
   `host/observations_step.py` →
   `OBSERVATIONS_FUNCTIONS` for `task_improvement_observations` and
@@ -288,6 +290,7 @@ from devscene_flow_host.host.planning_functions import (
 )
 from devscene_flow_host.host.review_complete_flow import REVIEW_COMPLETE_FLOW
 from devscene_flow_host.host.review_digest_flow import REVIEW_DIGEST_FLOW
+from devscene_flow_host.host.review_docs_flow import REVIEW_DOCS_FLOW
 from devscene_flow_host.host.review_observations_flow import REVIEW_OBSERVATIONS_FLOW
 from devscene_flow_host.host.review_statistics_flow import REVIEW_STATISTICS_FLOW
 from devscene_flow_host.host.run_complete_step import RUN_COMPLETE_FUNCTIONS, TICK_RUN_COMPLETE
@@ -365,6 +368,7 @@ CORE_FOR_FLOW: Final[Mapping[str, str]] = MappingProxyType(
         # The user-review core runs this core's Phase G verbatim.
         REVIEW_RUN_GATES_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         DOCS_SURVEY_FLOW: "plugin/instructions/docs_phase_instructions.md",
+        REVIEW_DOCS_FLOW: "plugin/instructions/docs_phase_instructions.md",
         STATISTICS_FLOW: "plugin/instructions/plan_orchestration_instructions_core.md",
         REVIEW_STATISTICS_FLOW: "plugin/instructions/user_review_fixes_instructions_core.md",
         OBSERVATIONS_FLOW: "plugin/instructions/improvement_observations_instructions.md",
@@ -418,6 +422,7 @@ _FUNCTION_TABLES: Final[Mapping[str, Mapping[str, str]]] = MappingProxyType(
         RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         REVIEW_RUN_GATES_FLOW: RUN_GATES_FUNCTIONS,
         DOCS_SURVEY_FLOW: DOCS_SURVEY_FUNCTIONS,
+        REVIEW_DOCS_FLOW: DOCS_SURVEY_FUNCTIONS,
         STATISTICS_FLOW: STATISTICS_FUNCTIONS,
         REVIEW_STATISTICS_FLOW: STATISTICS_FUNCTIONS,
         OBSERVATIONS_FLOW: OBSERVATIONS_FUNCTIONS,
