@@ -23,3 +23,8 @@
 
 - `tests/test_user_review_docs_drive.py` passes.
 - Every expected list, command, line and commit is a literal written from `plugin/instructions/docs_phase_instructions.md` and the ledger template; only commit ids are read from git.
+
+**Deviations from plan:**
+
+- The inherited run already puts `main` at the branch's first commit. The base documents are committed on `main` after it and merged into the branch, so `main` is the merge base the survey's range reads and no base document counts as a change of the branch.
+- **Assumption:** `RG` is `[x]` unless a case passes `gates_open=True`, as the first drive does. It is a keyword default, so reversible.
