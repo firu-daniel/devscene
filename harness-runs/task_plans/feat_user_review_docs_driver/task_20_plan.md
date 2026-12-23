@@ -21,5 +21,8 @@ The behaviour: after a round's passing gates, with `phases.docs` on and the roun
 
 **Verification:**
 
-- `npm run validate:graphscene-schema` and `npm run validate:config` pass.
+- Read in `package.json`: `validate:graphscene-schema` holds `-d cli/templates/scripts/flows/user_review_docs_survey.graph.json` once, directly before `-d cli/templates/scripts/flows/user_review_branch_statistics.graph.json`.
+- `jq empty package.json` and `jq empty schemas/devscene.config.schema.json` each exit zero.
+- `git diff schemas/devscene.config.schema.json` shows only the `description` of `scriptDrivenPlanning` changed.
+- The schema validations themselves, legs `3a` and `3g`, are left to the Run gates phase; this task runs neither.
 - The schema's description and the `docs/config.md` row state the same two cases, and neither says that an open docs entry alone stops the driver.

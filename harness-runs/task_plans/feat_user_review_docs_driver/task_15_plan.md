@@ -2,7 +2,7 @@
 
 **Goal:** Prove what a round surveys and takes over when earlier runs left sections in the list, and the two cases in which it still goes to the engine session.
 
-**Depends on:** Task 14, `tests/review_docs_drive_run.py` → `ReviewDocsRun`: round 2 with `R5d` open, earlier sections planted by argument, `docs-writer` and `docs-reviewer` scripted, one `docs-targets` commit for the list and one `docs-document` commit per document.
+**Depends on:** Task 14, `tests/review_docs_drive_run.py` → `ReviewDocsRun`: round 2 with `R5d` open, earlier sections and the round's own section planted by argument, committed, each target's text and mark the case's own, `docs-writer` and `docs-reviewer` scripted, one `docs-targets` commit for the list and one `docs-document` commit per document.
 
 The rules proved, from `plugin/instructions/docs_phase_instructions.md`: the range runs from the last section's `surveyed` commit, or is the whole branch when that commit is not in the history; an open target of an earlier section moves into the round's section and becomes `[-]` with the cause `moved to user_review round 2`; a target taken over is written over the whole branch.
 
