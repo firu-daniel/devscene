@@ -37,7 +37,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_docs_driver
 12. [x] **Task 12** — Keep the round suites that hand off at `R5d` on their subject _(layer: devscene-flow-host)_ _(points: 10)_
 13. [x] **Task 13** — Leave an unfinished docs step's files out of the round's working tree check _(layer: devscene-flow-host)_ _(points: 10)_
 14. [x] **Task 14** — Drive a round's docs phase end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
-15. [ ] **Task 15** — Drive a round's docs phase over earlier sections and through its hand-offs _(layer: devscene-flow-host)_ _(points: 20)_
+15. [x] **Task 15** — Drive a round's docs phase over earlier sections and through its hand-offs _(layer: devscene-flow-host)_ _(points: 20)_
 16. [ ] **Task 16** — Prove that a failed docs step parks no later launch _(layer: devscene-flow-host)_ _(points: 20)_
 17. [ ] **Task 17** — Drive a round's docs phase through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
 18. [ ] **Task 18** — Describe the round's docs row in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
