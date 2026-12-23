@@ -23,7 +23,7 @@ Tasks ship in the configured layer order, with the catch-all layer last. Until t
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_docs_driver/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Ship the `user_review_docs_survey` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
+1. [x] **Task 1** — Ship the `user_review_docs_survey` graph and its `OUTER_LOOP_SCRIPTS` row _(layer: cli)_ _(points: 10)_
 2. [ ] **Task 2** — Say in the state-directory READMEs and the config model that the driver runs a round's docs phase _(layer: cli)_ _(points: 10)_
 3. [ ] **Task 3** — Keep the docs row's park answers from every agent and describe the row in the flow document _(layer: plugin)_ _(points: 10)_
 4. [ ] **Task 4** — Build and edit the target list's section of any run _(layer: devscene-flow-host)_ _(points: 15)_
