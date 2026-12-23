@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/chore_run_gates_git_and_para
 2. [x] **Task 2** — Pin `test --workers` and take the wrapper suite's `git` from the runner's `PATH` _(layer: cli)_ _(points: 10)_
 3. [x] **Task 3** — Run the round on the real `git` and gate 13j on 4 workers _(layer: general)_ _(points: 20)_
 4. [x] **Task 4** — Pin the round's `git` lookup and gate 13's failure output _(layer: cli)_ _(points: 15)_
-5. [ ] **Task 5** — Document which `git` the gates use and gate 13j's workers _(layer: general)_ _(points: 10)_
+5. [x] **Task 5** — Document which `git` the gates use and gate 13j's workers _(layer: general)_ _(points: 10)_
 6. [ ] **Task 6** — Declare `pytest-xdist` and document the parallel test run in `devscene-flow-host` _(layer: devscene-flow-host)_ _(points: 8)_
 7. [ ] **Task 7** — Park point: `uv.lock` holds `pytest-xdist` and the suite passes on 4 workers _(layer: devscene-flow-host)_ _(points: 10)_
 
