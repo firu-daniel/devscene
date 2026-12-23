@@ -30,7 +30,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_docs_driver
 5. [x] **Task 5** — Survey, choose targets and commit documents for any run _(layer: devscene-flow-host)_ _(points: 20)_
 6. [x] **Task 6** — Let the driver flip `R5d`, report its push and undo its uncommitted tick _(layer: devscene-flow-host)_ _(points: 10)_
 7. [x] **Task 7** — Name what an unfinished docs step leaves modified, and put it back _(layer: devscene-flow-host)_ _(points: 20)_
-8. [ ] **Task 8** — Let `DocsSurveyFunctions` serve a round and leave nothing modified _(layer: devscene-flow-host)_ _(points: 20)_
+8. [x] **Task 8** — Let `DocsSurveyFunctions` serve a round and leave nothing modified _(layer: devscene-flow-host)_ _(points: 20)_
 9. [ ] **Task 9** — Add `run_review_docs_row`, with its re-entry rule _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Hold the round's docs graph to the agreement checks and to the task run's graph _(layer: devscene-flow-host)_ _(points: 10)_
 11. [ ] **Task 11** — Add the round's docs row to the user-review phase table _(layer: devscene-flow-host)_ _(points: 20)_

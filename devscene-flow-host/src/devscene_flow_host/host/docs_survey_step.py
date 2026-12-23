@@ -4,6 +4,14 @@
 The rule: the docs phase is best-effort, so a survey not made, a target list not committed and a
 document not written are each logged, observed and walked past, never parked; only a ledger entry
 nobody could tick parks.
+- `run` names the run whose section is this run's, `TASK_RUN` or a user-review round's, and `entry`
+  is the ledger entry ticked and reported under, `DOCS_ENTRY` or `REVIEW_DOCS_ENTRY`.
+- `leave_clean`, for a round, returns to `HEAD` what the docs step left modified, by
+  `host/open_docs_step.py` → `put_back_docs_step`: a round's next launch parks on a modified tracked
+  file once its docs entry is resolved. So it comes before the entry's tick: before `tick_entry`,
+  with nothing kept, and before the commit of an empty survey, which carries the tick, keeping the
+  list. Each path is one `LEFT_PUT_BACK_LINE`, each failure or raised error one
+  `LEFT_NOT_PUT_BACK_LINE`; none changes an outcome or parks. A task run gets no put-back.
 - `check_docs_survey` answers only `Completed`, by the first of these that holds:
   1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `PHASE_OFF_LINE`
      and `LISTED_OUTCOME`, so `Dd` stays open. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
@@ -32,7 +40,7 @@ nobody could tick parks.
   Any `Exception` after 1 is `NOT_SURVEYED_OUTCOME`. Each `NOT_SURVEYED_OUTCOME` is
   `NOT_SURVEYED_LINE` and one `silent-failure` observation.
 - `commit_docs_targets` answers only `Completed`. A list on disk with no valid section for this run
-  is `RECHECK_OUTCOME`. One pushed `docs-targets` commit carries the list, and the `DOCS_ENTRY` tick
+  is `RECHECK_OUTCOME`. One pushed `docs-targets` commit carries the list, and the tick of `entry`
   only for an empty survey, a ref lock retried by `host/commit_points.py` →
   `commit_artifact_retrying`. A commit as asked, or the wrapper's nothing-to-commit, is
   `COMMITTED_OUTCOME` for targets and `NOTHING_OUTCOME` for an empty survey. Any `Exception` or a
@@ -44,7 +52,7 @@ nobody could tick parks.
 - `next_docs_target` is `host/docs_next_target.py` → `NextDocsTarget`; `commit_docs_document`,
   `close_docs_target` and `finish_docs_list` are `host/docs_document_commits.py` →
   `DocsDocumentCommits`' `save`, `close` and `finish`.
-- `tick_docs_survey` is `host/entry_ticks.py` → `tick_entry` over `DOCS_ENTRY`, an error
+- `tick_docs_survey` is `host/entry_ticks.py` → `tick_entry` over `entry`, an error
   `commit_failure`'s result, a ref lock left to GraphScene's attempt rules.
 - After either commit, `host/entry_ticks.py` → `report_push` reports a push that did not land,
   which changes no outcome.
@@ -58,7 +66,7 @@ Deliberately not covered:
 """
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 from typing import Final
@@ -102,11 +110,13 @@ from devscene_flow_host.host.entry_ticks import (
     tick_entry,
 )
 from devscene_flow_host.host.observations import Observations
+from devscene_flow_host.host.open_docs_step import put_back_docs_step
 from devscene_flow_host.host.planning_functions import COMMITTED_OUTCOME, commit_failure
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.config import HarnessConfig, read_config
 from devscene_flow_host.records.docs_targets import (
+    TASK_RUN,
     DocsTargets,
     NoDocsTargetList,
     NothingToDocument,
@@ -154,6 +164,8 @@ DISCARDED_LINE: Final = "D: the uncommitted docs target list is put back: {cause
 NOT_SURVEYED_LINE: Final = "D: the docs survey was not made: {cause}"
 NOT_COMMITTED_LINE: Final = "D: the docs target list was not committed: {cause}"
 NOT_PUT_BACK_LINE: Final = "D: the docs target list was not put back: {cause}"
+LEFT_PUT_BACK_LINE: Final = "D: left uncommitted by the docs step, put back or unstaged: {path}"
+LEFT_NOT_PUT_BACK_LINE: Final = "D: left uncommitted by the docs step, not put back: {cause}"
 _MISSING_COST: Final = "the driver records no documentation targets for the branch"
 
 
@@ -171,6 +183,9 @@ class DocsSurveyFunctions:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        run: str = TASK_RUN,
+        entry: str = DOCS_ENTRY,
+        leave_clean: bool = False,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -179,6 +194,9 @@ class DocsSurveyFunctions:
         self._state = state
         self._narrate = narrate
         self._observations = observations
+        self._run = run
+        self._entry = entry
+        self._leave_clean = leave_clean
         self._rel = DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
         self._path = repo_root / self._rel
         self._next = NextDocsTarget(
@@ -189,6 +207,7 @@ class DocsSurveyFunctions:
             progress=progress,
             narrate=narrate,
             observations=observations,
+            run=run,
         )
         self._commits = DocsDocumentCommits(
             repo_root=repo_root,
@@ -199,6 +218,8 @@ class DocsSurveyFunctions:
             progress=progress,
             narrate=narrate,
             observations=observations,
+            run=run,
+            entry=entry,
         )
 
     def provides(self, function: str) -> bool:
@@ -218,9 +239,10 @@ class DocsSurveyFunctions:
         if call.function == FINISH_DOCS_LIST:
             return await self._commits.finish()
         if call.function == TICK_DOCS_SURVEY:
+            await self._put_back_left()
             try:
                 return await tick_entry(
-                    DOCS_ENTRY,
+                    self._entry,
                     repo_root=self._repo_root,
                     main_repo=self._main_repo,
                     state_dir=self._state_dir,
@@ -254,10 +276,10 @@ class DocsSurveyFunctions:
         try:
             committed = await asyncio.to_thread(committed_text, self._repo_root, self._rel)
             if committed is not None:
-                survey = parse_docs_targets(committed, self._path)
+                survey = parse_docs_targets(committed, self._path, run=self._run)
                 if isinstance(survey, NothingToDocument):
                     return Completed(NOTHING_OUTCOME)
-                earlier = earlier_sections(committed, self._path)
+                earlier = earlier_sections(committed, self._path, run=self._run)
                 if isinstance(survey, DocsTargets):
                     return Completed(OPEN_OUTCOME)
                 if earlier:
@@ -282,7 +304,8 @@ class DocsSurveyFunctions:
             state_dir=self._state_dir,
             branch=self._branch,
             docs_root=docs_root,
-            section=nothing_section(survey_range.surveyed, NO_PRODUCT_CHANGES),
+            section=nothing_section(survey_range.surveyed, NO_PRODUCT_CHANGES, run=self._run),
+            run=self._run,
         )
         if taken_over:
             self._narrate(NOT_NEEDED_LINE)
@@ -306,7 +329,7 @@ class DocsSurveyFunctions:
         text = docs_list_text(self._path)
         if text is None:
             return False
-        if not isinstance(parse_docs_targets(text, self._path), NoDocsTargetList):
+        if not isinstance(parse_docs_targets(text, self._path, run=self._run), NoDocsTargetList):
             return True
         if has_survey_section(text):
             raise RecordError(f"{self._path}: it has other runs' sections, which HEAD does not")
@@ -323,12 +346,13 @@ class DocsSurveyFunctions:
             cause = f"{self._path}: {cause}"
             if text is not None:
                 # Only to refuse a malformed section of this run.
-                parse_docs_targets(text, self._path)
-                own = section_text(text)
+                parse_docs_targets(text, self._path, run=self._run)
+                own = section_text(text, run=self._run)
         except RecordError as error:
             cause = str(error)
         if own is not None:
-            rebuilt = with_taken_over(with_section(committed, self._branch, own), docs_root)
+            added = with_section(committed, self._branch, own)
+            rebuilt = with_taken_over(added, docs_root, run=self._run)
             if rebuilt != text:
                 replace_file(self._path, rebuilt.encode("utf-8"))
             return True
@@ -360,7 +384,9 @@ class DocsSurveyFunctions:
 
     def _held_on_disk(self) -> DocsTargets | NothingToDocument | NoDocsTargetList:
         text = docs_list_text(self._path)
-        return NoDocsTargetList() if text is None else parse_docs_targets(text, self._path)
+        if text is None:
+            return NoDocsTargetList()
+        return parse_docs_targets(text, self._path, run=self._run)
 
     async def _commit(self) -> Completed:
         try:
@@ -369,7 +395,9 @@ class DocsSurveyFunctions:
             return Completed(RECHECK_OUTCOME)
         if isinstance(held, NoDocsTargetList):
             return Completed(RECHECK_OUTCOME)
-        flip = DOCS_ENTRY if isinstance(held, NothingToDocument) else None
+        flip = self._entry if isinstance(held, NothingToDocument) else None
+        if flip is not None:
+            await self._put_back_left(keep=[self._rel])
         try:
             result = await commit_artifact_retrying(
                 commit_wrapper_path(self._main_repo),
@@ -384,9 +412,9 @@ class DocsSurveyFunctions:
         if wrong is not None:
             outcome = await self._not_committed(wrong)
         else:
-            log_landed(LIST_COMMITTED_LINE, DOCS_ENTRY, result, self._narrate)
+            log_landed(LIST_COMMITTED_LINE, self._entry, result, self._narrate)
             outcome = Completed(COMMITTED_OUTCOME if flip is None else NOTHING_OUTCOME)
-        report_push(DOCS_ENTRY, result, self._narrate, self._observations)
+        report_push(self._entry, result, self._narrate, self._observations)
         return outcome
 
     async def _not_committed(self, cause: str) -> Completed:
@@ -407,7 +435,7 @@ class DocsSurveyFunctions:
         try:
             text = committed_text(self._repo_root, self._rel)
             return text is not None and not isinstance(
-                parse_docs_targets(text, self._path), NoDocsTargetList
+                parse_docs_targets(text, self._path, run=self._run), NoDocsTargetList
             )
         except (RecordError, OSError):
             return False
@@ -417,3 +445,18 @@ class DocsSurveyFunctions:
             await asyncio.to_thread(put_back, self._repo_root, self._rel)
         except Exception as error:
             self._narrate(NOT_PUT_BACK_LINE.format(cause=one_line(str(error))))
+
+    async def _put_back_left(self, *, keep: Sequence[str] = ()) -> None:
+        if not self._leave_clean:
+            return
+        try:
+            result = await asyncio.to_thread(
+                put_back_docs_step, self._repo_root, self._state_dir, self._branch, keep=keep
+            )
+        except Exception as error:
+            self._narrate(LEFT_NOT_PUT_BACK_LINE.format(cause=encodable_line(str(error))))
+            return
+        for path in result.paths:
+            self._narrate(LEFT_PUT_BACK_LINE.format(path=encodable_line(path)))
+        for failure in result.failures:
+            self._narrate(LEFT_NOT_PUT_BACK_LINE.format(cause=failure))

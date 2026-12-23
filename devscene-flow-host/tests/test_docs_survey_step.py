@@ -11,6 +11,10 @@ The four document functions reach the list, the progress record and the state th
 `tick_docs_survey` makes the pushed `ledger-flip --entry Dd` commit, a refusal a `Failed`.
 `DOCS_SURVEY_FUNCTIONS` binds exactly the shipped graph's functions, each with an outcome its nodes
 have.
+Given a user-review round's run and entry, the same functions read and write that round's section
+after the task run's, and tick `R5d`. With `leave_clean`, what the docs step left modified is back
+at `HEAD` before the commit that carries the tick, a failure of that is logged only, and without it
+nothing is put back.
 
 The run copy, a git repository with the machine's `git` configuration shut out, and the main
 checkout are planted under `tmp_path`; the main checkout carries the commit wrapper, a bash script
@@ -25,6 +29,7 @@ Deliberately not covered:
 - The dispatch and the list it writes: `tests/test_docs_survey_dispatch.py`.
 - Each answer of the four document functions: `tests/test_docs_next_target.py` and
   `tests/test_docs_document_commits.py`.
+- Which files the put-back covers, and when: `tests/test_open_docs_step.py`.
 - The walk over the graph and its exits: the row runner's suite's.
 """
 
@@ -178,6 +183,9 @@ class _Run:
         *,
         config: dict[str, object] | None = None,
         ledger: str | None = _OPEN_LEDGER,
+        run: str = "task",
+        entry: str = "Dd",
+        leave_clean: bool = False,
     ) -> None:
         """`calls` is one `(exit code, stdout, action)` per wrapper call, in order; `config` is
         what the run copy's configuration holds beside its fixed keys."""
@@ -244,6 +252,9 @@ class _Run:
             progress=self.progress,
             narrate=self.lines.append,
             observations=self.observations,
+            run=run,
+            entry=entry,
+            leave_clean=leave_clean,
         )
 
     def change(self, rel: str) -> None:
@@ -1038,3 +1049,231 @@ def test_a_tick_that_landed_wrong_is_landed_wrong(tmp_path: Path) -> None:
     run = _Run(tmp_path, [_tick_return(files=0)])
     assert run.tick() == Completed("landed_wrong", "commit_sha: 1234567 — files_committed: 0")
     assert run.lines == []
+
+
+# --- a user-review round ------------------------------------------------------------------------
+
+
+_ROUND_LEDGER: Final = "# Flow progress\n\n- [x] RG. Run gates\n- [ ] R5d. Docs phase\n"
+_REGISTER_REL: Final = "state/docs_catalog/needs_review.md"
+_ROUND_TARGETS: Final = (
+    f"\n{_FIRST_ROUND}- surveyed: 1234567\n- result: targets\n"
+    "- [ ] `b` · new · docs/b.md\n  - reason: new module\n  - hints:\n"
+)
+_ROUND_NOTHING: Final = (
+    f"\n{_FIRST_ROUND}- surveyed: 1234567\n- result: none\n- reason: nothing new\n"
+)
+_OLD_MOVED_TO_ROUND: Final = f"- [-] {_OLD}  - cause: moved to user_review round 1\n"
+# What the wrapper's call finds modified, written beside the run copy.
+_SEE_STATUS: Final = "git status --porcelain --untracked-files=no >../seen.txt"
+_PUT_BACK: Final = "D: left uncommitted by the docs step, put back or unstaged: "
+_NOT_PUT_BACK: Final = "D: left uncommitted by the docs step, not put back: "
+
+
+def _round(tmp_path: Path, calls: Sequence[_Returned] = (), *, leave_clean: bool = False) -> _Run:
+    """A round's run whose ledger, register and document `docs/a.md` are at `HEAD`."""
+    run = _Run(
+        tmp_path,
+        calls,
+        ledger=_ROUND_LEDGER,
+        run="user_review round 1",
+        entry="R5d",
+        leave_clean=leave_clean,
+    )
+    register = run.worktree / _REGISTER_REL
+    register.parent.mkdir(parents=True)
+    register.write_text("register\n", encoding="utf-8")
+    commit(run.worktree, [run.ledger, register], "chore: Plant round")
+    run.change("docs/a.md")
+    return run
+
+
+def _leave_modified(run: _Run, *rels: str) -> None:
+    for rel in rels:
+        (run.worktree / rel).write_text("left\n", encoding="utf-8")
+
+
+def _seen(tmp_path: Path) -> str:
+    return (tmp_path / "seen.txt").read_text(encoding="utf-8")
+
+
+def _round_tick(action: str = ":") -> _Returned:
+    code, stdout, _ = _tick_return()
+    return code, stdout.replace("Dd", "R5d"), action
+
+
+def test_a_rounds_range_starts_at_the_task_section(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.change("src/a.py")
+    run.plant(_TICKED_TARGETS.replace("1234567", run.head), committed=True)
+    run.change("src/b.py")
+    assert run.check() == Completed("survey")
+    assert run.state.range is not None
+    assert run.state.range.names == ("src/b.py",)
+    assert run.lines == []
+
+
+def test_a_rounds_empty_survey_takes_over_the_task_runs_open_target(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.change("src/a.py")
+    start = f"{_TITLE}\n## Survey — task\n- surveyed: {run.head}\n- result: targets\n"
+    run.plant(start + _OLD_OPEN, committed=True)
+    run.change("docs/b.md")
+    assert run.check() == Completed("written")
+    assert run.text == (
+        f"{start}{_OLD_MOVED_TO_ROUND}\n{_FIRST_ROUND}- surveyed: {run.head}\n"
+        f"- result: targets\n{_OLD_OPEN}"
+    )
+    assert run.lines == [
+        "docs phase: no product-code changes since the last survey — not surveyed",
+        "D: docs targets taken over from an earlier survey: old",
+    ]
+
+
+def test_a_rounds_section_on_disk_is_rebuilt_after_the_task_section(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.change("src/a.py")
+    start = f"{_TITLE}\n## Survey — task\n- surveyed: 1234567\n- result: targets\n"
+    run.plant(start + _OLD_OPEN, committed=True)
+    run.plant(start + _OLD_OPEN + _ROUND_TARGETS)
+    assert run.check() == Completed("written")
+    assert run.text == start + _OLD_MOVED_TO_ROUND + _ROUND_TARGETS + _OLD_OPEN
+    assert run.lines == []
+
+
+def test_a_rounds_section_on_disk_is_taken_up_where_head_has_no_list(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.change("src/a.py")
+    run.plant(_TITLE + _ROUND_TARGETS)
+    assert run.check() == Completed("written")
+    assert run.lines == []
+
+
+@pytest.mark.parametrize(
+    ("own", "outcome"), [(_ROUND_TARGETS, "open"), (_ROUND_NOTHING, "nothing")]
+)
+def test_a_rounds_committed_section_is_not_surveyed_again(
+    tmp_path: Path, own: str, outcome: str
+) -> None:
+    run = _round(tmp_path)
+    run.change("src/a.py")
+    run.plant(_TICKED_TARGETS + own, committed=True)
+    assert run.check() == Completed(outcome)
+    assert run.lines == []
+    assert run.state == DocsSurveyState()
+
+
+@pytest.mark.parametrize(
+    ("text", "cause"),
+    [
+        pytest.param(_BROKEN, _BROKEN_CAUSE, id="the-task-section"),
+        pytest.param(
+            f"{_TICKED_TARGETS}\n{_FIRST_ROUND}- surveyed: 1234567\n",
+            _BROKEN_EARLIER_CAUSE,
+            id="its-own-section",
+        ),
+    ],
+)
+def test_a_malformed_section_is_listed_for_a_round(tmp_path: Path, text: str, cause: str) -> None:
+    run = _round(tmp_path)
+    run.change("src/a.py")
+    run.plant(text, committed=True)
+    assert run.check() == Completed("listed")
+    assert run.lines == [f"D: the committed docs target list does not parse: {run.list}: {cause}"]
+
+
+def test_a_rounds_next_target_and_totals_are_its_own_sections(tmp_path: Path) -> None:
+    run = _round(tmp_path)
+    run.plant(_TICKED_TARGETS + _ROUND_TARGETS, committed=True)
+    assert run.run("next_docs_target") == Completed("write")
+    assert run.documents.target is not None
+    assert run.documents.target.path == "docs/b.md"
+    run.lines.clear()
+    assert run.run("finish_docs_list") == Completed("finished")
+    assert run.lines == ["D: docs phase: 0 written, 0 skipped, 1 open"]
+
+
+def test_a_rounds_list_that_landed_after_all_is_rechecked(tmp_path: Path) -> None:
+    run = _round(tmp_path, [(1, "error: refused\n", _LAND)])
+    run.plant(_TICKED_TARGETS, committed=True)
+    run.plant(_TICKED_TARGETS + _ROUND_TARGETS)
+    assert run.commit() == Completed("recheck")
+    assert run.text == _TICKED_TARGETS + _ROUND_TARGETS
+
+
+def test_a_rounds_empty_survey_ticks_its_own_entry_with_all_but_the_list_put_back(
+    tmp_path: Path,
+) -> None:
+    landed = _commit_return(files=2, flipped="- [x] R5d. Docs phase", action=_SEE_STATUS)
+    run = _round(tmp_path, [landed], leave_clean=True)
+    run.plant(_TICKED_TARGETS, committed=True)
+    run.plant(_TICKED_TARGETS + _ROUND_NOTHING)
+    _leave_modified(run, _REGISTER_REL, "docs/a.md")
+    assert run.commit() == Completed("nothing")
+    assert run.wrapper_calls == [f"--repo {run.worktree} --artifact docs-targets --flip R5d --push"]
+    assert _seen(tmp_path) == f" M {_LIST_REL}\n"
+    assert run.text == _TICKED_TARGETS + _ROUND_NOTHING
+    assert run.lines == [
+        f"{_PUT_BACK}docs/a.md",
+        f"{_PUT_BACK}{_REGISTER_REL}",
+        _COMMITTED_LINE,
+    ]
+
+
+def test_a_commit_of_targets_puts_nothing_back(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_commit_return(action=_SEE_STATUS)], leave_clean=True)
+    run.plant(_TICKED_TARGETS, committed=True)
+    run.plant(_TICKED_TARGETS + _ROUND_TARGETS)
+    _leave_modified(run, _REGISTER_REL)
+    assert run.commit() == Completed("committed")
+    assert run.wrapper_calls == [run.commit_call]
+    assert _seen(tmp_path) == f" M {_LIST_REL}\n M {_REGISTER_REL}\n"
+    assert run.lines == [_COMMITTED_LINE]
+
+
+def test_what_a_round_left_modified_is_at_head_before_the_tick(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_tick(_SEE_STATUS)], leave_clean=True)
+    run.plant(_TICKED_TARGETS + _ROUND_TARGETS, committed=True)
+    _leave_modified(run, _LIST_REL, _REGISTER_REL, "docs/a.md")
+    assert run.tick() == Completed("committed")
+    assert run.wrapper_calls == [f"--repo {run.worktree} --artifact ledger-flip --entry R5d --push"]
+    # Only the tick itself is left for the commit.
+    assert _seen(tmp_path) == f" M {_LEDGER_REL}\n"
+    assert run.text == _TICKED_TARGETS + _ROUND_TARGETS
+    assert run.lines == [
+        f"{_PUT_BACK}docs/a.md",
+        f"{_PUT_BACK}{_LIST_REL}",
+        f"{_PUT_BACK}{_REGISTER_REL}",
+        "D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x",
+    ]
+
+
+def test_a_path_that_cannot_be_put_back_is_logged_and_the_entry_ticked(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_tick()], leave_clean=True)
+    document = run.worktree / "docs/a.md"
+    document.unlink()
+    document.symlink_to(tmp_path / "outside.md")
+    assert run.tick() == Completed("committed")
+    assert run.lines == [
+        f"{_NOT_PUT_BACK}docs/a.md: {document}: {document} is a symbolic link",
+        "D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x",
+    ]
+    assert "- [x] R5d." in run.ledger.read_text(encoding="utf-8")
+
+
+def test_a_put_back_that_raises_is_logged_and_the_entry_ticked(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_tick()], leave_clean=True)
+    run.config.unlink()
+    assert run.tick() == Completed("committed")
+    assert run.lines == [
+        f"{_NOT_PUT_BACK}no devscene.config.json at {run.worktree}",
+        "D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x",
+    ]
+
+
+def test_without_leave_clean_a_modified_register_stays(tmp_path: Path) -> None:
+    run = _round(tmp_path, [_round_tick(_SEE_STATUS)])
+    _leave_modified(run, _REGISTER_REL)
+    assert run.tick() == Completed("committed")
+    assert _seen(tmp_path) == f" M {_REGISTER_REL}\n M {_LEDGER_REL}\n"
+    assert run.lines == ["D: ledger entry R5d ticked: 1234567 chore: Flow progress R5d for feat_x"]
