@@ -357,7 +357,7 @@ def test_report_is_refused_with_the_usage_line(
         1,
         "",
         "run-summary: usage: devscene-run-summary write <branch> | write-round <branch> | "
-        "put-back <branch>\n",
+        "write-docs <branch> | put-back <branch>\n",
     )
     assert not (root / _RECORD).exists()
 

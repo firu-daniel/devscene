@@ -12,20 +12,24 @@ The rule: the command answers by `devscene-flow-walker`'s scheme
 - `write-round <branch>` does the same for the user-review round the branch's flow-progress ledger
   names, through `render/review_round.py`. A ledger that is missing or is not a round's is a fault,
   because the section could not be named; any other unreadable source is a line in the section.
+- `write-docs <branch>` does the same for the branch's docs catalog run, through
+  `render/docs_catalog.py`. A run that is not finished, and `phases.docs` not `true`, are faults
+  that create and change no file; any other unreadable source is a line in the section.
 - `put-back <branch>` prints `put back: <path>` or `unchanged: <path>`, as `render/put_back.py`
   answers. It writes no file and runs no git for the restore itself.
-- `0`: that output. `1`: a refusal — any command line other than those three, `report …` included.
+- `0`: that output. `1`: a refusal — any command line other than those four, `report …` included.
   `2`: a fault — not inside a git repository, a `RecordError` from `read_config`, from the round's
-  ledger or from a put-back, any other `OSError`, and every unanticipated exception as
-  `internal error: <type>: <message>`.
+  ledger, from `require_finished_checklist` or from a put-back, any other `OSError`, and every
+  unanticipated exception as `internal error: <type>: <message>`.
 Every non-zero exit writes exactly one `run-summary: <cause>` line to stderr, a newline in the cause
 flattened, and nothing to stdout; no exception but `KeyboardInterrupt` and `SystemExit` escapes
 `main`. The checks run in this order: the command line; the root, from a bare
 `git rev-parse --show-toplevel`; the configuration's `stateDir`; then the verb.
 
 Deliberately not covered:
-- Committing the summary: the engine session, or the run driver's completion step together with the
-  `D` tick on a task run and the `R5` tick on a round, commits it through `--artifact run-summary`.
+- Committing the summary: the engine session, or the run driver, commits it through
+  `--artifact run-summary`: together with the `D` tick on a task run and the `R5` tick on a round,
+  and with no tick on a docs catalog run.
 - The launch route and `uv`: `run-summary.sh` → `harness-run-lib.sh` → `hr_flow_host_exec`.
 - A dropped machine needle: its log is discarded, because `scrub_absolute_paths` still runs after.
 - Recording a report: `devscene-flow-host`'s `devscene-run-reports`.
@@ -41,14 +45,24 @@ from typing import Final, TextIO
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import Needle, machine_needles
-from devscene_flow_host.records.run_reports import RunReports, read_run_reports, run_summary_path
+from devscene_flow_host.records.run_reports import (
+    DOCS_CATALOG_HEADING,
+    RunReports,
+    read_run_reports,
+    run_summary_path,
+)
 
+from devscene_run_report.records.docs_catalog_run import (
+    read_docs_catalog_run,
+    require_finished_checklist,
+)
 from devscene_run_report.records.phase_ledger import Unreadable
 from devscene_run_report.records.review_round_phases import read_review_round_phases
 from devscene_run_report.records.review_round_review import read_review_round_review
 from devscene_run_report.records.review_round_scope import RoundScope, read_round_number
 from devscene_run_report.records.task_run_phases import read_task_run_phases
 from devscene_run_report.records.task_run_review import read_task_run_review
+from devscene_run_report.render.docs_catalog import render_docs_catalog_section
 from devscene_run_report.render.put_back import put_back_summary
 from devscene_run_report.render.review_round import render_review_round_section, round_heading
 from devscene_run_report.render.run_summary import (
@@ -64,9 +78,11 @@ MAIN_REPO_VARIABLE: Final = "DEVSCENE_MAIN_REPO"
 HOME_VARIABLE: Final = "HOME"
 WRITE_VERB: Final = "write"
 WRITE_ROUND_VERB: Final = "write-round"
+WRITE_DOCS_VERB: Final = "write-docs"
 PUT_BACK_VERB: Final = "put-back"
 USAGE: Final = (
-    "usage: devscene-run-summary write <branch> | write-round <branch> | put-back <branch>"
+    "usage: devscene-run-summary write <branch> | write-round <branch> | "
+    "write-docs <branch> | put-back <branch>"
 )
 
 
@@ -152,6 +168,19 @@ def _write_round(repo_root: Path, branch: str) -> str:
     return _appended(result, _summary_rel(repo_root, state_dir, branch))
 
 
+def _write_docs(repo_root: Path, branch: str) -> str:
+    config = read_config(repo_root)
+    state_dir = config.state_dir
+    require_finished_checklist(repo_root, config, branch)
+    section = render_docs_catalog_section(
+        read_docs_catalog_run(repo_root, config, branch), branch=branch
+    )
+    result = append_section(
+        repo_root, state_dir, branch, DOCS_CATALOG_HEADING, section, _needles(repo_root)
+    )
+    return _appended(result, _summary_rel(repo_root, state_dir, branch))
+
+
 def _put_back(repo_root: Path, branch: str) -> str:
     state_dir = read_config(repo_root).state_dir
     result = put_back_summary(repo_root, state_dir, branch)
@@ -161,6 +190,7 @@ def _put_back(repo_root: Path, branch: str) -> str:
 _VERBS: Final[Mapping[str, Callable[[Path, str], str]]] = {
     WRITE_VERB: _write,
     WRITE_ROUND_VERB: _write_round,
+    WRITE_DOCS_VERB: _write_docs,
     PUT_BACK_VERB: _put_back,
 }
 

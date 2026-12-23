@@ -60,7 +60,7 @@ _ROUND_IDS: Final = "R0 R1 R2 R3 RU R4 RG R5d R5s R5o R5c R5".split()
 _ROUND_MARKS: Final[Mapping[str, str]] = {"RU": "-", "R4": "-", "R5d": "-", "R5": " "}
 _USAGE_LINE: Final = (
     "run-summary: usage: devscene-run-summary write <branch> | write-round <branch> | "
-    "put-back <branch>\n"
+    "write-docs <branch> | put-back <branch>\n"
 )
 
 _TASK_SECTION: Final = "# Run summary — feat_x\n\n## Task run\n\nThe task run's facts.\n"

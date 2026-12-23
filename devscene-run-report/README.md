@@ -4,7 +4,7 @@
 
 ## What it is
 
-`devscene-run-report` is DevScene's reporting package, imported as `devscene_run_report`. It holds `devscene-run-summary`, the command that writes a task run's section and each user-review round's section of the run summary, with its renderers, its templates and the readers only the summary uses. Recording an agent's report is the flow host's (`devscene-flow-host/README.md`).
+`devscene-run-report` is DevScene's reporting package, imported as `devscene_run_report`. It holds `devscene-run-summary`, the command that writes a task run's section, each user-review round's section and a docs catalog run's section of the run summary, with its renderers, its templates and the readers only the summary uses. Recording an agent's report is the flow host's (`devscene-flow-host/README.md`).
 
 It ships in the npm package under `dist/python/` beside the flow host and GraphScene, and `init` copies it under an adopter's `<scriptsDir>/python/`. Adopters never import it: they reach it only through `run-summary.sh`.
 
@@ -28,18 +28,20 @@ Imports point down only, and nothing imports `graphscene`. The contracts `devsce
 ```
 devscene-run-summary write <branch>
 devscene-run-summary write-round <branch>
+devscene-run-summary write-docs <branch>
 devscene-run-summary put-back <branch>
 ```
 
 - `write` reads the task run's phases, its review facts and the run reports record, appends the task-run section to `<stateDir>/run_summaries/<branch>.md` once, and prints `written: <path>` or `unchanged: <path>`, the repo-relative summary path, then the section verbatim.
 - `write-round` does the same for the active user-review round: it takes the round's number from the branch's flow-progress ledger, appends the section `## User-review round <n>` once, and prints what `write` prints. A source it cannot read is a line in the section, except the ledger, without which the section has no name.
+- `write-docs` does the same for the branch's docs catalog run: it appends the section `## Docs catalog run` once and prints what `write` prints. It refuses with exit `2`, creating and changing no file, unless `phases.docs` is `true` and the branch's checklist is committed, holds an entry, and has no entry open at `HEAD` or on disk. Any other source it cannot read is a line in the section.
 - `put-back` leaves nothing modified or staged when the summary could not be committed. It gives the file its `HEAD` bytes back and unstages it; a file `HEAD` does not hold stays on disk, untracked. It prints `put back: <path>`, or `unchanged: <path>` when the file is unmodified, untracked or absent.
 
 | Exit | Meaning |
 |---|---|
 | `0` | The output above |
-| `1` | A usage refusal: any command line other than the three above |
-| `2` | A fault: not inside a git repository, a `RecordError` from `read_config`, a ledger that is missing or not a round's (`write-round`), a git call that failed (`put-back`), any other `OSError`, or `internal error: <type>: <message>` |
+| `1` | A usage refusal: any command line other than the four above |
+| `2` | A fault: not inside a git repository, a `RecordError` from `read_config`, a ledger that is missing or not a round's (`write-round`), a docs catalog run that is not finished or a docs phase that is off (`write-docs`), a git call that failed (`put-back`), any other `OSError`, or `internal error: <type>: <message>` |
 
 Every non-zero exit writes one `run-summary: <cause>` line on stderr and nothing on stdout.
 
