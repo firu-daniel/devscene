@@ -268,15 +268,17 @@ python_gate() {
     # With several failures the tail below names only the last. From a pytest log's FAILURES and
     # ERRORS sections, print each test's header, then its `E ` and `<path>:<line>: ` lines, at most
     # `cap` per test. A long test name leaves its header one underscore a side, so a header is told
-    # from a traceback's `_ _ _ _` separator by what follows the first space. No section is normal
-    # and prints nothing. `LC_ALL=C`: a byte that is not valid UTF-8 must not stop the printer.
+    # from a traceback's `_ _ _ _` separator by what follows the first space. A section ends only at
+    # a title pytest prints, because a test's captured output can hold any other `=== … ===` line.
+    # No section is normal and prints nothing. `LC_ALL=C`: a byte that is not valid UTF-8 must not
+    # stop the printer.
     LC_ALL=C awk -v cap=40 '
       function close_test() {
         if (n > cap) print "        [" (n - cap) " more lines of this test cut]"
         n = 0
       }
       /^=+ (FAILURES|ERRORS) =+$/ { close_test(); section = 1; intest = 0; next }
-      /^=+ .* =+$/ { close_test(); section = 0; next }
+      /^=+ (XFAILURES|PASSES|XPASSES|warnings summary.*|slowest .*|short test summary info) =+$/ { close_test(); section = 0; next }
       !section { next }
       /^_+ [^_ ].* _+$/ { close_test(); intest = 1; print "        " $0; next }
       intest && (/^E / || /^[^[:space:]>:][^:]*:[0-9]+:( |$)/) {

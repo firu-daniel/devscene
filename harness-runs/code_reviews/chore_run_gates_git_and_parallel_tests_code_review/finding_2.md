@@ -28,3 +28,9 @@ with
 ```
 
 Leave `DIGEST` unchanged: the case then proves that `MANY_LINES`, the test after the captured line, is still printed. The unit's one test run is `npm test --workspace cli -- test/run-gates-python-gate.test.mjs`.
+
+**Deviations from plan:**
+
+- The index runs this unit's layers as `cli, general`, so part 2 landed before part 1: `scripts/run-gates.sh` is outside the `cli` layer's path. After the `cli` layer, `npm test --workspace cli -- test/run-gates-python-gate.test.mjs` fails one case of five, *exit 1: every failed test is named with its error lines, then the tail*, because the current rule drops `MANY_LINES` and its error lines. The `general` layer applies part 1 and reruns that file; it must pass before the commit.
+- Evidence downgrade: that the case passes with part 1 rests on a probe, not on the suite. The probe ran the `awk` program extracted from `scripts/run-gates.sh` on the edited `PYTEST_LOG`: with the current rule the output differs from `DIGEST`, with part 1's rule substituted it equals `DIGEST`.
+- The `general` layer applied part 1, which lifts the evidence downgrade above: `npm test --workspace cli -- test/run-gates-python-gate.test.mjs` then passed all five cases.

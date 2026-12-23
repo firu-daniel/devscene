@@ -15,7 +15,7 @@ One defect fails a round: on a Mac like the maintainer's, the new `git` link dir
 1. [x] **Finding 4** — Say in the flow host README which provisioning command refuses a stale lock _(layer: devscene-flow-host)_
 2. [x] **Finding 3** — Stop the new library suite from calling Apple's shim _(layer: cli)_
 3. [x] **Finding 1** — Put the directory of `dirname` on the launcher test's `PATH` _(layer: docs-retrieval)_
-4. [ ] **Finding 2** — End a failure section only at a title `pytest` prints _(layer: cli, general)_
+4. [x] **Finding 2** — End a failure section only at a title `pytest` prints _(layer: cli, general)_
 
 ---
 
