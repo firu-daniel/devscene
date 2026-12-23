@@ -27,3 +27,8 @@
 
 - `git grep -nE "does the start alone|still writes, reviews and commits every document" -- docs` has no hit that describes the present behaviour.
 - Every file, symbol and test the new text names exists.
+
+**Deviations from plan:**
+
+- Also corrected, because the same change made them wrong or incomplete: in `docs/watcher.md`, the `paused` row, **Where it runs, by execution mode.** and **What parks or pauses the driver, and what it retries.**; in `docs/remote-execution.md`, the progress record in **The walker state.**
+- `docs/instruction-files.md` says that `docs_catalog_documents.graph.json` has a copy under `scripts/flows/`. That copy does not exist yet: the story re-renders this repository's own copies in a separate commit after the merge.
