@@ -12,7 +12,7 @@ One net-new defect was found, in the tick undo this branch adds to the prompt-in
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Keep committed ticks the screen's listing pattern does not match _(layer: plugin)_
+1. [x] **Finding 1** — Keep committed ticks the screen's listing pattern does not match _(layer: plugin)_
 
 ---
 
