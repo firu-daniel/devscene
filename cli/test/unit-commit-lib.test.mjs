@@ -153,6 +153,16 @@ test('ucl_document_subject takes the first heading, cut at a word, else the file
   // 62 bytes are left for the name, and the 31st two-byte character would end at byte 63.
   assert.equal(await built('', { rel: `docs/n${'é'.repeat(40)}.md` }), `docs: new n${'é'.repeat(30)}`);
 
+  const catalog = { word: 'catalog' };
+  assert.equal(await built('intro\n# Run `x` | pipes\n', catalog), 'docs: Run x pipes');
+  assert.equal(
+    await built('# alpha bravo charlie delta echo foxtrot golf hotel india juliett kilo lima\n', catalog),
+    'docs: alpha bravo charlie delta echo foxtrot golf hotel india juliett',
+  );
+  assert.equal(await built(`# ${'x'.repeat(66)}\n`, catalog), `docs: ${'x'.repeat(66)}`);
+  assert.equal(await built(`# ${'x'.repeat(67)}\n`, catalog), 'docs: user-guide');
+  assert.equal(await built('no heading\n', catalog), 'docs: user-guide');
+
   const bad = await subject('# Title\n', { word: 'add' });
   assert.deepEqual([bad.status, bad.text], ['2', '']);
   assert.match(bad.stderr, /^unit-commit-lib: /);
@@ -434,7 +444,8 @@ const ARTIFACT_ROWS = [
   ['clarification-digest', '', '', '', `chore: Record clarification digest for ${B}`, [`${S}/clarification_digests/${B}.md`]],
   ['docs-targets', '', '', '', `chore: Record docs targets for ${B}`, [`${S}/docs_catalog/${B}_doc_targets.md`]],
   ['docs-document', '', '', '', '', [`${S}/docs_catalog/${B}_doc_targets.md`]],
-  ['run-reports', '', '', '',`chore: Record run reports for ${B}`, [`${S}/run_summaries/${B}_reports.json`]],
+  ['docs-catalog-document', '', '', '', '', [`${S}/docs_catalog/${B}_docs.md`]],
+  ['run-reports','', '', '',`chore: Record run reports for ${B}`, [`${S}/run_summaries/${B}_reports.json`]],
   ['run-summary', '', '', '', `chore: Add run summary for ${B}`, [`${S}/run_summaries/${B}.md`]],
   ['lessons', '', '', '', `chore: Record lessons for ${B}`, [`${S}/lessons.md`]],
   [

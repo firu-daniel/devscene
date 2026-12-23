@@ -26,7 +26,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 
 **This section is the single source of truth for the implementation loop.** The loop walks the `[ ]` entries below top to bottom. Only the committing role flips a marker to `[x]`: the commit step, `commit-on-branch.sh --unit`, in every flow that runs the unit loop, and the orchestrator itself in the supervised flow, which runs none. No implementer changes a marker, or edits any other line of this section, in an index a run is iterating. `[ ]` markers elsewhere, such as sub-step bullets in per-task files, are informational only, and the commit step never touches them.
 
-1. [ ] **Task 1** — Add the commit kind for a docs catalog document _(layer: cli)_ _(points: 15)_
+1. [x] **Task 1** — Add the commit kind for a docs catalog document _(layer: cli)_ _(points: 15)_
 2. [ ] **Task 2** — Give the catalog loop its three dispatch blocks _(layer: plugin)_ _(points: 10)_
 3. [ ] **Task 3** — Ship the `docs_catalog_documents` graph _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Read the docs checklist and its entries _(layer: devscene-flow-host)_ _(points: 15)_

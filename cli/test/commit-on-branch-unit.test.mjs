@@ -41,6 +41,7 @@ const OBSERVATIONS = 'devscene/improvement_observations/feat_w.md';
 const REPORTS = 'devscene/run_summaries/feat_w_reports.json';
 const DOC = 'docs/guide.md';
 const DOC_TARGETS = 'devscene/docs_catalog/feat_w_doc_targets.md';
+const DOC_CHECKLIST = 'devscene/docs_catalog/feat_w_docs.md';
 const NEEDS_REVIEW = 'devscene/docs_catalog/needs_review.md';
 const DOC_REVIEW = 'devscene/docs_catalog/reviews/guide/review_0.md';
 const NO_DELAY = { PUSH_RETRY_DELAY_SECS: '0' };
@@ -604,6 +605,74 @@ test('docs-document and docs-targets refuse a bad --path, leaving the tree and t
   ];
   for (const [args, error] of cases) {
     await assertUntouched(f, () => f.call(args), { plan: DOC_TARGETS, error });
+    assert.equal(await f.status(), status, args.join(' '));
+  }
+});
+
+test('docs-catalog-document: a new document, the ticked checklist and its records in one commit', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [DOC_CHECKLIST]: '- [ ] guide\n', [DOC_TARGETS]: '- [ ] guide\n' });
+  await f.write(DOC, '# The `x` guide\n\nbody\n');
+  await f.write(DOC_CHECKLIST, '- [x] guide\n');
+  await f.write(DOC_TARGETS, '- [x] not this list\n');
+  await f.write(NEEDS_REVIEW, 'note\n');
+  await f.write(DOC_REVIEW, 'review\n');
+  const before = await f.tip();
+
+  const result = await f.call([
+    '--artifact',
+    'docs-catalog-document',
+    '--path',
+    DOC,
+    '--path',
+    NEEDS_REVIEW,
+    '--path',
+    dirname(DOC_REVIEW),
+    '--push',
+  ]);
+  assert.equal(result.status, 0, output(result));
+  const ret = parseReturn(result.stdout);
+  assert.equal(ret.subject, 'docs: The x guide');
+  assert.equal(ret.pushed, 'yes', output(result));
+  assert.equal(await f.message(), 'docs: The x guide');
+  assert.equal((await f.mainGit('rev-parse', `${await f.tip()}^`)).trim(), before);
+  assert.equal(await f.changed(), `M\t${DOC_CHECKLIST}\nA\t${NEEDS_REVIEW}\nA\t${DOC_REVIEW}\nA\t${DOC}`);
+  assert.equal(await f.status(), ` M ${DOC_TARGETS}\n`);
+});
+
+test('docs-catalog-document: an existing document keeps the docs: <title> subject, and an absent record is skipped', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [DOC_CHECKLIST]: '- [ ] guide\n', [DOC]: '# Guide\n' });
+  await f.write(DOC, '# Guide\n\nbetter body\n');
+  await f.write(DOC_CHECKLIST, '- [x] guide\n');
+
+  const result = await f.call(['--artifact', 'docs-catalog-document', '--path', DOC, '--path', NEEDS_REVIEW]);
+  assert.equal(result.status, 0, output(result));
+  assert.ok(result.stderr.includes(`path '${NEEDS_REVIEW}' does not exist under '${f.wt}' — skipping`), output(result));
+  assert.equal(await f.message(), 'docs: Guide');
+  assert.equal(await f.changed(), `M\t${DOC_CHECKLIST}\nM\t${DOC}`);
+  assert.equal(await f.status(), '');
+});
+
+test('docs-catalog-document refuses a bad --path, leaving the tree and the branch as they were', async (t) => {
+  const f = await fixture(t);
+  await f.seed({ [DOC_CHECKLIST]: '- [ ] guide\n' });
+  await f.write(DOC_CHECKLIST, '- [x] guide\n');
+  await f.write(DOC, '# Guide\n');
+  await f.write('notes/record.md', 'outside\n');
+  await symlink(join(f.wt, DOC), join(f.wt, 'docs', 'link.md'));
+  // Refreshes the git index's cached stat data, so the later status calls leave its bytes alone.
+  const status = await f.status();
+
+  const doc = ['--artifact', 'docs-catalog-document'];
+  const cases = [
+    [doc, /^error: --artifact docs-catalog-document needs at least one --path$/],
+    [[...doc, '--path', 'docs'], /^error: refusing to commit: --path 'docs' is not a regular file$/],
+    [[...doc, '--path', 'docs/link.md'], /^error: refusing to commit: --path '.*' is reached through the symbolic link 'docs\/link\.md'$/],
+    [[...doc, '--path', DOC, '--path', 'notes/record.md'], /^error: refusing to commit: --path 'notes\/record\.md' is not under 'devscene\/'$/],
+  ];
+  for (const [args, error] of cases) {
+    await assertUntouched(f, () => f.call(args), { plan: DOC_CHECKLIST, error });
     assert.equal(await f.status(), status, args.join(' '));
   }
 });
