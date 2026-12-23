@@ -5,12 +5,13 @@ The rule: the command line is
 `--engine <engine> --branch --worktree --main-repo --plugin-dir --flows --log --formatter
 [--plugin-dir-added] [--remote-skipped <ids>] -- <agent_cli> [<shared session flag>…]`, each
 `REQUIRED_FLAGS` flag required with a non-empty value, a repeated flag keeping its last value, and
-an `--engine` not in `ENGINES` a usage fault. `--remote-skipped` is optional, with a non-empty
-value: `REMOTE_SKIPPED_NONE` is `()`, any other value is split on `,` and each id must be in
-`host/ledger_creation.py` → `REMOTE_SKIPPABLE`; the ids reach the setup row's `write_ledger` node,
-which records them on the ledger it creates. The command answers:
+an `--engine` not in `ENGINES` — `task`, `user_review`, `docs` — a usage fault. `--remote-skipped`
+is optional, with a non-empty value: `REMOTE_SKIPPED_NONE` is `()`, any other value is split on
+`,` and each id must be in `host/ledger_creation.py` → `REMOTE_SKIPPABLE`; the ids reach the setup
+row's `write_ledger` node, which records them on the ledger it creates. The command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
-  newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`.
+  newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`; on
+  the `docs` engine the line is always `next: checklist`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
   one of `STOP_WORDS`' values — `park`, `pause`, `budget`, `undelivered`, `stop`, `kill-switch` —
   `park` being the engine's or the end-of-run step's, whose park never has a `held:` line;
@@ -27,7 +28,8 @@ command line; each setup row's and table row's graph, `graph_file(flows, phase)`
 declaring its row's flow; the worktree's `stateDir` and the main checkout's commit wrapper; a
 scratch directory, removed file by file and then itself, never recursively; `Observations.bind`,
 its record `RECORD_FILENAME` in the log's `planning_directory`, so it outlives a killed drive, and
-its closing label the engine's row of `host/observations.py` → `CLOSING_LABELS`;
+its closing label the engine's row of `host/observations.py` → `CLOSING_LABELS` — skipped on the
+`docs` engine, whose drive binds no observations and so writes and commits no observations file;
 `run_engine`, which checks the branch, then calls `Observations.start`, then runs the rows, each
 row's `NodeSessions` handed one `RunReportsTarget` over the worktree, `stateDir`, branch and
 `machine_needles` of the roots `ObservationsTarget` names; then, whichever way the drive ends —
@@ -36,13 +38,14 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Last, and only when the drive, on either engine, handed off
-`NEXT_DONE`, `run_end_of_run_step` runs the configured end-of-run checks, so they cover the files
-those two commits land; a hand-off at an entry runs no check, since an engine session finishes
-that run. `passed` answers the hand-off, `park` answers `stopped: park`, each with the step's
-`consumed` added to the engine's without duplicates. **Nothing that writes a file on the branch may
-run after the step.** Narration is appended to `--log`: a row's lines under its phase's prefix —
-`[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a fresh drive,
+back to its bytes at `HEAD`. Last, and only when the drive handed off `NEXT_DONE`, which
+the `docs` engine never does, `run_end_of_run_step` runs the configured end-of-run checks, so they
+cover the files those two commits land; a hand-off at an entry runs no check, since an engine
+session finishes that run. `passed` answers the hand-off, `park` answers `stopped: park`, each with
+the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
+branch may run after the step.** Narration is appended to `--log`: a row's lines under its phase's
+prefix — `[setup-drive] ` for the setup row, whose `write_ledger` node creates the ledger on a
+fresh drive and which is the `docs` engine's only row, creating no ledger there,
 `[plan-drive] ` for the planning row, `[impl-drive] ` for the implementation row,
 `[gates-drive] ` for the Run gates row, `[docs-drive] ` for the docs-survey row, `[stats-drive] `
 for the statistics row, `[obs-drive] ` for the observations row, `[digest-drive] ` for the
@@ -103,6 +106,7 @@ from devscene_flow_host.host.run_exits import StopKind
 from devscene_flow_host.host.run_reports import commit_run_reports
 from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
+from devscene_flow_host.records.ledger import DOCS_ENGINE
 from devscene_flow_host.records.machine_paths import machine_needles
 
 PROGRAM: Final = "devscene-run-driver"
@@ -326,20 +330,21 @@ async def _drive(
     drive = narrator(DRIVE_NARRATION)
     home = os.environ.get("HOME")
     observations = Observations()
-    observations.bind(
-        ObservationsTarget(
-            repo_root=invocation.worktree,
-            main_repo=invocation.main_repo,
-            state_dir=state_dir,
-            branch=invocation.branch,
-            wrapper=wrapper,
-            record=planning_directory(invocation.log) / RECORD_FILENAME,
-            home=home,
-            now=datetime.now(UTC),
-            log=drive,
-            closing_label=CLOSING_LABELS[invocation.engine],
+    if invocation.engine != DOCS_ENGINE:
+        observations.bind(
+            ObservationsTarget(
+                repo_root=invocation.worktree,
+                main_repo=invocation.main_repo,
+                state_dir=state_dir,
+                branch=invocation.branch,
+                wrapper=wrapper,
+                record=planning_directory(invocation.log) / RECORD_FILENAME,
+                home=home,
+                now=datetime.now(UTC),
+                log=drive,
+                closing_label=CLOSING_LABELS[invocation.engine],
+            )
         )
-    )
     run_reports = RunReportsTarget(
         repo_root=invocation.worktree,
         state_dir=state_dir,
