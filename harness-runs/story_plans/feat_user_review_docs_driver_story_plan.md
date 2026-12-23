@@ -40,7 +40,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_docs_driver
 15. [x] **Task 15** — Drive a round's docs phase over earlier sections and through its hand-offs _(layer: devscene-flow-host)_ _(points: 20)_
 16. [x] **Task 16** — Prove that a failed docs step parks no later launch _(layer: devscene-flow-host)_ _(points: 20)_
 17. [x] **Task 17** — Drive a round's docs phase through every interruption _(layer: devscene-flow-host)_ _(points: 20)_
-18. [ ] **Task 18** — Describe the round's docs row in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
+18. [x] **Task 18** — Describe the round's docs row in the flow host's README _(layer: devscene-flow-host)_ _(points: 15)_
 19. [ ] **Task 19** — Prove the round's section counts the documents the driver wrote, skipped and left open _(layer: devscene-run-report)_ _(points: 5)_
 20. [ ] **Task 20** — Validate the new graph, and say in the config descriptions that the driver runs a round's docs phase _(layer: general)_ _(points: 15)_
 21. [ ] **Task 21** — Correct the watcher, remote-execution and instruction-file documents _(layer: general)_ _(points: 15)_

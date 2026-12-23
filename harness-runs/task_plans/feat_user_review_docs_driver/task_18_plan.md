@@ -21,3 +21,8 @@
 - `grep -n "R5d" devscene-flow-host/README.md` shows no sentence that gives the round's docs phase to an engine session outside the two cases.
 - Every name the new text uses is found by `grep` in the module it is attributed to.
 - What the README says of the task run's docs row is unchanged.
+
+**Deviations from plan:**
+
+- The `records` row and the `records` bullet of `devscene-flow-host/README.md` changed too: `review_round_run` is listed, and `records/docs_targets.py` is described as reading the section of its `run`, because the new paragraph names that function and the old text covered the task run's section alone.
+- The sentences on who writes the docs progress record, on the target list's commit and on the package's round rows (`## What it is`) name the round's docs row too, because each named the task run's row or the other round rows alone.
