@@ -2664,18 +2664,22 @@ def test_a_row_with_no_graph_is_found() -> None:
         ),
         Violation(
             "tables.user_review[4]",
-            "phase-table: flow 'user_review_branch_statistics' has no graph to check",
+            "phase-table: flow 'user_review_docs_survey' has no graph to check",
         ),
         Violation(
             "tables.user_review[5]",
-            "phase-table: flow 'user_review_improvement_observations' has no graph to check",
+            "phase-table: flow 'user_review_branch_statistics' has no graph to check",
         ),
         Violation(
             "tables.user_review[6]",
-            "phase-table: flow 'user_review_clarification_digest' has no graph to check",
+            "phase-table: flow 'user_review_improvement_observations' has no graph to check",
         ),
         Violation(
             "tables.user_review[7]",
+            "phase-table: flow 'user_review_clarification_digest' has no graph to check",
+        ),
+        Violation(
+            "tables.user_review[8]",
             "phase-table: flow 'user_review_run_complete' has no graph to check",
         ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
@@ -2727,6 +2731,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
             "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
+            "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
             "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
             "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),
@@ -2762,6 +2767,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
             "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
+            "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
             "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
             "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),

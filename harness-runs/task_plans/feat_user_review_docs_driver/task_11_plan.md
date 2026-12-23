@@ -27,3 +27,5 @@
 - `tests/test_phases.py`, `tests/test_engine_run.py`, `tests/test_core_agreement.py` and `tests/test_run_driver_command.py` pass.
 - With `R4` open the drive still hands off at `R4` before the gates and the docs row.
 - The task engine's table is unchanged: the literal rows `test_phases.py` holds for it are unedited.
+
+**Deviations from plan:** The plan counts three `test_engine_run.py` cases that expected a hand-off at `R5d` before any row. Four cases expected a hand-off at `R5d` with no docs row run, the fourth being the round Run gates pass that restarts the table; all four are restated.
