@@ -10,7 +10,8 @@ The rule:
 - One `CatalogState` and one `DocsProgressStore` per drive are shared by the functions, the prompt
   builder and the executor.
 - The executor is built at the first dispatch, so a drive that dispatches nothing reads no plugin
-  file. It keeps a writer's parity gaps only when `phases.parity` is `True`.
+  file. Only when `phases.parity` is `True` does it keep a writer's parity gaps and give the prompt
+  builder a parity name: `parity.referenceName`, or `DEFAULT_PARITY_NAME` when that is unset.
 - `worked_in_this_drive` is true, because the start has already run a session: no step is exempt
   from the job's time check.
 - A walk that ends with `CatalogState.left` set is `unfinished`; every other outcome is
@@ -58,6 +59,7 @@ CATALOG_FUNCTIONS: Final[Mapping[str, str]] = MappingProxyType(
         LEAVE_CATALOG_ENTRY: LEFT_OUTCOME,
     }
 )
+DEFAULT_PARITY_NAME: Final = "reference implementation"
 ALREADY_PARKED_NARRATION: Final = (
     f"{CATALOG_PHASE}: the park raised by {{node}} is still unanswered; not asked again"
 )
@@ -122,6 +124,11 @@ def _executor(
     worktree = request.worktree
     plugin_dir = request.plugin_dir
     contracts = graph_contracts(graph, plugin_dir)
+    config = read_config(worktree)
+    parity = config.phases["parity"] is True
+    parity_name = config.reference_name
+    if parity_name is None:
+        parity_name = DEFAULT_PARITY_NAME
     claude = ClaudeExecutor(
         command=request.command,
         plugin_dir=plugin_dir,
@@ -139,6 +146,7 @@ def _executor(
             branch=request.branch,
             state=state,
             progress=progress,
+            parity_name=parity_name if parity else None,
         ),
         session_args=session_args(
             request.shared_args, plugin_dir, plugin_dir_added=request.plugin_dir_added
@@ -159,7 +167,7 @@ def _executor(
         narrate=request.narrate,
         observations=request.observations,
         phase=CATALOG_PHASE,
-        keep_gaps=read_config(worktree).phases["parity"] is True,
+        keep_gaps=parity,
     )
 
 
