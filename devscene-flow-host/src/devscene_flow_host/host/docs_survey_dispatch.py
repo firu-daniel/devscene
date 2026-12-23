@@ -1,7 +1,7 @@
-"""The `task_docs_survey` graph's `survey` dispatch: `DocsSurveyPromptBuilder`, its
-`AgentPromptBuilder`, and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that
-writes the survey's answer to the target list, with `DocsSurveyState`, what the graph's check hands
-to both.
+"""The `task_docs_survey` and `user_review_docs_survey` graphs' `survey` dispatch:
+`DocsSurveyPromptBuilder`, its `AgentPromptBuilder`, and `DocsSurveyExecutor`, a
+`graphscene.Executor` over an inner one that writes the survey's answer to the target list, with
+`DocsSurveyState`, what the graph's check hands to both.
 
 The rule: the answer is on disk before the walk moves on, so a drive that dies later can commit it
 without a second survey, and no return of the agent faults the run.

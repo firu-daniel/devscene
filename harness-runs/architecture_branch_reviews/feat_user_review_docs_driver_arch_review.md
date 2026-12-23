@@ -11,7 +11,7 @@ One conventions rule is out of date and is not a finding here, because no implem
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 1** — Name the round's docs row in the run driver's narration rule _(layer: devscene-flow-host)_
-2. [ ] **Finding 2** — Say that the shared docs modules serve both docs graphs _(layer: devscene-flow-host)_
+2. [x] **Finding 2** — Say that the shared docs modules serve both docs graphs _(layer: devscene-flow-host)_
 
 ## Should Fix
 

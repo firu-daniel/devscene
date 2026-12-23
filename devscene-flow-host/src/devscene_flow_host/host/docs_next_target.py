@@ -1,5 +1,5 @@
-"""`NextDocsTarget`, the work of the `task_docs_survey` graph's `next` node: which step the docs
-phase takes next.
+"""`NextDocsTarget`, the work of the `task_docs_survey` and `user_review_docs_survey` graphs'
+`next` node: which step the docs phase takes next.
 
 The rule: the answer comes from the target list, `HEAD`, the documents and the progress record on
 disk, never from memory, since every resumed drive arrives here; with nothing changed, a second call

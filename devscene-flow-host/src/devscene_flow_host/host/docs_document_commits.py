@@ -1,5 +1,6 @@
-"""`DocsDocumentCommits`, the work of the `task_docs_survey` graph's `save`, `close` and `finish`
-nodes: a document committed with its tick, a target closed as skipped, and the list's last commit.
+"""`DocsDocumentCommits`, the work of the `task_docs_survey` and `user_review_docs_survey` graphs'
+`save`, `close` and `finish` nodes: a document committed with its tick, a target closed as skipped,
+and the list's last commit.
 
 The rule: the docs phase is best-effort, so each method answers only `Completed`, whatever was
 refused, missing or unreadable, and each is safe to run again.

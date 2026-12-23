@@ -1,5 +1,6 @@
-"""The `task_docs_survey` graph's function nodes as one GraphScene `FunctionHost`,
-`DocsSurveyFunctions`, with `DOCS_SURVEY_FUNCTIONS`, the table of their step-mode outcomes.
+"""The function nodes of the `task_docs_survey` and `user_review_docs_survey` graphs as one
+GraphScene `FunctionHost`, `DocsSurveyFunctions`, with `DOCS_SURVEY_FUNCTIONS`, the table of their
+step-mode outcomes.
 
 The rule: the docs phase is best-effort, so a survey not made, a target list not committed and a
 document not written are each logged, observed and walked past, never parked; only a ledger entry
@@ -14,7 +15,7 @@ nobody could tick parks.
   `LEFT_NOT_PUT_BACK_LINE`; none changes an outcome or parks. A task run gets no put-back.
 - `check_docs_survey` answers only `Completed`, by the first of these that holds:
   1. A configuration that cannot be read, or a `phases.docs` that is not `True`, is `PHASE_OFF_LINE`
-     and `LISTED_OUTCOME`, so `Dd` stays open. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
+     and `LISTED_OUTCOME`, so `entry` stays open. No `docs.root` is `NOT_SURVEYED_OUTCOME`.
   2. A list at `HEAD` that cannot be read, one that is not UTF-8 text included, and a section at
      `HEAD` that does not parse, this run's or one before it, are each `UNREADABLE_LINE` and
      `LISTED_OUTCOME`: the engine session continues the list. The sections before this run's are not
