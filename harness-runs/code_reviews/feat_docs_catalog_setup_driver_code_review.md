@@ -20,7 +20,7 @@ The start does what the task prompt asks. A missing checklist is a fault naming 
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Except a docs catalog run from the retry sentence about the observations file _(layer: general)_
+1. [x] **Finding 1** — Except a docs catalog run from the retry sentence about the observations file _(layer: general)_
 
 ---
 
