@@ -5,8 +5,9 @@ with its cause in the log.
 The rule: each method answers only `Completed`, whatever was refused, missing or unreadable, and
 each is safe to run again. The box is ticked on disk only while its commit is being made.
 - `save` finds its entry from the progress record alone. It is `RECHECK_OUTCOME`, with nothing
-  written, unless the record is at a step of `_SAVED_STEPS`, describes an open entry before the
-  final one and `document_fits` holds.
+  written, unless the record is at a step of `_SAVED_STEPS`, describes an open entry and
+  `document_fits` holds. The final entry counts only when it is the `INDEX`, every other entry is
+  ticked and the record's slug and path are the index's.
 - `save` first stores a `written` record, whose review could not be made, as `unreviewed` with its
   `cause` kept: the next launch then saves it and makes no second review, so the register line that
   says the review was not made stays true. Then it writes `needs_review.md`, the parity gaps and,
@@ -37,6 +38,7 @@ from typing import Final
 from graphscene import Completed
 
 from devscene_flow_host.host.catalog_dispatch import CatalogState
+from devscene_flow_host.host.catalog_index import is_index
 from devscene_flow_host.host.catalog_ticks import with_box
 from devscene_flow_host.host.commit_points import commit_artifact_twice, commit_wrapper_path
 from devscene_flow_host.host.docs_document_commits import (
@@ -64,6 +66,7 @@ from devscene_flow_host.host.docs_progress import (
     TargetProgress,
     document_fits,
 )
+from devscene_flow_host.host.docs_target_edits import INDEX_SLUG, index_path
 from devscene_flow_host.host.entry_ticks import log_landed, report_push
 from devscene_flow_host.host.next_catalog_entry import (
     CHECKLIST_STAYS_OPEN_LINE,
@@ -78,6 +81,7 @@ from devscene_flow_host.records.branch_artifacts import (
     DOCS_NEEDS_REVIEW,
     DOCS_PARITY_GAPS,
 )
+from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_checklist import (
     ChecklistEntry,
     checklist_entries,
@@ -198,21 +202,29 @@ class CatalogCommits:
             record = self._progress.read()
             if record is None or record.step not in _SAVED_STEPS:
                 return None
-            entry = next(
-                (
-                    entry
-                    for entry in checklist_entries(self._checklist())[:-1]
-                    if not entry.ticked
-                    and entry.digest == record.surveyed
-                    and entry.key == (record.slug, record.path)
-                ),
-                None,
-            )
+            entry = self._open_entry(record)
             if entry is None or not document_fits(self._repo_root, record):
                 return None
         except (RecordError, OSError, ValueError):
             return None
         return record, entry
+
+    def _open_entry(self, record: TargetProgress) -> ChecklistEntry | None:
+        entries = checklist_entries(self._checklist())
+        named = (record.slug, record.path)
+        entry = next(
+            (each for each in entries if not each.ticked and each.digest == record.surveyed), None
+        )
+        if entry is None:
+            return None
+        if entry is not entries[-1]:
+            return entry if entry.key == named else None
+        if not all(each.ticked for each in entries[:-1]):
+            return None
+        docs_root = read_config(self._repo_root).docs_root
+        if docs_root is None or not is_index(entry, docs_root):
+            return None
+        return entry if named == (INDEX_SLUG, str(index_path(docs_root))) else None
 
     def _checklist(self) -> str:
         text = checklist_text(self._path)

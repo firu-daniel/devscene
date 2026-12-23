@@ -5,7 +5,11 @@ The rule: one drive, in this order —
 1. The kill switch present in the main checkout, or the worktree's `<stateDir>/STOP`, is acted on
    through `act_on_exit` with the graph and narrator of the table's first row, or of the first setup
    row on the `docs` engine and when the table is empty, and the engine's row of
-   `REENTRY_COMMANDS`, and returned.
+   `REENTRY_COMMANDS`, and returned. On the `docs` engine, `host/catalog_ticks.py` →
+   `reopen_uncommitted_ticks` is tried first, so that the watcher does not read an uncommitted
+   tick as finished. It is skipped on another branch and while `host/end_of_run_record.py` →
+   `unfinished_docs_end_of_run` holds. A `RecordError`, `OSError` or `ValueError` there is
+   narrated as `NOT_REOPENED_NARRATION` with `DRIVE_NARRATION` and never changes the answer.
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
@@ -103,15 +107,17 @@ The rule: one drive, in this order —
 On the `docs` engine the drive is steps 1 and 2, then, in this order:
 - `host/catalog_ticks.py` → `reopen_uncommitted_ticks`, each box it opened narrated as
   `REOPENED_NARRATION` with `DRIVE_NARRATION`. It precedes the setup row, whose commit of an edited
-  checklist would land such a tick without its document;
+  checklist would land such a tick without its document. It is skipped while
+  `host/end_of_run_record.py` → `unfinished_docs_end_of_run` holds: every box was committed before
+  the first end-of-run fix, and a killed fix may have rewritten a box line, whose document would
+  otherwise be written again;
 - step 4's setup row, with `restart` set on every launch;
 - the table rows' saved walks discarded, so a changed graph is never continued: each launch takes
   its next step from the files on disk;
 - each table row, by its runner in `_ROW_RUNNERS`. It has no resolved check, since it owns no
   ledger entry. Any kind but `handed_off` is returned at once;
-- the dispatch counter reset, so the engine session's ceiling counts its own dispatches alone;
-- a hand-off at `NEXT_CHECKLIST`, narrated as step 9 narrates. The word is the same whether or not
-  the `INDEX` entry is open: `NEXT_DONE` would launch no session, and the session ends the run.
+- a hand-off at `NEXT_DONE`, narrated as step 9 narrates, since the documents row hands off only
+  when no checklist entry is open.
 Steps 3 and 5 to 9 never run: the run keeps no ledger, so there is no recorded digest for the gate
 to compare and no entry to pick, and a ledger file on the branch is another engine's, neither read
 nor written.
@@ -171,7 +177,10 @@ from devscene_flow_host.host.catalog_ticks import reopen_uncommitted_ticks
 from devscene_flow_host.host.clarification_digest_run import run_clarification_digest_row
 from devscene_flow_host.host.commit_points import commit_wrapper_path
 from devscene_flow_host.host.docs_survey_run import run_docs_survey_row
-from devscene_flow_host.host.end_of_run_record import unfinished_end_of_run
+from devscene_flow_host.host.end_of_run_record import (
+    unfinished_docs_end_of_run,
+    unfinished_end_of_run,
+)
 from devscene_flow_host.host.entry_loop import LoopRow, loop_path
 from devscene_flow_host.host.fix_item_entry import (
     fixes_resolved,
@@ -242,11 +251,7 @@ from devscene_flow_host.host.review_statistics_run import (
     unfinished_statistics_paths,
 )
 from devscene_flow_host.host.run_complete_run import run_run_complete_row
-from devscene_flow_host.host.run_control import (
-    FileDispatchCounter,
-    FileRunSignals,
-    kill_switch_present,
-)
+from devscene_flow_host.host.run_control import FileRunSignals, kill_switch_present
 from devscene_flow_host.host.run_exits import REENTRY_COMMANDS, StopKind, act_on_exit
 from devscene_flow_host.host.run_gates_run import RunGatesRequest, run_gates_row
 from devscene_flow_host.host.run_reports import commit_row_reports, held_run_reports
@@ -291,10 +296,10 @@ from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
 NEXT_DONE: Final = "done"
-NEXT_CHECKLIST: Final = "checklist"
 RESOLVED_NARRATION: Final = "phase {flow}: resolved"
 HANDOFF_NARRATION: Final = "hand-off: next {entry}"
 REOPENED_NARRATION: Final = "checklist: opened again, since no commit holds its tick: {line}"
+NOT_REOPENED_NARRATION: Final = "checklist: uncommitted ticks not opened again: {reason}"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
 _NO_OPEN_IDS: Final = "none"
@@ -343,8 +348,8 @@ class EngineRequest:
 
 @dataclass(frozen=True)
 class EngineOutcome:
-    """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, `NEXT_CHECKLIST` on the `docs`
-    engine's, else `None`; `detail` is the gate's on `graph_stop`. `held` is non-empty only on
+    """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, always `NEXT_DONE` on the
+    `docs` engine, else `None`; `detail` is the gate's on `graph_stop`. `held` is non-empty only on
     `park`, and never on the `docs` engine: the answered escalations a loop
     row keeps for a unit, the review-question pairs still pending for the index of a row whose
     generating entry is still open, the Run gates row's answer-mode pairs, and its answered
@@ -519,7 +524,9 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
             return stopped
     elif request.engine == USER_REVIEW_ENGINE:
         discard_walk(worktree, state_dir, branch, [phase.flow for phase in request.table])
-    elif request.engine == DOCS_ENGINE:
+    elif request.engine == DOCS_ENGINE and not unfinished_docs_end_of_run(
+        worktree, state_dir, branch
+    ):
         for line in reopen_uncommitted_ticks(worktree, state_dir, branch):
             drive(REOPENED_NARRATION.format(line=line))
 
@@ -619,8 +626,7 @@ async def _run_docs_table(
         _extend(consumed, result.consumed)
         if result.kind != "handed_off":
             return EngineOutcome(result.kind, consumed=tuple(consumed))
-    FileDispatchCounter(worktree, state_dir).reset()
-    return _hand_off(drive, NEXT_CHECKLIST, consumed)
+    return _hand_off(drive, NEXT_DONE, consumed)
 
 
 def _runner(phase: Phase) -> _RowRunner:
@@ -695,8 +701,26 @@ async def _gate(
     return None
 
 
+def _reopen_docs_ticks_at_a_signal(request: EngineRequest, state_dir: str) -> None:
+    worktree, branch = request.worktree, request.branch
+    drive = request.narrator(DRIVE_NARRATION)
+    try:
+        if read_current_branch(worktree) != branch or unfinished_docs_end_of_run(
+            worktree, state_dir, branch
+        ):
+            return
+        opened = reopen_uncommitted_ticks(worktree, state_dir, branch)
+    except (RecordError, OSError, ValueError) as error:
+        drive(NOT_REOPENED_NARRATION.format(reason=" ".join(str(error).split())))
+        return
+    for line in opened:
+        drive(REOPENED_NARRATION.format(line=line))
+
+
 async def _act_before_rows(request: EngineRequest, state_dir: str, kind: PlanningKind) -> StopKind:
     on_docs = request.engine == DOCS_ENGINE
+    if on_docs:
+        _reopen_docs_ticks_at_a_signal(request, state_dir)
     first = (request.setup if on_docs else request.table or request.setup)[0]
     return await _act(
         PlanningOutcome(kind),

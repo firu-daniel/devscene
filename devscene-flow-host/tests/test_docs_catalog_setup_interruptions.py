@@ -1,7 +1,7 @@
 """The rule this file exists to enforce: a docs catalog run's start that is interrupted at any point
 leaves the checklist as it was, on disk and committed, and writes no ledger; the next
-`devscene-run-driver --engine docs` launch makes the whole start again and hands off, without
-parking.
+`devscene-run-driver --engine docs` launch makes the whole start again and, with every box ticked,
+finishes the run without parking.
 
 - The interruptions: STOP or PAUSE raised while the reviewer runs, the kill switch in the main
   checkout, a reviewer undelivered on every attempt, and a drive ended with `SIGKILL` while its
@@ -31,7 +31,7 @@ import pytest
 from docs_catalog_drive_run import (
     CHECKLIST,
     FLOWS,
-    OPEN_CHECKLIST,
+    TICKED_CHECKLIST,
     DocsCatalogRun,
     Drive,
     Reviewer,
@@ -45,7 +45,7 @@ _PROMPT: Final = (
     "Engine: docs\n"
     "Branch: feat_x"
 )
-_STARTED: Final = Drive((0, "consumed:\nnext: checklist\n", ""), (_PROMPT,), ())
+_STARTED: Final = Drive((0, "consumed:\nnext: done\n", ""), (_PROMPT,), ())
 _OVERLOADED: Final = Reviewer(
     (
         {"stdout": init_event(("Read", "Grep", "Glob"))},
@@ -87,8 +87,8 @@ def _killed(run: DocsCatalogRun) -> Drive:
 
 
 def _assert_nothing_is_recorded(run: DocsCatalogRun) -> None:
-    assert run.read(CHECKLIST) == OPEN_CHECKLIST
-    assert run.committed(CHECKLIST) == OPEN_CHECKLIST
+    assert run.read(CHECKLIST) == TICKED_CHECKLIST
+    assert run.committed(CHECKLIST) == TICKED_CHECKLIST
     assert not run.exists("state/flow_progress")
     assert run.questions() == []
 
@@ -144,7 +144,7 @@ def _changed_flows(tmp_path: Path) -> Path:
     return flows
 
 
-def test_a_graph_changed_since_a_killed_start_asks_nothing_and_hands_off(
+def test_a_graph_changed_since_a_killed_start_asks_nothing_and_finishes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = DocsCatalogRun(tmp_path, monkeypatch)
@@ -155,7 +155,7 @@ def test_a_graph_changed_since_a_killed_start_asks_nothing_and_hands_off(
     _assert_nothing_is_recorded(run)
 
 
-def test_a_graph_changed_since_a_completed_start_asks_nothing_and_hands_off(
+def test_a_graph_changed_since_a_completed_start_asks_nothing_and_finishes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = DocsCatalogRun(tmp_path, monkeypatch)

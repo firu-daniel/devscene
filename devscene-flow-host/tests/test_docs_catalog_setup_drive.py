@@ -1,14 +1,14 @@
 """The rule this file exists to enforce: a whole `devscene-run-driver --engine docs` drive checks
-that the branch's checklist is there, has it screened, and hands the engine session off at the
-checklist, leaving no record of its own — and only the screen parks it.
+that the branch's checklist is there, has it screened, and, with every box ticked, finishes the run,
+leaving no record of its own — and only the screen parks it.
 
 - An ordinary start launches one reviewer session, for the checklist and with `Engine: docs` in its
-  prompt, and hands off. It makes no commit, writes no ledger and no observations file, asks no
-  question and leaves the checklist's bytes as they were, with an entry open or with none.
+  prompt, and finishes. It makes no commit, writes no ledger and no observations file, asks no
+  question and leaves the checklist's bytes as they were.
 - A second launch screens the checklist again, though the first passed it.
 - An unsafe checklist, by the reviewer's verdict or by the script's own scan, parks; the scan's
   launches no session. Answered with the file edited, the next launch screens it again, commits the
-  edit and hands off. Answered with the file unchanged, it parks again with no session.
+  edit and finishes. Answered with the file unchanged, it parks again with no session.
 - A missing checklist is a fault naming the file, with no session and no question.
 - A reviewer that fails on every attempt parks once, with the screen's halt question; a launch
   before the answer adds nothing, and one after it screens again.
@@ -20,8 +20,9 @@ expected text is a literal written from the task plan's contract.
 Deliberately not covered:
 - A start that is stopped, paused, killed or undelivered, a fresh checkout, and a changed graph:
   `tests/test_docs_catalog_setup_interruptions.py`.
-- The setup row's other exits: `tests/test_setup_run.py`; the end-of-run checks a docs drive leaves
-  out, and the driver's log: `tests/test_run_driver_command.py`.
+- A checklist with an open entry: `tests/test_docs_catalog_documents_drive.py`.
+- The setup row's other exits: `tests/test_setup_run.py`; the end-of-run checks a finished docs
+  drive runs, and the driver's log: `tests/test_run_driver_command.py`.
 - The real commit wrapper's refusals and its push: the `cli` suite's.
 """
 
@@ -32,9 +33,9 @@ import pytest
 
 from docs_catalog_drive_run import (
     CHECKLIST,
-    OPEN_CHECKLIST,
     PAIRS,
     SAFE,
+    TICKED_CHECKLIST,
     Commit,
     DocsCatalogRun,
     Drive,
@@ -49,9 +50,9 @@ _PROMPT: Final = (
     "Engine: docs\n"
     "Branch: feat_x"
 )
-_HANDED_OFF: Final = (0, "consumed:\nnext: checklist\n", "")
+_DONE: Final = (0, "consumed:\nnext: done\n", "")
 _PARKED: Final = (3, "stopped: park\n", "")
-_STARTED: Final = Drive(_HANDED_OFF, (_PROMPT,), ())
+_STARTED: Final = Drive(_DONE, (_PROMPT,), ())
 _EDIT_COMMIT: Final = Commit(
     "chore: Commit re-screened input edit for feat_x", ("state/docs_catalog/feat_x_docs.md",)
 )
@@ -73,9 +74,8 @@ _FAILING: Final = Reviewer(
         {"stdout": result_event("It broke.", is_error=True)},
     )
 )
-_EVERY_BOX_TICKED: Final = OPEN_CHECKLIST.replace("- [ ] ", "- [x] ")
-_HIDDEN_COMMENT: Final = OPEN_CHECKLIST + "<!-- hidden -->\n"
-_EDITED: Final = OPEN_CHECKLIST.replace("title: Search\n", "title: Search the notes\n")
+_HIDDEN_COMMENT: Final = TICKED_CHECKLIST + "<!-- hidden -->\n"
+_EDITED: Final = TICKED_CHECKLIST.replace("title: Search\n", "title: Search the notes\n")
 
 
 def _assert_only_the_checklist_is_kept(run: DocsCatalogRun, checklist: str) -> None:
@@ -85,16 +85,13 @@ def _assert_only_the_checklist_is_kept(run: DocsCatalogRun, checklist: str) -> N
     assert not run.exists("state/improvement_observations")
 
 
-@pytest.mark.parametrize(
-    "checklist", [OPEN_CHECKLIST, _EVERY_BOX_TICKED], ids=["an-open-entry", "every-box-ticked"]
-)
-def test_a_start_screens_the_checklist_once_and_hands_off_leaving_no_record(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, checklist: str
+def test_a_start_screens_the_checklist_once_and_finishes_leaving_no_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    run = DocsCatalogRun(tmp_path, monkeypatch, checklist=checklist)
+    run = DocsCatalogRun(tmp_path, monkeypatch)
 
     assert run.drive() == _STARTED
-    _assert_only_the_checklist_is_kept(run, checklist)
+    _assert_only_the_checklist_is_kept(run, TICKED_CHECKLIST)
     assert run.questions() == []
 
 
@@ -105,13 +102,13 @@ def test_a_second_launch_screens_the_passed_checklist_again(
 
     assert run.drive() == _STARTED
     assert run.drive() == _STARTED
-    _assert_only_the_checklist_is_kept(run, OPEN_CHECKLIST)
+    _assert_only_the_checklist_is_kept(run, TICKED_CHECKLIST)
     assert run.questions() == []
 
 
 _UNSAFE_CASES: Final = pytest.mark.parametrize(
     ("checklist", "prompts"),
-    [(OPEN_CHECKLIST, (_PROMPT,)), (_HIDDEN_COMMENT, ())],
+    [(TICKED_CHECKLIST, (_PROMPT,)), (_HIDDEN_COMMENT, ())],
     ids=["the-reviewers-verdict", "the-scripts-scan"],
 )
 
@@ -138,7 +135,7 @@ def test_an_unsafe_checklist_edited_and_answered_is_screened_again_and_committed
     run.write(CHECKLIST, _EDITED)
     run.answer(1, "Edited\n")
 
-    assert run.drive() == Drive(_HANDED_OFF, (_PROMPT,), (_EDIT_COMMIT,))
+    assert run.drive() == Drive(_DONE, (_PROMPT,), (_EDIT_COMMIT,))
     _assert_only_the_checklist_is_kept(run, _EDITED)
     assert run.questions() == ["question_1.md"]
 
@@ -185,5 +182,5 @@ def test_a_reviewer_failing_every_attempt_parks_once_and_the_answer_screens_agai
 
     run.answer(1, "Fixed\n")
     assert run.drive() == _STARTED
-    _assert_only_the_checklist_is_kept(run, OPEN_CHECKLIST)
+    _assert_only_the_checklist_is_kept(run, TICKED_CHECKLIST)
     assert run.questions() == ["question_1.md"]

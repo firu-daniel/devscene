@@ -67,8 +67,12 @@ from devscene_flow_host.host.docs_progress import (
     document_digest,
     document_fits,
 )
-from devscene_flow_host.host.docs_target_edits import is_index_step, taken_over_slugs, with_index
-from devscene_flow_host.host.docs_target_list import INDEX_FILENAME
+from devscene_flow_host.host.docs_target_edits import (
+    index_path,
+    is_index_step,
+    taken_over_slugs,
+    with_index,
+)
 from devscene_flow_host.host.entry_loop import REVISE_NODE
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.atomic_file import replace_file
@@ -161,7 +165,7 @@ class NextDocsTarget:
             carried = target.slug in taken_over_slugs(earlier, section, run=self._run)
             self._state.range = self._range(config, section.surveyed, earlier, carried)
             return self._step(section.surveyed, target, docs_root, carried)
-        if self._state.written and (self._repo_root / docs_root / INDEX_FILENAME).is_file():
+        if self._state.written and (self._repo_root / index_path(docs_root)).is_file():
             indexed = with_index(text, docs_root, run=self._run)
             # The text comes back unchanged when the section already has an entry for the index.
             if indexed != text:

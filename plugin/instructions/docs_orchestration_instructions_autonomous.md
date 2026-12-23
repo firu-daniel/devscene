@@ -133,7 +133,65 @@ entry: <entry>
 
 ## Final entry — `INDEX`
 
-When the only remaining `[ ]` entry is the `INDEX`, dispatch `docs-writer` with `mode: catalog`, `doc_type: concept`, `doc_title: <project_name> Docs Index`, `doc_slug: index`, `output_path: $REPO_ROOT/<docs_root>/INDEX.md`, and an `entry` blob instructing it to: (a) read the checklist + every doc now under `<docs_root>/features/` and `<docs_root>/concepts/`, (b) produce a grouped, linked map (features by domain area, concepts by area) where every entry links its doc, and (c) fold in `<state_dir>/docs_catalog/parity_gaps.md` as a "`<parity_vocabulary>` parity gaps" section — only when `phases.parity` is `true` — and `<state_dir>/docs_catalog/needs_review.md` as a "Flagged for human review" section. Its return routes as step 1's. Review it with `docs-reviewer` on the same field set as step 2 — `mode: catalog`, `doc_path`, the same `entry` blob, `findings_path = <state_dir>/docs_catalog/reviews/index/review_<i>.md` with `<i>` resolved next-free against `<state_dir>/docs_catalog/reviews/index/` exactly as step 2 states, `iteration=i` — under step 3's fix cap, then flip its box and commit (`docs: <project_name> Docs Index`), staging `<state_dir>/docs_catalog/needs_review.md` too when it changed. Its review's return routes as step 2's.
+Run this section when the only remaining `[ ]` entry is the `INDEX`. Every step number in it is a step of `## Per-entry loop`.
+
+- **Write.** Dispatch `docs-writer` with the block under `### The index write dispatch`. Its return routes as step 1's.
+- **Review.** Dispatch `docs-reviewer` with the block under `### The index review dispatch`. Its return routes as step 2's.
+- **Fix.** On an `outcome` of `FAIL`, re-dispatch `docs-writer` with the block under `### The index revision dispatch`, then re-review with the block under `### The index review dispatch` at the next index, under step 3's fix cap.
+- **Commit.** Flip the entry's box and commit as `docs: <project_name> Docs Index`, staging `<state_dir>/docs_catalog/needs_review.md` too when it changed.
+
+**The tokens of the four blocks below:**
+
+- `<output_path>` is `$REPO_ROOT/<docs_root>/INDEX.md`.
+- `<doc_title>` is `<project_name> Docs Index`.
+- `<index_entry>` is the filled block of `### The index entry`.
+- `<findings_path>` is `$REPO_ROOT/<state_dir>/docs_catalog/reviews/index/review_<i>.md`, and `<iteration>` is that `<i>`, resolved next-free against `<state_dir>/docs_catalog/reviews/index/` as step 2 states.
+- `<findings_file>` is the last review's `` `docs-reviewer.findings_file` ``.
+- `<checklist>` is the checklist's repo-relative path.
+
+### The index entry
+
+Leave line (c) out unless `phases.parity` is `true`.
+
+```
+(a) Read <checklist> and every document under <docs_root>/features/ and <docs_root>/concepts/.
+(b) Write a grouped, linked map: the features by domain area, the concepts by area, every entry linking its document.
+(c) Fold in <state_dir>/docs_catalog/parity_gaps.md, where it exists, as a "<parity_vocabulary> parity gaps" section.
+(d) Fold in <state_dir>/docs_catalog/needs_review.md, where it exists, as a "Flagged for human review" section.
+```
+
+### The index write dispatch
+
+```
+mode: catalog
+doc_type: concept
+doc_slug: index
+output_path: <output_path>
+doc_title: <doc_title>
+entry: <index_entry>
+```
+
+### The index review dispatch
+
+```
+mode: catalog
+doc_path: <output_path>
+entry: <index_entry>
+findings_path: <findings_path>
+iteration: <iteration>
+```
+
+### The index revision dispatch
+
+```
+mode: catalog
+doc_type: concept
+doc_slug: index
+output_path: <output_path>
+findings_file: <findings_file>
+doc_title: <doc_title>
+entry: <index_entry>
+```
 
 ---
 

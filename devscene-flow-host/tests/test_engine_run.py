@@ -153,12 +153,15 @@ does while the walk waits on the writer's questions or at the limit, and a sourc
 After a writer that failed or returned `blocker`, the answered launch runs the writer.
 
 On the `docs` engine, whose table is the documents row, a drive with `phases.docs` off hands off
-`checklist` after a passing setup row, whether the checklist has an open entry or every box ticked,
+`done` after a passing setup row when every box is ticked, is `unfinished` when an entry is open,
 and writes no ledger; a tick on disk that no commit holds is opened again, and narrated, before the
-setup row, so the setup row's commit does not hold it; the documents row's saved walk is there for
+setup row, so the setup row's commit does not hold it, except while the branch has an end-of-run
+record and the checklist in `HEAD` has no open entry: a box line rewritten on disk then keeps its
+tick, and the setup row's commit carries it; the documents row's saved walk is there for
 the setup row and gone for the documents row; each row's reports are committed after it; a row that
-hands off leaves the dispatch counter at `0`, and any other kind ends the drive with that kind, both
-rows' consumed pairs, no hand-off and the counter as it was. A `task` and a `user_review` drive
+hands off leaves the dispatch counter as the row left it, and any other kind ends the drive with
+that kind, both rows' consumed pairs, no hand-off and the counter as it was. A `task` and a
+`user_review` drive
 take none of these steps. A missing checklist is the
 setup row's `RecordError`, with no agent launched and no question; another engine's ledger, with
 another graph hash, neither parks the drive nor changes; the kill switch and a STOP narrate under
@@ -4442,7 +4445,7 @@ _COUNTER: Final = "state/.dispatch_counter"
 _CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
 _OPEN_CHECKLIST: Final = "- [x] A document\n- [ ] Another document\n"
 _TICKED_CHECKLIST: Final = "- [x] A document\n- [x] Another document\n"
-_HANDOFF_CHECKLIST: Final = "[run-drive] hand-off: next checklist"
+_REWRITTEN_CHECKLIST: Final = "- [x] A rewritten document\n- [x] Another document\n"
 
 
 def _plant_docs_run(tmp_path: Path, checklist: str | None = _OPEN_CHECKLIST) -> Path:
@@ -4481,17 +4484,28 @@ def _answer_docs_park(root: Path, raised_by: str) -> None:
     (pairs / "answer_1.md").write_text("yes\n", encoding="utf-8")
 
 
-@pytest.mark.parametrize("checklist", [_OPEN_CHECKLIST, _TICKED_CHECKLIST])
-def test_a_docs_run_hands_off_at_the_checklist_and_writes_no_ledger(
-    tmp_path: Path, checklist: str
+@pytest.mark.parametrize(
+    ("checklist", "expected", "last_line"),
+    [
+        (_TICKED_CHECKLIST, EngineOutcome("handed_off", next_entry="done"), _HANDOFF_DONE),
+        (
+            _OPEN_CHECKLIST,
+            EngineOutcome("unfinished"),
+            "[catalog-drive] docs: the checklist's open entries stay open: phases.docs is not true",
+        ),
+    ],
+    ids=["ticked", "open"],
+)
+def test_a_docs_run_ends_as_its_checklist_says_and_writes_no_ledger(
+    tmp_path: Path, checklist: str, expected: EngineOutcome, last_line: str
 ) -> None:
     root = _plant_docs_run(tmp_path, checklist)
     log: list[str] = []
 
     outcome = _run(_docs_run_request(tmp_path, root, log))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="checklist")
-    assert log[-2:] == [_SETUP_PASSED, _HANDOFF_CHECKLIST]
+    assert outcome == expected
+    assert log[-2:] == [_SETUP_PASSED, last_line]
     assert not (root / _LEDGER).exists()
     assert (root / _CHECKLIST).read_bytes() == checklist.encode("utf-8")
     assert _wrapper_calls(root) == []
@@ -4514,14 +4528,14 @@ def test_a_docs_run_with_no_checklist_is_a_record_error_and_launches_nothing(
 
 
 def test_another_engines_ledger_neither_parks_a_docs_run_nor_changes(tmp_path: Path) -> None:
-    root = _plant_docs_run(tmp_path)
+    root = _plant_docs_run(tmp_path, _TICKED_CHECKLIST)
     ledger = root / _LEDGER
     ledger.write_text(_round_ledger(1, _OLD, resolved=0), encoding="utf-8")
     before = ledger.read_bytes()
 
     outcome = _run(_docs_run_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="checklist")
+    assert outcome == EngineOutcome("handed_off", next_entry="done")
     assert ledger.read_bytes() == before
     assert _questions(root) == []
     assert _wrapper_calls(root) == []
@@ -4560,12 +4574,12 @@ def test_a_docs_runs_kill_switch_stops_it_before_the_setup_row(tmp_path: Path) -
 
 
 def test_an_answered_docs_setup_park_is_consumed(tmp_path: Path) -> None:
-    root = _plant_docs_run(tmp_path)
+    root = _plant_docs_run(tmp_path, _TICKED_CHECKLIST)
     _answer_docs_park(root, "docs_catalog_setup screen_plan (script-driven planning)")
 
     outcome = _run(_docs_run_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", consumed=(1,), next_entry="checklist")
+    assert outcome == EngineOutcome("handed_off", consumed=(1,), next_entry="done")
 
 
 def test_a_docs_park_holds_nothing_and_every_launch_restarts_the_setup_row(
@@ -4619,7 +4633,7 @@ def test_a_docs_drive_undoes_a_tick_then_starts_then_discards_the_walk_then_runs
 
     outcome = _run(request)
 
-    assert outcome == EngineOutcome("handed_off", consumed=(1, 2), next_entry="checklist")
+    assert outcome == EngineOutcome("handed_off", consumed=(1, 2), next_entry="done")
     assert order == [
         "setup, walk saved: True",
         "reports",
@@ -4630,24 +4644,89 @@ def test_a_docs_drive_undoes_a_tick_then_starts_then_discards_the_walk_then_runs
         "[run-drive] checklist: opened again, since no commit holds its tick: "
         "- [ ] Another document",
         "[catalog-drive] the row ran",
-        _HANDOFF_CHECKLIST,
+        _HANDOFF_DONE,
     ]
     opened = _OPEN_CHECKLIST + "- [ ] A third document\n"
     assert git(root, "show", f"HEAD:{_CHECKLIST}") == opened
     assert checklist.read_text(encoding="utf-8") == opened
 
 
-def test_a_docs_hand_off_leaves_the_dispatch_counter_at_zero(
+@pytest.mark.parametrize(
+    ("at_head", "recorded", "on_disk", "opened", "reopened"),
+    [
+        (_TICKED_CHECKLIST, True, _REWRITTEN_CHECKLIST, _REWRITTEN_CHECKLIST, False),
+        (
+            _TICKED_CHECKLIST,
+            False,
+            _REWRITTEN_CHECKLIST,
+            "- [ ] A rewritten document\n- [x] Another document\n",
+            True,
+        ),
+        (
+            _OPEN_CHECKLIST,
+            True,
+            "- [x] A rewritten document\n- [ ] Another document\n",
+            "- [ ] A rewritten document\n- [ ] Another document\n",
+            True,
+        ),
+    ],
+    ids=["fix-interrupted", "no-record", "entry-open-at-head"],
+)
+def test_a_box_line_an_interrupted_end_of_run_fix_rewrote_keeps_its_tick(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    at_head: str,
+    recorded: bool,
+    on_disk: str,
+    opened: str,
+    reopened: bool,
+) -> None:
+    root = _plant_docs_run(tmp_path, at_head)
+    if recorded:
+        EndOfRunRecord(root, "state", _BRANCH).write(RecordedTree("0a1b" * 10, {}))
+    checklist = root / _CHECKLIST
+    checklist.write_text(on_disk, encoding="utf-8")
+
+    async def setup(request: SetupRequest) -> SetupOutcome:
+        commit(root, [checklist], "the start's commit of the edited checklist")
+        return SetupOutcome("passed")
+
+    monkeypatch.setattr(engine_run, "run_setup", setup)
+    _fake_single_row(monkeypatch, "run_catalog_row", "docs", RowOutcome("handed_off"), False)
+    log: list[str] = []
+
+    outcome = _run(_docs_run_request(tmp_path, root, log))
+
+    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert git(root, "show", f"HEAD:{_CHECKLIST}") == opened
+    assert checklist.read_text(encoding="utf-8") == opened
+    line = (
+        "[run-drive] checklist: opened again, since no commit holds its tick: "
+        "- [ ] A rewritten document"
+    )
+    assert log == [
+        *([line] if reopened else []),
+        "[catalog-drive] fake docs row ran",
+        _HANDOFF_DONE,
+    ]
+
+
+def test_a_docs_hand_off_leaves_the_dispatch_counter_as_the_row_left_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _plant_docs_run(tmp_path)
     (root / _COUNTER).write_text("7\n", encoding="utf-8")
-    _fake_single_row(monkeypatch, "run_catalog_row", "docs", RowOutcome("handed_off"), False)
+
+    async def row(request: RowRequest) -> RowOutcome:
+        (root / _COUNTER).write_text("9\n", encoding="utf-8")
+        return RowOutcome("handed_off")
+
+    monkeypatch.setattr(engine_run, "run_catalog_row", row)
 
     outcome = _run(_docs_run_request(tmp_path, root, []))
 
-    assert outcome == EngineOutcome("handed_off", next_entry="checklist")
-    assert (root / _COUNTER).read_text(encoding="utf-8") == "0\n"
+    assert outcome == EngineOutcome("handed_off", next_entry="done")
+    assert (root / _COUNTER).read_text(encoding="utf-8") == "9\n"
 
 
 @pytest.mark.parametrize("kind", ["unfinished", "park", "pause", "stop", "budget"])
@@ -4671,7 +4750,7 @@ def _refuse_the_docs_steps(monkeypatch: pytest.MonkeyPatch) -> None:
     def refuse(*_: object) -> None:
         raise AssertionError("a step of the docs engine ran")
 
-    for name in ("reopen_uncommitted_ticks", "run_catalog_row", "FileDispatchCounter"):
+    for name in ("unfinished_docs_end_of_run", "reopen_uncommitted_ticks", "run_catalog_row"):
         monkeypatch.setattr(engine_run, name, refuse)
 
 

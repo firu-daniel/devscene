@@ -7,6 +7,7 @@ The rule: the answer is on disk before the walk moves on, so a drive that dies l
 without a second survey, and no return of the agent faults the run.
 - `dispatch_block` cuts one node's block for this graph's prompt builders, and raises `ValueError`
   when the node has no `promptSource` or its heading carries a block count other than 1.
+  `single_block` is its cut and count check alone, for a prompt source no node names.
 - `DocsSurveyPromptBuilder` cuts the `SURVEY_NODE` block alone at construction. Each call fills the
   block's tokens in one pass from the state held then; another node, no range and no docs root are
   each a `ValueError`, before any launch.
@@ -47,9 +48,8 @@ from typing import Final
 
 from graphscene import Completed, Dispatch, DispatchNode, Executor, Failed, FlowGraph, NodeResult
 
-from devscene_flow_host.host.docs_target_edits import with_taken_over
+from devscene_flow_host.host.docs_target_edits import index_path, with_taken_over
 from devscene_flow_host.host.docs_target_list import (
-    INDEX_FILENAME,
     SurveyTarget,
     nothing_section,
     targets_section,
@@ -106,12 +106,18 @@ def dispatch_block(graph: FlowGraph, plugin_dir: Path, name: str, *, builder: st
         raise ValueError(f"{builder}: graph has no dispatch node '{name}'")
     if node.prompt_source is None:
         raise ValueError(f"{builder}: dispatch node '{name}' declares no promptSource")
-    source = parse_prompt_source(node.prompt_source)
+    return single_block(plugin_dir, node.prompt_source, builder=builder, reader=f"node '{name}'")
+
+
+def single_block(plugin_dir: Path, value: str, *, builder: str, reader: str) -> str:
+    """`value` is a prompt source, `builder` the calling class's name, which opens the message, and
+    `reader` what needs the block, as the message names it."""
+    source = parse_prompt_source(value)
     blocks = read_prompt_blocks(plugin_dir, source)
     if len(blocks) != 1:
         raise ValueError(
             f"{builder}: the heading '{source.heading}' carries "
-            f"{len(blocks)} fenced block(s) in '{source.document}', where node '{name}' needs 1"
+            f"{len(blocks)} fenced block(s) in '{source.document}', where {reader} needs 1"
         )
     return blocks[0]
 
@@ -275,7 +281,7 @@ class DocsSurveyExecutor:
         if not isinstance(items, list):
             raise ValueError("the survey's return has no list 'targets'")
         targets = [_target(item, clean, PurePosixPath(docs_root)) for item in items]
-        index = PurePosixPath(docs_root) / INDEX_FILENAME
+        index = index_path(docs_root)
         targets.sort(key=lambda target: PurePosixPath(target.output_path) == index)
         return targets_section(survey_range.surveyed, targets, run=self._run)
 

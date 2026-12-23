@@ -10,12 +10,11 @@ its graphs. Nothing here reads a file, runs a phase or decides an entry.
   the active round's own, before it otherwise, the setup row then writing the ledger — and its graph
   file follows the same `<flows>/<flow>.graph.json` rule.
 - The `docs` engine has no ledger: its setup row writes none, and its one phase row, which writes
-  the documents, owns no entry and is walked on every launch.
+  the documents and then the `INDEX`, owns no entry and is walked on every launch.
 
 Deliberately not covered:
 - The ledger ids with no row, which the engine session runs: the task engine's `E`, and the
   user-review engine's `R4`.
-- A docs catalog run's `INDEX` and its end, which the engine session does.
 """
 
 from collections.abc import Mapping, Sequence

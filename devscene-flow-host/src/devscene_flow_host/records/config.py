@@ -1,10 +1,10 @@
 """Reads `devscene.config.json` into a `HarnessConfig`.
 
-The rule: `read_config` reads seven keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
-`layers`, `commands.typecheck` and `docs.root`, and refuses a configuration with no
-`defaultBranch`, as `hr_config_load` does; a `defaultBranch` that is not a string is a
-`RecordError`. `stateDir`, `scriptsDir` and `phases` are read as the bash walker's reader
-reads them in `cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` /
+The rule: `read_config` reads nine keys, `defaultBranch`, `stateDir`, `scriptsDir`, `phases`,
+`layers`, `commands.typecheck`, `docs.root`, `projectName` and `parity.referenceName`, and refuses
+a configuration with no `defaultBranch`, as `hr_config_load` does; a `defaultBranch` that is not a
+string is a `RecordError`. `stateDir`, `scriptsDir` and `phases` are read as the bash walker's
+reader reads them in `cli/templates/scripts/lib/harness-run-lib.sh`: `stateDir` as `hr_config_dir` /
 `hr_state_dir`, `scriptsDir` as `hr_scripts_dir`, `phases` as `hr_phase_enabled`. `layers` is read
 into `LayerConfig` values in order; no bash reader of `layers[]` exists, so its shape is
 `schemas/devscene.config.schema.json`'s, and an absent or `null` `layers` is `()`.
@@ -13,6 +13,10 @@ into `LayerConfig` values in order; no bash reader of `layers[]` exists, so its 
 absent `docs`, a `docs` that is not an object, and a `root` that is not a string or is empty once
 stripped are each `None`, never a `RecordError`, since a run with the docs phase off reads this
 file too.
+`projectName`'s bash reader is `hr_project_name`, whose fallback to the repository directory's name
+is the caller's here. `parity.referenceName` has no bash reader, so its shape is the schema's. Each
+is `None` when absent, empty or not a string, or under a `parity` that is not an object, never a
+`RecordError`.
 It reads values and decides nothing about what they mean to the walk.
 `read_config_document` is the file parsed to its top-level object, for a reader of one key whose
 malformed value must not break `read_config`'s callers.
@@ -58,7 +62,9 @@ class HarnessConfig:
     """`state_dir` and `scripts_dir` are repo-relative with no trailing `/`. `phases` holds
     exactly the `PHASES` keys, in that order: `True` on, `False` off, `None` unresolvable.
     `typecheck_command` is `commands.typecheck` as written, `None` when unset.
-    `docs_root` is `docs.root` with no trailing `/`, `None` when unset or unusable."""
+    `docs_root` is `docs.root` with no trailing `/`, `None` when unset or unusable.
+    `project_name` is `projectName` and `reference_name` is `parity.referenceName`, each `None` when
+    unset or unusable."""
 
     state_dir: str
     scripts_dir: str
@@ -67,6 +73,8 @@ class HarnessConfig:
     layers: tuple[LayerConfig, ...] = ()
     typecheck_command: str | None = None
     docs_root: str | None = None
+    project_name: str | None = None
+    reference_name: str | None = None
 
 
 def read_config_document(repo_root: Path) -> dict[str, object]:
@@ -101,6 +109,8 @@ def read_config(repo_root: Path) -> HarnessConfig:
         layers=_layers(document),
         typecheck_command=_typecheck_command(document, path),
         docs_root=_docs_root(document),
+        project_name=_name(document.get("projectName")),
+        reference_name=_reference_name(document),
     )
 
 
@@ -136,6 +146,15 @@ def _docs_root(document: dict[str, object]) -> str | None:
     if not isinstance(value, str):
         return None
     return value.rstrip("/") or None
+
+
+def _reference_name(document: dict[str, object]) -> str | None:
+    parity = document.get("parity")
+    return _name(parity.get("referenceName")) if isinstance(parity, dict) else None
+
+
+def _name(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
 
 
 def _phases(document: dict[str, object]) -> Mapping[str, bool | None]:

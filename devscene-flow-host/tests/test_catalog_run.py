@@ -1,9 +1,10 @@
 """The rule this file exists to enforce: `host/catalog_run.py` → `run_catalog_row` drives the
-`docs_catalog_documents` graph to one of its exits, and answers `handed_off` when the run may go on
-and `unfinished` when an entry was left open. A document is written, reviewed and committed with its
-box ticked; a writer's blocker leaves the box open. A drive paused between two steps goes on at the
-next one, no step is exempt from the job's time check, and an unanswered park of this graph stays
-parked with no session. A pause names the phase `docs`, a STOP the docs engine's re-entry command.
+`docs_catalog_documents` graph to one of its exits, and answers `handed_off` when no entry is open
+and `unfinished` when an entry was left open. A document, the `INDEX` last, is written, reviewed and
+committed with its box ticked; a writer's blocker leaves the box open. A drive paused between two
+steps goes on at the next one, no step is exempt from the job's time check, and an unanswered park
+of this graph stays parked with no session. A pause names the phase `docs`, a STOP the docs engine's
+re-entry command.
 A writer's parity gaps are kept only with `phases.parity` on.
 
 The graph is the real `cli/templates/scripts/flows/docs_catalog_documents.graph.json` and the plugin
@@ -58,11 +59,14 @@ _OPEN: Final = (
     "- [ ] `guide` · feature · docs/guide.md\n"
     "      title: The Guide\n"
     "      entry: usecases: guide\n"
-    "- [ ] `index` · concept · docs/INDEX.md\n"
+    "- [ ] `INDEX` · concept · docs/INDEX.md\n"
     "      title: Index\n"
     "      entry: every document\n"
 )
 _TICKED: Final = _OPEN.replace("- [ ] `guide`", "- [x] `guide`")
+_ALL_TICKED: Final = _OPEN.replace("- [ ]", "- [x]")
+_INDEX_REL: Final = "docs/INDEX.md"
+_INDEX_TEXT: Final = "# main Docs Index\n"
 _WRITTEN: Final = {"outcome": "written", "doc_path": _GUIDE_REL, "parity_gaps": ["no undo"]}
 _WRITTEN_ENTRY: Final = {"return": _WRITTEN, "writes": {_GUIDE_REL: _GUIDE_TEXT}}
 _PASS_ENTRY: Final = {
@@ -70,6 +74,17 @@ _PASS_ENTRY: Final = {
         "outcome": "PASS",
         "findings_file": "state/docs_catalog/reviews/guide/review_0.md",
         "summary": "accurate",
+    }
+}
+_INDEX_WRITTEN_ENTRY: Final = {
+    "return": {"outcome": "written", "doc_path": _INDEX_REL, "parity_gaps": ["no search"]},
+    "writes": {_INDEX_REL: _INDEX_TEXT},
+}
+_INDEX_PASS_ENTRY: Final = {
+    "return": {
+        "outcome": "PASS",
+        "findings_file": "state/docs_catalog/reviews/index/review_0.md",
+        "summary": "complete",
     }
 }
 _BLOCKER_ENTRY: Final = {
@@ -80,6 +95,11 @@ _COMMIT_CALL: Final = (
     "--artifact docs-catalog-document --path docs/guide.md "
     "--path state/docs_catalog/needs_review.md --path state/docs_catalog/parity_gaps.md "
     "--path state/docs_catalog/reviews/guide --push"
+)
+_INDEX_COMMIT_CALL: Final = (
+    "--artifact docs-catalog-document --path docs/INDEX.md "
+    "--path state/docs_catalog/needs_review.md --path state/docs_catalog/parity_gaps.md "
+    "--path state/docs_catalog/reviews/index --push"
 )
 
 # Called as `--repo <worktree> --artifact <kind> …`.
@@ -211,17 +231,19 @@ class _Row:
 
 
 def test_a_document_is_written_reviewed_and_committed_with_its_tick(tmp_path: Path) -> None:
-    row = _Row(tmp_path, [_WRITTEN_ENTRY], [_PASS_ENTRY])
+    returns = [_WRITTEN_ENTRY, _INDEX_WRITTEN_ENTRY]
+    row = _Row(tmp_path, returns, [_PASS_ENTRY, _INDEX_PASS_ENTRY])
     assert row.drive() == RowOutcome("handed_off")
-    assert row.sessions() == ["docs-writer", "docs-reviewer"]
-    assert row.commits() == [_COMMIT_CALL]
-    assert row.at_head(_CHECKLIST) == _TICKED
+    assert row.sessions() == ["docs-writer", "docs-reviewer"] * 2
+    assert row.commits() == [_COMMIT_CALL, _INDEX_COMMIT_CALL]
+    assert git(row.worktree, "show", f"HEAD~1:{_CHECKLIST}") == _TICKED
+    assert row.at_head(_CHECKLIST) == _ALL_TICKED
     assert row.at_head(_GUIDE_REL) == _GUIDE_TEXT
     assert row.lines[:2] == [
         "[docs · write · iter 0] → docs-writer",
         "docs: docs target guide: docs/guide.md",
     ]
-    assert row.lines[-1] == "docs: docs target guide committed: abc docs: The Guide"
+    assert "docs: docs target guide committed: abc docs: The Guide" in row.lines
 
 
 def test_a_writers_blocker_leaves_the_entry_open_and_the_run_unfinished(tmp_path: Path) -> None:
@@ -234,9 +256,34 @@ def test_a_writers_blocker_leaves_the_entry_open_and_the_run_unfinished(tmp_path
     assert row.lines[-1] == "docs: entry guide stays open: src/guide.py: refused"
 
 
-def test_a_checklist_with_only_the_index_open_hands_off_with_no_session(tmp_path: Path) -> None:
-    row = _Row(tmp_path)
+def test_a_checklist_with_only_the_index_open_writes_reviews_and_commits_it(tmp_path: Path) -> None:
+    row = _Row(tmp_path, [_INDEX_WRITTEN_ENTRY], [_INDEX_PASS_ENTRY])
     row.plant(_CHECKLIST, _TICKED)
+    assert row.drive() == RowOutcome("handed_off")
+    assert row.sessions() == ["docs-writer", "docs-reviewer"]
+    assert row.commits() == [_INDEX_COMMIT_CALL]
+    assert row.at_head(_CHECKLIST) == _ALL_TICKED
+    assert row.at_head(_INDEX_REL) == _INDEX_TEXT
+
+
+def test_an_index_writers_blocker_leaves_the_run_unfinished(tmp_path: Path) -> None:
+    blocked = {
+        "return": {"outcome": "blocker", "blocker": "docs/guide.md: refused"},
+        "writes": {_INDEX_REL: "# Half an ind"},
+    }
+    row = _Row(tmp_path, [blocked])
+    row.plant(_CHECKLIST, _TICKED)
+    assert row.drive() == RowOutcome("unfinished")
+    assert row.sessions() == ["docs-writer"]
+    assert row.commits() == []
+    assert row.read(_CHECKLIST) == _TICKED
+    assert not (row.worktree / _INDEX_REL).exists()
+    assert row.lines[-1] == "docs: entry index stays open: docs/guide.md: refused"
+
+
+def test_a_checklist_with_no_open_entry_hands_off_with_no_session(tmp_path: Path) -> None:
+    row = _Row(tmp_path)
+    row.plant(_CHECKLIST, _ALL_TICKED)
     assert row.drive_without_plugin() == RowOutcome("handed_off")
     assert row.sessions() == []
     assert row.commits() == []
@@ -244,11 +291,12 @@ def test_a_checklist_with_only_the_index_open_hands_off_with_no_session(tmp_path
 
 @pytest.mark.parametrize("parity", [True, False])
 def test_parity_gaps_are_kept_only_with_the_parity_phase_on(tmp_path: Path, parity: bool) -> None:
-    row = _Row(tmp_path, [_WRITTEN_ENTRY], [_PASS_ENTRY], parity=parity)
+    returns = [_WRITTEN_ENTRY, _INDEX_WRITTEN_ENTRY]
+    row = _Row(tmp_path, returns, [_PASS_ENTRY, _INDEX_PASS_ENTRY], parity=parity)
     assert row.drive() == RowOutcome("handed_off")
     assert (row.worktree / _GAPS).exists() is parity
     if parity:
-        assert row.at_head(_GAPS) == "## guide\n- no undo\n"
+        assert row.at_head(_GAPS) == "## guide\n- no undo\n\n## index\n- no search\n"
 
 
 # --- the stops ----------------------------------------------------------------------------------
@@ -256,15 +304,15 @@ def test_parity_gaps_are_kept_only_with_the_parity_phase_on(tmp_path: Path, pari
 
 def test_a_drive_paused_after_the_write_goes_on_at_the_review(tmp_path: Path) -> None:
     pausing = {"return": _WRITTEN, "writes": {_GUIDE_REL: _GUIDE_TEXT, "state/PAUSE": ""}}
-    row = _Row(tmp_path, [pausing], [_PASS_ENTRY])
+    row = _Row(tmp_path, [pausing, _INDEX_WRITTEN_ENTRY], [_PASS_ENTRY, _INDEX_PASS_ENTRY])
     assert row.drive() == RowOutcome("pause")
     assert row.sessions() == ["docs-writer"]
     assert "- phase: docs\n- next step: call review\n" in row.read("state/PAUSE_PROGRESS.md")
 
     (row.worktree / "state" / "PAUSE").unlink(missing_ok=True)
     assert row.drive() == RowOutcome("handed_off")
-    assert row.sessions() == ["docs-writer", "docs-reviewer"]
-    assert row.at_head(_CHECKLIST) == _TICKED
+    assert row.sessions() == ["docs-writer", "docs-reviewer"] * 2
+    assert row.at_head(_CHECKLIST) == _ALL_TICKED
 
 
 def test_too_little_time_for_a_dispatch_is_a_budget_stop_before_it(tmp_path: Path) -> None:

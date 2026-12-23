@@ -2,22 +2,29 @@
 one planted run, driven through `devscene-run-driver --engine docs` over the real graphs, the real
 `plugin/` and the real screen script. Its only sessions are the screen's reviewer and the
 `docs-writer` and `docs-reviewer` sessions the drive scripts, and its only commits a re-screened
-checklist edit and a document's: a drive that launches another agent, or one of those two more often
-than scripted, or asks for another commit, fails its case. So does a drive with a commit that ticks
-a box whose document is not in the same tree. `OPEN_CHECKLIST` leaves the `INDEX` alone open, so the
-documents row has nothing to write.
+checklist edit, a document's and, in a run with a `check`, the end-of-run fixes: a drive that
+launches another agent, or one of those two more often than scripted, or asks for another commit,
+fails its case. So does a drive with a commit that ticks a box whose document is not in the same
+tree. `TICKED_CHECKLIST` has every box ticked, the `INDEX`'s included, so a run over it has nothing
+to write.
 
 `DocsCatalogRun` plants, under `tmp_path`: the run copy `copy`, a git repository on `feat_x` holding
-a committed configuration with `phases.docs` on, `docs.root` at `docs` and `phases.parity` as
-`parity` says, the state directory's committed `docs_catalog/README.md`, as `init` leaves one, the
-committed `documents` and, unless `checklist` is `None`, the committed checklist; and the main
-checkout `main`, carrying the commit wrapper below, a screen script that hands every call to the
-real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
+a committed configuration with `projectName` at `Acme`, `phases.docs` on, `docs.root` at `docs`,
+`phases.parity` as `parity` says and, unless `reference_name` is `None`, `parity.referenceName` at
+it, the state directory's committed `docs_catalog/README.md`, as `init` leaves one, the committed
+`documents` and, unless `checklist` is `None`, the committed checklist; and the main checkout
+`main`, carrying the same configuration, the commit wrapper below, a screen script that hands every
+call to the real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
+- `check` is an end-of-run check, configured and scripted in the main checkout alone; the run copy
+  then ignores its dispatch counter, its walk state and its clarifications, as an adopting
+  repository does. With no `check` none of this is planted, and the wrapper refuses an
+  `end-of-run-fixes` commit as it does any other artifact it does not know.
+- `set_docs_phase` commits the configuration with `phases.docs` on or off in the run copy alone.
 - `drive` runs `main` once in this process. `killed_drive` runs it as a process of its own, holds
   the reviewer open, and ends the driver with `SIGKILL` once that session has started.
 - `drive_until_killed` runs it as a process of its own too, which must die of `SIGKILL`: at `cut`, a
-  docs agent's session that writes `leaving` and never answers, or at the document commit
-  `kill_at_document_commit` names.
+  docs agent's session that writes `leaving` and never answers, or at the commit
+  `kill_at_document_commit` or `kill_at_fix_commit` names.
 - Every drive, a child process's included, runs with `PD_BACKOFF_SECS` at `0`.
 - `Reviewer` scripts every screen session of one drive: `steps` are `fake_claude.py`'s, and each
   path in `raises` is created, empty, before the session says anything. `answers` is a session that
@@ -35,7 +42,11 @@ real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fak
   refuse the calls named, counted from 1 over every drive, once their paths are staged.
   `kill_at_document_commit` makes one of them end the driver instead, before anything is staged or
   right after the commit landed.
-- `left_open_lines` is every line of the drive log that says an entry stays open, over every drive.
+- For `end-of-run-fixes` the wrapper commits the `--path` values, at least one, alone, under
+  `chore: Apply end-of-run fixes for feat_x`. `kill_at_fix_commit` makes the next such call end the
+  driver instead, once, before anything is staged.
+- `left_open_lines` is every line of the drive log that says an entry stays open, and `check_lines`
+  every line of the end-of-run step, both over every drive.
 
 Deliberately not covered:
 - The real wrapper's other refusals, its cut of a long subject and its push: the `cli` suite's.
@@ -63,6 +74,7 @@ import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
 from drive_scripts import plant_drive_scripts
 from fix_plan_drive_run import Cut
+from observed_run import PlantedCheck
 from round_fixtures import commit, git
 from session_events import init_event, result_event, return_block
 
@@ -71,6 +83,7 @@ _SCRIPTS: Final = _CHECKOUT / "cli" / "templates" / "scripts"
 _PLUGIN_DIR: Final = _CHECKOUT / "plugin"
 _BRANCH: Final = "feat_x"
 _REVIEWER: Final = "devscene:prompt-injection-reviewer"
+_CONFIG: Final = "devscene.config.json"
 _README: Final = "state/docs_catalog/README.md"
 _TICKED_BOX: Final = re.compile(r"^- \[x\] `[^`]+` · \S+ · (\S+)$", re.MULTILINE)
 _DEADLINE_SECONDS: Final = 60.0
@@ -88,19 +101,23 @@ REFUSED: Final = "refused"
 REF_LOCK: Final = "ref-lock"
 _KILL_BEFORE: Final = "kill-before"
 _KILL_AFTER: Final = "kill-after"
-OPEN_CHECKLIST: Final = (
+_KILL_FIXES: Final = "end-of-run-fixes"
+_CHECKS_PREFIX: Final = "[checks-drive] "
+_IGNORED: Final = "state/.dispatch_counter\nstate/.flow_walker_state\nstate/clarifications/\n"
+TICKED_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
     "      entry: usecases: install\n"
     "- [x] `search` · feature · docs/features/search.md\n"
     "      title: Search\n"
     "      entry: usecases: search ; screen: src/search\n"
-    "- [ ] `index` · concept · docs/INDEX.md\n"
+    "- [x] `index` · concept · docs/INDEX.md\n"
     "      title: Docs Index\n"
     "      entry: every document above\n"
 )
 
-# Called as `--repo <copy> --artifact <kind> [--path <p>]… [--push]`.
+# Called as `--repo <copy> --artifact <kind> [--path <p>]… [--push]`. `$fixes` is the one kind only
+# a run with a check commits, empty in a run with none.
 _WRAPPER: Final = (
     'repo="$2"; refusal=""\n'
     'given=(); previous=""\n'
@@ -127,6 +144,14 @@ _WRAPPER: Final = (
     '    for path in "${given[@]:1}"; do\n'
     '      if [ -e "$repo/$path" ]; then paths+=("$path"); fi\n'
     "    done\n"
+    "    ;;\n"
+    '  "$fixes")\n'
+    '    if [ "${#given[@]}" -eq 0 ]; then echo "error: no --path"; exit 2; fi\n'
+    "    subject='chore: Apply end-of-run fixes for feat_x'\n"
+    '    paths=("${given[@]}")\n'
+    f'    if [ -f "$refusals/{_KILL_FIXES}" ]; then\n'
+    f'      rm "$refusals/{_KILL_FIXES}"; refusal={_KILL_BEFORE}\n'
+    "    fi\n"
     "    ;;\n"
     "  *)\n"
     '    printf \'%s\\n\' "${*:3}" >>"$refused"\n'
@@ -236,9 +261,11 @@ class DocsCatalogRun:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
         *,
-        checklist: str | None = OPEN_CHECKLIST,
+        checklist: str | None = TICKED_CHECKLIST,
         documents: Mapping[str, str] | None = None,
         parity: bool = False,
+        reference_name: str | None = None,
+        check: PlantedCheck | None = None,
     ) -> None:
         monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
         monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -255,20 +282,14 @@ class DocsCatalogRun:
         self._calls = tmp_path / "document-calls.log"
         self._refusals = tmp_path / "refusals"
         self._drives = 0
-        config = json.dumps(
-            {
-                "defaultBranch": "main",
-                "stateDir": "state",
-                "scriptsDir": "bin",
-                "phases": {"parity": parity, "qa": False, "docs": True},
-                "docs": {"root": "docs"},
-            }
-        )
+        self._parity = parity
+        self._reference_name = reference_name
         planted_dirs = (self.copy, self.main_repo, self._sessions, self._scratch, self._refusals)
         for directory in planted_dirs:
             directory.mkdir()
-        for root in (self.copy, self.main_repo):
-            (root / "devscene.config.json").write_text(config, encoding="utf-8")
+        for root, configured in ((self.copy, None), (self.main_repo, check)):
+            config = self._config(docs=True, check=configured)
+            (root / _CONFIG).write_text(config, encoding="utf-8")
         bin_dir = self.main_repo / "bin"
         plant_drive_scripts(bin_dir, tmp_path / "records", branch=_BRANCH)
         screen = shlex.quote(str(_SCRIPTS / "prompt-injection-screen.sh"))
@@ -276,14 +297,21 @@ class DocsCatalogRun:
         refused = f"refused={shlex.quote(str(self._refused))}\n"
         calls = f"calls={shlex.quote(str(self._calls))}\n"
         refusals = f"refusals={shlex.quote(str(self._refusals))}\n"
-        _script(bin_dir / "commit-on-branch.sh", refused + calls + refusals + _WRAPPER)
+        fixes = f"fixes={'' if check is None else 'end-of-run-fixes'}\n"
+        _script(bin_dir / "commit-on-branch.sh", refused + calls + refusals + fixes + _WRAPPER)
         git(self.copy, "init", "-q", "-b", _BRANCH)
         texts = {_README: "# Docs catalog\n", **(documents or {})}
         if checklist is not None:
             texts[CHECKLIST] = checklist
+        if check is not None:
+            texts[".gitignore"] = _IGNORED
+            entry = check.entry()
+            for script, body in ((entry["check"], check.check), (entry["fix"], check.fix)):
+                if body is not None:
+                    _script(self.main_repo / script, body)
         for relative, text in texts.items():
             self.write(relative, text)
-        planted = [self.copy / relative for relative in ("devscene.config.json", *texts)]
+        planted = [self.copy / relative for relative in (_CONFIG, *texts)]
         commit(self.copy, planted, "fixture")
 
     # --- the run copy ---------------------------------------------------------------------------
@@ -301,6 +329,25 @@ class DocsCatalogRun:
 
     def exists(self, relative: str) -> bool:
         return (self.copy / relative).exists()
+
+    def set_docs_phase(self, *, on: bool) -> None:
+        self.write(_CONFIG, self._config(docs=on))
+        commit(self.copy, [self.copy / _CONFIG], f"turn docs {'on' if on else 'off'}")
+
+    def _config(self, *, docs: bool, check: PlantedCheck | None = None) -> str:
+        document: dict[str, object] = {
+            "projectName": "Acme",
+            "defaultBranch": "main",
+            "stateDir": "state",
+            "scriptsDir": "bin",
+            "phases": {"parity": self._parity, "qa": False, "docs": docs},
+            "docs": {"root": "docs"},
+        }
+        if self._reference_name is not None:
+            document["parity"] = {"referenceName": self._reference_name}
+        if check is not None:
+            document["endOfRunChecks"] = [check.entry()]
+        return json.dumps(document)
 
     def answer(self, n: int, text: str) -> None:
         self.write(f"{PAIRS}/answer_{n}.md", text)
@@ -323,9 +370,16 @@ class DocsCatalogRun:
         kind = _KILL_AFTER if landed else _KILL_BEFORE
         (self._refusals / str(call)).write_text(kind, encoding="utf-8")
 
+    def kill_at_fix_commit(self) -> None:
+        (self._refusals / _KILL_FIXES).touch()
+
     def left_open_lines(self) -> list[str]:
         lines = self._log.read_text(encoding="utf-8").splitlines()
         return [line for line in lines if " stays open: " in line or " stay open: " in line]
+
+    def check_lines(self) -> list[str]:
+        lines = self._log.read_text(encoding="utf-8").splitlines()
+        return [line for line in lines if line.startswith(_CHECKS_PREFIX)]
 
     def uncommitted_documents(self) -> list[str]:
         """The status lines of the docs tree and the docs catalog."""
@@ -387,7 +441,7 @@ class DocsCatalogRun:
         docs_writer: Sequence[Mapping[str, object]] = (),
         docs_reviewer: Sequence[Mapping[str, object]] = (),
     ) -> Drive:
-        """The cut session needs no script. Without `cut` a document commit ends the drive."""
+        """The cut session needs no script. Without `cut` a commit ends the drive."""
         launch = self._planted(SAFE, FLOWS, docs_writer, docs_reviewer, cut)
         before = self._head()
         ended = subprocess.run(

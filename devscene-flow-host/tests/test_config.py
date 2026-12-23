@@ -1,8 +1,9 @@
 """The rule this file exists to enforce: `read_config` reads `stateDir`, `scriptsDir` and `phases`
 from `devscene.config.json` as the bash walker's readers do (`hr_config_dir` / `hr_state_dir`,
 `hr_scripts_dir`, `hr_phase_enabled`), reads `defaultBranch` as a string, `layers` into
-`LayerConfig` values in order, `commands.typecheck` as written or `None` and `docs.root` with no
-trailing `/` or `None`, and raises `RecordError` with one exact line for each record it cannot read.
+`LayerConfig` values in order, `commands.typecheck` as written or `None`, `docs.root` with no
+trailing `/` or `None`, `projectName` and `parity.referenceName` as written or `None`, and raises
+`RecordError` with one exact line for each record it cannot read.
 
 Every case plants its configuration under `tmp_path`; every expected value is written from the
 rules in the task plan, never taken from `read_config`'s output.
@@ -262,6 +263,45 @@ def test_the_docs_root_is_read_with_no_trailing_slash(tmp_path: Path, value: str
 )
 def test_an_unset_or_unusable_docs_root_is_none(tmp_path: Path, text: str) -> None:
     assert read_config(_plant(tmp_path, text)).docs_root is None
+
+
+def test_the_project_name_is_read(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "projectName": "Notes App"}')
+    assert read_config(root).project_name == "Notes App"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"defaultBranch": "main"}',
+        '{"defaultBranch": "main", "projectName": null}',
+        '{"defaultBranch": "main", "projectName": ""}',
+        '{"defaultBranch": "main", "projectName": 3}',
+    ],
+)
+def test_an_unset_or_unusable_project_name_is_none(tmp_path: Path, text: str) -> None:
+    assert read_config(_plant(tmp_path, text)).project_name is None
+
+
+def test_the_reference_name_is_read(tmp_path: Path) -> None:
+    root = _plant(tmp_path, '{"defaultBranch": "main", "parity": {"referenceName": "the old app"}}')
+    assert read_config(root).reference_name == "the old app"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"defaultBranch": "main"}',
+        '{"defaultBranch": "main", "parity": null}',
+        '{"defaultBranch": "main", "parity": [{"referenceName": "the old app"}]}',
+        '{"defaultBranch": "main", "parity": {}}',
+        '{"defaultBranch": "main", "parity": {"referenceName": null}}',
+        '{"defaultBranch": "main", "parity": {"referenceName": ""}}',
+        '{"defaultBranch": "main", "parity": {"referenceName": 3}}',
+    ],
+)
+def test_an_unset_or_unusable_reference_name_is_none(tmp_path: Path, text: str) -> None:
+    assert read_config(_plant(tmp_path, text)).reference_name is None
 
 
 def test_a_malformed_end_of_run_checks_list_does_not_break_the_read(tmp_path: Path) -> None:
