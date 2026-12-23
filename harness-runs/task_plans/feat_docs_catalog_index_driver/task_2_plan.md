@@ -19,6 +19,8 @@
 - [ ] Update the header (**THE SEQUENCE**, **THE DRIVER'S ARGV**, **READY only when**) and `planning_driver_run`'s comment: a docs run's driver writes every entry, the `INDEX` included, runs the end-of-run checks and hands off only at `done`. Leave no mention of a `checklist` hand-off or of the removed literal.
 - [ ] Tests: `DOCS_HANDOFF` becomes `next: done`, and the stub driver's `files` tick the checklist where a case ends `completed`. Every docs case, local and job, asserts no `engine` call. Add `next: checklist` on a docs run: `failed`, no session, nothing archived. `DOCS_FILES` follows the readiness list. Delete `DOCS_STARTED`, `DOCS_HANDOFF_CLAUSE`, the case *"the docs-run-started literal is the one the docs command reads"* and the case whose session leaves an entry open; the resume after `stopped: unfinished` covers the last. Bring the suite header in line.
 
+**Deviations from plan:** "Nothing archived" on `next: checklist` holds for `planning_driver_run`. `classify_run_exit` still archives every pair answered before launch on any non-pause exit, as it does for every failed drive of any engine. The test therefore has the driver leave a lone `answer_1.md` during the drive and name it as consumed, so it shows that the watcher does not archive it.
+
 **Verification:**
 
 - `npm test --workspace cli -- test/watcher-planning-driver.test.mjs` passes.

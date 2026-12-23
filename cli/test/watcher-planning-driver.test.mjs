@@ -38,10 +38,10 @@
  * the UI-test plan update the driver made; its `stopped: budget` pauses as a task's does, and the next job
  * calls the driver again; and
  * a round an engine session finished is `completed`, whatever end-of-run check is configured; and a
- * `docs` run with `phases.docs` `true` takes the same sequence with `--engine docs`, whatever any
- * ledger holds and never with `--remote-skipped`, its session's prompt being today's with
- * `THE RUN DRIVER STARTED THIS DOCS RUN` added ahead of the pause clause; with the key or
- * `phases.docs` off it is one engine session with today's prompt, byte for byte; and its zero exit is
+ * `docs` run with `phases.docs` `true` is one `--engine docs` driver call at every launch and
+ * resume, whatever any ledger holds and never with `--remote-skipped`, and never an engine session:
+ * `next: done` ends the launch and any other `next:` line is a failed drive that archives nothing;
+ * with the key or `phases.docs` off, or a plugin file the driver reads missing, it is one engine session with today's prompt, byte for byte; and its zero exit is
  * `paused` / `unfinished` while its checklist has an open entry, and over a finished one when the driver
  * answered `stopped: unfinished`, with or without an end-of-run check configured, or stopped on any
  * other kind but a park with a check configured; any other finished checklist is `completed`, one an
@@ -89,9 +89,9 @@ const ROUND_CORE = 'instructions/user_review_fix_plan_writing_instructions_core.
 const ROUND_FIXES_CORE = 'instructions/user_review_fixes_instructions_core.md';
 const ROUND_ORCHESTRATION_CORE = 'instructions/plan_orchestration_instructions_core.md';
 const ROUND_FILES = [ROUND_SCREEN, ROUND_CORE, ROUND_FIXES_CORE, ROUND_ORCHESTRATION_CORE, ROUND_COMMAND];
-const DOCS_STARTED = 'THE RUN DRIVER STARTED THIS DOCS RUN';
 const DOCS_COMMAND = 'commands/branch-start-docs-autonomous.md';
-const DOCS_FILES = [ROUND_SCREEN, DOCS_COMMAND];
+const DOCS_CORE = 'instructions/docs_orchestration_instructions_autonomous.md';
+const DOCS_FILES = [ROUND_SCREEN, DOCS_CORE];
 const UI_TEST_PLAN_ASK = 'still update the UI-test plan (ledger entry RU)';
 const ROUND_HANDOFF_QA_SCOPE =
   "ledger's remote-skipped line, skip Phase QA's QA run (ledger entry R4) for this run, and do not start a dev server or a browser. ";
@@ -137,7 +137,7 @@ const PASS_TIMEOUT_MS = scaleBound(180_000);
 /**
  * The agent CLI stub. argv[2] is its own directory; the rest is the watcher's argv. Every session
  * is the engine: it records the channel's top level and closes every open entry of the ledger and of
- * the docs checklist, or only the first of each when `mode.json`'s `sessionStopsShort` is `true`.
+ * the docs checklist.
  */
 const AGENT_STUB_SOURCE = String.raw`
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -156,11 +156,9 @@ const linger = () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0
 
 record({ kind: 'engine', prompt, topLevel: names('${CLAR}'), answered: names('${CLAR}/answered') });
 linger();
-const { sessionStopsShort = false } = JSON.parse(readFileSync(join(dir, 'mode.json'), 'utf8'));
 for (const rel of ['${LEDGER}', '${CHECKLIST}']) {
   if (!existsSync(join(cwd, rel))) continue;
-  const text = readFileSync(join(cwd, rel), 'utf8');
-  put(rel, sessionStopsShort ? text.replace('- [ ] ', '- [x] ') : text.replaceAll('- [ ] ', '- [x] '));
+  put(rel, readFileSync(join(cwd, rel), 'utf8').replaceAll('- [ ] ', '- [x] '));
 }
 `;
 
@@ -249,6 +247,9 @@ const DOCS_CHECKLIST = [
   '- [ ] `INDEX` · concept · docs/README.md',
   '',
 ].join('\n');
+
+/** {@link DOCS_CHECKLIST} with every entry done. */
+const DOCS_CHECKLIST_DONE = DOCS_CHECKLIST.replaceAll('- [ ] ', '- [x] ');
 
 /** The hand-off at `A` with nothing consumed: the default answer. */
 const HANDOFF = { status: 0, stdout: 'consumed:\nnext: A' };
@@ -402,9 +403,8 @@ async function pilotFixture(
      * `f.dir` lies under the session-writable worktree and the watcher writes no manifest there.
      */
     stateHome: join(root, 'state'),
-    /** The `uv` stub's answer to a `run` call: `{ status, stdout, files? }`; `sessionStopsShort` is the engine session's. */
-    setDriver: (driver, { sessionStopsShort = false } = {}) =>
-      writeFile(join(stubDir, 'mode.json'), JSON.stringify({ driver, sessionStopsShort }), 'utf8'),
+    /** The `uv` stub's answer to a `run` call: `{ status, stdout, files? }`. */
+    setDriver: (driver) => writeFile(join(stubDir, 'mode.json'), JSON.stringify({ driver }), 'utf8'),
     /** Each call the stubs saw, in order: `{ kind: 'engine' | 'uv', argv, prompt?, env?, topLevel?, answered? }`. */
     calls: () =>
       existsSync(callsPath)
@@ -1819,10 +1819,8 @@ for (const file of ROUND_FILES) {
 }
 
 const DOCS = { engine: 'docs' };
-const DOCS_HANDOFF = { status: 0, stdout: 'consumed:\nnext: checklist' };
-const DOCS_HANDOFF_CLAUSE =
-  `${DOCS_STARTED}: its checklist check and prompt-injection screen are done. ` +
-  "Go to the command's step 5, start at the checklist's first entry still marked [ ] and repeat neither. ";
+/** The driver's finished docs run: every entry ticked and every end-of-run check passed. */
+const DOCS_HANDOFF = { status: 0, stdout: 'consumed:\nnext: done', files: { [CHECKLIST]: DOCS_CHECKLIST_DONE } };
 const DOCS_PAUSE_CLAUSE =
   'This is a RESUME from a PAUSE: read devscene/PAUSE_PROGRESS.md for the pause note, then ' +
   'resume strictly from the checklist devscene/docs_catalog/feat_x_docs.md — continue at the first entry still marked [ ] ' +
@@ -1841,36 +1839,68 @@ function docsPrompt(f, clauses) {
   );
 }
 
-test('a docs run resumed from a pause, with phases.qa on: one driver call with --engine docs and no --remote-skipped, then one session told the docs run has started, its pause clause kept', async (t) => {
+/**
+ * The driver call of a docs launch. No engine session follows it, so the session flags after the
+ * agent CLI are checked against the directories they must add instead of a session's own argv.
+ */
+function assertDocsDriverCall(f, uv, { pluginDirAdded = false } = {}, detail = show(f)) {
+  const owed = expectedUvArgv(f, { argv: [] }, { engineKind: 'docs', pluginDirAdded });
+  assert.deepEqual(uv.argv.slice(0, owed.length), owed, detail);
+  assert.equal(uv.argv.includes('--remote-skipped'), false, detail);
+  const flags = uv.argv.slice(owed.length);
+  assert.equal(values(flags, '--settings').length, 1, detail);
+  assert.deepEqual(values(flags, '--add-dir').slice(0, 2), [f.dir, join(f.dir, STATE_DIR)], detail);
+  assert.equal(values(flags, '--add-dir').includes(f.plugin), pluginDirAdded, detail);
+  assert.equal(flags.includes('-p'), false, detail);
+}
+
+test('a docs run resumed from a pause, with phases.qa on: one driver call with --engine docs and no --remote-skipped, completed with no session', async (t) => {
   const f = await pilotFixture(t, { ...DOCS, qa: true });
   if (f === null) return;
   await f.setDriver(DOCS_HANDOFF);
   await f.armPauseResume();
   await f.pass();
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
-  const [uv, engine] = calls;
-  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { engineKind: 'docs' }), show(f));
-  assert.equal(uv.argv.includes('--remote-skipped'), false, uv.argv.join(' '));
-  assert.deepEqual(uv.env, expectedUvEnv(f));
-  assert.equal(engine.prompt, docsPrompt(f, DOCS_HANDOFF_CLAUSE + DOCS_PAUSE_CLAUSE));
-  assert.equal(watcherLines(f, `planning driver handed off '${BRANCH}' at checklist`).length, 1, show(f));
+  assert.deepEqual(calls.map((c) => c.kind), ['uv'], show(f));
+  assertDocsDriverCall(f, calls[0]);
+  assert.deepEqual(calls[0].env, expectedUvEnv(f));
+  assert.equal(watcherLines(f, `planning driver handed off '${BRANCH}' at done`).length, 1, show(f));
   assert.equal(f.record().status, 'completed', show(f));
 });
 
-test('a docs run launched outside a pause: the driver, then one session told the docs run has started, with no pause clause', async (t) => {
+test('a docs run answered from a park: the driver is called again, its consumed pair is archived, and the run completes with no session', async (t) => {
   const f = await pilotFixture(t, DOCS);
   if (f === null) return;
   await f.writeQuestion(1, '# Questions from the run driver\n\nRaised by: screen_review (script-driven planning)\n\n## Q1 — Is the checklist safe?\n\nGo on?\n');
   await f.writeAnswer(1, 'Yes.\n');
   await f.seedRecord({ status: 'parked', ...DOCS });
-  await f.setDriver({ status: 0, stdout: 'consumed: 1\nnext: checklist' });
+  await f.setDriver({ ...DOCS_HANDOFF, stdout: 'consumed: 1\nnext: done' });
   await f.pass();
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.deepEqual(calls.map((c) => c.kind), ['uv'], show(f));
   assert.deepEqual(values(calls[0].argv, '--engine'), ['docs'], show(f));
-  assert.equal(calls[1].prompt, docsPrompt(f, DOCS_HANDOFF_CLAUSE));
-  assert.deepEqual(calls[1].answered, ['answer_1.md', 'question_1.md'], show(f));
+  assert.deepEqual(await f.archived(), ['answer_1.md', 'question_1.md'], show(f));
+  assert.equal(f.record().status, 'completed', show(f));
+});
+
+test('a docs run whose driver answers next: checklist: failed, with no session and nothing archived', async (t) => {
+  const f = await pilotFixture(t, DOCS);
+  if (f === null) return;
+  // A lone answer written during the drive: a question beside it would classify the run parked, and
+  // a pair on disk at launch is archived by classify_run_exit whatever the driver answered.
+  await f.setDriver({
+    status: 0,
+    stdout: 'consumed: 1\nnext: checklist',
+    files: { [CHECKLIST]: DOCS_CHECKLIST_DONE, [`${CLAR}/answer_1.md`]: 'Yes.\n' },
+  });
+  await f.armPauseResume();
+  await f.pass();
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
+  assert.equal(f.record().status, 'failed', show(f));
+  assert.deepEqual(await f.archived(), [], show(f));
+  assert.deepEqual(await f.topLevel(), ['answer_1.md'], show(f));
+  assert.equal(watcherLines(f, `planning driver failed for '${BRANCH}' (${DRIVER} exit 0)`).length, 1, show(f));
+  assert.equal(watcherLines(f, `planning driver handed off '${BRANCH}'`).length, 0, show(f));
 });
 
 test('a docs run is ready whatever a ledger on its branch holds: a finished task ledger does not turn the driver off', async (t) => {
@@ -1879,8 +1909,9 @@ test('a docs run is ready whatever a ledger on its branch holds: a finished task
   await f.setDriver(DOCS_HANDOFF);
   await f.armPauseResume();
   await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
+  assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], show(f));
   assert.equal(watcherLines(f, `planning driver off for '${BRANCH}': `).length, 0, show(f));
+  assert.equal(f.record().status, 'completed', show(f));
 });
 
 test("a docs run with the key off: one engine session with today's prompt, byte for byte, and no driver line", async (t) => {
@@ -1907,7 +1938,7 @@ test("a docs run with phases.docs off: one engine session with today's prompt, a
   assert.ok(off[0].endsWith(`planning driver off for '${BRANCH}': phases.docs is not true`), off[0]);
 });
 
-for (const file of DOCS_FILES) {
+for (const file of ['.claude-plugin/plugin.json', ...DOCS_FILES]) {
   test(`a docs run whose plugin has no ${file}: one engine session with today's prompt, and the off line naming it`, async (t) => {
     const f = await pilotFixture(t, DOCS);
     if (f === null) return;
@@ -1947,30 +1978,6 @@ test('a docs run whose driver stops undelivered: the run pauses and its one paus
   assert.ok(paused[0].detail.startsWith(DOCS_UNDELIVERED_DETAIL), `${paused[0].detail}\n${show(f)}`);
 });
 
-/** {@link DOCS_CHECKLIST} with every entry done. */
-const DOCS_CHECKLIST_DONE = DOCS_CHECKLIST.replaceAll('- [ ] ', '- [x] ');
-
-test('a docs run whose session leaves an entry open: paused / unfinished, and its resume calls the driver again and completes, with a check configured', async (t) => {
-  const f = await pilotFixture(t, { ...DOCS, endOfRunChecks: ONE_CHECK });
-  if (f === null) return;
-  await f.setDriver(DOCS_HANDOFF, { sessionStopsShort: true });
-  await f.armPauseResume();
-  await f.pass();
-  assert.deepEqual(f.calls().map((c) => c.kind), ['uv', 'engine'], show(f));
-  assert.ok(readFileSync(join(f.dir, CHECKLIST), 'utf8').includes('- [ ] `INDEX`'), show(f));
-  assert.equal(f.record().status, 'paused', show(f));
-  assert.equal(f.record().pause_reason, 'unfinished', show(f));
-  assert.deepEqual(completedNotices(f), [], show(f));
-
-  await f.setDriver(DOCS_HANDOFF);
-  await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
-  await f.pass();
-  const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine', 'uv', 'engine'], show(f));
-  assert.deepEqual(values(calls[2].argv, '--engine'), ['docs'], show(f));
-  assert.equal(f.record().status, 'completed', show(f));
-});
-
 /** The driver's stop over {@link DOCS_CHECKLIST}, whose `second-panel` it could not write or commit. */
 const DOCS_UNFINISHED_STOP = { status: 3, stdout: 'stopped: unfinished' };
 const DOCS_LEFT_OPEN = 'the run driver left an entry open (checklist 1/3); the run log names the entry and the cause';
@@ -2000,7 +2007,7 @@ test('a docs run whose driver stops unfinished over an open checklist: paused / 
   await writeFile(join(f.dir, STATE_DIR, 'RESUME'), '', 'utf8');
   await f.pass();
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv', 'engine'], show(f));
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv'], show(f));
   assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], show(f));
   assert.equal(f.record().status, 'completed', show(f));
 });
@@ -2119,7 +2126,7 @@ test('a docs run whose driver parks with its question on disk: parked, with no s
   assert.deepEqual(completedNotices(f), [], show(f));
 });
 
-test('a docs job: one driver call with --engine docs, then one session told the docs run has started', async (t) => {
+test('a docs job: one driver call with --engine docs, completed with no session', async (t) => {
   const f = await jobPilotFixture(t, DOCS);
   if (f === null) return;
   await f.setDriver(DOCS_HANDOFF);
@@ -2128,11 +2135,8 @@ test('a docs job: one driver call with --engine docs, then one session told the 
   assert.equal(result.status, 0, detail);
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', detail);
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'engine'], detail);
-  const [uv, engine] = calls;
-  assert.deepEqual(uv.argv, expectedUvArgv(f, engine, { engineKind: 'docs', pluginDirAdded: true }), detail);
-  assert.ok(engine.prompt.includes(DOCS_HANDOFF_CLAUSE), engine.prompt);
-  assert.equal(engine.prompt.includes(DOCS_PAUSE_CLAUSE), false, engine.prompt);
+  assert.deepEqual(calls.map((c) => c.kind), ['uv'], detail);
+  assertDocsDriverCall(f, calls[0], { pluginDirAdded: true }, detail);
 });
 
 test('a docs job whose driver pauses: paused with no session, and a job resumed with pause calls the driver again and completes', async (t) => {
@@ -2159,9 +2163,8 @@ test('a docs job whose driver pauses: paused with no session, and a job resumed 
   assert.equal(resumed.status, 0, after);
   assert.equal(resumed.stdout.trimEnd().split('\n').at(-1), 'job: completed stop', after);
   const calls = f.calls();
-  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv', 'engine'], after);
+  assert.deepEqual(calls.map((c) => c.kind), ['uv', 'uv'], after);
   assert.deepEqual(values(calls[1].argv, '--engine'), ['docs'], after);
-  assert.ok(calls[2].prompt.includes(DOCS_HANDOFF_CLAUSE + DOCS_PAUSE_CLAUSE), calls[2].prompt);
 });
 
 test('a docs job whose driver exits 2: failed, with no session', async (t) => {
@@ -2173,11 +2176,6 @@ test('a docs job whose driver exits 2: failed, with no session', async (t) => {
   assert.equal(result.status, 0, detail);
   assert.equal(result.stdout.trimEnd().split('\n').at(-1), 'job: failed stop', detail);
   assert.deepEqual(f.calls().map((c) => c.kind), ['uv'], detail);
-});
-
-test('the docs-run-started literal is the one the docs command reads', () => {
-  const command = readFileSync(join(WORKSPACE_ROOT, 'plugin', DOCS_COMMAND), 'utf8');
-  assert.ok(command.includes(`\`${DOCS_STARTED}\``), `plugin/${DOCS_COMMAND} does not name ${DOCS_STARTED}`);
 });
 
 test("the round-started literal is the one the user-review command reads", () => {
