@@ -1,0 +1,14 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule — .claude/context/devscene-run-report.md: its `## The internal layers`, `## Rendering and the summary file`, `## Errors and output` and `## What accompanies a new unit here` list only the task run's and a round's sections, the templates `task_run.md` and `review_round.md`, and the verbs `write`, `write-round` and `put-back`. The restatement adds the docs catalog run's section `## Docs catalog run`, its template `docs_catalog.md`, its readers and renderer, and the verb `write-docs`, which exits 2 while a checklist entry is open or `phases.docs` is off. Follow-up: a supervised `/devscene:analyze devscene-run-report` or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: its `## The internal layers` says this package reaches the run summary only by running `run-summary.sh` with `write <branch>` for a task run or `write-round <branch>` for a user-review round. The restatement adds `write-docs <branch>` for a docs catalog run. Follow-up: a supervised `/devscene:analyze devscene-flow-host` or a hand edit.",
+        "stale-rule — .claude/context/devscene-flow-host.md: the rule that this package reaches the run summary only by running run-summary.sh with `write <branch>` for a task run or `write-round <branch>` for a user-review round. The restatement adds `write-docs <branch>` for a docs catalog run. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule — .claude/context/devscene-run-report.md: the rules listing two section renderers and templates, two `append_section` headings, the accepted command lines `write`, `write-round` and `put-back`, and the verbs that print `written:` or `unchanged:` with the section. The restatement adds the docs catalog section's renderer, its template, the heading `## Docs catalog run` and the verb `write-docs <branch>`. Follow-up: a supervised `/devscene:analyze devscene-run-report` re-run or a hand edit.",
+        "stale-rule — .claude/context/plugin.md: `## Cores, forks and the single-owner rule` says the autonomous docs flow commits through the wrapper's subject form `<path>... -- <subject>`. The restatement limits that to the flow's document commits and adds that its run summary section is committed with `--artifact run-summary --push`. Follow-up: a supervised `/devscene:analyze plugin` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}
