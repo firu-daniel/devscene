@@ -23,3 +23,7 @@
 
 - `test_docs_catalog_documents_failures_drive.py` passes.
 - Every case asserts the driver's whole answer, the log line and the checklist's bytes, on disk and at `HEAD`.
+
+**Deviations from plan:**
+
+- `test_docs_catalog_documents_drive.py`, `test_docs_catalog_setup_drive.py` and `test_docs_catalog_setup_interruptions.py` use the changed support module but were not run, since this task does not edit them: deferred to the Run gates phase. That they keep passing rests on reading: with no call to `refuse_document_commits` the wrapper stub acts as before, and no existing name or default changed.

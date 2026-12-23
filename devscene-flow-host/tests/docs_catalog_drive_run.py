@@ -28,7 +28,9 @@ real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fak
   `unit-commit-lib.sh` → `ucl_artifact` gives; for `docs-catalog-document`, the document, the
   checklist and each other `--path` that exists, under `docs: ` and the document's first heading.
   It refuses a document that is no regular file, and answers exit `3` when nothing is staged, as
-  the real one does. `document_calls` holds every document call.
+  the real one does. `document_calls` holds every document call. `refuse_document_commits` makes it
+  refuse the calls named, counted from 1 over every drive, once their paths are staged.
+- `left_open_lines` is every line of the drive log that says an entry stays open, over every drive.
 
 Deliberately not covered:
 - The real wrapper's other refusals, its cut of a long subject and its push: the `cli` suite's.
@@ -75,6 +77,8 @@ PARITY_GAPS: Final = "state/docs_catalog/parity_gaps.md"
 PAIRS: Final = "state/clarifications/feat_x"
 DOCS_WRITER: Final = "devscene:docs-writer"
 DOCS_REVIEWER: Final = "devscene:docs-reviewer"
+REFUSED: Final = "refused"
+REF_LOCK: Final = "ref-lock"
 OPEN_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
@@ -89,7 +93,7 @@ OPEN_CHECKLIST: Final = (
 
 # Called as `--repo <copy> --artifact <kind> [--path <p>]… [--push]`.
 _WRAPPER: Final = (
-    'repo="$2"\n'
+    'repo="$2"; refusal=""\n'
     'given=(); previous=""\n'
     'for word in "$@"; do\n'
     '  if [ "$previous" = --path ]; then given+=("$word"); fi\n'
@@ -102,6 +106,8 @@ _WRAPPER: Final = (
     "    ;;\n"
     "  docs-catalog-document)\n"
     '    printf \'%s\\n\' "${*:3}" >>"$calls"\n'
+    '    planned="$refusals/$(grep -c . "$calls")"\n'
+    '    if [ -f "$planned" ]; then refusal="$(cat "$planned")"; fi\n'
     '    document="${given[0]}"\n'
     '    if [ ! -f "$repo/$document" ]; then\n'
     "      echo \"error: refusing to commit: --path '$document' is not a regular file\"\n"
@@ -120,6 +126,10 @@ _WRAPPER: Final = (
     "esac\n"
     'g() { git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
     'g add -- "${paths[@]}" || exit 1\n'
+    'case "$refusal" in\n'
+    f'  {REFUSED}) echo "error: the commit was refused"; exit 1 ;;\n'
+    f'  {REF_LOCK}) echo "error: the ref is locked"; exit 4 ;;\n'
+    "esac\n"
     'if g diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi\n'
     'files="$(g diff --cached --name-only | grep -c .)"\n'
     'g commit -q -m "$subject" >&2 || exit 1\n'
@@ -226,6 +236,7 @@ class DocsCatalogRun:
         self._scratch = tmp_path / "scratch"
         self._refused = tmp_path / "refused-commits.log"
         self._calls = tmp_path / "document-calls.log"
+        self._refusals = tmp_path / "refusals"
         self._drives = 0
         config = json.dumps(
             {
@@ -236,7 +247,8 @@ class DocsCatalogRun:
                 "docs": {"root": "docs"},
             }
         )
-        for directory in (self.copy, self.main_repo, self._sessions, self._scratch):
+        planted_dirs = (self.copy, self.main_repo, self._sessions, self._scratch, self._refusals)
+        for directory in planted_dirs:
             directory.mkdir()
         for root in (self.copy, self.main_repo):
             (root / "devscene.config.json").write_text(config, encoding="utf-8")
@@ -246,7 +258,8 @@ class DocsCatalogRun:
         _script(bin_dir / "prompt-injection-screen.sh", f'exec bash {screen} "$@"\n')
         refused = f"refused={shlex.quote(str(self._refused))}\n"
         calls = f"calls={shlex.quote(str(self._calls))}\n"
-        _script(bin_dir / "commit-on-branch.sh", refused + calls + _WRAPPER)
+        refusals = f"refusals={shlex.quote(str(self._refusals))}\n"
+        _script(bin_dir / "commit-on-branch.sh", refused + calls + refusals + _WRAPPER)
         git(self.copy, "init", "-q", "-b", _BRANCH)
         texts = {_README: "# Docs catalog\n", **(documents or {})}
         if checklist is not None:
@@ -283,6 +296,15 @@ class DocsCatalogRun:
         if not self._calls.exists():
             return []
         return self._calls.read_text(encoding="utf-8").splitlines()
+
+    def refuse_document_commits(self, refusals: Mapping[int, str]) -> None:
+        """Each call's number to `REFUSED` or `REF_LOCK`."""
+        for call, kind in refusals.items():
+            (self._refusals / str(call)).write_text(kind, encoding="utf-8")
+
+    def left_open_lines(self) -> list[str]:
+        lines = self._log.read_text(encoding="utf-8").splitlines()
+        return [line for line in lines if " stays open: " in line or " stay open: " in line]
 
     def uncommitted_documents(self) -> list[str]:
         """The status lines of the docs tree and the docs catalog."""
