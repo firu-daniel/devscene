@@ -30,7 +30,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 2. [x] **Task 2** — Give the catalog loop its three dispatch blocks _(layer: plugin)_ _(points: 10)_
 3. [x] **Task 3** — Ship the `docs_catalog_documents` graph _(layer: cli)_ _(points: 10)_
 4. [x] **Task 4** — Read the docs checklist and its entries _(layer: devscene-flow-host)_ _(points: 15)_
-5. [ ] **Task 5** — Tick a checklist entry and undo a tick no commit holds _(layer: devscene-flow-host)_ _(points: 10)_
+5. [x] **Task 5** — Tick a checklist entry and undo a tick no commit holds _(layer: devscene-flow-host)_ _(points: 10)_
 6. [ ] **Task 6** — Let the documents executor serve a catalog run _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Build the catalog prompts _(layer: devscene-flow-host)_ _(points: 15)_
 8. [ ] **Task 8** — Share the needs-review entries and append parity gaps _(layer: devscene-flow-host)_ _(points: 15)_

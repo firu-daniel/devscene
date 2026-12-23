@@ -23,3 +23,8 @@
 
 - `devscene-flow-host/tests/test_catalog_ticks.py` passes over real git repositories under `tmp_path`.
 - After `reopen_uncommitted_ticks`, every entry ticked on disk has its own entry ticked at `HEAD`, with the same digest or the same `key`, and no entry ticked at `HEAD` lost its tick to a text edit.
+
+**Deviations from plan:**
+
+- **Assumption:** the returned box lines read as they do after opening (`- [ ] …`), without blanks around them; reversible, since Task 12 only narrates them.
+- **Assumption:** a checklist on disk that is not UTF-8 text is a `RecordError` worded as `committed_text` words it; reversible, since no caller exists yet.
