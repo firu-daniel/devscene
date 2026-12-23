@@ -17,6 +17,10 @@
 - [ ] **This supersedes:** in `### A user-review round's closing entries`, the hand-off at `R5d` in its opening paragraph and in its **Not yet run.**, and that the docs phase stays with the engine session; and, in the later round sections, any statement that a round with the docs phase on is always handed off at `R5d`. The earlier sections stay as the record of what was decided then.
 - [ ] **Not yet run.**: that no real run has walked the row, locally or in a GitHub job, what a real one still has to show, and which suites hold the behaviour with the agents stubbed. In `docs/watcher.md`, add `### A user-review round's docs phase` to the list named above.
 
+**Deviations from plan:**
+
+- The section supersedes statements of `### A user-review round's closing entries` only: `grep -n "R5d" docs/flow-graph-walker.md`, run before the edit, matched no line of a later round section, so no later statement hands a round off at `R5d`.
+
 **Verification:**
 
 - Every module, constant and suite the section cites exists under the name given.
