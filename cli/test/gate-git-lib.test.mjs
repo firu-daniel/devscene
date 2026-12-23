@@ -42,7 +42,8 @@ echo "rc=$rc"
 [ "$PATH" = "$path_before" ] && echo "path=same" || echo "path=$PATH"
 [ "$(answers)" = "$answers_before" ] && echo "answers=same" || echo "answers=$(answers)"
 echo "git=$(command -v git)"
-echo "child=$(bash -c 'git --version')"
+# Only through the link: any other answer here is the host's own git, Apple's shim on a Mac.
+[ "$(command -v git)" = "$1/git-bin/git" ] && echo "child=$(bash -c 'git --version')"
 echo "link_dir=$([ -e "$1/git-bin" ] && ls -A "$1/git-bin" || echo absent)"
 `;
 
