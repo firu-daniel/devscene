@@ -61,7 +61,7 @@ Research records under `docs/*-research/`, the frozen capture under `examples/` 
 
 | # | Site | Copy | Evidence | Disposition | Owning task or reason |
 |---|---|---|---|---|---|
-| 1 | `plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Resume`, `## Per-entry loop` | — | entry 1 | `change` | Task 2 |
+| 1 | `plugin/instructions/docs_orchestration_instructions_autonomous.md` → `## Per-entry loop` | — | entry 1 | `change` | Task 2 |
 | 2 | `devscene-flow-host/README.md` → **A docs catalog run's start.**, **The phase table.** and the command's answers | — | entry 1 | `change` | Task 16 |
 | 3 | `cli/README.md` → the paragraph on the graphs only the run driver walks | — | entry 1 | `change` | Task 18 |
 | 4 | `cli/templates/scripts/README.md` → the same list | — | entry 1 | `change` | Task 18 |
@@ -79,7 +79,7 @@ Research records under `docs/*-research/`, the frozen capture under `examples/` 
 | 16 | `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here` | — | entry 1 | `no-change` | a conventions document; its engine-row rule asks every row for a resolved check, which the `docs` engine's row has none of because it owns no ledger entry; reported as `corpus_staleness`. The rule's other two items, the table row and the runner, hold and are Task 12's |
 | 17 | `plugin/commands/branch-start-docs-autonomous.md` | — | entry 1 | `no-change` | the hand-off sentence and the skip it controls are unchanged; the loop starts at the first open entry |
 | 18 | `plugin/commands/branch-status.md` | — | entry 1 | `no-change` | a docs catalog run still keeps its checklist and prints no ledger line |
-| 19 | `plugin/instructions/prompt_injection_screen.md` | — | entry 1 | `no-change` | the screen does not change |
+| 19 | `plugin/instructions/prompt_injection_screen.md` → `## The steps`, steps 0 and 4 | — | entry 1 | `change` | Task 2 |
 | 20 | `plugin/instructions/untrusted_input.md` | — | entry 1 | `no-change` | already names the checklist and each entry blob as task data |
 | 21 | `docs/outer-loop-verification.md` → the `docs` row | — | entry 1 | `no-change` | a record of measured prompts |
 | 22 | `docs/retrieval.md` | — | entry 1 | `no-change` | says which agents query the index; neither docs agent does |
