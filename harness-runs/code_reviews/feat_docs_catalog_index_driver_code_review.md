@@ -15,7 +15,7 @@ The change does what the task prompt asks. The `INDEX` is taken last, through th
 ## Phase 2 Readiness — Ordered Fix List
 
 1. [x] **Finding 2** — Add the new decision section to the pointer in `docs/watcher.md` _(layer: general)_
-2. [ ] **Finding 1** — Give `/devscene:branch-status` a case for `stopped: unfinished` over a finished checklist _(layer: plugin)_
+2. [x] **Finding 1** — Give `/devscene:branch-status` a case for `stopped: unfinished` over a finished checklist _(layer: plugin)_
 3. [ ] **Finding 3** — Import `index_path` where two modules still build the index's path _(layer: devscene-flow-host)_
 
 ---
