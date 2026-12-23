@@ -23,3 +23,5 @@ Why the third place matters: a drive killed between the tick on disk and its com
 **Verification:**
 
 - `tests/test_commit_points.py`, `tests/test_entry_ticks.py` and `tests/test_fix_item_entry.py` pass.
+
+**Deviations from plan:** The plan names two messages listing the entries in the tests; `tests/test_commit_points.py` asserts the list in three (`P4`, `B` and `E` refused), and all three carry `R5d`.
