@@ -1,5 +1,12 @@
 {
   "reports": {
+    "branch-reviewer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table, its built-subject rule and the exception in its fixed-form rule name only `--artifact docs-document`; this branch adds `docs-catalog-document`, whose built subject is `docs: <title>`. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → ## What accompanies a new unit here, row `A new engine row`, asks every row for a resolved check, and the `docs` engine's documents row has none because it owns no ledger entry. In the same document, ## Errors says a failed function call resumes at its own node except in two setup rows, and the documents row now also starts its graph again. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit."
+      ],
+      "returns": 1
+    },
     "task-plan-writer": {
       "corpus_staleness": [
         "stale-rule: .claude/context/conventions.md → ## Commit-message policy. Its commit-class table and its built-subject rule know only `--artifact docs-document` with `docs: <new|update> <title>`, and name that kind as the only exception to the fixed-form table. This branch adds `--artifact docs-catalog-document`, whose built subject is `docs: <title>`. The restatement would name both kinds in the table, the built-subject paragraph and the exception. Follow-up: a supervised `/devscene:analyze` re-run on that document, or a hand edit.",
