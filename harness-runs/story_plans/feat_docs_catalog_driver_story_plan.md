@@ -40,7 +40,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 12. [x] **Task 12** — Drive the documents row after the start _(layer: devscene-flow-host)_ _(points: 20)_
 13. [x] **Task 13** — Prove the documents through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 14. [x] **Task 14** — Prove an entry left open ends the run _(layer: devscene-flow-host)_ _(points: 15)_
-15. [ ] **Task 15** — Prove an interrupted run goes on at its step _(layer: devscene-flow-host)_ _(points: 20)_
+15. [x] **Task 15** — Prove an interrupted run goes on at its step _(layer: devscene-flow-host)_ _(points: 20)_
 16. [ ] **Task 16** — Describe the documents row in the flow host README _(layer: devscene-flow-host)_ _(points: 8)_
 17. [ ] **Task 17** — Read the driver's `unfinished` stop in the watcher _(layer: cli)_ _(points: 15)_
 18. [ ] **Task 18** — Update the shipped descriptions of the driver _(layer: cli)_ _(points: 8)_

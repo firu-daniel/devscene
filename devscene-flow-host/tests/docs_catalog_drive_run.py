@@ -15,7 +15,10 @@ checkout `main`, carrying the commit wrapper below, a screen script that hands e
 real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fakes.
 - `drive` runs `main` once in this process. `killed_drive` runs it as a process of its own, holds
   the reviewer open, and ends the driver with `SIGKILL` once that session has started.
-- Every drive, `killed_drive`'s child included, runs with `PD_BACKOFF_SECS` at `0`.
+- `drive_until_killed` runs it as a process of its own too, which must die of `SIGKILL`: at `cut`, a
+  docs agent's session that writes `leaving` and never answers, or at the document commit
+  `kill_at_document_commit` names.
+- Every drive, a child process's included, runs with `PD_BACKOFF_SECS` at `0`.
 - `Reviewer` scripts every screen session of one drive: `steps` are `fake_claude.py`'s, and each
   path in `raises` is created, empty, before the session says anything. `answers` is a session that
   returns a verdict.
@@ -30,6 +33,8 @@ real `prompt-injection-screen.sh`, and `drive_scripts.py`'s push and restore fak
   It refuses a document that is no regular file, and answers exit `3` when nothing is staged, as
   the real one does. `document_calls` holds every document call. `refuse_document_commits` makes it
   refuse the calls named, counted from 1 over every drive, once their paths are staged.
+  `kill_at_document_commit` makes one of them end the driver instead, before anything is staged or
+  right after the commit landed.
 - `left_open_lines` is every line of the drive log that says an entry stays open, over every drive.
 
 Deliberately not covered:
@@ -57,6 +62,7 @@ import fake_claude
 import fake_planning_agent
 from devscene_flow_host.commands.run_driver import main
 from drive_scripts import plant_drive_scripts
+from fix_plan_drive_run import Cut
 from round_fixtures import commit, git
 from session_events import init_event, result_event, return_block
 
@@ -68,6 +74,7 @@ _REVIEWER: Final = "devscene:prompt-injection-reviewer"
 _README: Final = "state/docs_catalog/README.md"
 _TICKED_BOX: Final = re.compile(r"^- \[x\] `[^`]+` · \S+ · (\S+)$", re.MULTILINE)
 _DEADLINE_SECONDS: Final = 60.0
+_DRIVER: Final = (sys.executable, "-m", "devscene_flow_host.commands.run_driver")
 _POLL_SECONDS: Final = 0.02
 
 FLOWS: Final = _SCRIPTS / "flows"
@@ -79,6 +86,8 @@ DOCS_WRITER: Final = "devscene:docs-writer"
 DOCS_REVIEWER: Final = "devscene:docs-reviewer"
 REFUSED: Final = "refused"
 REF_LOCK: Final = "ref-lock"
+_KILL_BEFORE: Final = "kill-before"
+_KILL_AFTER: Final = "kill-after"
 OPEN_CHECKLIST: Final = (
     "- [x] `setup` · concept · docs/concepts/setup.md\n"
     "      title: Setup\n"
@@ -125,6 +134,7 @@ _WRAPPER: Final = (
     "    ;;\n"
     "esac\n"
     'g() { git -C "$repo" -c user.name=r -c user.email=r@r -c commit.gpgsign=false "$@"; }\n'
+    f'if [ "$refusal" = {_KILL_BEFORE} ]; then kill -9 "$PPID"; exit 1; fi\n'
     'g add -- "${paths[@]}" || exit 1\n'
     'case "$refusal" in\n'
     f'  {REFUSED}) echo "error: the commit was refused"; exit 1 ;;\n'
@@ -133,6 +143,7 @@ _WRAPPER: Final = (
     'if g diff --cached --quiet; then echo "error: nothing to commit"; exit 3; fi\n'
     'files="$(g diff --cached --name-only | grep -c .)"\n'
     'g commit -q -m "$subject" >&2 || exit 1\n'
+    f'if [ "$refusal" = {_KILL_AFTER} ]; then kill -9 "$PPID"; exit 1; fi\n'
     'printf \'commit_sha: %s\\nsubject: %s\\n\' "$(g rev-parse HEAD)" "$subject"\n'
     "printf 'files_committed: %s\\n' \"$files\"\n"
     "printf 'plan_flipped: none\\nledger_flipped: none\\npushed: yes\\n'\n"
@@ -143,6 +154,12 @@ _RECORDER: Final = (
     "with open(sys.argv[1], 'a', encoding='utf-8') as handle:\n"
     "    handle.write(json.dumps(sys.argv[5:]) + '\\n')\n"
     "os.execv(sys.argv[2], sys.argv[2:])\n"
+)
+# Copies the cut's files into the run copy, then ends its parent, the driver.
+_CUT: Final = (
+    "import os, shutil, signal\n"
+    "shutil.copytree({leaving!r}, {copy!r}, dirs_exist_ok=True)\n"
+    "os.kill(os.getppid(), signal.SIGKILL)\n"
 )
 
 
@@ -302,6 +319,10 @@ class DocsCatalogRun:
         for call, kind in refusals.items():
             (self._refusals / str(call)).write_text(kind, encoding="utf-8")
 
+    def kill_at_document_commit(self, call: int, *, landed: bool) -> None:
+        kind = _KILL_AFTER if landed else _KILL_BEFORE
+        (self._refusals / str(call)).write_text(kind, encoding="utf-8")
+
     def left_open_lines(self) -> list[str]:
         lines = self._log.read_text(encoding="utf-8").splitlines()
         return [line for line in lines if " stays open: " in line or " stay open: " in line]
@@ -340,9 +361,8 @@ class DocsCatalogRun:
         launch = self._planted(Reviewer((init, {"wait_for": str(release)}, reply)), FLOWS)
         before = self._head()
         process = subprocess.Popen(
-            [sys.executable, "-m", "devscene_flow_host.commands.run_driver", *launch.argv],
-            # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
-            env={**os.environ, "TMPDIR": str(self._scratch)},
+            [*_DRIVER, *launch.argv],
+            env=self._child_env(),
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -360,12 +380,39 @@ class DocsCatalogRun:
         assert process.returncode == -signal.SIGKILL, stderr
         return self._drive((process.returncode, stdout, stderr), launch, before)
 
+    def drive_until_killed(
+        self,
+        cut: Cut | None = None,
+        *,
+        docs_writer: Sequence[Mapping[str, object]] = (),
+        docs_reviewer: Sequence[Mapping[str, object]] = (),
+    ) -> Drive:
+        """The cut session needs no script. Without `cut` a document commit ends the drive."""
+        launch = self._planted(SAFE, FLOWS, docs_writer, docs_reviewer, cut)
+        before = self._head()
+        ended = subprocess.run(
+            [*_DRIVER, *launch.argv],
+            env=self._child_env(),
+            capture_output=True,
+            text=True,
+            timeout=_DEADLINE_SECONDS,
+            check=False,
+        )
+        answer = (ended.returncode, ended.stdout, ended.stderr)
+        assert answer == (-signal.SIGKILL, "", "")
+        return self._drive(answer, launch, before)
+
+    def _child_env(self) -> dict[str, str]:
+        # A killed driver leaves its scratch directory behind; here it is under `tmp_path`.
+        return {**os.environ, "TMPDIR": str(self._scratch)}
+
     def _planted(
         self,
         reviewer: Reviewer,
         flows: Path,
         docs_writer: Sequence[Mapping[str, object]] = (),
         docs_reviewer: Sequence[Mapping[str, object]] = (),
+        cut: Cut | None = None,
     ) -> _Launch:
         self._drives += 1
         folder = self._sessions / str(self._drives)
@@ -389,6 +436,7 @@ class DocsCatalogRun:
             cli,
             'case " $* " in\n'
             f'  *" --agent {DOCS_WRITER} "* | *" --agent {DOCS_REVIEWER} "*)\n'
+            f"{self._cut(folder, cut, recorder)}"
             f'    exec {shlex.join((*recorder, *docs))} "$@" ;;\n'
             "esac\n"
             f'{raised}exec {shlex.join((*recorder, *screen))} "$@"\n',
@@ -406,7 +454,31 @@ class DocsCatalogRun:
             str(cli),
         ]
         scripted = {DOCS_WRITER: len(docs_writer), DOCS_REVIEWER: len(docs_reviewer)}
+        if cut is not None:
+            scripted[cut.agent] = max(scripted[cut.agent], cut.call)
         return _Launch(argv, sessions, scripted)
+
+    def _cut(self, folder: Path, cut: Cut | None, recorder: Sequence[str]) -> str:
+        """Bash that turns the cut's session into the one that ends the driver."""
+        if cut is None:
+            return ""
+        leaving = folder / "leaving"
+        leaving.mkdir()
+        for relative, text in cut.leaving.items():
+            path = leaving / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+        count = shlex.quote(str(folder / "cut.count"))
+        # Three words, as a planted fake's command has: the recorder logs what follows them.
+        ends = (sys.executable, "-c", _CUT.format(leaving=str(leaving), copy=str(self.copy)))
+        return (
+            f'    case " $* " in *" --agent {cut.agent} "*)\n'
+            f"      echo call >>{count}\n"
+            f'      if [ "$(grep -c . {count})" -eq {cut.call} ]; then\n'
+            f'        exec {shlex.join((*recorder, *ends))} "$@"\n'
+            "      fi ;;\n"
+            "    esac\n"
+        )
 
     def _head(self) -> str:
         return git(self.copy, "rev-parse", "HEAD").strip()

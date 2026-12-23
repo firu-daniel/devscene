@@ -23,3 +23,8 @@
 
 - `test_docs_catalog_documents_interruptions.py` passes, with no case asserting a duration.
 - Each entry's document appears in exactly one commit at the end of every case, and no commit holds a ticked box without its document.
+
+**Deviations from plan:**
+
+- `test_docs_catalog_documents_drive.py`, `test_docs_catalog_documents_failures_drive.py`, `test_docs_catalog_setup_drive.py` and `test_docs_catalog_setup_interruptions.py` use the changed support module but were not run, since this task does not edit them: deferred to the Run gates phase. That they keep passing rests on reading: with no cut and no call to `kill_at_document_commit` the agent script and the wrapper stub act as before, and `killed_drive` starts the same command with the same environment.
+- **Assumption:** a session STOP, PAUSE or the kill switch is raised in finishes first, since the drive reads them only between two steps, so the next launch in the same copy takes the step after it: a review after a finished writing or revision, the commit alone after a finished review. Only an overload and `SIGKILL` cut a session short, and those cases assert that its step is made again. Reversible: it changes test expectations alone.
