@@ -5,7 +5,11 @@ The rule: one drive, in this order —
 1. The kill switch present in the main checkout, or the worktree's `<stateDir>/STOP`, is acted on
    through `act_on_exit` with the graph and narrator of the table's first row, or of the first setup
    row on the `docs` engine and when the table is empty, and the engine's row of
-   `REENTRY_COMMANDS`, and returned.
+   `REENTRY_COMMANDS`, and returned. On the `docs` engine, `host/catalog_ticks.py` →
+   `reopen_uncommitted_ticks` is tried first, so that the watcher does not read an uncommitted
+   tick as finished. It is skipped on another branch and while `host/end_of_run_record.py` →
+   `unfinished_docs_end_of_run` holds. A `RecordError`, `OSError` or `ValueError` there is
+   narrated as `NOT_REOPENED_NARRATION` with `DRIVE_NARRATION` and never changes the answer.
 2. The worktree's current branch, `records/worktree_branch.py` → `read_current_branch`, must be the
    run's `branch`; another is a `ValueError` worded `BRANCH_MISMATCH`, and its `RecordError`
    propagates. Nothing is written and no row runs. Then `Observations.start`, on the object the
@@ -295,6 +299,7 @@ NEXT_DONE: Final = "done"
 RESOLVED_NARRATION: Final = "phase {flow}: resolved"
 HANDOFF_NARRATION: Final = "hand-off: next {entry}"
 REOPENED_NARRATION: Final = "checklist: opened again, since no commit holds its tick: {line}"
+NOT_REOPENED_NARRATION: Final = "checklist: uncommitted ticks not opened again: {reason}"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
 ENDED_STILL_OPEN: Final = "phase '{flow}' ended its walk with {open_ids} still open"
 _NO_OPEN_IDS: Final = "none"
@@ -696,8 +701,26 @@ async def _gate(
     return None
 
 
+def _reopen_docs_ticks_at_a_signal(request: EngineRequest, state_dir: str) -> None:
+    worktree, branch = request.worktree, request.branch
+    drive = request.narrator(DRIVE_NARRATION)
+    try:
+        if read_current_branch(worktree) != branch or unfinished_docs_end_of_run(
+            worktree, state_dir, branch
+        ):
+            return
+        opened = reopen_uncommitted_ticks(worktree, state_dir, branch)
+    except (RecordError, OSError, ValueError) as error:
+        drive(NOT_REOPENED_NARRATION.format(reason=" ".join(str(error).split())))
+        return
+    for line in opened:
+        drive(REOPENED_NARRATION.format(line=line))
+
+
 async def _act_before_rows(request: EngineRequest, state_dir: str, kind: PlanningKind) -> StopKind:
     on_docs = request.engine == DOCS_ENGINE
+    if on_docs:
+        _reopen_docs_ticks_at_a_signal(request, state_dir)
     first = (request.setup if on_docs else request.table or request.setup)[0]
     return await _act(
         PlanningOutcome(kind),

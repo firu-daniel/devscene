@@ -12,6 +12,8 @@ document, which `docs_catalog_drive_run.py` checks for every drive.
 - A tick a killed drive left on disk is committed with the document, and is opened again before an
   edited checklist is committed. After a kill right after the commit landed, the next launch starts
   no docs agent and commits nothing.
+- A launch that finds STOP or the kill switch opens a killed drive's tick again before it answers.
+  On a detached `HEAD` it gives the same answer and leaves the checklist as it was.
 - With a job's deadline too near for a dispatch, the drive ends before that step, and the next job,
   a fresh clone, starts the `INDEX` over.
 - A documents graph changed since the last launch asks nothing, whether or not it still has the node
@@ -24,7 +26,7 @@ never taken from the output of the code under test, and no case asserts a durati
 Deliberately not covered:
 - A failure that is no interruption: `tests/test_docs_catalog_index_drive.py`.
 - An interruption of the end-of-run checks that follow `next: done`.
-- The kill switch, which is read alike for every entry:
+- The kill switch over a checklist with no uncommitted tick, which is read alike for every entry:
   `tests/test_docs_catalog_documents_interruptions.py`.
 """
 
@@ -365,6 +367,28 @@ def test_a_kill_right_after_the_commit_landed_leaves_nothing_to_do(
         run.clone_afresh()
 
     _finish(run, [], commits=[])
+
+
+@pytest.mark.parametrize("detached", [False, True], ids=["on-the-branch", "detached-head"])
+@pytest.mark.parametrize(("name", "answer"), [("STOP", "stop"), ("AUTONOMOUS_STOP", "kill-switch")])
+def test_a_signal_at_a_launch_opens_a_killed_drives_tick_and_keeps_its_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, answer: str, detached: bool
+) -> None:
+    run = _run(tmp_path, monkeypatch)
+    _killed_at_the_commit(run, landed=False)
+    if detached:
+        git(run.copy, "checkout", "-q", "--detach")
+    signal = (run.copy if name == "STOP" else run.main_repo) / "state" / name
+    signal.parent.mkdir(exist_ok=True)
+    signal.touch()
+
+    assert run.drive() == Drive((3, f"stopped: {answer}\n", ""), (), ())
+
+    assert run.read(CHECKLIST) == _checklist("x" if detached else " ")
+    signal.unlink()
+    if detached:
+        git(run.copy, "checkout", "-q", "feat_x")
+    _finish(run, [])
 
 
 # --- a job's time -------------------------------------------------------------------------------

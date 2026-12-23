@@ -108,3 +108,5 @@ STOP | other branch: (3, 'stopped: stop\n', '')   the checklist is untouched
 `AUTONOMOUS_STOP` gives the same four results with `stopped: kill-switch`. `harness-runs/scratch/skeptic_stop_fix_case.py` ran the body of step 4's case: with the fix all four variants pass; without it the two `on-the-branch` variants fail and the two `detached-head` variants pass, since they hold today's answer.
 
 **Confirmed by reading, not run:** the two signal cases of `devscene-flow-host/tests/test_engine_run.py`, "test_a_docs_runs_stop_names_the_docs_command_and_leaves_the_checklist" and "test_a_docs_runs_kill_switch_stops_it_before_the_setup_row", leave no uncommitted tick, so the logs they compare gain no line.
+
+**Deviations from plan:** The new case's second `parametrize` decorator is on one line, not three: `ruff format` requires it.

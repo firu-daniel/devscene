@@ -12,7 +12,7 @@ One net-new Must Fix: a launch that finds STOP or the kill switch answers before
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Open uncommitted docs ticks again before a launch answers STOP or the kill switch _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Open uncommitted docs ticks again before a launch answers STOP or the kill switch _(layer: devscene-flow-host)_
 
 ---
 
