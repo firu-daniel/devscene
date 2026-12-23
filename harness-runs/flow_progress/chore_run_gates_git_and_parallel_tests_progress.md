@@ -14,7 +14,7 @@
 - [x] P3. Plans committed & pushed (story index + per-task dir + UI-test plan)
 
 ## Implementation
-- [ ] A.      Tasks implemented (story-index readiness all [x])
+- [x] A.      Tasks implemented (story-index readiness all [x])
 - [-] A1.5g.  Branch parity review resolved (index committed, with or without findings)
 - [-] A1.5f.  Parity findings fixed (findings index all [x], or listing none)
 - [ ] A2g.    Branch architecture review resolved (index committed, with or without findings)
