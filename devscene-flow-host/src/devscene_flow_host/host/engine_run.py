@@ -99,6 +99,12 @@ The rule: one drive, in this order —
    failure, never a loop.
 9. With every row resolved, the ledger's first open entry is handed off — `NEXT_DONE` for none — an
    id a row owns being the step-8 fault; narrated `hand-off: next <entry>` with `DRIVE_NARRATION`.
+On the `docs` engine the drive is steps 1 and 2, then step 4's setup row with `restart` set on
+every launch, then a hand-off at `NEXT_CHECKLIST`, narrated as step 9 narrates. The word is the same
+whichever checklist entry is open and when none is: the engine session finds the first open entry
+itself, and `NEXT_DONE` would launch no session. Steps 3 and 5 to 9 never run and no walk is
+discarded: the run keeps no ledger, so there is no recorded digest for the gate to compare and no
+entry to pick, and a ledger file on the branch is another engine's, neither read nor written.
 With a `run_reports` target, every setup row step 4 runs and every row step 6 runs is bracketed
 in the run reports record: `held_run_reports` before the row, then, once it returns and whatever
 the row's outcome, before any return, hand-off or table restart, `commit_row_reports` through the
@@ -126,6 +132,8 @@ graph-change gate's (`GRAPH_CHANGE_RAISER`) and a setup node's (`setup_origin`).
 fix plan's, the fixes', the UI-test plan update's, the round Run gates' and the round's completion
 check's that the drive did not use and the engine session's, and the watcher would archive a pair
 not held.
+On a `park` of the `docs` engine, `held` is `()`, no ledger read: the only answers such a run can
+have are its own start's.
 
 Deliberately not covered:
 - Pins, and rows still without a runner: each its own item. The boundary time check is
@@ -238,6 +246,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.ledger import (
     CLARIFICATION_DIGEST_ENTRY,
+    DOCS_ENGINE,
     DOCS_ENTRY,
     FIX_PLANNING_ENTRIES,
     OBSERVATIONS_ENTRY,
@@ -265,6 +274,7 @@ from devscene_flow_host.records.worktree_branch import read_current_branch
 
 DRIVE_NARRATION: Final = "[run-drive] "
 NEXT_DONE: Final = "done"
+NEXT_CHECKLIST: Final = "checklist"
 RESOLVED_NARRATION: Final = "phase {flow}: resolved"
 HANDOFF_NARRATION: Final = "hand-off: next {entry}"
 NO_RUNNER: Final = "no runner for phase '{flow}'"
@@ -315,8 +325,9 @@ class EngineRequest:
 
 @dataclass(frozen=True)
 class EngineOutcome:
-    """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, else `None`; `detail` is the
-    gate's on `graph_stop`. `held` is non-empty only on `park`: the answered escalations a loop
+    """`next_entry` is a ledger id or `NEXT_DONE` on `handed_off`, `NEXT_CHECKLIST` on the `docs`
+    engine's, else `None`; `detail` is the gate's on `graph_stop`. `held` is non-empty only on
+    `park`, and never on the `docs` engine: the answered escalations a loop
     row keeps for a unit, the review-question pairs still pending for the index of a row whose
     generating entry is still open, the Run gates row's answer-mode pairs, and its answered
     parks naming a finding still open, less `consumed`, ascending; on the `user_review` engine, the
@@ -348,6 +359,8 @@ async def run_engine(request: EngineRequest) -> EngineOutcome:
 
 
 def _held(request: EngineRequest, consumed: Sequence[int]) -> tuple[int, ...]:
+    if request.engine == DOCS_ENGINE:
+        return ()
     worktree = request.worktree
     branch = request.branch
     state_dir = read_config(worktree).state_dir
@@ -398,6 +411,8 @@ def _raised_by_the_start(pair: AnsweredPair) -> bool:
 
 
 def _ledger_is_this_drives(request: EngineRequest, state_dir: str) -> bool:
+    if request.engine == DOCS_ENGINE:
+        return False
     if request.engine == USER_REVIEW_ENGINE:
         return holds_active_round(request.worktree, state_dir, request.branch)
     return ledger_path(request.worktree, state_dir, request.branch).is_file()
@@ -512,7 +527,7 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
                     graph_files=request.graph_files,
                     remote_skipped=request.remote_skipped,
                     run_reports=request.run_reports,
-                    restart=request.engine == USER_REVIEW_ENGINE and not gated,
+                    restart=request.engine in (USER_REVIEW_ENGINE, DOCS_ENGINE) and not gated,
                     interrupted_paths=interrupted,
                 ),
             ),
@@ -520,6 +535,8 @@ async def _drive(request: EngineRequest) -> EngineOutcome:
         _extend(consumed, setup.consumed)
         if setup.kind != "passed":
             return EngineOutcome(setup.kind, consumed=tuple(consumed))
+    if request.engine == DOCS_ENGINE:
+        return _hand_off(drive, NEXT_CHECKLIST, consumed)
 
     try:
         require_ledger(worktree, state_dir, branch)

@@ -152,8 +152,16 @@ launch, whether the walk is saved, missing or unreadable, while `R1` or `R2` is 
 does while the walk waits on the writer's questions or at the limit, and a source file always does.
 After a writer that failed or returned `blocker`, the answered launch runs the writer.
 
-The graphs are `cli/templates/scripts/flows/task_setup.graph.json`,
-`task_plan_writing.graph.json`, `task_implementation.graph.json`,
+On the `docs` engine, whose table is empty, a passing setup row hands off `checklist`, whether the
+checklist has an open entry or every box ticked, and writes no ledger; a missing checklist is the
+setup row's `RecordError`, with no agent launched and no question; another engine's ledger, with
+another graph hash, neither parks the drive nor changes; the kill switch and a STOP narrate under
+the setup row's prefix before it runs, the STOP naming `/devscene:branch-start-docs-autonomous` and
+leaving the checklist byte for byte; the setup row is handed `restart`; an answered
+`docs_catalog_setup` park is in `consumed`; and a park holds nothing.
+
+The graphs are `cli/templates/scripts/flows/docs_catalog_setup.graph.json`, and beside it
+`task_setup.graph.json`, `task_plan_writing.graph.json`, `task_implementation.graph.json`,
 `task_parity_review.graph.json`, `task_architecture_review.graph.json`,
 `task_run_gates.graph.json`, `task_docs_survey.graph.json`, `task_branch_statistics.graph.json`,
 `task_improvement_observations.graph.json`, `task_clarification_digest.graph.json`,
@@ -4416,3 +4424,146 @@ def test_a_fix_planning_park_holds_an_answered_phase_a_pair_and_not_what_the_row
     _fake_fix_planning(monkeypatch, RowOutcome("park", (2,)))
     outcome = _run(_round_request(tmp_path, root, []))
     assert outcome == EngineOutcome("park", consumed=(2,), held=(1,))
+
+
+_DOCS_SETUP_FLOW: Final = "docs_catalog_setup"
+_CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
+_OPEN_CHECKLIST: Final = "- [x] A document\n- [ ] Another document\n"
+_TICKED_CHECKLIST: Final = "- [x] A document\n- [x] Another document\n"
+_HANDOFF_CHECKLIST: Final = "[run-drive] hand-off: next checklist"
+
+
+def _plant_docs_run(tmp_path: Path, checklist: str | None = _OPEN_CHECKLIST) -> Path:
+    """`_plant` with no ledger, and with `checklist` committed unless it is `None`."""
+    root = _plant(tmp_path)
+    (root / _LEDGER).unlink()
+    if checklist is not None:
+        path = root / _CHECKLIST
+        path.parent.mkdir(parents=True)
+        path.write_text(checklist, encoding="utf-8")
+        commit(root, [path], "fixture: the checklist")
+    return root
+
+
+def _docs_run_request(tmp_path: Path, root: Path, log: list[str]) -> EngineRequest:
+    setup = SETUP_TABLES["docs"]
+    graph = load_graph_file(_FLOWS / (_DOCS_SETUP_FLOW + ".graph.json"))
+    return replace(
+        _request(tmp_path, root, log),
+        engine="docs",
+        table=PHASE_TABLES["docs"],
+        setup=setup,
+        graphs={_DOCS_SETUP_FLOW: graph},
+        graph_files=table_graph_files(_FLOWS, setup),
+    )
+
+
+def _answer_docs_park(root: Path, raised_by: str) -> None:
+    pairs = root / _CLARIFICATIONS
+    pairs.mkdir(parents=True)
+    (pairs / "question_1.md").write_text(
+        f"# A step failed\n\nRaised by: {raised_by}\n\n## Q1 — Fixed?\n", encoding="utf-8"
+    )
+    (pairs / "answer_1.md").write_text("yes\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("checklist", [_OPEN_CHECKLIST, _TICKED_CHECKLIST])
+def test_a_docs_run_hands_off_at_the_checklist_and_writes_no_ledger(
+    tmp_path: Path, checklist: str
+) -> None:
+    root = _plant_docs_run(tmp_path, checklist)
+    log: list[str] = []
+
+    outcome = _run(_docs_run_request(tmp_path, root, log))
+
+    assert outcome == EngineOutcome("handed_off", next_entry="checklist")
+    assert log[-2:] == [_SETUP_PASSED, _HANDOFF_CHECKLIST]
+    assert not (root / _LEDGER).exists()
+    assert (root / _CHECKLIST).read_bytes() == checklist.encode("utf-8")
+    assert _wrapper_calls(root) == []
+    assert drive_record(_records(tmp_path)) == []
+
+
+def test_a_docs_run_with_no_checklist_is_a_record_error_and_launches_nothing(
+    tmp_path: Path,
+) -> None:
+    root = _plant_docs_run(tmp_path, None)
+    command = _agents(tmp_path, {})
+
+    with pytest.raises(RecordError) as caught:
+        _run(replace(_docs_run_request(tmp_path, root, []), command=command))
+
+    assert str(caught.value) == "no docs checklist at state/docs_catalog/feat_x_docs.md"
+    assert _agents_called(tmp_path) == []
+    assert screen_record(_records(tmp_path)) == []
+    assert _questions(root) == []
+
+
+def test_another_engines_ledger_neither_parks_a_docs_run_nor_changes(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path)
+    ledger = root / _LEDGER
+    ledger.write_text(_round_ledger(1, _OLD, resolved=0), encoding="utf-8")
+    before = ledger.read_bytes()
+
+    outcome = _run(_docs_run_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("handed_off", next_entry="checklist")
+    assert ledger.read_bytes() == before
+    assert _questions(root) == []
+    assert _wrapper_calls(root) == []
+
+
+def test_a_docs_runs_stop_names_the_docs_command_and_leaves_the_checklist(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / "state" / "STOP").write_text("", encoding="utf-8")
+    before = (root / _CHECKLIST).read_bytes()
+    log: list[str] = []
+
+    assert _run(_docs_run_request(tmp_path, root, log)) == EngineOutcome("stop")
+
+    assert log == [
+        "[setup-drive] Halted by STOP file at state/STOP. Delete the file and re-run "
+        "/devscene:branch-start-docs-autonomous to continue."
+    ]
+    assert (root / _CHECKLIST).read_bytes() == before
+    assert screen_record(_records(tmp_path)) == []
+    assert _wrapper_calls(root) == []
+
+
+def test_a_docs_runs_kill_switch_stops_it_before_the_setup_row(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / "state" / "AUTONOMOUS_STOP").write_text("", encoding="utf-8")
+    before = (root / _CHECKLIST).read_bytes()
+    log: list[str] = []
+
+    assert _run(_docs_run_request(tmp_path, root, log)) == EngineOutcome("kill_switch")
+
+    assert log == [
+        f"[setup-drive] halted: the global kill switch {root}/state/AUTONOMOUS_STOP is present"
+    ]
+    assert (root / _CHECKLIST).read_bytes() == before
+    assert screen_record(_records(tmp_path)) == []
+
+
+def test_an_answered_docs_setup_park_is_consumed(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path)
+    _answer_docs_park(root, "docs_catalog_setup screen_plan (script-driven planning)")
+
+    outcome = _run(_docs_run_request(tmp_path, root, []))
+
+    assert outcome == EngineOutcome("handed_off", consumed=(1,), next_entry="checklist")
+
+
+def test_a_docs_park_holds_nothing_and_every_launch_restarts_the_setup_row(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _plant_docs_run(tmp_path)
+    (root / _LEDGER).write_bytes(b"\xff not a ledger\n")
+    _answer_docs_park(root, "prompt-injection-reviewer (prompt-injection screen)")
+    restarts: list[bool] = []
+    _fake_round_setup(monkeypatch, lambda request: restarts.append(request.restart))
+
+    for _ in range(2):
+        assert _run(_docs_run_request(tmp_path, root, [])) == EngineOutcome("park", held=())
+
+    assert restarts == [True, True]
