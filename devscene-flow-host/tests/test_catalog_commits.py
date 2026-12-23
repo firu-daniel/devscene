@@ -2,7 +2,8 @@
 with its ticked box and its records in one pushed commit, with two calls of the wrapper at most, or
 leaves the entry open on disk with one line that names the cause. A review that could not be made
 is in the progress record as `unreviewed` before any register says so, so a later `save` commits the
-same document with the same register line. Neither method raises or answers a `Failed`.
+same document with the same register line. The final entry is committed only as the `INDEX`, once
+every other entry is ticked. Neither method raises or answers a `Failed`.
 
 Every repository is planted under `tmp_path` through `round_fixtures`, with the machine's `git`
 configuration shut out. The commit wrapper is a stub that really commits the checklist and its
@@ -69,8 +70,12 @@ _OLD_OPEN: Final = (
     "- [ ] `old` · concept · docs/old.md\n      title: Old\n      entry: stores: old\n"
 )
 _INDEX: Final = (
-    "- [ ] `index` · concept · docs/INDEX.md\n      title: Index\n      entry: every document\n"
+    "- [ ] `INDEX` · concept · docs/INDEX.md\n      title: Index\n      entry: every document\n"
 )
+_OLD_DONE: Final = _OLD_OPEN.replace("[ ]", "[x]")
+_INDEX_DONE: Final = _INDEX.replace("[ ]", "[x]")
+_INDEX_FOLDER: Final = "state/docs_catalog/reviews/index"
+_INDEX_REVIEW: Final = f"{_INDEX_FOLDER}/review_0.md"
 
 _STUB: Final = r"""#!/usr/bin/env bash
 here="$(cd "$(dirname "$0")" && pwd -P)"
@@ -187,6 +192,17 @@ class _Run:
         self.plant(_REVIEW, b"verdict: PASS\n")
         return self.write_record(step, **changes)
 
+    def index_written(self, step: str = "passed", **changes: object) -> TargetProgress:
+        self.plant("docs/INDEX.md", _TEXT)
+        self.plant(_INDEX_REVIEW, b"verdict: PASS\n")
+        fields: dict[str, object] = {
+            "surveyed": _sha256(_INDEX),
+            "slug": "index",
+            "path": "docs/INDEX.md",
+            "review_path": _INDEX_REVIEW,
+        }
+        return self.write_record(step, **{**fields, **changes})
+
     def answer(self, node: str, state: CatalogState | None = None) -> str:
         """One call, its object, its state and the log new, as in a drive of its own."""
         self.state = state or CatalogState()
@@ -236,6 +252,8 @@ class _Run:
 
 _OPEN: Final = _GUIDE + _OLD_OPEN + _INDEX
 _TICKED: Final = _GUIDE_DONE + _OLD_OPEN + _INDEX
+_INDEX_OPEN: Final = _GUIDE_DONE + _OLD_DONE + _INDEX
+_ALL_TICKED: Final = _GUIDE_DONE + _OLD_DONE + _INDEX_DONE
 
 
 # --- save: a commit that lands ------------------------------------------------------------------
@@ -283,6 +301,33 @@ def test_what_a_person_must_read_lands_with_the_document(
     assert run.files() == ["docs/guide.md", _CHECKLIST, _REGISTER, _GAPS, _REVIEW]
     assert run.register() == f"{_REPORT_ENTRY}- `guide` on `feat_x` · {entry}\n"
     assert (run.root / _GAPS).read_text(encoding="utf-8") == "## guide\n- no undo\n"
+
+
+def test_the_index_lands_with_its_tick_its_review_and_its_registers(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _INDEX_OPEN)
+    run.index_written("written", cause="timed out", gaps=("no undo",))
+    assert run.answer("save") == "committed"
+    assert run.calls == [
+        f"--repo {run.root} --artifact docs-catalog-document --path docs/INDEX.md "
+        f"--path {_REGISTER} --path {_GAPS} --path {_INDEX_FOLDER} --push"
+    ]
+    assert run.commits == 1
+    assert run.files() == ["docs/INDEX.md", _CHECKLIST, _REGISTER, _GAPS, _INDEX_REVIEW]
+    assert run.on_disk(_ALL_TICKED)
+    assert run.at_head(_ALL_TICKED)
+    assert run.register() == (
+        "- `index` on `feat_x` · a review could not be made · cause: timed out\n"
+    )
+    assert (run.root / _GAPS).read_text(encoding="utf-8") == "## index\n- no undo\n"
+    assert run.progress.read() is None
+    assert run.lines == ["docs: docs target index committed: abc docs: The Guide"]
+
+
+def test_an_index_whose_box_line_names_no_path_lands_with_its_tick(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _GUIDE_DONE + "- [ ] `INDEX`\n")
+    run.index_written(surveyed=_sha256("- [ ] `INDEX`\n"))
+    assert run.answer("save") == "committed"
+    assert run.at_head(_GUIDE_DONE + "- [x] `INDEX`\n")
 
 
 @pytest.mark.parametrize("action", ["refuse", "lock"])
@@ -380,6 +425,58 @@ def test_a_ticked_a_final_and_an_absent_entry_are_rechecked(tmp_path: Path, entr
     assert run.calls == []
 
 
+@pytest.mark.parametrize(
+    "entries",
+    [
+        _GUIDE + _OLD_DONE + _INDEX,
+        "- [ ] malformed\n" + _INDEX,
+        _ALL_TICKED,
+        _GUIDE_DONE + _INDEX + _OLD_OPEN,
+    ],
+    ids=["reopened", "malformed", "ticked", "not-final"],
+)
+def test_an_index_that_is_not_the_one_open_entry_is_rechecked(tmp_path: Path, entries: str) -> None:
+    run = _Run(tmp_path, entries)
+    record = run.index_written()
+    assert run.answer("save") == "recheck"
+    assert run.on_disk(entries)
+    assert run.progress.read() == record
+    assert run.calls == []
+
+
+def test_a_final_document_with_every_other_entry_ticked_is_rechecked(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _OLD_DONE + _GUIDE)
+    run.written()
+    assert run.answer("save") == "recheck"
+    assert run.on_disk(_OLD_DONE + _GUIDE)
+    assert run.calls == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [{"slug": "INDEX"}, {"path": "docs/old.md"}, {"surveyed": "ffff"}, {"digest": "00"}],
+)
+def test_a_record_that_does_not_fit_the_index_is_rechecked(
+    tmp_path: Path, changes: dict[str, object]
+) -> None:
+    run = _Run(tmp_path, _INDEX_OPEN)
+    run.index_written("passed", **changes)
+    if "path" in changes:
+        # So that only the path is wrong.
+        run.plant("docs/old.md", _TEXT)
+    assert run.answer("save") == "recheck"
+    assert run.on_disk(_INDEX_OPEN)
+    assert run.calls == []
+
+
+def test_an_index_with_no_docs_root_is_rechecked(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _INDEX_OPEN)
+    run.index_written()
+    run.plant("devscene.config.json", b'{"defaultBranch": "dev", "stateDir": "state"}')
+    assert run.answer("save") == "recheck"
+    assert run.calls == []
+
+
 def test_no_record_no_document_and_no_checklist_are_rechecked(tmp_path: Path) -> None:
     run = _Run(tmp_path)
     assert run.answer("save") == "recheck"
@@ -410,6 +507,21 @@ def test_a_commit_refused_twice_leaves_the_entry_open_for_the_next_launch(tmp_pa
     assert run.answer("save") == "committed"
     assert run.at_head(_TICKED)
     assert (run.root / _GAPS).read_text(encoding="utf-8") == "## guide\n- no undo\n"
+
+
+def test_an_index_refused_twice_stays_open_for_the_next_launch(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _INDEX_OPEN, actions="refuse refuse")
+    record = run.index_written()
+    assert run.answer("save") == "left"
+    assert len(run.calls) == 2
+    assert run.commits == 0
+    assert run.on_disk(_INDEX_OPEN)
+    assert run.staged() == ""
+    assert (run.root / "docs/INDEX.md").read_bytes() == _TEXT
+    assert run.progress.read() == record
+    assert run.lines == [_REFUSED_LINE.replace("entry guide", "entry index")]
+    assert run.answer("save") == "committed"
+    assert run.at_head(_ALL_TICKED)
 
 
 def test_an_unreviewed_document_refused_twice_keeps_its_one_register_line(tmp_path: Path) -> None:
@@ -572,6 +684,16 @@ def test_a_failed_writers_update_is_back_at_head(tmp_path: Path) -> None:
     assert document.read_bytes() == _OLD
     assert run.staged() == ""
     assert run.lines == ["docs: entry old stays open: no cause was recorded"]
+
+
+def test_a_failed_writers_index_is_back_at_head(tmp_path: Path) -> None:
+    run = _Run(tmp_path, _INDEX_OPEN)
+    commit(run.root, [run.plant("docs/INDEX.md", _OLD)], "docs: Index")
+    run.index_written("open", cause="blocked")
+    assert run.answer("leave") == "left"
+    assert (run.root / "docs/INDEX.md").read_bytes() == _OLD
+    assert run.on_disk(_INDEX_OPEN)
+    assert run.lines == ["docs: entry index stays open: blocked"]
 
 
 def test_a_document_that_cannot_be_put_back_is_logged_and_its_entry_stays_open(

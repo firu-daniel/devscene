@@ -3,11 +3,16 @@ docs catalog run takes next.
 
 The rule: the answer comes from the checklist, the document and the progress record on disk, never
 from memory, so every launch goes on at the step the last one stopped at.
-- The checklist's final entry is the `INDEX`, which the engine session builds: it is never taken.
-- `phases.docs` not `True` is `DONE_OUTCOME`, and so is no open entry before the final one, which
-  also clears the record. Both are decided before `docs.root` or an entry's text is read.
-- Otherwise the first open entry is the state's target. The record counts only when its digest, slug
-  and path are the entry's and, past `open`, `document_fits` holds. It then gives the step:
+- `DONE_OUTCOME` is answered only when no entry is open, whatever the final entry is. It clears the
+  record, but not with `phases.docs` off.
+- `phases.docs` not `True` with an entry open is `LEFT_OUTCOME`, with nothing written and the record
+  kept.
+- Otherwise the first open entry is the state's target, so the final one is taken only when every
+  other is ticked. It must be the `INDEX`, `host/catalog_index.py` → `is_index`: another document
+  there stays open with nothing written. The `INDEX`'s slug, path, type and title are the index's
+  own, and nothing but its box line is read.
+- The record counts only when its digest is the entry's, its slug and path are the target's and,
+  past `open`, `document_fits` holds. It then gives the step:
   `written` is reviewed, with a `cause` too; `failed` is revised `MAX_FIXES` times at most, then
   saved; `passed` and `unreviewed` are saved.
 - With no such record the entry starts over: its document is put back, since an interrupted writer
@@ -38,6 +43,7 @@ from typing import Final
 from graphscene import Completed
 
 from devscene_flow_host.host.catalog_dispatch import CatalogState, CatalogTarget
+from devscene_flow_host.host.catalog_index import index_title, is_index
 from devscene_flow_host.host.docs_documents_dispatch import REVIEW_NODE, WRITE_NODE
 from devscene_flow_host.host.docs_files import in_docs_root, put_back
 from devscene_flow_host.host.docs_next_target import (
@@ -57,9 +63,10 @@ from devscene_flow_host.host.docs_progress import (
     TargetProgress,
     document_fits,
 )
+from devscene_flow_host.host.docs_target_edits import INDEX_SLUG, index_path
 from devscene_flow_host.host.entry_loop import REVISE_NODE
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
-from devscene_flow_host.records.config import read_config
+from devscene_flow_host.records.config import HarnessConfig, read_config
 from devscene_flow_host.records.digest_keys import UNTRUSTED_END_MARKER
 from devscene_flow_host.records.docs_checklist import (
     ChecklistEntry,
@@ -75,7 +82,10 @@ from devscene_flow_host.records.text import encodable_line
 LEFT_OUTCOME: Final = "left"
 STAYS_OPEN_LINE: Final = "docs: entry {slug} stays open: {cause}"
 CHECKLIST_STAYS_OPEN_LINE: Final = "docs: the checklist's open entries stay open: {cause}"
+PHASE_OFF_CAUSE: Final = "phases.docs is not true"
 NO_ROOT_CAUSE: Final = "docs.root is not set"
+NOT_INDEX_CAUSE: Final = "the checklist's final entry must be the INDEX, '{path}'"
+INDEX_DOC_TYPE: Final = "concept"
 RESERVED_MARKER_CAUSE: Final = f"its text holds '{UNTRUSTED_END_MARKER}'"
 
 
@@ -93,6 +103,7 @@ class NextCatalogEntry:
         narrate: Callable[[str], None],
     ) -> None:
         self._repo_root = repo_root
+        self._main_repo = main_repo
         self._state = state
         self._progress = progress
         self._narrate = narrate
@@ -111,15 +122,20 @@ class NextCatalogEntry:
 
     def _next(self) -> str:
         config = read_config(self._repo_root)
-        if config.phases["docs"] is not True:
-            return DONE_OUTCOME
+        docs_on = config.phases["docs"] is True
         entries = checklist_entries(self._checklist())
-        entry = next((entry for entry in entries[:-1] if not entry.ticked), None)
+        entry = next((entry for entry in entries if not entry.ticked), None)
         if entry is None:
-            self._progress.clear()
+            if docs_on:
+                self._progress.clear()
             return DONE_OUTCOME
+        if not docs_on:
+            raise RecordError(PHASE_OFF_CAUSE)
         try:
-            target = self._target(entry, config.docs_root)
+            if entry is entries[-1]:
+                target = self._index_target(entry, config)
+            else:
+                target = self._target(entry, config.docs_root)
             self._state.target = target
             return self._step(target)
         except Exception as error:
@@ -150,6 +166,24 @@ class NextCatalogEntry:
             existing=existing_documents(read, docs_root),
             digest=entry.digest,
             line=entry.line,
+        )
+
+    def _index_target(self, entry: ChecklistEntry, config: HarnessConfig) -> CatalogTarget:
+        if config.docs_root is None:
+            raise RecordError(NO_ROOT_CAUSE)
+        path = str(index_path(config.docs_root))
+        if not is_index(entry, config.docs_root):
+            raise RecordError(NOT_INDEX_CAUSE.format(path=path))
+        return CatalogTarget(
+            slug=INDEX_SLUG,
+            path=path,
+            doc_type=INDEX_DOC_TYPE,
+            title=index_title(config.project_name, self._main_repo),
+            entry="",
+            existing=(),
+            digest=entry.digest,
+            line=entry.line,
+            index=True,
         )
 
     def _step(self, target: CatalogTarget) -> str:
