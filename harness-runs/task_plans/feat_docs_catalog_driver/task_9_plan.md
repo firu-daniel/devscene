@@ -29,3 +29,9 @@
 
 - `devscene-flow-host/tests/test_next_catalog_entry.py` passes.
 - No path through `run` raises or parks.
+
+**Deviations from plan:**
+
+- **Assumption:** an error before an entry is chosen (the configuration or the checklist cannot be read) has no entry to name, so it narrates `docs: the checklist's open entries stay open: <cause>`. Reversible: it is one log line that nothing parses.
+- **Assumption:** the new `open` record keeps the earlier `reports` when the slug and path are the entry's, also after the entry's text was edited, and drops those of another entry, which would be registered under the wrong slug. Reversible: it is one condition in `_step`.
+- After `CHANGED_CAUSE` the record is rewritten as `open` with a count of 0, so the next launch starts the count again. That answer alone therefore differs on a second call, which gives `write`.
