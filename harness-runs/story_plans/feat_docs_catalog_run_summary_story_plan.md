@@ -28,7 +28,7 @@ The self-adopted copies under `scripts/` and `harness-runs/` are not edited here
 
 Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_run_summary/task_<K>_plan.md`.
 
-1. [ ] **Task 1** — Share the docs catalog section's heading from the flow host's records _(layer: devscene-flow-host)_ _(points: 8)_
+1. [x] **Task 1** — Share the docs catalog section's heading from the flow host's records _(layer: devscene-flow-host)_ _(points: 8)_
 2. [ ] **Task 2** — Read what a docs catalog run's own commits added to a file _(layer: devscene-run-report)_ _(points: 15)_
 3. [ ] **Task 3** — Read a docs catalog run's facts _(layer: devscene-run-report)_ _(points: 20)_
 4. [ ] **Task 4** — Render the docs catalog run's section _(layer: devscene-run-report)_ _(points: 15)_

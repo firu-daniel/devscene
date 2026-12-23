@@ -6,7 +6,8 @@ order without a repeat inside one agent; and `commit_run_reports` commits it thr
 `cli/templates/scripts/commit-on-branch.sh`, copied with its `lib/` and `push-branch.sh` into a
 fixture repository under `tmp_path`, or puts back the bytes at `HEAD` when the wrapper refuses;
 `held_run_reports` is the record's bytes, or `None` when there is no file or a directory stands at
-its path; and `commit_row_reports` makes no wrapper call when the record equals the snapshot it is
+its path; `holds_section` is true only for a text with a line equal to the heading; and
+`commit_row_reports` makes no wrapper call when the record equals the snapshot it is
 given, absent or dirty against `HEAD` alike, and commits it when it differs.
 
 Deliberately not covered:
@@ -34,9 +35,11 @@ from devscene_flow_host.host.run_reports import (
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import machine_needles
 from devscene_flow_host.records.run_reports import (
+    DOCS_CATALOG_HEADING,
     NoneReported,
     NotReported,
     Reported,
+    holds_section,
     read_run_reports,
     run_reports_path,
     run_summary_path,
@@ -89,6 +92,23 @@ def test_the_paths_sit_under_run_summaries(tmp_path: Path) -> None:
     assert run_summary_path(tmp_path, STATE, BRANCH) == (
         tmp_path / "harness-runs" / "run_summaries" / "feat_x.md"
     )
+
+
+def test_the_docs_catalog_heading_is_its_literal() -> None:
+    assert DOCS_CATALOG_HEADING == "## Docs catalog run"
+
+
+@pytest.mark.parametrize(
+    ("text", "held"),
+    (
+        ("# Run summary\n\n## Docs catalog run\n\nbody\n", True),
+        ("# Run summary\n\n## Docs catalog run", True),
+        ("# Run summary\n\n## Docs catalog run 2\n\nbody\n", False),
+        ("", False),
+    ),
+)
+def test_a_section_is_held_only_by_a_line_equal_to_its_heading(text: str, held: bool) -> None:
+    assert holds_section(text, "## Docs catalog run") is held
 
 
 def test_no_file_is_not_reported(tmp_path: Path) -> None:
