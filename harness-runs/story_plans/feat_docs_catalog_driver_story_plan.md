@@ -20,7 +20,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 
 **Ship order.** The order departs from the configured layer order where a contract must land before its reader. The commit kind, the dispatch blocks and the graph ship before the Python that uses them. The watcher follows the Python whose answer it reads. The catch-all layer is last.
 
-**Top risks:** A driver killed between the tick and the commit leaves a ticked checklist on disk, which the start's own commit of an edited checklist would then land without the document; Task 5 undoes such a tick and Task 12 runs that before the start. Sharing the docs phase's executor could change task runs and rounds; Task 6 guards that by leaving their suites' expectations untouched. A resume that trusts a stale progress record could commit a half-written document; Task 9 checks the record against the document and Task 15 proves it through whole drives.
+**Top risks:** A driver killed between the tick and the commit leaves a ticked checklist on disk, which the start's own commit of an edited checklist would then land without the document; Task 5 undoes such a tick and Task 12 runs that before the start. Sharing the docs phase's code could change task runs and rounds; Tasks 6 and 8 guard that by leaving their suites' expectations untouched. A resume that trusts a stale progress record could commit a half-written document; Task 9 checks the record against the document and Task 15 proves it through whole drives.
 
 ## Phase 2 Readiness — Ordered Fix List
 
@@ -31,9 +31,9 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 3. [ ] **Task 3** — Ship the `docs_catalog_documents` graph _(layer: cli)_ _(points: 10)_
 4. [ ] **Task 4** — Read the docs checklist and its entries _(layer: devscene-flow-host)_ _(points: 15)_
 5. [ ] **Task 5** — Tick a checklist entry and undo a tick no commit holds _(layer: devscene-flow-host)_ _(points: 10)_
-6. [ ] **Task 6** — Let the documents executor serve a catalog run _(layer: devscene-flow-host)_ _(points: 15)_
+6. [ ] **Task 6** — Let the documents executor serve a catalog run _(layer: devscene-flow-host)_ _(points: 20)_
 7. [ ] **Task 7** — Build the catalog prompts _(layer: devscene-flow-host)_ _(points: 15)_
-8. [ ] **Task 8** — Append to the parity gaps register _(layer: devscene-flow-host)_ _(points: 8)_
+8. [ ] **Task 8** — Share the needs-review entries and append parity gaps _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Choose the next step of a docs catalog run _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Commit an entry, or leave it open with its cause _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Run the documents graph as one row _(layer: devscene-flow-host)_ _(points: 15)_
@@ -76,7 +76,7 @@ Research records under `docs/*-research/`, the frozen capture under `examples/` 
 | 13 | `docs/remote-execution.md` → *"On a docs catalog run the driver does the start alone"* | — | entries 1, 2 | `change` | Task 20 |
 | 14 | `plugin/docs/AUTONOMOUS_FLOW.md` → `## The wiring table`, the documentation entry point's row | — | entry 1 | `change` | Task 2 |
 | 15 | `.claude/context/conventions.md` → `## Commit-message policy` | — | entry 1 | `no-change` | a conventions document; its table and its built-subject rule omit the new commit kind, reported as `corpus_staleness` |
-| 16 | `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here` | — | entry 1 | `no-change` | a conventions document; its engine-row rule does not fit the `docs` engine's row, reported as `corpus_staleness` |
+| 16 | `.claude/context/devscene-flow-host.md` → `## What accompanies a new unit here` | — | entry 1 | `no-change` | a conventions document; its engine-row rule asks every row for a resolved check, which the `docs` engine's row has none of because it owns no ledger entry; reported as `corpus_staleness`. The rule's other two items, the table row and the runner, hold and are Task 12's |
 | 17 | `plugin/commands/branch-start-docs-autonomous.md` | — | entry 1 | `no-change` | the hand-off sentence and the skip it controls are unchanged; the loop starts at the first open entry |
 | 18 | `plugin/commands/branch-status.md` | — | entry 1 | `no-change` | a docs catalog run still keeps its checklist and prints no ledger line |
 | 19 | `plugin/instructions/prompt_injection_screen.md` | — | entry 1 | `no-change` | the screen does not change |

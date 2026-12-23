@@ -13,7 +13,7 @@
 
 **Work:**
 
-- [ ] Extend `DocsCatalogRun`: a script for the `docs-writer` and one for the `docs-reviewer` beside the screen's; `docs.root` and a `phases.parity` switch in the configuration; and the `docs-catalog-document` kind in the stub wrapper, which commits the document, the checklist and the records that exist, and logs each call. A drive still fails its case on any other agent or commit. The start's suites pass unchanged. Reuse the session builders of `docs_drive_run.py` where they fit.
+- [ ] Extend `DocsCatalogRun`: a script for the `docs-writer` and one for the `docs-reviewer` beside the screen's; `docs.root` and a `phases.parity` switch in the configuration; and the `docs-catalog-document` kind in the stub wrapper, which commits the document, the checklist and the records that exist, and logs each call. A drive still fails its case on any other agent or commit. For a run that scripts no writer and no reviewer, the existing constructor, `drive` and `killed_drive` keep their names, defaults and behaviour, since the start's suites use them. Reuse the session builders of `docs_drive_run.py` where they fit.
 - [ ] Cover the ordinary run: two open entries between ticked ones are written in checklist order, one commit each, ticked entries and their documents untouched, then one hand-off. With only the `INDEX` open, and with nothing open, no writer starts and the drive hands off.
 - [ ] Compare whole prompts with literals for the writer, the reviewer and the revising writer, for a plain entry, a refresh and a merge.
 - [ ] Cover the reviews: a failure then a pass; four failures, which commit the document as it is with one register line; and a reviewer that returns a blocker, one that fails on every attempt, and one that answers `phase_disabled`, each committed as it is with one register line.
@@ -21,5 +21,5 @@
 
 **Verification:**
 
-- `test_docs_catalog_documents_drive.py`, `test_docs_catalog_setup_drive.py` and `test_docs_catalog_setup_interruptions.py` pass.
+- `test_docs_catalog_documents_drive.py` passes.
 - For every commit a drive makes, a check in the support module finds each box ticked in it to have its document in the same tree.

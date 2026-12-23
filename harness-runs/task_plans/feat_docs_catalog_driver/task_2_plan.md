@@ -33,6 +33,5 @@
 
 **Verification:**
 
-- The tree guards this change selects pass, `test/untrusted-input-corpus.test.mjs` among them.
 - Compare the blocks with the `Catalog` shapes in the two agents' `## Invocation contract`: every argument named there is in the block, spelled the same, and none is added.
 - The `INDEX` dispatch under `## Final entry — INDEX` still names every field it needs without reading the new blocks.
