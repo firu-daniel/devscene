@@ -1,0 +1,11 @@
+{
+  "reports": {
+    "task-plan-writer": {
+      "corpus_staleness": [
+        "stale-rule: .claude/context/devscene-flow-host.md, section 'Records, and which one is the truth': the rule listing the rows that are handed `row_ran` as `worked_in_this_drive` is falsified, because this branch adds the user-review round's docs row (`host/review_docs_run.py`, `run_review_docs_row`) to them. The restatement would name that row between the user-review Run gates row and the round's statistics row, and cite its runner. Follow-up: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit.",
+        "stale-rule: .claude/context/devscene-flow-host.md → `## Records, and which one is the truth` lists the rows that are handed `row_ran` as `worked_in_this_drive`. Task 11 hands it to the user-review round's docs row too, so the list becomes incomplete. The restatement adds that row, citing `devscene-flow-host/src/devscene_flow_host/host/review_docs_run.py` → `run_review_docs_row` or wherever Task 9 places it. Route: a supervised `/devscene:analyze devscene-flow-host` re-run or a hand edit."
+      ],
+      "returns": 2
+    }
+  }
+}
