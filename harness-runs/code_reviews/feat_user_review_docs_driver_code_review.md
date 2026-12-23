@@ -19,7 +19,7 @@ Layers with no finding, and what came back clean:
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Name the entry a round ticks in the `DocsDocumentCommits` docstring _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Name the entry a round ticks in the `DocsDocumentCommits` docstring _(layer: devscene-flow-host)_
 
 ## Should Fix
 

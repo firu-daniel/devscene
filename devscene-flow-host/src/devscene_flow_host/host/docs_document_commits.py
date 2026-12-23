@@ -30,7 +30,7 @@ refused, missing or unreadable, and each is safe to run again.
 
 Deliberately not covered:
 - Choosing the target: the `next` node's. A record's own texts: cleaned by the module that wrote it.
-- Ticking the docs entry `Dd`: the `tick` node's.
+- Ticking `entry`: the `tick` node's.
 """
 
 import asyncio
