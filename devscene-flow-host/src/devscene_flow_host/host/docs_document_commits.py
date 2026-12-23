@@ -1,8 +1,11 @@
-"""`DocsDocumentCommits`, the work of the `task_docs_survey` graph's `save`, `close` and `finish`
-nodes: a document committed with its tick, a target closed as skipped, and the list's last commit.
+"""`DocsDocumentCommits`, the work of the `task_docs_survey` and `user_review_docs_survey` graphs'
+`save`, `close` and `finish` nodes: a document committed with its tick, a target closed as skipped,
+and the list's last commit.
 
 The rule: the docs phase is best-effort, so each method answers only `Completed`, whatever was
 refused, missing or unreadable, and each is safe to run again.
+- The targets read, changed and counted are those of the section of `run` alone. A pushed commit is
+  reported under `entry`.
 - Every commit goes through `host/commit_points.py` → `commit_artifact_twice`, which owns the second
   try and the wait after a ref lock. A commit that landed although the wrapper reported an error is
   one `LANDED_ANYWAY_LINE`.
@@ -27,7 +30,7 @@ refused, missing or unreadable, and each is safe to run again.
 
 Deliberately not covered:
 - Choosing the target: the `next` node's. A record's own texts: cleaned by the module that wrote it.
-- Ticking the docs entry `Dd`: the `tick` node's.
+- Ticking `entry`: the `tick` node's.
 """
 
 import asyncio
@@ -78,6 +81,7 @@ from devscene_flow_host.records.config import read_config
 from devscene_flow_host.records.docs_targets import (
     OPEN_MARK,
     SKIPPED_MARK,
+    TASK_RUN,
     WRITTEN_MARK,
     DocsSection,
     DocsTarget,
@@ -126,6 +130,8 @@ class DocsDocumentCommits:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        run: str = TASK_RUN,
+        entry: str = DOCS_ENTRY,
     ) -> None:
         self._repo_root = repo_root
         self._main_repo = main_repo
@@ -134,6 +140,8 @@ class DocsDocumentCommits:
         self._progress = progress
         self._narrate = narrate
         self._observations = observations
+        self._run = run
+        self._entry = entry
         self._take_out_paths = machine_path_cleaner(
             worktree=str(repo_root), main_repo=str(main_repo), home=home
         )
@@ -186,7 +194,9 @@ class DocsDocumentCommits:
         )
         try:
             await asyncio.to_thread(
-                self._write_list, record, lambda text: with_skipped(text, target, cause)
+                self._write_list,
+                record,
+                lambda text: with_skipped(text, target, cause, run=self._run),
             )
         except Exception as error:
             stopped = self._cause(error)
@@ -262,7 +272,7 @@ class DocsDocumentCommits:
         return text
 
     def _section(self, text: str) -> DocsSection:
-        section = parse_docs_section(text, self._path)
+        section = parse_docs_section(text, self._path, run=self._run)
         if section is None:
             raise RecordError(f"{self._path}: no targets for this run")
         return section
@@ -277,7 +287,7 @@ class DocsDocumentCommits:
     def _write_saved(self, record: TargetProgress, target: DocsTarget) -> None:
         entries = [*self._report_entries(record), *self._step_entries(record)]
         append_needs_review(self._repo_root, self._state_dir, entries)
-        self._write_list(record, lambda text: with_written(text, target))
+        self._write_list(record, lambda text: with_written(text, target, run=self._run))
 
     def _write_list(self, record: TargetProgress, mark: Callable[[str], str]) -> None:
         text = self._list_text()
@@ -291,7 +301,7 @@ class DocsDocumentCommits:
                 MissedDocument(slug, record.slug, self._path_named(slug, docs_root))
                 for slug in slugs
             ]
-            edited = with_missed(edited, missed, docs_root)
+            edited = with_missed(edited, missed, docs_root, run=self._run)
         if edited != text:
             replace_file(self._path, edited.encode("utf-8"))
 
@@ -341,7 +351,7 @@ class DocsDocumentCommits:
             paths,
             landed=lambda: asyncio.to_thread(self._as_at_head, folders),
             line=LIST_COMMITTED_LINE,
-            name=DOCS_ENTRY,
+            name=self._entry,
         )
         if refusal is not None:
             self._narrate(NOT_COMMITTED_LINE.format(kind=DOCS_TARGETS_ARTIFACT, cause=refusal))
@@ -368,7 +378,7 @@ class DocsDocumentCommits:
             self._narrate(LANDED_ANYWAY_LINE.format(kind=kind))
         else:
             log_landed(line, name, result, self._narrate)
-            report_push(DOCS_ENTRY, result, self._narrate, self._observations)
+            report_push(self._entry, result, self._narrate, self._observations)
         return None
 
     def _ticked_at_head(self, record: TargetProgress) -> bool:

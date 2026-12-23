@@ -1,13 +1,14 @@
-"""The edits of a run's section in a target list's text. In the task run's, `with_written` and
-`with_skipped` mark an entry, `with_missed` and `with_index` add entries. In any run's,
-`with_taken_over` moves in every target an earlier section left open. `missed_slug` cleans a
-reported slug, `is_index_step` tells the entry `with_index` adds from one the survey listed,
-`section_text` gives a run's section as it stands, and `taken_over_slugs` tells which of its targets
-were taken over.
+"""The edits of a run's section in a target list's text, `run` naming the run. `with_written` and
+`with_skipped` mark an entry, `with_missed` and `with_index` add entries, and `with_taken_over`
+moves in every target an earlier section left open. `missed_slug` cleans a reported slug,
+`is_index_step` tells the entry `with_index` adds from one the survey listed, `section_text` gives a
+run's section as it stands, and `taken_over_slugs` tells which of its targets were taken over.
 
 The rule: the format is `plugin/instructions/docs_phase_instructions.md` → `## The target list`,
 read as `records/docs_targets.py` reads it, and every byte outside the changed or added entry is
 kept.
+- `with_written`, `with_skipped`, `with_missed` and `with_index` read and change the section of
+  `run` alone, also where another section holds the same slug and path.
 - An entry is found by its slug and path together, whatever its mark; none is a `ValueError`. Where
   the section holds that pair twice, both are changed, so the second is not written again.
 - A new entry is built by `docs_target_list.py` → `target_entry`, with the line ending of the
@@ -16,8 +17,8 @@ kept.
   path the section holds, `with_index` adds nothing where an entry has the index's path, and
   `with_taken_over` leaves no earlier entry open.
 - A slug an agent reported never raises: `with_missed` leaves out one that `missed_slug` refuses.
-- A text with no task section of targets is a `ValueError`; a malformed section, one with no entry
-  included, is the reader's `RecordError`.
+- A text with no section of targets for `run` is a `ValueError`; a malformed section, one with no
+  entry included, is the reader's `RecordError`.
 
 The rule of a takeover, that document's **Carry open entries over.** and its two conditions of a
 carried target, holds for any `run`:
@@ -61,7 +62,6 @@ from devscene_flow_host.records.docs_targets import (
     SURVEY_HEADING_PREFIX,
     SURVEYED_PREFIX,
     TASK_RUN,
-    TASK_SURVEY_HEADING,
     WRITTEN_MARK,
     DocsSection,
     DocsTarget,
@@ -117,25 +117,27 @@ class _Section:
     carriage_return: str
 
 
-def with_written(text: str, target: DocsTarget) -> str:
-    section = _section(text)
+def with_written(text: str, target: DocsTarget, *, run: str = TASK_RUN) -> str:
+    section = _section(text, run)
     for entry in _matching(section, target):
         section.lines[entry.start] = marked(section.lines[entry.start], WRITTEN_MARK)
     return "\n".join(section.lines)
 
 
-def with_skipped(text: str, target: DocsTarget, cause: str) -> str:
+def with_skipped(text: str, target: DocsTarget, cause: str, *, run: str = TASK_RUN) -> str:
     line = cause_line(cause)
-    section = _section(text)
+    section = _section(text, run)
     _skip(section, _matching(section, target), line)
     return "\n".join(section.lines)
 
 
-def with_missed(text: str, missed: Sequence[MissedDocument], docs_root: str) -> str:
+def with_missed(
+    text: str, missed: Sequence[MissedDocument], docs_root: str, *, run: str = TASK_RUN
+) -> str:
     for document in missed:
         slug = missed_slug(document.slug)
         if slug is not None:
-            text = _with_one_missed(text, slug, document, docs_root)
+            text = _with_one_missed(text, slug, document, docs_root, run)
     return text
 
 
@@ -150,8 +152,8 @@ def missed_slug(value: str) -> str | None:
     return slug
 
 
-def with_index(text: str, docs_root: str) -> str:
-    section = _section(text)
+def with_index(text: str, docs_root: str, *, run: str = TASK_RUN) -> str:
+    section = _section(text, run)
     if _index_entry(section, docs_root) is not None:
         return text
     index = SurveyTarget(
@@ -272,8 +274,10 @@ def _skip(section: _Section, entries: Sequence[_Entry], line: str) -> None:
             section.lines[entry.cause] = f"{line}{ending}"
 
 
-def _with_one_missed(text: str, slug: str, document: MissedDocument, docs_root: str) -> str:
-    section = _section(text)
+def _with_one_missed(
+    text: str, slug: str, document: MissedDocument, docs_root: str, run: str
+) -> str:
+    section = _section(text, run)
     for entry in section.entries:
         if entry.target.slug == slug or _same_path(entry.target.path, document.path):
             return text
@@ -317,12 +321,12 @@ def _matching(section: _Section, target: DocsTarget) -> list[_Entry]:
     return found
 
 
-def _section(text: str) -> _Section:
-    parsed = parse_docs_section(text, _LIST)
+def _section(text: str, run: str) -> _Section:
+    parsed = parse_docs_section(text, _LIST, run=run)
     lines = text.split("\n")
-    heading = _heading_line(lines, TASK_RUN)
+    heading = _heading_line(lines, run)
     if parsed is None or heading is None:
-        raise ValueError(f"the target list has no targets under '{TASK_SURVEY_HEADING}'")
+        raise ValueError(f"the target list has no targets under '{SURVEY_HEADING_PREFIX}{run}'")
     return _section_at(lines, heading, parsed.targets)
 
 

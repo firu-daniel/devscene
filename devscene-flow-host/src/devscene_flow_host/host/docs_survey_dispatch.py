@@ -1,7 +1,7 @@
-"""The `task_docs_survey` graph's `survey` dispatch: `DocsSurveyPromptBuilder`, its
-`AgentPromptBuilder`, and `DocsSurveyExecutor`, a `graphscene.Executor` over an inner one that
-writes the survey's answer to the target list, with `DocsSurveyState`, what the graph's check hands
-to both.
+"""The `task_docs_survey` and `user_review_docs_survey` graphs' `survey` dispatch:
+`DocsSurveyPromptBuilder`, its `AgentPromptBuilder`, and `DocsSurveyExecutor`, a
+`graphscene.Executor` over an inner one that writes the survey's answer to the target list, with
+`DocsSurveyState`, what the graph's check hands to both.
 
 The rule: the answer is on disk before the walk moves on, so a drive that dies later can commit it
 without a second survey, and no return of the agent faults the run.
@@ -11,7 +11,7 @@ without a second survey, and no return of the agent faults the run.
   block's tokens in one pass from the state held then; another node, no range and no docs root are
   each a `ValueError`, before any launch.
 - `DocsSurveyExecutor.run` narrates the node's `heartbeat`, then acts on the inner result:
-  - `targets` and `targets_none` write this run's section, any entry for `<docs_root>/INDEX.md`
+  - `targets` and `targets_none` write the section of `run`, any entry for `<docs_root>/INDEX.md`
     last, and return the result unchanged; `targets_none` then narrates `NOTHING_TO_WRITE_LINE`,
     and targets taken over are one `TAKEN_OVER_LINE` after it. Then each of the return's `notes` is
     one `SURVEY_NOTE_LINE`, and a note opening with `UNTRUSTED_REPORT_PREFIX` is also one
@@ -27,8 +27,8 @@ without a second survey, and no return of the agent faults the run.
 - Every value of the return is flattened, then passes `machine_path_cleaner`'s function. A path is
   then refused when it is absolute, holds a `..` segment, carries a label the rewrite left, or is
   not under the docs root.
-- `write_section` writes a section together with the targets it takes over, the whole list once
-  through `replace_file`, so one commit carries both. `host/docs_target_edits.py` →
+- `write_section` writes the section of `run` together with the targets it takes over, the whole
+  list once through `replace_file`, so one commit carries both. `host/docs_target_edits.py` →
   `with_taken_over` moves every target an earlier section left open; every other byte is kept. It
   returns the slugs moved, each once, in file order, those the new section names itself included. A
   section that is not UTF-8 text and no docs root are each a `ValueError`; a malformed earlier
@@ -37,7 +37,7 @@ without a second survey, and no return of the agent faults the run.
 Deliberately not covered:
 - The graph's other dispatches: `host/docs_documents_dispatch.py`'s.
 - Committing the list and ticking the entry: `host/docs_survey_step.py`'s.
-- A list that already has this run's section, which the graph's check finds before a survey.
+- A list that already has the section of `run`, which the graph's check finds before a survey.
 """
 
 from collections.abc import Callable, Mapping
@@ -60,7 +60,7 @@ from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.host.observations import Observations
 from devscene_flow_host.records.atomic_file import replace_file
 from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
-from devscene_flow_host.records.docs_targets import OPEN_MARK, earlier_sections
+from devscene_flow_host.records.docs_targets import OPEN_MARK, TASK_RUN, earlier_sections
 from devscene_flow_host.records.errors import RecordError
 from devscene_flow_host.records.machine_paths import (
     MACHINE_PATH_LABEL,
@@ -136,7 +136,13 @@ class DocsSurveyPromptBuilder:
 
 
 def write_section(
-    *, repo_root: Path, state_dir: str, branch: str, docs_root: str | None, section: str
+    *,
+    repo_root: Path,
+    state_dir: str,
+    branch: str,
+    docs_root: str | None,
+    section: str,
+    run: str = TASK_RUN,
 ) -> tuple[str, ...]:
     if docs_root is None:
         raise ValueError("the target list needs a docs root")
@@ -151,11 +157,11 @@ def write_section(
     # Read before `with_taken_over` reads them again, so a `RecordError` names the file.
     taken_over = dict.fromkeys(
         target.slug
-        for survey in earlier_sections(text, path)
+        for survey in earlier_sections(text, path, run=run)
         for target in survey.targets
         if target.mark == OPEN_MARK
     )
-    text = with_taken_over(text, docs_root)
+    text = with_taken_over(text, docs_root, run=run)
     replace_file(path, text.encode("utf-8", errors="surrogateescape"))
     return tuple(taken_over)
 
@@ -175,6 +181,7 @@ class DocsSurveyExecutor:
         home: str | None,
         narrate: Callable[[str], None],
         observations: Observations,
+        run: str = TASK_RUN,
     ) -> None:
         self._inner = inner
         self._graph = graph
@@ -187,6 +194,7 @@ class DocsSurveyExecutor:
         self._home = home
         self._narrate = narrate
         self._observations = observations
+        self._run = run
 
     async def run(self, dispatch: Dispatch) -> NodeResult:
         node = self._graph.nodes.get(dispatch.node)
@@ -213,6 +221,7 @@ class DocsSurveyExecutor:
                 branch=self._branch,
                 docs_root=self._state.docs_root,
                 section=self._section(result.outcome, document),
+                run=self._run,
             )
         except ValueError as error:
             return Failed("infra", one_line(str(error)))
@@ -258,7 +267,8 @@ class DocsSurveyExecutor:
         survey_range, docs_root = self._state.held()
         clean = self._cleaner()
         if outcome == TARGETS_NONE_OUTCOME:
-            return nothing_section(survey_range.surveyed, clean(_text(document, "reason")))
+            reason = clean(_text(document, "reason"))
+            return nothing_section(survey_range.surveyed, reason, run=self._run)
         if outcome != TARGETS_OUTCOME:
             raise ValueError(f"the survey returned the outcome '{outcome}', which it may not")
         items = document.get("targets")
@@ -267,7 +277,7 @@ class DocsSurveyExecutor:
         targets = [_target(item, clean, PurePosixPath(docs_root)) for item in items]
         index = PurePosixPath(docs_root) / INDEX_FILENAME
         targets.sort(key=lambda target: PurePosixPath(target.output_path) == index)
-        return targets_section(survey_range.surveyed, targets)
+        return targets_section(survey_range.surveyed, targets, run=self._run)
 
     def _cleaner(self) -> Callable[[str], str]:
         clean = machine_path_cleaner(

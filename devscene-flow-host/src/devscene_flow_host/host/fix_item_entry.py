@@ -11,9 +11,9 @@ a tick that no commit holds.
     open in `HEAD`, or an entry open in `HEAD` and ticked on disk. An index on disk that cannot be
     read ticks nothing;
   - otherwise `False`, so a person's edit parks.
-- `reopen_uncommitted_tick` rewrites to `[ ]` the mark of each of `R3`, `RU`, `RG`, `R5c` and `R5`
-  that is resolved on disk and open in `HEAD`'s ledger, each judged alone, and answers whether it
-  rewrote any. Every other byte of the ledger stays. With none to rewrite it writes nothing.
+- `reopen_uncommitted_tick` rewrites to `[ ]` the mark of each of `R3`, `RU`, `RG`, `R5d`, `R5c` and
+  `R5` that is resolved on disk and open in `HEAD`'s ledger, each judged alone, and answers whether
+  it rewrote any. Every other byte of the ledger stays. With none to rewrite it writes nothing.
 - `restore_fix_files` returns to `HEAD` every modified tracked file under the state directory, less
   the branch's improvement observations file and its run reports record, which a drive writes for
   itself, and returns the paths it changed. A file `HEAD` does not hold is left alone even when it
@@ -52,6 +52,7 @@ from devscene_flow_host.records.ledger import (
     OPEN_VALUE,
     RESOLVED_VALUES,
     REVIEW_DIGEST_ENTRY,
+    REVIEW_DOCS_ENTRY,
     ROUND_COMPLETE_ENTRY,
     UI_TEST_PLAN_ENTRY,
     USER_REVIEW_RUN_GATES_ENTRY,
@@ -70,6 +71,7 @@ _RESOLVED_MARKS: Final = {
         FIX_IMPLEMENTATION_ENTRY,
         UI_TEST_PLAN_ENTRY,
         USER_REVIEW_RUN_GATES_ENTRY,
+        REVIEW_DOCS_ENTRY,
         REVIEW_DIGEST_ENTRY,
         ROUND_COMPLETE_ENTRY,
     )

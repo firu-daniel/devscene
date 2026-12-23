@@ -1,7 +1,7 @@
-"""The `task_docs_survey` graph's four document dispatches, `write`, `review`, `revise` and `index`:
-`DocsDocumentsPromptBuilder`, their `AgentPromptBuilder`, and `DocsDocumentsExecutor`, a
-`graphscene.Executor` over an inner one that keeps each answer in the target's progress record, with
-`DocsDocumentsState`, what the graph's `next` node hands to both.
+"""The `task_docs_survey` and `user_review_docs_survey` graphs' four document dispatches, `write`,
+`review`, `revise` and `index`: `DocsDocumentsPromptBuilder`, their `AgentPromptBuilder`, and
+`DocsDocumentsExecutor`, a `graphscene.Executor` over an inner one that keeps each answer in the
+target's progress record, with `DocsDocumentsState`, what the graph's `next` node hands to both.
 
 The rule: an answer is in the progress record before the walk moves on, so a drive that ends right
 after it loses nothing, and no answer of an agent faults the run.

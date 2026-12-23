@@ -1,11 +1,12 @@
-"""`NextDocsTarget`, the work of the `task_docs_survey` graph's `next` node: which step the docs
-phase takes next.
+"""`NextDocsTarget`, the work of the `task_docs_survey` and `user_review_docs_survey` graphs'
+`next` node: which step the docs phase takes next.
 
 The rule: the answer comes from the target list, `HEAD`, the documents and the progress record on
 disk, never from memory, since every resumed drive arrives here; with nothing changed, a second call
 answers the same.
-- A list on disk with no targets for this run, or with a malformed section before the run's own, is
-  put back to `HEAD`'s and read once more.
+- "The section" below is the section of `run`, on disk and at `HEAD` alike.
+- A list on disk with no targets for `run`, or with a malformed section before the run's own, is put
+  back to `HEAD`'s and read once more.
 - The state takes the target, the section's written documents and, for an open target, its range,
   which ends at the section's `surveyed` commit. A target taken over from an earlier section gets
   the whole branch. Every other one, the index added in 4 included, gets what changed since the
@@ -75,6 +76,7 @@ from devscene_flow_host.records.branch_artifacts import DOCS_TARGETS
 from devscene_flow_host.records.config import HarnessConfig, read_config
 from devscene_flow_host.records.docs_targets import (
     OPEN_MARK,
+    TASK_RUN,
     WRITTEN_MARK,
     DocsSection,
     DocsTarget,
@@ -115,6 +117,7 @@ class NextDocsTarget:
         progress: DocsProgressStore,
         narrate: Callable[[str], None],
         observations: Observations,
+        run: str = TASK_RUN,
     ) -> None:
         self._repo_root = repo_root
         self._branch = branch
@@ -122,6 +125,7 @@ class NextDocsTarget:
         self._progress = progress
         self._narrate = narrate
         self._observations = observations
+        self._run = run
         self._rel = DOCS_TARGETS.format(state_dir=state_dir, branch=branch)
         self._path = repo_root / self._rel
 
@@ -154,18 +158,18 @@ class NextDocsTarget:
                 return self._cut_short(section.surveyed, ticked)
         target = _first_open(section)
         if target is not None:
-            carried = target.slug in taken_over_slugs(earlier, section)
+            carried = target.slug in taken_over_slugs(earlier, section, run=self._run)
             self._state.range = self._range(config, section.surveyed, earlier, carried)
             return self._step(section.surveyed, target, docs_root, carried)
         if self._state.written and (self._repo_root / docs_root / INDEX_FILENAME).is_file():
-            indexed = with_index(text, docs_root)
+            indexed = with_index(text, docs_root, run=self._run)
             # The text comes back unchanged when the section already has an entry for the index.
             if indexed != text:
                 replace_file(self._path, indexed.encode("utf-8"))
                 section = self._section(indexed)
                 added = _first_open(section)
                 if added is not None:
-                    carried = added.slug in taken_over_slugs(earlier, section)
+                    carried = added.slug in taken_over_slugs(earlier, section, run=self._run)
                     self._state.range = self._range(config, section.surveyed, earlier, carried)
                     return self._start(section.surveyed, added, docs_root, carried)
         self._progress.clear()
@@ -183,17 +187,19 @@ class NextDocsTarget:
         text = docs_list_text(self._path)
         if text is None:
             raise RecordError(f"{self._path}: no such file")
-        return text, self._section(text), earlier_sections(text, self._path)
+        return text, self._section(text), earlier_sections(text, self._path, run=self._run)
 
     def _section(self, text: str) -> DocsSection:
-        section = parse_docs_section(text, self._path)
+        section = parse_docs_section(text, self._path, run=self._run)
         if section is None:
             raise RecordError(f"{self._path}: no targets for this run")
         return section
 
     def _committed_ticks(self) -> set[tuple[str, str]]:
         text = committed_text(self._repo_root, self._rel)
-        section = None if text is None else parse_docs_section(text, self._path)
+        if text is None:
+            return set()
+        section = parse_docs_section(text, self._path, run=self._run)
         if section is None:
             return set()
         return {

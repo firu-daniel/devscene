@@ -39,6 +39,7 @@ from devscene_flow_host.records.ledger import (
     DOCS_ENTRY,
     OBSERVATIONS_ENTRY,
     REVIEW_DIGEST_ENTRY,
+    REVIEW_DOCS_ENTRY,
     REVIEW_OBSERVATIONS_ENTRY,
     REVIEW_STATISTICS_ENTRY,
     ROUND_COMPLETE_ENTRY,
@@ -54,6 +55,7 @@ PUSH_LINE: Final = "{phase}: the push did not land: {value}"
 PUSH_PROBLEMS: Final[Mapping[str, str]] = MappingProxyType(
     {
         DOCS_ENTRY: "A docs-phase commit could not be pushed",
+        REVIEW_DOCS_ENTRY: "A docs-phase commit could not be pushed",
         STATISTICS_ENTRY: "A branch-statistics commit could not be pushed",
         REVIEW_STATISTICS_ENTRY: "A branch-statistics commit could not be pushed",
         OBSERVATIONS_ENTRY: "An improvement-observations commit could not be pushed",

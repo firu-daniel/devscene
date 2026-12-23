@@ -11,7 +11,9 @@ graph, `cli/templates/scripts/flows/task_plan_writing.graph.json`, its setup gra
 `cli/templates/scripts/flows/task_branch_review.graph.json`, its skeptic review graph,
 `cli/templates/scripts/flows/task_skeptic_review.graph.json`, its Run gates graph,
 `cli/templates/scripts/flows/task_run_gates.graph.json`, its docs-survey graph,
-`cli/templates/scripts/flows/task_docs_survey.graph.json`, its branch-statistics graph,
+`cli/templates/scripts/flows/task_docs_survey.graph.json`, its user-review round's docs-survey
+graph, `cli/templates/scripts/flows/user_review_docs_survey.graph.json`, its branch-statistics
+graph,
 `cli/templates/scripts/flows/task_branch_statistics.graph.json`, its improvement-observations
 graph, `cli/templates/scripts/flows/task_improvement_observations.graph.json`, its user-review
 round's improvement-observations graph,
@@ -57,14 +59,16 @@ into `implement` to leave `limit` and `limit`'s `spent` to stop with the reason 
 `plugin/instructions/user_review_fixes_instructions_core.md` → `## Setup`; for the user-review
 UI-test plan graph no check 7, check 14 requiring each function's `landed_wrong` and a
 `<writer_ask>` park to resume at `ui_tests_writer`, and check 21 `update-tick`, holding the routes
-to `tick` and the capped `redo` route back to the writer; for the docs-survey,
+to `tick` and the capped `redo` route back to the writer; for both docs-survey, the
 branch-statistics, both improvement-observations, both clarification-digest and both run-complete
 graphs check 14
 requiring `tick`'s `landed_wrong` and none of `commit`, nor of the docs survey's `land`, `save`,
 `close` and `finish` — and refuses to pass when an owner document, section or phrase yields
 nothing; and
 `phase_table_violations` holds `host/phases.py` → `PHASE_TABLES` and `SETUP_TABLES` to the
-ledger template and the graphs — check 15 `phase-table`, one planted case per clause.
+ledger template and the graphs — check 15 `phase-table`, one planted case per clause. The two
+docs-survey graphs are equal but for `flow` and `description`: both runs share one function table
+and one set of prompts, so no other check sees a route changed in one graph alone.
 
 The suite reads the checkout's graphs and the plugin documents read-only. A graph-side case
 changes one thing in a graph's JSON and loads it through `load_graph`, so the mutant passes
@@ -127,6 +131,7 @@ _BRANCH_GRAPH = _FLOWS / "task_branch_review.graph.json"
 _SKEPTIC_GRAPH = _FLOWS / "task_skeptic_review.graph.json"
 _GATES_GRAPH = _FLOWS / "task_run_gates.graph.json"
 _DOCS_SURVEY_GRAPH = _FLOWS / "task_docs_survey.graph.json"
+_REVIEW_DOCS_GRAPH = _FLOWS / "user_review_docs_survey.graph.json"
 _STATISTICS_GRAPH = _FLOWS / "task_branch_statistics.graph.json"
 _OBSERVATIONS_GRAPH = _FLOWS / "task_improvement_observations.graph.json"
 _REVIEW_OBSERVATIONS_GRAPH = _FLOWS / "user_review_improvement_observations.graph.json"
@@ -228,6 +233,11 @@ def _docs_survey_json() -> dict[str, Any]:
     return loaded
 
 
+def _review_docs_json() -> dict[str, Any]:
+    loaded: dict[str, Any] = json.loads(_REVIEW_DOCS_GRAPH.read_text(encoding="utf-8"))
+    return loaded
+
+
 def _statistics_json() -> dict[str, Any]:
     loaded: dict[str, Any] = json.loads(_STATISTICS_GRAPH.read_text(encoding="utf-8"))
     return loaded
@@ -297,6 +307,7 @@ def _real_graphs() -> dict[str, FlowGraph]:
         "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
         "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),
         "user_review_run_complete": load_graph_file(_REVIEW_COMPLETE_GRAPH),
+        "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
         "task_implementation": _real_loop_graph(),
         "task_parity_review": load_graph_file(_PARITY_GRAPH),
         "task_architecture_review": load_graph_file(_ARCH_GRAPH),
@@ -1654,6 +1665,40 @@ def test_a_docs_document_heading_missing_from_the_instructions_is_found(tmp_path
     ]
 
 
+def test_the_real_round_docs_survey_graph_agrees_with_the_real_documents() -> None:
+    assert core_agreement_violations(load_graph_file(_REVIEW_DOCS_GRAPH), _REPO_ROOT) == []
+
+
+def _assert_docs_graphs_match(task_graph: dict[str, Any], round_graph: dict[str, Any]) -> None:
+    own_keys = ("flow", "description")
+    task_walk = {key: value for key, value in task_graph.items() if key not in own_keys}
+    round_walk = {key: value for key, value in round_graph.items() if key not in own_keys}
+    assert task_walk == round_walk, (
+        "cli/templates/scripts/flows/task_docs_survey.graph.json and"
+        " cli/templates/scripts/flows/user_review_docs_survey.graph.json differ beyond `flow` and"
+        " `description`; make the same change in both"
+    )
+
+
+def test_the_two_docs_survey_graphs_differ_only_in_flow_and_description() -> None:
+    _assert_docs_graphs_match(_docs_survey_json(), _review_docs_json())
+
+
+def test_a_route_changed_in_one_docs_survey_graph_alone_is_found() -> None:
+    round_graph = _review_docs_json()
+    assert round_graph["nodes"]["review"]["outcomes"]["FAIL"] == {"to": "next"}
+    round_graph["nodes"]["review"]["outcomes"]["FAIL"] = {"to": "save"}
+
+    with pytest.raises(AssertionError) as raised:
+        _assert_docs_graphs_match(_docs_survey_json(), round_graph)
+
+    assert str(raised.value).startswith(
+        "cli/templates/scripts/flows/task_docs_survey.graph.json and"
+        " cli/templates/scripts/flows/user_review_docs_survey.graph.json differ beyond `flow` and"
+        " `description`; make the same change in both"
+    )
+
+
 def test_the_real_branch_statistics_graph_agrees_with_the_real_documents() -> None:
     assert core_agreement_violations(load_graph_file(_STATISTICS_GRAPH), _REPO_ROOT) == []
 
@@ -2619,18 +2664,22 @@ def test_a_row_with_no_graph_is_found() -> None:
         ),
         Violation(
             "tables.user_review[4]",
-            "phase-table: flow 'user_review_branch_statistics' has no graph to check",
+            "phase-table: flow 'user_review_docs_survey' has no graph to check",
         ),
         Violation(
             "tables.user_review[5]",
-            "phase-table: flow 'user_review_improvement_observations' has no graph to check",
+            "phase-table: flow 'user_review_branch_statistics' has no graph to check",
         ),
         Violation(
             "tables.user_review[6]",
-            "phase-table: flow 'user_review_clarification_digest' has no graph to check",
+            "phase-table: flow 'user_review_improvement_observations' has no graph to check",
         ),
         Violation(
             "tables.user_review[7]",
+            "phase-table: flow 'user_review_clarification_digest' has no graph to check",
+        ),
+        Violation(
+            "tables.user_review[8]",
             "phase-table: flow 'user_review_run_complete' has no graph to check",
         ),
         Violation("setup.task[0]", "phase-table: flow 'task_setup' has no graph to check"),
@@ -2682,6 +2731,7 @@ def test_a_setup_row_whose_flow_has_no_core_is_found() -> None:
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
             "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
+            "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
             "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
             "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),
@@ -2717,6 +2767,7 @@ def test_a_setup_graph_routing_a_ledger_is_found() -> None:
             "user_review_fixes": load_graph_file(_FIXES_GRAPH),
             "user_review_ui_test_plan": load_graph_file(_UPDATE_GRAPH),
             "user_review_run_gates": load_graph_file(_REVIEW_GATES_GRAPH),
+            "user_review_docs_survey": load_graph_file(_REVIEW_DOCS_GRAPH),
             "user_review_branch_statistics": load_graph_file(_REVIEW_STATISTICS_GRAPH),
             "user_review_improvement_observations": load_graph_file(_REVIEW_OBSERVATIONS_GRAPH),
             "user_review_clarification_digest": load_graph_file(_REVIEW_DIGEST_GRAPH),

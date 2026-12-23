@@ -25,6 +25,9 @@ made twice and no `RG` tick without a `pass` verdict.
   the task run's does not release it; its own answer reaches the fix's next implementer and is
   consumed only by the drive whose fix commit landed.
 
+A drive that finishes the gates hands off at `R5d` from the docs row, because the planted
+configuration has `phases.docs` off while `R5d` is open; every interruption lands before that row.
+
 Each case runs `review_gates_drive_run.py`'s planted run and ends by checking the branch's commits:
 no commit carries a half-written plan or fix, a committed plan with a readiness entry was gated by
 `architecture-reviewer` after its writer in the same drive, each test fix's commit follows a

@@ -4,8 +4,10 @@ holding the file and `R5s` ticked, and, with `R5o`, `R5c` and `R5` planted `[x]`
 whatever the writer does.
 
 - With `R5d` `[-]`, one drive passes the gates, dispatches `statistics-plan-writer` once and
-  commits the statistics with `R5s` ticked from a call carrying `--push`. With `R5d` open it hands
-  off at `R5d` with no writer; once `R5d` is ticked, the next drive writes and commits them.
+  commits the statistics with `R5s` ticked from a call carrying `--push`. With `R5d` open the docs
+  row hands off at `R5d`, because the planted configuration has `phases.docs` off: it logs that
+  cause and starts no `docs-writer`, and no statistics writer runs. Once `R5d` is ticked, the next
+  drive writes and commits the statistics.
 - A writer that returns `not_written`, fails its schema on every attempt, or leaves the file as
   `HEAD` holds it, and a refused statistics commit, each leave their cause in the log, no commit of
   the statistics, `R5s` ticked in a commit of its own and no question.
@@ -57,6 +59,10 @@ _PROMPT: Final = (
 )
 _UPDATED: Final = "# Branch statistics\n\nstatus: post-user-review\n"
 _HEARTBEAT: Final = "[roundstats-drive] [D · statistics · iter 0] → statistics-plan-writer"
+_DOCS_PREFIX: Final = "[rounddocs-drive] "
+_DOCS_OFF: Final = (
+    "[rounddocs-drive] D: no docs survey: phases.docs is off; the docs entry stays open"
+)
 _NOT_COMMITTED: Final = "[roundstats-drive] D: the branch statistics were not committed: "
 _SCHEMA_LINE: Final = (
     "[roundstats-drive] D: the statistics writer failed: the return fails its schema: (root): "
@@ -122,6 +128,8 @@ def test_with_r5d_open_the_drive_hands_off_there_and_commits_the_statistics_once
     first = run.statistics_drive(writer=[written(_UPDATED)])
 
     assert first.drive.answer == _NEXT_R5D
+    assert [line for line in first.log if line.startswith(_DOCS_PREFIX)] == [_DOCS_OFF]
+    assert first.drive.prompts("docs-writer") == []
     assert _writer_sessions(first) == []
     assert _statistics_calls(first) == []
     _assert_no_statistics_commit(first)

@@ -1,11 +1,16 @@
-"""`run_docs_survey_row`: one drive of the `task_docs_survey` row's walk, from the survey to the
-last document, through `host/single_row.py` → `run_single_row`, which tells the engine whether the
-docs entry is left open.
+"""`run_docs_row`: one drive of a docs row's walk, from the survey to the last document, through
+`host/single_row.py` → `run_single_row`, which tells the engine whether the docs entry is left open;
+and `run_docs_survey_row`, that drive for the `task_docs_survey` row.
 
 The rule:
-- The entry, the run and the exits are `run_single_row`'s, with `DocsSurveyFunctions`, the phase
-  `DOCS_SURVEY_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at a function
-  node is continued there.
+- `run_docs_row` is given what differs between a task run and a user-review round: `run`, whose
+  section of the target list is worked on; `entry`, the ledger entry; `leave_clean`, which
+  `DocsSurveyFunctions` takes; and `reentry_command` and `worked_in_this_drive`, which
+  `run_single_row` takes. `run_docs_survey_row` gives `TASK_RUN`, `DOCS_ENTRY`,
+  `REENTRY_COMMANDS[TASK_ENGINE]` and both flags false.
+- The walk's entry, the run and the exits are `run_single_row`'s, with `DocsSurveyFunctions`, the
+  phase `DOCS_SURVEY_PAUSE_PHASE` and the text `ALREADY_PARKED_NARRATION`. A drive stopped at a
+  function node is continued there.
 - One `DocsSurveyState`, one `DocsDocumentsState` and one `DocsProgressStore` per drive are shared
   by the functions, the prompt builders and the executors. A drive stopped at a dispatch starts
   again from `check`, which fills the first for a survey; `next` fills the second for a document.
@@ -13,11 +18,12 @@ The rule:
   nothing reads no plugin file. Its prompt builder and the executor around it are chosen by node:
   `host/docs_survey_dispatch.py`'s for `SURVEY_NODE`, `host/docs_documents_dispatch.py`'s for every
   other.
-- A `handed_off` outcome carries `next_entry=DOCS_ENTRY` when the ledger, read after the walk, has
-  that entry open, whatever left it so. A `RecordError` of that read propagates.
+- A `handed_off` outcome carries `next_entry=entry` when the ledger, read after the walk, has that
+  entry open, whatever left it so. A `RecordError` of that read propagates.
 
 Deliberately not covered:
 - Whether the row runs, and where the drive hands off: the engine's, `host/engine_run.py`.
+- A round's row, and its re-entry rule: `host/review_docs_run.py`'s.
 - Each agent's answer and its log lines: the two dispatch modules'. Each function node's work:
   `host/docs_survey_step.py`'s.
 """
@@ -48,8 +54,15 @@ from devscene_flow_host.host.docs_survey_dispatch import (
 from devscene_flow_host.host.docs_survey_step import DocsSurveyFunctions
 from devscene_flow_host.host.node_sessions import NodeSessions
 from devscene_flow_host.host.planning_run import graph_contracts
+from devscene_flow_host.host.run_exits import REENTRY_COMMANDS
 from devscene_flow_host.host.single_row import RowOutcome, RowRequest, run_single_row
-from devscene_flow_host.records.ledger import DOCS_ENTRY, OPEN_VALUE, read_ledger_entries
+from devscene_flow_host.records.docs_targets import TASK_RUN
+from devscene_flow_host.records.ledger import (
+    DOCS_ENTRY,
+    OPEN_VALUE,
+    TASK_ENGINE,
+    read_ledger_entries,
+)
 from devscene_flow_host.records.mcp_servers import read_mcp_servers
 from devscene_flow_host.records.plugin_contracts import read_plugin_name
 
@@ -85,6 +98,8 @@ def _executor(
     documents: DocsDocumentsState,
     progress: DocsProgressStore,
     sessions: NodeSessions,
+    *,
+    run: str,
 ) -> Executor:
     graph = request.graph
     worktree = request.worktree
@@ -129,6 +144,7 @@ def _executor(
             home=home,
             narrate=request.narrate,
             observations=request.observations,
+            run=run,
         ),
         documents=DocsDocumentsExecutor(
             claude,
@@ -147,6 +163,25 @@ def _executor(
 
 
 async def run_docs_survey_row(request: RowRequest) -> RowOutcome:
+    return await run_docs_row(
+        request,
+        run=TASK_RUN,
+        entry=DOCS_ENTRY,
+        reentry_command=REENTRY_COMMANDS[TASK_ENGINE],
+        worked_in_this_drive=False,
+        leave_clean=False,
+    )
+
+
+async def run_docs_row(
+    request: RowRequest,
+    *,
+    run: str,
+    entry: str,
+    reentry_command: str,
+    worked_in_this_drive: bool,
+    leave_clean: bool,
+) -> RowOutcome:
     survey = DocsSurveyState()
     documents = DocsDocumentsState()
     progress = DocsProgressStore(request.worktree, request.state_dir, request.branch)
@@ -163,16 +198,23 @@ async def run_docs_survey_row(request: RowRequest) -> RowOutcome:
             progress=progress,
             narrate=request.narrate,
             observations=request.observations,
+            run=run,
+            entry=entry,
+            leave_clean=leave_clean,
         ),
-        executor=lambda sessions: _executor(request, survey, documents, progress, sessions),
+        executor=lambda sessions: _executor(
+            request, survey, documents, progress, sessions, run=run
+        ),
         pause_phase=DOCS_SURVEY_PAUSE_PHASE,
         already_parked=ALREADY_PARKED_NARRATION,
+        reentry_command=reentry_command,
+        worked_in_this_drive=worked_in_this_drive,
     )
-    if outcome.kind == "handed_off" and _docs_entry_open(request):
-        return replace(outcome, next_entry=DOCS_ENTRY)
+    if outcome.kind == "handed_off" and _entry_open(request, entry):
+        return replace(outcome, next_entry=entry)
     return outcome
 
 
-def _docs_entry_open(request: RowRequest) -> bool:
+def _entry_open(request: RowRequest, entry: str) -> bool:
     entries = read_ledger_entries(request.worktree, request.state_dir, request.branch)
-    return any(entry.id == DOCS_ENTRY and entry.mark == OPEN_VALUE for entry in entries)
+    return any(held.id == entry and held.mark == OPEN_VALUE for held in entries)

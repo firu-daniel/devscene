@@ -49,7 +49,8 @@ Deliberately not covered:
 - Which paths an interrupted drive may have left: `host/fix_plan_entry.py` → `interrupted_paths`
   while a round is planned, then `host/fix_item_entry.py` → `unfinished_fix`, and with no fix
   unfinished `host/open_ui_test_update.py` → `unfinished_update_paths`, and where it names none
-  `host/open_review_gates.py` → `unfinished_gate_paths`; and once the round is complete,
+  `host/open_review_gates.py` → `unfinished_gate_paths`, and where it names none
+  `host/open_docs_step.py` → `unfinished_docs_paths`; and once the round is complete,
   `host/end_of_run_record.py` → `unfinished_end_of_run`.
 """
 
