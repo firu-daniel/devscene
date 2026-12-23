@@ -6,7 +6,7 @@ Branch `feat_docs_catalog_index_driver`, reviewed 2026-12-23 against `origin/dev
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Read the index's prompt blocks through the shared one-block reader _(layer: devscene-flow-host)_
+1. [x] **Finding 1** — Read the index's prompt blocks through the shared one-block reader _(layer: devscene-flow-host)_
 
 ## Should Fix
 

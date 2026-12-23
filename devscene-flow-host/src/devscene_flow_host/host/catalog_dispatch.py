@@ -35,11 +35,10 @@ from graphscene import Dispatch, FlowGraph
 
 from devscene_flow_host.host.docs_documents_dispatch import REVIEW_NODE, WRITE_NODE
 from devscene_flow_host.host.docs_progress import DocsProgressStore
-from devscene_flow_host.host.docs_survey_dispatch import dispatch_block
+from devscene_flow_host.host.docs_survey_dispatch import dispatch_block, single_block
 from devscene_flow_host.host.entry_loop import REVISE_NODE
 from devscene_flow_host.host.loop_prompts import render_loop_template
 from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
-from devscene_flow_host.records.prompt_blocks import parse_prompt_source, read_prompt_blocks
 from devscene_flow_host.records.round_files import review_numbers
 
 CATALOG_NODES: Final = (WRITE_NODE, REVIEW_NODE, REVISE_NODE)
@@ -84,18 +83,6 @@ class CatalogState:
     left: bool = False
 
 
-def _index_block(plugin_dir: Path, value: str, reader: str) -> str:
-    """`reader` is what needs the block, as the message names it."""
-    source = parse_prompt_source(value)
-    blocks = read_prompt_blocks(plugin_dir, source)
-    if len(blocks) != 1:
-        raise ValueError(
-            f"CatalogPromptBuilder: the heading '{source.heading}' carries "
-            f"{len(blocks)} fenced block(s) in '{source.document}', where {reader} needs 1"
-        )
-    return blocks[0]
-
-
 def _without_line(block: str, token: str) -> str:
     return "\n".join(line for line in block.split("\n") if token not in line)
 
@@ -126,9 +113,16 @@ class CatalogPromptBuilder:
             name: dispatch_block(graph, plugin_dir, name, builder="CatalogPromptBuilder")
             for name in CATALOG_NODES
         }
-        self._index_entry_block = _index_block(plugin_dir, _INDEX_ENTRY_SOURCE, "the index entry")
+        self._index_entry_block = single_block(
+            plugin_dir,
+            _INDEX_ENTRY_SOURCE,
+            builder="CatalogPromptBuilder",
+            reader="the index entry",
+        )
         self._index_blocks = {
-            name: _index_block(plugin_dir, value, f"node '{name}'")
+            name: single_block(
+                plugin_dir, value, builder="CatalogPromptBuilder", reader=f"node '{name}'"
+            )
             for name, value in _INDEX_SOURCES.items()
         }
 
