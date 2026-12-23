@@ -33,7 +33,7 @@ The copies this repository keeps of its own shipped files, under `scripts/` and 
 5. [x] **Task 5** — Tick a checklist entry and undo a tick no commit holds _(layer: devscene-flow-host)_ _(points: 10)_
 6. [x] **Task 6** — Let the documents executor serve a catalog run _(layer: devscene-flow-host)_ _(points: 20)_
 7. [x] **Task 7** — Build the catalog prompts _(layer: devscene-flow-host)_ _(points: 15)_
-8. [ ] **Task 8** — Share the needs-review entries and append parity gaps _(layer: devscene-flow-host)_ _(points: 15)_
+8. [x] **Task 8** — Share the needs-review entries and append parity gaps _(layer: devscene-flow-host)_ _(points: 15)_
 9. [ ] **Task 9** — Choose the next step of a docs catalog run _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Commit an entry, or leave it open with its cause _(layer: devscene-flow-host)_ _(points: 20)_
 11. [ ] **Task 11** — Run the documents graph as one row _(layer: devscene-flow-host)_ _(points: 15)_

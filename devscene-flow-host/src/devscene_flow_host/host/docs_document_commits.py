@@ -43,15 +43,14 @@ from graphscene import Completed
 
 from devscene_flow_host.host.commit_points import commit_artifact_twice, commit_wrapper_path
 from devscene_flow_host.host.docs_files import (
+    NO_CAUSE,
     append_needs_review,
+    ending_entries,
     in_docs_root,
-    open_findings_entry,
     put_back,
+    report_entries,
     review_folder,
-    review_not_made_entry,
-    revision_not_made_entry,
     unstage,
-    untrusted_report_entry,
 )
 from devscene_flow_host.host.docs_progress import (
     FAILED_STEP,
@@ -99,7 +98,6 @@ STOPPED_OUTCOME: Final = "stopped"
 FINISHED_OUTCOME: Final = "finished"
 DOCS_DOCUMENT_ARTIFACT: Final = "docs-document"
 DOCS_TARGETS_ARTIFACT: Final = "docs-targets"
-NO_CAUSE: Final = "no cause was recorded"
 EMPTY_CAUSE: Final = "the recorded cause is empty"
 COMMIT_REFUSED_CAUSE: Final = "commit refused — {cause}"
 NOT_WRITTEN_CAUSE: Final = "its records could not be written: {cause}"
@@ -187,7 +185,7 @@ class DocsDocumentCommits:
         await self._attempt(
             f"the reports on {target.slug} were not recorded",
             lambda: append_needs_review(
-                self._repo_root, self._state_dir, self._report_entries(record)
+                self._repo_root, self._state_dir, report_entries(record, branch=self._branch)
             ),
         )
         try:
@@ -278,7 +276,10 @@ class DocsDocumentCommits:
             put_back(self._repo_root, target.path)
 
     def _write_saved(self, record: TargetProgress, target: DocsTarget) -> None:
-        entries = [*self._report_entries(record), *self._step_entries(record)]
+        entries = [
+            *report_entries(record, branch=self._branch),
+            *ending_entries(record, branch=self._branch, state_dir=self._state_dir),
+        ]
         append_needs_review(self._repo_root, self._state_dir, entries)
         self._write_list(record, lambda text: with_written(text, target, run=self._run))
 
@@ -306,36 +307,6 @@ class DocsDocumentCommits:
             if name in names
         ]
         return found[0] if len(found) == 1 else None
-
-    def _report_entries(self, record: TargetProgress) -> list[str]:
-        return [
-            untrusted_report_entry(slug=record.slug, branch=self._branch, report=report)
-            for report in record.reports
-        ]
-
-    def _step_entries(self, record: TargetProgress) -> list[str]:
-        slug, branch = record.slug, self._branch
-        if record.step == WRITTEN_STEP:
-            return [review_not_made_entry(slug=slug, branch=branch, cause=record.cause or NO_CAUSE)]
-        if record.step != FAILED_STEP:
-            return []
-        summary = record.summary or ""
-        findings = record.review_path or review_folder(self._state_dir, slug)
-        if record.cause is None:
-            return [
-                open_findings_entry(
-                    slug=slug, branch=branch, summary=summary, findings_file=findings
-                )
-            ]
-        return [
-            revision_not_made_entry(
-                slug=slug,
-                branch=branch,
-                cause=record.cause,
-                summary=summary,
-                findings_file=findings,
-            )
-        ]
 
     async def _commit_list(self, folders: Sequence[str]) -> None:
         paths = (self._register, *folders)
