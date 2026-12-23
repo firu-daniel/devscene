@@ -21,3 +21,7 @@
 
 - `grep -nE "eleven|two setup graphs" cli/README.md cli/templates/scripts/README.md` finds no sentence that miscounts the graphs.
 - `cli/src/config/model.ts` changes in its comment only.
+
+**Deviations from plan:**
+
+- The doc comment on `scriptDrivenPlanningEnabled` in `cli/src/config/model.ts` lists the same runs as the one on `scriptDrivenPlanning`, so it gained the docs catalog run's start too. Comment only.
