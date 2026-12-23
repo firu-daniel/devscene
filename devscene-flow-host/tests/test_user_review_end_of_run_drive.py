@@ -4,7 +4,8 @@ hands off `done` passes them:
 1. `UNFIXED` in a source file, in the round's section of the run summary or in the run reports
    record ends rewritten by the newest commit, which holds that file alone;
 2. a drive with nothing to fix makes the commits it makes with no check configured, and a drive that
-   hands off at `R5d` runs no check;
+   hands off at `R5d` runs no check; that hand-off is the docs row's, because the planted
+   configuration has `phases.docs` off while `R5d` is open;
 3. a check that still fails, or whose script is missing, answers `stopped: park` with one question
    naming it, and is run again once answered; a correction left uncommitted is committed once;
 4. a drive killed at the fix's commit, and an answered park stopped by STOP, are resumed with no

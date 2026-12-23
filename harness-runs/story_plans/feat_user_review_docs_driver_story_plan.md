@@ -34,7 +34,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_user_review_docs_driver
 9. [x] **Task 9** — Add `run_review_docs_row`, with its re-entry rule _(layer: devscene-flow-host)_ _(points: 20)_
 10. [x] **Task 10** — Hold the round's docs graph to the agreement checks and to the task run's graph _(layer: devscene-flow-host)_ _(points: 10)_
 11. [x] **Task 11** — Add the round's docs row to the user-review phase table _(layer: devscene-flow-host)_ _(points: 20)_
-12. [ ] **Task 12** — Keep the round suites that hand off at `R5d` on their subject _(layer: devscene-flow-host)_ _(points: 10)_
+12. [x] **Task 12** — Keep the round suites that hand off at `R5d` on their subject _(layer: devscene-flow-host)_ _(points: 10)_
 13. [ ] **Task 13** — Leave an unfinished docs step's files out of the round's working tree check _(layer: devscene-flow-host)_ _(points: 10)_
 14. [ ] **Task 14** — Drive a round's docs phase end to end, with stubbed agents _(layer: devscene-flow-host)_ _(points: 20)_
 15. [ ] **Task 15** — Drive a round's docs phase over earlier sections and through its hand-offs _(layer: devscene-flow-host)_ _(points: 20)_

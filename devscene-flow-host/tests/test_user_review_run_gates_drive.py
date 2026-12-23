@@ -3,8 +3,8 @@ a round whose fixes have landed runs the round's Run gates, makes, reviews, comm
 round's open test fixes before its next gate round, hands off where it should, parks where it
 should, and keeps every artifact the round's own.
 
-- A `pass` ticks `RG` in its own commit, pushes and hands off at `R5d`, the round's first closing
-  entry, with no writer.
+- A `pass` ticks `RG` in its own commit and pushes, with no writer. The hand-off at `R5d` that
+  follows is the docs row's: the planted configuration has `phases.docs` off while `R5d` is open.
 - A `fail` writes the round's test fix plan, gates it and commits it with its review folder; its
   fixes are then made and the next gate round runs. A `fail` after the fixes writes the next gate
   round's plan; an `in-session` launch hands off at `RG` with no gate run.
