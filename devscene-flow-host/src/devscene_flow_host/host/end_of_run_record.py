@@ -1,5 +1,6 @@
 """What was uncommitted before the end-of-run step's first fix: the host's own per-branch file; and
-`unfinished_end_of_run`, whether a finished user-review round still owes that step a commit.
+`unfinished_end_of_run` and `unfinished_docs_end_of_run`, whether a finished user-review round or a
+finished docs catalog run still owes that step a commit.
 
 Branch `b`'s file is
 `<repo_root>/<stateDir>/.flow_walker_state/end_of_run_checks/<quote(b, safe="")>.json`. It holds
@@ -18,6 +19,9 @@ The rule:
   `ROUND_COMPLETE_ENTRY` resolved and the branch's record exists, an undecodable one included: the
   record exists only while a fix, or an answer to one, is owed a commit. While `R5` is open, or
   `HEAD` has no ledger, a record is a task run's or an older round's and does not count.
+- `unfinished_docs_end_of_run` is true while the checklist `HEAD` holds, never the one on disk, has
+  an entry and no open one, and the branch's record exists, an undecodable one included. The ledger
+  is never read. No checklist at `HEAD` is false; one that is not UTF-8 is a `RecordError`.
 
 **What cannot be told apart:** while the record exists, any other uncommitted edit cannot be told
 from the step's own, so it does not park the launch either; that cost is accepted.
@@ -37,6 +41,9 @@ from urllib.parse import quote
 
 from devscene_flow_host.host.store import STATE_DIRECTORY
 from devscene_flow_host.records.atomic_file import replace_file
+from devscene_flow_host.records.branch_artifacts import DOCS_CHECKLIST
+from devscene_flow_host.records.docs_checklist import checklist_entries
+from devscene_flow_host.records.git_tracked import committed_text
 from devscene_flow_host.records.ledger import (
     RESOLVED_VALUES,
     ROUND_COMPLETE_ENTRY,
@@ -92,6 +99,16 @@ def unfinished_end_of_run(repo_root: Path, state_dir: str, branch: str) -> bool:
     marks = {e.id: e.mark for e in read_committed_ledger_entries(repo_root, state_dir, branch)}
     return (
         marks.get(ROUND_COMPLETE_ENTRY) in RESOLVED_VALUES
+        and EndOfRunRecord(repo_root, state_dir, branch).read() is not None
+    )
+
+
+def unfinished_docs_end_of_run(repo_root: Path, state_dir: str, branch: str) -> bool:
+    text = committed_text(repo_root, DOCS_CHECKLIST.format(state_dir=state_dir, branch=branch))
+    entries = checklist_entries(text or "")
+    return (
+        bool(entries)
+        and all(entry.ticked for entry in entries)
         and EndOfRunRecord(repo_root, state_dir, branch).read() is not None
     )
 

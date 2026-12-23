@@ -5,6 +5,10 @@ empty mapping is a record, a file that cannot be decoded is no commit and an emp
 path that is not UTF-8 survives the round trip. `unfinished_end_of_run` is true only while the
 ledger `HEAD` holds has `R5` resolved, done or skipped, and the branch has a record, an undecodable
 one included; an `R5` tick on disk alone and a `HEAD` with no ledger make it false.
+`unfinished_docs_end_of_run` is true only while the checklist `HEAD` holds has an entry and no open
+one, whatever the one on disk holds, and the branch has a record, an undecodable one included; a
+`HEAD` with no checklist makes it false, a finished ledger there included, and a checklist there
+that is not UTF-8 is a `RecordError`.
 
 Every file is planted under `tmp_path`; every expected value is a literal written from the rules.
 
@@ -23,13 +27,18 @@ from devscene_flow_host.host.end_of_run_record import (
     EndOfRunRecord,
     RecordedTree,
     end_of_run_record_path,
+    unfinished_docs_end_of_run,
     unfinished_end_of_run,
 )
+from devscene_flow_host.records.errors import RecordError
 from round_fixtures import commit, init_repo
 
 _DIRECTORY = ("state", ".flow_walker_state", "end_of_run_checks")
 _HEAD: Final = "0a1b" * 10
 _LEDGER: Final = "state/flow_progress/feat_x_progress.md"
+_CHECKLIST: Final = "state/docs_catalog/feat_x_docs.md"
+_TICKED: Final = "- [x] A document\n- [x] Another document\n"
+_OPEN: Final = "- [x] A document\n- [ ] Another document\n"
 
 
 @pytest.fixture(autouse=True)
@@ -174,3 +183,57 @@ def test_a_record_does_not_count_when_head_holds_no_ledger(tmp_path: Path) -> No
     _write(root, _LEDGER, _round_ledger("x"))
     _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
     assert unfinished_end_of_run(root, "state", "feat_x") is False
+
+
+@pytest.mark.parametrize(
+    ("checklist", "recorded", "expected"),
+    [
+        (_TICKED, True, True),
+        (_TICKED, False, False),
+        (_OPEN, True, False),
+        ("# No entry\n", True, False),
+    ],
+    ids=["all-ticked", "no-record", "one-open", "no-entry"],
+)
+def test_a_docs_run_is_unfinished_only_with_every_box_ticked_and_a_record(
+    tmp_path: Path, checklist: str, recorded: bool, expected: bool
+) -> None:
+    root = _repo(tmp_path, _CHECKLIST, checklist)
+    if recorded:
+        _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert unfinished_docs_end_of_run(root, "state", "feat_x") is expected
+
+
+def test_an_undecodable_record_leaves_a_docs_run_unfinished(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _CHECKLIST, _TICKED)
+    _write(root, "state/.flow_walker_state/end_of_run_checks/feat_x.json", "not json")
+    assert unfinished_docs_end_of_run(root, "state", "feat_x") is True
+
+
+@pytest.mark.parametrize(
+    ("at_head", "on_disk", "expected"), [(_OPEN, _TICKED, False), (_TICKED, _OPEN, True)]
+)
+def test_only_the_checklist_at_head_is_read(
+    tmp_path: Path, at_head: str, on_disk: str, expected: bool
+) -> None:
+    root = _repo(tmp_path, _CHECKLIST, at_head)
+    _write(root, _CHECKLIST, on_disk)
+    _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert unfinished_docs_end_of_run(root, "state", "feat_x") is expected
+
+
+def test_a_finished_ledger_does_not_stand_in_for_a_checklist_head_lacks(tmp_path: Path) -> None:
+    root = _repo(tmp_path, _LEDGER, _round_ledger("x"))
+    _write(root, _CHECKLIST, _TICKED)
+    _record(root, "feat_x").write(RecordedTree(_HEAD, {}))
+    assert unfinished_docs_end_of_run(root, "state", "feat_x") is False
+
+
+def test_a_checklist_that_is_not_utf_8_is_a_record_error(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "a.md", "a\n")
+    path = _write(root, _CHECKLIST, "")
+    path.write_bytes(b"- [x] caf\xe9\n")
+    commit(root, [path], "two")
+    with pytest.raises(RecordError) as raised:
+        unfinished_docs_end_of_run(root, "state", "feat_x")
+    assert str(raised.value) == f"{path}: not UTF-8 text"

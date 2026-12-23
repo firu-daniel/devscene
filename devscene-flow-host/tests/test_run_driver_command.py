@@ -13,10 +13,12 @@ once, last, on a hand-off, a kill switch and a fault alike, and is declared as t
 `[project.scripts]` names. A finished `user_review` round runs its configured end-of-run
 check after the hand-off line, narrated under `[checks-drive] `, and still answers `next: done`;
 with no check configured it logs no such line. Its observations file carries no
-`# Task run (Phase D)` label, which a task run's ends with. A `docs` drive with `phases.docs` off
-loads its setup and documents graphs, a missing documents graph being a fault, answers
-`next: checklist`, writes no observations file and no ledger, commits nothing and runs no configured
-end-of-run check; its missing checklist is a fault naming the file, on stderr and in the run log.
+`# Task run (Phase D)` label, which a task run's ends with. A `docs` drive loads its setup and
+documents graphs, a missing documents graph being a fault. With `phases.docs` off, one over a
+ticked checklist runs the configured check after the hand-off line and answers `next: done`, logging
+no `[checks-drive] ` line with none configured, and one over an open checklist answers
+`stopped: unfinished` and runs no check; each writes no observations file and no ledger and commits
+nothing. A missing checklist is a fault naming the file, on stderr and in the run log.
 
 Each case drives `main` with `io.StringIO` streams over a configuration, ledger, commit wrapper
 printing the return block, and the `drive_scripts.py` push and restore fakes, planted under
@@ -450,14 +452,19 @@ def test_a_task_runs_observations_end_with_the_closing_label(tmp_path: Path) -> 
     assert (root / _OBSERVATIONS).read_text(encoding="utf-8").endswith("\n\n" + _LABEL)
 
 
-def _plant_docs_run(tmp_path: Path, *, checklist: bool) -> Path:
+_OPEN_CHECKLIST: Final = "- [x] A document\n- [ ] Another document\n"
+_TICKED_CHECKLIST: Final = "- [x] A document\n- [x] Another document\n"
+_DOCS_DONE_LOG: Final = (_SETUP_PASSED, "[run-drive] hand-off: next done")
+
+
+def _plant_docs_run(tmp_path: Path, checklist: str | None) -> Path:
     root = tmp_path / "repo"
     _plant_repo(root)
     (root / _LEDGER).unlink()
-    if checklist:
+    if checklist is not None:
         path = root / _CHECKLIST
         path.parent.mkdir()
-        path.write_text("- [x] A document\n- [ ] Another document\n", encoding="utf-8")
+        path.write_text(checklist, encoding="utf-8")
         commit(root, [path], "fixture: the checklist")
     return root
 
@@ -468,27 +475,55 @@ def _docs_argv(root: Path, log: Path) -> list[str]:
     return argv
 
 
-def test_a_docs_run_hands_off_at_the_checklist_writing_no_record_and_running_no_check(
-    tmp_path: Path,
-) -> None:
-    root = _plant_docs_run(tmp_path, checklist=True)
+def _assert_a_docs_drive_wrote_no_record(root: Path) -> None:
+    assert not (root / _OBSERVATIONS).exists()
+    assert not (root / _LEDGER).exists()
+    assert drive_record(_records(root)) == []
+
+
+def test_a_finished_docs_run_runs_its_end_of_run_check_and_hands_off_done(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path, _TICKED_CHECKLIST)
     ran = tmp_path / "check-ran"
     _configure_end_of_run_check(root, ran)
     log = tmp_path / "run.log"
 
-    assert _main(_docs_argv(root, log)) == (0, "consumed:\nnext: checklist\n", "")
+    assert _main(_docs_argv(root, log)) == (0, "consumed:\nnext: done\n", "")
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        *_DOCS_DONE_LOG,
+        "[checks-drive] c: running the check bin/check.sh",
+    ]
+    assert ran.exists()
+    _assert_a_docs_drive_wrote_no_record(root)
+
+
+def test_a_finished_docs_run_with_no_check_configured_logs_no_check_line(tmp_path: Path) -> None:
+    root = _plant_docs_run(tmp_path, _TICKED_CHECKLIST)
+    log = tmp_path / "run.log"
+
+    assert _main(_docs_argv(root, log)) == (0, "consumed:\nnext: done\n", "")
+    assert log.read_text(encoding="utf-8").splitlines() == list(_DOCS_DONE_LOG)
+    _assert_a_docs_drive_wrote_no_record(root)
+
+
+def test_a_docs_run_with_an_open_entry_and_the_docs_phase_off_is_unfinished_and_runs_no_check(
+    tmp_path: Path,
+) -> None:
+    root = _plant_docs_run(tmp_path, _OPEN_CHECKLIST)
+    ran = tmp_path / "check-ran"
+    _configure_end_of_run_check(root, ran)
+    log = tmp_path / "run.log"
+
+    assert _main(_docs_argv(root, log)) == (3, "stopped: unfinished\n", "")
     assert log.read_text(encoding="utf-8").splitlines() == [
         _SETUP_PASSED,
-        "[run-drive] hand-off: next checklist",
+        "[catalog-drive] docs: the checklist's open entries stay open: phases.docs is not true",
     ]
-    assert not (root / _OBSERVATIONS).exists()
-    assert not (root / _LEDGER).exists()
     assert not ran.exists()
-    assert drive_record(_records(root)) == []
+    _assert_a_docs_drive_wrote_no_record(root)
 
 
 def test_a_docs_run_with_no_checklist_is_a_fault_naming_the_file(tmp_path: Path) -> None:
-    root = _plant_docs_run(tmp_path, checklist=False)
+    root = _plant_docs_run(tmp_path, None)
     log = tmp_path / "run.log"
     cause = "no docs checklist at state/docs_catalog/feat_x_docs.md"
 
@@ -499,7 +534,7 @@ def test_a_docs_run_with_no_checklist_is_a_fault_naming_the_file(tmp_path: Path)
 
 
 def test_a_docs_run_without_the_documents_graph_is_a_fault_naming_the_file(tmp_path: Path) -> None:
-    root = _plant_docs_run(tmp_path, checklist=True)
+    root = _plant_docs_run(tmp_path, _OPEN_CHECKLIST)
     flows = tmp_path / "flows"
     flows.mkdir()
     name = "docs_catalog_setup.graph.json"

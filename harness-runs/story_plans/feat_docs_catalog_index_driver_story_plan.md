@@ -28,7 +28,7 @@ Each entry resolves 1:1 to `harness-runs/task_plans/feat_docs_catalog_index_driv
 6. [x] **Task 6** — Recognise the checklist's INDEX entry and read the names its prompt needs _(layer: devscene-flow-host)_ _(points: 10)_
 7. [x] **Task 7** — Build the INDEX prompts from the plugin's blocks _(layer: devscene-flow-host)_ _(points: 15)_
 8. [x] **Task 8** — Take, commit and leave the INDEX as the checklist's last entry _(layer: devscene-flow-host)_ _(points: 20)_
-9. [ ] **Task 9** — End a docs drive at done so the end-of-run checks run _(layer: devscene-flow-host)_ _(points: 20)_
+9. [x] **Task 9** — End a docs drive at done so the end-of-run checks run _(layer: devscene-flow-host)_ _(points: 20)_
 10. [ ] **Task 10** — Move the existing docs drive suites to the new ending _(layer: devscene-flow-host)_ _(points: 15)_
 11. [ ] **Task 11** — Show the INDEX through whole drives _(layer: devscene-flow-host)_ _(points: 20)_
 12. [ ] **Task 12** — Show an interrupted INDEX through whole drives _(layer: devscene-flow-host)_ _(points: 15)_

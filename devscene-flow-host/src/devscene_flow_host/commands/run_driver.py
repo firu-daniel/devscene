@@ -11,12 +11,12 @@ is optional, with a non-empty value: `REMOTE_SKIPPED_NONE` is `()`, any other va
 row's `write_ledger` node, which records them on the ledger it creates. The command answers:
 - `0`: the run handed off. Stdout is exactly `consumed:`, then ` <i>` per consumed index, then a
   newline, then `next: <entry>` and a newline, `<entry>` a ledger id or `NEXT_DONE`; on
-  the `docs` engine the line is always `next: checklist`.
+  the `docs` engine the line is always `next: done`.
 - `3`: a clean stop, its files written. Stdout is exactly `stopped: <kind>` and a newline, `<kind>`
   one of `STOP_WORDS`' values — `unfinished`, `park`, `pause`, `budget`, `undelivered`, `stop`,
   `kill-switch` — `unfinished` being a docs catalog run that ended with a checklist entry left
-  open, which the next launch tries again, and `park` the engine's or the end-of-run step's, whose
-  park never has a `held:` line;
+  open, `phases.docs` found off included, which the next launch tries again, and `park` the
+  engine's or the end-of-run step's, whose park never has a `held:` line;
   then, when `EngineOutcome.consumed` is non-empty, `consumed:`, ` <i>` per index and a newline;
   then, when `EngineOutcome.held` is non-empty — only on `park` — `held:`, ` <i>` per index and a
   newline.
@@ -40,8 +40,8 @@ a park and a hand-off included — `Observations.finish`, which commits the file
 so a resumed job finds the record committed. Each row's own commit of the record is
 `run_engine`'s, so this drive-end commit commits whatever those left uncommitted: a record a
 refused row commit left untracked, never the reports of a row whose refused commit put the record
-back to its bytes at `HEAD`. Last, and only when the drive handed off `NEXT_DONE`, which
-the `docs` engine never does, `run_end_of_run_step` runs the configured end-of-run checks, so they
+back to its bytes at `HEAD`. Last, on every engine and only when the drive handed off
+`NEXT_DONE`, `run_end_of_run_step` runs the configured end-of-run checks, so they
 cover the files those two commits land; a hand-off at an entry runs no check, since an engine
 session finishes that run. `passed` answers the hand-off, `park` answers `stopped: park`, each with
 the step's `consumed` added to the engine's without duplicates. **Nothing that writes a file on the
