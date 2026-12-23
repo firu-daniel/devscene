@@ -14,7 +14,7 @@ One net-new finding, a Should Fix: the gate documentation says one test case sti
 
 ## Phase 2 Readiness — Ordered Fix List
 
-1. [ ] **Finding 1** — Name the second test case that still reaches Apple's shim in the gate documentation _(layer: general)_
+1. [x] **Finding 1** — Name the second test case that still reaches Apple's shim in the gate documentation _(layer: general)_
 
 ---
 
