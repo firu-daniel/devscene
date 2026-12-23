@@ -7,7 +7,9 @@
  * or `XDG_CACHE_HOME` — the package is a row of a closed table, and `provision` lets a host with no
  * `uv` bootstrap (`SKIPPED`, exit 0) while the legs still exit 3 (`BLOCKED`); `probe` runs only a `.py`
  * file inside the state directory's `scratch/` and passes that file's status through, and `check`
- * grades an unprovisioned leg as exit 3, never as a failure.** The table has four rows,
+ * grades an unprovisioned leg as exit 3, never as a failure; `test --workers <n>` runs pytest on
+ * <n> workers for the `devscene-flow-host` row only, and exits 3 when the environment holds no
+ * `pytest-xdist`.** The table has four rows,
  * and a row with no console script or no compose project refuses `run` / `container-test` with exit 2
  * before calling `uv`; `provision` syncs every row, in table order. That is what makes
  * gate 13 runnable in a run copy, whose sandboxes allow writes to the copy and a temporary
@@ -31,10 +33,10 @@
  */
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { accessSync, constants, existsSync, readFileSync, statSync } from 'node:fs';
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { runBash, runGit, WORKSPACE_ROOT } from './helpers/fixture.mjs';
@@ -55,9 +57,9 @@ const USAGE_PREFIX = 'usage: bash scripts/python-service.sh [--package <dir>] ';
 
 /**
  * The tools the wrapper, the stub and the library's scratch-path test reach on `PATH`; `bash`
- * because `runBash` resolves it there.
+ * because `runBash` resolves it there. `git` is not here: {@link buildFixture} links it.
  */
-const BASE_TOOLS = ['bash', 'git', 'cksum', 'awk', 'dirname', 'mkdir', 'jq', 'basename'];
+const BASE_TOOLS = ['bash', 'cksum', 'awk', 'dirname', 'mkdir', 'jq', 'basename'];
 
 const LIBRARY_SOURCE = join(WORKSPACE_ROOT, 'scripts', 'lib', 'harness-run-lib.sh');
 const STATE_DIR = 'state';
@@ -89,8 +91,9 @@ const UV_STUB = [
 
 /**
  * `/usr/bin` and `/bin`, plus the directory of any {@link BASE_TOOLS} entry neither holds, resolved
- * on the runner's own `PATH`. A case needing `uv` or `docker` absent checks this with
- * {@link resolveOnBase} and skips when it resolves one.
+ * on the runner's own `PATH`. {@link buildFixture} puts its `git` link directory before these. A case
+ * needing `uv` or `docker` absent checks the result with {@link resolveOnBase} and skips when it
+ * resolves one.
  */
 function basePath() {
   const dirs = ['/usr/bin', '/bin'];
@@ -104,6 +107,21 @@ function basePath() {
   return dirs.join(delimiter);
 }
 
+/** The first executable `git` on the runner's own `PATH`, as an absolute path. */
+function runnerGit() {
+  const candidates = (process.env.PATH ?? '').split(delimiter).filter(Boolean).map((dir) => resolve(dir, 'git'));
+  const found = candidates.find((path) => {
+    try {
+      accessSync(path, constants.X_OK);
+      return statSync(path).isFile();
+    } catch {
+      return false;
+    }
+  });
+  assert.ok(found !== undefined, 'fixture setup: no executable git on PATH');
+  return found;
+}
+
 /** The path `tool` resolves to on `pathValue`, or `undefined`. */
 function resolveOnBase(tool, pathValue) {
   const dir = pathValue.split(delimiter).find((entry) => existsSync(join(entry, tool)));
@@ -114,6 +132,9 @@ function resolveOnBase(tool, pathValue) {
  * One case's fixture: a git repository holding the script, every table row's package and a Python
  * package that is not a row, beside a `bin/uv` stub, an empty `HOME`, an empty `XDG_CACHE_HOME` and
  * the stub's call log — all under one `realpath`-resolved directory under `os.tmpdir()`.
+ *
+ * `base` starts with a directory holding only a link to {@link runnerGit}: on macOS `/usr/bin/git` is
+ * Apple's shim, and the real `git`'s own directory could also hold a `uv` or a `docker`.
  *
  * `withLibrary` adds what `probe` needs: the library beside the script, a `devscene.config.json`
  * it resolves, and `<stateDir>/scratch/` holding {@link PROBE} and a `.mjs` sibling. Without it the
@@ -150,7 +171,10 @@ async function buildFixture(t, { withLibrary = false } = {}) {
   }
   await writeFile(join(bin, 'uv'), UV_STUB, 'utf8');
   await chmod(join(bin, 'uv'), 0o755);
-  const base = basePath();
+  const gitBin = join(root, 'git-bin');
+  await mkdir(gitBin);
+  await symlink(runnerGit(), join(gitBin, 'git'));
+  const base = `${gitBin}${delimiter}${basePath()}`;
   const log = join(root, 'uv-calls.log');
 
   /** Runs the wrapper from `root`, outside the repository, with the stub first unless `noUv`. */
@@ -189,7 +213,10 @@ async function buildFixture(t, { withLibrary = false } = {}) {
     await writeFile(join(repo, pkg, '.venv', 'pyvenv.cfg'), 'home = /nowhere\n', 'utf8');
   };
 
-  return { root, repo, home, cache, base, runScript, takeCalls, plantVenv };
+  const plantXdist = (pkg) =>
+    mkdir(join(repo, pkg, '.venv', 'lib', 'python3.11', 'site-packages', 'xdist'), { recursive: true });
+
+  return { root, repo, home, cache, base, gitBin, runScript, takeCalls, plantVenv, plantXdist };
 }
 
 /** The working directory and four environment values every `uv` call for `pkg` must see. */
@@ -292,6 +319,77 @@ for (const row of [LIBRARY, RUNTIME, REPORT]) {
     }
   });
 }
+
+test("git on the fixture's base PATH is the link to the runner's own git, alone in its directory", async (t) => {
+  const { base, gitBin } = await buildFixture(t);
+  const link = join(gitBin, 'git');
+  assert.equal(resolveOnBase('git', base), link);
+  assert.equal(await readlink(link), runnerGit());
+  assert.deepEqual(await readdir(gitBin), ['git']);
+});
+
+test(`test --workers under --package ${RUNTIME}: one parallel pytest call, paths forwarded, and a failing one exits 1`, async (t) => {
+  const fixture = await buildFixture(t);
+  await fixture.plantVenv(RUNTIME);
+  await fixture.plantXdist(RUNTIME);
+  const parallel = [...LEG_PREFIX, 'pytest', '-n', '4', '-rsfE'];
+  const all = [];
+  for (const [paths, env, status] of [
+    [[], {}, 0],
+    [['tests/a.py'], {}, 0],
+    [[], { FAKE_UV_STATUS: '5' }, 1],
+  ]) {
+    const args = ['--package', RUNTIME, 'test', '--workers', '4', ...paths];
+    const result = await fixture.runScript(args, { env });
+    assert.equal(result.status, status, `${args.join(' ')}: ${result.stderr}`);
+    const calls = await fixture.takeCalls();
+    assertCalls(calls, fixture.repo, [[...parallel, ...paths]], args.join(' '), RUNTIME);
+    all.push(...calls);
+  }
+  await assertNothingUnderHome(fixture, all);
+});
+
+test('test --workers exits 3 and calls no uv with no environment, and with one that holds no pytest-xdist', async (t) => {
+  const fixture = await buildFixture(t);
+  const args = ['--package', RUNTIME, 'test', '--workers', '4'];
+
+  const bare = await fixture.runScript(args);
+  assert.equal(bare.status, 3, bare.stderr);
+  assert.match(bare.stderr, /no synced environment/, bare.stderr);
+  assert.deepEqual(await fixture.takeCalls(), []);
+
+  await fixture.plantVenv(RUNTIME);
+  const noXdist = await fixture.runScript(args);
+  assert.equal(noXdist.status, 3, noXdist.stderr);
+  const lines = noXdist.stderr.split('\n').filter(Boolean);
+  assert.equal(lines.length, 1, noXdist.stderr);
+  assert.ok(lines[0].includes('has no pytest-xdist'), noXdist.stderr);
+  assert.ok(lines[0].includes('bash scripts/python-service.sh provision'), noXdist.stderr);
+  assert.deepEqual(await fixture.takeCalls(), []);
+});
+
+test('test --workers without a positive whole number, or on a row with no parallel tests, exits 2 and calls no uv', async (t) => {
+  const fixture = await buildFixture(t);
+  for (const row of ROWS) {
+    await fixture.plantVenv(row);
+    await fixture.plantXdist(row);
+  }
+  const refusals = [
+    ...[[], ['0'], ['-1'], ['x']].map((value) => [['--package', RUNTIME, 'test', '--workers', ...value], []]),
+    ...ROWS.filter((row) => row !== RUNTIME).map((row) => [
+      ['--package', row, 'test', '--workers', '4'],
+      [`python-service: package '${row}' has no parallel tests`],
+    ]),
+  ];
+  for (const [args, refusal] of refusals) {
+    const result = await fixture.runScript(args);
+    assert.equal(result.status, 2, `${args.join(' ')}: ${result.stderr}`);
+    const lines = result.stderr.split('\n').filter(Boolean);
+    assert.deepEqual(lines.slice(0, -1), refusal, result.stderr);
+    assert.ok(lines.at(-1)?.startsWith(USAGE_PREFIX), `no usage line: ${result.stderr}`);
+    assert.deepEqual(await fixture.takeCalls(), [], `${args.join(' ')} called uv`);
+  }
+});
 
 test('a failing tool maps to exit 1, and lint runs both of its calls before failing', async (t) => {
   const fixture = await buildFixture(t);
